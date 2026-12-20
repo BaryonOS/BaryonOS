@@ -370,6 +370,7 @@ class ColdLifecycleTests(unittest.TestCase):
         for target, name, value in (
             (run_fpu, "ROOT", self.root),
             (preview, "validate_build", Mock(return_value=(self.build, self.manifest))),
+            (preview, "ROOT", self.root),
             (preview, "source_hash", Mock(return_value="a" * 64)),
             (preview, "environment", Mock(return_value={"PATH": ""})),
             (runner.shutil, "which", Mock(return_value=str(self.files["qemu"]))),
@@ -399,7 +400,7 @@ class ColdLifecycleTests(unittest.TestCase):
             request["arguments"] = arguments
         self.control.trace.append({"request": request, "response": {"return": {}, "id": index}})
         if execute == "screendump":
-            path = Path(arguments["filename"])
+            path = self.directory / arguments["filename"]
             path.write_bytes(self.expected[path.stem])
         elif execute == "quit":
             self.quit = True
@@ -432,6 +433,12 @@ class ColdLifecycleTests(unittest.TestCase):
     def test_exact_cold_frames_and_disk_only_after_quit_zero(self):
         result = self.run_cold()
         self.assertTrue(result["passed"])
+        self.assertNotIn(str(self.root), json.dumps(result))
+        self.assertEqual(self.build / result["run_directory"], self.directory)
+        self.assertEqual(result["parent_run"], "parent")
+        command = runner.subprocess.Popen.call_args.args[0]
+        self.assertEqual(command[0], str(self.files["qemu"]))
+        self.assertEqual(result["command"], ["qemu", *command[1:]])
         self.assertEqual(self.oracle_calls, 1)
         self.assertEqual([stage["phase"] for stage in result["stages"]], ["list", "reopened"])
         self.assertTrue(result["volume_unchanged"])
@@ -760,7 +767,8 @@ class ProductBundleTests(unittest.TestCase):
         latest = json.loads((build / "product-cold-result.json").read_text())
         self.assertIs(latest["passed"], False)
         self.assertIn("manifest", latest["error"])
-        self.assertEqual(json.loads((Path(latest["run_directory"]) / "result.json").read_text()), latest)
+        self.assertNotIn(str(self.root), json.dumps(latest))
+        self.assertEqual(json.loads((build / latest["run_directory"] / "result.json").read_text()), latest)
 
     def product_lifecycle(self, *, exit_code=0, persist=True, late_failure=False,
                           unfiltered_search=False, missing_search_match=False, settings=None):
@@ -783,7 +791,7 @@ class ProductBundleTests(unittest.TestCase):
         emulator.write_bytes(b"host lifecycle fixture, never executed")
         (self.root / "tools").mkdir()
         for name in ("run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
-                     "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py",
+                     "soak_check.py", "volume_disk.py", "common.py", "evidence_paths.py", "package_windows_qemu.py",
                      "run_settings.py", "run_volume.py", "hw_inventory_image.py"):
             (self.root / "tools" / name).write_bytes(name.encode())
         width, height = 1280, 720
@@ -869,7 +877,7 @@ class ProductBundleTests(unittest.TestCase):
                 control.trace.append({"request": {"execute": name, "arguments": arguments, "id": index},
                                       "response": {"return": {}, "id": index}})
                 if name == "screendump":
-                    path = Path(arguments["filename"])
+                    path = process.directory / arguments["filename"]
                     self.assertFalse(path.exists(), "raw screenshot must not be overwritten")
                     system = settings is not None and (number == 3 or path.name.startswith("desktop-contrast-"))
                     dark = settings["dark"][1] if system and settings["dark"] and settings["dark"][0] == number else None
@@ -970,6 +978,13 @@ class ProductBundleTests(unittest.TestCase):
         report, failure, oracle, controls, processes = self.product_lifecycle()
         self.assertIsNone(failure)
         self.assertTrue(report["passed"])
+        self.assertNotIn(str(self.root), json.dumps(report))
+        for process in processes:
+            self.assertEqual(self.root / "build" / report["run_directory"], process.directory)
+            self.assertEqual(process.command[0], str(self.root / "qemu"))
+            command = json.loads((process.boot / "command.json").read_text())
+            self.assertEqual(command, ["qemu", *process.command[1:]])
+            self.assertNotIn(str(self.root), (process.boot / "qmp.json").read_text())
         self.assertFalse(report["guest_clean_shutdown"])
         self.assertFalse(report["qemu_meets_bundle_minimum"])
         self.assertEqual(oracle.call_count, 2)

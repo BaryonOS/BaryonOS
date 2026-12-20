@@ -20,6 +20,7 @@ import time
 import uuid
 
 import materiaal_cold as cold
+from evidence_paths import build_reference, report_error
 from hw_inventory_image import product_image
 from product_serial import normalise_serial
 import run_materiaal_preview as preview
@@ -522,7 +523,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
     start, process, control = time.monotonic(), None, None
     deadline = start + timeout
     report = {
-        "schema_version": 1, "passed": False, "run_directory": str(directory), "boots": [],
+        "schema_version": 1, "passed": False, "run_directory": build_reference(directory, build), "boots": [],
         "started_utc": datetime.now(timezone.utc).isoformat(), "timeout_s": timeout,
         "scope": "Packaged native product: ordinary UI create/save, full VM exit, content-search/reopen/append/save. "
                  "Exact independently decoded stopped-disk bytes and unchanged unrelated objects. "
@@ -586,7 +587,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 ["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True, timeout=10).strip(),
             runner_files_sha256={name: preview.sha256(preview.ROOT / "tools" / name) for name in (
                 "run_materiaal_cold.py", "product_serial.py", "run_materiaal_preview.py", "run_graphics.py", "run_fpu.py",
-                "soak_check.py", "volume_disk.py", "common.py", "package_windows_qemu.py",
+                "soak_check.py", "volume_disk.py", "common.py", "evidence_paths.py", "package_windows_qemu.py",
                 "run_settings.py", "run_volume.py", "hw_inventory_image.py")},
         )
         empty = (directory / "volume.empty.img").read_bytes()
@@ -619,7 +620,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 "-drive", "if=none,id=volume,format=raw,cache=writeback,readonly=off,file=volume.img",
                 "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
             ]
-            preview.publish_json(boot / "command.json", command)
+            preview.publish_json(boot / "command.json", [Path(qemu).name, *command[1:]])
 
             def observe() -> bytes:
                 if process.poll() is not None or time.monotonic() >= deadline:
@@ -646,7 +647,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 while True:
                     observe()
                     path = preview.private_path(boot / f"{stage}-{attempt:04d}.ppm")
-                    control.command("screendump", {"filename": str(path)})
+                    control.command("screendump", {"filename": path.relative_to(directory).as_posix()})
                     raw = preview.private_path(path, regular=True).read_bytes()
                     digest = hashlib.sha256(raw).hexdigest()
                     record = {"stage": stage, "file": str(path.relative_to(directory)),
@@ -826,7 +827,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                 if preview.sha256(implementation) != actual_hash:
                     raise ValueError("Product QEMU implementation changed during execution")
             except Exception as error:
-                entry.update(passed=False, error=f"{type(error).__name__}: {error}")
+                entry.update(passed=False, error=report_error(error, root=preview.ROOT, build=build))
                 raise
             finally:
                 if control is not None:
@@ -859,7 +860,7 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
         report.update(passed=True, independent_disk_verification=True, ordinary_ui_reopen_verified=True,
                       settings_domain2_verified=settings)
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, root=preview.ROOT, build=build)
         raise
     finally:
         report["duration_s"] = time.monotonic() - start
@@ -897,7 +898,7 @@ def run_cold(*, build_directory: Path, parent_run: Path, reference_run: Path,
         "stop_method": "host QMP quit, not guest clean shutdown or abrupt power loss",
         "guest_clean_shutdown": False,
         "source_sha256": frozen, "source_fingerprint_version": 3,
-        "run_directory": str(directory), "machine": machine,
+        "run_directory": build_reference(directory, build), "machine": machine,
         "source_commit": subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=preview.ROOT, text=True, timeout=10
         ).strip(),
@@ -960,9 +961,10 @@ def run_cold(*, build_directory: Path, parent_run: Path, reference_run: Path,
             "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
         ]
         report.update(
-            command=command, firmware=firmware, qemu_entry_sha256=qemu_hash,
+            command=[Path(qemu).name, *command[1:]], firmware=firmware, qemu_entry_sha256=qemu_hash,
             parent_report_sha256=parent["report_sha256"],
-            parent_run=str(parent["directory"]), reference_report_sha256=reference["report_sha256"],
+            parent_run=parent["directory"].relative_to(preview.ROOT).as_posix(),
+            reference_report_sha256=reference["report_sha256"],
             apps=reference["apps"],
             pixel_masks=[], stages=[],
             initial_list_oracle="Layout::status Ready pixels composed with populated native list",
@@ -989,7 +991,8 @@ def run_cold(*, build_directory: Path, parent_run: Path, reference_run: Path,
                 if process.poll() is not None or time.monotonic() >= deadline:
                     raise TimeoutError("Cold guest readiness")
                 time.sleep(0.02)
-            for phase, group in cold.cold_groups(directory):
+            # QEMU writes in its working directory. Replay the exact same relative requests.
+            for phase, group in cold.cold_groups(Path(".")):
                 for request in group:
                     if request["execute"] != "screendump":
                         if process.poll() is not None or time.monotonic() >= deadline:
@@ -1039,12 +1042,12 @@ def run_cold(*, build_directory: Path, parent_run: Path, reference_run: Path,
         ):
             if preview.sha256(preview.private_path(directory / relative, regular=True)) != digest:
                 raise ValueError("Cold frozen executable or firmware changed")
-        cold.replay_input_trace(control.trace, report["stages"], directory, cold=True)
+            cold.replay_input_trace(control.trace, report["stages"], Path("."), cold=True)
         if time.monotonic() >= deadline:
             raise TimeoutError("Cold proof exceeded shared deadline during final validation")
         report.update(passed=True, raw_qemu_exit=raw_exit, volume_unchanged=True, **disk)
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, root=preview.ROOT, build=build)
         raise
     finally:
         report.update(duration_s=time.monotonic() - start, qmp_trace=control.trace if control else [])
