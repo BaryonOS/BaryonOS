@@ -760,6 +760,241 @@ mod latch44_test {
     }
 }
 
+#[cfg(feature = "test-volume-o13-offline")]
+mod offline_test {
+    use super::{
+        fail, m4, print_number, put, runtime, BlockScope, Engine, Operation, Policy, Runtime,
+        State, BLOCK_WRITE,
+    };
+    use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    static KILLED: AtomicBool = AtomicBool::new(false);
+    static REGRANTED: AtomicBool = AtomicBool::new(false);
+
+    fn mask(policy: &Policy) -> u64 {
+        policy
+            .latches()
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.is_some_and(|entry| entry.latched))
+            .fold(0, |mask, (index, _)| mask | 1 << index)
+    }
+
+    pub(super) fn grant(r: &mut Runtime) {
+        for (first, count) in [(0, 5), (5, 5)] {
+            r.lanes[1]
+                .policy
+                .register_latch(first, count)
+                .unwrap_or_else(|_| fail(b"OFFLINE_REGISTER"));
+        }
+    }
+
+    pub(super) fn timeout(r: &Runtime) {
+        print_number(
+            b"VOLUME:OFFLINE:RESET_START:MASK:",
+            mask(&r.lanes[1].policy),
+        );
+    }
+
+    pub(super) fn failed(r: &Runtime) {
+        print_number(
+            b"VOLUME:OFFLINE:RESET_UNACKED:MASK:",
+            mask(&r.lanes[1].policy),
+        );
+        print_number(b"VOLUME:OFFLINE:ERROR:", r.lanes[1].offline.unsigned_abs());
+    }
+
+    pub(super) fn refused(r: &Runtime, op: Operation) {
+        if let Operation::Write { sector } = op {
+            print_number(b"VOLUME:OFFLINE:WRITE_SECTOR:", sector);
+            print_number(
+                b"VOLUME:OFFLINE:AFTER_WRITE_MASK:",
+                mask(&r.lanes[1].policy),
+            );
+        } else if op == Operation::Flush {
+            print_number(b"VOLUME:OFFLINE:FLUSH:", 1);
+            print_number(
+                b"VOLUME:OFFLINE:AFTER_FLUSH_MASK:",
+                mask(&r.lanes[1].policy),
+            );
+        }
+    }
+
+    pub(super) fn before(policy: &Policy, op: Operation) {
+        if matches!(op, Operation::Write { .. }) {
+            print_number(b"VOLUME:OFFLINE:BEFORE_WRITE_MASK:", mask(policy));
+        } else if op == Operation::Flush {
+            print_number(b"VOLUME:OFFLINE:BEFORE_FLUSH_MASK:", mask(policy));
+        }
+    }
+
+    pub(super) fn kill(s: &mut State) {
+        if KILLED.load(Relaxed) || super::word(s, 1, 456) != 2 {
+            return;
+        }
+        if !matches!(
+            s.processes[1].status,
+            super::Status::Ready | super::Status::Running
+        ) || runtime().lanes[1].offline != -13
+        {
+            fail(b"OFFLINE_KILL_STATE");
+        }
+        super::snapshot(s, 1);
+        s.processes[1].status = super::Status::Dying;
+        s.cleanup(1);
+        let r = runtime();
+        r.apps[0].exited = true;
+        r.apps[0].code = 9; // Deliberate test kill, never an app exit code.
+        KILLED.store(true, Relaxed);
+        print_number(b"VOLUME:OFFLINE:AFTER_KILL_MASK:", mask(&r.lanes[1].policy));
+    }
+
+    pub(super) fn successor(s: &State, r: &mut Runtime, gate: &mut u64) {
+        if !KILLED.load(Relaxed) || s.processes[1].status != super::Status::Dead {
+            *gate = (*gate).min(1);
+            return;
+        }
+        if !REGRANTED.swap(true, Relaxed) {
+            let engine = m4::engine();
+            let pid = s.processes[2].pid;
+            let scope = BlockScope {
+                device: 1,
+                first_sector: 3,
+                sector_count: 17,
+            };
+            let handle = engine
+                .create_block_device_with_rights(pid, scope, BLOCK_WRITE)
+                .unwrap_or_else(|_| fail(b"OFFLINE_REGRANT"));
+            let auth = engine
+                .check_block(pid, handle, BLOCK_WRITE)
+                .unwrap_or_else(|_| fail(b"OFFLINE_REGRANT_AUTH"));
+            r.archive_key = Some(auth.object_key());
+            put(s, 2, 504, handle);
+            print_number(b"VOLUME:OFFLINE:REGRANT_MASK:", mask(&r.lanes[1].policy));
+        }
+        *gate = 2;
+    }
+}
+
+#[cfg(feature = "test-volume-o13-kill")]
+mod kill_test {
+    use super::{
+        fail, m4, print_number, put, runtime, BlockScope, Engine, Operation, Phase, Policy,
+        Runtime, State, BLOCK_WRITE,
+    };
+    use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+
+    static FAULTED: AtomicBool = AtomicBool::new(false);
+    static KILLED: AtomicBool = AtomicBool::new(false);
+    static REGRANTED: AtomicBool = AtomicBool::new(false);
+
+    fn mask(policy: &Policy) -> u64 {
+        policy
+            .latches()
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| entry.is_some_and(|entry| entry.latched))
+            .fold(0, |mask, (index, _)| mask | 1 << index)
+    }
+
+    pub(super) fn grant(r: &mut Runtime) {
+        for (first, count) in [(0, 5), (5, 5)] {
+            r.lanes[1]
+                .policy
+                .register_latch(first, count)
+                .unwrap_or_else(|_| fail(b"KILL_REGISTER"));
+        }
+    }
+
+    pub(super) fn prepare_fault(r: &Runtime, dev: usize, op: Operation) -> bool {
+        if dev == 1 && op == (Operation::Write { sector: 1 }) && !FAULTED.swap(true, Relaxed) {
+            print_number(
+                b"VOLUME:KILL:PREPARE_BEFORE_MASK:",
+                mask(&r.lanes[1].policy),
+            );
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(super) fn rejected(r: &Runtime, dev: usize, op: Operation) {
+        if dev == 1 && op == (Operation::Write { sector: 1 }) {
+            print_number(b"VOLUME:KILL:PREPARE_AFTER_MASK:", mask(&r.lanes[1].policy));
+            print_number(b"VOLUME:KILL:PREPARE_PUBLICATIONS:", r.device_ops[1][1]);
+        }
+    }
+
+    pub(super) fn published(r: &Runtime, dev: usize, op: Operation) {
+        if dev == 1 && op == (Operation::Write { sector: 6 }) {
+            print_number(b"VOLUME:KILL:PUBLISHED_SECTOR:", 6);
+            print_number(b"VOLUME:KILL:BEFORE_KILL_MASK:", mask(&r.lanes[1].policy));
+        }
+    }
+
+    pub(super) fn hold(r: &Runtime, index: usize) -> bool {
+        index == 1
+            && !KILLED.load(Relaxed)
+            && r.lanes[1].policy.request().is_some_and(|request| {
+                request.operation == (Operation::Write { sector: 6 }) && request.published
+            })
+    }
+
+    pub(super) fn kill(s: &mut State) {
+        if KILLED.load(Relaxed) || super::word(s, 1, 456) != 2 {
+            return;
+        }
+        let r = runtime();
+        if !matches!(
+            s.processes[1].status,
+            super::Status::Ready | super::Status::Running
+        ) || !r.lanes[1].policy.request().is_some_and(|request| {
+            request.operation == (Operation::Write { sector: 6 })
+                && request.published
+                && request.completion.is_none()
+        }) {
+            fail(b"KILL_NOT_PUBLISHED");
+        }
+        super::snapshot(s, 1);
+        s.processes[1].status = super::Status::Dying;
+        s.cleanup(1);
+        let r = runtime();
+        r.apps[0].exited = true;
+        r.apps[0].code = 9;
+        KILLED.store(true, Relaxed);
+        print_number(b"VOLUME:KILL:AFTER_KILL_MASK:", mask(&r.lanes[1].policy));
+    }
+
+    pub(super) fn successor(s: &State, r: &mut Runtime, gate: &mut u64) {
+        if !KILLED.load(Relaxed)
+            || s.processes[1].status != super::Status::Dead
+            || r.lanes[1].resetting
+            || r.lanes[1].policy.phase() != Phase::Ready
+        {
+            *gate = (*gate).min(1);
+            return;
+        }
+        if !REGRANTED.swap(true, Relaxed) {
+            let engine = m4::engine();
+            let scope = BlockScope {
+                device: 1,
+                first_sector: 3,
+                sector_count: 17,
+            };
+            let handle = engine
+                .create_block_device_with_rights(s.processes[2].pid, scope, BLOCK_WRITE)
+                .unwrap_or_else(|_| fail(b"KILL_REGRANT"));
+            let auth = engine
+                .check_block(s.processes[2].pid, handle, BLOCK_WRITE)
+                .unwrap_or_else(|_| fail(b"KILL_REGRANT_AUTH"));
+            r.archive_key = Some(auth.object_key());
+            put(s, 2, 504, handle);
+            print_number(b"VOLUME:KILL:REGRANT_MASK:", mask(&r.lanes[1].policy));
+        }
+        *gate = 2;
+    }
+}
+
 /// S09 K5 per-disk admission fixtures (test-volume-k5 only). The hooks only
 /// postpone observation: a held lane's used ring, or a lane-1 reset
 /// acknowledgement, is not read for a while. They add no device call.
@@ -2403,6 +2638,10 @@ fn case() -> u64 {
     } else if cfg!(feature = "test-volume-o13-latch-0x44") {
         // S09 O13 N38 (f/d/g/l) on the device-1 disk. The flow equals the case.
         32
+    } else if cfg!(feature = "test-volume-o13-offline") {
+        44
+    } else if cfg!(feature = "test-volume-o13-kill") {
+        45
     } else if cfg!(feature = "test-volume-k5") {
         // S09 K5 per-disk admission on the device-1 disk; flow == case.
         33
@@ -2463,18 +2702,18 @@ fn flow() -> u64 {
 /// wrong-device case (17), where device 1 holds the archive but the portal
 /// is granted the device-0 archive range.
 fn archive_device() -> bool {
-    matches!(case(), 13..=16 | 18 | 19 | 25..=33)
+    matches!(case(), 13..=16 | 18 | 19 | 25..=33 | 44..=45)
 }
 /// Cases with an archive grant to the portal: the S09 v1 archive cases and
 /// the L2 cases; the install and settings cases (20..=24) keep zero archive I/O.
 fn archive_case() -> bool {
-    matches!(case(), 7..=19 | 25..=33)
+    matches!(case(), 7..=19 | 25..=33 | 44..=45)
 }
 /// Device 1 negotiates writes in the export, too-small, power-cut and L2
 /// export cases. Destination boots also require FLUSH at mount. The archive
 /// restore, wrong-device, verify and L2 26..=30 cases attach it read-only.
 fn device1_writable() -> bool {
-    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=43)
+    matches!(case(), 13 | 15 | 16 | 18 | 25 | 31 | 32 | 34..=36 | 38..=45)
 }
 fn marker() -> &'static [u8] {
     match case() {
@@ -2506,6 +2745,8 @@ fn marker() -> &'static [u8] {
         31 => b"VOLUME:CASE:O13_LATCH:PASS\n",
         32 => b"VOLUME:CASE:O13_LATCH_0X44:PASS\n",
         33 => b"VOLUME:CASE:K5:PASS\n",
+        44 => b"VOLUME:CASE:O13_OFFLINE:PASS\n",
+        45 => b"VOLUME:CASE:O13_KILL:PASS\n",
         34 => b"DEST:CASE:dest-format:PASS\n",
         35 => b"DEST:CASE:dest-format-revoke:PASS\n",
         36 => b"DEST:CASE:dest-format-closed:PASS\n",
@@ -2890,7 +3131,10 @@ pub fn manifest(s: &mut State) {
 /// sector 0 instead and never the device-0 archive range; the wrong-device
 /// case (17) grants the device-0 range while device 1 holds the archive.
 fn archive_grant(s: &mut State, e: &mut Engine, service: u64, clients: [u64; 2], block: u64) {
-    let writes = matches!(case(), 7 | 11 | 12 | 13 | 15 | 16 | 18 | 25 | 31 | 32);
+    let writes = matches!(
+        case(),
+        7 | 11 | 12 | 13 | 15 | 16 | 18 | 25 | 31 | 32 | 44..=45
+    );
     let device = u32::from(archive_device());
     let scope = BlockScope {
         device,
@@ -2986,6 +3230,10 @@ fn archive_grant(s: &mut State, e: &mut Engine, service: u64, clients: [u64; 2],
     // after the escape count above (which covers the archive object only).
     #[cfg(feature = "test-volume-o13-latch-0x44")]
     latch44_test::grant(s, e, clients[0], handle);
+    #[cfg(feature = "test-volume-o13-offline")]
+    offline_test::grant(runtime());
+    #[cfg(feature = "test-volume-o13-kill")]
+    kill_test::grant(runtime());
     runtime().archive_key = Some(auth.object_key());
     put(s, 1, 504, handle);
 }
@@ -3279,7 +3527,15 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     // O13 L1b: from here a device-side refusal of a WRITE or FLUSH latches
     // (latch_operation ignores READ); the lane's own transient -8 does not.
     if r.lanes[dev].offline != 0 {
+        #[cfg(feature = "test-volume-o13-offline")]
+        if dev == 1 {
+            offline_test::before(&r.lanes[dev].policy, op);
+        }
         r.lanes[dev].policy.latch_operation(op);
+        #[cfg(feature = "test-volume-o13-offline")]
+        if dev == 1 {
+            offline_test::refused(r, op);
+        }
         return Err(r.lanes[dev].offline);
     }
     // K5: only this device's own state can refuse the submission.
@@ -3306,19 +3562,25 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             return Err(err(e));
         }
     };
+    #[cfg(feature = "test-volume-o13-kill")]
+    let bad_descriptor = kill_test::prepare_fault(r, dev, op);
+    #[cfg(not(feature = "test-volume-o13-kill"))]
+    let bad_descriptor = false;
     device_access();
     if let Err(error) =
         r.lanes[dev]
             .device
             .as_mut()
             .unwrap()
-            .prepare_operation(op, input.as_ref(), false)
+            .prepare_operation(op, input.as_ref(), bad_descriptor)
     {
         r.lanes[dev]
             .policy
             .reject_prepared(binding, request.ticket)
             .unwrap();
         r.lanes[dev].policy.latch_operation(op);
+        #[cfg(feature = "test-volume-o13-kill")]
+        kill_test::rejected(r, dev, op);
         return Err(err(error));
     }
     r.lanes[dev]
@@ -3338,6 +3600,8 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         .unwrap();
     r.publications[operation_index(op)] += 1;
     r.device_ops[dev][operation_index(op)] += 1;
+    #[cfg(feature = "test-volume-o13-kill")]
+    kill_test::published(r, dev, op);
     #[cfg(feature = "test-volume-o13-latch")]
     latch_test::published(r, dev, op, input.as_ref());
     #[cfg(feature = "test-volume-k5")]
@@ -3460,7 +3724,9 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         if lane.device.is_some() {
             device_access();
         }
-        if lane.device.as_ref().is_some_and(Device::reset_acknowledged) {
+        if !(cfg!(feature = "test-volume-o13-offline") && index == 1)
+            && lane.device.as_ref().is_some_and(Device::reset_acknowledged)
+        {
             device_access();
             // SAFETY: Real reset acknowledgement permits reuse of the same
             // pinned owned RAM pages and permanent validated supervisor MMIO.
@@ -3499,10 +3765,18 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
             lane.resetting = false;
             lane.quarantined = true;
             lane.offline = -13;
+            #[cfg(feature = "test-volume-o13-offline")]
+            if index == 1 {
+                offline_test::failed(r);
+            }
         }
         return;
     }
     if r.lanes[index].offline != 0 || r.lanes[index].policy.phase() != Phase::Published {
+        return;
+    }
+    #[cfg(feature = "test-volume-o13-kill")]
+    if kill_test::hold(r, index) {
         return;
     }
     let request = r.lanes[index].policy.request().unwrap();
@@ -3521,6 +3795,10 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         #[cfg(feature = "test-volume-k5")]
         k5_test::timed_out(index);
         reset(r, index, now);
+        #[cfg(feature = "test-volume-o13-offline")]
+        if index == 1 && matches!(request.operation, Operation::Read { .. }) {
+            offline_test::timeout(r);
+        }
         #[cfg(feature = "test-volume-o13-latch")]
         if index == 1 && timed_out_read(&r.lanes[index]) {
             print_number(
@@ -3542,7 +3820,8 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     // The timeout fixture also withholds observation until the real deadline.
     #[cfg(any(
         feature = "test-volume-o13-latch",
-        feature = "test-volume-o13-latch-0x44"
+        feature = "test-volume-o13-latch-0x44",
+        feature = "test-volume-o13-offline"
     ))]
     if index == 1 && r.device_ops[1][0] == 1 && matches!(request.operation, Operation::Read { .. })
     {
@@ -3813,6 +4092,15 @@ fn barriers(s: &State) {
     }
     #[cfg(feature = "test-volume-o13-latch-0x44")]
     latch44_test::successor(s, r, &mut gates[1]);
+    #[cfg(feature = "test-volume-o13-offline")]
+    {
+        if r.lanes[1].offline == -13 {
+            gates[0] = 4;
+        }
+        offline_test::successor(s, r, &mut gates[1]);
+    }
+    #[cfg(feature = "test-volume-o13-kill")]
+    kill_test::successor(s, r, &mut gates[1]);
     #[cfg(feature = "test-volume-dest-format")]
     dest_test::gates(s, &mut gates);
     for slot in 1..SLOTS {
@@ -3824,6 +4112,10 @@ fn barriers(s: &State) {
 
 pub fn poll(s: &mut State) -> Option<*const u64> {
     advance(s);
+    #[cfg(feature = "test-volume-o13-offline")]
+    offline_test::kill(s);
+    #[cfg(feature = "test-volume-o13-kill")]
+    kill_test::kill(s);
     if s.unexpected || s.fault {
         broker_diagnostic(runtime());
         fail(b"USER_OR_PROTOCOL");
@@ -3911,9 +4203,19 @@ fn finish(s: &mut State) -> ! {
             r.completions[1],
             r.completions[2],
         ];
+        #[cfg(feature = "test-volume-o13-offline")]
+        let completions = [
+            r.completions[0] + r.timeouts,
+            r.completions[1],
+            r.completions[2],
+        ];
+        #[cfg(feature = "test-volume-o13-kill")]
+        let completions = [r.completions[0], r.completions[1] + 1, r.completions[2]];
         #[cfg(not(any(
             feature = "test-volume-o13-latch",
             feature = "test-volume-o13-latch-0x44",
+            feature = "test-volume-o13-offline",
+            feature = "test-volume-o13-kill",
             feature = "test-volume-k5"
         )))]
         let completions = r.completions;
@@ -3988,6 +4290,16 @@ fn finish(s: &mut State) -> ! {
             // N38: every disk-1 operation belongs to the archive holder,
             // including the successor in case 32. The host checks counts.
             31 | 32 => d[1] == a,
+            44 => {
+                d[1] == a && a == [1, 0, 0] && r.lanes[1].offline == -13 && r.lanes[1].quarantined
+            }
+            45 => {
+                d[1] == a
+                    && a == [0, 1, 0]
+                    && r.lanes[1].offline == 0
+                    && !r.lanes[1].quarantined
+                    && r.lanes[1].policy.phase() == Phase::Ready
+            }
             // K5: the portal's disk-1 READs only; the host checks the K5 counts.
             33 => d[1] == a && a[1..] == [0, 0],
             _ => a == [0; 3],
