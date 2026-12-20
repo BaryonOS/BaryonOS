@@ -374,14 +374,15 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
 
     if light_shell:
         # Boot 2 must repaint the trusted header, both title bars beyond the
-        # focus gradient and Orbit before input. App themes are independent.
+        # focus gradient and Orbit before input. Keep the 64 x 8 strips clear
+        # of title controls. Application palettes are independent.
         for region, x0, y0, color in (
             ("header", 160, 12, b"\xed\xf0\xf7"),
             ("Files title", 680, 86, b"\xff\xfd\xf9"),
-            ("Calculator title", 1152, 112, b"\xff\xfd\xf9"),
+            ("Calculator title", 1152, 104, b"\xff\xfd\xf9"),
             ("Orbit", 700, 692, b"\xff\xff\xff"),
         ):
-            if any(pixel(x, y) != color for y in range(y0, y0 + 16) for x in range(x0, x0 + 32)):
+            if any(pixel(x, y) != color for y in range(y0, y0 + 8) for x in range(x0, x0 + 64)):
                 raise ValueError(f"Product {region} has not painted the restored light theme")
         result["light_shell_observed"] = True
 
