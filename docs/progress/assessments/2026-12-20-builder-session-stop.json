@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "3aca8ec2467a730964c6077ac59d7be9f8a62448",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/session-stop-order",
+  "task": "Resolve a dirty document after refusing shutdown or restart on the native desktop",
+  "criteria": [
+    "H05",
+    "U05",
+    "R01"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S04 advanced on the packaged native-window-session-net desktop. Files refused shutdown and restart before offering Cancel, Save and Discard. Explicit retry led to S5 or a guest reset. A second desktop reopened revision 3. The discard and reopen disks matched the saved disk. See docs/implementation/NATIVE-MATERIAAL.md. Host tests and local QEMU evidence leave unresponsive-app recovery, failed storage flush, physical power states and human validation open. No criterion or release acceptance change."
+}
