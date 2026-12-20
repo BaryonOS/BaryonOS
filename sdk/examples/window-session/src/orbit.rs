@@ -4,10 +4,7 @@ use nieuw_os_graphics::{
     mark,
     text::labels::UI,
     theme::rgb,
-    tokens::{
-        component::horizon_orbit::{GAP, HEIGHT, INSET, TARGET},
-        dark,
-    },
+    tokens::component::horizon_orbit::{GAP, HEIGHT, INSET, TARGET},
     Canvas, Font, Rect, Size, Weight,
 };
 
@@ -129,7 +126,7 @@ impl Orbit {
         }
         let scale = b.height / HEIGHT;
         let s = scale as i32;
-        if let Some((area, pixels)) = backdrop.filter(|(area, _)| *area == b) {
+        if let Some((area, pixels)) = backdrop.filter(|(area, _)| *area == b && k == Chrome::DARK) {
             crate::shell::blit(c, area, pixels);
         } else {
             c.fill_rect(b, k.dock_bar);
@@ -145,11 +142,7 @@ impl Orbit {
             line(c, Rect::new(x, self.search.y, scale, self.search.height));
         }
         let contrast = k == Chrome::CONTRAST;
-        let accent = if contrast {
-            k.palette.accent
-        } else {
-            rgb(dark::HORIZON_ACCENT)
-        };
+        let accent = k.dock_accent;
         let font = Font::new(Size::Small, Weight::Regular, scale == 2);
         let text_y = self.menu.y + ((self.menu.height - font.height()) / 2) as i32;
         let mut button = |r: Rect, icon: Option<Symbol>, label: &str, state: State| {
@@ -168,7 +161,7 @@ impl Orbit {
                 if contrast {
                     c.stroke_rounded_rect(r, 5 * scale, scale, accent);
                 } else {
-                    let mist = dark::HORIZON_MIST;
+                    let mist = k.mist;
                     c.translucent_rounded_rect(r, 5 * scale, rgb(mist), (mist >> 24) as u8);
                 }
                 accent
@@ -200,7 +193,12 @@ impl Orbit {
             if let Some(icon) = icon {
                 c.symbol(glyph, icon, color);
             } else {
-                mark::draw(c, glyph, 6 * scale, mark::Variant::Compact, mark::ON_DARK);
+                let colors = if k == Chrome::LIGHT {
+                    mark::ON_LIGHT
+                } else {
+                    mark::ON_DARK
+                };
+                mark::draw(c, glyph, 6 * scale, mark::Variant::Compact, colors);
             }
             if !compact {
                 c.text(r.x + (LABEL_X * scale) as i32, text_y, label, font, color);

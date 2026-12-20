@@ -14,8 +14,8 @@ use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
 use nieuw_os_graphics::icon::orbital::Symbol;
 use nieuw_os_graphics::text::labels::UI;
-use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK};
-use nieuw_os_graphics::tokens::{contrast, dark};
+use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
+use nieuw_os_graphics::tokens::{contrast, dark, light};
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core::Settings as Record;
 use nieuw_os_settings_volume_example::proto;
@@ -38,8 +38,7 @@ const fn opaque(argb: u32) -> u32 {
 }
 /// Raised trusted surface: unfocused controls and the active dock button.
 const RAISED: u32 = opaque(dark::COLOR_SURFACE_RAISED);
-/// Colour roles of the trusted shell, desktop and dock. Dark is the default;
-/// the system high-contrast setting selects [`Chrome::CONTRAST`].
+/// Colour roles of the trusted shell, window frames and dock.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Chrome {
     pub palette: Palette,
@@ -51,8 +50,12 @@ pub struct Chrome {
     pub dock_text: u32,
     pub dock_icon: u32,
     pub dock_marker: u32,
+    pub dock_accent: u32,
+    pub title_bar: u32,
+    pub title_pressed: u32,
     /// Straight ARGB over the actual backing.
     pub dock_line: u32,
+    pub mist: u32,
     pub menu: u32,
     pub menu_line: u32,
     pub line_strong: u32,
@@ -70,13 +73,38 @@ impl Chrome {
         dock_text: opaque(dark::HORIZON_INK),
         dock_icon: opaque(dark::HORIZON_MUTED),
         dock_marker: opaque(dark::HORIZON_MUTED),
+        dock_accent: opaque(dark::HORIZON_ACCENT),
+        title_bar: opaque(dark::HORIZON_BG),
+        title_pressed: opaque(dark::HORIZON_KEY_BASE),
         dock_line: dark::HORIZON_HAIR,
+        mist: dark::HORIZON_MIST,
         menu: opaque(dark::COLOR_SURFACE),
         menu_line: opaque(dark::COLOR_LINE),
         line_strong: opaque(dark::COLOR_LINE_STRONG),
         blade: opaque(dark::COLOR_BLADE),
         selection: dark::COLOR_SELECTION,
         hover_strong: dark::COLOR_HOVER_STRONG,
+    };
+    pub const LIGHT: Self = Self {
+        palette: ORBITAAL_LIGHT,
+        raised: opaque(light::COLOR_SURFACE_RAISED),
+        danger: opaque(light::COLOR_DANGER),
+        dock_bar: opaque(light::HORIZON_PANEL),
+        dock_hover: opaque(light::HORIZON_LIT),
+        dock_text: opaque(light::HORIZON_INK),
+        dock_icon: opaque(light::HORIZON_MUTED),
+        dock_marker: opaque(light::HORIZON_MUTED),
+        dock_accent: opaque(light::HORIZON_ACCENT),
+        title_bar: opaque(light::HORIZON_BG),
+        title_pressed: opaque(light::HORIZON_KEY_BASE),
+        dock_line: light::HORIZON_HAIR,
+        mist: light::HORIZON_MIST,
+        menu: opaque(light::COLOR_SURFACE),
+        menu_line: opaque(light::COLOR_LINE),
+        line_strong: opaque(light::COLOR_LINE_STRONG),
+        blade: opaque(light::COLOR_BLADE),
+        selection: light::COLOR_SELECTION,
+        hover_strong: light::COLOR_HOVER_STRONG,
     };
     /// Opaque black surfaces, white text and lines, yellow focus.
     pub const CONTRAST: Self = Self {
@@ -88,7 +116,11 @@ impl Chrome {
         dock_text: ORBITAAL_CONTRAST.text,
         dock_icon: ORBITAAL_CONTRAST.muted,
         dock_marker: opaque(contrast::COLOR_LINE_STRONG),
+        dock_accent: ORBITAAL_CONTRAST.accent,
+        title_bar: ORBITAAL_CONTRAST.background,
+        title_pressed: ORBITAAL_CONTRAST.accent_soft,
         dock_line: contrast::MATERIAL_GLASS_LINE,
+        mist: contrast::HORIZON_MIST,
         menu: opaque(contrast::COLOR_SURFACE),
         menu_line: opaque(contrast::COLOR_LINE),
         line_strong: opaque(contrast::COLOR_LINE_STRONG),
@@ -105,7 +137,7 @@ pub const DOCK_HOVER: u32 = Chrome::DARK.dock_hover;
 pub const DOCK_ACTIVE: u32 = Chrome::DARK.raised;
 pub const DOCK_TEXT: u32 = Chrome::DARK.dock_text;
 pub const DOCK_ICON: u32 = Chrome::DARK.dock_icon;
-pub const DOCK_ACCENT: u32 = opaque(dark::HORIZON_ACCENT);
+pub const DOCK_ACCENT: u32 = Chrome::DARK.dock_accent;
 pub const DOCK_MARKER: u32 = Chrome::DARK.dock_marker;
 /// Stable slot metadata. Use Orbit::item for physical geometry.
 pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
@@ -475,13 +507,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .is_none_or(|client| client.report() & settings::SHOWN != 0)
             .then(|| self.high_contrast())
     }
-    /// Colour roles of the trusted shell for the shown theme. Light applies
-    /// only to Settings; the shell keeps dark for it.
+    /// The shown theme changes locally or on a settings reply, never on a pending write.
     pub fn chrome(&self) -> Chrome {
-        if self.high_contrast() {
-            Chrome::CONTRAST
-        } else {
-            Chrome::DARK
+        match self.settings.theme() {
+            settings::Theme::Light => Chrome::LIGHT,
+            settings::Theme::Dark => Chrome::DARK,
+            settings::Theme::Contrast => Chrome::CONTRAST,
         }
     }
     /// Connects the resident settings service and queues the start-up GET.

@@ -21,6 +21,40 @@ fn contrast(a: u32, b: u32) -> f64 {
 }
 
 #[test]
+fn light_shell_text_and_focus_meet_contrast_on_each_trusted_surface() {
+    use nieuw_os_graphics::blend;
+    use nieuw_os_window_session::shell::Chrome;
+    let k = Chrome::LIGHT;
+    let p = k.palette;
+    for bg in [
+        p.background,
+        p.desktop_start,
+        p.surface,
+        k.raised,
+        p.accent_soft,
+    ] {
+        for ink in [p.text, p.muted, k.danger] {
+            assert!(contrast(ink, bg) >= 4.5, "shell {ink:06x} on {bg:06x}");
+        }
+        assert!(contrast(p.accent, bg) >= 3.0);
+    }
+    let focus = |bg| blend(k.mist, bg, (k.mist >> 24) as u8);
+    for bg in [
+        k.dock_bar,
+        focus(k.dock_bar),
+        k.dock_hover,
+        k.title_bar,
+        focus(k.title_bar),
+        k.title_pressed,
+    ] {
+        for ink in [k.dock_text, k.dock_icon, k.dock_accent] {
+            assert!(contrast(ink, bg) >= 4.5, "Horizon {ink:06x} on {bg:06x}");
+        }
+        assert!(contrast(k.dock_marker, bg) >= 3.0);
+    }
+}
+
+#[test]
 fn dock_and_header_roles_meet_wcag_on_the_actual_dark_desktop() {
     let backing = vec![0; MAX_PIXELS];
     for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2), (800, 500, 1)] {

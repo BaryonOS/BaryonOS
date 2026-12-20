@@ -7,7 +7,7 @@ use nieuw_os_graphics::blur::frost_scratch_len_downsampled;
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::tokens::{
     component::{horizon_chrome as chrome, horizon_orbit},
-    dark::{self, HORIZON_ORBIT_TINT},
+    dark::HORIZON_ORBIT_TINT,
 };
 use nieuw_os_graphics::{cursor, theme, Canvas, Font, Rect, Size, Weight};
 /// Orbital ink with a white contrast halo, unchanged from the previous pointer.
@@ -22,7 +22,7 @@ use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
 use crate::settings;
-use crate::shell::{desktop_shortcut, Shell};
+use crate::shell::{desktop_shortcut, Chrome, Shell};
 use nieuw_os_graphics::icon::orbital::Symbol;
 
 pub mod sem1;
@@ -221,7 +221,7 @@ fn frost_len(width: u32, scale: u32) -> usize {
 
 /// Horizon's focused chrome fades from mist to clear at 64% along 112°.
 /// The 5:2 projection keeps the integer gradient fixed across damage tiles.
-fn title_mist(c: &mut Canvas<'_>, frame: Rect, scale: u32) {
+fn title_mist(c: &mut Canvas<'_>, frame: Rect, scale: u32, chrome: &Chrome) {
     let title = Rect::new(frame.x, frame.y, frame.width, TITLE_HEIGHT * scale);
     let clip = c.bounds();
     if !title.intersects(clip) {
@@ -229,7 +229,7 @@ fn title_mist(c: &mut Canvas<'_>, frame: Rect, scale: u32) {
     }
     let end = (5 * title.width + 2 * title.height) * 64 / 100;
     let radius = FRAME_RADIUS * scale;
-    let mist = dark::HORIZON_MIST;
+    let mist = chrome.mist;
     let right = (clip.x + clip.width as i32).min(frame.x + (end / 5) as i32);
     let bottom = (clip.y + clip.height as i32).min(frame.y + title.height as i32);
     for y in frame.y.max(clip.y)..bottom {
@@ -252,7 +252,7 @@ fn title_mist(c: &mut Canvas<'_>, frame: Rect, scale: u32) {
             scale,
         ),
         0,
-        dark::HORIZON_INK,
+        chrome.dock_text,
         35,
     );
 }
@@ -427,8 +427,12 @@ impl Scene {
     pub fn refresh_frost(&mut self, backing: &mut [u32]) -> Result<bool, Invalid> {
         let dock = self.dock();
         let key = (self.width, self.height, dock);
-        // High contrast keeps the dock opaque: no Frost is computed or shown.
-        if self.transparency_opaque || self.shell.high_contrast() || self.frost == Some(key) {
+        // The light tint over Binding cannot sustain text contrast. Both
+        // Light and Contrast use their opaque panels and leave Dark's cache intact.
+        if self.transparency_opaque
+            || self.shell.settings().theme() != settings::Theme::Dark
+            || self.frost == Some(key)
+        {
             return Ok(false);
         }
         self.frost = None;
@@ -467,7 +471,7 @@ impl Scene {
         let dock = self.dock();
         let len = (dock.width * dock.height) as usize;
         (!self.transparency_opaque
-            && !self.shell.high_contrast()
+            && self.shell.settings().theme() == settings::Theme::Dark
             && self.frost == Some((self.width, self.height, dock)))
         .then(|| backing.get(self.frost_offset..self.frost_offset + len))
         .flatten()
@@ -1691,12 +1695,16 @@ impl Scene {
     /// the whole viewport: a Settings page change damages only its panel, while
     /// the surround changes colour too.
     pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
-        let contrast = self
-            .shell
-            .confirmed_high_contrast()
-            .filter(|&contrast| delivered != Some(contrast))?;
-        damage.mark(Rect::new(0, 0, self.width, self.height));
-        Some(contrast)
+        let contrast = self.shell.confirmed_high_contrast()?;
+        let theme = self.shell.settings().theme();
+        let changed = delivered != Some(contrast);
+        // Dark and Light share one app appearance bit. Their trusted surfaces
+        // must still repaint when a local Settings edit marks only the panel.
+        if changed || damage.theme != theme {
+            damage.theme = theme;
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
+        changed.then_some(contrast)
     }
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
@@ -2413,7 +2421,13 @@ impl Scene {
                     <= i64::from(dock.y) + i64::from(dock.height)
         });
         if !under_frost {
-            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
+            // Binding stays behind both normal shell themes.
+            let wallpaper = if self.shell.high_contrast() {
+                palette
+            } else {
+                theme::ORBITAAL_DARK
+            };
+            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), wallpaper);
         }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
@@ -2444,15 +2458,11 @@ impl Scene {
                     },
                 )
             } else {
-                let hair = dark::HORIZON_HAIR;
+                let hair = k.dock_line;
                 (
-                    theme::rgb(dark::HORIZON_BG),
-                    theme::rgb(if focused {
-                        dark::HORIZON_INK
-                    } else {
-                        dark::HORIZON_MUTED
-                    }),
-                    nieuw_os_graphics::blend(hair, dark::HORIZON_BG, (hair >> 24) as u8),
+                    k.title_bar,
+                    if focused { k.dock_text } else { k.dock_icon },
+                    nieuw_os_graphics::blend(hair, k.title_bar, (hair >> 24) as u8),
                 )
             };
             c.rounded_rect(
@@ -2467,7 +2477,7 @@ impl Scene {
             );
             c.rounded_rect(frame, FRAME_RADIUS * s, title_background);
             if focused && !contrast {
-                title_mist(&mut c, frame, s);
+                title_mist(&mut c, frame, s, &k);
             }
             c.symbol(
                 Rect::new(
@@ -2498,15 +2508,15 @@ impl Scene {
                         let tint = if pressed { k.selection } else { k.hover_strong };
                         nieuw_os_graphics::blend(tint, title_background, (tint >> 24) as u8)
                     } else if pressed {
-                        theme::rgb(dark::HORIZON_KEY_BASE)
+                        k.title_pressed
                     } else {
-                        theme::rgb(dark::HORIZON_LIT)
+                        k.dock_hover
                     };
                     c.rounded_rect(bounds, 6 * s, fill);
                     if contrast {
                         palette.text
                     } else {
-                        theme::rgb(dark::HORIZON_INK)
+                        k.dock_text
                     }
                 } else {
                     ink
@@ -2989,6 +2999,7 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
+    theme: settings::Theme,
     width: u32,
     height: u32,
     cursor: usize,
@@ -3007,6 +3018,7 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
+            theme: settings::Theme::Dark,
             width,
             height,
             cursor: 0,

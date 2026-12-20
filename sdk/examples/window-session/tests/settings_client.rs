@@ -11,7 +11,7 @@ use nieuw_os_settings_volume_example::{
 use nieuw_os_window_session::{
     boot::Bootstrap,
     settings::{self, Theme},
-    shell::{Command, Page, Shell},
+    shell::{Chrome, Command, Page, Shell},
 };
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
@@ -121,6 +121,10 @@ fn committed_light() -> u64 {
 fn get_committed_applies_theme_and_motion_without_a_notice() {
     let shell = connected(COMMITTED, committed_light());
     assert_eq!(shell.settings().theme(), Theme::Light);
+    assert_eq!(
+        shell.chrome().palette,
+        nieuw_os_graphics::theme::ORBITAAL_LIGHT
+    );
     assert!(!shell.reduced_motion);
     assert_eq!(shell.notice(), "");
 }
@@ -290,6 +294,7 @@ fn failed_rejected_unavailable_or_silent_writes_are_never_shown_as_saved() {
             };
             assert!(deliver(&mut shell, &frame, status, value));
             assert_eq!(shell.settings().theme(), Theme::Light, "{status}");
+            assert_eq!(shell.chrome(), Chrome::LIGHT, "{status}");
             assert!(!shell.reduced_motion, "{status}");
             assert_eq!(shell.notice(), UI.settings_not_saved);
         }
@@ -1013,15 +1018,10 @@ fn apps_receive_only_a_confirmed_system_contrast() {
 }
 
 #[test]
-fn only_a_shown_contrast_theme_switches_the_system_chrome() {
-    use nieuw_os_window_session::shell::Chrome;
+fn system_chrome_tracks_the_shown_theme_only_after_confirmation() {
     let shell = connected(COMMITTED, committed_light());
     assert!(!shell.high_contrast());
-    assert_eq!(
-        shell.chrome(),
-        Chrome::DARK,
-        "Light applies only to Settings"
-    );
+    assert_eq!(shell.chrome(), Chrome::LIGHT);
     let contrast = record(RecordTheme::Dark, 125, false, Contrast::High);
     let mut shell = connected(COMMITTED, contrast);
     assert!(shell.high_contrast());
@@ -1031,7 +1031,42 @@ fn only_a_shown_contrast_theme_switches_the_system_chrome() {
     let (_, frame) = request(&mut shell);
     assert!(shell.high_contrast());
     assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
-    assert_eq!(shell.chrome(), Chrome::DARK);
+    assert_eq!(shell.chrome(), Chrome::LIGHT);
+}
+
+#[test]
+fn light_reset_and_undo_repaint_without_another_app_appearance_event() {
+    use nieuw_os_window_session::scene::{Damage, Scene};
+    let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
+    scene.shell = enter();
+    scene.shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut scene.shell);
+    let mut damage = Damage::new(D.0, D.1).unwrap();
+    assert_eq!(scene.appearance_change(None, &mut damage), None);
+    assert_eq!(scene.shell.chrome(), Chrome::DARK);
+    assert!(deliver(
+        &mut scene.shell,
+        &frame,
+        COMMITTED,
+        committed_light()
+    ));
+    let delivered = scene.appearance_change(None, &mut damage);
+    assert_eq!(delivered, Some(false));
+    for (action, before, after) in [
+        (UI.reset_settings, Chrome::LIGHT, Chrome::DARK),
+        (UI.undo_reset, Chrome::DARK, Chrome::LIGHT),
+    ] {
+        while damage.next_tile().is_some() {}
+        click(&mut scene.shell, action);
+        let (set, frame) = request(&mut scene.shell);
+        assert_eq!(scene.shell.chrome(), before);
+        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        assert!(!damage.has_pending());
+        assert!(deliver(&mut scene.shell, &frame, COMMITTED, set.value));
+        assert_eq!(scene.shell.chrome(), after);
+        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        assert!(damage.has_pending());
+    }
 }
 
 #[test]
