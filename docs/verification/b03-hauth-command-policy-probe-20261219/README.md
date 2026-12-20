@@ -285,8 +285,10 @@ run, file-read hygiene and fail-closed guards were added without changing the
 successful policy path: the scripts now bound swtpm socket startup, refuse a
 TPM disconnect or failed PCR extend, and make full-stream determinism a real
 check. The PCR 4 command also restores the evidence directory and records its
-partial transcript when a boot fails. Each invocation starts a fresh in-memory
-transcript. `test_probe.py` covers those failure paths. The current HAUTH
+partial transcript as `transcript-pcr4-failed.txt` when a boot fails, without
+replacing a prior successful transcript. Each invocation starts a fresh
+in-memory transcript, and a failure-transcript write error cannot replace the
+original probe exception. `test_probe.py` covers those failure paths. The current HAUTH
 script was re-executed against the committed PCR input with exit status 0.
 The current PCR 4 script also passed all four cases against a newly built loader; those
 new-loader values are intentionally not substituted for the unchanged Part 1

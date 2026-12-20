@@ -17,7 +17,8 @@ point patched to return EFI_NOT_FOUND, so the firmware falls through to A).
 
 Usage: python3 -B pcr4_boot.py <workdir> <repo-root> <loader-A.efi>
 Writes pcr4-events.json and transcript-pcr4.txt into the current directory
-of the caller (the evidence directory); raw logs stay in <workdir>.
+of the caller (the evidence directory). A failed run writes its partial output
+to transcript-pcr4-failed.txt instead; raw logs stay in <workdir>.
 """
 import hashlib
 import json
@@ -370,11 +371,19 @@ def run_probe(args):
     OUT.clear()
     evidence = os.getcwd()
     try:
-        return main(*args)
-    finally:
-        os.chdir(evidence)
-        with open("transcript-pcr4.txt", "w") as f:
-            f.write("\n".join(OUT) + "\n")
+        result = main(*args)
+    except BaseException:
+        try:
+            os.chdir(evidence)
+            with open("transcript-pcr4-failed.txt", "w") as f:
+                f.write("\n".join(OUT) + "\n")
+        except OSError as error:
+            print(f"failed to write probe failure transcript: {error}", file=sys.stderr)
+        raise
+    os.chdir(evidence)
+    with open("transcript-pcr4.txt", "w") as f:
+        f.write("\n".join(OUT) + "\n")
+    return result
 
 
 if __name__ == "__main__":

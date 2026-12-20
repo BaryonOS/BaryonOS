@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import os
 import tempfile
 import unittest
@@ -53,6 +54,7 @@ class ProbeFailureTests(unittest.TestCase):
         previous = Path.cwd()
         self.addCleanup(os.chdir, previous)
         os.chdir(evidence)
+        (evidence / "transcript-pcr4.txt").write_text("successful run\n")
 
         def fail(*_):
             os.chdir(run)
@@ -65,8 +67,26 @@ class ProbeFailureTests(unittest.TestCase):
             PCR4.run_probe(("work", "repo", "loader"))
 
         self.assertTrue(os.path.samefile(Path.cwd(), evidence))
-        self.assertEqual((evidence / "transcript-pcr4.txt").read_text(), "failure before summary\n")
-        self.assertFalse((run / "transcript-pcr4.txt").exists())
+        self.assertEqual((evidence / "transcript-pcr4.txt").read_text(), "successful run\n")
+        self.assertEqual((evidence / "transcript-pcr4-failed.txt").read_text(),
+                         "failure before summary\n")
+        self.assertFalse((run / "transcript-pcr4-failed.txt").exists())
+
+    def test_failure_transcript_write_does_not_replace_probe_exception(self):
+        evidence = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        previous = Path.cwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(evidence)
+        error = io.StringIO()
+
+        with unittest.mock.patch.object(PCR4, "main", side_effect=RuntimeError("boot failed")), \
+                unittest.mock.patch.object(PCR4, "OUT", ["partial"]), \
+                unittest.mock.patch("builtins.open", side_effect=OSError("disk full")), \
+                unittest.mock.patch.object(PCR4.sys, "stderr", error), \
+                self.assertRaisesRegex(RuntimeError, "boot failed"):
+            PCR4.run_probe(("work", "repo", "loader"))
+
+        self.assertIn("disk full", error.getvalue())
 
     def test_second_probe_starts_a_fresh_transcript(self):
         evidence = Path(self.enterContext(tempfile.TemporaryDirectory()))
