@@ -41,19 +41,38 @@ fn usage_and_cell_errors_have_no_success_shaped_output() {
 
 #[test]
 fn error_messages_show_a1_addresses_without_internal_debug_coordinates() {
-    for (args, expected) in [
+    for (args, english, dutch) in [
         (
             vec!["--set", "A1", "=A1+1", "--get", "A1"],
+            "Cell A1: circular cell reference",
             "Cel A1: circulaire celverwijzing",
         ),
-        (vec!["--get", "B1"], "Cel B1: verwezen cel ontbreekt"),
-        (vec!["--get", "a1"], "Ongeldig adres 'a1'"),
+        (
+            vec!["--get", "B1"],
+            "Cell B1: referenced cell is missing",
+            "Cel B1: verwezen cel ontbreekt",
+        ),
+        (
+            vec!["--get", "a1"],
+            "Invalid address 'a1'",
+            "Ongeldig adres 'a1'",
+        ),
+        (
+            vec!["--set", "A1", "=1/0", "--get", "A1"],
+            "Cell A1: Cannot divide by zero. (position ",
+            "Cel A1: Delen door nul kan niet. (positie ",
+        ),
     ] {
+        let expected = if cfg!(feature = "locale-nl") {
+            dutch
+        } else {
+            english
+        };
         let output = Command::new(env!("CARGO_BIN_EXE_sheet-calc"))
             .args(&args)
             .output()
             .unwrap();
-        assert!(!output.status.success(), "{args:?}");
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
         assert!(output.stdout.is_empty(), "{args:?}");
         let error = String::from_utf8(output.stderr).unwrap();
         assert!(error.contains(expected), "got: {error}");
