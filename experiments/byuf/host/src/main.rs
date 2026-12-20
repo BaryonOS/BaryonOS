@@ -146,7 +146,6 @@ fn run() -> Result<()> {
         let (a, n) = p.location(IMAGE, seq as u32)?;
         s.images.push((a, a + n as u64));
     }
-    let mut revision = p.head().revision;
     let mut answer = String::from("ok");
     match action {
         "pack" | "parity" | "recover" => {}
@@ -176,7 +175,7 @@ fn run() -> Result<()> {
                     }
                     answer = "interrupted".to_owned();
                 } else {
-                    revision = result?.head().revision;
+                    result?;
                 }
             }
         }
@@ -217,7 +216,7 @@ fn run() -> Result<()> {
         return Err(Error::Integrity);
     }
     let nanos = start.elapsed().as_nanos();
-    println!("{} {} {} {} rev={} size={} read={} written={} image_reads={} content_keys={} metadata_keys={} index_keys={}",action,nanos,rss(),answer,revision,s.extent()?,s.reads,s.writes,s.image_reads,keys.counts[0],keys.counts[1],keys.counts[2]);
+    println!("{} {} {} {} size={} read={} written={} image_reads={} content_keys={} metadata_keys={} index_keys={}",action,nanos,rss(),answer,s.extent()?,s.reads,s.writes,s.image_reads,keys.counts[0],keys.counts[1],keys.counts[2]);
     Ok(())
 }
 fn main() {

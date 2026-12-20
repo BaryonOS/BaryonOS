@@ -167,13 +167,20 @@ fn repair(d: &mut [u8], digest: Hash, n: usize) -> Result<()> {
     }
     Err(Error::Integrity)
 }
-fn encrypt(key: &Secret, nonce: [u8; 12], aad: &[u8], plain: &[u8], rs: bool) -> Result<Vec<u8>> {
+fn encrypt(
+    key: &Secret,
+    k: &mut impl Keyring,
+    aad: &[u8],
+    plain: &[u8],
+    rs: bool,
+) -> Result<Vec<u8>> {
     let n = plain.len() + 28;
     let mut d = vec![0; span(n, rs)];
-    d[..12].copy_from_slice(&nonce);
+    k.random(&mut d[..12])?;
+    let nonce = Nonce::from(bytes::<12>(&d, 0));
     d[12..n - 16].copy_from_slice(plain);
     let tag = ChaCha20Poly1305::new((&**key).into())
-        .encrypt_inout_detached(&Nonce::from(nonce), aad, (&mut d[12..n - 16]).into())
+        .encrypt_inout_detached(&nonce, aad, (&mut d[12..n - 16]).into())
         .map_err(|_| Error::Integrity)?;
     d[n - 16..n].copy_from_slice(&tag);
     if rs {
@@ -694,15 +701,7 @@ impl Tx {
         let mut aad = [0; 64];
         aad[..32].copy_from_slice(&p.header);
         aad[32..].copy_from_slice(&r.0[..32]);
-        let mut nonce = [0; 12];
-        k.random(&mut nonce)?;
-        let d = encrypt(
-            &k.key(&p.id, &p.env, domain(kind))?,
-            nonce,
-            &aad,
-            payload,
-            p.rs,
-        )?;
+        let d = encrypt(&k.key(&p.id, &p.env, domain(kind))?, k, &aad, payload, p.rs)?;
         r.0[32..].copy_from_slice(&hash(&d));
         s.write(self.pos, &d)?;
         self.digest.update(&d);
@@ -727,11 +726,9 @@ impl Tx {
         f[56..88].copy_from_slice(&p.head.root);
         f[88..96].copy_from_slice(&self.pos.to_le_bytes());
         f[96..100].copy_from_slice(&((m.len() + 28) as u32).to_le_bytes());
-        let mut nonce = [0; 12];
-        k.random(&mut nonce)?;
         let d = encrypt(
             &k.key(&p.id, &p.env, Domain::Metadata)?,
-            nonce,
+            k,
             &f[..104],
             &m,
             p.rs,

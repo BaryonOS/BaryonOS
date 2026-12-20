@@ -128,7 +128,11 @@ impl<T: Transport> Broker<T> {
         name[..n].copy_from_slice(stem.as_bytes());
         name[n..n + 5].copy_from_slice(b".byuf");
         doc.create_available(self.object, &name[..n + 5])?;
-        self.save(doc, parts, rng)
+        let result = self.save(doc, parts, rng);
+        if result.is_err() && !doc.is_uncertain() {
+            doc.discard_changes()?;
+        }
+        result
     }
 
     pub fn open<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>, object: u64) -> Result<()> {
@@ -232,7 +236,9 @@ impl<T: Transport> Broker<T> {
     }
 
     /// The caller stages a new object via create_available or opens a confirmed
-    /// project. Reject unknown records rather than dropping them during edits.
+    /// project. Reject edits that would discard unknown records. Retain the
+    /// caller's input for an explicit retry. If the commit result is uncertain,
+    /// reconcile with the volume in a new session before attempting another save.
     pub fn save<V: Volume>(
         &mut self,
         doc: &mut DocumentSession<'_, V>,
@@ -300,6 +306,16 @@ impl<T: Transport> Broker<T> {
         })?;
         self.ready()?;
         doc.replace_contents(&s.encoded)?;
-        Ok(doc.save()?)
+        let result = doc.save();
+        // Only a clean project or an empty new draft can reach this point.
+        // On a lost commit reply keep the sealed candidate for reconciliation.
+        if result.is_err() && !doc.is_uncertain() {
+            if doc.has_saved_document() {
+                doc.discard_changes()?;
+            } else {
+                doc.replace_contents(&[])?;
+            }
+        }
+        Ok(result?)
     }
 }

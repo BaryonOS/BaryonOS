@@ -4,7 +4,7 @@ use byuf_project::{Broker, Error, Part, Parts};
 use capability_core::Message;
 use keyring_core::{wire as key, EntropySource, Service as Keys};
 use nieuw_os_document_session::{
-    volume::{Buffers, DocumentSession, VolumeSession},
+    volume::{Buffers, DocumentSession, Error as VolumeError, VolumeSession},
     EditMode, SaveOutcome,
 };
 use nieuw_os_keyring_client::{KeyIndex, Session};
@@ -49,6 +49,7 @@ struct Host {
     disk: Memory,
     unsealed: Vec<u8>,
     break_token: bool,
+    lose_commit_reply: bool,
 }
 type Shared = Rc<RefCell<Host>>;
 struct Port(Shared, Option<Received>);
@@ -90,6 +91,10 @@ impl Transport for Port {
                 }
                 let data = host.volume.handle_for(0, 1, &body, &mut host.disk);
                 reply.data[..wire::SIZE].copy_from_slice(&data);
+                if host.lose_commit_reply && wire::header(&body).operation == wire::COMMIT {
+                    // Simulate a damaged acknowledgement after the service committed.
+                    reply.data[..wire::SIZE].fill(0);
+                }
             }
             _ => panic!("unexpected protocol"),
         }
@@ -162,6 +167,7 @@ fn roundtrip() {
         disk,
         unsealed: Vec::new(),
         break_token: false,
+        lose_commit_reply: false,
     }));
     let buffers = || std::array::from_fn(|_| vec![0; MAX_LENGTH]);
     let text = b"# Orchard report\n";
@@ -184,6 +190,17 @@ fn roundtrip() {
             Err(Error::InvalidPart)
         );
         assert!(doc.draft().is_none());
+        let mut other_mem = buffers();
+        let mut other = document(&host, &mut other_mem);
+        other.create_available(3, b"busy").unwrap();
+        other.begin_save().unwrap();
+        assert_eq!(
+            user.create(&mut doc, "Orchard", note(), &mut rng),
+            Err(Error::Volume(VolumeError::Service(Status::Busy)))
+        );
+        assert!(!doc.is_uncertain());
+        assert!(doc.draft().is_none());
+        other.cancel_save().unwrap();
         assert_eq!(
             user.create(&mut doc, "Orchard", note(), &mut rng),
             Ok(SaveOutcome::Saved { revision: 1 })
@@ -283,16 +300,58 @@ fn roundtrip() {
     }
     let mut editor = broker(&host, Some(0), Some(2));
     let mut rng = random(&host);
+    let confirmed = doc.draft().unwrap().contents.to_vec();
     host.borrow_mut().break_token = true;
     assert!(editor
         .save(&mut doc, project(b"discard"), &mut rng)
         .is_err());
     host.borrow_mut().break_token = false;
+    assert!(!doc.is_dirty());
+    assert_eq!(doc.draft().unwrap().contents, confirmed);
     let mut fresh = buffers();
     let mut check = document(&host, &mut fresh);
     editor.open(&mut check, 0).unwrap();
     editor
         .with_part(&mut check, Part::Markdown, |x| assert_eq!(x, text))
+        .unwrap();
+    // A corrupted token closes the channel. Retry only on an authorised channel.
+    assert!(doc.is_closed());
+    assert_eq!(host.borrow_mut().volume.detach(1), 1);
+    let mut other_mem = buffers();
+    let mut other = document(&host, &mut other_mem);
+    other.create_available(3, b"busy").unwrap();
+    other.begin_save().unwrap();
+    let mut active_mem = buffers();
+    let mut doc = document(&host, &mut active_mem);
+    editor.open(&mut doc, 0).unwrap();
+    assert_eq!(
+        editor.save(&mut doc, project(b"retained"), &mut rng),
+        Err(Error::Volume(VolumeError::Service(Status::Busy)))
+    );
+    assert_eq!(doc.draft().unwrap().contents, confirmed);
+    assert!(!doc.is_dirty());
+    other.cancel_save().unwrap();
+    assert_eq!(
+        editor.save(&mut doc, project(b"retained"), &mut rng),
+        Ok(SaveOutcome::Saved { revision: 3 })
+    );
+    editor
+        .with_part(&mut doc, Part::Markdown, |x| assert_eq!(x, b"retained"))
+        .unwrap();
+    host.borrow_mut().lose_commit_reply = true;
+    assert!(editor
+        .save(&mut doc, project(b"pending"), &mut rng)
+        .is_err());
+    assert!(doc.is_uncertain());
+    let pending = doc.draft().unwrap().contents.to_vec();
+    assert!(pending.starts_with(b"BYUF"));
+    assert!(editor.save(&mut doc, project(b"later"), &mut rng).is_err());
+    assert_eq!(doc.draft().unwrap().contents, pending);
+    host.borrow_mut().lose_commit_reply = false;
+    check.release().unwrap();
+    editor.open(&mut check, 0).unwrap();
+    editor
+        .with_part(&mut check, Part::Markdown, |x| assert_eq!(x, b"pending"))
         .unwrap();
     host.borrow_mut().keys = Keys::new();
     assert!(editor.search(&mut check, "orchard").is_err());

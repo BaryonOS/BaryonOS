@@ -13,6 +13,10 @@ def damage(path,offset,n):
         f.flush();os.fsync(f.fileno())
 def digest(path):
     return sp.check_output(['b3sum',path]).split()[0]
+def committed_revision(directory):
+    raw=(directory/'head').read_bytes()
+    assert len(raw)==48
+    return int.from_bytes(raw[:8],'little')
 def small(t,v):
     a,b,c=[v/x for x in ('sender','recipient','other')]
     f=t/'project.byuf'; original=t/'old.byuf';copy=t/'copy.byuf'
@@ -22,7 +26,7 @@ def small(t,v):
     shutil.copyfile(f,original)
     early=call('locations',f,a)
     m=call('update',f,a,'inputs/small-edit.cbor')
-    assert m['image_reads']==0 and m['rev']==2 and m['size']<=64896
+    assert m['image_reads']==0 and committed_revision(a)==2 and m['size']<=64896
     late=call('locations',f,a)
     assert early['index.tsv'][0]==512
     for part in names:
@@ -50,7 +54,8 @@ def small(t,v):
     for n in cuts:
         r=call('interrupt',f,a,old,n)
         assert r['answer']=='interrupted' and r['written']==n
-        assert call('recover',f,a)['rev']==2
+        call('recover',f,a)
+        assert committed_revision(a)==2
         need(f,copy)
     print('cuts',len(cuts),'of',total,'bytes, plus unpublished head. Confirmed bytes lost: 0')
     print('offsets',cuts)

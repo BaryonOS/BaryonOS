@@ -85,9 +85,7 @@ impl Snapshot {
         record[..8].copy_from_slice(&h.revision.to_le_bytes());
         record[8..16].copy_from_slice(&h.end.to_le_bytes());
         record[16..].copy_from_slice(&h.root);
-        let mut nonce = [0; 12];
-        ring.random(&mut nonce)?;
-        let seal = encrypt(&head_key(psk), nonce, MARK, &record, false)?;
+        let seal = encrypt(&head_key(psk), &mut ring, MARK, &record, false)?;
         let width = (h.end + P).div_ceil(8 * P) * P;
         let mut page = [0u8; PAGE];
         for i in h.end / P..8 * width / P - 1 {

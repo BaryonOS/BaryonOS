@@ -49,7 +49,9 @@ cargo test --manifest-path baryon-format/Cargo.toml --offline --locked
 
 The previous host script additionally requires Git object
 `db5f0760f83e9e21bdf3a63bd55387d4d0291983` for service fixtures.
-From the resulting directory its original invocation is `bash verify.sh "$root"`.
+This delta reconstructs historical source including superseded locks.
+Use it for source comparison only. Run the current [verification suite](../README.md)
+for host comparisons with the maintained dependencies.
 
 ## Provenance and review boundaries
 
@@ -59,8 +61,15 @@ pin separate dependency graphs. Registry metadata reviewed on 20 December
 2026 lists Apache-2.0 as an available licence for blake3 1.8.9,
 chacha20poly1305 0.11.0, zeroize 1.9.2 and miniz_oxide 0.8.9.
 The core selects the pure Rust BLAKE3 path. Build tooling includes
-`cc` and build scripts. The optional tar 0.4.46 and zstd 0.13.3 host
-comparison includes native zstd via zstd-sys. Keep it out of the SDK.
+`cc` and build scripts. The optional tar 0.4.46 and zstd 0.13.6 host
+comparison includes zstd-safe 7.4.2 and native zstd via zstd-sys
+2.2.0+zstd.1.6.0. Their respective registry licence declarations are
+BSD-3-Clause, BSD-3-Clause and BSD-3-Clause AND BSD-2-Clause for the
+three zstd packages. The two lower-level packages use build scripts.
+Keep this comparison out of the SDK. The lock update addresses
+[RUSTSEC-2026-0391](https://rustsec.org/advisories/RUSTSEC-2026-0391.html),
+[RUSTSEC-2026-0398](https://rustsec.org/advisories/RUSTSEC-2026-0398.html)
+and [RUSTSEC-2026-0403](https://rustsec.org/advisories/RUSTSEC-2026-0403.html).
 Review distribution notices, transitive sources, build scripts and the
 selected feature set for the actual shipping package.
 

@@ -2,6 +2,7 @@
 name="byuf-disk-fixture"
 version="0.0.0"
 edition="2021"
+publish = false
 [dependencies]
 byuf-project={path="../../../../sdk/byuf-project"}
 baryon-format = {path="../../../../sdk/baryon-format"}

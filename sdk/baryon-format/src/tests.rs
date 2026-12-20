@@ -39,7 +39,7 @@ struct Ring {
 }
 impl Keyring for Ring {
     fn random(&mut self, out: &mut [u8]) -> Result<()> {
-        self.serial += 1;
+        self.serial = self.serial.checked_add(1).ok_or(Error::Locked)?;
         out.fill(self.serial);
         Ok(())
     }
@@ -79,6 +79,26 @@ fn sample() -> (Ram, Ring, Project) {
     .unwrap();
     k.domains.clear();
     (s, k, p)
+}
+#[test]
+fn failed_nonce_generation_preserves_the_committed_project() {
+    let (mut s, mut k, p) = sample();
+    let before = s.0.clone();
+    let head = k.head;
+    k.serial = u8::MAX;
+    let update = p.replace(
+        &mut s,
+        &mut k,
+        Input {
+            kind: TABLE,
+            data: b"edit",
+        },
+    );
+    assert_eq!(update.err(), Some(Error::Locked));
+    assert_eq!(s.0, before);
+    assert_eq!(k.head, head);
+    let reopened = Project::open(&mut s, &mut k).unwrap();
+    assert_eq!(&*reopened.read(&mut s, &mut k, TABLE, 0).unwrap(), b"a");
 }
 #[test]
 fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
@@ -125,11 +145,9 @@ fn authenticated_last_row_must_be_data_before_any_content_key_request() {
         p.rows[2].0[..2].copy_from_slice(&kind.to_le_bytes());
         let mut f = footer(&mut s, p.head).unwrap();
         let at = u64at(&f, 88);
-        let mut nonce = [0; 12];
-        k.random(&mut nonce).unwrap();
         let d = encrypt(
             &k.key(&p.id, &p.env, Domain::Metadata).unwrap(),
-            nonce,
+            &mut k,
             &f[..104],
             &manifest(&p.rows),
             true,

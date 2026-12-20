@@ -316,10 +316,34 @@ index c7fbe5e..e036db1 100644
  blake3 = { version = "=1.8.9", default-features = false, features = ["pure","no_sse2","no_sse41","no_avx2","no_avx512","no_neon","zeroize"] }
 +[workspace]
 diff --git a/baryon-format/src/lib.rs b/baryon-format/src/lib.rs
-index e9627d0..346cc2d 100644
+index be563f3..346cc2d 100644
 --- a/baryon-format/src/lib.rs
 +++ b/baryon-format/src/lib.rs
-@@ -305,10 +305,6 @@ impl Project {
+@@ -167,20 +167,13 @@ fn repair(d: &mut [u8], digest: Hash, n: usize) -> Result<()> {
+     }
+     Err(Error::Integrity)
+ }
+-fn encrypt(
+-    key: &Secret,
+-    k: &mut impl Keyring,
+-    aad: &[u8],
+-    plain: &[u8],
+-    rs: bool,
+-) -> Result<Vec<u8>> {
++fn encrypt(key: &Secret, nonce: [u8; 12], aad: &[u8], plain: &[u8], rs: bool) -> Result<Vec<u8>> {
+     let n = plain.len() + 28;
+     let mut d = vec![0; span(n, rs)];
+-    k.random(&mut d[..12])?;
+-    let nonce = Nonce::from(bytes::<12>(&d, 0));
++    d[..12].copy_from_slice(&nonce);
+     d[12..n - 16].copy_from_slice(plain);
+     let tag = ChaCha20Poly1305::new((&**key).into())
+-        .encrypt_inout_detached(&nonce, aad, (&mut d[12..n - 16]).into())
++        .encrypt_inout_detached(&Nonce::from(nonce), aad, (&mut d[12..n - 16]).into())
+         .map_err(|_| Error::Integrity)?;
+     d[n - 16..n].copy_from_slice(&tag);
+     if rs {
+@@ -312,10 +305,6 @@ impl Project {
      pub fn has_parity(&self) -> bool {
          self.rs
      }
@@ -330,7 +354,7 @@ index e9627d0..346cc2d 100644
      pub fn blocks(&self, kind: u16) -> usize {
          self.rows.iter().filter(|r| r.kind() == kind).count()
      }
-@@ -628,7 +624,7 @@ fn footer(s: &mut impl Storage, h: Head) -> Result<[u8; PAGE]> {
+@@ -635,7 +624,7 @@ fn footer(s: &mut impl Storage, h: Head) -> Result<[u8; PAGE]> {
      }
      Ok(f)
  }
@@ -339,17 +363,96 @@ index e9627d0..346cc2d 100644
  impl<S: Storage> Storage for Prefix<'_, S> {
      fn extent(&self) -> Result<u64> {
          Ok(self.1)
-@@ -756,5 +752,3 @@ impl Tx {
+@@ -701,7 +690,15 @@ impl Tx {
+         let mut aad = [0; 64];
+         aad[..32].copy_from_slice(&p.header);
+         aad[32..].copy_from_slice(&r.0[..32]);
+-        let d = encrypt(&k.key(&p.id, &p.env, domain(kind))?, k, &aad, payload, p.rs)?;
++        let mut nonce = [0; 12];
++        k.random(&mut nonce)?;
++        let d = encrypt(
++            &k.key(&p.id, &p.env, domain(kind))?,
++            nonce,
++            &aad,
++            payload,
++            p.rs,
++        )?;
+         r.0[32..].copy_from_slice(&hash(&d));
+         s.write(self.pos, &d)?;
+         self.digest.update(&d);
+@@ -726,9 +723,11 @@ impl Tx {
+         f[56..88].copy_from_slice(&p.head.root);
+         f[88..96].copy_from_slice(&self.pos.to_le_bytes());
+         f[96..100].copy_from_slice(&((m.len() + 28) as u32).to_le_bytes());
++        let mut nonce = [0; 12];
++        k.random(&mut nonce)?;
+         let d = encrypt(
+             &k.key(&p.id, &p.env, Domain::Metadata)?,
+-            k,
++            nonce,
+             &f[..104],
+             &m,
+             p.rs,
+@@ -753,5 +752,3 @@ impl Tx {
 
  #[cfg(test)]
  mod tests;
 -
 -pub mod snapshot;
 diff --git a/baryon-format/src/tests.rs b/baryon-format/src/tests.rs
-index 3584bcb..e67eecc 100644
+index c9d360c..e67eecc 100644
 --- a/baryon-format/src/tests.rs
 +++ b/baryon-format/src/tests.rs
-@@ -215,70 +215,3 @@ fn damaged_confirmed_prefix_is_never_trimmed() {
+@@ -39,7 +39,7 @@ struct Ring {
+ }
+ impl Keyring for Ring {
+     fn random(&mut self, out: &mut [u8]) -> Result<()> {
+-        self.serial = self.serial.checked_add(1).ok_or(Error::Locked)?;
++        self.serial += 1;
+         out.fill(self.serial);
+         Ok(())
+     }
+@@ -81,26 +81,6 @@ fn sample() -> (Ram, Ring, Project) {
+     (s, k, p)
+ }
+ #[test]
+-fn failed_nonce_generation_preserves_the_committed_project() {
+-    let (mut s, mut k, p) = sample();
+-    let before = s.0.clone();
+-    let head = k.head;
+-    k.serial = u8::MAX;
+-    let update = p.replace(
+-        &mut s,
+-        &mut k,
+-        Input {
+-            kind: TABLE,
+-            data: b"edit",
+-        },
+-    );
+-    assert_eq!(update.err(), Some(Error::Locked));
+-    assert_eq!(s.0, before);
+-    assert_eq!(k.head, head);
+-    let reopened = Project::open(&mut s, &mut k).unwrap();
+-    assert_eq!(&*reopened.read(&mut s, &mut k, TABLE, 0).unwrap(), b"a");
+-}
+-#[test]
+ fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
+     let (mut s, mut k, p) = sample();
+     let stale = Project::open(&mut s, &mut k).unwrap();
+@@ -145,9 +125,11 @@ fn authenticated_last_row_must_be_data_before_any_content_key_request() {
+         p.rows[2].0[..2].copy_from_slice(&kind.to_le_bytes());
+         let mut f = footer(&mut s, p.head).unwrap();
+         let at = u64at(&f, 88);
++        let mut nonce = [0; 12];
++        k.random(&mut nonce).unwrap();
+         let d = encrypt(
+             &k.key(&p.id, &p.env, Domain::Metadata).unwrap(),
+-            &mut k,
++            nonce,
+             &f[..104],
+             &manifest(&p.rows),
+             true,
+@@ -233,70 +215,3 @@ fn damaged_confirmed_prefix_is_never_trimmed() {
      );
      assert_eq!(s.0, before);
  }
@@ -421,7 +524,7 @@ index 3584bcb..e67eecc 100644
 -    assert_eq!(&**fresh.read(&mut rotated, 0x1004, 0).unwrap(), b"other");
 -}
 diff --git a/bench.py b/bench.py
-index 223381e..3062433 100644
+index 3dcb82d..3062433 100644
 --- a/bench.py
 +++ b/bench.py
 @@ -1,13 +1,11 @@
@@ -441,26 +544,58 @@ index 223381e..3062433 100644
      wall=time.perf_counter_ns()-started
      if r.returncode!=(2 if err else 0):
          raise AssertionError((args[0],r.returncode,r.stdout,r.stderr))
-@@ -72,7 +70,7 @@ def run():
+@@ -72,8 +70,8 @@ def run():
                          print('Byte-exact export OK')
                  if f.is_file():f.unlink()
              print('round',rep,'ok',flush=True)
 -    with open(os.getenv('BYUF_RESULTS','evidence/measurements.csv'),'w') as stream:
+-        w=csv.DictWriter(stream,fieldnames='mode trial op size ns wall rss answer read written image_reads content_keys metadata_keys index_keys'.split())
 +    with open('evidence/measurements.csv','w') as stream:
-         w=csv.DictWriter(stream,fieldnames='mode trial op size ns wall rss answer rev read written image_reads content_keys metadata_keys index_keys'.split())
++        w=csv.DictWriter(stream,fieldnames='mode trial op size ns wall rss answer rev read written image_reads content_keys metadata_keys index_keys'.split())
          w.writeheader();w.writerows(rows)
      print('mode op median-operation-ms median-process-ms peak-KiB bytes')
+     for mode in modes:
 diff --git a/check.py b/check.py
-index e5df951..0afc747 100644
+index 779db97..0afc747 100644
 --- a/check.py
 +++ b/check.py
-@@ -119,3 +119,4 @@ if __name__=='__main__':
+@@ -13,10 +13,6 @@ def damage(path,offset,n):
+         f.flush();os.fsync(f.fileno())
+ def digest(path):
+     return sp.check_output(['b3sum',path]).split()[0]
+-def committed_revision(directory):
+-    raw=(directory/'head').read_bytes()
+-    assert len(raw)==48
+-    return int.from_bytes(raw[:8],'little')
+ def small(t,v):
+     a,b,c=[v/x for x in ('sender','recipient','other')]
+     f=t/'project.byuf'; original=t/'old.byuf';copy=t/'copy.byuf'
+@@ -26,7 +22,7 @@ def small(t,v):
+     shutil.copyfile(f,original)
+     early=call('locations',f,a)
+     m=call('update',f,a,'inputs/small-edit.cbor')
+-    assert m['image_reads']==0 and committed_revision(a)==2 and m['size']<=64896
++    assert m['image_reads']==0 and m['rev']==2 and m['size']<=64896
+     late=call('locations',f,a)
+     assert early['index.tsv'][0]==512
+     for part in names:
+@@ -54,8 +50,7 @@ def small(t,v):
+     for n in cuts:
+         r=call('interrupt',f,a,old,n)
+         assert r['answer']=='interrupted' and r['written']==n
+-        call('recover',f,a)
+-        assert committed_revision(a)==2
++        assert call('recover',f,a)['rev']==2
+         need(f,copy)
+     print('cuts',len(cuts),'of',total,'bytes, plus unpublished head. Confirmed bytes lost: 0')
+     print('offsets',cuts)
+@@ -124,3 +119,4 @@ if __name__=='__main__':
      with tempfile.TemporaryDirectory(dir='/dev/shm') as v, tempfile.TemporaryDirectory(dir='work') as t:
          small(P(t),P(v))
          sectors(P(t),P(v))
 +
 diff --git a/host/Cargo.lock b/host/Cargo.lock
-index 77ca32c..b7a5297 100644
+index 18ade36..b7a5297 100644
 --- a/host/Cargo.lock
 +++ b/host/Cargo.lock
 @@ -29,7 +29,7 @@ dependencies = [
@@ -481,8 +616,42 @@ index 77ca32c..b7a5297 100644
  dependencies = [
   "baryon-format",
   "blake3",
+@@ -383,27 +383,27 @@ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+
+ [[package]]
+ name = "zstd"
+-version = "0.13.6"
++version = "0.13.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
++checksum = "e91ee311a569c327171651566e07972200e76fcfe2242a4fa446149a3881c08a"
+ dependencies = [
+  "zstd-safe",
+ ]
+
+ [[package]]
+ name = "zstd-safe"
+-version = "7.4.2"
++version = "7.3.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
++checksum = "64d80649ab6db9d9f6f9c80a40becd948eda4714a0a5ac8c4d157a32231c7882"
+ dependencies = [
+  "zstd-sys",
+ ]
+
+ [[package]]
+ name = "zstd-sys"
+-version = "2.2.0+zstd.1.6.0"
++version = "2.1.2+zstd.1.5.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
++checksum = "481ada9c543b2323cbb7bbdbb5249177fbf0188ed959ed2c15e4b22421c84ed3"
+ dependencies = [
+  "cc",
+  "pkg-config",
 diff --git a/host/Cargo.toml b/host/Cargo.toml
-index 52575b8..c3aac3e 100644
+index a65c079..c3aac3e 100644
 --- a/host/Cargo.toml
 +++ b/host/Cargo.toml
 @@ -1,18 +1,17 @@
@@ -503,7 +672,8 @@ index 52575b8..c3aac3e 100644
  zeroize = {version="=1.9.2",features=["alloc"]}
  blake3 = {version="=1.8.9",default-features=false,features=["pure","std"]}
  tar = {optional=true,version="=0.4.46",default-features=false}
- zstd = {optional=true,version="=0.13.3",default-features=false}
+-zstd = {optional=true,version="=0.13.6",default-features=false}
++zstd = {optional=true,version="=0.13.3",default-features=false}
  [features]
 -scalar=["blake3/no_avx2","blake3/no_avx512","blake3/no_sse2","blake3/no_sse41","blake3/no_neon"]
  comparison=["dep:tar","dep:zstd"]
@@ -557,7 +727,7 @@ index f73ab64..d3c3052 100644
 -    }
 -}
 diff --git a/host/src/main.rs b/host/src/main.rs
-index 2bfa535..dddecd5 100644
+index 84ba29f..dddecd5 100644
 --- a/host/src/main.rs
 +++ b/host/src/main.rs
 @@ -2,7 +2,6 @@
@@ -601,6 +771,32 @@ index 2bfa535..dddecd5 100644
      #[cfg(feature = "comparison")]
      if action.starts_with("tar-") || action.starts_with("folder-") {
          let answer = baseline::run(action, path, dir)?;
+@@ -146,6 +139,7 @@ fn run() -> Result<()> {
+         let (a, n) = p.location(IMAGE, seq as u32)?;
+         s.images.push((a, a + n as u64));
+     }
++    let mut revision = p.head().revision;
+     let mut answer = String::from("ok");
+     match action {
+         "pack" | "parity" | "recover" => {}
+@@ -175,7 +169,7 @@ fn run() -> Result<()> {
+                     }
+                     answer = "interrupted".to_owned();
+                 } else {
+-                    result?;
++                    revision = result?.head().revision;
+                 }
+             }
+         }
+@@ -216,7 +210,7 @@ fn run() -> Result<()> {
+         return Err(Error::Integrity);
+     }
+     let nanos = start.elapsed().as_nanos();
+-    println!("{} {} {} {} size={} read={} written={} image_reads={} content_keys={} metadata_keys={} index_keys={}",action,nanos,rss(),answer,s.extent()?,s.reads,s.writes,s.image_reads,keys.counts[0],keys.counts[1],keys.counts[2]);
++    println!("{} {} {} {} rev={} size={} read={} written={} image_reads={} content_keys={} metadata_keys={} index_keys={}",action,nanos,rss(),answer,revision,s.extent()?,s.reads,s.writes,s.image_reads,keys.counts[0],keys.counts[1],keys.counts[2]);
+     Ok(())
+ }
+ fn main() {
 diff --git a/independent.py b/independent.py
 index ebc046c..1cbf967 100644
 --- a/independent.py

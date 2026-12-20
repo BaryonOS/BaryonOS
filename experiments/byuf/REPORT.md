@@ -5,6 +5,12 @@
 
 ## Host reference
 
+Current benchmark runs omit the trusted revision from output. The synthetic
+recovery test checks the committed revision directly in the test store.
+The recorded CSV series predates the benchmark-only zstd dependency update
+from 0.13.3 to 0.13.6. Replays use the current lockfile and produce separate
+measurements. The SDK does not use this compressor.
+
 The synthetic project contains Markdown, CBOR, PNG and a small prepared index.
 The [input digests](evidence/inputs.b3) bind the fixtures. Measurements used
 59,604,529 input bytes on an x86-64 Linux host with a Ryzen 9 9950X3D, ext4 and
@@ -79,8 +85,8 @@ manifest dependency. Recheck these when moving beyond Rust 1.100.0.
 
 | Scope | Observation | Boundary |
 |---|---|---|
-| SDK workspace on the publication branch | 283 passing tests. Formatting, locked offline release build for `x86_64-unknown-none`, Clippy with warnings denied and workspace tests exited 0. | Cross-compiling does not exercise a running guest. |
-| [Project round trip](../../sdk/byuf-project/tests/roundtrip.rs) | The default first save creates `Orchard.byuf` with text and index. Tests cover image addition, refusal of loss on update, wrong grants, lock, simulated recovery, export and rejected upload token. | Actual service handlers with host transport and an in-memory disk. |
+| SDK workspace on the publication branch | 284 passing tests, including preservation of the confirmed project when nonce generation fails. Formatting, locked offline release build for `x86_64-unknown-none`, Clippy with warnings denied and workspace tests exited 0. | Cross-compiling does not exercise a running guest. |
+| [Project round trip](../../sdk/byuf-project/tests/roundtrip.rs) | The default first save creates `Orchard.byuf` with text and index. Tests cover image addition, refusal of loss on update, wrong grants, lock, simulated recovery, export and rejected upload token, explicit retries after busy responses and a lost commit reply. | Actual service handlers with host transport and an in-memory disk. |
 | [Image probe](evidence/image-probe.txt) at experimental tree `6c0f679` | QEMU raw 33. A ring-3 reader checked 256 rows in 1,795 bytes of CBOR, reading 3,072 of 10,240 bytes. Wrong key rejected. Arena peak 13,600 bytes. A single read took less than one tick of resolution. | Embedded read-only test vector. No user volume or production key service in this path. |
 | [Files observation](evidence/files-observation.json) in the earlier integration experiment | A 3,072-byte sealed project named `report.bin` was refused as text. Draft size and save acknowledgements stayed zero. The volume was unchanged. QMP quit returned raw 0. | Separate refusal probe. The UI patch remains opt-in. |
 | [Delayed lock observation](evidence/after-observation.json) | F10 after mount passed the shutdown checker. The ordinary lock runs timed out at 600 s and 100 s respectively. | A delayed shutdown does not resolve the standard-run failures or establish project lock behaviour. |

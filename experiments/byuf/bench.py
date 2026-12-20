@@ -73,7 +73,7 @@ def run():
                 if f.is_file():f.unlink()
             print('round',rep,'ok',flush=True)
     with open(os.getenv('BYUF_RESULTS','evidence/measurements.csv'),'w') as stream:
-        w=csv.DictWriter(stream,fieldnames='mode trial op size ns wall rss answer rev read written image_reads content_keys metadata_keys index_keys'.split())
+        w=csv.DictWriter(stream,fieldnames='mode trial op size ns wall rss answer read written image_reads content_keys metadata_keys index_keys'.split())
         w.writeheader();w.writerows(rows)
     print('mode op median-operation-ms median-process-ms peak-KiB bytes')
     for mode in modes:
