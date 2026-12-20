@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "c38f5946e656f7a9b5df9f13cbb457fd0002579f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/window-restore-capture",
+  "task": "Require the complete restored window before keyboard movement evidence",
+  "criteria": [
+    "U02",
+    "R02"
+  ],
+  "previous_score": 49,
+  "summary": "U02 and R02 remain open. The capture now checks the surrounding shell before the existing full-frame restore comparison. The host regression rejected a stale title pixel at both scales. Local native workspace and clipboard diagnostics at 100 and 200 percent and the scale-one leaf-loss run passed with raw QEMU exit 33. These checks do not qualify daily use, sustained stability, hardware or human performance."
+}
