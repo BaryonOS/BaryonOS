@@ -22,6 +22,7 @@ import uuid
 
 from build import build
 from common import BUILD, LOCAL, ROOT, environment, save_json, sha256, source_hash
+from evidence_paths import build_reference
 import run_ipc_wait
 from run import run_guest
 import tpm_seed
@@ -377,9 +378,9 @@ def backend(report, directory=None, tpm2=True):
     if len(os.fsencode(f"{relative}/ctrl.sock")) > 107:
         raise ValueError("Use a shorter NOS_BUILD_DIR for the bounded Unix socket name")
     report["backend"] = {
-        "command": command, "binary_sha256": sha256(binary),
+        "command": [binary.name, *command[1:]], "binary_sha256": sha256(binary),
         "version": subprocess.check_output([str(binary), "--version"], env=env, text=True).strip(),
-        "directory": str(directory), "log": str(directory / "backend.log"),
+        "directory": build_reference(directory, BUILD), "log": build_reference(directory / "backend.log", BUILD),
     }
     with (directory / "backend.log").open("ab") as stream:
         process = subprocess.Popen(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
@@ -387,7 +388,7 @@ def backend(report, directory=None, tpm2=True):
             deadline = time.monotonic() + 5
             while not control.is_socket():
                 if process.poll() is not None:
-                    raise RuntimeError(f"swtpm exited during startup; see {directory / 'backend.log'}")
+                    raise RuntimeError(f"swtpm exited during startup; see {relative}/backend.log")
                 if time.monotonic() >= deadline:
                     raise RuntimeError("swtpm control socket startup timed out")
                 time.sleep(0.01)
@@ -408,7 +409,7 @@ def backend(report, directory=None, tpm2=True):
             report["backend"]["exit_status"] = status
             report["backend"]["log_sha256"] = sha256(directory / "backend.log")
             if status not in (0, -15):
-                raise RuntimeError(f"swtpm failed with exit {status}; see {directory / 'backend.log'}")
+                raise RuntimeError(f"swtpm failed with exit {status}; see {relative}/backend.log")
 
 
 def run(case):
