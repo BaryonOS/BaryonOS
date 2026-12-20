@@ -173,16 +173,13 @@ pub enum EnrolFailure {
 pub trait ProfileEnrolment {
     /// Whether this adapter can accept a new profile in this build.
     fn available(&self) -> bool {
-        true
+        false
     }
     fn create(&mut self, name: &str, secret: &[u8]) -> Result<AccountId, EnrolFailure>;
 }
 /// Fail-closed native default until the enrolment service exists.
 pub struct UnavailableEnrolment;
 impl ProfileEnrolment for UnavailableEnrolment {
-    fn available(&self) -> bool {
-        false
-    }
     fn create(&mut self, _: &str, _: &[u8]) -> Result<AccountId, EnrolFailure> {
         Err(EnrolFailure::Unavailable)
     }
@@ -1094,6 +1091,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
+        let page = if refused { Page::Users } else { page };
         // Onboarding secrets survive only the forward steps that need them;
         // any other page change zeroizes them, and leaving onboarding also
         // drops the name, so nothing partial remains.
@@ -1111,13 +1110,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 *previous = None;
             }
         }
+        // A second Enter after refusal must not activate the guest row.
+        if !refused || self.page != Page::Users {
+            self.focus = 0;
+        }
         self.page = page;
-        self.focus = 0;
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
         self.pressed = None;
-        self.notice.clear();
+        if refused {
+            self.notice.set(UI.setup_unavailable);
+        } else {
+            self.notice.clear();
+        }
         self.countdown = false;
         self.query.fill(0);
         self.query_len = 0;
@@ -1688,9 +1694,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
             13 => return Command::Restart,
-            15 if !self.setup_preview && !self.enrolment.available() => {
-                self.notice.set(UI.setup_unavailable)
-            }
             15 => self.open(Page::Welcome),
             16 => self.next(),
             17 => self.back(),

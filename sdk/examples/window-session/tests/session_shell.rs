@@ -261,6 +261,9 @@ fn unavailable_setup_only_opens_the_form_in_preview() {
         }
         assert_eq!(shell.page(), Page::Users);
         assert_eq!(shell.notice(), UI.setup_unavailable);
+        assert_eq!(shell.focus(), 2);
+        key(&mut shell, Enter);
+        assert_eq!(shell.page(), Page::Users);
         assert!(shell.blocks_apps());
         assert!(shell.field(shell.focus()).is_none());
         assert_eq!(shell.held_secret_bytes(), 0);
@@ -275,5 +278,27 @@ fn unavailable_setup_only_opens_the_form_in_preview() {
         }
         assert!(shell.finish_unlock());
         assert_eq!(shell.page(), Page::Desktop);
+    }
+}
+
+#[test]
+#[cfg(not(feature = "session-preview"))]
+fn direct_setup_navigation_cannot_collect_input_without_an_adapter() {
+    use nieuw_os_graphics::text::labels::UI;
+    let mut shell = Shell::new(false);
+    for page in [
+        Page::Welcome,
+        Page::Language,
+        Page::ProfileName,
+        Page::Password,
+        Page::Storage,
+        Page::Summary,
+    ] {
+        shell.open(page);
+        key(&mut shell, PhysicalKey::A);
+        assert_eq!(shell.page(), Page::Users, "{page:?}");
+        assert_eq!(shell.notice(), UI.setup_unavailable);
+        assert_eq!(shell.held_secret_bytes(), 0);
+        assert!(shell.auth_request().is_none());
     }
 }

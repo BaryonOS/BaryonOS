@@ -1,6 +1,6 @@
 //! #1041: a clean app exit closes its window instead of showing a fallback.
 use nieuw_os_window_session::scene::{Damage, Scene, WindowState, MAX_PIXELS};
-use nieuw_os_window_session::shell::{Command, Page};
+use nieuw_os_window_session::shell::{Command, Page, Shell};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 fn route(
@@ -339,6 +339,10 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
     ] {
         let (mut scene, _) = fresh();
         scene.select(1).unwrap();
+        // The password cover is reachable only with an enrolment adapter or preview.
+        if page == Page::Password {
+            scene.shell = Shell::new(true);
+        }
         scene.shell.open(page);
         assert!(!scene.prepare_session_stop(1).unwrap());
         assert!(!scene.prepare_session_stop(0).unwrap());
@@ -379,6 +383,10 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
         Page::Password,
         Page::Capability,
     ] {
+        // The password cover is reachable only with an enrolment adapter or preview.
+        if page == Page::Password {
+            scene.shell = Shell::new(true);
+        }
         scene.shell.open(page);
         assert!(!scene
             .stop_timed_out(
