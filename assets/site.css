@@ -315,7 +315,7 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
 .contribute-layout p { margin-bottom: 0; }
 .contribute-links { justify-self: end; }
 .contribute-links a { display: flex; gap: 2rem; padding-block: .8rem; text-decoration: none; font-weight: 550; border-bottom: 1px solid var(--gold); }
-.contribute-links a:hover, .breadcrumb a:hover, .guide-topic a:not(.roadmap-progress):hover, .footer-inner a:hover { color: var(--gold); }
+.contribute-links a:hover, .breadcrumb a:hover, .guide-topic a:not(.roadmap-progress, .button-primary):hover, .footer-inner a:hover { color: var(--gold); }
 
 .guide-intro { padding-block: clamp(2rem,4vw,3.8rem); }
 .guide-intro h1 { margin-bottom: 1rem; font-weight: 500; font-size: clamp(2rem,4.4vw,4rem); letter-spacing: -.042em; }
@@ -347,7 +347,7 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
 .guide-topic p, .guide-topic li { max-width: 68ch; color: var(--muted); }
 .guide-topic p { margin-block: 0 14px; }
 .guide-topic li + li { margin-top: 8px; }
-.guide-topic a:not(.roadmap-progress) { color: var(--text); text-underline-offset: 4px; }
+.guide-topic a:not(.roadmap-progress, .button-primary) { color: var(--text); text-underline-offset: 4px; }
 .guide-topic .roadmap-progress { margin-block: 20px 24px; }
 .guide-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 0.875rem; }
 .guide-return { margin-top: 26px; }
