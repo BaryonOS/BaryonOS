@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import sys
 from common import ROOT, BUILD, run_logged, save_json, sha256, source_hash
+from evidence_paths import build_reference
 from build import build, M6C_FAULT_CASES
 from run import run_guest
 from run_m6c import run_m6c
@@ -37,7 +38,7 @@ def test_m6c():
             files = (BUILD/'logs'/(stem+suffix)
                      for suffix in ('.stdout.txt', '.json', '.stderr.txt'))
             details['log_sha256'] = {path.name: sha256(path) for path in files}
-        suite['results'].append(dict(name=name,passed=bool(passed),evidence=str(evidence),
+        suite['results'].append(dict(name=name,passed=bool(passed),evidence=build_reference(evidence, BUILD),
                                     requirements=requirements,**details))
         save_json(path,suite)
         if not passed: raise RuntimeError(f'M6c gate failed: {name}')

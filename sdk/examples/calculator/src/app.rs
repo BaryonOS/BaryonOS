@@ -1,13 +1,20 @@
 //! Generic orchestration over the real typed INP1/SUR1 sessions. A host
 //! Transport can test this contract, but it is never part of the native ELF.
 use crate::{
-    model::{Model, Notice},
+    model::{Command, Model, Notice},
     render::{self, Layout, Rect, Viewport},
 };
 use nieuw_os_input_client::{
     clipboard, AckOutcome, Event, Offer, Peek, Session as Input, Transport,
 };
 use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
+
+enum PendingClipboard {
+    Copied { cut: bool },
+    Paste(clipboard::Text),
+    Notice(Notice),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Evidence {
     pub ready: bool,
@@ -148,42 +155,36 @@ impl<I: Transport, S: Transport> App<I, S> {
         e.ready &= self.model.generation() == e.presented_generation && !self.model.exhausted();
         e
     }
-    fn clipboard_offer(
-        &mut self,
-        offer: &Offer,
-    ) -> Result<(Option<clipboard::Text>, Option<Notice>), Error> {
-        use ui_core::{KeyAction, PhysicalKey};
+    fn clipboard_offer(&mut self, offer: &Offer) -> Result<Option<PendingClipboard>, Error> {
         let Event::Key(key) = offer.event() else {
-            return Ok((None, None));
+            return Ok(None);
         };
-        let m = key.modifiers;
-        if !self.clipboard_enabled
-            || key.action != KeyAction::Press
-            || !m.control()
-            || m.shift()
-            || m.alt()
-            || m.super_key()
-        {
-            return Ok((None, None));
+        if !self.clipboard_enabled {
+            return Ok(None);
         }
-        let (result, feedback) = match key.key {
-            PhysicalKey::C => {
-                let selected = self.model.clipboard_selection();
-                let empty = selected.is_empty();
-                (
-                    self.input.clipboard_copy(offer, selected).map(|()| None),
-                    Some(if empty {
-                        Notice::ClipboardSelection
-                    } else {
-                        Notice::ClipboardCopied
-                    }),
-                )
+        let result = match clipboard::Operation::from_gesture(key) {
+            Some(clipboard::Operation::Copy) => {
+                let cut = key.key == ui_core::PhysicalKey::X;
+                let selected = if cut {
+                    self.model.editable_selection()
+                } else {
+                    self.model.clipboard_selection()
+                };
+                if selected.is_empty() {
+                    return Ok(Some(PendingClipboard::Notice(Notice::ClipboardSelection)));
+                }
+                self.input
+                    .clipboard_copy(offer, selected)
+                    .map(|()| PendingClipboard::Copied { cut })
             }
-            PhysicalKey::V => (self.input.clipboard_paste(offer).map(Some), None),
-            _ => return Ok((None, None)),
+            Some(clipboard::Operation::Paste) => self
+                .input
+                .clipboard_paste(offer)
+                .map(PendingClipboard::Paste),
+            None => return Ok(None),
         };
         match result {
-            Ok(text) => Ok((text, feedback)),
+            Ok(action) => Ok(Some(action)),
             Err(clipboard::Error::Input(error)) => {
                 self.input_failed = true;
                 self.evidence.ready = false;
@@ -191,17 +192,11 @@ impl<I: Transport, S: Transport> App<I, S> {
                 increment(&mut self.evidence.errors)?;
                 Err(Error::Input(error))
             }
-            Err(error) => Ok((
-                None,
-                Some(match error {
-                    clipboard::Error::Empty if feedback == Some(Notice::ClipboardSelection) => {
-                        Notice::ClipboardSelection
-                    }
-                    clipboard::Error::Empty => Notice::ClipboardEmpty,
-                    clipboard::Error::TooLong => Notice::ClipboardTooLong,
-                    _ => Notice::ClipboardUnavailable,
-                }),
-            )),
+            Err(error) => Ok(Some(PendingClipboard::Notice(match error {
+                clipboard::Error::Empty => Notice::ClipboardEmpty,
+                clipboard::Error::TooLong => Notice::ClipboardTooLong,
+                _ => Notice::ClipboardUnavailable,
+            }))),
         }
     }
     fn input_step(&mut self) -> Result<(), Error> {
@@ -270,7 +265,7 @@ impl<I: Transport, S: Transport> App<I, S> {
                             input.changed.left() && !input.buttons.left(),
                         );
                         if layout.result_bounds(self.viewport.scale()).contains(x, y) && down {
-                            self.model.command(crate::model::Command::SelectResult);
+                            self.model.command(Command::SelectResult);
                         } else if layout.expression.contains(x, y) {
                             let position = render::expression_caret_at(
                                 &self.model,
@@ -285,16 +280,24 @@ impl<I: Transport, S: Transport> App<I, S> {
                     }
                 }
             }
-            let (paste, feedback) = self.clipboard_offer(&offer)?;
+            let pending = self.clipboard_offer(&offer)?;
             match self.input.ack(&offer) {
                 Ok(AckOutcome::Acknowledged) => {
                     increment(&mut self.evidence.input_acks)?;
-                    if let Some(text) = paste {
-                        // Model validates the complete replacement before mutation.
-                        let _ = self.model.paste_clipboard(text.as_str());
-                    }
-                    if let Some(notice) = feedback {
-                        self.model.clipboard_notice(notice);
+                    match pending {
+                        Some(PendingClipboard::Copied { cut }) => {
+                            if cut {
+                                self.model.command(Command::Delete);
+                            }
+                            self.model.clipboard_notice(Notice::ClipboardCopied);
+                        }
+                        Some(PendingClipboard::Paste(text)) => {
+                            let _ = self.model.paste_clipboard(text.as_str());
+                        }
+                        Some(PendingClipboard::Notice(notice)) => {
+                            self.model.clipboard_notice(notice)
+                        }
+                        None => {}
                     }
                 }
                 Ok(AckOutcome::Superseded) => {

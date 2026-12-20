@@ -219,7 +219,7 @@ def verify_volume(volume: Volume, stdout: str, *, allowed_generations, data_requ
               "required_committed_prefix": bool(prefix_valid),
               "guest_value_matches_actual_record": bool(marker_valid), "required_unchanged": bool(stable)}
     return {"scope": "actual synthetic 64KiB bytes; independent Python journal oracle",
-            "volume_directory": str(volume.directory), "identity": volume.identity, "seed": volume.seed,
+            "volume_directory": volume.directory.relative_to(BUILD).as_posix(), "identity": volume.identity, "seed": volume.seed,
             "variant": volume.variant, "scratch": volume.scratch, "bytes": len(data),
             "sha256_initial": hashlib.sha256(volume.initial).hexdigest(), "sha256_after": sha256(volume.path),
             "allowed_generations": sorted(allowed_generations, key=lambda x: -1 if x is None else x),

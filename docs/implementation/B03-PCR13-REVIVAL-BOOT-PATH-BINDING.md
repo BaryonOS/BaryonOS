@@ -1,7 +1,7 @@
 # B03 REL-05: binding `HAUTH` to the boot path (PCR 13 = 0³² revival)
 
-Status: design proposal, 9 December 2026. No code, ADR, criterion or score
-changes with this text. It addresses the open limitation of
+Status: design proposal with slice 1 feasibility evidence, 19 December 2026.
+No product code, ADR, criterion or score changes with this text. It addresses the open limitation of
 [COLD-FRESHNESS-ANCHOR.md](COLD-FRESHNESS-ANCHOR.md) (threat row "boot-path
 attacker before B04", host residual
 `reboot_path_attacker_at_pcr13_zero_still_revives`), which the project owner
@@ -72,8 +72,8 @@ does, and it does not depend on the secrecy of the `db` key.
 - **O-1, PCR 4 prediction.** The approval names an exact digest. The signer
   must predict `P4(loader)` from the loader's Authenticode digest and the
   firmware's PCR 4 event sequence (actions, separator, boot application).
-  This is stable for one pinned OVMF image; real firmware varies. A
-  feasibility probe decides this before any loader code.
+  The completed feasibility probe found this stable for one pinned OVMF
+  image; real firmware remains unverified and varies.
 - **O-2, signer key class.** TPM 2.0 `PolicyAuthorize` verifies RSA or ECC
   signatures only, so `K_hauth` is classical. The loader release itself stays
   authenticated by the hybrid update signature. TEST uses a public TEST key,
@@ -89,10 +89,12 @@ does, and it does not depend on the secrecy of the `db` key.
 
 ## 6. Slices
 
-1. **Probe** (swtpm 0.10.1, pinned OVMF image with TPM 2.0): PCR 4 after
+1. **Probe — completed** (swtpm 0.10.1, pinned OVMF image with TPM 2.0): PCR 4 after
    starting loader A matches the prediction; `HAUTH` read succeeds for A with
    its approval and fails for loader B and for B started before A. New
-   evidence directory; no product code.
+   follow-up evidence is in
+   [`b03-hauth-command-policy-probe-20261219`](../verification/b03-hauth-command-policy-probe-20261219/README.md);
+   no product code.
 2. **Host model**: turn the residual into a refused case and keep a retained
    negative for O-3 until it is closed.
 3. **Loader and seeds**: define-time policy, approval check, seeded native
@@ -100,6 +102,7 @@ does, and it does not depend on the secrecy of the `db` key.
 
 ## 7. Evidence limits
 
-This note is a plan. No probe has run; the PCR 4 measurement behaviour of the
-pinned OVMF image with swtpm is unverified. Physical tests remain deferred
-(owner decision of 9 December 2026).
+The probe is feasibility evidence from one pinned OVMF image plus standalone
+swtpm policy replay. It is not booted product-loader, Secure Boot, physical
+TPM, production-key, firmware-update or approval-revocation evidence. Physical
+tests remain deferred (owner decision of 9 December 2026).

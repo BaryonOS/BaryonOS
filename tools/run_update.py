@@ -19,6 +19,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import build_reference, qemu_report_command, report_error, stage_directory
 import update_disk as disk
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
@@ -426,8 +427,7 @@ def run_update(stage: str, state_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     else:
         if state_dir is None:
             raise ValueError(f"{stage} continues a sequence; pass --state")
-        state_dir = state_dir.resolve(strict=True)
-        state_dir.relative_to((BUILD / "run").resolve())
+        state_dir = stage_directory(state_dir, BUILD)
         last = json.loads((state_dir / "last-stage.json").read_text())
         parent = last.get("stage")
         if (last.get("passed") is not True or parent != plan["parent"]
@@ -453,10 +453,10 @@ def run_update(stage: str, state_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     after = store_path.read_bytes()
     report = dict(schema_version=1, stage=stage, sequence=plan["sequence"], parent_stage=parent,
                   started_utc=started, duration_s=duration, timeout_s=timeout, timed_out=timed_out,
-                  raw_qemu_exit=rc, host_kill=killed, running_before_kill=running, command=args,
+                  raw_qemu_exit=rc, host_kill=killed, running_before_kill=running, command=qemu_report_command(args),
                   qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
-                  source_fingerprint_version=3, source_sha256=frozen, state_directory=str(state_dir),
-                  run_directory=str(run_dir), loader_sha256=manifest["loader"]["sha256"],
+                  source_fingerprint_version=3, source_sha256=frozen, state_directory=build_reference(state_dir, BUILD),
+                  run_directory=build_reference(run_dir, BUILD), loader_sha256=manifest["loader"]["sha256"],
                   images=images, store_before_sha256=disk.sha256(before), store_after_sha256=disk.sha256(after),
                   vars_sha256=sha256(state_dir / "OVMF_VARS.fd"), stdout=out, stderr=err, passed=False)
     try:
@@ -466,10 +466,10 @@ def run_update(stage: str, state_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         if not report["passed"]:
             raise ValueError("source changed during run")
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     save_json(run_dir / "result.json", report)
     save_json(state_dir / "last-stage.json", dict(stage=stage, passed=report["passed"],
-              run_directory=str(run_dir), store_sha256=disk.sha256(after), source_sha256=frozen))
+              run_directory=build_reference(run_dir, BUILD), store_sha256=disk.sha256(after), source_sha256=frozen))
     print(f"B03 {stage}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
     if "error" in report:
         print(report["error"])

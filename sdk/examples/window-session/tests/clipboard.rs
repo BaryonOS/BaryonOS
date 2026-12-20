@@ -228,6 +228,44 @@ fn noncanonical_paste_body_cannot_release_data_or_reuse_the_claimed_gesture() {
 }
 
 #[test]
+fn only_a_real_cut_press_can_issue_one_copy_and_never_a_paste() {
+    let mut broker = Broker::new();
+    for variant in 0..7 {
+        let mut queues = queues();
+        let mut event = key(PhysicalKey::X);
+        match variant {
+            0 => event.action = KeyAction::Repeat,
+            1 => event.action = KeyAction::Release,
+            2 => event.modifiers.left_control = false,
+            3 => event.modifiers.left_shift = true,
+            4 => event.modifiers.left_alt = true,
+            5 => event.modifiers.left_super = true,
+            _ => {}
+        }
+        assert_eq!(copy_gesture(event), variant == 6);
+        let header = offer(&mut queues[0], 0, event, Operation::Copy, 1);
+        let paste = Header {
+            operation: Operation::Paste,
+            ..header
+        };
+        assert_eq!(
+            status(&mut broker, &queues[0], 0, 0, PIDS[0], paste),
+            Status::Denied
+        );
+        let result = status(&mut broker, &queues[0], 0, 0, PIDS[0], header);
+        if variant == 6 {
+            assert_eq!(result, Status::Ok);
+            assert_eq!(
+                status(&mut broker, &queues[0], 0, 0, PIDS[0], header),
+                Status::Used
+            );
+        } else {
+            assert_eq!(result, Status::Denied);
+        }
+    }
+}
+
+#[test]
 fn action_labels_repeat_release_shift_alt_and_super_cannot_create_a_clipboard_grant() {
     for variant in 0..7 {
         let mut queues = queues();

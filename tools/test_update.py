@@ -6,10 +6,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from pathlib import Path
 import shutil
 import subprocess
 import sys
 from common import BUILD, ROOT, TARGET, environment, save_json, sha256, source_hash
+from evidence_paths import Scrubber, host_check_report, report_error
 from build import build
 import run_update
 
@@ -55,6 +57,7 @@ def check_policy_guards(frozen: str) -> dict:
     path = BUILD / "update-policy-guards.json"
     save_json(path, report)
     env = environment()
+    scrubber = Scrubber.for_host()
     for name, target, arguments, positive, negative, diagnostic in POLICY_GUARDS:
         for mode, features in [("positive", positive), ("negative", negative)]:
             command = ["cargo", "+1.100.0", "check", "--locked", "--no-default-features",
@@ -64,7 +67,7 @@ def check_policy_guards(frozen: str) -> dict:
                                         timeout=300)
             except (OSError, subprocess.TimeoutExpired) as error:
                 report["checks"].append({"name": f"{name}-{mode}", "command": command,
-                                         "exit": None, "passed": False, "error": str(error)})
+                                         "exit": None, "passed": False, "error": report_error(error)})
                 save_json(path, report)
                 return report
             errors = []
@@ -82,7 +85,7 @@ def check_policy_guards(frozen: str) -> dict:
             report["checks"].append({"name": f"{name}-{mode}", "command": command,
                                      "exit": result.returncode, "passed": passed,
                                      "expected_diagnostic": None if mode == "positive" else diagnostic,
-                                     "stdout": result.stdout, "stderr": result.stderr})
+                                     "stdout": scrubber.text(result.stdout), "stderr": scrubber.text(result.stderr)})
             save_json(path, report)
             print(f"B03 policy guard {name}-{mode} passed={passed} exit={result.returncode}")
             if not passed:
@@ -162,10 +165,7 @@ def main() -> int:
         return 1
     for command in HOST:
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-        totals = [line for line in (result.stdout + result.stderr).splitlines()
-                  if line.startswith(("test result:", "Ran ", "OK", "FAILED"))]
-        summary["host"].append({"command": command, "exit": result.returncode, "totals": totals,
-                                "stdout": result.stdout, "stderr": result.stderr})
+        summary["host"].append(host_check_report(result))
         if result.returncode != 0:
             summary["status"] = "failed"
             save_json(path, summary)
@@ -173,15 +173,15 @@ def main() -> int:
             return 1
     summary["images"] = prepare_images(frozen)
     save_json(path, summary)
-    states: dict[str, object] = {}
+    states: dict[str, Path] = {}
     for stage in run_update.ORDER:
         plan = run_update.STAGES[stage]
         state = None if plan["fresh"] else states[plan["sequence"]]
-        report, state_dir = run_update.run_update(stage, state)
-        states[plan["sequence"]] = state_dir
+        report, _ = run_update.run_update(stage, state)
+        states[plan["sequence"]] = Path(report["state_directory"])
         summary["stages"].append({"stage": stage, "sequence": plan["sequence"], "passed": report["passed"],
                                   "run_directory": report["run_directory"],
-                                  "state_directory": str(state_dir),
+                                  "state_directory": report["state_directory"],
                                   "raw_qemu_exit": report["raw_qemu_exit"], "host_kill": report["host_kill"],
                                   "duration_s": report["duration_s"], "evidence": report.get("evidence"),
                                   "store_after_sha256": report["store_after_sha256"],

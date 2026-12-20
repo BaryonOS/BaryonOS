@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from common import ROOT, BUILD, save_json, sha256, source_hash
 from capture_gate import local_stream_hashes
-from evidence_paths import capture_source, report as scrub_report, scrub_tree
+from evidence_paths import capture_source, inside_run, report as scrub_report, scrub_tree
 from m6_disk import Volume, synthetic_initial, verify_volume
 from run_m6 import (BOOT, FAILURES, UNKNOWN, WINDOWS_CRASH_EXIT, normal_success,
                     oracle_policy, unique_markers)
@@ -40,16 +40,16 @@ def validate_coverage(groups, runs):
     if [g["name"] for g in groups] != [name for name, _, _ in expected]:
         raise ValueError("Incomplete/reordered/duplicate M6a gate coverage")
     by_name = {group["name"]: group for group in groups}
-    by_dir = {run["run_directory"]: run for run in runs}
+    by_dir = {inside_run(run["run_directory"], BUILD): run for run in runs}
     if len(runs) != 49 or len(by_dir) != 49:
         raise ValueError("M6a requires 49 distinct actual VM invocations")
     for name, case, parent in expected:
         if case is None: continue
-        directory = str(inside_run(by_name[name]["evidence"], BUILD))
+        directory = inside_run(by_name[name]["evidence"], BUILD)
         report = by_dir[directory]
         if (report.get("case") if case != "m1" else "m1") != case:
             raise ValueError("M6a group did not run its exact required case")
-        if parent is not None and report["previous_stage"] != str(inside_run(by_name[parent]["evidence"], BUILD)):
+        if parent is not None and inside_run(report["previous_stage"], BUILD) != inside_run(by_name[parent]["evidence"], BUILD):
             raise ValueError("Recovery belongs to a different mutator/crash stage")
     normal = [run for run in runs if run.get("case") == "normal"]
     if len(normal) != 2:
@@ -59,17 +59,15 @@ def validate_coverage(groups, runs):
               "same_loader": a["artifact_sha256"]["esp/EFI/BOOT/BOOTX64.EFI"] == b["artifact_sha256"]["esp/EFI/BOOT/BOOTX64.EFI"],
               "different_actual_initial_images": a["disk_oracle"]["sha256_initial"] != b["disk_oracle"]["sha256_initial"],
               "different_received_values": a["disk_oracle"]["observed"]["value_digest"] != b["disk_oracle"]["observed"]["value_digest"]}
-    saved = read_json(ROOT/by_name["same-normal-binary-two-real-images"]["evidence"], BUILD)
+    saved = read_json(suite_path(by_name["same-normal-binary-two-real-images"]["evidence"], BUILD, ROOT), BUILD)
     if not all(checks.values()) or saved.get("checks") != checks or saved.get("passed") is not True:
         raise ValueError("Actual two-image comparison no longer matches its evidence")
 
 
-def inside_run(path, build_root):
-    path = Path(path).absolute()
-    path.relative_to(build_root / "run")
-    if path.resolve(strict=True) != path:
-        raise ValueError("unexpected evidence source path")
-    return path
+def suite_path(value, build_root, root):
+    # Older suites used checkout-relative host logs or absolute evidence paths.
+    path = Path(value)
+    return (build_root if path.parts[:1] in (("logs",), ("run",)) else root) / path
 
 
 def read_json(path, build_root):
@@ -174,8 +172,7 @@ def _stage(dest, suite, frozen):
     for group in suite["results"]:
         if group.get("passed") is not True:
             raise ValueError("Failed M6a group cannot be relabeled")
-        evidence = Path(group["evidence"])
-        if not evidence.is_absolute(): evidence = ROOT/evidence
+        evidence = suite_path(group["evidence"], BUILD, ROOT)
         if evidence.is_dir():
             evidence = inside_run(evidence, BUILD)
             report = read_json(evidence/"result.json", BUILD)

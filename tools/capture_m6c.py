@@ -9,7 +9,7 @@ import shutil
 import sys
 import tempfile
 from common import ROOT, BUILD, environment, save_json, sha256, sha256_bytes, source_hash
-from capture_m6 import inside_run, read_json, raw_checks
+from capture_m6 import inside_run, read_json, raw_checks, suite_path
 from capture_gate import _replace_archive
 from evidence_paths import capture_source, report as scrub_report, scrub_tree
 from m6c_disk import Volume, synthetic_initial, verify_volume
@@ -188,8 +188,7 @@ def capture(destination=None):
     runs=[]; by_name={}; host_files=[]; host_seen=set(); host_hashes={}
     for group,(name,case,parent) in zip(groups,expected):
         if group.get('passed') is not True: raise ValueError('Failed group cannot be relabeled')
-        evidence=Path(group['evidence'])
-        if not evidence.is_absolute(): evidence=ROOT/evidence
+        evidence=suite_path(group['evidence'], BUILD, ROOT)
         if case is not None:
             directory=inside_run(evidence, BUILD); report=read_json(directory/'result.json', BUILD)
             if case=='m1':
@@ -225,7 +224,7 @@ def capture(destination=None):
                 host_files.extend(check_host_group(name,evidence,expected_hashes,host_seen))
                 host_hashes.update(expected_hashes)
     required_runs = 15 + 2 * len(M6C_FAULT_CASES) + len(OBSERVER_CASES)
-    if len(runs)!=required_runs or len({r['run_directory'] for r in runs})!=required_runs:
+    if len(runs)!=required_runs or len({inside_run(r['run_directory'], BUILD) for r in runs})!=required_runs:
         raise ValueError(f'Gate requires {required_runs} distinct real VM invocations')
     destination.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='m6c-capture-',dir=BUILD) as temporary:

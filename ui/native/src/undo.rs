@@ -1,7 +1,7 @@
-//! Bounded, app-local undo journal for the one open draft. It keeps only the
-//! bytes an edit removed plus offsets; inserted text is never copied. The
-//! journal grants no storage authority and is never persisted. Removed
-//! plaintext is zeroized on reset, eviction, pop and drop.
+//! Bounded, app-local history for the one open draft. Each journal keeps
+//! only the bytes removed in its direction plus offsets. Neither grants
+//! storage authority or persists. Removed plaintext is zeroized on reset,
+//! eviction, pop and drop.
 use core::ops::Range;
 use zeroize::Zeroize;
 
@@ -10,6 +10,20 @@ use zeroize::Zeroize;
 /// journal buffer in the native app would lift the limit.
 pub const BYTES: usize = 1024;
 pub const EDITS: usize = 32;
+
+/// Separate budgets keep redo from evicting any earlier undo steps.
+#[derive(Default)]
+pub(crate) struct History {
+    pub undo: Journal,
+    pub redo: Journal,
+}
+
+impl History {
+    pub fn clear(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
+}
 
 #[derive(Clone, Copy, Default)]
 struct Edit {

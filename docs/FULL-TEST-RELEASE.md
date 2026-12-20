@@ -368,6 +368,36 @@ acceptance obligations. Full formal verification, CHERI, additional ISAs and
 physical QPU control retain their separately recorded research route;
 they do not justify removing existing release requirements from this matrix.
 
+<a id="release-tasks-20261220"></a>
+### Additional acceptance checks — 20 December 2026
+
+The [release decision](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md)
+defines four refinements and three new tasks. All remain open. Record each
+result with the affected rows and reuse it in FR-R01 or FR-R04 as applicable.
+The links below give the required success and failure cases.
+
+| Work package | Existing release rows | Required outcome |
+|---|---|---|
+| [TASK-APP-RIGHTS](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-app-rights) | FR-S03, FR-A13, FR-N04, FR-B04 | Review and revoke access even when an app is stopped. |
+| [TASK-HARDWARE-SUPPORT](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-hardware-support) | FR-A10, FR-R03, FR-R04 | Show verified support and limitations for the model and OS version. |
+| [TASK-PATCH-DELIVERY](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-patch-delivery) | FR-B03, FR-R04 | Measure delivery from a synthetic report to a verified running fix. |
+| [TASK-DOCUMENT-FIDELITY](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-document-fidelity) | FR-A02, FR-A14, FR-A15 | Verify content, layout, formulas and accessibility after exchange. |
+| [TASK-UPGRADE-RESTORE](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-upgrade-restore) | FR-O06, FR-B03, FR-R04 | Reopen and independently restore data across successive upgrades. |
+| [TASK-MIGRATION-UNDO](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-migration-undo) | FR-O06, FR-R03 | Preview and undo one import without losing subsequent changes. |
+| [TASK-WEB-PASSKEYS](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-web-passkeys) | FR-A05, FR-B04 | Use and manage website passkeys independently of OS sign-in. |
+
+#### Product tasks and privacy defaults
+
+Use the [product tasks](implementation/PRODUCT-TASKS.md) with the affected
+FR rows and the seven work packages above. The
+[scope and reuse rules](decisions/ADR-PRODUCT-TASKS-20261220.md) assign
+299 cases to existing routes. Apply the
+[privacy checks](implementation/PRODUCT-TASKS.md#privacy-checks-for-every-case)
+in the same run as the user action, including denial, interruption and
+recovery. Attach the case number to the existing result. Preserve all prior
+requirements and evidence levels, including those for optional features
+once offered. Deferred profiles retain their original release boundary.
+
 <a id="uitvoering-en-integratie"></a>
 ## Execution and integration
 
