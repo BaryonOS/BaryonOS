@@ -6,7 +6,7 @@ publish = false
 
 [dependencies]
 blake3 = { version = "=1.8.9", default-features = false, features = ["pure","no_sse2","no_sse41","no_avx2","no_avx512","no_neon"] }
-zerocopy = { version = "=0.8.65", default-features = false, features = ["derive"] }
+zerocopy = { version = "=0.8.66", default-features = false, features = ["derive"] }
 zeroize = { version = "=1.9.2", default-features = false }
 
 [workspace]

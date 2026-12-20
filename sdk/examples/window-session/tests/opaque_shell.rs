@@ -2,6 +2,7 @@
 use nieuw_os_graphics::Rect;
 use nieuw_os_window_session::{
     scene::{Damage, Scene, MAX_PIXELS},
+    settings::Theme,
     shell::Page,
 };
 
@@ -284,6 +285,106 @@ fn blocked_page_changes_reduce_tiles_but_desktop_and_visibility_changes_are_full
 }
 
 #[test]
+fn lock_action_tracks_the_clock_column_and_cannot_reveal_app_pixels() {
+    let a = backing();
+    let b = vec![0; MAX_PIXELS];
+    for (w, h, scale, left) in [(800, 500, 1, 54), (1440, 900, 1, 156), (1920, 1080, 2, 208)] {
+        let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+        scene.shell.lock();
+        scene.shell.set_clock(Some(951_825_600));
+        let button = scene.shell.controls(w, h, scale)[0].unwrap().bounds;
+        assert_eq!(button.x, left);
+        assert!(button.width >= 110 * scale && button.width < 200 * scale);
+        assert_eq!(button.height, 44 * scale);
+        let frame = reference(&scene, &a);
+        assert_screen(&frame, &reference(&scene, &b), "locked backing");
+        assert!(scene.shell.set_clock(None));
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.mark_clock_damage(&mut damage);
+        let mut updated = frame.clone();
+        repaint(&scene, &a, &mut damage, &mut updated);
+        assert_screen(&updated, &reference(&scene, &a), "lost RTC");
+        let changed_rows = frame
+            .chunks_exact(w as usize)
+            .zip(updated.chunks_exact(w as usize))
+            .skip((44 * scale) as usize)
+            .filter(|(a, b)| a != b)
+            .count();
+        assert!(changed_rows > (56 * scale) as usize);
+        assert_eq!(scene.shell.controls(w, h, scale)[0].unwrap().bounds, button);
+    }
+}
+
+#[test]
+fn account_pages_retain_the_trusted_backdrop_and_the_lock_column() {
+    let a = backing();
+    let b = vec![0; MAX_PIXELS];
+    for (w, h, scale) in [(800, 500, 1), (1440, 900, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+        scene.shell.lock();
+        let lock = reference(&scene, &a);
+        let x = scene.shell.controls(w, h, scale)[0].unwrap().bounds.x;
+        for page in [Page::Users, Page::Auth] {
+            scene.shell.open(page);
+            let panel = scene.shell.panel(w, h, scale);
+            let screen = reference(&scene, &a);
+            assert_screen(&screen, &reference(&scene, &b), "covered account");
+            for control in scene.shell.controls(w, h, scale).iter().flatten() {
+                let r = control.bounds;
+                assert_eq!(r.x, x);
+                assert!(r.y + r.height as i32 <= panel.y + panel.height as i32 - 24 * scale as i32);
+            }
+            for row in (h / 4..h * 3 / 4).step_by(17) {
+                let i = (row * w + w * 7 / 8) as usize;
+                assert_eq!(screen[i], lock[i]);
+            }
+        }
+    }
+}
+
+#[test]
+fn long_profile_names_do_not_escape_the_row_or_survive_sign_in() {
+    use nieuw_os_window_session::{
+        session::{AccountId, UnavailableBroker},
+        shell::{LocalProfile, Shell, UnavailableEnrolment},
+    };
+    const ACCOUNTS: [LocalProfile; 1] = [LocalProfile {
+        id: AccountId::new(2).unwrap(),
+        name: "WẀWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+    }];
+    let pixels = backing();
+    for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell =
+            Shell::with_services(false, UnavailableBroker, UnavailableEnrolment, &ACCOUNTS);
+        scene.shell.lock();
+        let lock = reference(&scene, &pixels);
+        scene.shell.open(Page::Users);
+        let mut users = reference(&scene, &pixels);
+        let row = scene.shell.controls(w, h, s)[1].unwrap();
+        assert_eq!(row.label, ACCOUNTS[0].name);
+        let b = row.bounds;
+        for y in b.y as u32..b.y as u32 + b.height {
+            let from = (y * w + b.x as u32 + b.width + 6 * s) as usize;
+            let to = ((y + 1) * w) as usize;
+            assert!(
+                users[from..to] == lock[from..to],
+                "label exceeded row at {y}"
+            );
+        }
+        let panel = scene.shell.panel(w, h, s);
+        let point = (b.x as u32 + s, b.y as u32 + s);
+        scene.shell.mouse(point, true, true, w, h, s);
+        scene.shell.mouse(point, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Auth);
+        let mut damage = Damage::new(w, h).unwrap();
+        damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
+        repaint(&scene, &pixels, &mut damage, &mut users);
+        assert_screen(&users, &reference(&scene, &pixels), "profile to sign-in");
+    }
+}
+
+#[test]
 fn lock_clock_updates_both_status_and_large_clock_without_a_page_change() {
     let pixels = backing();
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
@@ -428,13 +529,16 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         scene.shell.open(Page::Settings);
         click_setting(&mut scene, CATEGORIES[8].0);
         let mut damage = Damage::new(w, h).unwrap();
-        let delivered = scene.appearance_change(None, &mut damage);
+        let delivered = scene.theme_change(None, &mut damage);
         let mut screen = reference(&scene, &pixels);
         while damage.next_tile().is_some() {}
         let panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, UI.dark);
         damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
-        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        assert_eq!(
+            scene.theme_change(delivered, &mut damage),
+            Some(Theme::Light)
+        );
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "light surround");
         assert_eq!(screen[0], rgb(light::COLOR_SURFACE_PANEL));
@@ -447,6 +551,12 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         let at = |screen: &[u32], x: i32, y: i32| screen[(y * w as i32 + x) as usize];
         let dock = scene.dock();
         assert_eq!(at(&screen, 4, dock.y + 4), rgb(light::HORIZON_PANEL));
+        // Visible between the trusted top bar and the first window at both scales.
+        let sky = at(&screen, 4, 48 * s as i32);
+        assert!(
+            sky >> 16 > 128 && (sky & 255) > 200,
+            "Light must not retain dark Binding"
+        );
         for i in [1, 0] {
             let body = scene.windows[i].body;
             assert_eq!(at(&screen, body.x, body.y), pixels[scene.windows[i].offset]);
@@ -529,9 +639,9 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     let mut damage = Damage::new(w, h).unwrap();
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
-    let delivered = scene.appearance_change(None, &mut damage);
-    assert_eq!(delivered, Some(false));
-    assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+    let delivered = scene.theme_change(None, &mut damage);
+    assert_eq!(delivered, Some(Theme::Dark));
+    assert_eq!(scene.theme_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
     click_setting(&mut scene, CATEGORIES[8].0);
     let mut screen = reference(&scene, &pixels);
@@ -544,11 +654,121 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
         damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
     }
     assert!(scene.shell.high_contrast());
-    assert_eq!(scene.appearance_change(delivered, &mut damage), Some(true));
+    assert_eq!(
+        scene.theme_change(delivered, &mut damage),
+        Some(Theme::Contrast)
+    );
     repaint(&scene, &pixels, &mut damage, &mut screen);
     assert_screen(
         &screen,
         &reference(&scene, &pixels),
         "local contrast change",
     );
+
+    // Horizon 1.3 entryContrast has its own signal, distinct from desktop focus.
+    scene.shell.lock();
+    let lock = reference(&scene, &pixels);
+    let button = scene.shell.controls(w, h, s)[0].unwrap().bounds;
+    let sample = ((button.y as u32 + 22) * w + button.x as u32 + 8) as usize;
+    assert_eq!(lock[sample], 0xffe097);
+    assert_eq!(lock[(h / 2 * w + w * 3 / 4) as usize], 0);
+}
+
+#[test]
+fn cancelled_search_close_clears_the_pressed_frame_and_refuses_a_late_release() {
+    use nieuw_os_window_session::orbit::Orbit;
+    let (w, h, s) = (1280, 720, 1);
+    let pixels = backing();
+    for tray in [false, true] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell.open(Page::Desktop);
+        let orbit = Orbit::new(w, h, s);
+        let button = if tray { orbit.keyboard } else { orbit.search };
+        let at = (
+            button.x as u32 + button.width / 2,
+            button.y as u32 + button.height / 2,
+        );
+        scene.shell.mouse(at, true, true, w, h, s);
+        scene.shell.mouse(at, false, false, w, h, s);
+        let p = scene.shell.panel(w, h, s);
+        let close = (p.x as u32 + 426, p.y as u32 + if tray { 30 } else { 54 });
+        let before = reference(&scene, &pixels);
+        scene.shell.mouse(close, true, true, w, h, s);
+        let mut screen = reference(&scene, &pixels);
+        assert!(screen != before);
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.cancel_shell_pointer(&mut damage);
+        repaint(&scene, &pixels, &mut damage, &mut screen);
+        assert_screen(&screen, &before, "cancel Search close");
+        scene.shell.mouse(close, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Search);
+        assert_eq!(scene.shell.keyboard(w, h, s).is_some(), tray);
+
+        // Physical input takes over before a pending release can close Search.
+        use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+        let previous = scene.shell_bounds();
+        scene.shell.mouse(close, true, true, w, h, s);
+        let mut screen = reference(&scene, &pixels);
+        let effect = scene.shell.key(
+            KeyboardEvent {
+                key: PhysicalKey::C,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            },
+            w,
+            h,
+            s,
+        );
+        assert!(effect.changed);
+        assert_eq!(scene.shell.pressed_key_bounds(w, h, s), None);
+        damage.mark(scene.shell_damage(true, scene.shell.hidden, previous));
+        repaint(&scene, &pixels, &mut damage, &mut screen);
+        assert_screen(&screen, &reference(&scene, &pixels), "type while closing");
+        scene.shell.mouse(close, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Search);
+        assert_eq!(scene.shell.query(), "c");
+    }
+}
+
+#[test]
+fn keyboard_press_cancel_edit_and_hide_repaint_the_complete_frame() {
+    use nieuw_os_window_session::{
+        keyboard::{Key, Keyboard, Layout},
+        orbit::Orbit,
+    };
+    let pixels = backing();
+    for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell.open(Page::Desktop);
+        let point = |r: Rect| (r.x as u32 + r.width / 2, r.y as u32 + r.height / 2);
+        let open = point(Orbit::new(w, h, s).keyboard);
+        scene.shell.mouse(open, true, true, w, h, s);
+        scene.shell.mouse(open, false, false, w, h, s);
+        let board = Keyboard::new(w, h, s, Layout::Abc, false);
+        let key = |target| board.keys().find(|(k, _)| *k == target).unwrap().1;
+        let mut screen = reference(&scene, &pixels);
+        let mut damage = Damage::new(w, h).unwrap();
+        let a = key(Key::Text('a'));
+        for &target in &[a, a, key(Key::Hide)] {
+            let at = point(target);
+            assert!(scene.shell.mouse(at, true, true, w, h, s).changed);
+            assert_eq!(scene.shell.pressed_key_bounds(w, h, s), Some(target));
+            damage.mark(target);
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(&screen, &reference(&scene, &pixels), "key press");
+            if target == a && scene.shell.query().is_empty() {
+                scene.cancel_shell_pointer(&mut damage);
+                repaint(&scene, &pixels, &mut damage, &mut screen);
+                assert_screen(&screen, &reference(&scene, &pixels), "lost pointer");
+                scene.shell.mouse(at, true, true, w, h, s);
+            }
+            let before = scene.shell_bounds();
+            assert!(scene.shell.mouse(at, false, false, w, h, s).changed);
+            damage.mark(scene.shell_damage(true, scene.shell.hidden, before));
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(&screen, &reference(&scene, &pixels), "release or hide");
+        }
+        assert_eq!(scene.shell.query(), "aa");
+        assert!(scene.shell.keyboard(w, h, s).is_none());
+    }
 }

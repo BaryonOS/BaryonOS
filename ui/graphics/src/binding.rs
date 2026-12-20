@@ -1,6 +1,6 @@
-//! Orbital v2 Binding, in the 1440 × 900 coordinate system of the design board.
+//! Orbital v2 Binding and Dageraad, in the 1440 × 900 coordinate system of the design board.
 //! Only the caller's clipped pixels are visited, including for the Frost strip.
-use crate::{blend, Canvas, Rect};
+use crate::{blend, tokens::component::dawn, Canvas, Rect};
 
 // Charge positions relative to (926,435), with the corresponding light and core.
 const CHARGES: [(i64, i64, u32, u32); 3] = [
@@ -91,7 +91,119 @@ fn pixel(px: i64, py: i64) -> u32 {
     light(c, 0xffffff, 56, centre, 46)
 }
 
-pub(super) fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect) {
+// Dageraad is anchored to the board, not the current damage tile. Use
+// sixteenths of a board pixel to keep the fine strokes on a cropped display.
+const Q: i64 = 16;
+
+fn radial(back: u32, color: u32, dx: i64, dy: i64, rx: i64, ry: i64) -> u32 {
+    if dx.abs() >= rx * Q || dy.abs() >= ry * Q {
+        return back;
+    }
+    let distance = ((dx * Q / rx).pow(2) + (dy * Q / ry).pow(2)) as u32;
+    let opacity = (color >> 24) * 256u32.saturating_sub(distance.isqrt()) / 256;
+    blend(color, back, opacity as u8)
+}
+
+fn dawn_pixel(px: i64, py: i64) -> u32 {
+    use dawn::*;
+    // The four vertical stops and the five .wall-lt layers, back to front.
+    // Radii include the outer transparent stop (72% or 80% where applicable).
+    let (a, b, top, bottom) = if py < 252 * Q {
+        (SKY_TOP, SKY_HIGH, 0, 252)
+    } else if py < 540 * Q {
+        (SKY_HIGH, SKY_LOW, 252, 540)
+    } else {
+        (SKY_LOW, SKY_BOTTOM, 540, i64::from(HEIGHT))
+    };
+    let mut c = blend(b, a, ((py - top * Q) * 255 / ((bottom - top) * Q)) as u8);
+    let (x, y) = (px - 926 * Q, py - 435 * Q);
+    c = radial(c, AIR, px - 720 * Q, py + 72 * Q, 960, 416);
+    c = radial(c, GREEN, px - 605 * Q, py - 648 * Q, 389, 302);
+    c = radial(c, BLUE, px - 1296 * Q, py - 477 * Q, 418, 317);
+    c = radial(c, WARM, px - 878 * Q, py - 180 * Q, 374, 245);
+    c = radial(c, HAZE, x, y, 320, 240);
+
+    let u = (x * 1016 - y * 125) >> 10;
+    let v = (x * 125 + y * 1016) >> 10;
+    for (rx, ry, _, _) in RINGS {
+        if u.abs() > (rx + 2) * Q || v.abs() > (ry + 2) * Q {
+            continue;
+        }
+        let error = (u * u * ry * ry + v * v * rx * rx - (Q * rx * ry).pow(2)).abs();
+        let du = u.abs() * ry * ry;
+        let dv = v.abs() * rx * rx;
+        if error >= 4 * Q * (du + dv) {
+            continue;
+        }
+        let d = error / (2 * (du * du + dv * dv).isqrt());
+        // End points of the SVG pathLength=1000 dashes in the unrotated
+        // ellipse frame. Each occupied arc is monotone in u.
+        let (half, alpha) = match rx {
+            600 => (10, 179),
+            410 => (9, 153),
+            _ => (8, 140),
+        };
+        let stroke = |base, ink, half: i64, alpha: i64| {
+            let coverage = (half + Q / 2 - d).clamp(0, Q);
+            blend(ink, base, (coverage * alpha / Q) as u8)
+        };
+        c = stroke(c, WHITE, half, alpha);
+        if rx == 600 && v < 0 && (-537 * Q..35 * Q).contains(&u) {
+            let bright = (-312 * Q..-206 * Q).contains(&u);
+            c = stroke(c, WHITE, if bright { 27 } else { 16 }, 255);
+        } else if rx == 410 && v > 0 && (98 * Q..390 * Q).contains(&u) {
+            c = stroke(c, BLUE_BOND, 11, 89);
+            if (225 * Q..278 * Q).contains(&u) {
+                c = stroke(c, WHITE, 24, 255);
+            }
+        }
+    }
+
+    for (i, (cx, cy, _, _)) in CHARGES.into_iter().enumerate() {
+        let (dx, dy) = (x - cx * Q, y - cy * Q);
+        // Invert the monotone coordinate of each board quadratic. The other
+        // coordinate is evaluated at that same t (0..1024).
+        let (along, across, b, a, control, end, bond, glow, r) = match i {
+            0 => (dy, dx, 204, 33, 97i64, 48i64, RED_BOND, RED_GLOW, 40),
+            1 => (-dx, dy, 372, -2, 83, -42, BLUE_BOND, BLUE_GLOW, 42),
+            _ => (dx, dy, 190, 131, -160, -195, GREEN_BOND, GREEN_GLOW, 40),
+        };
+        if (0..=(b + a) * Q).contains(&along)
+            && across.abs() < (end.abs().max(control.abs()) + 3) * Q
+        {
+            let root = ((b * b * Q + 4 * a * along) * 256).isqrt();
+            let t = along * 8192 / (b * 64 + root);
+            let line = (2 * control * (1024 - t) + end * t) * t * Q / (1024 * 1024);
+            let d = (across - line).abs();
+            if d < 36 {
+                let slope = (control * (1024 - t) + (end - control) * t).abs() / (root / 4);
+                let half = 14 + (7 * slope * slope / 1024).min(14);
+                let coverage = (half + Q / 2 - d).clamp(0, Q);
+                let gy = if i == 0 { -255 } else { cy };
+                let fade = ((x * cx + y * gy) * 100 / ((cx * cx + gy * gy) * Q) - 15).clamp(0, 85);
+                c = blend(
+                    bond,
+                    c,
+                    ((bond >> 24) as i64 * fade * coverage / (85 * Q)) as u8,
+                );
+            }
+        }
+        c = radial(c, glow, dx, dy, r, r);
+        if dx.abs() < 4 * Q && dy.abs() < 4 * Q {
+            let d = (dx * dx + dy * dy).isqrt();
+            c = blend(WHITE, c, ((62 - d) * 16).clamp(0, 255) as u8);
+        }
+    }
+    c
+}
+
+pub(super) fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, light_theme: bool) {
+    let (w, h) = (i64::from(screen.width), i64::from(screen.height));
+    let (bw, bh) = (i64::from(dawn::WIDTH), i64::from(dawn::HEIGHT));
+    let (source, display) = if w * bh >= h * bw { (bw, w) } else { (bh, h) };
+    let cover = |at: i64, size: i64, extent: i64| {
+        extent * Q / 2 + (2 * at + 1 - size) * source * Q / (2 * display)
+    };
     let b = canvas.bounds();
     for dy in 0..b.height {
         let y = b.y.saturating_add(dy as i32);
@@ -100,9 +212,14 @@ pub(super) fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect) {
             if screen.contains(x, y) {
                 // Containment guarantees nonzero extents and bounds every
                 // subsequent product independently of screen origin and size.
-                let px = (i64::from(x) - i64::from(screen.x)) * 1440 / i64::from(screen.width);
-                let py = (i64::from(y) - i64::from(screen.y)) * 900 / i64::from(screen.height);
-                canvas.pixel(x, y, pixel(px, py));
+                let dx = i64::from(x) - i64::from(screen.x);
+                let dy = i64::from(y) - i64::from(screen.y);
+                let color = if light_theme {
+                    dawn_pixel(cover(dx, w, bw), cover(dy, h, bh))
+                } else {
+                    pixel(dx * bw / w, dy * bh / h)
+                };
+                canvas.pixel(x, y, color);
             }
         }
     }

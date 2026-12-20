@@ -8,6 +8,17 @@ Research explores possibilities; it is not a support commitment. The [research i
 
 Host prototype, own-OS port, simulator and physical hardware evidence must be labeled separately. Current integration belongs in [PROJECT-STATE](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md).
 
+## Human interaction and adoption
+
+The [2026–2051 UI and UX study](https://github.com/BaryonOS/BaryonOS/wiki/UI-and-UX-research) connects historical changes to three practical tests. The [earlier studies](https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/2026-11-02/README.md) cover platform needs, adoption barriers and user journeys. Compare [installation routes](https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/os-installation-comparison.md), [European adoption research](https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/2026-11-02/european-adoption-barriers.md) and the [consumer value study](https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/CONSUMER-VALUE-2026-10-28.md). Observations about another system are inputs to design, not measurements of Baryon OS.
+
+## Experiments and product scope
+
+- [BYUF](https://github.com/BaryonOS/BaryonOS/wiki/Baryon-Universal-Format) distinguishes the release requirement from file-format experiments and future profiles.
+- [Local AI and quantum execution](https://github.com/BaryonOS/BaryonOS/wiki/Local-AI-and-quantum) compares a model experiment and a native simulation job.
+- The [adaptive settings proposal](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-ADAPTIVE-SETTINGS-PILOT-20261208.md) concerns future local, hardware-aware decisions. It does not show that a running installation already adapts automatically.
+- The [driver study](https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/2026-11-03/os-repos-and-hardware-drivers.md) and [device families](https://github.com/BaryonOS/BaryonOS/blob/main/docs/driver-knowledge/DEVICE-FAMILIES.md) guide selection of targets. Support still requires evidence for the actual configuration.
+
 ---
 
 [Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Canonical project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)

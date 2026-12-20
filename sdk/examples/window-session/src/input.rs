@@ -6,6 +6,7 @@ use nieuw_os_input_core::{
     CancelReason, Error, Event,
 };
 
+use crate::settings::Theme;
 use ui_core::MouseButtons;
 
 /// A settings reply arriving mid-drag must not change the matching release.
@@ -42,6 +43,7 @@ struct Item {
     sequence: u64,
     generation: u64,
     event: Event,
+    light: bool,
 }
 pub struct Queue {
     retired: bool,
@@ -52,6 +54,7 @@ pub struct Queue {
     next: u64,
     generation: u64,
     offered: Option<u64>,
+    peek: Option<Operation>,
     items: [Option<Item>; CAPACITY],
     head: usize,
     length: usize,
@@ -103,6 +106,7 @@ impl Queue {
             next: 1,
             generation: 1,
             offered: None,
+            peek: None,
             items: [None; CAPACITY],
             head: 0,
             length: 0,
@@ -113,10 +117,14 @@ impl Queue {
     }
     /// Cancellation discards input, not presentation state. Unacknowledged
     /// system appearances, then `arriving`, collapse to the last two distinct
-    /// values ending with the newest. Apps replace a local override only when
-    /// the value changes, so this has the effect of delivering every one; an
+    /// contrast groups with their latest base colour. A local override ends when
+    /// contrast changes. A different base colour within a group or an
     /// identical repeat collapses to one and keeps the override.
-    fn reset(&mut self, reason: CancelReason, arriving: Option<Event>) -> Result<(), Error> {
+    fn reset(
+        &mut self,
+        reason: CancelReason,
+        arriving: Option<(Event, bool)>,
+    ) -> Result<(), Error> {
         if self.retired {
             return Ok(());
         }
@@ -124,32 +132,62 @@ impl Queue {
             .generation
             .checked_add(1)
             .ok_or(Error::CounterExhausted)?;
-        self.next.checked_add(1).ok_or(Error::CounterExhausted)?;
-        let mut kept = [None; 2];
+        let mut kept: [Option<(Event, bool)>; 2] = [None; 2];
         let queued = (0..self.length).filter_map(|n| self.items[(self.head + n) % CAPACITY]);
-        for event in queued.map(|item| item.event).chain(arriving) {
-            if matches!(event, Event::Appearance { .. }) && kept[1] != Some(event) {
-                kept = [kept[1], Some(event)];
+        for (event, light) in queued.map(|item| (item.event, item.light)).chain(arriving) {
+            if matches!(event, Event::Appearance { .. }) {
+                if kept[1].is_some_and(|(previous, _)| previous != event) {
+                    kept[0] = kept[1];
+                }
+                kept[1] = Some((event, light));
             }
         }
+        self.next
+            .checked_add(1 + kept.iter().flatten().count() as u64)
+            .ok_or(Error::CounterExhausted)?;
         self.items = [None; CAPACITY];
         self.head = 0;
         self.length = 0;
         self.offered = None;
         self.push(Event::Cancel(reason))?;
         self.generation = next_generation;
-        for event in kept.into_iter().flatten() {
-            self.push(event)?;
+        for (event, light) in kept.into_iter().flatten() {
+            self.push_with_light(event, light)?;
         }
         Ok(())
     }
+    pub fn push_theme(&mut self, theme: Theme, previous: Option<Theme>) -> Result<(), Error> {
+        let high_contrast = theme == Theme::Contrast;
+        let light = theme == Theme::Light;
+        if previous.is_some_and(|old| (old == Theme::Contrast) == high_contrast)
+            && self.peek != Some(Operation::PeekTheme)
+        {
+            // Before the first PEEK, update the queued initial appearance in
+            // place. A legacy binding never receives a Light-only notification.
+            if self.peek.is_none() {
+                for n in (0..self.length).rev() {
+                    if let Some(item) = &mut self.items[(self.head + n) % CAPACITY] {
+                        if matches!(item.event, Event::Appearance { .. }) {
+                            item.light = light;
+                            break;
+                        }
+                    }
+                }
+            }
+            return Ok(());
+        }
+        self.push_with_light(Event::Appearance { high_contrast }, light)
+    }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
+        self.push_with_light(event, false)
+    }
+    fn push_with_light(&mut self, event: Event, light: bool) -> Result<(), Error> {
         if self.retired {
             return Ok(());
         }
         if self.length == CAPACITY {
             // Overflow drops ordinary input and coalesces appearance updates.
-            let arriving = matches!(event, Event::Appearance { .. }).then_some(event);
+            let arriving = matches!(event, Event::Appearance { .. }).then_some((event, light));
             return self.reset(CancelReason::QueueFull, arriving);
         }
         let sequence = self.next;
@@ -158,6 +196,7 @@ impl Queue {
             sequence,
             generation: self.generation,
             event,
+            light,
         });
         self.length += 1;
         Ok(())
@@ -170,19 +209,20 @@ impl Queue {
         if self.retired {
             return Err(Error::ActorDead);
         }
-        let request = Request::decode(bytes, self.epoch)?;
-        if !matches!(request.operation, Operation::Peek | Operation::Ack) {
+        let request = Request::decode_window(bytes, self.epoch)?;
+        if request.operation != Operation::Ack
+            && (!request.operation.is_peek() || self.peek.is_some_and(|op| op != request.operation))
+        {
             return Ok(wire::failure(request, self.id, Error::WrongRole));
         }
         if request.id <= self.last_request {
             return Ok(wire::failure(request, self.id, Error::StaleRequest));
         }
         self.last_request = request.id;
-        let event = match request.operation {
-            Operation::Peek => {
-                let item = self.items[self.head];
-                self.offered = item.map(|i| i.sequence);
-                item.map(|i| (i.sequence, i.generation, i.event))
+        match request.operation {
+            Operation::Peek | Operation::PeekTheme => {
+                self.peek = Some(request.operation);
+                Ok(self.offer(request))
             }
             Operation::Ack => {
                 if self.offered != Some(request.arg0)
@@ -194,11 +234,23 @@ impl Queue {
                 self.head = (self.head + 1) % CAPACITY;
                 self.length -= 1;
                 self.offered = None;
-                None
+                Ok(wire::response(request, self.id, None))
             }
-            _ => return Err(Error::WrongRole),
-        };
-        Ok(wire::response(request, self.id, event))
+            _ => Err(Error::WrongRole),
+        }
+    }
+    fn offer(&mut self, request: Request) -> [u8; wire::SIZE] {
+        let item = self.items[self.head];
+        self.offered = item.map(|i| i.sequence);
+        let mut reply = wire::response(
+            request,
+            self.id,
+            item.map(|i| (i.sequence, i.generation, i.event)),
+        );
+        if request.operation == Operation::PeekTheme && item.is_some_and(|i| i.light) {
+            reply[42] = 1;
+        }
+        reply
     }
     pub fn retire(&mut self) {
         self.retired = true;
@@ -213,26 +265,22 @@ impl Queue {
     pub fn refresh(&mut self, prepared: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Error> {
         let operation = u16::from_le_bytes([prepared[6], prepared[7]]) & !wire::REPLY;
         let status = u64::from_le_bytes(prepared[24..32].try_into().unwrap());
-        if operation != Operation::Peek as u16 || status > 1 {
+        if (operation != Operation::Peek as u16 && operation != Operation::PeekTheme as u16)
+            || status > 1
+        {
             return Ok(*prepared);
         }
         let mut bytes = *prepared;
         bytes[6..8].copy_from_slice(&operation.to_le_bytes());
         bytes[24..].fill(0);
-        let request = Request::decode(&bytes, self.epoch)?;
+        let request = Request::decode_window(&bytes, self.epoch)?;
         if request.id != self.last_request {
             return Err(Error::StaleRequest);
         }
-        if request.operation != Operation::Peek {
-            return Ok(*prepared);
+        if self.peek != Some(request.operation) {
+            return Err(Error::WrongRole);
         }
-        let item = self.items[self.head];
-        self.offered = item.map(|i| i.sequence);
-        Ok(wire::response(
-            request,
-            self.id,
-            item.map(|i| (i.sequence, i.generation, i.event)),
-        ))
+        Ok(self.offer(request))
     }
 }
 
@@ -278,6 +326,81 @@ mod tests {
     }
     fn word(b: &[u8], at: usize) -> u64 {
         u64::from_le_bytes(b[at..at + 8].try_into().unwrap())
+    }
+    #[test]
+    fn only_a_bound_window_peek_can_receive_light() {
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        let extended = req(Operation::PeekTheme, 1, 0);
+        assert_eq!(extended[6], 50);
+        assert_eq!(Request::decode(&extended, 7), Err(Error::Malformed));
+        assert_eq!(q.handle(12, &extended), Err(Error::Access));
+        assert_eq!(
+            q.handle(42, &req(Operation::PeekTheme, 1, 1)),
+            Err(Error::Malformed)
+        );
+        let empty = q.handle(42, &extended).unwrap();
+        assert_eq!(word(&empty, 24), 1);
+        assert_eq!(empty[6], 50);
+        q.push_theme(Theme::Light, None).unwrap();
+        let reply = q.refresh(&empty).unwrap();
+        assert_eq!(&reply[40..43], &[5, 0, 1]);
+        assert_eq!(reply[6], 50);
+        let stale = q.handle(42, &extended).unwrap();
+        assert_eq!(stale[6], 50);
+        assert_eq!(word(&stale, 24), Error::StaleRequest as u64);
+        q.cancel(CancelReason::FocusLost).unwrap();
+        let cancelled = q.refresh(&reply).unwrap();
+        assert_eq!(cancelled[40], 3);
+        assert_eq!(cancelled[42], 0);
+        let stale_ack = q
+            .handle(42, &req(Operation::Ack, 2, word(&reply, 48)))
+            .unwrap();
+        assert_eq!(word(&stale_ack, 24), Error::StaleAck as u64);
+    }
+
+    #[test]
+    fn only_theme_peek_observes_base_changes_including_before_first_offer() {
+        for op in [Operation::Peek, Operation::PeekTheme] {
+            let mut q = Queue::new(42, 1, 7).unwrap();
+            q.push_theme(Theme::Dark, None).unwrap();
+            q.push_theme(Theme::Light, Some(Theme::Dark)).unwrap();
+            let first = q.handle(42, &req(op, 1, 0)).unwrap();
+            let light = u8::from(op == Operation::PeekTheme);
+            assert_eq!(&first[40..43], &[5, 0, light]);
+            q.handle(42, &req(Operation::Ack, 2, word(&first, 48)))
+                .unwrap();
+            q.push_theme(Theme::Dark, Some(Theme::Light)).unwrap();
+            assert_eq!(q.has_pending(), light == 1);
+            let other = if light == 1 {
+                Operation::Peek
+            } else {
+                Operation::PeekTheme
+            };
+            let refused = q.handle(42, &req(other, 3, 0)).unwrap();
+            assert_eq!(word(&refused, 24), Error::WrongRole as u64);
+            let next = q.handle(42, &req(op, 3, 0)).unwrap();
+            assert_eq!(word(&next, 24), u64::from(light == 0));
+            assert_eq!(next[42], 0);
+        }
+    }
+
+    #[test]
+    fn overflow_preserves_the_contrast_edge_and_latest_base_together() {
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        q.handle(42, &req(Operation::PeekTheme, 1, 0)).unwrap();
+        q.push_theme(Theme::Contrast, None).unwrap();
+        q.push_theme(Theme::Dark, Some(Theme::Contrast)).unwrap();
+        for _ in 2..CAPACITY {
+            q.push(Event::PointerLeave).unwrap();
+        }
+        q.push_theme(Theme::Light, Some(Theme::Dark)).unwrap();
+        for (id, expected) in [(2, [3, 3, 0]), (4, [5, 1, 0]), (6, [5, 0, 1])] {
+            let offer = q.handle(42, &req(Operation::PeekTheme, id, 0)).unwrap();
+            assert_eq!(&offer[40..43], &expected);
+            q.handle(42, &req(Operation::Ack, id + 1, word(&offer, 48)))
+                .unwrap();
+        }
+        assert!(!q.has_pending());
     }
     #[test]
     fn actual_sender_scope_and_epoch_precede_state_changes() {

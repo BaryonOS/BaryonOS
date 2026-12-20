@@ -1659,8 +1659,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if any(numbers(after, f"WINDOW:{role}:KEYS")[-1] != count
                            for role, count in hidden_keys.items()):
                         raise ValueError("A minimized app received keyboard input")
-                    # Horizon Orbit anchors Files after Menu and Search at either scale.
-                    move(220 * scale, height - 19 * scale)
+                    # Horizon Orbit places Files immediately after Desktop at either scale.
+                    move(316 * scale, height - 19 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     wait("window-restored", lambda raw, s: comp(raw).get("FOCUSED") == 0
                          and s["MATERIAL"][-1]["DRAFT_SUM"] == TEXT_SUM

@@ -1,11 +1,13 @@
 # Material
 
-Material (named **Materiaal** in the repository and UI) is the project's model for documents, collections and the rights to use them. Apps are tools operating on permitted data rather than receiving general access simply because they are installed. The [product specification](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-SPEC.md) defines the model and its limits.
+**Material** refers to the data and permission model called *Materiaal* in earlier documents and technical names. The current [naming decision](https://github.com/BaryonOS/BaryonOS/blob/main/docs/design/FILES-AND-PROJECTS-NAMING.md) places **Projects** inside **Files**. People can choose to group related work or open individual files directly.
 
-Material is not a requirement that every session start with a novel document-only home screen. The later desktop decision retains familiar desktop, taskbar, window and search conventions; see [the desktop shell design](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/DESKTOP-SHELL.md) and the ADR-058 amendment at the top of the product specification.
+## One picture, two tools
 
-An interface demonstration does not prove permissions are enforced by the OS. Compare [the native Material app](https://github.com/BaryonOS/BaryonOS/blob/main/sdk/examples/materiaal/README.md) with [the browser prototype](https://github.com/BaryonOS/BaryonOS/blob/main/ui/prototype/README.md), and use [current state](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md) for their implementation boundaries.
+Imagine selecting a photo for a report. A tool needs permission to read the selected source. The report editor needs a defined way to receive the result. Creating an independent copy and linking to a source revision have different consequences. A copy can stay fixed when the source changes. A link needs a rule for what happens if the source changes or access ends.
 
----
+The [product specification](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PRODUCT-SPEC.md) explains the underlying model. The [desktop design](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/DESKTOP-SHELL.md) explains how it fits a familiar desktop. [BYUF](https://github.com/BaryonOS/BaryonOS/wiki/Baryon-Universal-Format) is a file format with its own acceptance cases. Changing a suffix cannot grant permission to an object.
 
-[Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Canonical project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)
+Compare the [native example](https://github.com/BaryonOS/BaryonOS/blob/main/sdk/examples/materiaal/README.md), [browser prototype](https://github.com/BaryonOS/BaryonOS/blob/main/ui/prototype/README.md) and [U03 evidence](https://github.com/BaryonOS/BaryonOS/blob/main/docs/verification/u03-acceptance-20261216/U03-ACCEPTANCE.md) before drawing conclusions about what the OS enforces.
+
+[Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Desktop and Files](https://github.com/BaryonOS/BaryonOS/wiki/Desktop-and-Files) · [Project state](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)

@@ -540,11 +540,24 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// (`set_high_contrast`) lasts until the system value changes: a repeated
     /// identical value keeps it, a different value replaces it.
     pub fn system_appearance(&mut self, high_contrast: bool) -> Result<(), Error> {
-        if self.system_contrast == Some(high_contrast) {
-            return Ok(());
+        self.system_theme(high_contrast, self.workspace.light)
+    }
+
+    /// Apply a confirmed compositor theme as one presentation change. Keep a
+    /// local contrast override until the system contrast setting itself changes.
+    pub fn system_theme(&mut self, high_contrast: bool, light: bool) -> Result<(), Error> {
+        let previous = self.high_contrast;
+        if self.system_contrast != Some(high_contrast) {
+            self.system_contrast = Some(high_contrast);
+            self.high_contrast = high_contrast;
         }
-        self.system_contrast = Some(high_contrast);
-        self.set_high_contrast(high_contrast)
+        let repaint = previous != self.high_contrast
+            || (!self.high_contrast && self.workspace.light != light);
+        self.workspace.light = light;
+        if repaint {
+            self.invalidate()?;
+        }
+        Ok(())
     }
 
     /// The validated native adapter enables this only when a separate compositor
@@ -1357,7 +1370,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.focus = match (from, self.screen) {
             (Screen::Deleted, _) => Focus::RecentlyDeleted,
-            (_, Screen::Material) => Focus::Search,
+            (Screen::Filter, _) => Focus::Filter,
             (_, Screen::Deleted) => Focus::DeletedItem(self.workspace.selected_deleted),
             _ => Focus::Document,
         };
@@ -1822,7 +1835,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Filter => {
                 self.load_collections()?;
                 self.screen = Screen::Filter;
-                self.focus = Focus::FilterSlot(0);
+                self.focus = self
+                    .workspace
+                    .filter_slot()
+                    .map_or(Focus::FormCancel, Focus::FilterSlot);
                 self.invalidate()
             }
             Focus::Rename => self.begin_rename(),

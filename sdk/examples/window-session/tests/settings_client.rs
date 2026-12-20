@@ -467,6 +467,52 @@ fn accessibility_changes_preserve_the_stored_base_theme() {
 }
 
 #[test]
+fn orbit_keyboard_finds_settings_but_only_an_explicit_change_can_write() {
+    use nieuw_os_window_session::{keyboard::Key, orbit::Orbit};
+    let (w, h, s) = D;
+    for term in ["motion", "beweging"] {
+        let mut shell = Shell::new(false);
+        shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+        let (_, get) = request(&mut shell);
+        assert!(deliver(&mut shell, &get, COMMITTED, committed_light()));
+        let tap = |shell: &mut Shell, b: nieuw_os_graphics::Rect| {
+            let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+            shell.mouse(at, true, true, w, h, s);
+            let e = shell.mouse(at, false, false, w, h, s);
+            assert!(e.consumed);
+            assert_eq!(e.command, Command::None);
+        };
+        tap(&mut shell, Orbit::new(w, h, s).keyboard);
+        for k in term.chars().map(Key::Text).chain([Key::Search]) {
+            let board = shell.keyboard(w, h, s).unwrap();
+            let b = board.keys().find(|&(key, _)| key == k).unwrap().1;
+            tap(&mut shell, b);
+        }
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(shell.settings().category(), 8);
+        assert_eq!(
+            shell.controls(w, h, s)[shell.focus()].unwrap().label,
+            UI.accessibility
+        );
+        assert!(shell.query().is_empty() && shell.keyboard(w, h, s).is_none());
+        assert!(shell.take_settings_request().is_none());
+        click_motion(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert_eq!(set.op, proto::OP_SET);
+        assert!(!shell.reduced_motion);
+        assert!(deliver(&mut shell, &frame, FAILED, set.value));
+        let (_, get) = request(&mut shell);
+        assert!(deliver(&mut shell, &get, COMMITTED, committed_light()));
+        assert_eq!(shell.notice(), UI.settings_not_saved);
+        assert!(!shell.reduced_motion);
+        click_motion(&mut shell);
+        let (set, frame) = request(&mut shell);
+        assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+        assert!(shell.reduced_motion);
+    }
+}
+
+#[test]
 fn reduced_motion_toggles_on_and_off_through_the_service() {
     let mut shell = connected(COMMITTED, committed_light());
     for expected in [true, false, true] {
@@ -1035,14 +1081,50 @@ fn system_chrome_tracks_the_shown_theme_only_after_confirmation() {
 }
 
 #[test]
-fn light_reset_and_undo_repaint_without_another_app_appearance_event() {
+fn contrast_only_clients_keep_their_contract_across_base_theme_changes() {
+    use nieuw_os_window_session::scene::{Damage, Scene};
+    let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
+    let mut legacy = Damage::new(D.0, D.1).unwrap();
+    let mut modern = Damage::new(D.0, D.1).unwrap();
+    let mut bit: Option<bool> = None;
+    let mut theme = None;
+    scene.shell = enter();
+    scene.shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    assert_eq!(scene.appearance_change(bit, &mut legacy), None);
+    assert!(!legacy.has_pending());
+
+    use Contrast::{High, Standard};
+    use RecordTheme::{Dark, Light};
+    for (base, contrast, expected, notification) in [
+        (Dark, Standard, Theme::Dark, Some(false)),
+        (Light, Standard, Theme::Light, None),
+        (Light, High, Theme::Contrast, Some(true)),
+        (Light, Standard, Theme::Light, Some(false)),
+    ] {
+        scene.shell = connected(COMMITTED, record(base, 100, false, contrast));
+        let change = scene.appearance_change(bit, &mut legacy);
+        assert_eq!(change, notification);
+        bit = change.or(bit);
+        theme = scene.theme_change(theme, &mut modern);
+        assert_eq!(theme, Some(expected));
+        assert!(legacy.has_pending() && modern.has_pending());
+        while legacy.next_tile().is_some() {}
+        while modern.next_tile().is_some() {}
+        assert_eq!(scene.appearance_change(bit, &mut legacy), None);
+        assert_eq!(scene.theme_change(theme, &mut modern), None);
+        assert!(!legacy.has_pending() && !modern.has_pending());
+    }
+}
+
+#[test]
+fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
     use nieuw_os_window_session::scene::{Damage, Scene};
     let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
     scene.shell = enter();
     scene.shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
     let (_, frame) = request(&mut scene.shell);
     let mut damage = Damage::new(D.0, D.1).unwrap();
-    assert_eq!(scene.appearance_change(None, &mut damage), None);
+    assert_eq!(scene.theme_change(None, &mut damage), None);
     assert_eq!(scene.shell.chrome(), Chrome::DARK);
     assert!(deliver(
         &mut scene.shell,
@@ -1050,21 +1132,23 @@ fn light_reset_and_undo_repaint_without_another_app_appearance_event() {
         COMMITTED,
         committed_light()
     ));
-    let delivered = scene.appearance_change(None, &mut damage);
-    assert_eq!(delivered, Some(false));
-    for (action, before, after) in [
-        (UI.reset_settings, Chrome::LIGHT, Chrome::DARK),
-        (UI.undo_reset, Chrome::DARK, Chrome::LIGHT),
+    let mut delivered = scene.theme_change(None, &mut damage);
+    assert_eq!(delivered, Some(Theme::Light));
+    for (action, before, after, theme) in [
+        (UI.reset_settings, Chrome::LIGHT, Chrome::DARK, Theme::Dark),
+        (UI.undo_reset, Chrome::DARK, Chrome::LIGHT, Theme::Light),
     ] {
         while damage.next_tile().is_some() {}
         click(&mut scene.shell, action);
         let (set, frame) = request(&mut scene.shell);
         assert_eq!(scene.shell.chrome(), before);
-        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        assert_eq!(scene.theme_change(delivered, &mut damage), None);
         assert!(!damage.has_pending());
         assert!(deliver(&mut scene.shell, &frame, COMMITTED, set.value));
         assert_eq!(scene.shell.chrome(), after);
-        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        delivered = scene.theme_change(delivered, &mut damage);
+        assert_eq!(delivered, Some(theme));
+        assert_eq!(scene.theme_change(delivered, &mut damage), None);
         assert!(damage.has_pending());
     }
 }

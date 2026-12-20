@@ -1,6 +1,7 @@
 //! Shell input and whole-frame damage contracts; these are host tests.
 use nieuw_os_graphics::Rect;
 use nieuw_os_window_session::{
+    orbit::Orbit,
     scene::{Damage, Scene, MAX_PIXELS},
     shell::Page,
 };
@@ -54,6 +55,118 @@ fn repaint(scene: &Scene, damage: &mut Damage, frame: &mut [u32], backing: &[u32
         )
         .unwrap();
     assert_eq!(frame, reference, "incremental frame missed damage");
+}
+
+#[test]
+fn orbit_windows_opens_without_moving_focus_and_captures_both_button_releases() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut frame = vec![0; 1280 * 720];
+    let backing = vec![0x1a3245; MAX_PIXELS];
+    scene.minimize(1, &mut damage).unwrap();
+    damage.mark(Rect::new(0, 0, 1280, 720));
+    repaint(&scene, &mut damage, &mut frame, &backing);
+    let button = Orbit::new(1280, 720, 1).windows;
+    let (x, y) = (button.x as u32 + 1, button.y as u32 + 1);
+    assert!(scene.veld_owns_pointer(x, y));
+    for cancel in [true, false] {
+        assert_eq!(
+            scene.mouse_with_damage(x, y, true, true, &mut damage),
+            Ok(None)
+        );
+        assert_eq!(scene.switcher_selected(), Some(0));
+        repaint(&scene, &mut damage, &mut frame, &backing);
+        if cancel {
+            for action in [KeyAction::Press, KeyAction::Release] {
+                assert!(scene
+                    .switcher_key(key(PhysicalKey::Escape, action, false), &mut damage)
+                    .unwrap());
+            }
+            assert!(scene.shell.hidden[1]);
+            assert_eq!(scene.focused, 0);
+        } else {
+            assert_eq!(scene.mouse(x, y, false, false), Ok(None));
+            let card = scene.switcher_card(1);
+            assert_eq!(
+                scene.mouse_with_damage(
+                    card.x as u32 + 1,
+                    card.y as u32 + 1,
+                    true,
+                    true,
+                    &mut damage
+                ),
+                Ok(None)
+            );
+            assert!(!scene.shell.hidden[1]);
+            assert_eq!(scene.focused, 1);
+        }
+        assert!(!scene.switcher_is_open());
+        assert!(scene.switcher_owns_pointer());
+        let body = scene.windows[scene.focused].body;
+        assert_eq!(
+            scene.mouse_with_damage(
+                body.x as u32 + 5,
+                body.y as u32 + 5,
+                false,
+                false,
+                &mut damage
+            ),
+            Ok(None)
+        );
+        assert!(!scene.switcher_owns_pointer());
+        repaint(&scene, &mut damage, &mut frame, &backing);
+    }
+    scene.shell.lock();
+    assert!(!scene.veld_owns_pointer(x, y));
+    assert_eq!(scene.mouse(x, y, true, true), Ok(None));
+    assert!(!scene.switcher_is_open());
+    assert_eq!(scene.shell.page(), Page::Lock);
+}
+
+#[test]
+fn super_tab_persists_until_commit_and_handles_one_or_no_windows() {
+    let mut scene = Scene::new(800, 500, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(800, 500).unwrap();
+    let mut open = key(PhysicalKey::Tab, KeyAction::Press, false);
+    open.modifiers.left_super = true;
+    for (before, selected) in [(2, Some(1)), (1, Some(1)), (0, None)] {
+        assert!(scene.switcher_key(open, &mut damage).unwrap());
+        for k in [
+            PhysicalKey::Tab,
+            PhysicalKey::LeftSuper,
+            PhysicalKey::LeftAlt,
+        ] {
+            assert!(scene
+                .switcher_key(key(k, KeyAction::Release, false), &mut damage)
+                .unwrap());
+        }
+        assert!(scene.switcher_is_open());
+        for action in [KeyAction::Press, KeyAction::Release] {
+            assert!(scene
+                .switcher_key(key(PhysicalKey::Right, action, false), &mut damage)
+                .unwrap());
+        }
+        assert_eq!(scene.switcher_selected(), selected);
+        let previous = scene.focused;
+        for action in [KeyAction::Press, KeyAction::Release] {
+            assert!(scene
+                .switcher_key(key(PhysicalKey::Enter, action, false), &mut damage)
+                .unwrap());
+        }
+        assert!(!scene.switcher_is_open());
+        assert_eq!(scene.focused, selected.unwrap_or(previous));
+        if before > 0 {
+            assert!(scene.visible(1));
+            scene.close_leaf(2 - before, &mut damage).unwrap();
+            scene.shell.open(Page::Desktop);
+            if before == 2 {
+                scene.minimize(1, &mut damage).unwrap();
+            }
+        }
+    }
+    scene.shell.lock();
+    assert!(!scene.switcher_key(open, &mut damage).unwrap());
+    assert!(!scene.switcher_is_open());
 }
 
 #[test]

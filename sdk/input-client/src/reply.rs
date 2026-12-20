@@ -203,7 +203,7 @@ pub(super) fn decode(
         if !zeros(&b[40..]) {
             return Err(ProtocolError::Body);
         }
-        return if result == 1 && operation == Operation::Peek {
+        return if result == 1 && operation.is_peek() {
             Ok(Reply::Empty)
         } else {
             status(result)
@@ -304,7 +304,8 @@ pub(super) fn decode(
             Event::PointerLeave
         }
         5 => {
-            if b[41] > 1 || !zeros(&b[42..48]) || !zeros(&b[64..]) {
+            let can_light = operation == Operation::PeekTheme && b[41] == 0;
+            if b[41] > 1 || b[42] > u8::from(can_light) || !zeros(&b[43..48]) || !zeros(&b[64..]) {
                 return Err(ProtocolError::Body);
             }
             Event::Appearance {
@@ -317,6 +318,7 @@ pub(super) fn decode(
         epoch: binding.epoch,
         sequence,
         generation,
+        light: b[40] == 5 && b[42] == 1,
         event,
     }))
 }
@@ -383,6 +385,39 @@ mod tests {
         }
     }
 
+    #[test]
+    fn light_requires_a_matching_window_peek_and_standard_contrast() {
+        let mut message = response();
+        message.data[40] = 5;
+        message.data[42] = 1;
+        assert!(parse(&message).is_err());
+        let themed = |m: &Message| {
+            decode(
+                &Received::from_bytes(m.encode(), u64::from(m.len)).unwrap(),
+                binding(),
+                Operation::PeekTheme,
+                1,
+            )
+        };
+        assert!(themed(&message).is_err());
+        message.data[6..8].copy_from_slice(&(Operation::PeekTheme as u16 | REPLY).to_le_bytes());
+        assert!(parse(&message).is_err());
+        let Reply::Event(offer) = themed(&message).unwrap() else {
+            panic!()
+        };
+        assert!(offer.light());
+        assert_eq!(
+            offer.event(),
+            Event::Appearance {
+                high_contrast: false
+            }
+        );
+        for (offset, value) in [(41, 1), (42, 2), (43, 1), (64, 1), (40, 4)] {
+            let mut bad = message;
+            bad.data[offset] = value;
+            assert!(themed(&bad).is_err());
+        }
+    }
     #[test]
     fn appearance_carries_only_the_contrast_bit() {
         for high_contrast in [false, true] {

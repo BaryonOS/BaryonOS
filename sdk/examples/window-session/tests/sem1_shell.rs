@@ -100,7 +100,12 @@ fn every_shell_page_round_trips_at_every_size() {
                 assert_eq!(focused, usize::from(controls > 0), "{page:?}");
                 assert_eq!(
                     tree.iter().filter(|n| n.parent == sem1::PANEL).count(),
-                    controls + if page == Page::Capability { 4 } else { 0 },
+                    controls
+                        + match page {
+                            Page::Capability => 4,
+                            Page::Search => 1,
+                            _ => 0,
+                        },
                 );
             }
         }
@@ -132,6 +137,15 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
     let tree = nodes(&scene);
     let field = find(&tree, sem1::CONTROL).unwrap();
     assert_eq!(field.role, Role::TextField);
+    let close = find(&tree, sem1::SEARCH_CLOSE).unwrap();
+    assert_eq!(close.role, Role::Button);
+    assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close);
+    assert_eq!(close.parent, sem1::PANEL);
+    assert_eq!(
+        (close.bounds.x, close.bounds.width, close.bounds.height),
+        (804, 44, 44)
+    );
+    assert!(close.bounds.y + close.bounds.height < field.bounds.y);
     assert_eq!(field.value, Some("rek"));
     assert!(field.states.contains(States::FOCUSED));
     round_trip(&scene);
@@ -150,6 +164,83 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
     assert_eq!(notice.live, Live::Polite);
     assert_eq!(notice.label, scene.shell.notice());
     round_trip(&scene);
+}
+
+#[test]
+fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets() {
+    let label = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "nl" => "Vensters",
+        _ => "Windows",
+    };
+    let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.minimize(2, &mut damage).unwrap();
+    for (index, count) in [(2, "3"), (1, "2"), (0, "1")] {
+        let tree = nodes(&scene);
+        let button = find(&tree, sem1::WINDOWS).unwrap();
+        assert_eq!(button.parent, sem1::DOCK);
+        assert_eq!(button.role, Role::Button);
+        assert_eq!(button.label, label);
+        assert_eq!(button.value, Some(count));
+        assert_eq!(button.description, Some("Super+Tab"));
+        round_trip(&scene);
+        scene.close_leaf(index, &mut damage).unwrap();
+    }
+    scene.shell.open(Page::Desktop);
+    assert_eq!(
+        find(&nodes(&scene), sem1::WINDOWS).unwrap().value,
+        Some("0")
+    );
+    scene.shell.lock();
+    assert!(find(&nodes(&scene), sem1::WINDOWS).is_none());
+    let scaled = Scene::with_apps(1920, 1080, 2, &[1, 2, 3]).unwrap();
+    assert!(find(&nodes(&scaled), sem1::WINDOWS).is_none());
+    let narrow = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5, 6]).unwrap();
+    assert!(!nodes(&narrow).iter().any(|n| n.label == label));
+}
+
+#[test]
+fn orbit_desktop_and_super_d_share_one_restore_state() {
+    use nieuw_os_graphics::text::labels::UI;
+    use nieuw_os_window_session::shell::Command;
+
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.minimize(0, &mut damage).unwrap();
+        let before = scene.shell.hidden;
+        let focus = scene.focused;
+        let tree = nodes(&scene);
+        let home = tree
+            .iter()
+            .find(|n| n.parent == sem1::DOCK && n.label == UI.desktop)
+            .unwrap();
+        assert_eq!(home.role, Role::Button);
+        assert!(!home.states.contains(States::SELECTED));
+        let id = home.id;
+        let b = home.bounds;
+        let at = (b.x + b.width / 2, b.y + b.height / 2);
+        let down = scene.shell.mouse(at, true, true, w, h, s);
+        assert!(down.consumed && down.changed);
+        assert_eq!(down.command, Command::None);
+        assert!(!scene.shell.mouse(at, false, false, w, h, s).changed);
+        assert!(!scene.visible(0) && !scene.visible(1));
+        assert!(find(&nodes(&scene), id)
+            .unwrap()
+            .states
+            .contains(States::SELECTED));
+        round_trip(&scene);
+        let mut key = press(PhysicalKey::D);
+        key.modifiers.left_super = true;
+        assert!(scene.shell.key(key, w, h, s).changed);
+        assert_eq!(scene.shell.hidden, before);
+        assert_eq!(scene.focused, focus);
+        scene.shell.lock();
+        assert!(find(&nodes(&scene), id).is_none());
+        scene.shell.mouse(at, true, true, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Lock);
+        assert_eq!(scene.shell.hidden, before);
+    }
 }
 
 #[test]
@@ -338,4 +429,115 @@ fn small_outputs_are_refused() {
         scene.sem1_encode(&mut body),
         Err(Error::Semantics(sem::Error::Buffer))
     );
+}
+
+// Use the published hit areas, not a second set of keyboard coordinates.
+#[test]
+fn search_keyboard_edits_only_its_field_and_never_crosses_the_lock() {
+    use nieuw_os_window_session::{
+        keyboard::{Key::*, Keyboard, Layout},
+        orbit::Orbit,
+        shell::Command,
+    };
+    for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell.open(Page::Desktop);
+        let button = Orbit::new(w, h, s).keyboard;
+        let open = |scene: &mut Scene| {
+            assert_ne!(button.width, 0);
+            let xy = (button.x as u32 + 1, button.y as u32 + 1);
+            scene.shell.mouse(xy, true, true, w, h, s);
+            scene.shell.mouse(xy, false, false, w, h, s);
+            assert_eq!(scene.shell.page(), Page::Search);
+        };
+        let pos = |layout, key| {
+            let r = Keyboard::new(w, h, s, layout, false)
+                .keys()
+                .find(|(k, _)| *k == key)
+                .unwrap()
+                .1;
+            (r.x as u32 + r.width / 2, r.y as u32 + r.height / 2)
+        };
+        let tap = |scene: &mut Scene, layout, key| {
+            let xy = pos(layout, key);
+            assert!(scene.shell.mouse(xy, true, true, w, h, s).consumed);
+            scene.shell.mouse(xy, false, false, w, h, s).command
+        };
+        let abc = Layout::Abc;
+        open(&mut scene);
+        let tree = nodes(&scene);
+        for (_, r) in Keyboard::new(w, h, s, abc, false).keys() {
+            assert!(tree.iter().any(|n| n.role == Role::Button
+                && !n.label.is_empty()
+                && n.bounds.x == r.x as u32
+                && n.bounds.y == r.y as u32
+                && n.bounds.width == r.width
+                && n.bounds.height == r.height));
+        }
+        round_trip(&scene);
+        let a = pos(abc, Text('a'));
+        scene.shell.mouse(a, true, true, w, h, s);
+        scene
+            .shell
+            .mouse(pos(abc, Text('z')), false, false, w, h, s);
+        scene.shell.mouse(a, true, true, w, h, s);
+        scene.shell.cancel_pointer();
+        scene.shell.mouse(a, false, false, w, h, s);
+        assert!(scene.shell.query().is_empty());
+        // The 64-byte limit must never split or partially insert a scalar.
+        for _ in 0..63 {
+            tap(&mut scene, abc, Text('a'));
+        }
+        tap(&mut scene, abc, Numbers);
+        tap(&mut scene, Layout::Numbers, Symbols);
+        tap(&mut scene, Layout::Symbols, Text('€'));
+        assert_eq!(scene.shell.query().len(), 63);
+        tap(&mut scene, Layout::Symbols, Abc);
+        let erase = pos(abc, Backspace);
+        scene.shell.mouse(erase, true, true, w, h, s);
+        assert!(!scene.shell.repeat_backspace(10));
+        assert!(!scene.shell.repeat_backspace(54));
+        assert!(scene.shell.repeat_backspace(55));
+        assert!(!scene.shell.repeat_backspace(63));
+        assert!(scene.shell.repeat_backspace(64));
+        scene.shell.cancel_pointer();
+        assert!(!scene.shell.repeat_backspace(110));
+        assert_eq!(scene.shell.query().len(), 61);
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        assert_eq!(scene.shell.page(), Page::Search);
+        assert_eq!(scene.shell.query().len(), 61);
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        open(&mut scene);
+        tap(&mut scene, abc, Shift);
+        tap(&mut scene, abc, Text('a'));
+        tap(&mut scene, abc, Numbers);
+        tap(&mut scene, Layout::Numbers, Symbols);
+        tap(&mut scene, Layout::Symbols, Text('é'));
+        tap(&mut scene, Layout::Symbols, Text('€'));
+        tap(&mut scene, Layout::Symbols, Left);
+        tap(&mut scene, Layout::Symbols, Backspace);
+        assert_eq!(scene.shell.query(), "A€");
+        round_trip(&scene);
+        scene.shell.key(press(PhysicalKey::B), w, h, s);
+        assert_eq!(scene.shell.query(), "Ab€");
+        assert!(nodes(&scene).len() < 20);
+        scene.shell.key(press(PhysicalKey::Right), w, h, s);
+        scene.shell.key(press(PhysicalKey::Backspace), w, h, s);
+        assert_eq!(scene.shell.query(), "Ab");
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        open(&mut scene);
+        for ch in "calc".chars() {
+            tap(&mut scene, abc, Text(ch));
+        }
+        assert_eq!(tap(&mut scene, abc, Search), Command::Activate(1));
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        open(&mut scene);
+        tap(&mut scene, abc, Text('a'));
+        scene.shell.mouse(a, true, true, w, h, s);
+        scene.shell.lock();
+        scene.shell.mouse(a, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Lock);
+        assert_eq!(scene.shell.query(), "");
+        assert!(nodes(&scene).len() < 20);
+    }
 }

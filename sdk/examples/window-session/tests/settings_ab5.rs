@@ -24,7 +24,7 @@ fn roles_come_from_the_orbitaal_tokens() {
     let light = colors(Theme::Light);
     assert_eq!(
         (light.panel, light.pane, light.inset),
-        (0xedf0f7, 0xfbfcfe, 0xffffff)
+        (0xfffdf9, 0xfffdf9, 0xffffff)
     );
     for (theme, places, focus, text) in [
         (
@@ -35,7 +35,7 @@ fn roles_come_from_the_orbitaal_tokens() {
                 tokens::dark::PLACE_INTERNET,
             ],
             tokens::dark::COLOR_FOCUS,
-            tokens::dark::COLOR_TEXT,
+            tokens::dark::HORIZON_INK,
         ),
         (
             Theme::Light,
@@ -45,7 +45,7 @@ fn roles_come_from_the_orbitaal_tokens() {
                 tokens::light::PLACE_INTERNET,
             ],
             tokens::light::COLOR_FOCUS,
-            tokens::light::COLOR_TEXT,
+            tokens::light::HORIZON_INK,
         ),
         (
             Theme::Contrast,
@@ -258,14 +258,31 @@ fn settings_do_not_draw_the_old_invented_permission_matrix() {
             for place in k.places {
                 assert!(!pixels.iter().any(|pixel| pixel & 0xff_ffff == place));
             }
-            // MF2 keeps surfaces grey or cool blue-grey, without a privacy tint.
+            // The approved Light base is warm. Only accept its actual
+            // antialiasing ramps alongside the existing neutral colours.
+            let mut warm = std::collections::BTreeSet::new();
+            if theme == Theme::Light {
+                for fg in [
+                    k.text,
+                    k.muted,
+                    k.selection,
+                    k.line,
+                    k.line_strong,
+                    k.inset,
+                    k.focus,
+                ] {
+                    for alpha in 0..=255 {
+                        warm.insert(nieuw_os_graphics::blend(fg, k.panel, alpha));
+                    }
+                }
+            }
             for (index, pixel) in pixels.iter().enumerate() {
                 let rgb = pixel & 0xff_ffff;
                 let r = (rgb >> 16) & 0xff;
                 let g = (rgb >> 8) & 0xff;
                 let b = rgb & 0xff;
                 assert!(
-                    r <= b + 2 && g <= b + 2 && b.abs_diff(r.min(g)) <= 60,
+                    (r <= b + 2 && g <= b + 2 && b.abs_diff(r.min(g)) <= 60) || warm.contains(&rgb),
                     "{theme:?} scale={scale} pixel {index} colour {rgb:06x} is tinted"
                 );
             }
@@ -494,5 +511,43 @@ fn action_aliases_follow_existing_matches_without_duplicate_categories() {
             "{query}"
         );
         assert_eq!(rows.last(), Some(&Target::Back));
+    }
+}
+
+#[test]
+fn horizon_navigation_keeps_category_ids_and_uses_space_for_group_headings() {
+    let settings = Settings::new();
+    let view = View {
+        query: "",
+        focus: 0,
+        reduced_motion: false,
+        pointer: (settings::PointerSize::Standard, false),
+        app_count: 2,
+        network_detail: "",
+        persistent: true,
+    };
+    for scale in [1, 2] {
+        for h in [456, 540, 610, 676, 690] {
+            let area = Rect::new(0, 0, 800 * scale, h * scale);
+            let controls = settings.controls(area, scale, view);
+            let rows: Vec<_> = controls.iter().flatten().take(13).collect();
+            assert_eq!(rows[0].target, Target::Search);
+            assert_eq!(rows[12].target, Target::About);
+            for (row, id) in [0, 3, 1, 2, 6, 4, 5, 9, 8, 7, 10].into_iter().enumerate() {
+                let t = rows[row + 1].target;
+                assert_eq!(t, Target::Category(id));
+                assert_eq!(t.action(), 65 + id as u8);
+            }
+            for i in 1..=12 {
+                let b = rows[i].bounds;
+                let prev = rows[i - 1].bounds;
+                assert!(b.y >= prev.y + prev.height as i32);
+                assert!(b.height >= 24 * scale);
+                assert!(b.y as u32 + b.height <= area.height);
+                if h >= 676 && [1, 4, 9, 10].contains(&i) {
+                    assert!(b.y - prev.y - prev.height as i32 >= 28 * scale as i32);
+                }
+            }
+        }
     }
 }
