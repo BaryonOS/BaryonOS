@@ -91,6 +91,12 @@ fn increment(value: &mut u64) -> Result<(), Error> {
     Ok(())
 }
 
+enum ClipboardEffect {
+    Cut,
+    Paste(clipboard::Text),
+    Feedback(Status),
+}
+
 pub struct App<'a, V: Transport, I: Transport, S: Transport> {
     controller: Controller<'a, V>,
     input: Input<I>,
@@ -360,42 +366,41 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         }
     }
 
-    fn clipboard_offer(
-        &mut self,
-        offer: &Offer,
-    ) -> Result<(Option<clipboard::Text>, Option<Status>), Error> {
-        use ui_core::{KeyAction, PhysicalKey};
+    fn clipboard_offer(&mut self, offer: &Offer) -> Result<Option<ClipboardEffect>, Error> {
+        use clipboard::Operation;
         let Event::Key(key) = offer.event() else {
-            return Ok((None, None));
+            return Ok(None);
         };
-        let m = key.modifiers;
-        if !self.clipboard_enabled
-            || key.action != KeyAction::Press
-            || !m.control()
-            || m.shift()
-            || m.alt()
-            || m.super_key()
-        {
-            return Ok((None, None));
+        if !self.clipboard_enabled {
+            return Ok(None);
         }
-        let (result, feedback) = match key.key {
-            PhysicalKey::C => {
+        let Some(operation) = Operation::from_gesture(key) else {
+            return Ok(None);
+        };
+        let result = match operation {
+            Operation::Copy => {
+                let cut = key.key == ui_core::PhysicalKey::X;
+                if cut && !self.controller.view().editable {
+                    return Ok(Some(ClipboardEffect::Feedback(
+                        Status::ClipboardUnavailable,
+                    )));
+                }
                 let selected = self.controller.clipboard_selection().unwrap_or("");
-                let empty = selected.is_empty();
-                (
-                    self.input.clipboard_copy(offer, selected).map(|()| None),
-                    Some(if empty {
-                        Status::ClipboardSelection
+                self.input.clipboard_copy(offer, selected).map(|()| {
+                    if cut {
+                        ClipboardEffect::Cut
                     } else {
-                        Status::ClipboardCopied
-                    }),
-                )
+                        ClipboardEffect::Feedback(Status::ClipboardCopied)
+                    }
+                })
             }
-            PhysicalKey::V => (self.input.clipboard_paste(offer).map(Some), None),
-            _ => return Ok((None, None)),
+            Operation::Paste => self
+                .input
+                .clipboard_paste(offer)
+                .map(ClipboardEffect::Paste),
         };
         match result {
-            Ok(text) => Ok((text, feedback)),
+            Ok(effect) => Ok(Some(effect)),
             Err(clipboard::Error::Input(error)) => {
                 self.input_failed = true;
                 self.evidence.ready = false;
@@ -403,17 +408,14 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 increment(&mut self.evidence.errors)?;
                 Err(Error::Input(error))
             }
-            Err(error) => Ok((
-                None,
-                Some(match error {
-                    clipboard::Error::Empty if feedback == Some(Status::ClipboardSelection) => {
-                        Status::ClipboardSelection
-                    }
-                    clipboard::Error::Empty => Status::ClipboardEmpty,
-                    clipboard::Error::TooLong => Status::ClipboardTooLong,
-                    _ => Status::ClipboardUnavailable,
-                }),
-            )),
+            Err(error) => Ok(Some(ClipboardEffect::Feedback(match error {
+                clipboard::Error::Empty if operation == Operation::Copy => {
+                    Status::ClipboardSelection
+                }
+                clipboard::Error::Empty => Status::ClipboardEmpty,
+                clipboard::Error::TooLong => Status::ClipboardTooLong,
+                _ => Status::ClipboardUnavailable,
+            }))),
         }
     }
     /// Only the Acknowledged branch may deliver an event, start a storage
@@ -502,22 +504,37 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             // its ticket. Prepare copy/paste over the sole input owner first,
             // without delivering the key or applying feedback/document text.
             // A rejected ACK drops (and zeroizes) any staged clipboard text.
-            let (paste, feedback) = self.clipboard_offer(&offer)?;
+            let clipboard = self.clipboard_offer(&offer)?;
             match self.input.ack(&offer) {
                 Ok(AckOutcome::Acknowledged) => {
                     increment(&mut self.evidence.input_acks)?;
                     if !self.deliver_acknowledged(&offer)? {
                         continue;
                     }
-                    // A stale/focus-cancelled ACK must never apply received text.
-                    if let Some(text) = paste {
-                        let result = self.controller.paste_clipboard(text.as_str());
-                        self.operation(result)?;
-                    }
-                    if let Some(status) = feedback {
-                        self.controller
-                            .clipboard_feedback(status)
-                            .map_err(Error::Controller)?;
+                    match clipboard {
+                        Some(ClipboardEffect::Paste(text)) => {
+                            let result = self.controller.paste_clipboard(text.as_str());
+                            self.operation(result)?;
+                        }
+                        Some(ClipboardEffect::Cut) => {
+                            if self.controller.view().editable
+                                && self.controller.clipboard_selection().is_some()
+                            {
+                                let result = self.controller.insert("");
+                                if result.is_ok() {
+                                    self.controller
+                                        .clipboard_feedback(Status::ClipboardCopied)
+                                        .map_err(Error::Controller)?;
+                                }
+                                self.operation(result)?;
+                            }
+                        }
+                        Some(ClipboardEffect::Feedback(status)) => {
+                            self.controller
+                                .clipboard_feedback(status)
+                                .map_err(Error::Controller)?;
+                        }
+                        None => {}
                     }
                 }
                 Ok(AckOutcome::Superseded) => {

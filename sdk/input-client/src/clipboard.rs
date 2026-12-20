@@ -454,7 +454,7 @@ mod tests {
     #[test]
     fn maximum_body_is_in_bytes_and_oversize_encoding_clears_scratch() {
         let mut utf8 = [0; MAX_TEXT];
-        for pair in utf8.chunks_exact_mut(2) {
+        for pair in utf8.as_chunks_mut::<2>().0 {
             pair.copy_from_slice(&[0xc3, 0xa9]);
         }
         let text = core::str::from_utf8(&utf8).unwrap();
