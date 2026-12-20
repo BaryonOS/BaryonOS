@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "593eb499fafa9e07cab2103cbdc85aaa62b4ac56",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/files-visible-suffix",
+  "task": "Preserve the final document suffix when Files shortens a long name",
+  "criteria": [
+    "A04",
+    "U02",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "A04, U02 and U05 remain open. FR-A01 task 034 is partial. In the packaged guest at 800 by 600, Files search and the editor showed the differing final suffixes of two 32-byte names. The same document reopened at revisions 3 and 4 with unchanged content. Full list labels are covered on the host. A suffix wider than the available field retains its end. Hidden-entry selection, speech, hardware and human verification remain open."
+}
