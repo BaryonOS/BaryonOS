@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "4f2fd76592fcc765196e0d171ef142bca1faba09",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/docs-ui-ux-2051",
+  "task": "Publish the English UI and UX research report and link it from the research index",
+  "previous_score": 49,
+  "summary": "The report documents historical patterns, forecasts and proposed usability studies. No implementation or acceptance evidence changes. The score remains 49."
+}
