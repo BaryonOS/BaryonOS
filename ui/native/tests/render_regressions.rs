@@ -862,6 +862,44 @@ fn sr11_editor_failure_status_fits_in_compact_layouts() {
 }
 
 #[test]
+fn files_distinguishes_the_final_suffix_before_and_after_opening() {
+    for (width, height, scale) in COMPACT {
+        let viewport = Viewport::new(width, height, scale, 1).unwrap();
+        for screen in [Screen::Material, Screen::Editor] {
+            let render = |name: &str| {
+                let mut entry = ListEntry::EMPTY;
+                entry.name[..name.len()].copy_from_slice(name.as_bytes());
+                entry.name_length = name.len();
+                let entries = [entry];
+                let mut state = view(viewport, &entries);
+                state.screen = screen;
+                state.title = name.as_bytes();
+                if screen == Screen::Editor {
+                    state.contents = Some("");
+                }
+                let frame = Frame::new(state);
+                if screen == Screen::Material {
+                    let mut nodes = [SemanticNode::EMPTY; 32];
+                    let count = frame.semantics(&mut nodes).unwrap();
+                    assert!(nodes[..count]
+                        .iter()
+                        .any(|node| node.id == SemanticId::Object(0) && node.label == name));
+                }
+                image(&frame, width, height)
+            };
+            for stem in ["WWWWWWWWWWWWWWWWWWWWé.pdf.ex", "a.pdf.WWWWWWWWWWWWWWWWWWWé"] {
+                let first = render(&format!("{stem}e"));
+                let second = render(&format!("{stem}t"));
+                assert!(
+                    first != second,
+                    "{screen:?} hides the final character at {width}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn sr11_library_failure_status_fits_below_the_rows() {
     let mut objects = [ListEntry::EMPTY; 8];
     for (index, object) in objects.iter_mut().enumerate() {
