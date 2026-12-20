@@ -290,8 +290,9 @@ class ArtifactTests(unittest.TestCase):
                        "kernel":{"sha256":d.sha256(self.build/"esp/kernel.elf")},"loader":{"sha256":d.sha256(self.build/"esp/EFI/BOOT/BOOTX64.EFI")}}
         d.publish_json(self.build/"manifest.json",self.manifest);d.publish_json(self.build/"users/materiaal/build-report.json",self.artifact)
 
-    def run_fixture(self,case="normal"):
+    def run_fixture(self,case="normal",*,portable=False):
         directory=self.build/f"run/materiaal-{case}-fixture";(directory/"inputs").mkdir(parents=True)
+        qmp_dir=Path(".") if portable else directory
         shutil.copytree(self.build/"esp",directory/"esp")
         for name in d.NAMES:shutil.copyfile(self.build/f"users/materiaal/{name}.elf",directory/f"inputs/{name}.elf")
         manifest=copy.deepcopy(self.manifest);manifest["kernel_feature"]=d.FEATURES[case]
@@ -299,7 +300,7 @@ class ArtifactTests(unittest.TestCase):
         for name in ("OVMF_CODE.fd","OVMF_VARS.template.fd","OVMF_VARS.fd","VGA.rom"):(directory/name).write_bytes(b"HOST_ONLY_FIRMWARE")
         raw,prefixes=serial(case);(directory/"serial.txt").write_bytes(raw);(directory/"stderr.txt").write_bytes(b"")
         for name,data in frames(case).items():(directory/f"{name}.ppm").write_bytes(data)
-        trace=[{"request":r,"response":{"return":{},"id":r["id"]}} for r in d.qmp_requests(directory,case)];d.publish_json(directory/"qmp-trace.json",trace)
+        trace=[{"request":r,"response":{"return":{},"id":r["id"]}} for r in d.qmp_requests(qmp_dir,case)];d.publish_json(directory/"qmp-trace.json",trace)
         if case in d.WRITABLE_CASES:d.volume.create_image(directory/"volume.before.img","empty")
         else:text_disk(directory/"volume.before.img")
         text_disk(directory/"volume.after.img");shutil.copyfile(directory/"volume.after.img",directory/"volume.img")
@@ -309,9 +310,13 @@ class ArtifactTests(unittest.TestCase):
                 "qemu_entry_sha256":"b"*64,"qemu_implementation_sha256":"c"*64,"parent_run":None,
                 "cwd":str(directory),"qemu_entry_path":"qemu","machine":"pc-q35-8.2","qmp_transport":"pipe","frozen_artifacts":{name:d.sha256(directory/name) for name in names},
                 "stdout":raw.decode(),"before_sha256":d.sha256(directory/"volume.before.img"),"after_sha256":d.sha256(directory/"volume.after.img"),"stages":[]}
-        report["command"]=d.qemu_arguments("qemu","pc-q35-8.2","pipe",case)
+        if portable:
+            run=directory.relative_to(self.build).as_posix()
+            report.update(cwd=run,run_directory=run,build_directory="build/fixture",
+                          qemu_entry_path="qemu-system-x86_64",qemu_implementation_path="qemu-real")
+        report["command"]=d.qemu_arguments(report["qemu_entry_path"],"pc-q35-8.2","pipe",case)
         for name,prefix,snapshot in zip(d.PHASES[case],prefixes,snapshots(case)):
-            qmp_index=next(r["id"] for r in d.qmp_requests(directory,case) if r["execute"] == "screendump" and r["arguments"]["filename"] == str(directory/f"{name}.ppm"))
+            qmp_index=next(r["id"] for r in d.qmp_requests(qmp_dir,case) if r["execute"] == "screendump" and r["arguments"]["filename"] == str(qmp_dir/f"{name}.ppm"))
             report["stages"].append({"phase":name,"snapshot":snapshot,"serial_size":len(prefix),"serial_sha256":hashlib.sha256(prefix).hexdigest(),"qmp_index":qmp_index})
         report["artifact_sha256"]=d.artifact_hashes(directory);d.publish_json(directory/"result.json",report)
         return directory,report
@@ -321,6 +326,24 @@ class ArtifactTests(unittest.TestCase):
         for case in ("normal","keyboard"):
             directory,report=self.run_fixture(case)
             self.assertEqual(d.replay(report,directory,"a"*64)["disk"]["length"],14)
+
+    def test_portable_recovery_replays_only_the_named_build_run_and_local_frames(self):
+        parent,_=self.run_fixture(portable=True)
+        directory,report=self.run_fixture("recover",portable=True)
+        report["parent_run"]=parent.relative_to(self.build).as_posix()
+        d.replay(report,directory,"a"*64)
+        for field,value in (("parent_run",str(parent)),("parent_run","run/../"+report["parent_run"]),
+                            ("run_directory","run/other"),("cwd",str(directory)),
+                            ("build_directory","build/other"),("qemu_implementation_path","/host/qemu")):
+            with self.subTest(field=field,value=value),self.assertRaises(ValueError):
+                d.replay({**report,field:value},directory,"a"*64)
+        trace=d.load_json(directory/"qmp-trace.json")
+        dump=next(t["request"] for t in trace if t["request"]["execute"]=="screendump")
+        dump["arguments"]["filename"]="../"+dump["arguments"]["filename"]
+        d.publish_json(directory/"qmp-trace.json",trace)
+        report["artifact_sha256"]=d.artifact_hashes(directory)
+        with self.assertRaises(ValueError):
+            d.replay(report,directory,"a"*64)
 
     def test_stale_source_changed_elf_and_nonembedded_binary_fail(self):
         with self.assertRaises(ValueError):d.validate_build(self.build,"b"*64,"normal")
@@ -447,13 +470,16 @@ class ArtifactTests(unittest.TestCase):
                     if failure == "geometry":image.write_bytes(b"invalid")
                     if failure == "hardlink":
                         outside=self.root/"linked-image";os.link(image,outside)
-                    raise OSError("launch failed")
+                    raise OSError(f"launch failed in {self.build}")
                 stack.enter_context(patch.object(d.subprocess,"Popen",side_effect=launch))
                 report=d.run_materiaal_probe(build_directory=self.build,vga_rom=firmware)
                 self.assertFalse(report["passed"])
                 self.assertIn("disk_error",report)
                 self.assertNotIn("volume.img",report["artifact_sha256"])
-                self.assertEqual(d.load_json(Path(report["run_directory"])/"result.json"),report)
+                self.assertEqual(d.load_json(self.build/report["run_directory"]/"result.json"),report)
+                self.assertNotIn(str(self.root),str(report))
+                self.assertEqual(report["command"][0],qemu.name)
+                self.assertEqual(report["cwd"],report["run_directory"])
                 self.assertEqual(d.load_json(self.build/"materiaal-probe-report.json"),report)
                 if failure == "oserror":self.assertEqual(report["disk_error"],"image unavailable")
                 if failure == "hardlink":(self.root/"linked-image").unlink()

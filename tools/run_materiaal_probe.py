@@ -21,6 +21,7 @@ import uuid
 from common import (ROOT, BUILD, environment, firmware, qemu_machine, sha256,
                     source_hash, with_acpi_markers)
 from build_users import inspect_user
+from evidence_paths import Scrubber, build_reference
 from run_fpu import private_path, publish, publish_json, load_json
 from run_graphics import Qmp, QmpPipe, ppm, changed_bounds
 from run_display_probe import BOOT, external_file, require, SERIAL_LIMIT
@@ -607,13 +608,27 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
             and all(isinstance(report.get(name),str) and HEX.fullmatch(report[name])
                     for name in ("qemu_entry_sha256","qemu_implementation_sha256")),
             "Missing source/tool identities")
+    build=directory.parent.parent
+    portable=report.get("cwd") != str(directory)
+    qmp_dir=Path(".") if portable else directory
+    if portable:
+        run=build_reference(directory,build)
+        implementation=report.get("qemu_implementation_path")
+        require(directory.parent.name == "run" and report.get("cwd") == report.get("run_directory") == run
+                and report.get("build_directory") == build.relative_to(ROOT).as_posix()
+                and report["qemu_entry_path"] == "qemu-system-x86_64"
+                and isinstance(implementation,str) and implementation not in ("","..")
+                and Path(implementation).name == implementation,"Recorded probe paths differ")
+    else:
+        require(report.get("run_directory",str(directory)) == str(directory)
+                and report.get("build_directory",str(build)) == str(build),"Recorded legacy paths differ")
     actual_hashes=artifact_hashes(directory)
     require(report.get("artifact_sha256") == actual_hashes,"Captured artifact hash set changed")
     require(report.get("source_sha256") == frozen and report.get("source_fingerprint_version") == 3
             and type(report.get("source_fingerprint_version")) is int and report.get("kernel_feature") == FEATURES[case]
             and report.get("profile") == f'{report.get("machine")}/qemu64/TCG/1CPU/256MiB/VGA/PS2'
             and type(report.get("raw_qemu_exit")) is int and report["raw_qemu_exit"] == 33
-            and report.get("timed_out") is False and report.get("cwd") == str(directory)
+            and report.get("timed_out") is False
             and report.get("command") == qemu_arguments(report.get("qemu_entry_path"),report.get("machine"),report.get("qmp_transport"),case),
             "Recorded VM run/profile/exit differs")
     frozen_files=report.get("frozen_artifacts")
@@ -630,10 +645,10 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
     raw=serial_bytes(directory)
     require(report.get("stdout") == raw.decode("utf-8","strict"),"Reported serial differs from actual bytes")
     parsed=transcript(raw,case,final=True);phases(parsed,case,complete=True)
-    validate_qmp(load_json(private_path(directory/"qmp-trace.json",regular=True)),directory,case)
+    validate_qmp(load_json(private_path(directory/"qmp-trace.json",regular=True)),qmp_dir,case)
     stages=report.get("stages")
     require(isinstance(stages,list) and [s.get("phase") for s in stages] == list(PHASES[case]),"Missing/extra captured stages")
-    requests=qmp_requests(directory,case);previous=0;previous_generation=0
+    requests=qmp_requests(qmp_dir,case);previous=0;previous_generation=0
     for stage,name in zip(stages,PHASES[case]):
         require(set(stage) == {"phase","snapshot","serial_size","serial_sha256","qmp_index"}
                 and type(stage["serial_size"]) is int and previous < stage["serial_size"] <= len(raw)
@@ -644,7 +659,7 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
                 and observed is not None and observed["PRESENTED_GEN"] > previous_generation,
                 "Stage is not bound to the current live complete serial snapshot")
         require(type(stage["qmp_index"]) is int and 1 <= stage["qmp_index"] <= len(requests)
-                and requests[stage["qmp_index"]-1] == {"execute":"screendump","arguments":{"filename":str(directory/f"{name}.ppm")},"id":stage["qmp_index"]},
+                and requests[stage["qmp_index"]-1] == {"execute":"screendump","arguments":{"filename":str(qmp_dir/f"{name}.ppm")},"id":stage["qmp_index"]},
                 "Captured stage is not bound to its actual screendump")
         previous=stage["serial_size"]
         previous_generation=observed["PRESENTED_GEN"]
@@ -656,7 +671,12 @@ def replay(report: dict, directory: Path, frozen: str) -> dict:
     require(active.read_bytes() == after.read_bytes(), "The active QEMU disk differs from the inspected afterimage")
     if case not in FRESH_CASES:
         require(isinstance(report.get("parent_run"),str), "Cold replay requires its actual parent")
-        parent_image,parent=parent_run(Path(report["parent_run"]),directory.parent.parent,frozen,FR_O03_PARENTS.get(case,"normal"))
+        parent_path=Path(report["parent_run"])
+        if portable:
+            require(parent_path.parent == Path("run") and parent_path.as_posix() == report["parent_run"],
+                    "Cold parent must use its build-relative run path")
+            parent_path=build/parent_path
+        parent_image,parent=parent_run(parent_path,build,frozen,FR_O03_PARENTS.get(case,"normal"))
         require(parent["after_sha256"] == report["before_sha256"] and parent_image.read_bytes() == before.read_bytes()
                 and parent.get("machine") == report.get("machine") and parent.get("profile") == report.get("profile")
                 and parent.get("qemu_entry_sha256") == report.get("qemu_entry_sha256")
@@ -737,15 +757,18 @@ def run_materiaal_probe(*,case="normal",build_directory=BUILD,run_root=None,pare
     before=sha256(directory/"volume.before.img")
     require(case in FRESH_CASES or before == parent_report["after_sha256"],"Broken cold disk chain")
     command=qemu_arguments(qemu,machine,qmp_transport,case)
+    run=build_reference(directory,build)
+    scrubber=Scrubber(root=str(ROOT),build=str(build),home=str(Path.home()))
     report={"schema_version":1,"passed":False,"scope":"partial native GUI/input/document chain on generated plaintext fixture; not full Materiaal, encrypted durable storage, release or physical hardware acceptance",
             "case":case,"source_sha256":frozen,"source_fingerprint_version":3,"kernel_feature":FEATURES[case],
             "source_commit":subprocess.check_output(["git","rev-parse","HEAD"],cwd=ROOT,text=True).strip(),
-            "run_directory":str(directory),"build_directory":str(build),"cwd":str(directory),"command":command,
-            "qemu_entry_path":qemu,"qemu_entry_sha256":entry_hash,"machine":machine,"qmp_transport":qmp_transport,
+            "run_directory":run,"build_directory":build.relative_to(ROOT).as_posix(),"cwd":run,"command":[Path(qemu).name,*command[1:]],
+            "qemu_entry_path":Path(qemu).name,"qemu_entry_sha256":entry_hash,"machine":machine,"qmp_transport":qmp_transport,
             "profile":f"{machine}/qemu64/TCG/1CPU/256MiB/VGA/PS2",
             "qemu_version":subprocess.check_output([qemu,"--version"],env=env,text=True,timeout=10).strip(),
             "frozen_artifacts":inputs,"before_sha256":before,"raw_qemu_exit":None,"timed_out":False,"timeout_s":timeout,
-            "parent_run":str(parent) if parent else None,"stages":[],"checks":{},"visual_quality_acceptance":False}
+            "parent_run":build_reference(parent_image.parent,build) if parent_image else None,
+            "stages":[],"checks":{},"visual_quality_acceptance":False}
     publish_json(report_path,report);publish_json(directory/"result.json",report)
     process=control=None;trace=[];start=time.monotonic();deadline=start+timeout
     try:
@@ -756,8 +779,8 @@ def run_materiaal_probe(*,case="normal",build_directory=BUILD,run_root=None,pare
             try:
                 control=QmpPipe(process,deadline) if qmp_transport == "pipe" else Qmp(directory/"qmp.sock",deadline,process)
                 implementation=external_file(Path(os.readlink(f"/proc/{process.pid}/exe")),256*1024*1024)
-                report["qemu_implementation_path"]=str(implementation);report["qemu_implementation_sha256"]=sha256(implementation)
-                for name,group in qmp_groups(directory,case):
+                report["qemu_implementation_path"]=implementation.name;report["qemu_implementation_sha256"]=sha256(implementation)
+                for name,group in qmp_groups(Path("."),case):
                     for request in group:
                         if request["execute"] == "screendump":
                             while True:
@@ -795,7 +818,8 @@ def run_materiaal_probe(*,case="normal",build_directory=BUILD,run_root=None,pare
         validate_build(build,frozen,case);report["checks"]["current_build_unchanged"]=True
         report["passed"]=all(report["checks"].values())
     except Exception as error:
-        report["error"]=f"{type(error).__name__}: {error}";report["timed_out"]=isinstance(error,(TimeoutError,subprocess.TimeoutExpired)) or time.monotonic()>=deadline
+        report["error"]=scrubber.text(f"{type(error).__name__}: {error}")
+        report["timed_out"]=isinstance(error,(TimeoutError,subprocess.TimeoutExpired)) or time.monotonic()>=deadline
         try:
             diagnostics = guest_diagnostics(serial_bytes(directory))
             report["guest_timeout"] = diagnostics["guest_timeout"]
@@ -803,7 +827,7 @@ def run_materiaal_probe(*,case="normal",build_directory=BUILD,run_root=None,pare
                 report["guest_diagnostics"] = diagnostics
             report["timed_out"] |= diagnostics["guest_timeout"] or diagnostics["guest_failure"]
         except (OSError,ValueError) as diagnostic_error:
-            report["guest_diagnostics_error"] = f"{type(diagnostic_error).__name__}: {diagnostic_error}"
+            report["guest_diagnostics_error"] = scrubber.text(f"{type(diagnostic_error).__name__}: {diagnostic_error}")
     finally:
         if process is not None and process.poll() is None:process.kill();process.wait(timeout=10)
         publish_json(directory/"qmp-trace.json",trace)
@@ -811,14 +835,14 @@ def run_materiaal_probe(*,case="normal",build_directory=BUILD,run_root=None,pare
             try:report["stdout"]=serial_bytes(directory).decode("utf-8","replace")
             except (OSError,ValueError) as error:
                 report["passed"]=False
-                report["serial_error"]=str(error)
+                report["serial_error"]=scrubber.text(str(error))
         image=directory/"volume.img"
         if image.is_file():
             try:
                 check_image(image)
             except (OSError,ValueError) as error:
                 report["passed"]=False
-                report["disk_error"]=str(error)
+                report["disk_error"]=scrubber.text(str(error))
             else:
                 publish(directory/"volume.after.img",image.read_bytes());report["after_sha256"]=sha256(directory/"volume.after.img")
         socket=directory/"qmp.sock"
