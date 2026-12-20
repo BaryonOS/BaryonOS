@@ -1055,3 +1055,105 @@ fn matching_factory_defaults_do_not_confirm_a_refused_write() {
         defaults | settings::SHOWN | settings::SHOWN_DEFAULTED | settings::NOT_SAVED
     );
 }
+
+#[test]
+fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
+    let before = encode(
+        Record::new(RecordTheme::Light, 150, false)
+            .unwrap()
+            .with_contrast(Contrast::High)
+            .with_pointer(PointerSize::ExtraLarge, true),
+    );
+    let defaults = encode(proto::defaults());
+    let mut shell = connected(COMMITTED, before);
+    click(&mut shell, UI.reset_settings);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, defaults));
+    assert_eq!(shell.settings_report(), before | settings::SHOWN);
+    assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
+    assert_eq!(shell.settings_report(), defaults | settings::SHOWN);
+    assert_eq!(shell.notice(), UI.settings_reset);
+    key(&mut shell, PhysicalKey::Enter);
+    let (undo, frame) = request(&mut shell);
+    assert_eq!((undo.op, undo.value), (proto::OP_SET, before));
+    assert!(deliver(&mut shell, &frame, COMMITTED, before));
+    assert_eq!(shell.notice(), UI.settings_restored);
+    assert_eq!(shell.settings_report(), before | settings::SHOWN);
+    key(&mut shell, PhysicalKey::Space);
+    assert_eq!(request(&mut shell).0.value, defaults);
+}
+
+#[test]
+fn a_defaulted_or_lookalike_reply_cannot_confirm_reset() {
+    for (status, value) in [
+        (DEFAULTED, encode(proto::defaults())),
+        (
+            COMMITTED,
+            record(RecordTheme::Dark, 100, true, Contrast::Standard),
+        ),
+        (
+            COMMITTED,
+            record(RecordTheme::System, 150, true, Contrast::Standard),
+        ),
+    ] {
+        let mut shell = connected(COMMITTED, committed_light());
+        click(&mut shell, UI.reset_settings);
+        let (_, frame) = request(&mut shell);
+        assert!(deliver(&mut shell, &frame, FAILED, 0));
+        let (get, frame) = request(&mut shell);
+        assert_eq!(get.op, proto::OP_GET);
+        assert!(deliver(&mut shell, &frame, status, value));
+        assert_eq!(shell.notice(), UI.settings_not_saved);
+        assert_ne!(shell.settings_report() & settings::NOT_SAVED, 0);
+        assert!(!shell
+            .controls(D.0, D.1, D.2)
+            .iter()
+            .flatten()
+            .any(|c| c.label == UI.undo_reset));
+    }
+}
+
+#[test]
+fn reset_tracks_a_lost_reply_but_never_carries_undo_through_lock() {
+    let before = committed_light();
+    let mut shell = connected(COMMITTED, before);
+    click(&mut shell, UI.reset_settings);
+    let (set, original) = request(&mut shell);
+    click(&mut shell, UI.reset_settings);
+    assert!(shell.take_settings_request().is_none());
+    assert!(shell.settings_tick(1_000_000));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    assert!(!deliver(&mut shell, &original, COMMITTED, set.value));
+    assert_ne!(shell.notice(), UI.settings_reset);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.notice(), UI.settings_reset);
+    shell.lock();
+    shell.open(Page::Settings);
+    click(&mut shell, settings::CATEGORIES[8].0);
+    click(&mut shell, UI.reset_settings);
+    assert!(shell.take_settings_request().is_none());
+    assert_eq!(shell.notice(), UI.settings_already_default);
+}
+
+#[test]
+fn refused_undo_retains_the_original_until_an_acknowledged_retry() {
+    let before = committed_light();
+    let mut shell = connected(COMMITTED, before);
+    click(&mut shell, UI.reset_settings);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    click(&mut shell, UI.undo_reset);
+    let (undo, frame) = request(&mut shell);
+    assert_eq!(undo.value, before);
+    assert!(deliver(&mut shell, &frame, FAILED, 0));
+    let (get, frame) = request(&mut shell);
+    assert_eq!(get.op, proto::OP_GET);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    click(&mut shell, UI.undo_reset);
+    let (retry, frame) = request(&mut shell);
+    assert_eq!(retry.value, before);
+    assert!(deliver(&mut shell, &frame, COMMITTED, before));
+    assert_eq!(shell.notice(), UI.settings_restored);
+}

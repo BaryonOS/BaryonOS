@@ -17,6 +17,7 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK};
 use nieuw_os_graphics::tokens::{contrast, dark};
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_settings_core::Settings as Record;
 use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::Zeroize;
@@ -300,6 +301,15 @@ pub struct Control {
     action: u8,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Choice {
+    Edit(settings::Theme, bool, (settings::PointerSize, bool)),
+    Restore {
+        desired: Record,
+        previous: Option<Record>,
+    },
+}
+
 pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     flow: SessionFlow,
     broker: B,
@@ -337,7 +347,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_out: Option<[u8; proto::SIZE]>,
     service_now: u64,
     /// The user's last requested value, until a stored record equals it.
-    wanted: Option<(settings::Theme, bool, (settings::PointerSize, bool))>,
+    wanted: Option<Choice>,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
     unsaved: bool,
     clock: [u8; 5],
@@ -463,6 +473,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Connects the resident settings service and queues the start-up GET.
     pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
+        self.forget_reset();
         let mut client = settings::Client::new(pid, epoch, timeout);
         self.service_now = now;
         self.service_out = client.get(now);
@@ -537,9 +548,27 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
                 // Only a stored record equal to the user's choice settles it.
-                if !defaulted && self.wanted == Some((theme, reduced_motion, pointer)) {
-                    self.wanted = None;
-                }
+                let notice = match self.wanted {
+                    Some(Choice::Restore { desired, previous })
+                        if self.service.as_ref().and_then(settings::Client::stored)
+                            == Some(desired) =>
+                    {
+                        self.wanted = None;
+                        self.settings.undo = previous;
+                        if previous.is_some() {
+                            UI.settings_reset
+                        } else {
+                            UI.settings_restored
+                        }
+                    }
+                    Some(Choice::Edit(t, m, p))
+                        if !defaulted && (t, m, p) == (theme, reduced_motion, pointer) =>
+                    {
+                        self.wanted = None;
+                        ""
+                    }
+                    _ => "",
+                };
                 self.unsaved = self.wanted.is_some();
                 // A failed change outranks "defaults in use": the resync GET
                 // after a refused write to a corrupt store answers DEFAULTED.
@@ -547,8 +576,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.set_settings_notice(UI.settings_not_saved);
                 } else if defaulted {
                     self.set_settings_notice(UI.settings_defaulted);
-                } else if !self.countdown {
-                    self.notice.clear();
+                } else {
+                    self.set_settings_notice(notice);
                 }
             }
             Outcome::Failed(Kind::Set) => {
@@ -593,7 +622,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.set_settings_notice(notice);
             return;
         };
-        let choice = Some((theme, reduced_motion, pointer));
+        let choice = Some(Choice::Edit(theme, reduced_motion, pointer));
+        self.settings.undo = None;
         match client.set(self.service_now, theme, reduced_motion, pointer) {
             Some((Kind::Set, frame)) => self.service_out = Some(frame),
             // A repeat of the change already in flight.
@@ -609,6 +639,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // The choice is kept until a stored record confirms it.
         self.wanted = choice;
+    }
+    fn forget_reset(&mut self) {
+        self.settings.undo = None;
+        if matches!(self.wanted, Some(Choice::Restore { .. })) {
+            self.wanted = None;
+        }
+    }
+
+    fn restore_settings(&mut self) {
+        let Some(client) = self.service.as_mut() else {
+            return;
+        };
+        let Some(current) = client.stored() else {
+            return;
+        };
+        let (desired, previous) = match self.settings.undo {
+            Some(original) => (original, None),
+            None => (proto::defaults(), Some(current)),
+        };
+        if desired == current && self.wanted.is_none() {
+            self.set_settings_notice(UI.settings_already_default);
+            return;
+        }
+        if let Some(frame) = client.set_record(self.service_now, desired) {
+            self.service_out = Some(frame);
+            self.wanted = Some(Choice::Restore { desired, previous });
+            self.set_settings_notice(UI.fs_saving);
+        }
     }
     fn settings_view(&self) -> settings::View<'_> {
         settings::View {
@@ -1003,6 +1061,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if !onboarding(page) {
             self.name.clear();
+        }
+        if page != Page::Settings {
+            self.forget_reset();
         }
         self.page = page;
         self.focus = 0;
@@ -1599,7 +1660,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                 }
             }
-            64..=87 => return self.activate_setting(action),
+            64..=89 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if let Some(line) = self.quantum.as_mut() {
                     if self.quantum_pending {
@@ -1675,6 +1736,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 );
             }
             SettingTarget::Motion => return self.activate(9),
+            SettingTarget::Reset | SettingTarget::UndoReset => self.restore_settings(),
             SettingTarget::PointerSize => {
                 let size = match self.pointer.0 {
                     settings::PointerSize::Standard => settings::PointerSize::Large,
