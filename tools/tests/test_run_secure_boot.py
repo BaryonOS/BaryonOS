@@ -271,10 +271,21 @@ class SecureBootProofTests(unittest.TestCase):
 
 class RunCaseVerdictTests(unittest.TestCase):
     def test_verdict_written_only_after_refusal_proof(self):
+        self.check_verdict(linked=False)
+
+    @unittest.skipIf(sys.platform == "win32", "Directory symlinks may require privileges")
+    def test_verdict_with_linked_run_root(self):
+        self.check_verdict(linked=True)
+
+    def check_verdict(self, *, linked):
         # An interrupted run must not leave an unchecked passed:true in build/run.
         with tempfile.TemporaryDirectory() as temp:
-            build = Path(temp)
+            build = Path(temp) / "build"
             (build / "esp" / "EFI" / "BOOT").mkdir(parents=True)
+            if linked:
+                target = Path(temp) / "runs"
+                target.mkdir()
+                (build / "run").symlink_to(target, target_is_directory=True)
             firmware = build / "firmware.fd"
             firmware.write_bytes(b"fw")
 
@@ -295,18 +306,23 @@ class RunCaseVerdictTests(unittest.TestCase):
             patches += [unittest.mock.patch.object(sb.shutil, "which", return_value="qemu"),
                         unittest.mock.patch.object(sb.subprocess, "check_output", return_value="QEMU x\n"),
                         unittest.mock.patch.object(sb.run_update, "pack_store", fake_pack),
-                        unittest.mock.patch.object(sb.run_update, "qemu_command", return_value=["qemu"]),
+                        unittest.mock.patch.object(sb.run_update, "qemu_command", return_value=[str(build / "qemu")]),
                         unittest.mock.patch.object(sb.run_update, "execute",
                                                    return_value=(-9, DENIED, "", True, False, False))]
             for patcher in patches:
                 patcher.start()
                 self.addCleanup(patcher.stop)
             result = sb.run_case("unsigned", {"kernels": {}, "manifests": {}}, firmware, "f")
-            run_dir = Path(result["run_directory"])
+            run_dir = build / result["run_directory"]
+            self.assertEqual(Path(result["run_directory"]).parent, Path("run"))
+            self.assertEqual(result["command"], ["qemu"])
+            self.assertEqual(result["firmware"]["code"], firmware.name)
+            self.assertNotIn(str(build), json.dumps(result))
             self.assertTrue((run_dir / "serial.txt").exists())
             self.assertFalse((run_dir / "result.json").exists())
             sb.save_local_report(result)
-            self.assertTrue(json.loads((run_dir / "result.json").read_text())["passed"])
+            self.assertTrue(result["passed"])
+            self.assertEqual(json.loads((run_dir / "result.json").read_text()), result)
 
 
 class EvidenceDestinationTests(unittest.TestCase):
