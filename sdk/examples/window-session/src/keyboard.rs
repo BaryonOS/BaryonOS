@@ -116,19 +116,38 @@ impl Keyboard {
         let x = ((self.bounds.width - width) / 2) as i32;
         let y = self.bounds.y + scale as i32;
         let bar = Rect::new(x, y, width, (if self.compact { 32 } else { 44 }) * scale);
-        let device = Font::new(Size::Small, Weight::Regular, scale == 2)
-            .measure(UI.system_keyboard)
-            + 10 * scale;
+        // The reference sets flex-grow on Device as well. Its natural
+        // 13.6px label gets a share of the free space in addition to the
+        // intrinsic text width. Reserve the complete 10 x 44px digit strip.
+        // The layout is logical. The 2x atlas uses its own optical metrics.
+        let label = Font::new(Size::Small, Weight::Regular, false).measure(UI.system_keyboard);
+        let natural = ((label * 136 + 65) / 130 + 10) * scale;
+        let available = width - 26 * scale; // 5px padding at each end and four 4px gaps.
+        let share = if numbers {
+            available
+                .saturating_sub((440 + 24) * scale + natural)
+                .clamp(4 * 44 * scale, 4 * 52 * scale)
+        } else {
+            4 * 52 * scale
+        };
+        let arrow = (share + 2) / 4;
+        let left = width - 9 * scale - share.div_ceil(2);
+        let device_start = 9 * scale + arrow;
+        let device = if numbers {
+            left - (440 + 2 * 16) * scale - device_start
+        } else {
+            // Without the digit strip, a spacer shares the remaining width.
+            (available - 3 * arrow + natural) / 2
+        };
         (0..count).map(move |index| {
             if index < tools {
-                let left = width - 113 * scale;
                 let (key, start, w) = match index {
-                    0 => (Key::Hide, 5 * scale, 52 * scale),
-                    1 => (Key::Device, 61 * scale, device),
-                    n if n == tools - 2 => (Key::Left, left, 52 * scale),
-                    n if n == tools - 1 => (Key::Right, left + 56 * scale, 52 * scale),
+                    0 => (Key::Hide, 5 * scale, arrow),
+                    1 => (Key::Device, device_start, device),
+                    n if n == tools - 2 => (Key::Left, left, share.div_ceil(2) - arrow),
+                    n if n == tools - 1 => (Key::Right, width - 5 * scale - arrow, arrow),
                     n => {
-                        let start = 77 * scale + device;
+                        let start = device_start + device + 16 * scale;
                         let end = left - 16 * scale;
                         let area = Rect::new(x + start as i32, y, end - start, bar.height);
                         return (Key::Text(digit(n - 2)), cell(area, n - 2, n - 1, 10));
@@ -398,6 +417,39 @@ mod tests {
                     };
                     assert_eq!(key.character(), expected);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn tools_share_spare_width_without_squeezing_the_digit_strip() {
+        for (w, h, s, layout, device, digit) in [
+            (800, 500, 1, Layout::Abc, (131, 300), None),
+            (1280, 720, 1, Layout::Numbers, (301, 370), None),
+            (1280, 720, 1, Layout::Abc, (296, 170), Some(481)),
+            (1920, 1080, 2, Layout::Abc, (272, 339), Some(643)),
+        ] {
+            let k = Keyboard::new(w, h, s, layout, false);
+            let target = |key| k.keys().find(|&(visible, _)| visible == key).unwrap().1;
+            let r = target(Key::Device);
+            assert!(
+                r.width
+                    >= Font::new(Size::Small, Weight::Regular, s == 2).measure(UI.system_keyboard)
+                        + 10 * s
+            );
+            if UI.language_tag == "en" {
+                assert!(
+                    r.x.abs_diff(device.0) <= 1 && r.width.abs_diff(device.1) <= 2,
+                    "{r:?}"
+                );
+            }
+            if let Some(first) = digit {
+                let one = target(Key::Text('1'));
+                if UI.language_tag == "en" {
+                    assert!(one.x.abs_diff(first) <= 1);
+                }
+                assert_eq!(one.width, 44 * s);
+                assert_eq!(target(Key::Text('0')).x - one.x, 9 * 44 * s as i32);
             }
         }
     }
