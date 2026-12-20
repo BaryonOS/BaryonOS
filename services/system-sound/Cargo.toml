@@ -1,0 +1,16 @@
+[package]
+name = "nieuw-os-system-sound"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[workspace]
+resolver = "2"
+
+[dev-dependencies]
+nieuw-os-audio-player = { path = "../../sdk/examples/audio-player" }
+nieuw-os-virtio-snd = { path = "../../drivers/virtio-snd" }
+
+[profile.release]
+panic = "abort"
