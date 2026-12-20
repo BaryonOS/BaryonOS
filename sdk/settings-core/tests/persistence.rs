@@ -173,7 +173,7 @@ fn canonical_slots_use_write_flush_readback_and_preserve_the_active_copy() {
     let (mut media, mut store) = initialized();
     let slot = media.slots[0];
     assert_eq!(&slot[..8], b"NOSSET01");
-    assert_eq!(&slot[8..12], &SCHEMA_VERSION.to_le_bytes());
+    assert_eq!(&slot[8..12], &3u32.to_le_bytes());
     assert_eq!(&slot[12..16], &[0; 4]);
     assert_eq!(&slot[16..24], &1u64.to_le_bytes());
     assert_eq!(&slot[24..32], &[0, 0, 100, 0, 0, 0, 0, 0]);
@@ -416,7 +416,7 @@ fn rejects_checksum_valid_invalid_settings_flags_padding_and_generation() {
         (25, 2),
         (26, 74),
         (28, 2),
-        (29, 1),
+        (29, 3),
         (32, 1),
         (40, 1),
         (63, 1),
@@ -425,7 +425,7 @@ fn rejects_checksum_valid_invalid_settings_flags_padding_and_generation() {
         bad[offset] = value;
         rechecksum(&mut bad);
         let mut media = baseline.clone();
-        media.slots = [bad, bad];
+        media.slots[0] = bad;
         assert_eq!(
             SettingsStore::new().recover(&mut media),
             Err(Error::Corrupt),
@@ -440,9 +440,10 @@ fn rejects_checksum_valid_invalid_settings_flags_padding_and_generation() {
         Err(Error::Corrupt)
     );
     let (mut media, _) = updated();
-    media.slots[1][36] = 1; // Reserved bytes in a present previous value are checked too.
+    media.slots[1][8..12].copy_from_slice(&1u32.to_le_bytes());
+    media.slots[1][36] = 1; // Contrast is reserved in schema 1, including for previous.
     rechecksum(&mut media.slots[1]);
-    media.slots[0] = media.slots[1];
+    media.slots[0] = [0; SLOT_LEN];
     assert_eq!(
         SettingsStore::new().recover(&mut media),
         Err(Error::Corrupt)
@@ -577,9 +578,9 @@ fn previous_schema_records_decode_with_standard_contrast_and_migrate_on_commit()
     assert_eq!(store.recover(&mut media), Ok(2));
     assert_eq!(store.get(), Ok(changed()));
     assert_eq!(store.get().unwrap().contrast(), Contrast::Standard);
-    // The next commit rewrites the other slot in the current schema.
+    // Neither value requires a schema newer than 3.
     assert_eq!(store.set(&mut media, high_contrast()), Ok(3));
-    assert_eq!(&media.slots[0][8..12], &SCHEMA_VERSION.to_le_bytes());
+    assert_eq!(&media.slots[0][8..12], &3u32.to_le_bytes());
     // A schema 1 record cannot carry a contrast value; its byte 4 is reserved.
     let mut bad = media.clone();
     bad.slots[0][8..12].copy_from_slice(&1u32.to_le_bytes());
@@ -647,7 +648,38 @@ fn pointer_defaults_round_trip_and_older_schemas_read_the_defaults() {
     assert_eq!(store.recover(&mut old), Ok(2));
     assert_eq!(store.get(), Ok(changed()));
     assert_eq!(store.set(&mut old, large_pointer()), Ok(3));
-    assert_eq!(&old.slots[0][8..12], &SCHEMA_VERSION.to_le_bytes());
+    assert_eq!(&old.slots[0][8..12], &3u32.to_le_bytes());
+}
+
+#[test]
+fn primary_button_round_trips_independently_of_pointer_appearance_and_revert() {
+    let left = large_pointer().with_contrast(Contrast::High);
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, left), Ok(2));
+    assert_eq!(&media.slots[1][8..12], &3u32.to_le_bytes());
+    assert_eq!(store.recover(&mut media), Ok(2));
+    assert_eq!(store.get(), Ok(left));
+    assert!(!left.right_primary());
+
+    let right = left.with_right_primary(true);
+    assert!(right
+        .with_pointer(PointerSize::Standard, false)
+        .right_primary());
+    assert_eq!(right.with_right_primary(false), left);
+    assert_eq!(store.set(&mut media, right), Ok(3));
+    assert_eq!(&media.slots[0][8..12], &4u32.to_le_bytes());
+    assert_eq!(&media.slots[0][28..32], &[1, 2, 3, 0]);
+    let mut reloaded = SettingsStore::new();
+    assert_eq!(reloaded.recover(&mut media), Ok(3));
+    assert_eq!(reloaded.get(), Ok(right));
+
+    // Restoring left still needs schema 4 for the previous value.
+    assert_eq!(reloaded.revert(&mut media), Ok(4));
+    assert_eq!(&media.slots[1][8..12], &4u32.to_le_bytes());
+    assert_eq!(reloaded.recover(&mut media), Ok(4));
+    assert_eq!(reloaded.get(), Ok(left));
+    assert_eq!(reloaded.revert(&mut media), Ok(5));
+    assert_eq!(reloaded.get(), Ok(right));
 }
 
 #[test]
@@ -656,12 +688,21 @@ fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
     // current schema, and any pointer byte in a schema that predates it.
     let cases = [
         (SCHEMA_VERSION, 29, 3u8),
-        (SCHEMA_VERSION, 30, 2),
+        (SCHEMA_VERSION, 30, 4),
         (SCHEMA_VERSION, 31, 1),
         (SCHEMA_VERSION, 37, 3),
+        (SCHEMA_VERSION, 38, 4),
+        (SCHEMA_VERSION, 39, 1),
+        (3, 29, 3),
+        (3, 30, 2),
+        (3, 31, 1),
+        (3, 37, 3),
+        (3, 38, 2),
         (2, 29, 1),
         (2, 30, 1),
+        (2, 30, 2),
         (1, 29, 1),
+        (1, 30, 2),
     ];
     for (schema, offset, value) in cases {
         let (mut media, _) = updated();

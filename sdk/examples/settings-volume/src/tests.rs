@@ -222,6 +222,8 @@ mod service {
             second(1),
             defaults(),
             pointer,
+            pointer.with_right_primary(true),
+            defaults().with_right_primary(true),
         ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }
@@ -235,7 +237,7 @@ mod service {
             good & !(0xffff << 16) | 301 << 16,
             good | 1 << 33, // unused high bit
             good | 3 << 40, // pointer size
-            good | 2 << 48, // keep visible
+            good | 1 << 50, // unused pointer flag
             good | 1 << 56,
         ] {
             assert_eq!(decode(bad), None, "{bad:#x}");
@@ -309,6 +311,20 @@ mod service {
         // A new service over the same medium sees the committed record.
         let mut again = Svc::new(service.into_media(), PEER);
         assert_eq!(call(&mut again, OP_GET, 4, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn right_primary_persists_without_forcing_visibility_or_allowing_unknown_flags() {
+        let mut service = Svc::new(media(2), PEER);
+        let right = encode(first(0)) | 1 << 49;
+        assert_eq!(call(&mut service, OP_SET, 1, right), (COMMITTED, right));
+        let mut again = Svc::new(service.into_media(), PEER);
+        assert_eq!(call(&mut again, OP_GET, 2, 0), (COMMITTED, right));
+        assert_eq!(
+            call(&mut again, OP_SET, 3, right | 1 << 50),
+            (REJECTED, right)
+        );
+        assert_eq!(again.generation(), Ok(1));
     }
 
     #[test]

@@ -128,8 +128,11 @@ on the system domain and no native group restart with the service have run yet.
 Messages are 96 bytes (INP1 layout), tag `0x4e4f535345540001`: magic `SET1`,
 version 1, op u16 (reply = op | `0x8000`), id, epoch, status (0 in requests),
 value at 32..40, remaining bytes zero. `value` is the full `Settings` report-word
-encoding (theme bits 0-7, reduced motion 8-15, text scale 16-31, contrast bit 32);
-decoding refuses unknown values and any set unused bit.
+encoding (theme bits 0–7, reduced motion 8–15, text scale 16–31, contrast bit 32,
+pointer size 40–47, keep-visible bit 48, right primary button bit 49).
+Decoding refuses unknown values and any set unused bit, including bits 56–63
+reserved for shell reporting. The [slot schema](../../settings-core/README.md)
+depends on both the current and previous values.
 
 | Op | Request | Reply |
 |---|---|---|

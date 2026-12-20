@@ -34,7 +34,7 @@ pub const REJECTED: u64 = 3;
 /// SET was not confirmed durable; `value` is what is still reported.
 pub const FAILED: u64 = 4;
 
-const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32 | 0xff << 40 | 0xff << 48;
+const VALUE_MASK: u64 = 0xff | 0xff << 8 | 0xffff << 16 | 1 << 32 | 0xff << 40 | 0b11 << 48;
 
 /// Reduced motion is on by default everywhere (ADR-OWNER-BUILDER-20261216 item 2);
 /// the shell's built-in fallback must match (pinned in window-session tests).
@@ -70,17 +70,13 @@ pub fn decode(value: u64) -> Option<Settings> {
         2 => PointerSize::ExtraLarge,
         _ => return None,
     };
-    let keep_visible = match value >> 48 & 0xff {
-        0 => false,
-        1 => true,
-        _ => return None,
-    };
     Settings::new(theme, (value >> 16 & 0xffff) as u16, motion)
         .ok()
         .map(|settings| {
             settings
                 .with_contrast(contrast)
-                .with_pointer(pointer_size, keep_visible)
+                .with_pointer(pointer_size, value >> 48 & 1 != 0)
+                .with_right_primary(value >> 49 & 1 != 0)
         })
 }
 
