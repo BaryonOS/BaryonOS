@@ -196,6 +196,8 @@ def capture(phase: str, destination: str | None = None):
                     # Verify that original source explicitly; never hash working VARS.
                     if name == "OVMF_VARS.template.fd" and not artifact.exists():
                         artifact = Path(result["firmware_source"][1])
+                        if not artifact.is_absolute():
+                            raise ValueError("Run is missing firmware template")
                     if sha256(artifact) != expected:
                         raise ValueError(f"Artifact changed: {artifact}")
                 if phase == "m5" and group["name"] != "m1-regression-after-m5":

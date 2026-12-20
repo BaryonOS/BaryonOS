@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import capture_gate
 import m5_disk
+import test_milestones as milestones
 from gate_contract import guest_expectation
 from m5_evidence import two_image_evidence, validate_two_image_evidence
 
@@ -92,6 +93,34 @@ class CaptureGateArchive(unittest.TestCase):
             capture_gate.capture("m2")
 
         self.assertEqual(self._snapshot(), before)
+
+    def test_failed_build_and_restore_keep_diagnostics_without_checkout_paths(self):
+        failures = [RuntimeError(f"build failed in {milestones.ROOT}/build"),
+                    OSError(f"restore failed in {milestones.ROOT}/build")]
+        with patch.object(milestones, "BUILD", self.build), patch.object(milestones, "build", side_effect=failures):
+            with self.assertRaisesRegex(RuntimeError, "build failed"):
+                milestones.test_m2()
+        suite = json.loads((self.build / "m2-test-results.json").read_bytes())
+        self.assertFalse(suite["passed"])
+        self.assertIn("build failed", suite["error"])
+        self.assertIn("restore failed", suite["restore_error"])
+        self.assertNotIn(str(milestones.ROOT), json.dumps(suite))
+
+    def test_firmware_basename_cannot_replace_missing_run_template(self):
+        self._write_suite(valid_hash=True)
+        guest = self.build / "run/guest-1"
+        result = guest / "result.json"
+        record = json.loads(result.read_bytes())
+        record["artifact_sha256"]["OVMF_VARS.template.fd"] = record["artifact_sha256"]["artifact.bin"]
+        record["firmware_source"] = ["code.fd", "vars.fd"]
+        result.write_text(json.dumps(record), encoding="utf-8")
+        write_stream_hashes(guest)
+        with self.assertRaisesRegex(ValueError, "missing firmware template"):
+            capture_gate.capture("m2")
+        record["firmware_source"][1] = str(guest / "artifact.bin")
+        result.write_text(json.dumps(record), encoding="utf-8")
+        write_stream_hashes(guest)
+        capture_gate.capture("m2")
 
     def test_valid_capture_replaces_archive_only_after_validation(self):
         self._write_suite(valid_hash=True)

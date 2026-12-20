@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "afaca185395cc0944475dce85359d1bdd252d33f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-guest-results",
+  "task": "Issue #713 - Portable guest results and milestone evidence",
+  "previous_score": 49,
+  "summary": "The shared QEMU result writer and M1 through M5 record portable artifact locations. Raw streams and exact live command validation are retained. The capture step rejects missing templates in reports with portable firmware names. No acceptance score change."
+}

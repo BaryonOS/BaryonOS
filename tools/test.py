@@ -6,6 +6,7 @@ import uuid
 import json
 from datetime import datetime, timezone
 from common import BUILD, ROOT, run_logged, save_json, sha256
+from evidence_paths import build_reference, report_error
 from build import build
 from run import run_guest, is_success
 
@@ -33,7 +34,8 @@ def main():
     suite_report = {"status": "running", "passed": False, "started_utc": datetime.now(timezone.utc).isoformat(), "results": results}
     save_json(BUILD / "test-results.json", suite_report)
     def record(name, passed, evidence=None):
-        results.append({"name": name, "passed": bool(passed), "evidence": evidence})
+        results.append({"name": name, "passed": bool(passed),
+                        "evidence": build_reference(evidence, ROOT) if evidence is not None else None})
         save_json(BUILD / "test-results.json", suite_report)
         if not passed:
             raise RuntimeError(f"acceptance failed: {name}")
@@ -41,7 +43,7 @@ def main():
     normal_esp = snapshot_build(normal, "normal")
     run_logged(["cargo", "+1.100.0", "test", "--locked", "-p", "boot-protocol", "-p", "elf-loader-core"], "host-tests")
     host_log = BUILD / "logs/host-tests.stdout.txt"
-    record("host-protocol-elf-tests", True, str(host_log.relative_to(ROOT) if host_log.is_relative_to(ROOT) else host_log))
+    record("host-protocol-elf-tests", True, host_log)
     # These are harness-only checks; genuine VM evidence is collected below.
     expected = "\n".join(("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "M1:PASS"))
     record("harness-rejects-wrong-exit-markers-timeout", all((not is_success(0, expected), not is_success(33, "M1:PASS"), not is_success(33, expected, True), not is_success(33, expected + "M1:FAIL:x"), not is_success(33, "\n".join(reversed(expected.splitlines()))), not is_success(33, "\n".join(line + "-bogus" for line in expected.splitlines())), not is_success(33, "\n".join("bogus-" + line for line in expected.splitlines())))))
@@ -83,6 +85,6 @@ if __name__ == "__main__":
     except Exception as exc:
         path = BUILD / "test-results.json"
         report = json.loads(path.read_text()) if path.exists() else {"results": []}
-        report.update(status="failed", passed=False, error=str(exc), finished_utc=datetime.now(timezone.utc).isoformat())
+        report.update(status="failed", passed=False, error=report_error(exc), finished_utc=datetime.now(timezone.utc).isoformat())
         save_json(path, report)
         raise
