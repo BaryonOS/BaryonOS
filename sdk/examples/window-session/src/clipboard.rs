@@ -29,12 +29,7 @@ impl Notice {
 }
 
 pub fn copy_gesture(key: KeyboardEvent) -> bool {
-    key.key == PhysicalKey::C
-        && key.action == KeyAction::Press
-        && key.modifiers.control()
-        && !key.modifiers.alt()
-        && !key.modifiers.super_key()
-        && !key.modifiers.shift()
+    Operation::from_gesture(key) == Some(Operation::Copy)
 }
 pub fn clear_gesture(key: KeyboardEvent) -> bool {
     clear_shortcut_key(key) && key.action == KeyAction::Press

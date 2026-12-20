@@ -2,7 +2,7 @@
 //! shortcut offer is intent, never permission to reach another app's memory.
 use super::{Delivery, Offer, ProtocolError, Session, Transport};
 use nieuw_os_sdk_runtime::{Error as RuntimeError, Outgoing};
-use ui_core::{KeyAction, PhysicalKey};
+use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use zeroize::{Zeroize, Zeroizing};
 
 pub const TAG: u64 = u64::from_le_bytes(*b"CLIPBRK1");
@@ -72,6 +72,20 @@ pub enum WireError {
 pub enum Operation {
     Copy = 1,
     Paste = 2,
+}
+impl Operation {
+    /// A cut publishes a copy. Only the app can remove its selection after ACK.
+    pub fn from_gesture(key: KeyboardEvent) -> Option<Self> {
+        let m = key.modifiers;
+        if key.action != KeyAction::Press || !m.control() || m.shift() || m.alt() || m.super_key() {
+            return None;
+        }
+        match key.key {
+            PhysicalKey::C | PhysicalKey::X => Some(Self::Copy),
+            PhysicalKey::V => Some(Self::Paste),
+            _ => None,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u16)]
@@ -262,18 +276,8 @@ impl<T: Transport> Session<T> {
         if self.outstanding.as_ref() != Some(offer) {
             return Err(Error::Input(super::Error::WrongOffer));
         }
-        let expected = match operation {
-            Operation::Copy => PhysicalKey::C,
-            Operation::Paste => PhysicalKey::V,
-        };
         match offer.event() {
-            super::Event::Key(key)
-                if key.key == expected
-                    && key.action == KeyAction::Press
-                    && key.modifiers.control()
-                    && !key.modifiers.alt()
-                    && !key.modifiers.super_key()
-                    && !key.modifiers.shift() => {}
+            super::Event::Key(key) if Operation::from_gesture(key) == Some(operation) => {}
             _ => return Err(Error::Denied),
         }
         if self.clipboard_used {
