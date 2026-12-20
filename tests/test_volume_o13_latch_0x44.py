@@ -1,4 +1,4 @@
-"""Host tests for the S09 O13 N38 slice 2 oracle, case (f) (tools/run_volume.py
+"""Host tests for S09 O13 N38 (f/d/g/l) (tools/run_volume.py
 check_latch_0x44).
 
 The native run is `tools/run_volume.py --case o13-latch-0x44` after
@@ -33,7 +33,9 @@ def transcript(events: list[str] | None = None, values: dict[str, int] | None = 
 def disks(sector_bytes: dict[int, bytes] | None = None) -> tuple[bytes, bytes]:
     before = rv.disk1_image(SECTORS)
     after = bytearray(before)
-    for index, data in {3: rv.LATCH_WRITTEN, 12: rv.LATCH_LAST, **(sector_bytes or {})}.items():
+    for index, data in {3: rv.LATCH_WRITTEN, 12: rv.LATCH_LAST, 14: b"\x69" * rv.SECTOR,
+                        35: b"\x35" * rv.SECTOR, 37: b"\x37" * rv.SECTOR,
+                        **(sector_bytes or {})}.items():
         after[index * SECTOR:(index + 1) * SECTOR] = data
     return before, bytes(after)
 
@@ -53,7 +55,39 @@ class Latch0x44Oracle(unittest.TestCase):
     def test_passing_evidence(self):
         oracle = check(transcript())
         self.assertEqual(oracle["events"], EVENTS)
-        self.assertEqual(oracle["latch"]["VOLUME:LATCH:LATCHED_MASK:"], 1)
+        self.assertEqual(oracle["latch"]["VOLUME:LATCH:LATCHED_MASK:"], 15)
+
+    def test_post_exit_regrant_and_second_poll_are_ordered(self):
+        tail = [
+            "VOLUME:LATCH_REGRANT:EXITED:FIRST=5:COUNT=35:MASK=1",
+            "VOLUME:LATCH_WRITE:SECTOR=5:REFUSED",
+            "VOLUME:LATCH_WRITE:SECTOR=35:PUBLISHED",
+            "VOLUME:LATCH_REGRANT:WRITE_TIMEOUT:MASK=5:POLLED=0",
+            "VOLUME:LATCH_WRITE:SECTOR=36:REFUSED",
+            "VOLUME:LATCH_REGRANT:POLL_ERROR:RET=-16:MASK=5",
+            "VOLUME:LATCH_WRITE:SECTOR=37:PUBLISHED",
+            "VOLUME:LATCH_REGRANT:MALFORMED:MASK=13:POLLED=0",
+            "VOLUME:LATCH_WRITE:SECTOR=38:REFUSED",
+            "VOLUME:LATCH_REGRANT:POLL_ERROR:RET=-16:MASK=13",
+            "VOLUME:LATCH_WRITE:SECTOR=14:PUBLISHED",
+            "VOLUME:LATCH_REGRANT:POLL_OK:MASK=13",
+            "VOLUME:LATCH_REGRANT:POLL_AGAIN:RET=-1:MASK=13",
+            "VOLUME:LATCH_CALL:DEVICE=1:FIRST=5:COUNT=35:WRITE=1:RET=0:MASK=15",
+            "VOLUME:LATCH_WRITE:SECTOR=14:REFUSED",
+        ]
+        self.assertEqual(EVENTS[13:], tail)
+        for i in range(len(tail)):
+            with self.subTest(missing=i), self.assertRaises(ValueError):
+                check(transcript(EVENTS[:13] + tail[:i] + tail[i + 1:]))
+        for i, old, new in ((0, "FIRST=5", "FIRST=0"), (1, "REFUSED", "PUBLISHED"),
+                            (3, "POLLED=0", "POLLED=1"), (3, "MASK=5", "MASK=1"),
+                            (4, "REFUSED", "PUBLISHED"), (5, "RET=-16", "RET=-12"),
+                            (7, "POLLED=0", "POLLED=1"), (7, "MASK=13", "MASK=5"),
+                            (8, "REFUSED", "PUBLISHED"), (9, "RET=-16", "RET=-12"),
+                            (12, "RET=-1", "RET=0"), (12, "MASK=13", "MASK=15"),
+                            (13, "MASK=15", "MASK=13"), (14, "REFUSED", "PUBLISHED")):
+            with self.subTest(index=i, field=old), self.assertRaises(ValueError):
+                check(transcript(replaced(13 + i, tail[i].replace(old, new))))
 
     def test_reset_requires_a_new_latch_before_ack_and_refusal_after_recovery(self):
         reset = [
@@ -99,21 +133,26 @@ class Latch0x44Oracle(unittest.TestCase):
 
     def test_missing_extra_or_late_events_are_refused(self):
         with self.assertRaisesRegex(ValueError, "f4 WRITE admitted"):
-            check(transcript(EVENTS[:-1]))
+            check(transcript(EVENTS[:12] + EVENTS[13:]))
         with self.assertRaisesRegex(ValueError, "after the script"):
             check(transcript(EVENTS + ["VOLUME:LATCH_WRITE:SECTOR=4:PUBLISHED"]))
         with self.assertRaisesRegex(ValueError, "precede VOLUME:READY"):
             check(transcript(EVENTS[:-1], after_ready=EVENTS[-1:]))
 
     def test_final_evidence_is_exact(self):
-        for label, value in (("VOLUME:LATCH:LATCHED_MASK:", 3), ("VOLUME:LATCH:ENTRIES:", 1),
-                             ("VOLUME:BROKER:ARCHIVE_DISK_WRITES:", 4),
+        for label, value in (("VOLUME:LATCH:LATCHED_MASK:", 1), ("VOLUME:LATCH:ENTRIES:", 1),
+                             ("VOLUME:BROKER:ARCHIVE_DISK_WRITES:", 3),
                              ("VOLUME:BROKER:ARCHIVE_DISK_READS:", 0),
                              ("VOLUME:BROKER:TIMEOUTS:", 0)):
             with self.subTest(label), self.assertRaisesRegex(ValueError, label):
                 check(transcript(values={label: value}))
 
     def test_disk_is_checked(self):
+        for sector in (35, 37):
+            with self.subTest(sector=sector), self.assertRaisesRegex(ValueError, "admitted WRITE"):
+                check(transcript(), disks({sector: rv.LATCH_REFUSED}))
+        with self.assertRaisesRegex(ValueError, "admitted WRITE"):
+            check(transcript(), disks({14: rv.LATCH_REFUSED}))
         with self.assertRaisesRegex(ValueError, "admitted WRITE"):
             check(transcript(), disks({3: rv.LATCH_REFUSED}))
         with self.assertRaisesRegex(ValueError, "admitted WRITE"):

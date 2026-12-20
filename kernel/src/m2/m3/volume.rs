@@ -530,23 +530,113 @@ mod latch_test {
 ))]
 compile_error!("the two N38 latch profiles are separate boots");
 
-/// S09 O13 N38 slice 2 (test-volume-o13-latch-0x44 only): case (f), syscall
-/// 0x44 on test-scripted disk-1 entries. After the ordinary checks the
-/// portal latches the first entry during a timed-out READ's reset.
+/// N38 (f/d/g/l), test-volume-o13-latch-0x44 only. The portal latches the
+/// first entry during reset. A post-exit holder tests the overlap and
+/// latches the second entry after polling the same WRITE twice.
 #[cfg(feature = "test-volume-o13-latch-0x44")]
 mod latch44_test {
     use super::{
         fail, m4, print_number, put, runtime, serial, BlockScope, Engine, Operation, Policy,
         Runtime, State, BLOCK_READ, BLOCK_WRITE,
     };
+    use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
-    /// Latch entries (first, count) in absolute disk-1 sectors: [0, 10), [10, 20).
-    const ENTRIES: [(u64, u64); 2] = [(0, 10), (10, 10)];
+    /// The final two ranges are outside every original portal handle.
+    const ENTRIES: [(u64, u64); 4] = [(0, 10), (10, 10), (35, 2), (37, 3)];
     /// Extra READ|WRITE scopes: part of [10, 20) only, and no entry at all.
     const PARTIAL: (u64, u64) = (15, 10);
     const NONE: (u64, u64) = (25, 10);
     /// Portal startup words of the extra handles (beside the archive handle 504).
     const WORDS: [u64; 3] = [576, 584, 592];
+
+    // Test-only exception to the one-grant rule. The dest-format (N32)
+    // profile is compile-time incompatible with this boot.
+    static REGRANTED: AtomicBool = AtomicBool::new(false);
+    static CONSUMED: AtomicU64 = AtomicU64::new(0);
+    static POLLED: AtomicBool = AtomicBool::new(false);
+    static WRITE_ERRORS: AtomicU64 = AtomicU64::new(0);
+    static READ_TIMEOUTS: AtomicU64 = AtomicU64::new(0);
+
+    pub(super) fn read_timeouts() -> u64 {
+        READ_TIMEOUTS.load(Relaxed)
+    }
+
+    pub(super) fn write_errors() -> u64 {
+        WRITE_ERRORS.load(Relaxed)
+    }
+
+    pub(super) fn write_error(policy: &Policy, label: &[u8]) {
+        WRITE_ERRORS.fetch_add(1, Relaxed);
+        decimal(label, mask(policy));
+        decimal(b":POLLED=", POLLED.load(Relaxed) as u64);
+        serial::write(b"\n");
+    }
+
+    pub(super) fn successor(s: &State, r: &mut Runtime, gate: &mut u64) {
+        if s.processes[2].status == super::Status::Dead {
+            return;
+        }
+        if !r.apps[0].exited || s.processes[1].status != super::Status::Dead {
+            *gate = (*gate).min(1);
+            return;
+        }
+        if !REGRANTED.swap(true, Relaxed) {
+            let pid = s.processes[2].pid;
+            let engine = m4::engine();
+            let scope = BlockScope {
+                device: 1,
+                first_sector: 5,
+                sector_count: 35,
+            };
+            let handle = engine
+                .create_block_device_with_rights(pid, scope, BLOCK_WRITE)
+                .unwrap_or_else(|_| fail(b"LATCH_REGRANT"));
+            let auth = engine
+                .check_block(pid, handle, BLOCK_WRITE)
+                .unwrap_or_else(|_| fail(b"LATCH_REGRANT_RIGHTS"));
+            if r.archive_key == Some(auth.object_key()) {
+                fail(b"LATCH_REGRANT_OBJECT");
+            }
+            // Count the successor's actual archive operations after the
+            // old holder has gone. The lane and its latch entries survive.
+            r.archive_key = Some(auth.object_key());
+            put(s, 2, 504, handle);
+            decimal(
+                b"VOLUME:LATCH_REGRANT:EXITED:FIRST=",
+                auth.scope().first_sector,
+            );
+            decimal(b":COUNT=", auth.scope().sector_count);
+            decimal(b":MASK=", mask(&r.lanes[1].policy));
+            serial::write(b"\n");
+        }
+        // Each negative WRITE is checked after the reset, with its error
+        // still pending. No call to 0x41 is needed to advance the gate.
+        *gate = if r.lanes[1].resetting {
+            2
+        } else {
+            2 + write_errors()
+        };
+    }
+
+    pub(super) fn polled(ticket: u64, result: Result<u64, i64>) {
+        if !REGRANTED.load(Relaxed) {
+            return;
+        }
+        POLLED.store(true, Relaxed);
+        let current = mask(&runtime().lanes[1].policy);
+        match result {
+            Err(-16) => decimal(b"VOLUME:LATCH_REGRANT:POLL_ERROR:RET=-16:MASK=", current),
+            Ok(_) => {
+                CONSUMED.store(ticket, Relaxed);
+                decimal(b"VOLUME:LATCH_REGRANT:POLL_OK:MASK=", current);
+            }
+            Err(-1) if ticket == CONSUMED.load(Relaxed) => {
+                decimal(b"VOLUME:LATCH_REGRANT:POLL_AGAIN:RET=-1:MASK=", current);
+            }
+            _ => return,
+        }
+        serial::write(b"\n");
+    }
 
     fn mask(policy: &Policy) -> u64 {
         policy
@@ -639,6 +729,7 @@ mod latch44_test {
         }
     }
     pub(super) fn read_timeout(policy: &Policy) {
+        READ_TIMEOUTS.fetch_add(1, Relaxed);
         decimal(b"VOLUME:LATCH_RESET:READ_TIMEOUT:MASK=", mask(policy));
         serial::write(b"\n");
     }
@@ -648,6 +739,9 @@ mod latch44_test {
     /// Disk-1 WRITEs: refused by the latch, or published to the device.
     pub(super) fn write(dev: usize, op: Operation, refused: bool) {
         if let (1, Operation::Write { sector }) = (dev, op) {
+            if !refused {
+                POLLED.store(false, Relaxed);
+            }
             decimal(b"VOLUME:LATCH_WRITE:SECTOR=", sector);
             serial::write(if refused {
                 b":REFUSED\n"
@@ -2307,7 +2401,7 @@ fn case() -> u64 {
         // S09 O13 N38 slice 1 on the device-1 disk; flow == case.
         31
     } else if cfg!(feature = "test-volume-o13-latch-0x44") {
-        // S09 O13 N38 slice 2 (f, syscall 0x44) on the device-1 disk; flow == case.
+        // S09 O13 N38 (f/d/g/l) on the device-1 disk. The flow equals the case.
         32
     } else if cfg!(feature = "test-volume-k5") {
         // S09 K5 per-disk admission on the device-1 disk; flow == case.
@@ -2960,6 +3054,8 @@ pub fn syscall(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> (i64, u64) {
     #[cfg(feature = "test-volume-o13-latch-0x44")]
     if n == 0x44 {
         latch44_test::called(s, slot, a[0], result);
+    } else if n == 0x41 && slot == 2 && on_archive(s, slot, a[0]) {
+        latch44_test::polled(a[1], result);
     }
     match result {
         Ok(v) => (0, v),
@@ -3435,6 +3531,11 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         #[cfg(feature = "test-volume-o13-latch-0x44")]
         if index == 1 && timed_out_read(&r.lanes[index]) {
             latch44_test::read_timeout(&r.lanes[index].policy);
+        } else if index == 1 && request.operation == (Operation::Write { sector: 35 }) {
+            latch44_test::write_error(
+                &r.lanes[index].policy,
+                b"VOLUME:LATCH_REGRANT:WRITE_TIMEOUT:MASK=",
+            );
         }
         return;
     }
@@ -3445,6 +3546,10 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     ))]
     if index == 1 && r.device_ops[1][0] == 1 && matches!(request.operation, Operation::Read { .. })
     {
+        return;
+    }
+    #[cfg(feature = "test-volume-o13-latch-0x44")]
+    if index == 1 && request.operation == (Operation::Write { sector: 35 }) {
         return;
     }
     #[cfg(feature = "native-system-power")]
@@ -3459,7 +3564,17 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     let injection = if power_track().io_error { 10 } else { 0 };
     #[cfg(feature = "test-volume-o13-latch")]
     let injection = latch_test::injection(r, index, request.operation);
-    #[cfg(not(any(feature = "native-system-power", feature = "test-volume-o13-latch")))]
+    #[cfg(feature = "test-volume-o13-latch-0x44")]
+    let injection = if index == 1 && request.operation == (Operation::Write { sector: 37 }) {
+        20 // Local snapshot only: two used bytes instead of the WRITE status byte.
+    } else {
+        0
+    };
+    #[cfg(not(any(
+        feature = "native-system-power",
+        feature = "test-volume-o13-latch",
+        feature = "test-volume-o13-latch-0x44"
+    )))]
     let injection = 0;
     device_access();
     let completion = r.lanes[index].device.as_mut().unwrap().poll(injection);
@@ -3563,6 +3678,13 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
             };
             r.lanes[index].error = Some((request, code));
             reset(r, index, now);
+            #[cfg(feature = "test-volume-o13-latch-0x44")]
+            if injection == 20 && error == virtio_core::Error::Protocol {
+                latch44_test::write_error(
+                    &r.lanes[index].policy,
+                    b"VOLUME:LATCH_REGRANT:MALFORMED:MASK=",
+                );
+            }
         }
     }
 }
@@ -3689,6 +3811,8 @@ fn barriers(s: &State) {
     if timed_out_read(&r.lanes[1]) {
         gates[0] = if r.lanes[1].resetting { 3 } else { 4 };
     }
+    #[cfg(feature = "test-volume-o13-latch-0x44")]
+    latch44_test::successor(s, r, &mut gates[1]);
     #[cfg(feature = "test-volume-dest-format")]
     dest_test::gates(s, &mut gates);
     for slot in 1..SLOTS {
@@ -3772,8 +3896,16 @@ fn finish(s: &mut State) -> ! {
             r.completions[1] + latch_test::errors(1),
             r.completions[2] + latch_test::errors(2),
         ];
-        // K5 F2 and N38(f): one disk-1 READ timed out without a completion.
-        #[cfg(any(feature = "test-volume-k5", feature = "test-volume-o13-latch-0x44"))]
+        // N38(f/g): one READ timeout. Count the WRITE timeout and
+        // malformed WRITE separately, after each actual fault.
+        #[cfg(feature = "test-volume-o13-latch-0x44")]
+        let completions = [
+            r.completions[0] + latch44_test::read_timeouts(),
+            r.completions[1] + latch44_test::write_errors(),
+            r.completions[2],
+        ];
+        // K5 F2: one disk-1 READ timed out without a completion.
+        #[cfg(feature = "test-volume-k5")]
         let completions = [
             r.completions[0] + r.timeouts,
             r.completions[1],
@@ -3853,8 +3985,8 @@ fn finish(s: &mut State) -> ! {
                     && d[0][1..] == [0, 0]
                     && r.archive_rights_refusals == 1
             }
-            // N38: every disk-1 operation is the portal's; the host checks counts.
-            // In (f) the extra handles only issue 0x44, which touches no device.
+            // N38: every disk-1 operation belongs to the archive holder,
+            // including the successor in case 32. The host checks counts.
             31 | 32 => d[1] == a,
             // K5: the portal's disk-1 READs only; the host checks the K5 counts.
             33 => d[1] == a && a[1..] == [0, 0],
