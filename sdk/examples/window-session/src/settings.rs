@@ -146,6 +146,8 @@ pub enum Target {
     Motion,
     PointerSize,
     KeepPointer,
+    Reset,
+    UndoReset,
     Access,
     Recovery,
     Lock,
@@ -174,6 +176,8 @@ impl Target {
             Self::Back => 85,
             Self::PointerSize => 86,
             Self::KeepPointer => 87,
+            Self::Reset => 88,
+            Self::UndoReset => 89,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -193,6 +197,8 @@ impl Target {
             85 => Self::Back,
             86 => Self::PointerSize,
             87 => Self::KeepPointer,
+            88 => Self::Reset,
+            89 => Self::UndoReset,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -221,6 +227,8 @@ impl Target {
             },
             Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
             Self::KeepPointer => UI.keep_pointer,
+            Self::Reset => UI.reset_settings,
+            Self::UndoReset => UI.undo_reset,
             Self::Access => UI.permissions,
             Self::Recovery => UI.recovery,
             Self::Lock => UI.lock,
@@ -238,6 +246,7 @@ impl Target {
             Self::About | Self::Theme | Self::Motion | Self::KeepPointer | Self::PointerSize => {
                 Icon::Settings
             }
+            Self::Reset | Self::UndoReset => Icon::Settings,
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
             Self::Users => Icon::User,
@@ -387,6 +396,7 @@ pub struct Settings {
     category: usize,
     theme: Theme,
     focus_visible: bool,
+    pub(super) undo: Option<record::Settings>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -399,6 +409,7 @@ impl Settings {
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
+            undo: None,
         }
     }
     pub const fn theme(&self) -> Theme {
@@ -455,7 +466,7 @@ impl Settings {
     pub fn first_match(&self, query: &str) -> Option<usize> {
         navigation_matches(query).next()
     }
-    fn content(&self, app_count: usize) -> [Option<Target>; 8] {
+    fn content(&self, app_count: usize, persistent: bool) -> [Option<Target>; 8] {
         let mut out = [None; 8];
         let items: &[Target] = match self.category {
             0 => &[
@@ -486,6 +497,14 @@ impl Settings {
             for (slot, &item) in out.iter_mut().zip(items) {
                 *slot = Some(item);
             }
+        }
+        // The last tab stop in Accessibility keeps focus when the action changes.
+        if self.category == ACCESSIBILITY && persistent {
+            out[items.len()] = Some(if self.undo.is_some() {
+                Target::UndoReset
+            } else {
+                Target::Reset
+            });
         }
         out
     }
@@ -523,7 +542,7 @@ impl Settings {
             add(target, row, 0);
         }
         if view.query.is_empty() {
-            let content = self.content(view.app_count);
+            let content = self.content(view.app_count, view.persistent);
             let count = content.iter().flatten().count();
             for (row, target) in content.into_iter().flatten().enumerate() {
                 add(target, row, count);
@@ -774,6 +793,12 @@ impl Client {
     pub const fn persistent(&self) -> bool {
         self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
     }
+    pub(super) fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
+    pub(super) fn stored(&self) -> Option<record::Settings> {
+        self.committed.filter(|_| self.persistent())
+    }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.
     pub fn set(
@@ -783,9 +808,6 @@ impl Client {
         reduced_motion: bool,
         pointer: (PointerSize, bool),
     ) -> Option<(Kind, [u8; proto::SIZE])> {
-        if self.pending.is_some() {
-            return None;
-        }
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
         };
@@ -802,13 +824,23 @@ impl Client {
             .ok()?
             .with_contrast(contrast)
             .with_pointer(pointer.0, pointer.1);
-        let frame = self.start(
+        self.set_record(now, desired)
+            .map(|frame| (Kind::Set, frame))
+    }
+    pub(super) fn set_record(
+        &mut self,
+        now: u64,
+        desired: record::Settings,
+    ) -> Option<[u8; proto::SIZE]> {
+        if self.pending.is_some() || self.committed.is_none() {
+            return None;
+        }
+        self.start(
             now,
             proto::OP_SET,
             Kind::Set,
             nieuw_os_settings_volume_example::encode(desired),
-        )?;
-        Some((Kind::Set, frame))
+        )
     }
     /// Anything that is not the exact awaited reply from the service is ignored.
     pub fn accept(

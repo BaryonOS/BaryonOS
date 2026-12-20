@@ -86,6 +86,33 @@ volumes matched byte for byte and all 16 user objects retained their
 contents and history. In-session retry failed. Personal profiles were outside this
 check.
 
+### Candidate settings reset and undo (FR-S03)
+
+On [1e84f206f](https://github.com/BaryonOS/BaryonOS/commit/1e84f206f47f2a2d20558f97330cfb9808e6b157),
+the same guest profile used a new packaged boot disk with SHA-256
+`bcdd5afee3aea32ec90f3dff6c95063801a5626b9224cabf09fd3b36adc7b610`.
+Two disposable copies of the third cold boot exercised the following paths.
+
+1. Press F3, type `ins`, press Enter, type `motion`, press Enter and press
+   Tab eight times. Enter restored the SET1 defaults. Space on the same
+   focused row restored the previous contrast, base theme, motion, text
+   scale and pointer values. Enter restored defaults again. Esc and F10
+   reached S5. A cold start confirmed settings generation 8 and reached S5.
+2. Repeat with QEMU blkdebug configured to reject one volume flush.
+   The first reset reported a failure and retained the previous high
+   contrast settings. No Undo action appeared. Esc and F10 displayed
+   the storage refusal. Esc returned to the desktop. After host quit,
+   a cold start confirmed generation 5 and reached S5.
+
+All four QEMU exits returned 0. Both cold starts left their respective
+volumes byte-identical. All 16 user objects and their histories matched the
+starting copy. The stationary pointer partly covered the visibility value,
+so confirmation also used the storage and service reports. The System theme
+appears dark in this profile. Undo lasts only within Settings, until the
+next edit. These checks cover the stored SET1 group. They leave per-axis
+reset, personal profile isolation, in-session recovery after a failed flush,
+physical devices and human accessibility evaluation open.
+
 ### Earlier candidate evidence on 20 December 2026
 
 The [earlier hosted run](https://github.com/BaryonOS/BaryonOS/actions/runs/50551027218/job/155982584534)

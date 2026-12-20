@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "1e84f206f47f2a2d20558f97330cfb9808e6b157",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/accessibility-reset-undo",
+  "task": "Restore stored accessibility defaults and undo the confirmed change in the native desktop",
+  "criteria": [
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S03. Packaged native-window-session-net guest evidence in docs/implementation/FR-R01-R04-INPUTS.md covers keyboard reset, exact record undo, storage refusal and cold persistence. No in-session recovery after a flush fault, authenticated profile isolation, complete assistive access, physical or human verification. Both criteria remain open."
+}
