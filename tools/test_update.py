@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 from common import BUILD, ROOT, TARGET, environment, save_json, sha256, source_hash
+from evidence_paths import host_check_report
 from build import build
 import run_update
 
@@ -162,10 +163,7 @@ def main() -> int:
         return 1
     for command in HOST:
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-        totals = [line for line in (result.stdout + result.stderr).splitlines()
-                  if line.startswith(("test result:", "Ran ", "OK", "FAILED"))]
-        summary["host"].append({"command": command, "exit": result.returncode, "totals": totals,
-                                "stdout": result.stdout, "stderr": result.stderr})
+        summary["host"].append(host_check_report(result))
         if result.returncode != 0:
             summary["status"] = "failed"
             save_json(path, summary)
@@ -181,7 +179,7 @@ def main() -> int:
         states[plan["sequence"]] = state_dir
         summary["stages"].append({"stage": stage, "sequence": plan["sequence"], "passed": report["passed"],
                                   "run_directory": report["run_directory"],
-                                  "state_directory": str(state_dir),
+                                  "state_directory": report["state_directory"],
                                   "raw_qemu_exit": report["raw_qemu_exit"], "host_kill": report["host_kill"],
                                   "duration_s": report["duration_s"], "evidence": report.get("evidence"),
                                   "store_after_sha256": report["store_after_sha256"],

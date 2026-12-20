@@ -37,6 +37,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import zlib
 from dataclasses import dataclass, field
@@ -333,6 +334,16 @@ def qemu_report_command(args: list[str]) -> list[str]:
         index = command.index("-L") + 1
         command[index] = Path(command[index]).name
     return command
+
+
+def host_check_report(result: subprocess.CompletedProcess[str]) -> dict:
+    """Keep the full host output and per-binary test totals with portable paths."""
+    scrubber = Scrubber.for_host()
+    stdout, stderr = scrubber.text(result.stdout), scrubber.text(result.stderr)
+    totals = [line for line in (stdout + stderr).splitlines()
+              if line.startswith(("test result:", "Ran ", "OK", "FAILED"))]
+    return {"command": [Path(result.args[0]).name, *result.args[1:]], "exit": result.returncode,
+            "totals": totals, "stdout": stdout, "stderr": stderr}
 
 
 def capture_source(path: Path, root: Path) -> Path:

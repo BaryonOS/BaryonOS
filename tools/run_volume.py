@@ -38,6 +38,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import build_reference, qemu_report_command, report_error
 import dest_format_check
 import volume_archive
 import volume_disk
@@ -578,12 +579,12 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         shutil.copy2(archive_image, run_dir / "archive.after.img")
     report = dict(schema_version=1, case=case, profile=profile, kernel_feature=feature, started_utc=started,
                   duration_s=duration, timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
-                  host_kill=killed, running_before_kill=running, command=args,
+                  host_kill=killed, running_before_kill=running, command=qemu_report_command(args),
                   qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
                   source_fingerprint_version=3, source_sha256=frozen, volume_identity=info["identity"],
-                  parent_case=parent, volume_directory=str(volume_dir), before_sha256=before, after_sha256=after,
+                  parent_case=parent, volume_directory=build_reference(volume_dir, BUILD), before_sha256=before, after_sha256=after,
                   archive_before_sha256=archive_before, archive_after_sha256=archive_after,
-                  archive_flip=archive_flip, run_directory=str(run_dir), kernel_sha256=manifest["kernel"]["sha256"],
+                  archive_flip=archive_flip, run_directory=build_reference(run_dir, BUILD), kernel_sha256=manifest["kernel"]["sha256"],
                   loader_sha256=manifest["loader"]["sha256"],
                   ring3_sha256={key: value for key, value in (manifest.get("volume_docs") or {}).items()
                                 if key.endswith("_sha256")},
@@ -694,11 +695,11 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         if not report["passed"]:
             raise ValueError("source changed during run")
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     save_json(run_dir / "result.json", report)
     # The profile, not its flow: a FLOW image is never the parent of a gate stage.
     save_json(volume_dir / "last-stage.json", dict(case=profile, passed=report["passed"],
-              run_directory=str(run_dir), after_sha256=after, archive_after_sha256=archive_after,
+              run_directory=build_reference(run_dir, BUILD), after_sha256=after, archive_after_sha256=archive_after,
               source_sha256=frozen))
     print(f"M6e {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
     if "error" in report:

@@ -10,9 +10,11 @@ import contextlib
 import gzip
 import hashlib
 import io
+import itertools
 import json
 import lzma
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -396,21 +398,34 @@ class TreeAndCli(unittest.TestCase):
 
 
 class PrivateCapture(unittest.TestCase):
+    def test_gate_records_portable_commands_without_changing_the_host_result(self):
+        argv = [str(Path(LINUX_HOME) / "bin/python3"), "-B", "check.py"]
+        result = subprocess.CompletedProcess(argv, 1, "Ran 2 tests\n", f"{LINUX_ROOT}/file\nFAILED\n")
+        with unittest.mock.patch.object(ep.Scrubber, "for_host", return_value=ep.Scrubber(root=LINUX_ROOT)):
+            report = ep.host_check_report(result)
+        self.assertEqual(report["command"], ["python3", "-B", "check.py"])
+        self.assertEqual(report["totals"], ["Ran 2 tests", "FAILED"])
+        self.assertEqual(report["exit"], 1)
+        self.assertNotIn(USER, json.dumps(report))
+        self.assertTrue(result.stderr.startswith(LINUX_ROOT))
+        self.assertTrue(result.args[0].startswith(LINUX_HOME))
+
     def test_validation_failure_never_publishes_raw_gate_files(self):
         import capture_keyring
         import capture_supervisor
         import capture_update
         import capture_volume
 
-        for tool in (capture_keyring, capture_supervisor, capture_update, capture_volume):
-            with self.subTest(tool=tool.__name__), tempfile.TemporaryDirectory() as tmp:
+        tools = (capture_keyring, capture_supervisor, capture_update, capture_volume)
+        for tool, legacy in itertools.product(tools, (False, True)):
+            with self.subTest(tool=tool.__name__, legacy=legacy), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 build = root / "build"
                 run = build / "run" / "sample"
                 run.mkdir(parents=True)
                 name = tool.__name__.removeprefix("capture_")
                 dest = root / "docs" / "verification" / "nested" / name
-                stage = dict(run_directory=str(run), case="normal", stage="normal")
+                stage = dict(run_directory=str(run) if legacy else "run/sample", case="normal", stage="normal")
                 summary = dict(passed=True, status="completed", source_sha256="fixture", stages=[stage])
                 (build / f"{name}-gate.json").write_text(json.dumps(summary))
                 (run / "volume.after.img").write_bytes(b"fixture")

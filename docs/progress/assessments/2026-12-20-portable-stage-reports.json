@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "e02a4cfbb2f1d0d6c4e5a0f3b900d2aa50ff8e8d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-stage-reports",
+  "task": "Make stage report paths portable for supervisor, keyring, volume and signed update captures (#713).",
+  "criteria": ["B01", "B03", "R03"],
+  "previous_score": 49,
+  "summary": "Five selected QEMU stages passed with relative run references, including installation and boot of the next test image using the same state. Host capture tests cover new and legacy inputs. This is evidence tooling coverage only. No full matrix, production key, hardware or criterion acceptance is inferred. No score change."
+}
