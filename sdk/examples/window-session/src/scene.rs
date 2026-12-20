@@ -1774,6 +1774,27 @@ impl Scene {
         }
     }
 
+    /// Files (slot zero) is the first STOP recipient. Its unsaved-work
+    /// decision must be reachable even when requested from another window.
+    pub fn prepare_session_stop(&mut self) -> Result<bool, Invalid> {
+        use crate::shell::Page;
+        if !matches!(
+            self.shell.page(),
+            Page::Desktop | Page::Session | Page::Settings
+        ) || self.overlay_is_open()
+            || self.switcher_is_open()
+        {
+            return Ok(false);
+        }
+        if !self.is_retired(0) && !self.shell.closed[0] {
+            self.select(0)?;
+            if self.shell.blocks_apps() {
+                self.shell.open(Page::Desktop);
+            }
+        }
+        Ok(true)
+    }
+
     /// Focus a valid window and cancel any drag; reject invalid indices.
     pub fn select(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count || self.keyboard_move_is_active() {

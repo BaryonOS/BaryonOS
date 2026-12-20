@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, APP_CLOSE_REQUEST},
+    app_exit::{CloseRequests, SessionStop, APP_CLOSE_REQUEST},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -502,6 +502,7 @@ fn run() -> ! {
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
                 if input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded {
+                    close_requests.cancel_stop();
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_palette_input(&mut damage);
@@ -523,6 +524,19 @@ fn run() -> ! {
                     queues.get(i).map_or(0, Queue::generation)
                 });
                 let event = offer.event();
+                // Never carry a delayed power request into the next user action.
+                match event {
+                    Event::Key(key) if key.action == KeyAction::Press => {
+                        close_requests.cancel_stop()
+                    }
+                    Event::Mouse { input, .. }
+                        if input.changed.bits() & input.buttons.bits() != 0 =>
+                    {
+                        close_requests.cancel_stop()
+                    }
+                    Event::Cancel(_) => close_requests.cancel_stop(),
+                    _ => {}
+                }
                 let was_blocked = scene.shell.blocks_apps();
                 let was_hidden = scene.shell.hidden;
                 let overlay_was_open = scene.overlay_is_open();
@@ -629,15 +643,17 @@ fn run() -> ! {
                             scene.shell.quantum_update(&[quantum::FAILED]);
                         }
                     }
-                    ShellCommand::Shutdown => send(
-                        boot.registry,
-                        &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
-                    ),
-                    // Init treats [10] like [9] and asks the kernel for a reset (K).
-                    ShellCommand::Restart => send(
-                        boot.registry,
-                        &Outgoing::new(CONTROL, &[10]).unwrap_or_else(|_| fail(18)),
-                    ),
+                    ShellCommand::Shutdown | ShellCommand::Restart => {
+                        if scene.prepare_session_stop().unwrap_or_else(|_| fail(17)) {
+                            close_requests.request_stop(
+                                if effect.command == ShellCommand::Restart {
+                                    SessionStop::Restart
+                                } else {
+                                    SessionStop::Shutdown
+                                },
+                            );
+                        }
+                    }
                     _ => {}
                 }
                 let clear = match event {
@@ -678,11 +694,10 @@ fn run() -> ! {
                         Event::Key(key)
                             if key.key == PhysicalKey::F10 && !key.modifiers.shift() =>
                         {
-                            if key.action == KeyAction::Press {
-                                send(
-                                    boot.registry,
-                                    &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
-                                );
+                            if key.action == KeyAction::Press
+                                && scene.prepare_session_stop().unwrap_or_else(|_| fail(17))
+                            {
+                                close_requests.request_stop(SessionStop::Shutdown);
                             }
                         }
                         Event::Key(key) => {
@@ -1190,6 +1205,14 @@ fn run() -> ! {
                         .unwrap_or_else(|_| fail(18)),
                 );
             }
+        }
+        if let Some(stop) =
+            close_requests.take_stop_ready(queues, pending.iter().any(Option::is_some))
+        {
+            send(
+                boot.registry,
+                &Outgoing::new(CONTROL, &[stop as u8]).unwrap_or_else(|_| fail(18)),
+            );
         }
         // ADR-CURSOR-APP-ROLE-20261217 item 7: the pointer recipient's own role,
         // otherwise the compositor's; damage only on change.

@@ -316,3 +316,38 @@ fn closing_the_only_visible_window_under_lock_defers_search_until_unlock() {
         assert!(!scene.focused_visible());
     }
 }
+
+#[test]
+fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
+    for page in [Page::Desktop, Page::Settings, Page::Session] {
+        let (mut scene, mut damage) = fresh();
+        scene.minimize(0, &mut damage).unwrap();
+        scene.select(1).unwrap();
+        scene.shell.open(page);
+        assert!(scene.prepare_session_stop().unwrap());
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        assert_eq!(scene.focused, 0);
+        assert!(scene.focused_visible());
+    }
+    for page in [
+        Page::Lock,
+        Page::Users,
+        Page::Auth,
+        Page::Unlocking,
+        Page::Password,
+        Page::Capability,
+    ] {
+        let (mut scene, _) = fresh();
+        scene.select(1).unwrap();
+        scene.shell.open(page);
+        assert!(!scene.prepare_session_stop().unwrap());
+        assert_eq!(scene.shell.page(), page);
+        assert_eq!(scene.focused, 1);
+    }
+    let (mut scene, mut damage) = fresh();
+    scene.close_leaf(0, &mut damage).unwrap();
+    scene.shell.open(Page::Session);
+    assert!(scene.prepare_session_stop().unwrap());
+    assert!(scene.shell.closed[0]);
+    assert_eq!(scene.focused, 1);
+}

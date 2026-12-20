@@ -35,10 +35,18 @@ pub fn close_request(
         .then_some(index)
 }
 
+/// Existing compositor-to-init CONTROL requests.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SessionStop {
+    Shutdown = 9,
+    Restart = 10,
+}
+
 /// Preserve input ordering across the separate app-input and init-control paths.
 #[derive(Default)]
 pub struct CloseRequests {
     pending: u8,
+    stop: Option<SessionStop>,
 }
 impl CloseRequests {
     pub fn request(&mut self, slot: usize) -> Result<(), Invalid> {
@@ -49,7 +57,23 @@ impl CloseRequests {
         Ok(())
     }
     pub fn has_pending(&self) -> bool {
-        self.pending != 0
+        self.pending != 0 || self.stop.is_some()
+    }
+    pub fn request_stop(&mut self, stop: SessionStop) {
+        self.stop = Some(stop);
+    }
+    pub fn cancel_stop(&mut self) {
+        self.stop = None;
+    }
+    pub fn take_stop_ready(
+        &mut self,
+        queues: &[Queue],
+        reply_pending: bool,
+    ) -> Option<SessionStop> {
+        if self.stop.is_none() || reply_pending || queues.iter().any(Queue::has_pending) {
+            return None;
+        }
+        self.stop.take()
     }
     pub fn take_ready(
         &mut self,

@@ -203,3 +203,46 @@ fn keyring_lock_does_not_retry_late_or_after_a_terminal_error() {
         Err(denied)
     );
 }
+
+#[test]
+fn session_stop_preserves_the_last_edit_and_expires_on_new_input() {
+    use nieuw_os_window_session::app_exit::SessionStop;
+    let mut queue = Queue::new(42, 1, 7).unwrap();
+    queue.push(Event::Cancel(CancelReason::Resync)).unwrap();
+    let mut closing = CloseRequests::default();
+    closing.request_stop(SessionStop::Restart);
+    assert!(closing.has_pending());
+    assert_eq!(
+        closing.take_stop_ready(core::slice::from_ref(&queue), false),
+        None
+    );
+    let offer = queue.handle(42, &request(Operation::Peek, 1, 0)).unwrap();
+    assert_eq!(
+        closing.take_stop_ready(core::slice::from_ref(&queue), false),
+        None
+    );
+    queue
+        .handle(42, &request(Operation::Ack, 2, sequence(&offer)))
+        .unwrap();
+    assert_eq!(
+        closing.take_stop_ready(core::slice::from_ref(&queue), true),
+        None
+    );
+    assert_eq!(
+        closing.take_stop_ready(core::slice::from_ref(&queue), false),
+        Some(SessionStop::Restart)
+    );
+    assert_eq!(
+        closing.take_stop_ready(core::slice::from_ref(&queue), false),
+        None
+    );
+    closing.request_stop(SessionStop::Shutdown);
+    closing.request(0).unwrap();
+    closing.cancel_stop();
+    assert_eq!(
+        closing.take_stop_ready(core::slice::from_ref(&queue), false),
+        None
+    );
+    assert!(closing.take_ready(0, &queue, false, true));
+    assert!(!closing.has_pending());
+}
