@@ -9,6 +9,9 @@ description = "FR-A04: no_std consumer of the vendored Hayro fork; pins its depe
 [workspace]
 exclude = ["vendor"]
 
+[features]
+locale-nl = []
+
 [dependencies]
 hayro = { version = "=0.10.0", default-features = false }
 

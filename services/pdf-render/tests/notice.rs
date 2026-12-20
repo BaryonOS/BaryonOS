@@ -8,7 +8,13 @@ use pdf_render::hayro::{PixmapSettings, Refusals, RenderCache};
 use pdf_render::notice::{Announcer, Notice, render_with_notice};
 use pdf_render::render_page;
 
+#[cfg(not(feature = "locale-nl"))]
+const PARTIAL: &str = "Part of this page cannot be displayed.";
+#[cfg(not(feature = "locale-nl"))]
+const NOTHING: &str = "This page cannot be displayed.";
+#[cfg(feature = "locale-nl")]
 const PARTIAL: &str = "Een deel van deze pagina kan niet worden weergegeven.";
+#[cfg(feature = "locale-nl")]
 const NOTHING: &str = "Deze pagina kan niet worden weergegeven.";
 const TITLE: &str = "UNIQUE-TITLE-9c2e41";
 const TEXT: &str = "UNIQUE-TEXT-7f3a08";
