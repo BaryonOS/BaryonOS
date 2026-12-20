@@ -23,6 +23,7 @@ pub struct Font {
     weight: Weight,
     double: bool,
     magnify: bool,
+    clock_em: u16,
     // The Inter display record (48r) has no Size/Weight/double combination.
     #[cfg(feature = "inter-atlas")]
     display: bool,
@@ -34,6 +35,7 @@ impl Font {
             weight,
             double,
             magnify: false,
+            clock_em: 0,
             #[cfg(feature = "inter-atlas")]
             display: false,
         }
@@ -48,8 +50,18 @@ impl Font {
             weight: Weight::Semibold,
             double: true,
             magnify: double,
+            clock_em: 0,
             #[cfg(feature = "inter-atlas")]
             display: true,
+        }
+    }
+    /// Physical em for the lock clock. Use the linked display face, including
+    /// its existing tabular digits, with 1.06 line height and -0.028em tracking.
+    /// Compact displays use 64px at 1x. The full size at 2x is 384px.
+    pub fn clock(pixels: u32) -> Self {
+        Self {
+            clock_em: pixels.clamp(64, 384) as u16,
+            ..Self::display(false)
         }
     }
     const fn factor(self) -> u32 {
@@ -92,35 +104,47 @@ impl Font {
         }
     }
     pub fn height(self) -> u32 {
+        if self.clock_em != 0 {
+            return (u32::from(self.clock_em) * 106 + 50) / 100;
+        }
         u32::from(atlas::FONTS[self.index()].height) * self.factor()
     }
     pub fn em(self) -> u32 {
+        if self.clock_em != 0 {
+            return self.clock_em.into();
+        }
         u32::from(atlas::FONTS[self.index()].size) * self.factor()
+    }
+    fn glyph_advance(self, glyph: crate::Glyph) -> u32 {
+        let advance = u32::from(glyph.advance);
+        if self.clock_em == 0 {
+            return advance * self.factor();
+        }
+        let em = u32::from(self.clock_em);
+        let base = u32::from(atlas::FONTS[self.index()].size);
+        let tracking = (em * 64 * 28 + 500) / 1000;
+        ((advance * em + base / 2) / base).saturating_sub(tracking)
     }
     /// Exact 26.6-pixel advance used by `Canvas::text`, including fallback.
     /// Consumers must accumulate before rounding; summing rounded character
     /// widths would make selection and caret drift from rendered text.
     pub fn advance_64(self, character: char) -> u32 {
         let first = usize::from(atlas::FONTS[self.index()].first);
-        u32::from(atlas::GLYPHS[first + index(character)].advance) * self.factor()
+        self.glyph_advance(atlas::GLYPHS[first + index(character)])
     }
     /// Immutable glyph advance in 26.6 fixed-point pixels. Summing these and
     /// flooring a prefix matches the exact placement used by the atlas drawer.
     pub fn advance(self, character: char) -> u32 {
-        let first = usize::from(atlas::FONTS[self.index()].first);
-        u32::from(atlas::GLYPHS[first + index(character)].advance) * self.factor()
+        self.advance_64(character)
     }
     pub fn measure(self, value: &str) -> u32 {
         let first = usize::from(atlas::FONTS[self.index()].first);
         let advance = value.chars().fold(0u64, |n, ch| {
-            n.saturating_add(u64::from(atlas::GLYPHS[first + index(ch)].advance))
+            n.saturating_add(u64::from(
+                self.glyph_advance(atlas::GLYPHS[first + index(ch)]),
+            ))
         });
-        u32::try_from(
-            advance
-                .saturating_mul(u64::from(self.factor()))
-                .div_ceil(64),
-        )
-        .unwrap_or(u32::MAX)
+        u32::try_from(advance.div_ceil(64)).unwrap_or(u32::MAX)
     }
 }
 fn index(ch: char) -> usize {
@@ -128,6 +152,145 @@ fn index(ch: char) -> usize {
         .binary_search(&(ch as u32))
         .unwrap_or(atlas::GLYPH_COUNT - 1)
 }
+fn encoded_row(glyph: crate::Glyph, row: usize) -> Option<&'static [u8]> {
+    let at = glyph.rows as usize + row;
+    let begin = glyph.offset as usize + usize::from(*atlas::ROWS.get(at)?);
+    let end = glyph.offset as usize + usize::from(*atlas::ROWS.get(at + 1)?);
+    atlas::DATA.get(begin..end)
+}
+
+// Two adjacent rows, each padded by one transparent sample at both edges.
+// The atlas bounds test below checks the 96-pixel maximum for both faces.
+type ClockRow = [u8; 98];
+fn clock_row(glyph: crate::Glyph, row: usize, out: &mut ClockRow) {
+    out.fill(0);
+    // Smooth quantized source edges before enlarging their coverage. The
+    // separable [1,2,1] filter sums at most 16 * 15, fitting in one byte.
+    let width = usize::from(glyph.width);
+    for (r, weight) in [(row.wrapping_sub(2), 1), (row.wrapping_sub(1), 2), (row, 1)] {
+        if r >= usize::from(glyph.height) {
+            continue;
+        }
+        let Some(encoded) = encoded_row(glyph, r) else {
+            continue;
+        };
+        let mut at = 1;
+        for &byte in encoded {
+            let end = at + usize::from(byte >> 4) + 1;
+            if end > width + 1 {
+                break;
+            }
+            if byte & 15 != 0 {
+                for sample in &mut out[at..end] {
+                    *sample += (byte & 15) * weight;
+                }
+            }
+            at = end;
+        }
+    }
+    let mut previous = 0;
+    for x in 0..=width + 1 {
+        let center = out[x];
+        let sum = previous + 2 * center + out.get(x + 1).copied().unwrap_or(0);
+        out[x] = ((u16::from(sum) * 17 + 8) / 16) as u8;
+        previous = center;
+    }
+}
+
+fn clock_glyph(
+    canvas: &mut Canvas<'_>,
+    x: i64,
+    y: i32,
+    glyph: crate::Glyph,
+    font: Font,
+    color: u32,
+) {
+    if glyph.width == 0 || glyph.height == 0 || glyph.width > 96 {
+        return;
+    }
+    let face = atlas::FONTS[font.index()];
+    let base = i64::from(face.size);
+    let em = i64::from(font.clock_em);
+    // Distribute tracking across both side bearings so the final digit
+    // does not lose its antialiased edge at the measured right boundary.
+    let gx = x + (i64::from(glyph.left) * em + base / 2).div_euclid(base) - (14 * em + 500) / 1000;
+    let gy = i64::from(y)
+        + ((2 * i64::from(glyph.top) - i64::from(face.height)) * em
+            + i64::from(font.height()) * base
+            + base)
+            .div_euclid(2 * base);
+    // Clip the footprint, including half a source pixel of filter support,
+    // before decoding any rows. Absolute origins stay wide until clipped.
+    let clip = canvas.bounds();
+    let span = |origin: i64, count: u8, low: i32, len: u32| {
+        let start = origin - (em + base) / (2 * base);
+        let end = origin + ((2 * i64::from(count) + 1) * em + base - 1) / (2 * base);
+        (
+            start.max(i64::from(low)),
+            end.min(i64::from(low) + i64::from(len)),
+        )
+    };
+    let (left, right) = span(gx, glyph.width, clip.x, clip.width);
+    // At 1x the fallback face has less than one pixel of side bearing.
+    // Keep its filter fringe inside the clock cell, including on partial tiles.
+    let left = left.max(x);
+    let right = right.min(x + i64::from(font.glyph_advance(glyph).div_ceil(64)));
+    let (top, bottom) = span(gy, glyph.height, clip.y, clip.height);
+    if left >= right || top >= bottom {
+        return;
+    }
+
+    // Pixel centres in 16.16 source coordinates. Each output row advances
+    // by at most one source row, so the two row buffers are reused in turn.
+    let step = (base << 16) / em;
+    // At a straight edge the filter halves the slope. Restore most of it
+    // while leaving a narrow blend on curved and diagonal strokes.
+    let gain = (em * 384 / base) as i32;
+    let sample = |d: i64| ((d * step + step / 2 + 32768).max(0)) as usize;
+    let first = sample(left - gx);
+    let mut rows = [[0; 98]; 2];
+    let mut previous = None;
+    for py in top..bottom {
+        let fy = sample(py - gy);
+        let sy = fy >> 16;
+        if previous != Some(sy) {
+            if previous.is_none() {
+                clock_row(glyph, sy, &mut rows[sy & 1]);
+            }
+            clock_row(glyph, sy + 1, &mut rows[(sy + 1) & 1]);
+            previous = Some(sy);
+        }
+        let (a, b) = (&rows[sy & 1], &rows[(sy + 1) & 1]);
+        let dy = ((fy >> 8) & 255) as i32;
+        let offset =
+            ((py - i64::from(clip.y)) * i64::from(clip.width) + left - i64::from(clip.x)) as usize;
+        let mut fx = first;
+        for pixel in &mut canvas.pixels[offset..offset + (right - left) as usize] {
+            let sx = (fx >> 16).min(96);
+            let dx = ((fx >> 8) & 255) as i32;
+            fx += step as usize;
+            let (tl, tr, bl, br) = (a[sx], a[sx + 1], b[sx], b[sx + 1]);
+            if tl | tr | bl | br == 0 {
+                continue;
+            }
+            if tl & tr & bl & br == 255 {
+                *pixel = crate::theme::rgb(color);
+                continue;
+            }
+            // Bilinear edge coverage, steepened by the scale to keep the
+            // antialias transition near a destination pixel at high zoom.
+            let lerp = |v: u8, w: u8| i32::from(v) * (256 - dx) + i32::from(w) * dx;
+            let alpha = (lerp(tl, tr) * (256 - dy) + lerp(bl, br) * dy) >> 8;
+            let coverage = (((alpha - 255 * 128) * gain) >> 16) + 128;
+            if coverage >= 255 {
+                *pixel = crate::theme::rgb(color);
+            } else if coverage > 0 {
+                *pixel = crate::blend(color, *pixel, coverage as u8);
+            }
+        }
+    }
+}
+
 pub(crate) fn draw(
     canvas: &mut Canvas<'_>,
     x: i32,
@@ -141,6 +304,18 @@ pub(crate) fn draw(
     let mut advance = 0u64;
     for ch in value.chars() {
         let glyph = atlas::GLYPHS[first + index(ch)];
+        if font.clock_em != 0 {
+            clock_glyph(
+                canvas,
+                i64::from(x) + (advance / 64) as i64,
+                y,
+                glyph,
+                font,
+                color,
+            );
+            advance = advance.saturating_add(u64::from(font.glyph_advance(glyph)));
+            continue;
+        }
         let gx = i64::from(x)
             + i64::try_from(advance.saturating_mul(u64::from(factor)) / 64).unwrap_or(i64::MAX / 2)
             + i64::from(glyph.left) * i64::from(factor);
@@ -161,14 +336,7 @@ pub(crate) fn draw(
                     {
                         continue;
                     }
-                    let at = glyph.rows as usize + row;
-                    let (Some(start), Some(end)) = (atlas::ROWS.get(at), atlas::ROWS.get(at + 1))
-                    else {
-                        continue;
-                    };
-                    let begin = glyph.offset as usize + usize::from(*start);
-                    let finish = glyph.offset as usize + usize::from(*end);
-                    let Some(encoded) = atlas::DATA.get(begin..finish) else {
+                    let Some(encoded) = encoded_row(glyph, row) else {
                         continue;
                     };
                     let mut column = 0usize;
@@ -205,7 +373,110 @@ pub(crate) fn draw(
 }
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
+
+    #[test]
+    fn clock_metrics_follow_the_physical_em_and_horizon_tracking() {
+        assert_eq!(Font::clock(0), Font::clock(64));
+        assert_eq!(Font::clock(u32::MAX), Font::clock(384));
+        for (em, height) in [(64, 68), (72, 76), (144, 153), (191, 202), (384, 407)] {
+            let f = Font::clock(em);
+            assert_eq!((f.em(), f.height()), (em, height));
+            let face = Font::display(false);
+            let text = "09:41";
+            let units = text.chars().map(|ch| face.advance_64(ch)).sum::<u32>();
+            let expected = (units * em / face.em() - 5 * em * 64 * 28 / 1000).div_ceil(64);
+            assert!(f.measure(text).abs_diff(expected) <= 1);
+            assert_eq!(f.measure(""), 0);
+            assert_eq!(f.advance_64('8'), f.advance('8'));
+            assert_eq!(f.measure("漢"), f.measure("\u{fffd}"));
+        }
+    }
+
+    #[test]
+    fn clock_filters_edges_and_matches_every_clipped_tile() {
+        const BG: u32 = crate::theme::ORBITAAL_DARK.background;
+        const FG: u32 = crate::theme::ORBITAAL_DARK.text;
+        for (em, text) in [
+            (64, "09:41"),
+            (72, "15:27"),
+            (145, "08:43"),
+            (384, "09:56"),
+            (384, "漢"),
+        ] {
+            let f = Font::clock(em);
+            let (w, h) = (f.measure(text), f.height());
+            let mut full = std::vec![BG; (w*h) as usize];
+            let mut c = Canvas::new(Rect::new(0, 0, w, h), &mut full).unwrap();
+            assert_eq!(c.text(0, 0, text, f, FG), w);
+            assert!(full.contains(&FG));
+            assert!(full.iter().any(|&p| p != BG && p != FG));
+            if text.is_ascii() {
+                let ink = full
+                    .chunks_exact(w as usize)
+                    .filter(|row| row.iter().any(|&p| p != BG))
+                    .count() as u32;
+                assert!((em * 68 / 100..=em * 79 / 100).contains(&ink), "{em} {ink}");
+            }
+            for y in (0..h).step_by(31) {
+                for x in (0..w).step_by(37) {
+                    let (tw, th) = (37.min(w - x), 31.min(h - y));
+                    let mut tile = [BG; 37 * 31 + 2];
+                    let end = (tw * th) as usize + 1;
+                    let mut c = Canvas::new(
+                        Rect::new(x as i32 - 17, y as i32 - 23, tw, th),
+                        &mut tile[1..end],
+                    )
+                    .unwrap();
+                    assert_eq!(c.text(-17, -23, text, f, FG), w);
+                    for row in 0..th {
+                        let at = ((y + row) * w + x) as usize;
+                        let t = (1 + row * tw) as usize;
+                        assert_eq!(&tile[t..t + tw as usize], &full[at..at + tw as usize]);
+                    }
+                    assert_eq!((tile[0], tile[end]), (BG, BG));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn clock_rounds_smoothly_and_clips_extreme_origins() {
+        let f = Font::clock(384);
+        let mut pixels = std::vec![0; (f.measure("8")*f.height()) as usize];
+        let mut c = Canvas::new(Rect::new(0, 0, f.measure("8"), f.height()), &mut pixels).unwrap();
+        let white = crate::theme::rgb(crate::tokens::contrast::HORIZON_INK);
+        c.text(0, 0, "8", f, white);
+        // The source only has 16 coverage values. Enlarged blocks would
+        // have no intermediate coverage along the curved outlines.
+        assert!(pixels.iter().any(|p| (p & 255) % 17 != 0));
+        let mut tile = [0u32; 256];
+        let mut c = Canvas::new(Rect::new(0, 0, 16, 16), &mut tile).unwrap();
+        for n in [i32::MIN, i32::MAX] {
+            assert_eq!(c.text(n, n, "09:41", f, white), f.measure("09:41"));
+        }
+        assert_eq!(tile, [0; 256]);
+    }
+    #[test]
+    fn clock_digit_ink_fits_its_measured_box() {
+        let ink = crate::theme::rgb(crate::tokens::contrast::HORIZON_INK);
+        for em in [64, 72, 144, 192, 384] {
+            let f = Font::clock(em);
+            for digit in ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"] {
+                let (w, h) = (f.measure(digit), f.height());
+                let mut pixels = std::vec![0; ((w+2)*(h+2)) as usize];
+                let mut c = Canvas::new(Rect::new(-1, -1, w + 2, h + 2), &mut pixels).unwrap();
+                c.text(0, 0, digit, f, ink);
+                for (i, row) in pixels.chunks_exact((w + 2) as usize).enumerate() {
+                    if i == 0 || i == h as usize + 1 {
+                        assert!(row.iter().all(|&p| p == 0));
+                    }
+                    assert_eq!((row[0], row[w as usize + 1]), (0, 0), "{digit} at {em}");
+                }
+            }
+        }
+    }
     #[test]
     fn all_static_rows_are_canonical_and_bounded() {
         assert_eq!(atlas::GLYPHS.len(), atlas::FONTS.len() * atlas::GLYPH_COUNT);

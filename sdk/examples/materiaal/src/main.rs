@@ -178,6 +178,7 @@ pub extern "C" fn materiaal_main() -> ! {
         geometry.epoch,
     )
     .unwrap_or_else(|_| fail(7));
+    let window_session = support::word(656) == 1;
     let input = Input::new(
         NativeTransport,
         Binding {
@@ -192,6 +193,11 @@ pub extern "C" fn materiaal_main() -> ! {
         POLL,
     )
     .unwrap_or_else(|_| fail(8));
+    let input = if window_session {
+        input.with_window_theme()
+    } else {
+        input
+    };
     let volume = VolumeSession::new(
         NativeTransport,
         config.document_epoch,
@@ -223,7 +229,6 @@ pub extern "C" fn materiaal_main() -> ! {
         config.input_epoch,
     )
     .unwrap_or_else(|_| fail(10));
-    let window_session = support::word(656) == 1;
     if window_session {
         controller
             .set_compositor_cursor(true)
@@ -343,7 +348,7 @@ pub extern "C" fn materiaal_main() -> ! {
                     POLL,
                 )
                 .unwrap_or_else(|_| fail(21));
-                app.rebind_presentation(input, surface, geometry)
+                app.rebind_presentation(input.with_window_theme(), surface, geometry)
                     .unwrap_or_else(|_| fail(22));
                 config = next;
                 paused = false;

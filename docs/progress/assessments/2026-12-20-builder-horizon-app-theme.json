@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "710de6c3f6b18c89f45ed761a8a51339c16a3471",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-app-theme",
+  "task": "Restore the confirmed Light appearance inside Files and Calculator with the compositor",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05",
+    "A04"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04, U05 and A04 remain open. Three ordinary packaged QEMU cold boots verified the restored Light shell and both app contents, then high contrast. Two additional boots changed appearance with an unsaved draft, saved and renamed two documents, and opened their contents and history using pointer, keyboard and search after restart. Both documents retained their exact bytes and names at revision two. The two settings slots recovered Light at generation four, with the whole volume unchanged on the read-only boot. Input, cancellation, legacy rejection and raster checks on the host complement separate 1x, 2x and leaf-loss probes. Full Horizon coverage, hardware, human accessibility evaluation and release acceptance remain open."
+}

@@ -60,7 +60,7 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify",
                "install", "install-recover", "install-cut",
                "l2-export", "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut",
-               "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
+               "o13-latch", "o13-latch-0x44", "o13-offline", "o13-kill", "k5", "dest-format", "dest-format-red",
                "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red",
                "dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal", "dest-export-2",
                "dest-restore", "dest-verify", "dest-full", "dest-full-verify")}}
@@ -85,7 +85,8 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "archive-disk-verify": "ARCHIVE_DISK_VERIFY", "install": "INSTALL",
                "install-recover": "INSTALL_RECOVER", "l2-export": "L2_EXPORT", "l2-restore": "L2_RESTORE",
                "l2-corrupt": "L2_CORRUPT", "l2-used": "L2_USED", "recover-l2-cut": "RECOVER_L2_CUT",
-               "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44", "k5": "K5",
+               "o13-latch": "O13_LATCH", "o13-latch-0x44": "O13_LATCH_0X44",
+               "o13-offline": "O13_OFFLINE", "o13-kill": "O13_KILL", "k5": "K5",
                "dest-format": "DEST_FORMAT", "dest-format-revoke": "DEST_FORMAT_REVOKE",
                "dest-format-closed": "DEST_FORMAT_CLOSED", "dest-grant-once": "DEST_GRANT_ONCE",
                "dest-export": "DEST_EXPORT", "dest-export-tail": "DEST_EXPORT_TAIL",
@@ -96,7 +97,7 @@ READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", 
 # Cases that always start from a fresh image; every other case needs the image
 # its allowed parent left.
 FRESH = ("normal", "cut-data", "cut-table", "cut-txn", "corrupt", "foreign", "install", "install-cut",
-         "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
+         "o13-latch", "o13-latch-0x44", "o13-offline", "o13-kill", "k5", "dest-format", "dest-format-red",
          "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red",
          "dest-export-red")
 # Red controls (K reservation, GOLF-2): the stage passes only when the guest
@@ -501,7 +502,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
         (volume_dir / "volume.img").write_bytes(fresh)
         info = dict(info, variant=case, sha256=hashlib.sha256(fresh).hexdigest())
         (volume_dir / "volume.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
-    elif case in ("o13-latch", "o13-latch-0x44", "k5"):
+    elif case in ("o13-latch", "o13-latch-0x44", "o13-offline", "o13-kill", "k5"):
         # Disk 0 is the fresh image above; disk 1 a fresh disk of canaries.
         disk1 = disk1_image(DISK1_SECTORS)
         (volume_dir / "archive.img").write_bytes(disk1)
@@ -705,6 +706,12 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
             elif case == "k5":
                 oracle = check_k5(evidence, disk1, archive_image.read_bytes())
                 oracle["volume"] = volume_disk.analyse(image.read_bytes())
+            elif case == "o13-offline":
+                oracle = check_offline(out, evidence, before_bytes, image.read_bytes(), disk1,
+                                       archive_image.read_bytes())
+            elif case == "o13-kill":
+                oracle = check_kill(out, evidence, before_bytes, image.read_bytes(), disk1,
+                                    archive_image.read_bytes())
             elif case.startswith("archive-"):
                 oracle = check_archive(case, before_bytes, image.read_bytes(), evidence, archive_reference)
             else:
@@ -855,6 +862,65 @@ def check_k5(evidence: dict[str, int], disk1_before: bytes, disk1_after: bytes) 
     if disk1_after != disk1_before:
         raise ValueError("device 1 changed although the portal only reads it")
     return {"k5": {label: evidence[label] for label in (*K5_EVIDENCE, *K5_AT_LEAST)}}
+
+
+def check_o13_events(stdout: str, prefix: str, expected: dict[str, int]) -> None:
+    actual = [line for line in stdout.splitlines() if line.startswith(f"VOLUME:{prefix}:")]
+    wanted = [f"{label}{value:020d}" for label, value in expected.items()]
+    if actual != wanted:
+        raise ValueError(f"{prefix} event sequence mismatch: {actual}")
+
+
+def check_offline(stdout: str, evidence: dict[str, int], before: bytes, after: bytes,
+                  disk1_before: bytes, disk1_after: bytes) -> dict:
+    expected = {
+        "VOLUME:OFFLINE:RESET_START:MASK:": 0,
+        "VOLUME:OFFLINE:RESET_UNACKED:MASK:": 0,
+        "VOLUME:OFFLINE:ERROR:": 13,
+        "VOLUME:OFFLINE:BEFORE_WRITE_MASK:": 0,
+        "VOLUME:OFFLINE:WRITE_SECTOR:": 1,
+        "VOLUME:OFFLINE:AFTER_WRITE_MASK:": 1,
+        "VOLUME:OFFLINE:BEFORE_FLUSH_MASK:": 1,
+        "VOLUME:OFFLINE:FLUSH:": 1,
+        "VOLUME:OFFLINE:AFTER_FLUSH_MASK:": 3,
+        "VOLUME:OFFLINE:AFTER_KILL_MASK:": 3,
+        "VOLUME:OFFLINE:REGRANT_MASK:": 3,
+    }
+    for label, value in expected.items():
+        if evidence.get(label) != value:
+            raise ValueError(f"{label} is {evidence.get(label)}, expected {value}")
+    check_o13_events(stdout, "OFFLINE", expected)
+    if before != after or disk1_before != disk1_after:
+        raise ValueError("a refused write changed the volume or archive disk")
+    return {"offline": {label: evidence[label] for label in expected}}
+
+
+def check_kill(stdout: str, evidence: dict[str, int], before: bytes, after: bytes,
+               disk1_before: bytes, disk1_after: bytes) -> dict:
+    expected = {
+        "VOLUME:KILL:PREPARE_BEFORE_MASK:": 0,
+        "VOLUME:KILL:PREPARE_AFTER_MASK:": 1,
+        "VOLUME:KILL:PREPARE_PUBLICATIONS:": 0,
+        "VOLUME:KILL:PUBLISHED_SECTOR:": 6,
+        "VOLUME:KILL:BEFORE_KILL_MASK:": 1,
+        "VOLUME:KILL:AFTER_KILL_MASK:": 3,
+        "VOLUME:KILL:REGRANT_MASK:": 3,
+    }
+    for label, value in expected.items():
+        if evidence.get(label) != value:
+            raise ValueError(f"{label} is {evidence.get(label)}, expected {value}")
+    check_o13_events(stdout, "KILL", expected)
+    sector = 6 * SECTOR
+    if (before != after or len(disk1_before) != len(disk1_after)
+            or len(disk1_before) < sector + SECTOR
+            or disk1_before[:sector] != disk1_after[:sector]
+            or disk1_before[sector + SECTOR:] != disk1_after[sector + SECTOR:]):
+        raise ValueError("a refused or ungranted write changed the volume or archive disk")
+    written = disk1_after[sector:sector + SECTOR]
+    if written not in (disk1_before[sector:sector + SECTOR], bytes([0xa5]) * SECTOR):
+        raise ValueError("published write produced unexpected bytes")
+    return {"kill": {label: evidence[label] for label in expected},
+            "published_write_reached_disk": written != disk1_before[sector:sector + SECTOR]}
 
 
 def outside_archive(image: bytes) -> bytes:

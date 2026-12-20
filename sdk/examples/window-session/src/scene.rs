@@ -15,6 +15,7 @@ const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
+use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -119,6 +120,13 @@ pub fn trusted_shell_key(key: KeyboardEvent) -> bool {
         )
         || (key.key == PhysicalKey::F10 && !key.modifiers.shift())
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AckDecision {
+    Locked,
+    Ignored,
+    Forward(Event),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WorkspaceMode {
     #[default]
@@ -134,6 +142,11 @@ pub enum WindowState {
 struct KeyboardMove {
     index: usize,
     origin: Rect,
+}
+#[derive(Clone, Copy)]
+struct Switcher {
+    selected: Option<usize>,
+    commit_on_alt_release: bool,
 }
 const QUERY_BYTES: usize = 32;
 struct ProgramPalette {
@@ -167,6 +180,10 @@ impl ProgramPalette {
 }
 pub struct Scene {
     pub shell: Shell,
+    last_activity: Option<u64>,
+    revoked_keys: u128,
+    drain_after_lock: bool,
+    discard_button_tail: bool,
     pub width: u32,
     pub height: u32,
     pub scale: u32,
@@ -200,7 +217,7 @@ pub struct Scene {
     notifications_open: bool,
     notice_dismissed: bool,
     notification_focus_close: bool,
-    switcher: Option<usize>,
+    switcher: Option<Switcher>,
     switcher_keys: [bool; PhysicalKey::Menu as usize + 1],
     switcher_mouse_capture: bool,
     /// Reduced transparency: the dock is opaque glass and Frost is never
@@ -341,6 +358,10 @@ impl Scene {
         }
         Ok(Self {
             shell,
+            last_activity: None,
+            revoked_keys: 0,
+            drain_after_lock: false,
+            discard_button_tail: false,
             width,
             height,
             scale,
@@ -871,11 +892,17 @@ impl Scene {
             body.y = (y * self.scale) as i32;
         }
     }
-    /// The header notice and Orbit clock open the Alt+N panel only on the desktop.
+    /// The header notice, Orbit clock and Windows control belong to Veld.
     pub fn desktop_control_at(&self, x: u32, y: u32) -> bool {
-        !self.shell.blocks_apps()
-            && (self.clipboard_notice_bounds().contains(x as i32, y as i32)
-                || self.clock_bounds().contains(x as i32, y as i32))
+        if self.shell.blocks_apps() {
+            return false;
+        }
+        let (x, y) = (x as i32, y as i32);
+        if self.dock().contains(x, y) {
+            let orbit = self.orbit();
+            return orbit.status.contains(x, y) || orbit.windows.contains(x, y);
+        }
+        self.clipboard_notice_bounds().contains(x, y)
     }
     /// Use the same visible clock for notification input and the semantic timer.
     pub fn clock_bounds(&self) -> Rect {
@@ -930,7 +957,19 @@ impl Scene {
     }
 
     pub fn switcher_selected(&self) -> Option<usize> {
-        self.switcher
+        self.switcher.and_then(|switcher| switcher.selected)
+    }
+
+    fn open_windows(&mut self) {
+        self.cancel_pointer();
+        self.switcher = Some(Switcher {
+            selected: if self.shell.closed[self.focused] {
+                self.next_window(self.focused, false, false)
+            } else {
+                Some(self.focused)
+            },
+            commit_on_alt_release: false,
+        });
     }
 
     pub fn switcher_bounds(&self) -> Rect {
@@ -1019,8 +1058,8 @@ impl Scene {
     }
 
     fn close_switcher(&mut self, commit: bool, damage: &mut Damage) -> Result<(), Invalid> {
-        if let Some(selected) = self.switcher {
-            if commit {
+        if let Some(switcher) = self.switcher {
+            if let Some(selected) = switcher.selected.filter(|_| commit) {
                 self.select(selected)?;
             }
             self.switcher = None;
@@ -1044,7 +1083,7 @@ impl Scene {
             return Ok(true);
         }
         let index = key.key as usize;
-        if self.switcher_is_open() {
+        if let Some(mut switcher) = self.switcher {
             // Trusted shell, lock and recovery shortcuts must not be trapped
             // behind the unprivileged Alt+Tab overlay.
             if matches!(key.action, KeyAction::Press | KeyAction::Repeat)
@@ -1060,7 +1099,7 @@ impl Scene {
             self.switcher_keys[index] = key.action != KeyAction::Release;
             match (key.key, key.action) {
                 (PhysicalKey::LeftAlt | PhysicalKey::RightAlt, KeyAction::Release)
-                    if !key.modifiers.alt() =>
+                    if switcher.commit_on_alt_release && !key.modifiers.alt() =>
                 {
                     self.close_switcher(true, damage)?;
                 }
@@ -1072,9 +1111,10 @@ impl Scene {
                 | (PhysicalKey::Left | PhysicalKey::Right, KeyAction::Press | KeyAction::Repeat) => {
                     let reverse = key.key == PhysicalKey::Left
                         || (key.key == PhysicalKey::Tab && key.modifiers.shift());
-                    self.switcher = self
-                        .switcher
+                    switcher.selected = switcher
+                        .selected
                         .and_then(|selected| self.next_window(selected, reverse, false));
+                    self.switcher = Some(switcher);
                     damage.mark(self.switcher_bounds());
                 }
                 _ => {}
@@ -1089,10 +1129,24 @@ impl Scene {
         }
         if key.key != PhysicalKey::Tab
             || key.action != KeyAction::Press
-            || !key.modifiers.alt()
             || key.modifiers.control()
-            || key.modifiers.super_key()
             || self.shell.blocks_apps()
+        {
+            return Ok(false);
+        }
+        if key.modifiers.super_key() {
+            if key.modifiers.alt() || key.modifiers.shift() || self.overlay_is_open() {
+                return Ok(false);
+            }
+            self.open_windows();
+            self.switcher_keys[index] = true;
+            self.switcher_keys[PhysicalKey::LeftSuper as usize] = key.modifiers.left_super;
+            self.switcher_keys[PhysicalKey::RightSuper as usize] = key.modifiers.right_super;
+            damage.mark(self.switcher_bounds());
+            damage.mark(self.dock());
+            return Ok(true);
+        }
+        if !key.modifiers.alt()
             || (0..self.active_count)
                 .filter(|index| !self.shell.closed[*index])
                 .count()
@@ -1108,7 +1162,10 @@ impl Scene {
         // move rejects; roll the move back to its origin first.
         self.cancel_keyboard_move(damage);
         self.cancel_pointer();
-        self.switcher = self.next_window(self.focused, key.modifiers.shift(), false);
+        self.switcher = Some(Switcher {
+            selected: self.next_window(self.focused, key.modifiers.shift(), false),
+            commit_on_alt_release: true,
+        });
         self.switcher_keys[index] = true;
         self.switcher_keys[PhysicalKey::LeftAlt as usize] = key.modifiers.left_alt;
         self.switcher_keys[PhysicalKey::RightAlt as usize] = key.modifiers.right_alt;
@@ -1550,8 +1607,11 @@ impl Scene {
             damage.mark(self.palette_paint_bounds());
             damage.mark(self.dock());
         }
-        if switcher_open {
+        if switcher_open || self.switcher_is_open() {
             damage.mark(self.switcher_bounds());
+            if !switcher_open {
+                damage.mark(self.dock());
+            }
             if !self.switcher_is_open() {
                 for index in 0..self.active_count {
                     damage.mark(self.paint_bounds(index));
@@ -1663,7 +1723,7 @@ impl Scene {
             && N >= self.active_count
             && was_hidden[..self.active_count] == self.shell.hidden[..self.active_count]
         {
-            let panel = self.shell.panel(self.width, self.height, self.scale);
+            let panel = self.shell_bounds();
             // Settings owns a wider cover and omits the legacy footer outside
             // its panel. Entering or leaving it must also erase that surround.
             if previous_panel.width != panel.width {
@@ -1689,23 +1749,57 @@ impl Scene {
             Rect::new(0, 0, self.width, self.height)
         }
     }
+    /// Compatibility for clients that only receive the contrast bit. Switching
+    /// between Dark and Light still invalidates the surround without a notification.
+    pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
+        let changed = delivered != Some(self.shell.high_contrast());
+        let previous = (!changed).then_some(damage.legacy_theme);
+        let theme = self.theme_change(previous, damage)?;
+        damage.legacy_theme = theme;
+        changed.then_some(theme == settings::Theme::Contrast)
+    }
+
     /// The system appearance to deliver to every app: the confirmed shown value
     /// when it differs from `delivered`, which starts `None` so a replacement
     /// compositor also corrects apps that kept an older value. A change damages
     /// the whole viewport: a Settings page change damages only its panel, while
     /// the surround changes colour too.
-    pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
-        let contrast = self.shell.confirmed_high_contrast()?;
+    pub fn theme_change(
+        &self,
+        delivered: Option<settings::Theme>,
+        damage: &mut Damage,
+    ) -> Option<settings::Theme> {
+        self.shell.confirmed_high_contrast()?;
         let theme = self.shell.settings().theme();
-        let changed = delivered != Some(contrast);
-        // Dark and Light share one app appearance bit. Their trusted surfaces
-        // must still repaint when a local Settings edit marks only the panel.
-        if changed || damage.theme != theme {
-            damage.theme = theme;
-            damage.mark(Rect::new(0, 0, self.width, self.height));
+        if delivered == Some(theme) {
+            return None;
         }
-        changed.then_some(contrast)
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Some(theme)
     }
+    pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {
+        if let Some(key) = self
+            .shell
+            .pressed_key_bounds(self.width, self.height, self.scale)
+        {
+            damage.mark(key);
+        }
+        self.shell.cancel_pointer();
+    }
+
+    /// The keyboard moves the trusted footer and spans the whole viewport width.
+    pub fn shell_bounds(&self) -> Rect {
+        if self
+            .shell
+            .keyboard(self.width, self.height, self.scale)
+            .is_some()
+        {
+            Rect::new(0, 0, self.width, self.height)
+        } else {
+            self.shell.panel(self.width, self.height, self.scale)
+        }
+    }
+
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
@@ -1829,8 +1923,7 @@ impl Scene {
 
     /// Entering Session or Settings can cancel the focused app's input
     /// before the power control itself is used. Never delay the lock chord.
-    pub fn session_action(&self, event: nieuw_os_input_core::Event) -> bool {
-        use nieuw_os_input_core::Event;
+    pub fn session_action(&self, event: Event) -> bool {
         match event {
             Event::Key(key) if key.action != KeyAction::Release => {
                 key.key == PhysicalKey::Menu
@@ -1838,8 +1931,11 @@ impl Scene {
                     || (key.key == PhysicalKey::I && desktop_shortcut(key))
             }
             Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
+                let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
-                    || self.orbit().settings.contains(x as i32, y as i32)
+                    || orbit.settings.contains(x as i32, y as i32)
+                    || orbit.power.contains(x as i32, y as i32)
+                    || orbit.keyboard.contains(x as i32, y as i32)
             }
             _ => false,
         }
@@ -1852,6 +1948,123 @@ impl Scene {
             Page::Desktop | Page::Session | Page::Settings
         ) && !self.overlay_is_open()
             && !self.switcher_is_open()
+    }
+
+    fn idle_due(&self, now: u64) -> bool {
+        const FIVE_MINUTES: u64 = 300 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        self.shell.page() != crate::shell::Page::Lock
+            && self.last_activity.is_some_and(|last| {
+                now.checked_sub(last)
+                    .is_none_or(|elapsed| elapsed >= FIVE_MINUTES)
+            })
+    }
+
+    /// Begin counting at compositor readiness. A backwards tick covers the
+    /// session too. This uses the same VM guest boundary as manual locking.
+    pub fn lock_if_idle(
+        &mut self,
+        now: u64,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<bool, Invalid> {
+        self.last_activity.get_or_insert(now);
+        if !self.idle_due(now) {
+            return Ok(false);
+        }
+        self.shell.lock();
+        self.drain_after_lock = true;
+        self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        // A held gesture can outlast the queue and even the guest sign-in.
+        self.revoked_keys = u128::MAX;
+        self.discard_button_tail = true;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Ok(true)
+    }
+
+    /// Apply the lock boundary before even the session gate sees the offer.
+    /// The input service still owns its physical keys across a desktop lock.
+    /// A preview cannot acquire a key, since its ACK may be superseded.
+    pub fn prepare_input(&self, mut event: Event) -> Option<Event> {
+        if self.drain_after_lock {
+            return None;
+        }
+        if let Event::Key(key) = &mut event {
+            use PhysicalKey::*;
+            const _: () = assert!((Menu as u32) < u128::BITS);
+            let fresh = |k: PhysicalKey| {
+                self.revoked_keys & (1u128 << k as u8) == 0
+                    || (key.key == k && key.action == KeyAction::Press)
+            };
+            if matches!(key.action, KeyAction::Repeat | KeyAction::Release) && !fresh(key.key) {
+                return None;
+            }
+            let m = &mut key.modifiers;
+            let shifted = m.shift();
+            m.left_alt &= fresh(LeftAlt);
+            m.right_alt &= fresh(RightAlt);
+            m.left_control &= fresh(LeftControl);
+            m.right_control &= fresh(RightControl);
+            m.left_super &= fresh(LeftSuper);
+            m.right_super &= fresh(RightSuper);
+            m.left_shift &= fresh(LeftShift);
+            m.right_shift &= fresh(RightShift);
+            // Stripping a held Shift must not turn a context menu into shutdown.
+            if key.key == F10 && shifted && !m.shift() {
+                return None;
+            }
+        }
+        Some(event)
+    }
+
+    /// Sample the deadline immediately after every ACK, including refused
+    /// and superseded offers (None), before any pending app reply can flush.
+    pub fn accept_acknowledged_input(
+        &mut self,
+        now: u64,
+        event: Option<Event>,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<AckDecision, Invalid> {
+        if self.lock_if_idle(now, damage, owners, queues, clipboard)? {
+            return Ok(AckDecision::Locked);
+        }
+        let Some(event) = event else {
+            return Ok(AckDecision::Ignored);
+        };
+        let activity = match event {
+            Event::Key(key) if key.action == KeyAction::Press => {
+                self.revoked_keys &= !(1u128 << key.key as u8);
+                true
+            }
+            Event::Mouse { input, .. } => {
+                if self.discard_button_tail {
+                    // Buttons XOR changed is the mask before this event.
+                    let held = input.buttons != input.changed;
+                    self.discard_button_tail = held && input.buttons.bits() != 0;
+                    if held {
+                        return Ok(AckDecision::Ignored);
+                    }
+                }
+                input.dx != 0 || input.dy != 0 || input.changed.bits() != 0
+            }
+            Event::Key(_) | Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => {
+                false
+            }
+        };
+        if activity {
+            self.last_activity = Some(now);
+        }
+        Ok(AckDecision::Forward(event))
+    }
+
+    /// Old input has no timestamp. Wait for the service to report an empty
+    /// queue before admitting fresh input on the lock screen.
+    pub fn input_drained(&mut self) {
+        self.drain_after_lock = false;
     }
 
     /// Both local input and init messages can change the trusted cover.
@@ -2169,6 +2382,11 @@ impl Scene {
         }
         if down {
             if self.desktop_control_at(x, y) {
+                if self.orbit().windows.contains(x as i32, y as i32) {
+                    self.open_windows();
+                    self.switcher_mouse_capture = true;
+                    return Ok(None);
+                }
                 self.cancel_pointer();
                 self.notifications_open = true;
                 self.notification_focus_close = !self.notification_is_present();
@@ -2421,13 +2639,7 @@ impl Scene {
                     <= i64::from(dock.y) + i64::from(dock.height)
         });
         if !under_frost {
-            // Binding stays behind both normal shell themes.
-            let wallpaper = if self.shell.high_contrast() {
-                palette
-            } else {
-                theme::ORBITAAL_DARK
-            };
-            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), wallpaper);
+            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
         }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);
@@ -2638,7 +2850,10 @@ impl Scene {
         );
     }
     fn render_switcher(&self, c: &mut Canvas<'_>, backing: &[u32]) -> Result<(), Invalid> {
-        if !self.switcher_is_open() || !self.switcher_bounds().intersects(c.bounds()) {
+        let Some(switcher) = self.switcher else {
+            return Ok(());
+        };
+        if !self.switcher_bounds().intersects(c.bounds()) {
             return Ok(());
         }
         let r = self.switcher_bounds();
@@ -2658,7 +2873,11 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + 20 * s as i32,
-            UI.switch_window,
+            if switcher.commit_on_alt_release {
+                UI.switch_window
+            } else {
+                UI.resume_work
+            },
             small,
             p.text,
         );
@@ -2668,7 +2887,7 @@ impl Scene {
             }
             let name = app_name(index);
             let card = self.switcher_card(index);
-            let selected = self.switcher == Some(index);
+            let selected = switcher.selected == Some(index);
             c.fill_rect(card, if selected { p.accent } else { p.border });
             c.fill_rect(
                 Rect::new(
@@ -2738,7 +2957,13 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + r.height as i32 - 42 * s as i32,
-            UI.switch_hint,
+            if switcher.selected.is_none() {
+                UI.no_windows
+            } else if switcher.commit_on_alt_release {
+                UI.switch_hint
+            } else {
+                UI.windows_hint
+            },
             small,
             p.text,
         );
@@ -2999,7 +3224,7 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
-    theme: settings::Theme,
+    legacy_theme: settings::Theme,
     width: u32,
     height: u32,
     cursor: usize,
@@ -3018,7 +3243,7 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
-            theme: settings::Theme::Dark,
+            legacy_theme: settings::Theme::Dark,
             width,
             height,
             cursor: 0,

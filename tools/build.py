@@ -31,7 +31,7 @@ VOLUME_ARCHIVE_CASES = ("archive-export", "archive-restore", "archive-corrupt", 
                         "archive-disk-export", "archive-disk-restore", "archive-disk-absent",
                         "archive-disk-small", "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify",
                         # S09 O13 N38 slices 1 and 2: kernel write latch on the second disk.
-                        "o13-latch", "o13-latch-0x44",
+                        "o13-latch", "o13-latch-0x44", "o13-offline", "o13-kill",
                         # S09 K5 per-disk admission fixtures on the second disk.
                         "k5",
                         # S09 R5 precondition: archive-disk-export under monotonic-clock.

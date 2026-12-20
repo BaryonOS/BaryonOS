@@ -16,16 +16,21 @@ const ICON: u32 = 18;
 const PAD: u32 = 8;
 const LABEL_X: u32 = PAD + ICON + 7;
 const COMPACT: u32 = 40;
+const COUNT_INSET: u32 = 20;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Orbit {
     pub bar: Rect,
     pub menu: Rect,
     pub search: Rect,
+    pub desktop: Rect,
     pub files: Rect,
     pub calculator: Rect,
     pub settings: Rect,
+    pub windows: Rect,
+    pub keyboard: Rect,
     pub status: Rect,
+    pub power: Rect,
     apps: [Rect; APP_SLOTS.len()],
 }
 
@@ -63,34 +68,58 @@ impl Orbit {
         let search_x = INSET + MENU_WIDTH + RAIL_GAP;
         let search = button(search_x, search_width);
         let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
-        let status_x = width / scale - INSET - status_width;
+        let power_x = width / scale - INSET - TARGET;
+        let status_x = power_x - GAP - status_width;
         let status = button(status_x, status_width);
         let settings_width = LABEL_X + font.measure(UI.settings) + PAD;
         let mut x = search_x + search_width + RAIL_GAP + GROUP_INSET;
         let mut apps = [Rect::default(); APP_SLOTS.len()];
-        let mut end = x + settings_width + GROUP_INSET + RAIL_GAP;
+        let desktop_width = LABEL_X + font.measure(UI.desktop) + PAD;
+        let tail = settings_width + GROUP_INSET + RAIL_GAP;
+        let mut end = x + desktop_width + GAP + tail;
+        let mut compact_end = x + COMPACT + GAP + tail;
         for (index, &closed) in closed.iter().enumerate() {
             if !closed {
                 let w = LABEL_X + font.measure(APP_SLOTS[index].label) + PAD;
                 apps[index].width = w;
                 end += w + GAP;
+                compact_end += COMPACT + GAP;
             }
         }
-        // Keep Menu, Search, Settings and the clock readable on narrow screens.
-        // Compact app icons keep their full accessible names and manifest indices.
+        // Keep Windows wherever the original rail offered it. Reserve the
+        // keyboard first and compact only the desktop and application buttons.
+        let windows_width = 120.max(LABEL_X + font.measure(UI.windows) + PAD + COUNT_INSET);
+        let windows = end + windows_width + RAIL_GAP <= status_x;
+        let keyboard_x = status_x - GAP - TARGET;
+        let limit = keyboard_x - if windows { windows_width + RAIL_GAP } else { 0 };
+        let compact = if compact_end > limit { TARGET } else { COMPACT };
+        // Compact targets keep their full accessible names and manifest indices.
+        let mut next = |width| {
+            let w = if end > limit { compact } else { width };
+            let r = button(x, w);
+            x += w + GAP;
+            r
+        };
+        let desktop = next(desktop_width);
         for r in &mut apps {
             if r.width != 0 {
-                let w = if end > status_x { COMPACT } else { r.width };
-                *r = button(x, w);
-                x += w + GAP;
+                *r = next(r.width);
             }
         }
         Self {
             bar,
             menu,
             search,
+            desktop,
             settings: button(x, settings_width),
+            windows: if windows {
+                button(x + tail, windows_width)
+            } else {
+                Rect::default()
+            },
+            keyboard: button(keyboard_x, TARGET),
             status,
+            power: button(power_x, TARGET),
             files: apps[0],
             calculator: apps[1],
             apps,
@@ -99,6 +128,11 @@ impl Orbit {
 
     pub(crate) fn app(&self, index: usize) -> Rect {
         self.apps.get(index).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn window_count(&self) -> &'static str {
+        const COUNTS: [&str; APP_SLOTS.len() + 1] = ["0", "1", "2", "3", "4", "5", "6"];
+        COUNTS[self.apps.iter().filter(|app| app.width != 0).count()]
     }
 
     /// The original shortcut index 2 is Search, independent of app slot 2.
@@ -182,8 +216,12 @@ impl Orbit {
                 );
                 c.stroke_rounded_rect(marker, scale, scale, k.dock_marker);
             }
-            let compact = r.width == COMPACT * scale;
-            let x = if compact { (COMPACT - ICON) / 2 } else { PAD };
+            let compact = r.width <= COMPACT * scale;
+            let x = if compact {
+                (r.width / scale - ICON) / 2
+            } else {
+                PAD
+            };
             let glyph = Rect::new(
                 r.x + (x * scale) as i32,
                 r.y + 7 * s,
@@ -206,6 +244,16 @@ impl Orbit {
         };
         button(self.menu, None, UI.menu, State::Idle);
         button(self.search, Some(Symbol::Search), UI.search, State::Idle);
+        button(
+            self.desktop,
+            Some(Symbol::Desktop),
+            UI.desktop,
+            if states.contains(&State::Active) {
+                State::Idle
+            } else {
+                State::Active
+            },
+        );
         for (index, &state) in states.iter().enumerate() {
             button(
                 self.app(index),
@@ -220,6 +268,20 @@ impl Orbit {
             UI.settings,
             State::Idle,
         );
+        button(self.power, Some(Symbol::Power), "", State::Idle);
+        button(self.windows, Some(Symbol::Window), UI.windows, State::Idle);
+        if self.keyboard.intersects(c.bounds()) {
+            keyboard(c, self.keyboard, k.dock_text);
+        }
+        if self.windows.intersects(c.bounds()) {
+            c.text(
+                self.windows.x + self.windows.width as i32 - (COUNT_INSET * scale) as i32,
+                text_y,
+                self.window_count(),
+                font,
+                k.dock_icon,
+            );
+        }
         let status = self.status;
         if status.intersects(c.bounds()) {
             let right = status.x + status.width as i32 - (PAD * scale) as i32;
@@ -235,6 +297,58 @@ impl Orbit {
             if !date.is_empty() && date_x >= status.x {
                 c.text(date_x, text_y, date, font, k.dock_text);
             }
+        }
+    }
+}
+
+// Horizon 1.4, Orbit softKeys. Rasterise the 24-unit viewBox at compile time.
+// The 19 px SVG is centred on a 20 px grid so both edges have equal coverage.
+const fn keyboard_mask<const N: usize>() -> [[u8; N]; N] {
+    let mut mask = [[0; N]; N];
+    let step = 24.0 / (19.0 * (N / 20) as f32 * 4.0);
+    let half_stroke = 1.55 / 2.0;
+    let mut y = 0;
+    while y < N * 4 {
+        let sy = (y as f32 + 0.5 - (2 * N) as f32) * step;
+        let mut x = 0;
+        while x < N * 4 {
+            let sx = ((x as f32 + 0.5 - (2 * N) as f32) * step).abs();
+            // Rounded outline at (1.8,5), 20.4 by 14, radius 3.
+            let dx = (sx - (10.2 - 3.0)).max(0.0);
+            let dy = (sy.abs() - (7.0 - 3.0)).max(0.0);
+            let d2 = dx * dx + dy * dy;
+            let frame = d2 >= (3.0 - half_stroke) * (3.0 - half_stroke)
+                && d2 <= (3.0 + half_stroke) * (3.0 + half_stroke);
+            let keys = ((sy + 3.0).abs() <= half_stroke || sy.abs() <= half_stroke)
+                && ((sx >= 1.5 && sx <= 3.0) || (sx >= 5.4 && sx <= 7.0));
+            let space = (sy - 3.1).abs() <= half_stroke && sx <= 4.0;
+            if frame || keys || space {
+                mask[y / 4][x / 4] += 1;
+            }
+            x += 1;
+        }
+        y += 1;
+    }
+    mask
+}
+
+fn keyboard(c: &mut Canvas<'_>, r: Rect, color: u32) {
+    static ONE: [[u8; 20]; 20] = keyboard_mask();
+    static TWO: [[u8; 40]; 40] = keyboard_mask();
+    let (size, mask) = if r.width == TARGET {
+        (20, ONE.as_flattened())
+    } else {
+        (40, TWO.as_flattened())
+    };
+    let inset = (r.width as i32 - size as i32) / 2;
+    for (y, row) in mask.chunks_exact(size).enumerate() {
+        for (x, &coverage) in row.iter().enumerate() {
+            c.blend_pixel(
+                r.x + inset + x as i32,
+                r.y + inset + y as i32,
+                color,
+                (u16::from(coverage) * 255 / 16) as u8,
+            );
         }
     }
 }
@@ -263,22 +377,35 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
         let y = ((height - 38) * scale) as i32;
         assert_eq!(o.bar, Rect::new(0, y, width * scale, 38 * scale));
         assert_eq!(o.menu.x, (9 * scale) as i32);
-        assert_eq!(o.status.x as u32 + o.status.width, (width - 9) * scale);
+        assert_eq!(
+            o.power,
+            Rect::new(
+                ((width - 41) * scale) as i32,
+                y + (3 * scale) as i32,
+                32 * scale,
+                32 * scale
+            )
+        );
+        assert_eq!(o.status.x as u32 + o.status.width, (width - 44) * scale);
         if UI.language_tag == "en" {
             assert_eq!(o.menu.width, 77 * scale);
             assert_eq!(o.search.x, (90 * scale) as i32);
             assert_eq!(o.search.width, 84 * scale);
-            assert_eq!(o.files.x, (186 * scale) as i32);
+            assert_eq!(o.desktop.x, (186 * scale) as i32);
+            assert_eq!(o.desktop.width, 92 * scale);
+            assert_eq!(o.files.x, (281 * scale) as i32);
             assert_eq!(o.files.width, 70 * scale);
             assert_eq!(o.settings.width, 92 * scale);
         }
         let cells = [
             o.menu,
             o.search,
+            o.desktop,
             o.files,
             o.calculator,
             o.settings,
             o.status,
+            o.power,
         ];
         for cell in cells {
             assert_eq!(cell.y, y + (3 * scale) as i32);
@@ -292,6 +419,49 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
 }
 
 #[test]
+fn windows_follows_settings_only_when_the_full_control_fits() {
+    for scale in [1, 2] {
+        let dock = Orbit::new(1440 * scale, 900 * scale, scale);
+        assert_eq!(
+            dock.windows.x,
+            dock.settings.x + (dock.settings.width + 12 * scale) as i32
+        );
+        assert_eq!(dock.windows.y, dock.settings.y);
+        assert_eq!(dock.windows.height, 32 * scale);
+        assert_eq!(dock.windows.width, 120 * scale);
+        assert!(dock.windows.x + (dock.windows.width as i32) < dock.status.x);
+        assert_eq!(dock.window_count(), "2");
+        for chrome in [Chrome::LIGHT, Chrome::DARK, Chrome::CONTRAST] {
+            let r = dock.windows;
+            let mut pixels = std::vec![0; (r.width * r.height) as usize];
+            let mut c = Canvas::new(r, &mut pixels).unwrap();
+            dock.draw(
+                &mut c,
+                None,
+                &[State::Active, State::Hidden],
+                "12:00",
+                "",
+                chrome,
+            );
+            let split = (r.width - COUNT_INSET * scale) as usize;
+            let mut rows = pixels.chunks_exact(r.width as usize);
+            assert!(rows
+                .clone()
+                .any(|row| row[..split].contains(&chrome.dock_text)));
+            assert!(rows.any(|row| row[split..].contains(&chrome.dock_icon)));
+        }
+        assert_eq!(
+            Orbit::new(800 * scale, 500 * scale, scale).windows,
+            Rect::default()
+        );
+        let closed = Orbit::with_apps(1440 * scale, 900 * scale, scale, &[true; APP_SLOTS.len()]);
+        assert_eq!(closed.window_count(), "0");
+        assert_eq!(closed.status, dock.status);
+        assert_eq!(closed.desktop, dock.desktop);
+    }
+}
+
+#[test]
 fn narrow_rail_retains_every_manifest_target_and_clock_without_overlap() {
     for scale in [1, 2] {
         let slots = crate::apps::APP_SLOTS.len();
@@ -299,7 +469,9 @@ fn narrow_rail_retains_every_manifest_target_and_clock_without_overlap() {
             let closed: [bool; crate::apps::APP_SLOTS.len()] =
                 core::array::from_fn(|i| mask & (1 << i) != 0);
             let dock = Orbit::with_apps(800 * scale, 500 * scale, scale, &closed);
-            let mut last = dock.search;
+            assert!(dock.search.x + (dock.search.width as i32) < dock.desktop.x);
+            assert!(dock.desktop.width >= 32 * scale);
+            let mut last = dock.desktop;
             for (index, closed) in closed.into_iter().enumerate() {
                 let app = dock.app(index);
                 if closed {
@@ -312,6 +484,7 @@ fn narrow_rail_retains_every_manifest_target_and_clock_without_overlap() {
             }
             assert!(last.x + (last.width as i32) < dock.settings.x);
             assert!(dock.settings.x + (dock.settings.width as i32) < dock.status.x);
+            assert!(dock.status.x + (dock.status.width as i32) < dock.power.x);
         }
     }
 }
@@ -325,7 +498,7 @@ fn dock_shortcuts_follow_open_slots_after_closing_apps() {
             assert_eq!(dock.item(0), dock.files);
             assert_eq!(dock.item(1), dock.calculator);
             assert_eq!(dock.item(2), dock.search);
-            let mut last = dock.search;
+            let mut last = dock.desktop;
             for (index, closed) in closed.into_iter().enumerate() {
                 let app = dock.app(index);
                 if index < 2 {
@@ -384,5 +557,96 @@ fn unsupported_scales_have_no_dock_targets_or_pixels() {
         let mut c = Canvas::new(Rect::new(0, 0, 4, 4), &mut pixels).unwrap();
         orbit.draw(&mut c, None, &[], "", "", crate::shell::Chrome::DARK);
         assert_eq!(pixels, [0x123456; 16]);
+    }
+}
+
+#[test]
+fn keyboard_always_fits_without_displacing_a_required_target() {
+    for scale in [1, 2] {
+        for mask in 0..1 << APP_SLOTS.len() {
+            let closed: [bool; APP_SLOTS.len()] = core::array::from_fn(|i| mask & (1 << i) != 0);
+            let wide = Orbit::with_apps(1600 * scale, 500 * scale, scale, &closed);
+            assert_ne!(wide.windows.width, 0);
+            let windows_end = wide.windows.x + (wide.windows.width + RAIL_GAP * scale) as i32;
+            for width in 800..=1600 {
+                let o = Orbit::with_apps(width * scale, 500 * scale, scale, &closed);
+                let left = o.status.x - ((TARGET + GAP) * scale) as i32;
+                assert_eq!(
+                    o.keyboard,
+                    Rect::new(left, o.status.y, TARGET * scale, TARGET * scale)
+                );
+                assert_eq!(o.windows.width != 0, windows_end <= o.status.x);
+                assert_eq!(o.menu, wide.menu);
+                assert_eq!(o.search, wide.search);
+                assert_eq!(o.settings.width, wide.settings.width);
+                assert_eq!(
+                    o.power.x + ((TARGET + INSET) * scale) as i32,
+                    (width * scale) as i32
+                );
+                let mut last = o.desktop;
+                assert!(last.width >= TARGET * scale);
+                for (i, &hidden) in closed.iter().enumerate() {
+                    if hidden {
+                        assert_eq!(o.app(i), Rect::default());
+                    } else {
+                        assert!(o.app(i).width >= TARGET * scale);
+                        assert!(last.x + (last.width as i32) < o.app(i).x);
+                        last = o.app(i);
+                    }
+                }
+                assert!(last.x + (last.width as i32) < o.settings.x);
+                let mut right = o.settings.x + (o.settings.width + GROUP_INSET * scale) as i32;
+                if o.windows.width != 0 {
+                    assert!(right < o.windows.x);
+                    right = o.windows.x + o.windows.width as i32;
+                }
+                assert!(right + (RAIL_GAP * scale) as i32 <= left);
+            }
+        }
+    }
+}
+
+#[test]
+fn keyboard_renders_two_rows_and_space_bar_in_clipped_tiles() {
+    for (width, height, scale, expected) in [
+        (1280, 720, 1, Rect::new(1048, 685, 32, 32)),
+        (1920, 1080, 2, Rect::new(1466, 1010, 64, 64)),
+    ] {
+        let dock = Orbit::new(width, height, scale);
+        assert_eq!(dock.keyboard, expected);
+        let side = expected.width as usize;
+        for chrome in [Chrome::LIGHT, Chrome::DARK, Chrome::CONTRAST] {
+            let draw = |r: Rect| {
+                let mut pixels = std::vec![0; (r.width * r.height) as usize];
+                let mut c = Canvas::new(r, &mut pixels).unwrap();
+                dock.draw(&mut c, None, &[], "12:00", "", chrome);
+                pixels
+            };
+            let pixels = draw(expected);
+            assert!(pixels.contains(&rgb(chrome.dock_text)));
+            let background = pixels[0];
+            // Both vertical edges plus either four keys or the space bar.
+            for (row, runs) in [(13, 6), (16, 6), (18, 3)] {
+                let begin = (row * scale) as usize * side;
+                let row = &pixels[begin..begin + side];
+                assert!(row.iter().eq(row.iter().rev()));
+                assert_eq!(
+                    row.windows(2)
+                        .filter(|p| p[0] == background && p[1] != background)
+                        .count(),
+                    runs
+                );
+            }
+            let right = Rect::new(
+                expected.x + (side / 2) as i32,
+                expected.y,
+                expected.width / 2,
+                expected.height,
+            );
+            let tile = draw(right);
+            for (row, part) in pixels.chunks_exact(side).zip(tile.chunks_exact(side / 2)) {
+                assert_eq!(part, &row[side / 2..]);
+            }
+        }
     }
 }

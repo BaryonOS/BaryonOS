@@ -33,6 +33,7 @@ pub struct Offer {
     sequence: u64,
     generation: u64,
     event: Event,
+    light: bool,
 }
 impl Offer {
     pub const fn epoch(self) -> u64 {
@@ -43,6 +44,10 @@ impl Offer {
     }
     pub const fn generation(self) -> u64 {
         self.generation
+    }
+    /// Only meaningful for an acknowledged WindowSession appearance.
+    pub const fn light(self) -> bool {
+        self.light
     }
     pub const fn event(self) -> Event {
         self.event
@@ -106,6 +111,7 @@ pub struct Session<T: Transport> {
     transport: T,
     binding: Binding,
     budget: usize,
+    peek_operation: Operation,
     next_id: u64,
     last_sequence: u64,
     last_generation: u64,
@@ -141,6 +147,7 @@ impl<T: Transport> Session<T> {
             binding,
             budget: poll_budget,
             next_id: 1,
+            peek_operation: Operation::Peek,
             last_sequence: 0,
             last_generation: 0,
             outstanding: None,
@@ -300,6 +307,12 @@ impl<T: Transport> Session<T> {
         }
         Err(self.interrupted(Delivery::Enqueued, None, None, None))
     }
+    /// Select only on a fresh binding to the paired window compositor.
+    pub fn with_window_theme(mut self) -> Self {
+        self.peek_operation = Operation::PeekTheme;
+        self
+    }
+
     pub fn peek(&mut self) -> Result<Peek, Error> {
         if self.closed {
             return Err(Error::Closed);
@@ -307,7 +320,7 @@ impl<T: Transport> Session<T> {
         if self.outstanding.is_some() {
             return Err(Error::OutstandingOffer);
         }
-        match self.exchange(Operation::Peek, 0)? {
+        match self.exchange(self.peek_operation, 0)? {
             Reply::Empty => Ok(Peek::Empty),
             Reply::Event(offer) => {
                 if offer.sequence <= self.last_sequence {

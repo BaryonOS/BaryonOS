@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Complete M6e/S06 gate: host tests, then fifty-two real QEMU invocations in order.
+"""Complete M6e/S06 gate: host tests, then fifty-four real QEMU invocations in order.
 
 normal -> cold read-only recover (same image) -> S09 archive export into a
 disjoint range of that image (volume mounted read-only) -> restore of only that
@@ -28,7 +28,9 @@ S09 O13 (N38), each on a fresh image with a fresh disk 1 of canaries:
 o13-latch (a labelled, injected WRITE device error must latch the broker and
 leave disk 1 untouched) and o13-latch-0x44 (syscall 0x44 calls and disk-1
 WRITEs must match the expected event sequence; disk 1 holds only the
-admitted WRITEs).
+admitted WRITEs); o13-offline (reset failure and offline refusals latch before
+holder death) and o13-kill (preparation failure followed by holder death with
+a published, uncompleted WRITE).
 S09 K5 on a fresh image with a fresh, read-only disk 1 of canaries: k5 (a
 disk-1 READ admitted and completed while a disk-0 WRITE is held, disk-0
 progress while a disk-1 READ is held until its timeout, and no disk-1
@@ -94,7 +96,8 @@ PLAN = [("normal", None), ("recover", "normal"), ("archive-export", "recover"),
         ("recover-cut", "install-cut"),
         ("l2-export", "archive-export"), ("l2-restore", "l2-export"), ("l2-corrupt", "l2-export"),
         ("l2-used", "l2-restore"), ("l2-restore-cut", "l2-export"), ("recover-l2-cut", "l2-restore-cut"),
-        ("o13-latch", None), ("o13-latch-0x44", None), ("k5", None),
+        ("o13-latch", None), ("o13-latch-0x44", None),
+        ("o13-offline", None), ("o13-kill", None), ("k5", None),
         # S09 R5 step 4: FORMAT of the disk-1 destination scope (S09-R5-DEST-FORMAT.md).
         ("dest-format", None),
         # Red control (K reservation): D1 bypassed; must end with raw 35, never green.

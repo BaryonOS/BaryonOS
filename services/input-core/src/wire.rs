@@ -22,6 +22,8 @@ pub enum Operation {
     CompositorDead = 34,
     Peek = 48,
     Ack = 49,
+    /// Opt-in WindowSession only. The standalone service rejects this opcode.
+    PeekTheme = 50,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +33,12 @@ pub struct Request {
     pub epoch: u64,
     pub arg0: u64,
     pub arg1: u64,
+}
+
+impl Operation {
+    pub const fn is_peek(self) -> bool {
+        matches!(self, Self::Peek | Self::PeekTheme)
+    }
 }
 
 fn get64(bytes: &[u8], offset: usize) -> u64 {
@@ -54,6 +62,14 @@ impl Request {
     }
 
     pub fn decode(bytes: &[u8], epoch: u64) -> Result<Self, Error> {
+        Self::decode_profile(bytes, epoch, false)
+    }
+
+    pub fn decode_window(bytes: &[u8], epoch: u64) -> Result<Self, Error> {
+        Self::decode_profile(bytes, epoch, true)
+    }
+
+    fn decode_profile(bytes: &[u8], epoch: u64, window: bool) -> Result<Self, Error> {
         if bytes.len() != SIZE
             || &bytes[..4] != b"INP1"
             || u16::from_le_bytes([bytes[4], bytes[5]]) != VERSION
@@ -73,6 +89,7 @@ impl Request {
             34 => Operation::CompositorDead,
             48 => Operation::Peek,
             49 => Operation::Ack,
+            50 if window => Operation::PeekTheme,
             _ => return Err(Error::Malformed),
         };
         let request = Self {
@@ -103,9 +120,10 @@ impl Request {
             Operation::HidDetach => (1..=3).contains(&request.arg0) && request.arg1 == 0,
             Operation::Focus => request.arg1 == 0,
             Operation::ClientDead | Operation::Ack => request.arg0 != 0 && request.arg1 == 0,
-            Operation::SourceDead | Operation::CompositorDead | Operation::Peek => {
-                request.arg0 == 0 && request.arg1 == 0
-            }
+            Operation::SourceDead
+            | Operation::CompositorDead
+            | Operation::Peek
+            | Operation::PeekTheme => request.arg0 == 0 && request.arg1 == 0,
         };
         if !valid {
             return Err(Error::Malformed);
@@ -122,7 +140,7 @@ pub fn response(request: Request, client: u64, event: Option<(u64, u64, Event)>)
     put64(
         &mut bytes,
         24,
-        u64::from(request.operation == Operation::Peek && event.is_none()),
+        u64::from(request.operation.is_peek() && event.is_none()),
     );
     put64(&mut bytes, 32, client);
     if let Some((sequence, generation, event)) = event {

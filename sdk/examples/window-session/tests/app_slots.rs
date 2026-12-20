@@ -475,7 +475,8 @@ fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
             let dock = scene.dock();
             assert_eq!(dock, Rect::new(0, (h - 38 * s) as i32, w, 38 * s));
             let clock = scene.clock_bounds();
-            assert_eq!(clock.x as u32 + clock.width + 9 * s, w);
+            let power_x = clock.x as u32 + clock.width + 3 * s;
+            assert_eq!(power_x + 32 * s + 9 * s, w);
             for (index, app) in APP_SLOTS.iter().enumerate().take(n) {
                 let r = scene.task_button(index);
                 assert_eq!(r.height, 32 * s);
@@ -493,6 +494,8 @@ fn orbit_routes_only_manifest_apps_and_keeps_search_separate() {
                 let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
                 let count = scene.sem1_nodes(&mut nodes).unwrap();
                 let buttons = &nodes[..count];
+                let power = buttons.iter().find(|node| node.id == sem1::POWER).unwrap();
+                assert_eq!((power.bounds.x, power.bounds.width), (power_x, 32 * s));
                 let search = buttons
                     .iter()
                     .find(|node| node.id == sem1::DOCK_ITEM + 2)

@@ -6,6 +6,8 @@ pub const QUERY: usize = 64;
 pub const PREVIEW: usize = 2048;
 
 pub struct Workspace {
+    /// Confirmed Files base theme, retained while high contrast is active.
+    pub(crate) light: bool,
     pub(crate) query: [u8; QUERY],
     pub(crate) query_len: usize,
     pub(crate) form: [u8; NAME],
@@ -40,6 +42,7 @@ impl Default for Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            light: false,
             query: [0; QUERY],
             query_len: 0,
             form: [0; NAME],
@@ -88,6 +91,16 @@ impl Workspace {
     }
     pub fn filter(&self) -> ListFilter {
         self.filter
+    }
+    pub(crate) fn filter_slot(&self) -> Option<usize> {
+        match self.filter {
+            ListFilter::All => Some(0),
+            ListFilter::Uncollected => Some(1),
+            ListFilter::Collection(id) => {
+                let index = usize::from(id).checked_sub(1)?;
+                self.collections.get(index)?.present.then_some(index + 2)
+            }
+        }
     }
     pub fn selected_collection(&self) -> usize {
         self.selected_collection

@@ -85,12 +85,16 @@ SETTINGS_REOPEN_KEYS = (*SETTINGS_OPEN, *("tab",) * 9, "ret")
 SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
 SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"))
 SETTINGS_CONTRAST_KEYS = (*("tab",) * 4, "ret")
-# Shell::panel at 1280x720, scale 1, and the surfaces Settings fills there (ui/graphics/src/tokens.rs:
-# dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white).
+# Shell::panel at 1280x720, scale 1. Settings uses the same Horizon background
+# for panel and pane. Controls use HORIZON_PANEL and text uses HORIZON_INK.
 # The stationary input cursor starts outside the panel. Check the entire pane.
 SETTINGS_PANEL = (160, 44, 1120, 720)
 # A pane column right of every control: a partial repaint leaves app pixels in it.
 SETTINGS_PANE_COLUMN, SETTINGS_PANE_ROWS = 1110, (100, 710)
+SETTINGS_PANE = {"contrast": b"\0\0\0", "dark": b"\x11\x14\x1d", "light": b"\xff\xfd\xf9"}
+SETTINGS_INSET = {"dark": b"\x20\x24\x33", "light": b"\xff\xff\xff"}
+SETTINGS_INK = {"dark": b"\xf7\xf8\xff", "light": b"\x15\x1d\x31"}
+# Legacy surfaces remain negative evidence even after the Settings migration.
 DARK_SURFACES = frozenset((b"\x0d\x10\x20", b"\x12\x16\x2a"))
 LIGHT_SURFACES = frozenset((b"\xed\xf0\xf7", b"\xfb\xfc\xfe"))
 SETTINGS_LINE = re.compile(r"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{1,20})")
@@ -106,11 +110,12 @@ APP_COLORS = {
 SYSTEM_DARK_SURFACES = DARK_SURFACES | {APP_COLORS[False]["pane"], APP_COLORS[False]["row_surface"]}
 # At 1280x720 Orbit spans the screen from y=682. Its status stays right-aligned
 # with either app count. The 44 px contrast clock ends 8 px before the right
-# edge of the status target. Date ink must never substitute for the time.
+# edge of the status target. Neither date nor Power ink can stand in for the time.
 CONTRAST_REGIONS = {
     "header": ((0, 0, 1280, 44), 0.9, 100), "desktop-top": ((916, 50, 1276, 84), 1.0, 0),
     "desktop-left": ((0, 640, 344, 682), 1.0, 0),
-    "dock-date": ((1118, 685, 1219, 717), 0.8, 0), "dock-clock": ((1219, 685, 1271, 717), 0.8, 50),
+    "dock-date": ((1083, 685, 1184, 717), 0.8, 0), "dock-clock": ((1184, 685, 1236, 717), 0.8, 50),
+    "dock-gap": ((1236, 685, 1239, 717), 0.8, 0), "dock-power": ((1239, 685, 1271, 717), 0.8, 24),
     "files-title": ((70, 78, 780, 112), 0.9, 30), "files-body": ((28, 114, 908, 624), 0.8, 500),
     "calculator-title": ((970, 104, 1120, 138), 0.9, 30), "calculator-body": ((932, 140, 1252, 626), 0.8, 500),
 }
@@ -372,29 +377,47 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
         return pixels[at:at + 3]
 
     if light_shell:
-        # Boot 2 must repaint the trusted header, both title bars beyond the
+        # Boot 2 must restore the trusted header, both title bars beyond the
         # focus gradient and Orbit before input. Keep the 64 x 8 strips clear
-        # of title controls. Application palettes are independent.
+        # of title controls. Check the app tiles separately from their frames.
         for region, x0, y0, color in (
             ("header", 160, 12, b"\xed\xf0\xf7"),
             ("Files title", 680, 86, b"\xff\xfd\xf9"),
             ("Calculator title", 1152, 104, b"\xff\xfd\xf9"),
             ("Orbit", 700, 692, b"\xff\xff\xff"),
+            ("Files content", 620, 550, b"\xff\xfd\xf9"),
+            ("Calculator content", 984, 250, b"\xfb\xfc\xfe"),
         ):
             if any(pixel(x, y) != color for y in range(y0, y0 + 8) for x in range(x0, x0 + 64)):
                 raise ValueError(f"Product {region} has not painted the restored light theme")
+        # History occupies the former blank strip. Check both gutters and the control.
+        if any(pixel(x, y) != b"\xfb\xfc\xfe" for y in range(604, 620)
+               for start in (932, 1228) for x in range(start, start + 24)):
+            raise ValueError("Product Calculator bottom has not painted the restored light theme")
+        # Require text and its own background in the same region. A stale
+        # dark tile or an unpainted area must not count as text.
+        for region, x0, y0, x1, y1, ink, background in (
+            ("Files heading", 58, 174, 108, 199, b"\x15\x1d\x31", b"\xff\xfd\xf9"),
+            ("Calculator keys", 955, 380, 1215, 525, b"\x11\x17\x26", b"\xfb\xfc\xfe"),
+            ("Calculator history", 956, 604, 1228, 620, b"\x11\x17\x26", b"\xff\xff\xff"),
+        ):
+            counts = Counter(pixel(x, y) for y in range(y0, y1) for x in range(x0, x1))
+            if (counts[ink] < 40 or counts[background] * 10 < counts.total()
+                    or counts.keys() & (SYSTEM_DARK_SURFACES | {b"\0\0\0", b"\x22\x26\x3a", b"\x08\x0a\x16"})):
+                raise ValueError(f"Product {region} has not painted the restored light theme")
         result["light_shell_observed"] = True
+        result["light_apps_observed"] = True
 
     # Orbitaal palette (or the app's high-contrast one) and Layout::new in ui/native/src/render.rs.
     # These are state/paint observations, not visual acceptance or ignored pixels.
     app = APP_COLORS[contrast]
-    pane = app["editor_pane" if editor else "pane"]
+    pane = b"\xff\xfd\xf9" if light_shell else app["editor_pane" if editor else "pane"]
     if any(pixel(x, 615) != pane for x in (60, 884)):
         raise ValueError("Product Materiaal pane is still partially painted")
     if editor and (any(pixel(x, 148) != app["bar"] for x in (780, 870))
                    or pixel(300, 350) != app["surface"]):
         raise ValueError("Product editor controls/body are not observable yet")
-    ink = sum(sum(pixel(x, y)) > 450 for y in range(344, 376) for x in range(72, 232))
+    ink = sum(sum(pixel(x, y)) > 450 for y in range(344, 376) for x in range(72, 232)) if editor else 0
     if content and ink < 100:
         raise ValueError("Product editor text has not painted")
     return {**result, "material_control_colors": len(colors), "material_control_varied_pixels": varied,
@@ -415,12 +438,23 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
         row = pixels[(y * width + left) * 3:(y * width + right) * 3]
         colors.update(zip(row[0::3], row[1::3], row[2::3]))
     counts = {"black": colors[(0, 0, 0)], "white": colors[(255, 255, 255)],
-              "light": sum(colors[tuple(color)] for color in LIGHT_SURFACES),
-              "dark": sum(colors[tuple(color)] for color in DARK_SURFACES), "total": colors.total()}
-    pane = {"contrast": b"\0\0\0", "dark": b"\x12\x16\x2a", "light": b"\xfb\xfc\xfe"}[theme]
+              "light": colors[tuple(SETTINGS_PANE["light"])],
+              "dark": colors[tuple(SETTINGS_PANE["dark"])], "total": colors.total()}
+    pane = SETTINGS_PANE[theme]
     at = SETTINGS_PANE_COLUMN * 3
     if any(pixels[y * width * 3 + at:y * width * 3 + at + 3] != pane for y in range(*SETTINGS_PANE_ROWS)):
         raise ValueError("Product Settings panel is not painted completely")
+    stale = DARK_SURFACES | LIGHT_SURFACES | {b"\x08\x0a\x16"}
+    if theme != "dark":
+        stale |= {SETTINGS_INSET["dark"]}
+    if theme != "light":
+        stale |= {SETTINGS_PANE["light"]}
+    if theme == "dark":  # White is valid ink in high contrast.
+        stale |= {SETTINGS_INSET["light"]}
+    if any(colors[tuple(color)] for color in stale):
+        raise ValueError("Product Settings panel contains stale surfaces")
+    if theme != "contrast" and (not colors[tuple(SETTINGS_INSET[theme])] or not colors[tuple(SETTINGS_INK[theme])]):
+        raise ValueError("Product Settings panel lacks controls or text in the selected theme")
     if theme == "contrast":
         if counts["black"] * 10 < counts["total"] * 6 or counts["white"] < 300 or counts["dark"]:
             raise ValueError("Product Settings panel is not painted in the contrast theme")
@@ -436,8 +470,8 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
 
         motion, checked = icon(1), icon(3)
         # At scale 1 both f stems in the English "Off" label rise above
-        # the lowercase n in "On". The text token is light::COLOR_TEXT.
-        ink = b"\x11\x17\x26"
+        # the lowercase n in "On". The text token is light::HORIZON_INK.
+        ink = SETTINGS_INK["light"]
         stems = all(pixels[(y * width + x) * 3:(y * width + x + 1) * 3] == ink
                     for x in (616, 621) for y in range(261, 271))
         label = sum(pixels[(y * width + 484) * 3:(y * width + 590) * 3].count(ink)
@@ -498,7 +532,7 @@ def product_contrast_frame(raw: bytes) -> dict:
     width, _, pixels = preview.ppm(raw)
     observed = {}
     for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
-        black = white = dark = 0
+        black = white = dark = icon_ink = 0
         # Large starts at (0, 0). Only ink clear of the pointer can prove
         # header text. Black coverage and stale colours still use the full row.
         ink_start = 64 * 3 if name == "header" else 0
@@ -509,8 +543,12 @@ def product_contrast_frame(raw: bytes) -> dict:
                 black += color == b"\0\0\0"
                 white += color == b"\xff\xff\xff" and at >= ink_start
                 dark += color in SYSTEM_DARK_SURFACES
+                # The 18px antialiased Power mark has little solid white.
+                # Count bright coverage only inside its centred glyph.
+                if name == "dock-power" and 7 <= y - top < 25 and 7 * 3 <= at < 25 * 3:
+                    icon_ink += min(color) >= 192
         total = (right - left) * (bottom - top)
-        if black < total * share or white < ink or dark:
+        if black < total * share or (icon_ink if name == "dock-power" else white) < ink or dark:
             raise ValueError(f"Product {name} is not painted in the system contrast theme")
         observed[name] = {"pixels": total, "black": black, "white": white}
     return {**result, "system_contrast_regions": observed}

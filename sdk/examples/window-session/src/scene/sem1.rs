@@ -12,6 +12,7 @@
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
 use super::{app_name, Scene, WORK_NAMES};
+use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{Font, Rect, Size, Weight};
@@ -46,10 +47,18 @@ pub const PANEL: u32 = 30;
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
 pub const QUANTUM_STATUS: u32 = 51;
+pub const POWER: u32 = 52;
+pub const DESKTOP: u32 = 53;
+pub const WINDOWS: u32 = 54;
+pub const KEYBOARD: u32 = 55;
+pub const KEYBOARD_TRAY: u32 = 56;
+pub const SEARCH_CLOSE: u32 = 57;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
-/// Most nodes this producer emits.
-pub const MAX_SHELL_NODES: usize = 48;
+/// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
+pub const KEY: u32 = 1000;
+/// Includes the Search panel, its results and up to 47 keyboard buttons.
+pub const MAX_SHELL_NODES: usize = 64;
 
 fn rect(r: Rect) -> Result<sem::Rect, Error> {
     Ok(sem::Rect {
@@ -69,6 +78,54 @@ impl<'a> Out<'_, 'a> {
         let slot = self.nodes.get_mut(self.count).ok_or(Error::Capacity)?;
         *slot = node;
         self.count += 1;
+        Ok(())
+    }
+
+    fn keyboard(&mut self, board: Keyboard) -> Result<(), Error> {
+        self.push(Node {
+            id: KEYBOARD_TRAY,
+            parent: PANEL,
+            role: Role::Toolbar,
+            states: States::ENABLED,
+            label: UI.on_screen_keyboard(),
+            bounds: rect(board.bounds())?,
+            ..Node::default()
+        })?;
+        let upper = board
+            .keys()
+            .any(|(key, _)| matches!(key, Key::Text('A'..='Z')));
+        for (key, bounds) in board.keys() {
+            let (offset, label) = match key {
+                Key::Hide => (0, UI.hide_keyboard()),
+                Key::Device => (1, UI.system_keyboard()),
+                Key::Left => (2, UI.move_left()),
+                Key::Right => (3, UI.move_right()),
+                Key::Shift => (4, UI.shift()),
+                Key::Backspace => (5, UI.backspace()),
+                Key::Abc => (6, UI.keyboard_letters()),
+                Key::Numbers => (7, UI.keyboard_numbers()),
+                Key::Symbols => (8, UI.keyboard_symbols()),
+                Key::Search => (9, UI.search),
+                Key::Text(' ') => (' ' as u32, UI.space()),
+                Key::Text(ch) => (
+                    ch.to_ascii_lowercase() as u32,
+                    key.character().ok_or(Error::Unsupported)?,
+                ),
+            };
+            self.push(Node {
+                id: KEY + offset,
+                parent: KEYBOARD_TRAY,
+                role: Role::Button,
+                states: if key == Key::Shift && upper {
+                    States::ENABLED | States::SELECTED
+                } else {
+                    States::ENABLED
+                },
+                label,
+                bounds: rect(bounds)?,
+                ..Node::default()
+            })?;
+        }
         Ok(())
     }
 }
@@ -161,6 +218,20 @@ impl Scene {
                 bounds: rect(orbit.search)?,
                 ..Node::default()
             })?;
+            out.push(Node {
+                id: DESKTOP,
+                parent: DOCK,
+                role: Role::Button,
+                states: if shell.hidden[self.focused] || shell.closed[self.focused] {
+                    States::ENABLED | States::SELECTED
+                } else {
+                    States::ENABLED
+                },
+                label: UI.desktop,
+                description: Some("Super+D"),
+                bounds: rect(orbit.desktop)?,
+                ..Node::default()
+            })?;
             for index in 0..self.active_count {
                 if shell.closed[index] {
                     continue;
@@ -201,6 +272,40 @@ impl Scene {
                 states: States::ENABLED,
                 label: UI.settings,
                 bounds: rect(orbit.settings)?,
+                ..Node::default()
+            })?;
+            if orbit.windows.width != 0 {
+                out.push(Node {
+                    id: WINDOWS,
+                    parent: DOCK,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.windows,
+                    value: Some(orbit.window_count()),
+                    description: Some("Super+Tab"),
+                    bounds: rect(orbit.windows)?,
+                    ..Node::default()
+                })?;
+            }
+            if orbit.keyboard.width != 0 {
+                out.push(Node {
+                    id: KEYBOARD,
+                    parent: DOCK,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.on_screen_keyboard(),
+                    bounds: rect(orbit.keyboard)?,
+                    ..Node::default()
+                })?;
+            }
+            out.push(Node {
+                id: POWER,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.power(),
+                description: Some(UI.session),
+                bounds: rect(orbit.power)?,
                 ..Node::default()
             })?;
         } else {
@@ -290,6 +395,20 @@ impl Scene {
                     bounds: rect(control.bounds)?,
                     ..Node::default()
                 })?;
+            }
+            if shell.page() == Page::Search {
+                out.push(Node {
+                    id: SEARCH_CLOSE,
+                    parent: PANEL,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.close,
+                    bounds: rect(crate::shell::search_close(panel, s))?,
+                    ..Node::default()
+                })?;
+                if let Some(board) = shell.keyboard(self.width, self.height, s) {
+                    out.keyboard(board)?;
+                }
             }
             if !shell.notice().is_empty() {
                 let small = Font::new(Size::Small, Weight::Regular, s == 2);

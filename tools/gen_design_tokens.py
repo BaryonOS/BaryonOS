@@ -82,6 +82,10 @@ LENGTH = r"(0|-?\d+px)"
 SHADOW_RE = re.compile(rf"{LENGTH}\s+{LENGTH}(?:\s+{LENGTH})?(?:\s+{LENGTH})?\s+{STOP}(\s+inset)?\Z")
 FONT_ITEM_RE = re.compile(r'"([^"]+)"|([a-z][a-z0-9-]*)\Z')
 COMPONENT_KEY_RE = re.compile(r"[a-z][a-z0-9_]*\Z")
+DAWN_COLOURS = {
+    "sky_top", "sky_high", "sky_low", "sky_bottom", "haze", "warm", "blue", "green", "air", "white",
+    "red_bond", "blue_bond", "green_bond", "red_glow", "blue_glow", "green_glow",
+}
 RUST_HEADER = """\
 //! Orbitaal design tokens (ds-1.1) for the native shells.
 //!
@@ -100,8 +104,8 @@ RUST_HEADER = """\
 //! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
 //! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
 //! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
-//! geometry of each component in CSS px. Every other value (`var()`, other gradients) is
-//! skipped and listed.
+//! geometry in CSS px and Dageraad wallpaper colours. Every other value (`var()`, other
+//! gradients) is skipped and listed.
 
 /// One `box-shadow` layer: offsets, blur and spread in CSS px, colour `0xAARRGGBB`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +210,15 @@ def _validate_components(items: list, root: dict[str, str]) -> None:
                     raise SourceError(f"{where}: {px}px does not equal :root {token}")
             elif type(value) is not int or not 0 <= value <= 4096:
                 raise SourceError(f"{where}: {value!r} is not a px length")
+        if name == "dawn" or "colours" in item:
+            colours = item.get("colours")
+            if name != "dawn" or not isinstance(colours, dict) or colours.keys() != DAWN_COLOURS:
+                raise SourceError(f"component {name}: expected only the Dageraad wallpaper colours")
+            for key, value in colours.items():
+                if key in item["geometry"]:
+                    raise SourceError(f"component {name}.{key}: colour collides with geometry")
+                if not isinstance(value, str) or not VALUE_RE.match(value) or argb(value) is None:
+                    raise SourceError(f"component {name}.{key}: invalid colour")
 
 
 def _decl_lines(lines: list) -> list[str]:
@@ -400,7 +413,7 @@ def render_rust(source: dict) -> str:
             "/// duration is 0 ms; nothing moves.", "pub mod motion_reduce {"]
     out += _rust_items({n: "0ms" for n in durations}, "    ", paired) + ["}"]
     components = source["components"]
-    out += ["", "/// Orbital v2 component geometry in CSS px (`ui/design/concepts/orbitaal-v2/index.html`).",
+    out += ["", "/// Orbital v2 board geometry in CSS px and colours (`ui/design/concepts/orbitaal-v2/index.html`).",
             "pub mod component {"]
     for index, item in enumerate(components["items"]):
         if index:
@@ -410,6 +423,8 @@ def render_rust(source: dict) -> str:
             literal = (f"super::super::{value['token'][2:].upper().replace('-', '_')}"
                        if isinstance(value, dict) else str(value))
             out.append(f"        pub const {key.upper()}: u32 = {literal};")
+        if "colours" in item:
+            out += _rust_items(item["colours"], "        ", set())
         out.append("    }")
     out.append("}")
     for theme, selector in THEME_SELECTORS.items():
