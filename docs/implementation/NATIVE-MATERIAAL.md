@@ -117,6 +117,49 @@ clean/idle plus cleanup. The exact kernel sender, zero capabilities and a
 1-B payload are mandatory. No silent discard, autosave or change of PID/epoch
 authority through payloads.
 
+#### Unsaved work during a window session (FR-S04)
+
+The window compositor keeps a session gesture on the existing input
+offer while earlier input to the focused app or its reply is pending.
+The wait precedes focus cancellation and is bounded to 20 ticks. An
+expired gesture grants no power action. Lock input does not require this
+check. Session, Settings and the desktop can reveal Files for a decision.
+Authentication and other protected covers cannot be dismissed this way.
+
+Files first refuses STOP5 with STOP_REFUSED6. In an editable dirty editor
+it then offers the existing unsaved-work dialog with Cancel focused.
+An active save, an app-close decision and an open document menu retain
+their own state. Cancel returns to the draft. Save and Discard return to
+the list. **Request shutdown or restart again** after resolving the draft.
+Init retains no permission to retry a refused stop automatically. This
+path adds no control opcode, app privilege, storage format or autosave.
+
+Local verification on [3aca8ec24](https://github.com/BaryonOS/BaryonOS/commit/3aca8ec2467a730964c6077ac59d7be9f8a62448)
+used the packaged `native-window-session-net` image under QEMU TCG
+without a NIC. Boot disk SHA-256 was
+`e9b7a3654e1b866a46a2eb44fcbff37e3b6576ade49784891b9578b4f25b5582`.
+
+1. Continue from the standard three-boot package check on a copy of
+   the data volume. Search for `baryon` and open revision 2. Press End,
+   type `j`, then press F10. Cancel with Esc. Switch to Calculator with
+   Alt+Tab and request shutdown again. Files returns with Cancel focused.
+2. Press Tab twice and Enter to save. Check the 13-byte save reply and
+   request shutdown again. Cold-open `baryon 2026xj` at revision 3.
+   Repeat the refusal, choose Discard with Tab and Enter, shut down and
+   cold-open again. Both later volumes matched the first saved disk
+   byte-for-byte. All three continuations ended via S5 with zero live
+   processes, zero live handles and QEMU exit 0.
+3. On a fresh copy from step 1, use the Menu key (QMP `compose`), four
+   Tabs and Enter for Restart instead of F10. Cancel, switch, repeat
+   and save. Request Restart again with guest reset enabled. The same
+   VM reached a second desktop after the reset write, reopened revision
+   3 and powered off via F10 and S5. Both cleanup checks passed.
+
+These continuations are local VM evidence. Unresponsive-app recovery,
+a failed storage flush in this product path, physical power states and
+human validation remain open. The standalone preview keeps its existing
+supervisor-only behaviour.
+
 Evidence fields: 400 current UIReady (complete current paint + actual INP1
 response), 408 complete frames, 416 actual tile ACKs, 424 delivered keys,
 432 mouse events, 440 last actually acknowledged saveRevision, 448 bytes,

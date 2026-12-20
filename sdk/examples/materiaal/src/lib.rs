@@ -189,6 +189,21 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn app_close_ready(&self) -> bool {
         self.controller.app_close_ready()
     }
+    /// After STOP_REFUSED, offer the ordinary return-to-list decision without
+    /// arming an app close or replacing an existing decision or active save.
+    pub fn show_stop_refusal(&mut self) -> Result<(), ControllerError> {
+        let view = self.controller.view();
+        if view.screen == Screen::Editor
+            && view.document_dirty
+            && view.can_save
+            && !view.saving
+            && !view.app_close_requested
+            && view.document_menu.is_none()
+        {
+            self.controller.request_back()?;
+        }
+        Ok(())
+    }
     /// Protocol opt-in for the window compositor, never an input authority.
     pub fn enable_clipboard(&mut self) {
         self.clipboard_enabled = true;

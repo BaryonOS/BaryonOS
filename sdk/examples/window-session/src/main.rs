@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, APP_CLOSE_REQUEST},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -490,14 +490,29 @@ fn run() -> ! {
                 .unwrap_or_else(|| fail(37));
             input_backlog = true;
             for _ in 0..4 {
-                let offer = match input.peek() {
-                    Ok(Peek::Empty) => {
-                        input_backlog = false;
-                        break;
-                    }
-                    Ok(Peek::Offer(o)) => o,
-                    Err(_) => fail(15),
+                let offer = match input.outstanding() {
+                    Some(offer) => offer,
+                    None => match input.peek() {
+                        Ok(Peek::Empty) => {
+                            input_backlog = false;
+                            break;
+                        }
+                        Ok(Peek::Offer(o)) => o,
+                        Err(_) => fail(15),
+                    },
                 };
+                let mut refuse = false;
+                if !scene.shell.blocks_apps() && scene.session_action(offer.event()) {
+                    match close_requests.before_session_action(
+                        turn_now,
+                        &queues[scene.focused],
+                        pending[scene.focused].is_some(),
+                    ) {
+                        Delivery::Wait => break,
+                        Delivery::Refuse => refuse = true,
+                        Delivery::Deliver => {}
+                    }
+                }
                 input_events = input_events.checked_add(1).unwrap_or_else(|| fail(16));
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
@@ -512,6 +527,9 @@ fn run() -> ! {
                         q.cancel(CancelReason::Resync).unwrap_or_else(|_| fail(20));
                     }
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
+                    continue;
+                }
+                if refuse {
                     continue;
                 }
                 let previous = scene.focused;
@@ -596,7 +614,26 @@ fn run() -> ! {
                         command: ShellCommand::None,
                     },
                 };
-                if effect.changed {
+                let power = match effect.command {
+                    ShellCommand::Shutdown => Some(9),
+                    ShellCommand::Restart => Some(10),
+                    _ if !effect.consumed
+                        && matches!(event, Event::Key(key)
+                        if key.key == PhysicalKey::F10 && !key.modifiers.shift() && key.action == KeyAction::Press) =>
+                    {
+                        Some(9)
+                    }
+                    _ => None,
+                };
+                if let Some(op) = power {
+                    if scene.prepare_session_stop().unwrap_or_else(|_| fail(17)) {
+                        send(
+                            boot.registry,
+                            &Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(18)),
+                        );
+                    }
+                }
+                if effect.changed || power.is_some() {
                     scene.cancel_pointer();
                     damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
                 }
@@ -629,15 +666,6 @@ fn run() -> ! {
                             scene.shell.quantum_update(&[quantum::FAILED]);
                         }
                     }
-                    ShellCommand::Shutdown => send(
-                        boot.registry,
-                        &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
-                    ),
-                    // Init treats [10] like [9] and asks the kernel for a reset (K).
-                    ShellCommand::Restart => send(
-                        boot.registry,
-                        &Outgoing::new(CONTROL, &[10]).unwrap_or_else(|_| fail(18)),
-                    ),
                     _ => {}
                 }
                 let clear = match event {
@@ -674,17 +702,9 @@ fn run() -> ! {
                                 }
                             }
                         }
-                        // Shift+F10 is the app context-menu chord, not shutdown.
+                        // Shift+F10 remains the app context-menu chord.
                         Event::Key(key)
-                            if key.key == PhysicalKey::F10 && !key.modifiers.shift() =>
-                        {
-                            if key.action == KeyAction::Press {
-                                send(
-                                    boot.registry,
-                                    &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
-                                );
-                            }
-                        }
+                            if key.key == PhysicalKey::F10 && !key.modifiers.shift() => {}
                         Event::Key(key) => {
                             if scene.focused_visible() {
                                 if copy_gesture(key) {

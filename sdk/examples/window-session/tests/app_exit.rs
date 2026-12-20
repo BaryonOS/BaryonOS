@@ -203,3 +203,53 @@ fn keyring_lock_does_not_retry_late_or_after_a_terminal_error() {
         Err(denied)
     );
 }
+
+#[test]
+fn session_action_waits_for_the_last_letter_before_focus_cancellation() {
+    use nieuw_os_window_session::app_exit::Delivery;
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+    let mut queue = Queue::new(42, 1, 7).unwrap();
+    queue
+        .push(Event::Key(KeyboardEvent {
+            key: PhysicalKey::J,
+            modifiers: Default::default(),
+            action: KeyAction::Press,
+        }))
+        .unwrap();
+    let mut closing = CloseRequests::default();
+    assert_eq!(
+        closing.before_session_action(10, &queue, false),
+        Delivery::Wait
+    );
+    let offer = queue.handle(42, &request(Operation::Peek, 1, 0)).unwrap();
+    assert_eq!(
+        closing.before_session_action(11, &queue, false),
+        Delivery::Wait
+    );
+    queue
+        .handle(42, &request(Operation::Ack, 2, sequence(&offer)))
+        .unwrap();
+    assert_eq!(
+        closing.before_session_action(12, &queue, true),
+        Delivery::Wait
+    );
+    assert_eq!(
+        closing.before_session_action(13, &queue, false),
+        Delivery::Deliver
+    );
+    queue.cancel(CancelReason::FocusLost).unwrap();
+    // A non-polling client cannot arm a delayed stop or strand the next offer.
+    assert_eq!(
+        closing.before_session_action(500, &queue, false),
+        Delivery::Wait
+    );
+    assert_eq!(
+        closing.before_session_action(520, &queue, false),
+        Delivery::Refuse
+    );
+    queue.retire();
+    assert_eq!(
+        closing.before_session_action(521, &queue, false),
+        Delivery::Deliver
+    );
+}

@@ -3485,6 +3485,73 @@ scenario!(
     actual_paste_lost_ack
 );
 
+fn window_stop_refusal() {
+    use nieuw_os_materiaal::controller::Focus;
+
+    let h = Host::new();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    new_text(&h, &mut a);
+    let requests = h.borrow().requests.len();
+    let refuse = |a: &mut App<'_, Port, Port, Port>| {
+        assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+        a.show_stop_refusal().unwrap();
+        assert!(h.borrow().closed.is_empty());
+        assert!(!a.controller().view().app_close_requested);
+    };
+    let menu = [0x2a, 0x44, 0xc4, 0xaa]; // Shift+F10
+    let switch_tool = [0x0f, 0x8f, 0x1c, 0x9c];
+    keys(&h, &mut a, &menu);
+    refuse(&mut a);
+    assert!(a.controller().view().document_menu.is_some());
+    keys(&h, &mut a, &switch_tool);
+    assert!(!a.controller().view().editable);
+    refuse(&mut a);
+    assert_eq!(a.controller().view().screen, Screen::Editor);
+    keys(&h, &mut a, &menu);
+    keys(&h, &mut a, &switch_tool);
+
+    refuse(&mut a);
+    assert_eq!(a.controller().view().screen, Screen::ConfirmClose);
+    assert_eq!(a.controller().view().focus, Focus::KeepEditing);
+    keys(&h, &mut a, &[0x1c, 0x9c]); // Enter keeps editing.
+    assert_eq!(a.controller().view().screen, Screen::Editor);
+    assert_eq!(a.controller().view().contents, Some("hi"));
+    assert_eq!(h.borrow().requests.len(), requests);
+
+    refuse(&mut a);
+    keys(&h, &mut a, &[0x0f, 0x8f, 0x0f, 0x8f]);
+    refuse(&mut a);
+    assert_eq!(a.controller().view().focus, Focus::SaveAndBack);
+    keys(&h, &mut a, &[0x1c]);
+    assert!(a.controller().document().is_saving());
+    let status = a.controller().view().status;
+    refuse(&mut a);
+    assert_eq!(a.controller().view().status, status);
+    assert_eq!(a.controller().view().focus, Focus::CancelSave);
+    for _ in 0..8 {
+        a.step().unwrap();
+    }
+    assert_eq!(a.evidence().save_acks, 1);
+    assert_eq!(h.borrow_mut().contents(), b"hi");
+    assert_eq!(a.controller().view().screen, Screen::Material);
+    assert!(!a.app_close_ready());
+    assert!(h.borrow().closed.is_empty());
+    a.stop_clean().unwrap(); // Only a new explicit STOP may clean up.
+    assert!(a.controller().document().is_closed());
+}
+scenario!(
+    stop_refusal_keeps_editing_then_saves_without_exiting,
+    window_stop_refusal
+);
+
 #[derive(Clone, Copy)]
 enum CloseCase {
     Clean,
@@ -3535,6 +3602,8 @@ fn app_close_contract(case: CloseCase) {
             assert_eq!(a.controller().view().contents, Some("hi"));
             assert!(!a.app_close_ready());
             assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+            a.show_stop_refusal().unwrap();
+            assert!(a.controller().view().app_close_requested);
             assert!(h.borrow().closed.is_empty());
             if matches!(case, CloseCase::CancelThenDiscard) {
                 let requests = h.borrow().requests.len();
