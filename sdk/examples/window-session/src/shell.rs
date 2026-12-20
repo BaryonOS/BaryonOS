@@ -1381,9 +1381,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.accounts.len().min(MAX_LISTED_PROFILES)
         }
     }
-    /// Users rows are 56 apart from the guest row at 112; back sits 16 lower.
     fn users_back_y(&self) -> i32 {
-        128 + 56 * (self.user_rows() as i32 + 1)
+        // Leave an extra gap before Back when fewer than three profiles are present.
+        (128 + 56 * (self.user_rows() as i32 + 1)).min(336)
+    }
+    fn entry_page(&self) -> bool {
+        matches!(self.page, Page::Lock | Page::Users | Page::Auth)
     }
     fn lock_font(width: u32, height: u32, scale: u32) -> Font {
         let w = width / scale;
@@ -1400,7 +1403,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
-        if self.page == Page::Lock {
+        if self.entry_page() {
             let (w, h) = (width / scale, height / scale);
             let inset = (38 * w).clamp(20_000, 72_000)
                 + if w <= 850 {
@@ -1409,6 +1412,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     (70 * w).min(144_000)
                 };
             let left = (inset + 500) / 1000;
+            let x = ((left - 12) * scale) as i32;
+            // Bound minute and focus damage to the widest clock plus its insets.
+            // A distinct width forces a new background on leaving the entry pages.
+            let entry_width = 544 * scale;
+            if self.page != Page::Lock {
+                // Keep the entire decision and the refusal text inside the cover
+                // even at the minimum 500 logical pixels of height.
+                let panel_height = match self.page {
+                    Page::Users => self.users_back_y() as u32 + 72,
+                    Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
+                    _ => 408,
+                } * scale;
+                return Rect::new(
+                    x,
+                    ((height - panel_height) / 2) as i32,
+                    entry_width,
+                    panel_height,
+                );
+            }
             let block = Self::lock_font(width, height, scale).height()
                 + if h <= 540 { 147 } else { 185 } * scale;
             let lift = if w >= 1000 && h >= 640 {
@@ -1418,9 +1440,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             };
             // Include the clock overhang and focus outline in minute damage.
             return Rect::new(
-                ((left - 12) * scale) as i32,
+                x,
                 ((height - block) / 2 - lift - 8 * scale) as i32,
-                600 * scale,
+                entry_width,
                 block + 32 * scale,
             );
         }
@@ -1442,10 +1464,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         let w = (width / scale).saturating_sub(48).min(limit);
         let preferred_height = match self.page {
-            // The back row ends 44 below its top, then 28 for the notice.
-            Page::Users => self.users_back_y() as u32 + 72,
-            Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 320,
-            Page::Auth => 424,
             Page::Settings => 368,
             Page::Unlocking | Page::Welcome => 320,
             Page::ProfileName => 352,
@@ -1512,7 +1530,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let mut out = [None; settings::MAX_CONTROLS];
         let mut add = |index: usize, y: i32, label, icon, action| {
             out[index] = Some(Control {
-                bounds: Rect::new(p.x + 28 * s, p.y + y * s, p.width - 56 * scale, 44 * scale),
+                bounds: if self.entry_page() {
+                    Rect::new(p.x + 12 * s, p.y + y * s, 384 * scale, 44 * scale)
+                } else {
+                    Rect::new(p.x + 28 * s, p.y + y * s, p.width - 56 * scale, 44 * scale)
+                },
                 label,
                 icon,
                 action,
@@ -1569,7 +1591,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     add(1, 168, UI.sign_in, Icon::ChevronRight, 22);
                     add(2, 224, UI.fingerprint_missing, Icon::Fingerprint, 7);
                     add(3, 280, UI.fido_missing, Icon::Key, 8);
-                    add(4, 352, UI.switch_user, Icon::ChevronLeft, 1);
+                    add(4, 336, UI.switch_user, Icon::ChevronLeft, 1);
                 }
             }
             Page::Welcome => {
@@ -2268,9 +2290,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
-        if self.page == Page::Lock {
-            self.draw_lock(c, width, height, scale, pal);
-        }
+        let entry = self
+            .entry_page()
+            .then(|| self.draw_entry(c, width, height, scale, pal));
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), pal.background);
         c.text(24 * s, 12 * s, UI.product, bold, pal.text);
         c.text(
@@ -2329,10 +2351,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.draw_footer(c, self.panel(width, height, scale), height, scale, k);
             return;
         }
-        c.fill_rect(
-            Rect::new(0, 44 * s, width, height - 44 * scale),
-            pal.desktop_start,
-        );
+        let pal = entry.unwrap_or_else(|| {
+            c.fill_rect(
+                Rect::new(0, 44 * s, width, height - 44 * scale),
+                pal.desktop_start,
+            );
+            pal
+        });
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
             self.settings.draw(c, p, scale, self.settings_view());
@@ -2424,6 +2449,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     );
                 }
             }
+        } else if entry.is_some() {
+            c.text(p.x + 12 * s, p.y + 16 * s, self.heading(), title, pal.text);
+            c.text(p.x + 12 * s, p.y + 62 * s, self.detail(), body, pal.muted);
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
             c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, pal.text);
@@ -2450,7 +2478,30 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 8
             } * scale;
-            if self.selected_result(i) {
+            let primary = entry.is_some()
+                && (control.action == 5 || (control.action == 22 && self.password_available()));
+            if entry.is_some() {
+                if primary {
+                    c.rounded_rect(b, radius, pal.accent);
+                } else if control.action == 23 || i == self.focus {
+                    c.rounded_rect(b, radius, pal.surface);
+                    c.stroke_rounded_rect(b, radius, scale, pal.muted);
+                }
+                if i == self.focus {
+                    let ring = Rect::new(
+                        b.x - 5 * s,
+                        b.y - 5 * s,
+                        b.width + 10 * scale,
+                        b.height + 10 * scale,
+                    );
+                    c.stroke_rounded_rect(
+                        ring,
+                        radius + 5 * scale,
+                        2 * scale,
+                        if primary { pal.text } else { pal.accent },
+                    );
+                }
+            } else if self.selected_result(i) {
                 draw_selected_result(c, b, scale, pal);
             } else {
                 c.rounded_rect(
@@ -2498,7 +2549,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.symbol(
                     glyph,
                     app.unwrap_or_else(|| control.icon.symbol()),
-                    pal.muted,
+                    if primary { pal.accent_soft } else { pal.muted },
                 );
             }
             let available = b.width.saturating_sub(72 * scale);
@@ -2541,7 +2592,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 b.y + 12 * s,
                 label,
                 body,
-                if placeholder { pal.muted } else { pal.text },
+                if primary {
+                    pal.accent_soft
+                } else if placeholder {
+                    pal.muted
+                } else {
+                    pal.text
+                },
             );
             if !typed.is_empty() && i == self.focus {
                 let caret = b.x + 46 * s + body.measure(label) as i32;
@@ -2551,7 +2608,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.draw_footer(c, p, height, scale, k);
     }
 
-    fn draw_lock(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, pal: Palette) {
+    fn draw_entry(
+        &self,
+        c: &mut Canvas<'_>,
+        width: u32,
+        height: u32,
+        scale: u32,
+        pal: Palette,
+    ) -> Palette {
         use nieuw_os_graphics::{blend, theme::wallpaper};
         let (wash, bright, tone, signal, on, edge) = match self.settings.theme() {
             settings::Theme::Dark => {
@@ -2598,9 +2662,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.blend_pixel(x, y, wash, alpha);
             }
         }
+        if self.page != Page::Lock {
+            return Palette {
+                text: bright,
+                muted: tone,
+                accent: signal,
+                accent_soft: on,
+                surface: wash,
+                ..pal
+            };
+        }
         let p = self.panel(width, height, scale);
         if !p.intersects(clip) {
-            return;
+            return pal;
         }
         let s = scale as i32;
         let x = p.x + 12 * s;
@@ -2641,10 +2715,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             c.text(x, date_y, UI.clock_missing, body, tone);
         }
         if clip.y + clip.height as i32 <= p.y + p.height as i32 - 92 * s {
-            return;
+            return pal;
         }
         let Some(control) = self.controls(width, height, scale)[0] else {
-            return;
+            return pal;
         };
         let b = control.bounds;
         let line_y = b.y
@@ -2689,6 +2763,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             on,
             scale,
         );
+        pal
     }
 
     fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {

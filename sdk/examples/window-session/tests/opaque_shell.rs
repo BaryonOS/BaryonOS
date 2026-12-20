@@ -316,6 +316,33 @@ fn lock_action_tracks_the_clock_column_and_cannot_reveal_app_pixels() {
 }
 
 #[test]
+fn account_pages_retain_the_trusted_backdrop_and_the_lock_column() {
+    let a = backing();
+    let b = vec![0; MAX_PIXELS];
+    for (w, h, scale) in [(800, 500, 1), (1440, 900, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+        scene.shell.lock();
+        let lock = reference(&scene, &a);
+        let x = scene.shell.controls(w, h, scale)[0].unwrap().bounds.x;
+        for page in [Page::Users, Page::Auth] {
+            scene.shell.open(page);
+            let panel = scene.shell.panel(w, h, scale);
+            let screen = reference(&scene, &a);
+            assert_screen(&screen, &reference(&scene, &b), "covered account");
+            for control in scene.shell.controls(w, h, scale).iter().flatten() {
+                let r = control.bounds;
+                assert_eq!(r.x, x);
+                assert!(r.y + r.height as i32 <= panel.y + panel.height as i32 - 24 * scale as i32);
+            }
+            for row in (h / 4..h * 3 / 4).step_by(17) {
+                let i = (row * w + w * 7 / 8) as usize;
+                assert_eq!(screen[i], lock[i]);
+            }
+        }
+    }
+}
+
+#[test]
 fn lock_clock_updates_both_status_and_large_clock_without_a_page_change() {
     let pixels = backing();
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
