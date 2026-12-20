@@ -975,7 +975,7 @@ fn run() -> ! {
             support::put(settings::REPORT, scene.shell.settings_report());
         }
         // Only a confirmed, shown setting can reach app presentation.
-        if let Some(theme) = scene.appearance_change(appearance, &mut damage) {
+        if let Some(theme) = scene.theme_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
                     .push_theme(theme, appearance)

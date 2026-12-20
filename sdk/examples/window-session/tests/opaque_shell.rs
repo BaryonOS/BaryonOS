@@ -529,14 +529,14 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         scene.shell.open(Page::Settings);
         click_setting(&mut scene, CATEGORIES[8].0);
         let mut damage = Damage::new(w, h).unwrap();
-        let delivered = scene.appearance_change(None, &mut damage);
+        let delivered = scene.theme_change(None, &mut damage);
         let mut screen = reference(&scene, &pixels);
         while damage.next_tile().is_some() {}
         let panel = scene.shell.panel(w, h, s);
         click_setting(&mut scene, UI.dark);
         damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
         assert_eq!(
-            scene.appearance_change(delivered, &mut damage),
+            scene.theme_change(delivered, &mut damage),
             Some(Theme::Light)
         );
         repaint(&scene, &pixels, &mut damage, &mut screen);
@@ -639,9 +639,9 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     let mut damage = Damage::new(w, h).unwrap();
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
-    let delivered = scene.appearance_change(None, &mut damage);
+    let delivered = scene.theme_change(None, &mut damage);
     assert_eq!(delivered, Some(Theme::Dark));
-    assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+    assert_eq!(scene.theme_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
     click_setting(&mut scene, CATEGORIES[8].0);
     let mut screen = reference(&scene, &pixels);
@@ -655,7 +655,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     }
     assert!(scene.shell.high_contrast());
     assert_eq!(
-        scene.appearance_change(delivered, &mut damage),
+        scene.theme_change(delivered, &mut damage),
         Some(Theme::Contrast)
     );
     repaint(&scene, &pixels, &mut damage, &mut screen);

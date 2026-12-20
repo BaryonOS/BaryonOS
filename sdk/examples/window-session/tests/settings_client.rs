@@ -1081,6 +1081,42 @@ fn system_chrome_tracks_the_shown_theme_only_after_confirmation() {
 }
 
 #[test]
+fn contrast_only_clients_keep_their_contract_across_base_theme_changes() {
+    use nieuw_os_window_session::scene::{Damage, Scene};
+    let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
+    let mut legacy = Damage::new(D.0, D.1).unwrap();
+    let mut modern = Damage::new(D.0, D.1).unwrap();
+    let mut bit: Option<bool> = None;
+    let mut theme = None;
+    scene.shell = enter();
+    scene.shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    assert_eq!(scene.appearance_change(bit, &mut legacy), None);
+    assert!(!legacy.has_pending());
+
+    use Contrast::{High, Standard};
+    use RecordTheme::{Dark, Light};
+    for (base, contrast, expected, notification) in [
+        (Dark, Standard, Theme::Dark, Some(false)),
+        (Light, Standard, Theme::Light, None),
+        (Light, High, Theme::Contrast, Some(true)),
+        (Light, Standard, Theme::Light, Some(false)),
+    ] {
+        scene.shell = connected(COMMITTED, record(base, 100, false, contrast));
+        let change = scene.appearance_change(bit, &mut legacy);
+        assert_eq!(change, notification);
+        bit = change.or(bit);
+        theme = scene.theme_change(theme, &mut modern);
+        assert_eq!(theme, Some(expected));
+        assert!(legacy.has_pending() && modern.has_pending());
+        while legacy.next_tile().is_some() {}
+        while modern.next_tile().is_some() {}
+        assert_eq!(scene.appearance_change(bit, &mut legacy), None);
+        assert_eq!(scene.theme_change(theme, &mut modern), None);
+        assert!(!legacy.has_pending() && !modern.has_pending());
+    }
+}
+
+#[test]
 fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
     use nieuw_os_window_session::scene::{Damage, Scene};
     let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
@@ -1088,7 +1124,7 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
     scene.shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
     let (_, frame) = request(&mut scene.shell);
     let mut damage = Damage::new(D.0, D.1).unwrap();
-    assert_eq!(scene.appearance_change(None, &mut damage), None);
+    assert_eq!(scene.theme_change(None, &mut damage), None);
     assert_eq!(scene.shell.chrome(), Chrome::DARK);
     assert!(deliver(
         &mut scene.shell,
@@ -1096,7 +1132,7 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
         COMMITTED,
         committed_light()
     ));
-    let mut delivered = scene.appearance_change(None, &mut damage);
+    let mut delivered = scene.theme_change(None, &mut damage);
     assert_eq!(delivered, Some(Theme::Light));
     for (action, before, after, theme) in [
         (UI.reset_settings, Chrome::LIGHT, Chrome::DARK, Theme::Dark),
@@ -1106,13 +1142,13 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
         click(&mut scene.shell, action);
         let (set, frame) = request(&mut scene.shell);
         assert_eq!(scene.shell.chrome(), before);
-        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        assert_eq!(scene.theme_change(delivered, &mut damage), None);
         assert!(!damage.has_pending());
         assert!(deliver(&mut scene.shell, &frame, COMMITTED, set.value));
         assert_eq!(scene.shell.chrome(), after);
-        delivered = scene.appearance_change(delivered, &mut damage);
+        delivered = scene.theme_change(delivered, &mut damage);
         assert_eq!(delivered, Some(theme));
-        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        assert_eq!(scene.theme_change(delivered, &mut damage), None);
         assert!(damage.has_pending());
     }
 }

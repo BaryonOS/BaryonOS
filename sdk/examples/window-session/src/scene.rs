@@ -1749,12 +1749,22 @@ impl Scene {
             Rect::new(0, 0, self.width, self.height)
         }
     }
+    /// Compatibility for clients that only receive the contrast bit. Switching
+    /// between Dark and Light still invalidates the surround without a notification.
+    pub fn appearance_change(&self, delivered: Option<bool>, damage: &mut Damage) -> Option<bool> {
+        let changed = delivered != Some(self.shell.high_contrast());
+        let previous = (!changed).then_some(damage.legacy_theme);
+        let theme = self.theme_change(previous, damage)?;
+        damage.legacy_theme = theme;
+        changed.then_some(theme == settings::Theme::Contrast)
+    }
+
     /// The system appearance to deliver to every app: the confirmed shown value
     /// when it differs from `delivered`, which starts `None` so a replacement
     /// compositor also corrects apps that kept an older value. A change damages
     /// the whole viewport: a Settings page change damages only its panel, while
     /// the surround changes colour too.
-    pub fn appearance_change(
+    pub fn theme_change(
         &self,
         delivered: Option<settings::Theme>,
         damage: &mut Damage,
@@ -3214,6 +3224,7 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
+    legacy_theme: settings::Theme,
     width: u32,
     height: u32,
     cursor: usize,
@@ -3232,6 +3243,7 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
+            legacy_theme: settings::Theme::Dark,
             width,
             height,
             cursor: 0,
