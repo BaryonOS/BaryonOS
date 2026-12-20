@@ -8,6 +8,12 @@ The Security Floor is a design requirement: a privacy preference must not disabl
 
 For vulnerability handling, consult [SECURITY](https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md). Do not infer that a reporting channel or supported release exists from this explanation.
 
+## Authority in everyday tasks
+
+An [assistive reader](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-U04-ASSIST-RIGHTS-20261209.md) may announce a control without operating it. An [application](https://github.com/BaryonOS/BaryonOS/wiki/Apps-and-permissions) may open one document without being allowed to send it. A [storage administrator](https://github.com/BaryonOS/BaryonOS/wiki/Personal-storage) may remove a stored object without being able to read it. Each test must include a refusal at the boundary it claims to enforce.
+
+[Startup and updates](https://github.com/BaryonOS/BaryonOS/wiki/Updates-and-trust) concern the software being loaded. [External observability](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md) concerns what others can infer during normal use. Neither result substitutes for an [independent human review](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SECURITY-REVIEW-PHASES-20261219.md).
+
 ---
 
 [Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Canonical project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)
