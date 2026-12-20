@@ -675,6 +675,38 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
 }
 
 #[test]
+fn cancelled_search_close_clears_the_pressed_frame_and_refuses_a_late_release() {
+    use nieuw_os_window_session::orbit::Orbit;
+    let (w, h, s) = (1280, 720, 1);
+    let pixels = backing();
+    for tray in [false, true] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell.open(Page::Desktop);
+        let orbit = Orbit::new(w, h, s);
+        let button = if tray { orbit.keyboard } else { orbit.search };
+        let at = (
+            button.x as u32 + button.width / 2,
+            button.y as u32 + button.height / 2,
+        );
+        scene.shell.mouse(at, true, true, w, h, s);
+        scene.shell.mouse(at, false, false, w, h, s);
+        let p = scene.shell.panel(w, h, s);
+        let close = (p.x as u32 + 426, p.y as u32 + if tray { 30 } else { 54 });
+        let before = reference(&scene, &pixels);
+        scene.shell.mouse(close, true, true, w, h, s);
+        let mut screen = reference(&scene, &pixels);
+        assert!(screen != before);
+        let mut damage = Damage::new(w, h).unwrap();
+        scene.cancel_shell_pointer(&mut damage);
+        repaint(&scene, &pixels, &mut damage, &mut screen);
+        assert_screen(&screen, &before, "cancel Search close");
+        scene.shell.mouse(close, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Search);
+        assert_eq!(scene.shell.keyboard(w, h, s).is_some(), tray);
+    }
+}
+
+#[test]
 fn keyboard_press_cancel_edit_and_hide_repaint_the_complete_frame() {
     use nieuw_os_window_session::{
         keyboard::{Key, Keyboard, Layout},

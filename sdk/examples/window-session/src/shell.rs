@@ -2362,6 +2362,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn pressed_key_bounds(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        if self.page == Page::Search && self.pressed == Some(0) {
+            return Some(search_close(self.panel(width, height, scale), scale));
+        }
         let pressed = self.pressed_key?;
         self.keyboard(width, height, scale)?
             .keys()
