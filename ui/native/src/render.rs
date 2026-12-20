@@ -945,7 +945,7 @@ impl<'a> Frame<'a> {
                             .get(..object.name_length)
                             .and_then(|b| core::str::from_utf8(b).ok())
                             .unwrap_or(UI.fs_unreadable_name);
-                        paint.elided(
+                        paint.file_name(
                             row.x + 56,
                             row.y + 6,
                             name,
@@ -1046,7 +1046,7 @@ impl<'a> Frame<'a> {
                 }
                 let title = core::str::from_utf8(self.view.title).unwrap_or(UI.fs_unreadable_name);
                 let place = layout.editor_title();
-                paint.elided(
+                paint.file_name(
                     place.x,
                     place.y,
                     title,
@@ -2366,6 +2366,40 @@ struct Paint<'a> {
     cursor: Option<(u32, u32)>,
 }
 impl Paint<'_> {
+    fn file_name(
+        &mut self,
+        x: u32,
+        y: u32,
+        name: &str,
+        width: u32,
+        style: (Size, Weight),
+        color: u32,
+    ) {
+        let (size, weight) = style;
+        if self.measure(name, size, weight) <= width {
+            self.ui_text(x, y, name, size, weight, color);
+            return;
+        }
+        // Keep the real final extension visible even when the stem ends in another one.
+        let Some(mut end) = name.rfind('.').filter(|&i| {
+            let suffix = &name[i + 1..];
+            i > 0 && !suffix.is_empty() && !suffix.contains(char::is_whitespace)
+        }) else {
+            return self.elided(x, y, name, width, style, color);
+        };
+        let room = width.saturating_sub(self.measure("…", size, weight));
+        for ch in name[end..].chars() {
+            if self.measure(&name[end..], size, weight) <= room {
+                break;
+            }
+            end += ch.len_utf8();
+        }
+        let suffix = &name[end..];
+        let left = width - self.measure(suffix, size, weight);
+        self.elided(x, y, &name[..end], left, style, color);
+        self.ui_text(x + left, y, suffix, size, weight, color);
+    }
+
     fn elided(
         &mut self,
         x: u32,
