@@ -236,6 +236,8 @@ impl Iterator for Tiles {
 
 #[test]
 fn trusted_status_band_uses_the_selected_language_and_focus_colour() {
+    #[cfg(feature = "locale-nl")]
+    assert_eq!(UI.language_tag, "nl");
     let chrome = Chrome::new(NativeGeometry {
         width: 352,
         height: 304,
@@ -257,10 +259,10 @@ fn trusted_status_band_uses_the_selected_language_and_focus_colour() {
             d::MUTED,
         ),
     ] {
-        let expected = if cfg!(feature = "locale-nl") {
-            dutch
-        } else {
-            english
+        let expected = match UI.language_tag {
+            "nl" => dutch,
+            "en" => english,
+            tag => panic!("unexpected graphics language {tag}"),
         };
         let mut visible = false;
         for tile in chrome.tiles().filter(|t| t.y >= 24 && t.y < 43) {
