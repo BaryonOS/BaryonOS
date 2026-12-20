@@ -5,7 +5,8 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import sys
-from common import BUILD, run_logged, save_json
+from common import ROOT, BUILD, run_logged, save_json
+from evidence_paths import build_reference, report_error
 from build import build
 from gate_contract import M3_CASES, M3_NONFAULT_CASES, M4_CASES
 from run import run_gate_case
@@ -23,7 +24,7 @@ def test_m2():
 
     def record(name, passed, evidence, requirements):
         suite["results"].append({"name": name, "passed": bool(passed),
-                                 "requirements": requirements, "evidence": evidence})
+                                 "requirements": requirements, "evidence": build_reference(evidence, ROOT)})
         save_json(path, suite)
         if not passed:
             raise RuntimeError(f"M2 gate failed: {name}")
@@ -57,13 +58,13 @@ def test_m2():
         record("m1-regression", baseline["passed"], baseline["run_directory"], ["M1"])
         suite.update(status="completed", passed=True)
     except Exception as exc:
-        suite.update(status="failed", passed=False, error=str(exc))
+        suite.update(status="failed", passed=False, error=report_error(exc))
         # A failure remains visible even if restoring the default image also fails.
         save_json(path, suite)
         try:
             build()
         except Exception as restore:
-            suite["restore_error"] = str(restore)
+            suite["restore_error"] = report_error(restore)
         raise
     finally:
         suite["finished_utc"] = datetime.now(timezone.utc).isoformat()
@@ -79,7 +80,7 @@ def test_m3():
 
     def record(name, guest, requirements):
         suite["results"].append({"name": name, "passed": bool(guest["passed"]),
-                                 "requirements": requirements, "evidence": guest["run_directory"]})
+                                 "requirements": requirements, "evidence": build_reference(guest["run_directory"], ROOT)})
         save_json(path, suite)
         if not guest["passed"]:
             raise RuntimeError(f"M3 gate failed: {name}")
@@ -88,14 +89,14 @@ def test_m3():
         run_logged(["cargo", "+1.100.0", "test", "--locked", "-p", "kernel-core"], "m3-host-tests")
         suite["results"].append({"name": "user-elf-frame-abi-host-tests", "passed": True,
                                  "requirements": ["KS-04", "USER_ELF", "RETURN_FLAGS"],
-                                 "evidence": str(BUILD / "logs/m3-host-tests.stdout.txt")})
+                                 "evidence": build_reference(BUILD / "logs/m3-host-tests.stdout.txt", ROOT)})
         save_json(path, suite)
         build(kernel_feature="milestone-m3", label="m3")
         run_logged([sys.executable, "-B", "-X", "utf8", "userspace/tests/test_probe.py",
                     "--elf", str(BUILD / "users/probe.elf")], "m3-user-artifact-tests")
         suite["results"].append({"name": "user-artifact-negative-tests", "passed": True,
                                  "requirements": ["USER_ELF", "USER_SYSCALL_FIXTURE"],
-                                 "evidence": str(BUILD / "logs/m3-user-artifact-tests.stdout.txt")})
+                                 "evidence": build_reference(BUILD / "logs/m3-user-artifact-tests.stdout.txt", ROOT)})
         save_json(path, suite)
         guest = run_gate_case("m3", "private-address-spaces-preemption-fairness-cleanup",
                               label="m3")
@@ -121,7 +122,7 @@ def test_m3():
                     "--elf", str(BUILD / "users/probe_large.elf")], "m3-large-artifact-tests")
         suite["results"].append({"name": "large-bss-artifact-host-tests", "passed": True,
                                  "requirements": ["MAPPING_CAPACITY", "USER_ELF"],
-                                 "evidence": str(BUILD / "logs/m3-large-artifact-tests.stdout.txt")})
+                                 "evidence": build_reference(BUILD / "logs/m3-large-artifact-tests.stdout.txt", ROOT)})
         save_json(path, suite)
         guest = run_gate_case("m3", "large-bss-image-exceeds-old-64-mapping-limit",
                               label="test-m3-large-image")
@@ -132,12 +133,12 @@ def test_m3():
                run_gate_case("m3", "m1-regression-after-m3", label="m1-after-m3"), ["M1"])
         suite.update(status="completed", passed=True)
     except Exception as exc:
-        suite.update(status="failed", passed=False, error=str(exc))
+        suite.update(status="failed", passed=False, error=report_error(exc))
         save_json(path, suite)
         try:
             build()
         except Exception as restore:
-            suite["restore_error"] = str(restore)
+            suite["restore_error"] = report_error(restore)
         raise
     finally:
         suite["finished_utc"] = datetime.now(timezone.utc).isoformat()
@@ -159,7 +160,7 @@ def test_m4():
 
     def record(name, passed, evidence, requirements):
         suite["results"].append({"name": name, "passed": bool(passed),
-                                 "requirements": requirements, "evidence": evidence})
+                                 "requirements": requirements, "evidence": build_reference(evidence, ROOT)})
         save_json(path, suite)
         if not passed:
             raise RuntimeError(f"M4 gate failed: {name}")
@@ -186,12 +187,12 @@ def test_m4():
         record("m1-regression-after-m4", guest["passed"], guest["run_directory"], ["M1"])
         suite.update(status="completed", passed=True)
     except Exception as exc:
-        suite.update(status="failed", passed=False, error=str(exc))
+        suite.update(status="failed", passed=False, error=report_error(exc))
         save_json(path, suite)
         try:
             build()
         except Exception as restore:
-            suite["restore_error"] = str(restore)
+            suite["restore_error"] = report_error(restore)
         raise
     finally:
         suite["finished_utc"] = datetime.now(timezone.utc).isoformat()

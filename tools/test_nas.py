@@ -16,6 +16,7 @@ import uuid
 
 from build import build
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import Scrubber, qemu_report_command
 from run_fpu import BOOT, private_path
 from run_system import check_esp, check_image
 import volume_disk
@@ -435,6 +436,18 @@ def evaluate(case, serial, raw_exit, timed_out):
     return evidence
 
 
+def report_text(text: str, handoff: Path | None) -> str:
+    if handoff is not None:
+        text = text.replace(str(handoff), "<handoff>")
+    return Scrubber(root=str(ROOT), build=str(BUILD), home=str(Path.home())).text(text)
+
+
+def published_stage(stage: dict, handoff: Path) -> dict:
+    # Keep the full executable path in memory for the cold parent's platform check.
+    command = [arg.replace(str(handoff), "<handoff>") for arg in qemu_report_command(stage["command"])]
+    return dict(stage, command=command, platform=dict(stage["platform"], qemu_path=command[0]))
+
+
 def run_case(case, parent=None, handoff=None):
     if handoff is None:
         raise ValueError("NAS runs require the private replay handoff directory")
@@ -540,7 +553,7 @@ def run_case(case, parent=None, handoff=None):
                   qemu_version=platform["qemu_version"],
                   firmware_sha256={"code": sha256(run / "OVMF_CODE.fd"),
                                    "vars_template": sha256(run / "OVMF_VARS.fd")},
-                  before_sha256=before, run_directory=str(run))
+                  before_sha256=before, run_directory=relative)
     start = time.monotonic()
     raw, stdout, stderr, timed_out = execute_raw(command, env, timeout=TIMEOUT.get(case, DEFAULT_TIMEOUT))
     report.update(raw_qemu_exit=raw, timed_out=timed_out,
@@ -593,12 +606,12 @@ def run_case(case, parent=None, handoff=None):
             raise ValueError("NAS source changed during execution")
         report["passed"] = True
     except (ValueError, replay_handoff.HandoffError) as error:
-        report["error"] = str(error)
+        report["error"] = report_text(str(error), handoff)
         # Never keep token bytes from a failed run.
         if capture is not None and capture.exists():
             capture.unlink()
-    save_json(run / "result.json", report)
-    print(f"NAS {case}: passed={report['passed']} raw={raw} {run}")
+    save_json(run / "result.json", published_stage(report, handoff))
+    print(f"NAS {case}: passed={report['passed']} raw={raw} {relative}")
     return report
 
 
@@ -614,7 +627,7 @@ def main():
         for case in FEATURES:
             stage = run_case(case, by_case.get(PARENTS.get(case)), handoff)
             by_case[case] = stage
-            summary["stages"].append(stage)
+            summary["stages"].append(published_stage(stage, handoff))
             save_json(path, summary)
             if stage["passed"] is not True:
                 raise ValueError(stage["error"])
@@ -622,13 +635,14 @@ def main():
             raise ValueError("Source changed during normal/cold NAS gate")
         summary["passed"] = True
     except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
-        summary["error"] = f"{type(error).__name__}: {error}"
+        summary["error"] = report_text(f"{type(error).__name__}: {error}", handoff)
     finally:
         # Disposable-VM test handles only; never kept after the gate.
         if handoff is not None:
             shutil.rmtree(handoff, ignore_errors=True)
     save_json(path, summary)
-    print(json.dumps({"passed": summary["passed"], "error": summary.get("error"), "report": str(path)}))
+    print(json.dumps({"passed": summary["passed"], "error": summary.get("error"),
+                      "report": path.relative_to(ROOT).as_posix()}))
     return 0 if summary["passed"] else 1
 
 

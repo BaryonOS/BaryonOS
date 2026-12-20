@@ -46,6 +46,7 @@ class SnapshotArtifactBinding(unittest.TestCase):
                          'loader': {'sha256': digest(self.loader)}}
         for owner, name, value in ((runner, 'ROOT', self.root),
                                    (runner, 'BUILD', self.build),
+                                   (m1_gate, 'ROOT', self.root),
                                    (m1_gate, 'BUILD', self.build)):
             patcher = patch.object(owner, name, value)
             patcher.start()
@@ -101,6 +102,7 @@ class SnapshotArtifactBinding(unittest.TestCase):
         raise AssertionError(f'Unexpected subprocess request: {command}')
 
     def test_matching_snapshot_reaches_runner_with_recorded_binding(self):
+        (Path(self.qemu).parent/'share').mkdir(parents=True)
         with patch.object(runner.subprocess, 'run', side_effect=self.fake_process) as child, \
                 patch.object(runner.subprocess, 'check_output', return_value='synthetic version'), \
                 redirect_stdout(io.StringIO()):
@@ -108,6 +110,20 @@ class SnapshotArtifactBinding(unittest.TestCase):
         self.assertEqual(child.call_count, 2)
         self.assertEqual(child.call_args_list[0].args[0][0], self.qemu)
         directory = Path(report['run_directory'])
+        saved = json.loads((directory/'result.json').read_bytes())
+        self.assertEqual(self.root/saved['run_directory'], directory)
+        self.assertNotIn(str(self.root), json.dumps(saved))
+        self.assertEqual(saved['firmware_source'], [self.code.name, self.variables.name])
+        self.assertEqual(saved['artifact_sha256']['OVMF_CODE.fd'], digest(self.code.read_bytes()))
+        self.assertEqual(saved['artifact_sha256']['OVMF_VARS.template.fd'], digest(self.variables.read_bytes()))
+        self.assertEqual(saved['command'][0], Path(self.qemu).name)
+        self.assertEqual(saved['command'][saved['command'].index('-L')+1], 'share')
+        self.assertEqual(report['command'], child.call_args_list[0].args[0])
+        volume = directory / 'volume.img'
+        seeded = runner.guest_record(dict(report, volume_path=str(volume)))
+        self.assertEqual(seeded['volume_path'], volume.relative_to(self.root).as_posix())
+        with self.assertRaises(ValueError):
+            runner.guest_record(dict(report, volume_path=str(self.root.parent / 'other.img')))
         self.assertEqual(json.loads((directory/'stream-hashes.json').read_bytes()), {
             'serial_sha256': digest(b'\xff\r\n'), 'stderr_sha256': digest(b'\xfe'),
             'result_sha256': digest((directory/'result.json').read_bytes()),
@@ -223,7 +239,7 @@ class SnapshotArtifactBinding(unittest.TestCase):
         self.assertEqual(calls, ['cold-1', 'cold-2', 'cold-3', 'missing', 'corrupt', 'ebs-retry', 'panic', 'hang'])
         self.assertEqual(compiler.call_count, 5)  # Four candidates, then normal restoration.
         suite = json.loads((self.build/'test-results.json').read_bytes())
-        self.assertEqual(Path(suite['results'][0]['evidence']), self.build/'logs/host-tests.stdout.txt')
+        self.assertEqual(suite['results'][0]['evidence'], 'build/logs/host-tests.stdout.txt')
         self.assertEqual(len(set(candidates.values())), 4)
 
 

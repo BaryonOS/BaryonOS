@@ -10,6 +10,7 @@ members = ["."]
 
 [features]
 native = []
+locale-nl = ["nieuw-os-graphics/locale-nl"]
 
 [dependencies]
 nieuw-os-graphics = { path = "../../../ui/graphics" }

@@ -503,6 +503,11 @@ class Report(unittest.TestCase):
             report = fake.run()
             self.assertTrue(report["passed"], report.get("error"))
             self.assertEqual(report["schema_version"], 2)
+            self.assertNotIn(str(fake.root), json.dumps(report))
+            self.assertEqual(report["command"][0], "qemu-system-x86_64")
+            run = fake.root / report["run_directory"]
+            self.assertEqual(run.parent, fake.build / "run")
+            self.assertEqual(json.loads((run / "result.json").read_text()), report)
             self.assertEqual(report["qemu_machine"], "pc-q35-8.2")
             self.assertEqual(report["command"][report["command"].index("-machine") + 1], "pc-q35-8.2")
             self.assertEqual(report["ovmf_code_sha256"], digest(b"code" * 64))

@@ -327,7 +327,7 @@ def bundle(manifest: dict, archive_sha256: str, manifest_sha256: str, image_sha2
         **{name: "launcher" if name.endswith(".ps1") else "documentation"
            for _, name in package_windows_qemu.PACKAGE_FILES},
         **{name: "notice or provenance" for _, name in
-           package_windows_qemu.LEGAL_NOTICES + package_windows_qemu.GRAPHICS_FILES},
+           package_windows_qemu.LEGAL_NOTICES + package_windows_qemu.graphics_files(manifest["kernel_feature"])},
     }
     files = manifest["files"]
     if set(files) != set(roles):

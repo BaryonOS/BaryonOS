@@ -1,6 +1,7 @@
 //! Fixed trusted border only. The app's assigned pixels are never chrome.
 use crate::{control::State, design as d};
 use nieuw_os_display_client::wire::{Geometry as NativeGeometry, Rectangle as Tile};
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use noto_sans_mono_bitmap::{get_raster, FontWeight, RasterHeight};
 
@@ -78,9 +79,10 @@ impl Chrome {
             return Err(Invalid);
         }
         let len = usize::from(tile.width) * usize::from(tile.height) * 4;
-        for p in out[..len].chunks_exact_mut(4) {
-            p.copy_from_slice(&d::BACKGROUND.to_le_bytes());
-        }
+        out[..len]
+            .as_chunks_mut::<4>()
+            .0
+            .fill(d::BACKGROUND.to_le_bytes());
         Ok(len)
     }
     fn strip(self, index: u8) -> Option<(u32, u32, u32, u32)> {
@@ -114,10 +116,13 @@ impl Chrome {
         {
             return Err(Invalid);
         }
-        let text = match state {
-            State::Inactive => "Invoer nog niet actief",
-            State::Focused => "Invoer actief",
-            State::Retired => "Werkruimte gesloten",
+        let text = match (state, UI.language_tag) {
+            (State::Inactive, "nl") => "Invoer nog niet actief",
+            (State::Focused, "nl") => "Invoer actief",
+            (State::Retired, "nl") => "Werkruimte gesloten",
+            (State::Inactive, _) => "Input not active",
+            (State::Focused, _) => "Input active",
+            (State::Retired, _) => "Window closed",
         };
         for y in 0..u32::from(tile.height) {
             for x in 0..u32::from(tile.width) {
@@ -226,5 +231,53 @@ impl Iterator for Tiles {
             }
             return Some(tile);
         }
+    }
+}
+
+#[test]
+fn trusted_status_band_uses_the_selected_language_and_focus_colour() {
+    #[cfg(feature = "locale-nl")]
+    assert_eq!(UI.language_tag, "nl");
+    let chrome = Chrome::new(NativeGeometry {
+        width: 352,
+        height: 304,
+        epoch: 1,
+    })
+    .unwrap();
+    for (state, english, dutch, ink) in [
+        (
+            State::Inactive,
+            "Input not active",
+            "Invoer nog niet actief",
+            d::MUTED,
+        ),
+        (State::Focused, "Input active", "Invoer actief", d::ACCENT),
+        (
+            State::Retired,
+            "Window closed",
+            "Werkruimte gesloten",
+            d::MUTED,
+        ),
+    ] {
+        let expected = match UI.language_tag {
+            "nl" => dutch,
+            "en" => english,
+            tag => panic!("unexpected graphics language {tag}"),
+        };
+        let mut visible = false;
+        for tile in chrome.tiles().filter(|t| t.y >= 24 && t.y < 43) {
+            let mut out = [0; 1024];
+            let n = chrome.render(tile, state, &mut out).unwrap();
+            for (i, pixel) in out[..n].as_chunks::<4>().0.iter().enumerate() {
+                let x = tile.x + i as u32 % u32::from(tile.width);
+                let y = tile.y + i as u32 / u32::from(tile.width);
+                if (27..43).contains(&y) {
+                    let colour = glyph(expected, 24, 27, x, y, d::SURFACE, ink);
+                    visible |= colour != d::SURFACE;
+                    assert_eq!(*pixel, colour.to_le_bytes(), "{state:?} at {x},{y}");
+                }
+            }
+        }
+        assert!(visible);
     }
 }

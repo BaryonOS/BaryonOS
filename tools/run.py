@@ -13,6 +13,7 @@ import subprocess
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import build_reference, qemu_report_command
 from gate_contract import (
     FAIL_MARKERS as BASE_FAIL_MARKERS,
     MILESTONE_MARKERS as BASE_MILESTONE_MARKERS,
@@ -474,7 +475,8 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
             report.update(m5_case=m5_case, disk_oracle=disk_result)
             report["passed"] = report["passed"] and disk_result["passed"]
             report["profile"] += "; readonly synthetic virtio-blk00:05.0" if m5_case != "no-device" else "; M5 target absent"
-        save_json(run_dir / "result.json", report)
+        published = guest_record(report)
+        save_json(run_dir / "result.json", published)
         # Keep raw stream digests out of reports that may be redacted for publication.
         save_json(run_dir / "stream-hashes.json", {
             "result_sha256": sha256(run_dir / "result.json"),
@@ -483,8 +485,18 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         })
         print(stdout, end="")
         print(stderr, end="")
-        print(f"QEMU raw={rc}; expected={expected_exit}; timeout={timed_out}; expectation_pass={report['passed']}; {run_dir}")
+        print(f"QEMU raw={rc}; expected={expected_exit}; timeout={timed_out}; expectation_pass={report['passed']}; {published['run_directory']}")
         return report
+
+
+def guest_record(report):
+    """Keep live paths for command validation and publish only portable references."""
+    record = dict(report, command=qemu_report_command(report["command"]),
+                  run_directory=build_reference(report["run_directory"], ROOT),
+                  firmware_source=[Path(path).name for path in report["firmware_source"]])
+    if "volume_path" in report:
+        record["volume_path"] = build_reference(report["volume_path"], ROOT)
+    return record
 
 
 def run_gate_case(phase, group, *, label=None):

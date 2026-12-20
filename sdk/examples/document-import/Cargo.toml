@@ -17,6 +17,7 @@ zune-inflate = { version = "=0.2.54", default-features = false }
 [features]
 default = []
 host-cli = []
+locale-nl = []
 
 [[bin]]
 name = "docx-text"

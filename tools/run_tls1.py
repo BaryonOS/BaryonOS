@@ -36,6 +36,7 @@ import uuid
 
 from common import ROOT, BUILD, TARGET, environment, firmware, qemu_machine, sha256, source_hash
 from build_users import inspect_user
+from evidence_paths import qemu_report_command, report_error
 from run_fpu import private_path, publish_json, load_json
 from run_system import check_esp
 from run_network_service import BOOT, FORBIDDEN, execute_native, record_streams
@@ -206,7 +207,7 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
         command += ["-L", str(Path(qemu).parent / "share")]
     report = dict(schema_version=1, passed=False, case=case, kernel_feature=feature,
                   label="TEST time and TEST CA (QEMU only); not T1 and not N03 acceptance",
-                  source_sha256=frozen, manifest=manifest, run_directory=str(directory), timeout_s=timeout,
+                  source_sha256=frozen, manifest=manifest, run_directory=rel, timeout_s=timeout,
                   started_utc=datetime.now(timezone.utc).isoformat(), raw_qemu_exit=None, timed_out=False)
     log = directory / "peer.json"
     begin = time.monotonic()
@@ -228,7 +229,7 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
             stage = "guest execution"
             started = time.monotonic()
             rc, stdout_raw, stderr_raw, timed_out, overflow = execute_native(command, env, timeout=timeout)
-            report.update(command=command, duration_s=time.monotonic() - started, raw_qemu_exit=rc,
+            report.update(command=qemu_report_command(command), duration_s=time.monotonic() - started, raw_qemu_exit=rc,
                           timed_out=timed_out, output_overflow=overflow,
                           stdout_sha256=hashlib.sha256(stdout_raw).hexdigest())
             if timed_out:
@@ -269,8 +270,8 @@ def run_tls1(case, timeout, frozen, peer_binary, parent_namespaces):
         report["passed"] = True
     except (ValueError, KeyError, TypeError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         # Process errors can contain private paths and full command lines.
-        detail = f": {error}" if stage == "evidence" and isinstance(error, ValueError) else ""
-        report["error"] = f"{stage}: {type(error).__name__}{detail}"
+        detail = report_error(error, build=BUILD) if stage == "evidence" and isinstance(error, ValueError) else type(error).__name__
+        report["error"] = f"{stage}: {detail}"
         if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
             # Preserve the first timeout if peer cleanup also exceeds its limit.
             report.setdefault("timeout_stage", stage)

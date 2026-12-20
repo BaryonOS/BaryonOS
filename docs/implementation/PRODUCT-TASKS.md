@@ -31,6 +31,12 @@ merged cases, already described work and deliberate exclusions.
 
 ## Execution
 
+The [professional application checks](SUITE-TASKS.md) extend the same tasks
+across 32 applications. Apply their checks only to the remaining work and
+retain the original profile, owner and acceptance conditions. The 401
+application references include 5 reused checks, 289 refinements and 107
+additional outcomes. They do not renumber the cases below.
+
 Find the FR row in the [matrix](../FULL-TEST-RELEASE.md#acceptance-matrix)
 and retain its owners, interfaces, failure cases and evidence levels. For
 cross-domain work use the [scope decision](../decisions/ADR-RELEASE-SCOPE-20261203.md)
@@ -112,7 +118,7 @@ any inapplicable condition with its reason in the same evidence.
 | 015 | [Refine][profiles-and-users] | FR-S03 | Option | **Break reminders.** Choose a break interval and verify the reminder and screen-time total. Exclude locked time and other profiles. Disable reminders, clear local totals and verify that no more alerts appear. |
 | 016 | Add | FR-U01 | Option | **Desktop widgets.** Add a bundled local clock, move it and remove it. Check that removal ends its jobs and that adding it grants no network or file access. |
 | 017 | [Refine][full-test-release] | FR-A13 | Base | **Link handlers.** Choose and reset a handler for one scheme. Reject unsupported schemes, preserve other defaults and recover after uninstall without sending a URL elsewhere. |
-| 018 | [Refine][capability-matrix] | FR-A13 | Option | **Local shortcuts.** Compose two permitted actions, preview their data flow and cancel between steps. A revoked grant stops the affected action without elevation. |
+| 018 | [Refine][capability-matrix] | FR-A13 | Option | **Local shortcuts.** Compose two permitted actions, preview their data flow and cancel between steps. A revoked grant stops the affected action without elevation. Use [fl01 and fl13](SUITE-TASKS.md#workflows) for preview and revocation across steps. |
 
 ### Displays and screen capture
 
@@ -122,7 +128,7 @@ any inapplicable condition with its reason in the same evidence.
 | 020 | [Refine][rubric-v3-proposal] | FR-H02 | Base | **Display modes.** Change resolution and supported rotation on one monitor. Revert an unconfirmed or unreadable mode automatically without displacing other displays. |
 | 021 | [Refine][accessibility-matrix] | FR-S03 | Option | **Evening colour.** Schedule a warmer display by local times or manually chosen region. Check a clock change and override without requiring location or altering exported colours. |
 | 022 | [Refine][full-test-release] | FR-A09 | Option | **Video capture.** Start and stop a selected recording with a visible indicator. Exclude other surfaces and unselected sound. End capture on lock or source loss and handle full storage. |
-| 023 | [Refine][capability-matrix] | FR-A09 | Option | **Text from images.** Recognise text locally inside a chosen capture only. Preview uncertain results, copy on request and discard intermediate images on cancel. |
+| 023 | [Refine][capability-matrix] | FR-A09 | Option | **Text from images.** Recognise text locally inside a chosen capture only. Preview uncertain results, copy on request and discard intermediate images on cancel. Use [no10](SUITE-TASKS.md#notebooks) as the notebook fixture for this same test. |
 | 024 | [Refine][full-test-release] | FR-A09 | Base | **Still capture.** Exercise each supported window, display and rectangle selection across scales. Cancel without a file. Exclude private overlays and pixels outside the selection. |
 
 ### Files and search
@@ -131,7 +137,7 @@ any inapplicable condition with its reason in the same evidence.
 |---|---|---|---|---|
 | 025 | [Refine][desktop-shell] | FR-A01 | Option | **Two folders.** Show two authorised folders side by side. Move a selection by drag and by keyboard. A refused destination leaves the source intact. |
 | 026 | [Refine][desktop-shell] | FR-A01 | Option | **Folder tabs.** Open two folders, switch and close by keyboard. Keep selection per tab and remove stale names when access changes. |
-| 027 | [Refine][full-test-release] | FR-A01 | Option | **Batch rename.** Preview source and target names. Handle duplicate targets and interruption with a recoverable change list. Cancellation before commit changes nothing. |
+| 027 | [Refine][full-test-release] | FR-A01 | Option | **Batch rename.** Preview source and target names. Handle duplicate targets and interruption with a recoverable change list. Cancellation before commit changes nothing. Check catalogue identity through [li16](SUITE-TASKS.md#photo-library) when renaming a photo series. |
 | 028 | Add | FR-A01 | Option | **Names from music tags.** Feed selected local tags into 027. Show missing tags and collisions, reject path separators and preserve tracks and metadata when cancelled. |
 | 029 | [Refine][full-test-release] | FR-O07 | Option | **Saved searches.** Save a query as a live folder. Rename an item and withdraw access to another. Refresh results and counts without exposing the withdrawn item. |
 | 030 | [Refine][capability-matrix] | FR-O03 | Option | **File tags.** Tag a folder and file, find both offline and remove one tag. Keep labels private to the authorised profile and exclude them from ordinary exports. |
@@ -140,7 +146,7 @@ any inapplicable condition with its reason in the same evidence.
 | 033 | [Refine][desktop-shell] | FR-A01 | Option | **Pinned folders.** Pin and unpin an authorised folder. A removed or inaccessible volume must leave no stale private path or newly granted access. |
 | 034 | Add | FR-A01 | Base | **Hidden files and suffixes.** Reveal and hide hidden entries on request without broadening access. Show the real suffix of a double-extension file before opening it, including after switching views. |
 | 035 | [Refine][desktop-shell] | FR-A01 | Base | **Path navigation.** Enter a permitted path and copy it explicitly. Handle invalid or restricted paths without enumerating inaccessible parents or keeping sensitive history. |
-| 036 | [Refine][capability-matrix] | FR-A13 | Option | **File templates.** Create a file from a user-selected template. Keep the template unchanged and reject a missing or inaccessible source without creating an empty replacement. |
+| 036 | [Refine][capability-matrix] | FR-A13 | Option | **File templates.** Create a file from a user-selected template. Keep the template unchanged and reject a missing or inaccessible source without creating an empty replacement. Use [no25](SUITE-TASKS.md#notebooks), [fo16](SUITE-TASKS.md#forms) and [bo05](SUITE-TASKS.md#board) to test empty copies without prior answers. |
 | 037 | [Refine][desktop-shell] | FR-O03 | Base | **Recent items.** Clear one entry or the profile list, then disable recording and reopen a file. Verify that search suggestions and app menus respect the change after restart. |
 
 ### Space, backup and import
@@ -166,11 +172,11 @@ any inapplicable condition with its reason in the same evidence.
 | 054 | Add | FR-B01 | Option | **Password warnings.** Use local synthetic weak and previously exposed entries with 053. Explain unavailable or stale local data. Never transmit entries or derived lookup values. |
 | 055 | Add | FR-A02 | Option | **Offline translation.** Install a selected, authenticated language pack separately from text processing. Translate offline, remove the pack and report missing languages without remote fallback. |
 | 056 | Add | FR-A02 | Option | **Dictionary.** Look up only a selected word locally. Handle missing entries and return focus and selection without sending or retaining surrounding text. |
-| 057 | [Refine][capability-matrix] | FR-S03 | Option | **User fonts.** Install a validated font for one user. Isolate a corrupt file, report duplicates and restore readable fallback after removal without changing another profile. |
+| 057 | [Refine][capability-matrix] | FR-S03 | Option | **User fonts.** Install a validated font for one user. Isolate a corrupt file, report duplicates and restore readable fallback after removal without changing another profile. Check reversible activation and fallback in [ft08 and ft15](SUITE-TASKS.md#fonts). |
 | 058 | Add | FR-A05 | Option | **Maps and routes.** Download a chosen region and plan an offline route between typed places. Work with location denied. Clear saved places and avoid implicit trip history. |
 | 059 | Add | FR-A04 | Option | **Digital books.** Open a supported test book offline, change text size, mark a passage and resume after restart. Keep reading position private and support screen reading. |
 | 062 | Add | FR-P04 | Option | **Household photo library.** Invite a member to a chosen encrypted album. Keep other photos private. Test membership withdrawal through 325 and explain the limits for copies already received. |
-| 063 | [Refine][full-test-release] | FR-L02 | Option | **Writing help.** Improve or summarise selected text locally. Show a reversible preview and preserve the original on model removal, cancellation or refusal. |
+| 063 | [Refine][full-test-release] | FR-L02 | Option | **Writing help.** Improve or summarise selected text locally. Show a reversible preview and preserve the original on model removal, cancellation or refusal. For [w35](SUITE-TASKS.md#writer), accept or reject each proposed paragraph edit and exclude adjacent text. |
 | 064 | [Refine][accessibility-matrix] | FR-L02 | Option | **Notification summaries.** Summarise only explicitly selected, eligible messages locally. Preserve originals and urgency. Exclude hidden content and fall back to ordinary grouping without AI. |
 | 065 | Add | FR-S03 | Option | **Alarms and timers.** Run an alarm, timer and stopwatch offline. Test suspend and a clock change. Avoid duplicate alerts and state when wake from power-off is unsupported. |
 
@@ -321,7 +327,7 @@ any inapplicable condition with its reason in the same evidence.
 | 186 | [Refine][full-test-release] | FR-K02 | Option | **Disposable apps.** Launch an eligible app with temporary private storage and no inherited grants. Retain only explicitly exported results after exit or crash and check resource cleanup. |
 | 187 | [Refine][full-test-release] | FR-K02 | Later | **Virtual machines.** Start a supported guest under resource limits, checkpoint and restore it. Keep host folders, devices and network unavailable unless separately selected. Reject an incompatible checkpoint. |
 | 188 | Add | FR-K02 | Later | **Development containers.** Start two local environments with different toolchains. Isolate processes, storage, network and quotas. Remove one without deleting the other's state or selected source files. |
-| 190 | [Refine][roadmap] | FR-U01 | Later | **Terminal sessions.** Open tabs and split panes from distinct profiles. Check focus, working directory, exit and history isolation. Closing a pane must expose pending work and clear secret input. |
+| 190 | [Refine][roadmap] | FR-U01 | Later | **Terminal sessions.** Open tabs and split panes from distinct profiles. Check focus, working directory, exit and history isolation. Closing a pane must expose pending work and clear secret input. Use [cd13](SUITE-TASKS.md#code) and [tr13](SUITE-TASKS.md#terminal) for a shared editor session. |
 | 191 | [Refine][full-test-release] | FR-A11 | Option | **App selection export.** Export selected app identifiers and source references only. Reinstall through existing authenticity checks, report unavailable versions and skip private data and previous grants. |
 | 192 | [Refine][full-test-release] | FR-A12 | Option | **Package history.** Inspect an update transaction and reverse it only within current version policy. Reject unsupported reversal and preserve user data and valid dependent packages. |
 | 193 | Add | FR-A12 | Later | **System extensions.** List origin, version and permissions separately from apps. Require an approved extension boundary. Test signed update, removal and refused changes without privileged fallback. |
@@ -358,7 +364,7 @@ any inapplicable condition with its reason in the same evidence.
 | 222 | Add | FR-A05 | Option | **Feed reader.** Subscribe to selected RSS or Atom sources. Read cached items offline, block automatic third-party media and stop scheduled requests on unsubscribe. |
 | 223 | [Refine][cursor-system] | FR-A09 | Option | **Colour sampler.** Use the capture boundary from 024 for one pixel. Return its colour and profile only, honour protected surfaces and end access on cancellation. |
 | 224 | Add | FR-A08 | Option | **Function plots.** Plot a function with a discontinuity. Check scale and gaps against reference points, give an accessible value table and report invalid input without losing the expression. |
-| 225 | [Refine][capability-matrix] | FR-A13 | Later | **Scripted tasks.** Use the developer profile and 018 for an explicitly selected local script. Preview required rights, enforce time limits and cancel pending runs on change or revocation. |
+| 225 | [Refine][capability-matrix] | FR-A13 | Later | **Scripted tasks.** Use the developer profile and 018 for an explicitly selected local script. Preview required rights, enforce time limits and cancel pending runs on change or revocation. Check the pinned routine and live grant together in [fl13 and fl16](SUITE-TASKS.md#workflows). |
 | 227 | [Reuse][adr-release-scope-20261203] | FR-H02 | Base | **Mixed display scales.** Move windows, focus indicators and the pointer between differently scaled displays. Verify target positions, text and clipping before and after reconnect. |
 | 228 | [Refine][roadmap] | FR-H02 | Later | **Per-app graphics device.** Choose a supported processor for one app. Show the effective device and test removal or unavailability without data loss or weakening device isolation. |
 | 229 | [Refine][adr-release-scope-20261203] | FR-H02 | Later | **Game latency.** Compare matched input-to-display measurements under load with and without the selected mode. Preserve thermal limits, assistive controls and background task quotas. |
@@ -455,7 +461,7 @@ any inapplicable condition with its reason in the same evidence.
 | 318 | [Refine][rubric-v3-proposal] | FR-A13 | Option | **Special paper.** Use 278 to preview an envelope or custom size. Verify orientation and printable area. Reject unsupported media before feeding paper. |
 | 319 | [Refine][adr-release-scope-20261203] | FR-H01 | Base | **Basic touchpad.** Exercise two-finger scrolling and tap-to-click on the reference laptop. Toggle each separately and check accidental contact while typing and after wake. |
 | 320 | [Refine][capability-matrix] | FR-U01 | Option | **Calendar in the shell.** Show upcoming items from selected calendars in local time. Update after offline edits, hide private details on lock and remove stale items when access ends. |
-| 322 | [Refine][local-privacy-contract] | FR-L02 | Option | **Local image generation.** Use a selected, authenticated local model and explicit prompt. Test insufficient resources, cancellation and removal without network inference, retained prompt or implicit saving. |
+| 322 | [Refine][local-privacy-contract] | FR-L02 | Option | **Local image generation.** Use a selected, authenticated local model and explicit prompt. Test insufficient resources, cancellation and removal without network inference, retained prompt or implicit saving. Apply [ge02, ge11 and ge13](SUITE-TASKS.md#spectrum) to model limits, retention and export. |
 | 323 | [Reuse][full-test-release] | FR-P04 | Base | **Received items.** Open a shared item through an eligible app with item-scoped access. Refuse an unavailable handler, refresh on withdrawal and remove stale listings and previews. |
 | 324 | Add | FR-A12 | Option | **Subscription overview.** List only selected, supported recurring services with source and renewal date. Separate hiding from confirmed cancellation. Simulate an unavailable provider without initiating payment. |
 | 325 | [Refine][full-test-release] | FR-P04 | Option | **Household removal.** Remove one member of 062 and check remaining access, future revisions and key changes on reconnect. Explain retained independent copies and preserve unrelated memberships. |
