@@ -383,19 +383,23 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
             ("Orbit", 700, 692, b"\xff\xff\xff"),
             ("Files content", 620, 550, b"\xff\xfd\xf9"),
             ("Calculator content", 984, 250, b"\xfb\xfc\xfe"),
-            ("Calculator bottom", 1180, 610, b"\xfb\xfc\xfe"),
         ):
             if any(pixel(x, y) != color for y in range(y0, y0 + 8) for x in range(x0, x0 + 64)):
                 raise ValueError(f"Product {region} has not painted the restored light theme")
+        # History occupies the former blank strip. Check both gutters and the control.
+        if any(pixel(x, y) != b"\xfb\xfc\xfe" for y in range(604, 620)
+               for start in (932, 1228) for x in range(start, start + 24)):
+            raise ValueError("Product Calculator bottom has not painted the restored light theme")
         # Require text and its own background in the same region. A stale
         # dark tile or an unpainted area must not count as text.
         for region, x0, y0, x1, y1, ink, background in (
             ("Files heading", 58, 174, 108, 199, b"\x15\x1d\x31", b"\xff\xfd\xf9"),
             ("Calculator keys", 955, 380, 1215, 525, b"\x11\x17\x26", b"\xfb\xfc\xfe"),
+            ("Calculator history", 956, 604, 1228, 620, b"\x11\x17\x26", b"\xff\xff\xff"),
         ):
             counts = Counter(pixel(x, y) for y in range(y0, y1) for x in range(x0, x1))
             if (counts[ink] < 40 or counts[background] * 10 < counts.total()
-                    or counts.keys() & (SYSTEM_DARK_SURFACES | {b"\0\0\0", b"\x22\x26\x3a"})):
+                    or counts.keys() & (SYSTEM_DARK_SURFACES | {b"\0\0\0", b"\x22\x26\x3a", b"\x08\x0a\x16"})):
                 raise ValueError(f"Product {region} has not painted the restored light theme")
         result["light_shell_observed"] = True
         result["light_apps_observed"] = True

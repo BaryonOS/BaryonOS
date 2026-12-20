@@ -851,7 +851,16 @@ class ProductBundleTests(unittest.TestCase):
                         fill(87, 174, 16, 12, b"\x11\x14\x1d")
                 if not settings.get("stale_calculator"):
                     fill(984, 250, 64, 8, b"\xfb\xfc\xfe")
-                    fill(1180, 610, 64, 8, b"\xfb\xfc\xfe")
+                    fill(932, 604, 320, 16, b"\xfb\xfc\xfe")
+                    fill(956, 604, 272, 16, b"\xff\xff\xff")
+                    if not settings.get("blank_history"):
+                        fill(966, 608, 10, 8, b"\x11\x17\x26")
+                    if settings.get("stale_history"):
+                        fill(1180, 610, 16, 8, b"\x22\x26\x3a")
+                    if settings.get("dark_history_inset"):
+                        fill(1180, 610, 16, 8, b"\x08\x0a\x16")
+                    if settings.get("stale_gutter"):
+                        fill(932, 610, 16, 8, b"\x22\x26\x3a")
                     fill(955, 380, 260, 145, b"\xfb\xfc\xfe")
                     if not settings.get("blank_keys"):
                         fill(975, 396, 12, 12, b"\x11\x17\x26")
@@ -1158,6 +1167,18 @@ class ProductBundleTests(unittest.TestCase):
 
     def test_light_chrome_cannot_substitute_for_calculator(self):
         self.assert_light_refused("stale_calculator")
+
+    def test_blank_history_control_is_refused(self):
+        self.assert_light_refused("blank_history")
+
+    def test_stale_dark_tile_in_history_is_refused(self):
+        self.assert_light_refused("stale_history")
+
+    def test_dark_calculator_inset_in_light_history_is_refused(self):
+        self.assert_light_refused("dark_history_inset")
+
+    def test_unrestored_canvas_beside_history_is_refused(self):
+        self.assert_light_refused("stale_gutter")
 
     def test_light_calculator_background_without_keys_is_refused(self):
         self.assert_light_refused("blank_keys")
