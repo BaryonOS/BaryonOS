@@ -492,7 +492,9 @@ impl Layout {
             x: self.workspace_panel.x
                 + d::PANEL_INSET
                 + (index as u32 % columns) * (width + d::GAP),
-            y: self.workspace_panel.y + 52 + (index as u32 / columns) * d::ROW_PITCH,
+            y: self.workspace_panel.y
+                + if self.height < 360 { 52 } else { 84 }
+                + (index as u32 / columns) * d::ROW_PITCH,
             width,
             height: d::ROW_HEIGHT,
         }
@@ -918,8 +920,8 @@ impl<'a> Frame<'a> {
         }
         let layout = self.layout;
         match self.view.screen {
-            Screen::Deleted | Screen::ConfirmPurge => {}
-            Screen::Material | Screen::Filter => {
+            Screen::Deleted | Screen::ConfirmPurge | Screen::Filter => {}
+            Screen::Material => {
                 if let Some(divider) = layout.detail_x {
                     paint.file_details(self.view, layout, divider);
                     for action in self.file_actions.iter().flatten() {
@@ -2013,6 +2015,7 @@ impl<'a> Frame<'a> {
                 let parent = Some(SemanticId::Window);
                 let heading = match self.view.screen {
                     Screen::Rename => Some((rename_heading(self.view), None)),
+                    Screen::Filter => Some((UI.projects, Some(UI.browse))),
                     Screen::ConfirmPurge => Some((UI.fs_purge_title, Some(UI.fs_purge_warning))),
                     _ => None,
                 };
@@ -2759,7 +2762,7 @@ impl Paint<'_> {
             Screen::Rename => (rename_heading(view), UI.editor_rename_help),
             Screen::Organize => (UI.save_project, UI.pick_project),
             Screen::History => (UI.editor_versions, UI.editor_restore_help),
-            Screen::Filter => (UI.organize, UI.browse),
+            Screen::Filter => (UI.projects, UI.browse),
             Screen::Deleted => (
                 UI.fs_recent,
                 if view.editable {
@@ -2794,7 +2797,12 @@ impl Paint<'_> {
         } else if !compact {
             self.elided(
                 panel.x + 16,
-                panel.y + 60,
+                panel.y
+                    + if view.screen == Screen::Filter {
+                        48
+                    } else {
+                        60
+                    },
                 explanation,
                 panel.width - 32,
                 (Size::Small, Weight::Regular),
@@ -2873,7 +2881,11 @@ impl Paint<'_> {
                         label,
                         view.focus == Focus::FilterSlot(i),
                         true,
-                        ButtonStyle::Secondary,
+                        if workspace.filter_slot() == Some(i) {
+                            ButtonStyle::Primary
+                        } else {
+                            ButtonStyle::Secondary
+                        },
                         d::ROW_RADIUS,
                     );
                 }

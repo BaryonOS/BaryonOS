@@ -89,6 +89,16 @@ impl Workspace {
     pub fn filter(&self) -> ListFilter {
         self.filter
     }
+    pub(crate) fn filter_slot(&self) -> Option<usize> {
+        match self.filter {
+            ListFilter::All => Some(0),
+            ListFilter::Uncollected => Some(1),
+            ListFilter::Collection(id) => {
+                let index = usize::from(id).checked_sub(1)?;
+                self.collections.get(index)?.present.then_some(index + 2)
+            }
+        }
+    }
     pub fn selected_collection(&self) -> usize {
         self.selected_collection
     }

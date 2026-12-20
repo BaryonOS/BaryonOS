@@ -1375,7 +1375,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.focus = match (from, self.screen) {
             (Screen::Deleted, _) => Focus::RecentlyDeleted,
-            (_, Screen::Material) => Focus::Search,
+            (Screen::Filter, _) => Focus::Filter,
             (_, Screen::Deleted) => Focus::DeletedItem(self.workspace.selected_deleted),
             _ => Focus::Document,
         };
@@ -1840,7 +1840,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Filter => {
                 self.load_collections()?;
                 self.screen = Screen::Filter;
-                self.focus = Focus::FilterSlot(0);
+                self.focus = self
+                    .workspace
+                    .filter_slot()
+                    .map_or(Focus::FormCancel, Focus::FilterSlot);
                 self.invalidate()
             }
             Focus::Rename => self.begin_rename(),
