@@ -395,7 +395,9 @@ fn rejected_replacement_preserves_full_undo_and_pending_redo() {
                 ui.view().contents,
                 Some("é!".repeat(undo::EDITS - 1).as_str())
             );
-            for _ in 0..undo::EDITS - 1 {
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("é!".repeat(undo::EDITS).as_str()));
+            for _ in 0..undo::EDITS {
                 keys.control(&mut ui, PhysicalKey::Z);
             }
             assert_eq!(ui.view().contents, Some(""));

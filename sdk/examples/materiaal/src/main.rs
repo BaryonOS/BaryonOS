@@ -243,13 +243,15 @@ pub extern "C" fn materiaal_main() -> ! {
     // SAFETY: This is the sole access to this static, acquired once in the
     // nonreturning entry and retained by the sole `App`.
     let damage = unsafe { &mut *MATERIAAL_DAMAGE.0.get() };
-    let mut app = if session_preview || window_session {
-        App::with_damage_cache(controller, input, surface, geometry, damage)
+    // Keep a single construction path on the 64 KiB stack. An empty
+    // cache preserves the dense-frame oracle for diagnostic profiles.
+    let cache: &mut [u64] = if session_preview || window_session {
+        damage
     } else {
-        // Historical diagnostic profiles retain their dense-frame oracle.
-        App::new(controller, input, surface, geometry)
-    }
-    .unwrap_or_else(|_| fail(11));
+        &mut []
+    };
+    let mut app = App::with_damage_cache(controller, input, surface, geometry, cache)
+        .unwrap_or_else(|_| fail(11));
     if window_session {
         app.enable_clipboard();
         app.enable_retained().unwrap_or_else(|_| fail(11));
