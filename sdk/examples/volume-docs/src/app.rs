@@ -98,9 +98,8 @@ const ARCHIVE_CUT: u64 = 18;
 /// S09 O13 N38: READ timeout and simulated READ, WRITE and FLUSH errors.
 #[cfg(feature = "archive-portal")]
 const ARCHIVE_LATCH: u64 = 31;
-/// S09 O13 N38 slice 2 (f): syscall 0x44 on test-scripted kernel latch
-/// entries [0, 10) and [10, 20); the archive handle's scope is [0, 15) and the
-/// kernel adds three handles (words 576, 584, 592). No injected fault.
+/// N38 (f/d/g/l). The portal holds [0, 15) and three control handles.
+/// Its successor receives [5, 40), including both WRITE fault ranges.
 #[cfg(feature = "archive-portal")]
 const ARCHIVE_LATCH_0X44: u64 = 32;
 /// S09 K5 per-disk admission (F1, F2): kernel holds on disk 0 and disk 1,
@@ -1513,13 +1512,28 @@ fn portal(app: &mut App, case: u64) {
             check(app.list(0, 941).1 == 0, 942);
             let (first, refused, last) = ([0xa5; SECTOR], [0x5a; SECTOR], [0x3c; SECTOR]);
             // (f3) No entry, or only part of one: -5. (f2) READ only, although
-            // the scope wholly contains both open entries: refused.
+            // the scope wholly contains the first open entry: refused.
             for (device, step) in [(none, 943), (partial, 944), (read_only, 945)] {
                 check(native::block_latch(device) == Err(Kernel(-5)), step);
             }
             // Nothing was latched: a WRITE into each entry is admitted.
             check(disk.write(3, &first).is_ok(), 946);
             check(disk.write(12, &first).is_ok(), 947);
+            // RQ2: latch the first entry before reset acknowledgement.
+            let ticket = native::block_read(device, 1, 0, 128).unwrap_or_else(|_| fail(1107));
+            app.wait_gate(3);
+            check(native::block_latch(device) == Ok(0), 1108);
+            app.wait_gate(4);
+            check(
+                native::block_wait(device, ticket, &mut [0; 128], disk::POLL_LIMIT)
+                    == Err(Kernel(-13)),
+                1109,
+            );
+            check(
+                native::block_write(device, 3, &refused) == Err(Kernel(-5)),
+                1110,
+            );
+            // The same scope is idempotent on the recovered lane.
             // (f1, f4) [0, 15) wholly contains [0, 10), which then refuses
             // WRITEs, and only part of [10, 20), which stays open.
             check(native::block_latch(device) == Ok(0), 948);
@@ -1893,11 +1907,59 @@ fn run() {
             app.write(1, 0, b"K5b", 1, 980);
             app.report(760)
         }
+        // N38(d/g/l) only. Gate 2 follows the portal's exit and a fresh
+        // grant for [5, 40). Relative sectors 0 and 9 map to disk sectors 5 and 14.
+        #[cfg(feature = "archive-portal")]
+        ARCHIVE_LATCH_0X44 => {
+            use nieuw_os_sdk_runtime::Error::Kernel;
+            app.phase(1);
+            app.wait_gate(2);
+            let device = BlockDevice::from_handle(
+                Handle::from_raw(support::word(504)).unwrap_or_else(|_| fail(1111)),
+            );
+            let refused = [0x5a; SECTOR];
+            check(
+                native::block_write(device, 0, &refused) == Err(Kernel(-5)),
+                1112,
+            );
+            // The broker times out sector 35 and observes a malformed completion
+            // on sector 37. Test another sector in each range before polling.
+            for (relative, byte, gate, step) in [(30, 0x35, 3, 1118), (32, 0x37, 4, 1121)] {
+                let ticket = native::block_write(device, relative, &[byte; SECTOR])
+                    .unwrap_or_else(|_| fail(step));
+                app.wait_gate(gate);
+                check(
+                    native::block_write(device, relative + 1, &refused) == Err(Kernel(-5)),
+                    step + 1,
+                );
+                check(
+                    native::block_wait(device, ticket, &mut [], disk::POLL_LIMIT)
+                        == Err(Kernel(-16)),
+                    step + 2,
+                );
+            }
+            let ticket = submit(|| native::block_write(device, 9, &[0x69; SECTOR]))
+                .unwrap_or_else(|_| fail(1113));
+            check(
+                native::block_wait(device, ticket, &mut [], disk::POLL_LIMIT).is_ok(),
+                1114,
+            );
+            check(
+                native::block_wait(device, ticket, &mut [], 1) == Err(Kernel(-1)),
+                1115,
+            );
+            check(native::block_latch(device) == Ok(0), 1116);
+            check(
+                native::block_write(device, 9, &refused) == Err(Kernel(-5)),
+                1117,
+            );
+            app.report(760)
+        }
         // The ordinary app holds no archive authority; it reports its domain
         // only after the portal finished its archive I/O (kernel gate 2).
         #[cfg(feature = "archive-portal")]
         ARCHIVE_EXPORT | ARCHIVE_RESTORE | ARCHIVE_CORRUPT | ARCHIVE_CONFLICT | ARCHIVE_FULL
-        | ARCHIVE_USTAR | ARCHIVE_ABSENT | ARCHIVE_CUT | ARCHIVE_LATCH | ARCHIVE_LATCH_0X44 => {
+        | ARCHIVE_USTAR | ARCHIVE_ABSENT | ARCHIVE_CUT | ARCHIVE_LATCH => {
             app.phase(1);
             app.wait_gate(2);
             app.report(760)

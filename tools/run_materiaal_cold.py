@@ -86,10 +86,9 @@ SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
 SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"))
 SETTINGS_CONTRAST_KEYS = (*("tab",) * 4, "ret")
 # Shell::panel at 1280x720, scale 1, and the surfaces Settings fills there (ui/graphics/src/tokens.rs:
-# dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white). The box
-# around the stationary pointer at (640,360) is excluded.
+# dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white).
+# The stationary input cursor starts outside the panel. Check the entire pane.
 SETTINGS_PANEL = (160, 44, 1120, 720)
-SETTINGS_POINTER = (600, 320, 720, 460)
 # A pane column right of every control: a partial repaint leaves app pixels in it.
 SETTINGS_PANE_COLUMN, SETTINGS_PANE_ROWS = 1110, (100, 710)
 DARK_SURFACES = frozenset((b"\x0d\x10\x20", b"\x12\x16\x2a"))
@@ -107,11 +106,12 @@ APP_COLORS = {
 SYSTEM_DARK_SURFACES = DARK_SURFACES | {APP_COLORS[False]["pane"], APP_COLORS[False]["row_surface"]}
 # At 1280x720 Orbit spans the screen from y=682. Its status stays right-aligned
 # with either app count. The 44 px contrast clock ends 8 px before the right
-# edge of the status target. Date ink must never substitute for the time.
+# edge of the status target. Neither date nor Power ink can stand in for the time.
 CONTRAST_REGIONS = {
     "header": ((0, 0, 1280, 44), 0.9, 100), "desktop-top": ((916, 50, 1276, 84), 1.0, 0),
     "desktop-left": ((0, 640, 344, 682), 1.0, 0),
-    "dock-date": ((1118, 685, 1219, 717), 0.8, 0), "dock-clock": ((1219, 685, 1271, 717), 0.8, 50),
+    "dock-date": ((1083, 685, 1184, 717), 0.8, 0), "dock-clock": ((1184, 685, 1236, 717), 0.8, 50),
+    "dock-gap": ((1236, 685, 1239, 717), 0.8, 0), "dock-power": ((1239, 685, 1271, 717), 0.8, 24),
     "files-title": ((70, 78, 780, 112), 0.9, 30), "files-body": ((28, 114, 908, 624), 0.8, 500),
     "calculator-title": ((970, 104, 1120, 138), 0.9, 30), "calculator-body": ((932, 140, 1252, 626), 0.8, 500),
 }
@@ -414,8 +414,6 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
     colors = Counter()
     for y in range(top, bottom):
         row = pixels[(y * width + left) * 3:(y * width + right) * 3]
-        if SETTINGS_POINTER[1] <= y < SETTINGS_POINTER[3]:
-            row = row[:(SETTINGS_POINTER[0] - left) * 3] + row[(SETTINGS_POINTER[2] - left) * 3:]
         colors.update(zip(row[0::3], row[1::3], row[2::3]))
     counts = {"black": colors[(0, 0, 0)], "white": colors[(255, 255, 255)],
               "light": sum(colors[tuple(color)] for color in LIGHT_SURFACES),
@@ -462,9 +460,8 @@ def product_search_frame(raw: bytes, *, matched: bool, contrast: bool = False) -
 
     At 880x510 the first Horizon row is (58,220,429,63) on the desktop.
     Empty results draw their title/body at (110,260)/(110,292).
-    These fixed palette/paint checks exclude the search field and the default
-    pointer at (640,360). They establish these two result states, not visual
-    design acceptance or OCR of arbitrary user content.
+    These fixed paint checks exclude the search field. They establish the two
+    result states, not visual design acceptance or OCR of arbitrary user content.
     """
     result = product_frame(raw, contrast=contrast)
     width, _, pixels = preview.ppm(raw)
@@ -502,16 +499,23 @@ def product_contrast_frame(raw: bytes) -> dict:
     width, _, pixels = preview.ppm(raw)
     observed = {}
     for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
-        black = white = dark = 0
+        black = white = dark = icon_ink = 0
+        # Large starts at (0, 0). Only ink clear of the pointer can prove
+        # header text. Black coverage and stale colours still use the full row.
+        ink_start = 64 * 3 if name == "header" else 0
         for y in range(top, bottom):
             row = pixels[(y * width + left) * 3:(y * width + right) * 3]
             for at in range(0, len(row), 3):
                 color = row[at:at + 3]
                 black += color == b"\0\0\0"
-                white += color == b"\xff\xff\xff"
+                white += color == b"\xff\xff\xff" and at >= ink_start
                 dark += color in SYSTEM_DARK_SURFACES
+                # The 18px antialiased Power mark has little solid white.
+                # Count bright coverage only inside its centred glyph.
+                if name == "dock-power" and 7 <= y - top < 25 and 7 * 3 <= at < 25 * 3:
+                    icon_ink += min(color) >= 192
         total = (right - left) * (bottom - top)
-        if black < total * share or white < ink or dark:
+        if black < total * share or (icon_ink if name == "dock-power" else white) < ink or dark:
             raise ValueError(f"Product {name} is not painted in the system contrast theme")
         observed[name] = {"pixels": total, "black": black, "white": white}
     return {**result, "system_contrast_regions": observed}

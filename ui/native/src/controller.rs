@@ -54,6 +54,8 @@ pub enum Focus {
     Previous,
     Next,
     Object(usize),
+    FileVersions(usize),
+    FileOpen(usize),
     Back,
     Document,
     Save,
@@ -392,6 +394,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             None
         };
+        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_))
+            && self.workspace.file_detail.is_none()
+        {
+            self.focus = Focus::Refresh;
+            self.pressed = None;
+        }
         self.paint_damage = PaintDamage(Some(self.viewport.bounds()));
         self.invalidate_generation()
     }
@@ -697,6 +705,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         active
     }
     pub fn refresh(&mut self) -> Result<(), Error> {
+        self.pressed = None;
+        if matches!(self.focus, Focus::FileVersions(_) | Focus::FileOpen(_)) {
+            // A refreshed slot may refer to a different object or revision.
+            self.focus = Focus::Refresh;
+        }
         let mut objects = [ListEntry::EMPTY; PER_DOMAIN];
         match self
             .document
@@ -722,13 +735,20 @@ impl<'a, T: Transport> Controller<'a, T> {
         if let Err(error) = self.document.open(object) {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.finish_open(None)
+    }
+
+    fn finish_open(&mut self, expected: Option<u64>) -> Result<(), Error> {
         self.pending_accent = None;
         self.history.clear();
-        self.workspace.metadata = Some(
-            self.document
-                .metadata()
-                .map_err(|e| self.failed(Error::Storage(e)))?,
-        );
+        let metadata = self
+            .document
+            .metadata()
+            .map_err(|e| self.failed(Error::Storage(e)))?;
+        if expected.is_some_and(|revision| metadata.revision != revision) {
+            return Err(self.failed(Error::Storage(StorageError::Conflict)));
+        }
+        self.workspace.metadata = Some(metadata);
         self.screen = Screen::Editor;
         self.tool = DocumentTool::Write;
         self.focus = Focus::Document;
@@ -1054,6 +1074,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         if !self.clean_operation(false)? {
             return Ok(());
         }
+        self.show_history()
+    }
+    fn show_history(&mut self) -> Result<(), Error> {
         self.screen = Screen::History;
         self.select_history(1)
     }
@@ -1494,6 +1517,16 @@ impl<'a, T: Transport> Controller<'a, T> {
             SemanticId::CollectionFilter => Focus::Filter,
             SemanticId::Rename => Focus::Rename,
             SemanticId::Organize => Focus::Organize,
+            SemanticId::History | SemanticId::OpenDocument if self.screen == Screen::Material => {
+                let [versions, open] = Layout::new(self.viewport)
+                    .file_actions(self.view())
+                    .ok_or(Error::InvalidInput)?;
+                if id == SemanticId::OpenDocument {
+                    open.focus
+                } else {
+                    versions.focus
+                }
+            }
             SemanticId::History => Focus::History,
             SemanticId::FormInput => Focus::FormInput,
             SemanticId::FormConfirm => Focus::FormConfirm,
@@ -1545,7 +1578,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Filter => SemanticId::CollectionFilter,
             Focus::Rename => SemanticId::Rename,
             Focus::Organize => SemanticId::Organize,
-            Focus::History => SemanticId::History,
+            Focus::History | Focus::FileVersions(_) => SemanticId::History,
+            Focus::FileOpen(_) => SemanticId::OpenDocument,
             Focus::FormInput => SemanticId::FormInput,
             Focus::FormConfirm => SemanticId::FormConfirm,
             Focus::FormCancel => SemanticId::FormCancel,
@@ -1794,6 +1828,19 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Rename => self.begin_rename(),
             Focus::Organize => self.begin_organize(),
             Focus::History => self.begin_history(),
+            Focus::FileVersions(index) | Focus::FileOpen(index) => {
+                let entry = *self.objects[..self.object_count]
+                    .get(index)
+                    .ok_or(Error::InvalidInput)?;
+                self.document
+                    .open_listed(&entry)
+                    .map_err(|e| self.failed(Error::Storage(e)))?;
+                self.finish_open(Some(entry.revision))?;
+                if matches!(focus, Focus::FileVersions(_)) {
+                    self.show_history()?;
+                }
+                Ok(())
+            }
             Focus::FormInput => {
                 self.focus = Focus::FormInput;
                 self.invalidate()
@@ -2354,16 +2401,18 @@ impl<'a, T: Transport> Controller<'a, T> {
                 choices[prefix + 1] = Focus::Search;
                 choices[prefix + 2] = Focus::Filter;
                 prefix += 3;
-                for (i, choice) in choices[prefix..]
-                    .iter_mut()
-                    .take(self.object_count)
-                    .enumerate()
-                {
-                    *choice = Focus::Object(i);
+                let actions = Layout::new(self.viewport).file_actions(self.view());
+                for i in 0..self.object_count {
+                    choices[prefix] = Focus::Object(i);
+                    prefix += 1;
+                    for action in actions.iter().flatten().filter(|a| a.after == i) {
+                        choices[prefix] = action.focus;
+                        prefix += 1;
+                    }
                 }
                 // After the rows and paging, as the coordinator's FR-O03 order requires.
-                choices[prefix + self.object_count] = Focus::RecentlyDeleted;
-                prefix + self.object_count + 1
+                choices[prefix] = Focus::RecentlyDeleted;
+                prefix + 1
             }
             Screen::Deleted => {
                 let count = self.workspace.deleted_count;
@@ -2597,6 +2646,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             && event.key == PhysicalKey::F
             && self.screen == Screen::Material
         {
+            self.pressed = None;
             self.focus = Focus::Search;
             return self.invalidate();
         }
@@ -2604,6 +2654,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             let m = event.modifiers;
             if event.key == PhysicalKey::R && m.alt() && !m.control() && !m.super_key() {
                 return self.activate_focus_semantically(Focus::RecentlyDeleted);
+            }
+            if event.key == PhysicalKey::H && m.alt() && !m.control() && !m.super_key() {
+                if let Some([versions, _]) = Layout::new(self.viewport).file_actions(self.view()) {
+                    return self.activate_focus_semantically(versions.focus);
+                }
             }
             if let Focus::Object(index) = self.focus {
                 if event.key == PhysicalKey::Delete && !m.shift() && !m.control() && !m.alt() {
@@ -2931,6 +2986,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         match self.screen {
             Screen::Material => {
+                for action in layout.file_actions(self.view()).iter().flatten() {
+                    if action.bounds.contains(x, y) {
+                        return Some(action.focus);
+                    }
+                }
                 if self.editable && layout.new.contains(x, y) {
                     return Some(Focus::New);
                 }

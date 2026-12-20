@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "5cc8684be82551c335cbb132a5d78e76856581d0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-files-details",
+  "task": "Open a selected Files revision and its history with consistent pointer, keyboard and semantic actions",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05",
+    "A04"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04, U05 and A04 remain open. Three ordinary packaged QEMU cold boots verified shell settings and persistence. Two additional boots on a disposable disk verified two saved names, bodies and revision numbers. Opening the selected document by button and keyboard matched the editor reached by search. History by button, keyboard and Alt+H matched the existing editor history. The cursor now starts at the input hotspot. Host tests separately cover stale and read-only selections, semantic actions and contrast. Native-session-route is a separate probe. These results do not establish human accessibility, full Horizon fidelity or release acceptance."
+}

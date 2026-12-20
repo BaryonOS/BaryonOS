@@ -8,6 +8,7 @@ import subprocess
 
 from build import build
 from common import BUILD, ROOT, save_json, source_hash
+from evidence_paths import report_location
 from run_m6c import run_m6c
 
 CASES = (
@@ -182,7 +183,7 @@ def main() -> int:
     finally:
         report["finished_utc"] = datetime.now(timezone.utc).isoformat()
         save_json(result_path, report)
-    print(f"S08 accepted={report['passed']}; real VMs={report['real_vm_invocations']}; {result_path}")
+    print(f"S08 accepted={report['passed']}; real VMs={report['real_vm_invocations']}; {report_location(result_path)}")
     return 0
 
 

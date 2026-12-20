@@ -726,6 +726,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.load(object, None)
     }
 
+    /// Open exactly the revision selected from Files. A replaced list entry
+    /// must fail the initial STAT before reading bytes or replacing a draft.
+    pub fn open_listed(&mut self, entry: &ListEntry) -> Result<(), Error> {
+        if matches!(entry.revision, 0 | u64::MAX) {
+            return Err(Error::InvalidRequest);
+        }
+        self.load(entry.object, Some(entry.revision))
+    }
+
     fn stage_read(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         self.available()?;
         self.idle()?;

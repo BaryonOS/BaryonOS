@@ -46,8 +46,13 @@ def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
             start = (row * width + x) * 3
             pixels[start:start + w * 3] = color * w
 
-    for (left, top, right, bottom), _, need in runner.CONTRAST_REGIONS.values():
+    for name, ((left, top, right, bottom), _, need) in runner.CONTRAST_REGIONS.items():
         if ink and need:
+            if name == "header":
+                left = 128
+            elif name == "dock-power":
+                left += 7
+                right -= 7
             span = min(100, right - left - 4)
             fill(left + 2, (top + bottom) // 2, span, need // span + 1, b"\xff\xff\xff")
     # A native scene has more than a few colors: 16 outside every observed region.
@@ -1293,6 +1298,14 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
                 runner.product_settings_frame(frame, theme="contrast" if contrast else "dark")
 
+    def test_contrast_panel_rejects_stale_dark_surface_at_screen_centre(self):
+        frame = bytearray(settings_panel_frame(True))
+        offset = len(frame) - 1280 * 720 * 3
+        centre = offset + (360 * 1280 + 640) * 3
+        frame[centre:centre + 3] = b"\x12\x16\x2a"
+        with self.assertRaisesRegex(ValueError, "Settings panel"):
+            runner.product_settings_frame(bytes(frame), theme="contrast")
+
     def test_light_settings_must_show_motion_off_and_its_label(self):
         frame = settings_panel_frame(False, light=True)
         light = runner.product_settings_frame(frame, theme="light")
@@ -1321,17 +1334,40 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                 at = start + (row * 1280 + x) * 3
                 frame[at:at + width * 3] = rgb * width
 
-        fill(1140, 695, 70, 2, b"\xff\xff\xff")  # Date to the left of the clock.
+        fill(1105, 695, 70, 2, b"\xff\xff\xff")  # Date to the left of the clock.
+        fill(1246, 692, 18, 4, b"\xff\xff\xff")  # Power icon to the right.
+        baseline = bytes(frame)
         # English Settings target follows the open apps at either launch count.
         for app_count, settings_x in ((2, 367), (5, 699)):
             with self.subTest(apps=app_count):
+                frame[:] = baseline
                 fill(settings_x + 8, 695, 72, 2, b"\xff\xff\xff")
-                fill(1219, 685, 52, 32, bytes(3))
-                fill(1220, 695, 7, 7, b"\xff\xff\xff")
+                fill(1184, 685, 52, 32, bytes(3))
+                fill(1185, 695, 7, 7, b"\xff\xff\xff")
                 with self.assertRaisesRegex(ValueError, "dock-clock"):
                     runner.product_contrast_frame(bytes(frame))
-                fill(1227, 695, 1, 1, b"\xff\xff\xff")
+                fill(1192, 695, 1, 1, b"\xff\xff\xff")
                 runner.product_contrast_frame(bytes(frame))
+
+    def test_power_needs_bright_ink_inside_the_icon(self):
+        frame = bytearray(contrast_scene())
+        start = len(frame) - 1280 * 720 * 3
+
+        def line(x, y, length, value):
+            at = start + (y * 1280 + x) * 3
+            frame[at:at + length * 3] = bytes([value]) * (length * 3)
+
+        for y in range(685, 717):
+            line(1239, y, 32, 0)
+        line(1239, 685, 32, 255)  # Power target, outside the actual icon.
+        line(1246, 692, 18, 192)
+        line(1246, 693, 5, 192)
+        line(1251, 693, 1, 191)
+        with self.assertRaisesRegex(ValueError, "dock-power"):
+            runner.product_contrast_frame(bytes(frame))
+        line(1251, 693, 1, 192)
+        result = runner.product_contrast_frame(bytes(frame))
+        self.assertEqual(result["system_contrast_regions"]["dock-power"]["white"], 32)
 
     def test_search_requires_the_files_row_and_excludes_the_details_pane(self):
         for matched, x, y, color in ((False, 437, 249, b"\xff\xff\xff"), (True, 468, 282, bytes(3))):
@@ -1346,6 +1382,15 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                 frame[at:at + 3] = color
                 with self.assertRaisesRegex(ValueError, "Product search"):
                     runner.product_search_frame(bytes(frame), matched=matched, contrast=True)
+
+    def test_large_pointer_alone_cannot_supply_header_ink(self):
+        frame = bytearray(contrast_scene())
+        offset = len(frame) - 1280 * 720 * 3
+        for y in range(44):
+            row = offset + y * 1280 * 3
+            frame[row:row + 1280 * 3] = b"\xff" * (8 * 3) + bytes(1272 * 3)
+        with self.assertRaisesRegex(ValueError, "header"):
+            runner.product_contrast_frame(bytes(frame))
 
     def test_the_system_contrast_frame_is_observed_per_region(self):
         result = runner.product_contrast_frame(contrast_scene())

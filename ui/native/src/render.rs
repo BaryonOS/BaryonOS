@@ -87,6 +87,13 @@ pub struct Layout {
     detail_x: Option<u32>,
     scale: Scale,
 }
+#[derive(Clone, Copy)]
+pub(crate) struct FileAction {
+    pub focus: Focus,
+    pub bounds: Rect,
+    pub after: usize,
+}
+
 impl Layout {
     pub fn new(viewport: Viewport) -> Self {
         let width = viewport.logical_width();
@@ -555,7 +562,7 @@ impl Layout {
     pub(crate) fn detail_index(self, focus: Focus, scroll: usize) -> Option<usize> {
         self.detail_x?;
         let index = match focus {
-            Focus::Object(i) => i,
+            Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) => i,
             _ => scroll,
         };
         (scroll..scroll.saturating_add(self.list_rows()))
@@ -564,6 +571,55 @@ impl Layout {
     }
     pub const fn content_left(self) -> u32 {
         self.content_left
+    }
+    fn detail_left(self, divider: u32) -> u32 {
+        divider + 1 + self.width * 24 / 1000
+    }
+    /// Both actions belong to the same visible snapshot as the detail value.
+    /// Each reads after the last visible row overlapping its vertical band.
+    pub(crate) fn file_actions(&self, view: View<'_>) -> Option<[FileAction; 2]> {
+        if view.screen != Screen::Material
+            || !view.list_loaded
+            || view.workspace.detail_needs_refresh
+        {
+            return None;
+        }
+        let index = self.detail_index(view.focus, view.list_scroll)?;
+        let row = view.objects.get(index)?;
+        let (object, revision, _) = view.workspace.file_detail.as_ref()?;
+        if *object != row.object || *revision != row.revision || matches!(*revision, 0 | u64::MAX) {
+            return None;
+        }
+        let label = Font::new(
+            Size::Small,
+            Weight::Regular,
+            self.scale == Scale::Percent200,
+        )
+        .measure(UI.fs_view_versions)
+        .div_ceil(self.scale.factor());
+        let versions = Rect {
+            x: self.detail_left(self.detail_x?),
+            y: self.object(1).y + files::DETAIL_PAD,
+            width: 130.max(43 + label),
+            height: files::TARGET,
+        };
+        let last = (view.list_scroll + self.list_rows()).min(view.objects.len()) - 1;
+        Some([
+            FileAction {
+                focus: Focus::FileVersions(index),
+                bounds: versions,
+                after: (view.list_scroll + 1).min(last),
+            },
+            FileAction {
+                focus: Focus::FileOpen(index),
+                bounds: Rect {
+                    y: versions.y + versions.height + files::DETAIL_PAD,
+                    width: 118,
+                    ..versions
+                },
+                after: (view.list_scroll + 2).min(last),
+            },
+        ])
     }
     pub fn object(self, row: usize) -> Rect {
         let (height, gap) = self.row_metrics();
@@ -604,6 +660,7 @@ pub enum Error {
 pub struct Frame<'a> {
     view: View<'a>,
     layout: Layout,
+    file_actions: Option<[FileAction; 2]>,
     rows: [Option<(usize, usize)>; MAX_TEXT_ROWS],
     caret: text::VisualPosition,
 }
@@ -714,6 +771,7 @@ impl<'a> Frame<'a> {
         let mut frame = Self {
             view,
             layout,
+            file_actions: layout.file_actions(view),
             rows: [None; MAX_TEXT_ROWS],
             caret: text::VisualPosition::default(),
         };
@@ -832,6 +890,9 @@ impl<'a> Frame<'a> {
             Screen::Material | Screen::Filter => {
                 if let Some(divider) = layout.detail_x {
                     paint.file_details(self.view, layout, divider);
+                    for action in self.file_actions.iter().flatten() {
+                        paint.file_action(action, self.view.focus == action.focus);
+                    }
                 }
                 if viewport.logical_height() < 360 {
                     paint.medium(layout.content_left, 12, UI.files, p.text);
@@ -997,11 +1058,19 @@ impl<'a> Frame<'a> {
                         }
                         let focused = self.view.focus == Focus::Object(index);
                         let hovered = paint.cursor.is_some_and(|(x, y)| row.contains(x, y));
-                        let selected = focused || hovered;
+                        let selected = focused
+                            || hovered
+                            || self.view.focus == Focus::FileVersions(index)
+                            || self.view.focus == Focus::FileOpen(index);
                         if layout.detail_x.is_some() && !self.view.high_contrast {
                             if selected
                                 || (index == self.view.list_scroll
-                                    && !matches!(self.view.focus, Focus::Object(_)))
+                                    && !matches!(
+                                        self.view.focus,
+                                        Focus::Object(_)
+                                            | Focus::FileVersions(_)
+                                            | Focus::FileOpen(_)
+                                    ))
                             {
                                 paint.outlined(
                                     row,
@@ -1769,6 +1838,28 @@ impl<'a> Frame<'a> {
                         Some(Focus::Object(index)),
                         true,
                     );
+                    for action in self
+                        .file_actions
+                        .iter()
+                        .flatten()
+                        .filter(|a| a.after == index)
+                    {
+                        let (id, label) = if matches!(action.focus, Focus::FileOpen(_)) {
+                            (SemanticId::OpenDocument, UI.open_action)
+                        } else {
+                            (SemanticId::History, UI.fs_view_versions)
+                        };
+                        push(
+                            id,
+                            Some(SemanticId::Window),
+                            Role::Button,
+                            label,
+                            None,
+                            action.bounds,
+                            Some(action.focus),
+                            true,
+                        );
+                    }
                 }
                 push(
                     SemanticId::RecentlyDeleted,
@@ -2245,6 +2336,7 @@ pub enum SemanticId {
     PreviousPage,
     NextPage,
     Object(u64),
+    OpenDocument,
     Back,
     Save,
     Document,
@@ -3044,7 +3136,7 @@ impl Paint<'_> {
             },
             self.divider(),
         );
-        let x = divider + 1 + layout.width * 24 / 1000;
+        let x = layout.detail_left(divider);
         let y = top + files::DETAIL_PAD;
         let width = layout.width - left - x;
         // Only the current authorised page may contribute metadata. Do not
@@ -3082,6 +3174,56 @@ impl Paint<'_> {
             }
         }
         self.medium(x, y, UI.device, p.muted);
+    }
+    fn file_action(&mut self, action: &FileAction, focused: bool) {
+        let r = action.bounds;
+        let open = matches!(action.focus, Focus::FileOpen(_));
+        let p = self.palette;
+        let ink = if self.high_contrast {
+            self.shaped(r, "", focused, true, ButtonStyle::Secondary, 7);
+            self.control_text(r, true)
+        } else {
+            let hovered = self.cursor.is_some_and(|(x, y)| r.contains(x, y));
+            if open {
+                self.key_face(r, 7, hovered);
+            } else {
+                self.rounded(r, if hovered { p.accent_soft } else { p.surface }, 7);
+            }
+            if focused {
+                self.control_focus(r, 7);
+            }
+            if open {
+                theme::rgb(dark::HORIZON_KEY_INK)
+            } else {
+                p.accent
+            }
+        };
+        if !r.physical(self.scale).intersects(self.rect) {
+            return;
+        }
+        let (icon, label, x) = if open {
+            let width = self.measure(UI.open_action, Size::Small, Weight::Regular);
+            (
+                Icon::Material,
+                UI.open_action,
+                r.x + r.width.saturating_sub(width + 23) / 2,
+            )
+        } else {
+            // The native Refresh icon maps to the board's Versions symbol.
+            (Icon::Refresh, UI.fs_view_versions, r.x + 10)
+        };
+        self.icon(
+            Rect {
+                x,
+                y: r.y + 8,
+                width: 16,
+                height: 16,
+            },
+            icon,
+            ink,
+            1,
+        );
+        self.small(x + 23, r.y + 7, label, ink);
     }
     fn icon_button(&mut self, r: Rect, icon: Icon, focused: bool, enabled: bool) {
         self.button(r, "", focused, enabled, ButtonStyle::Secondary);
