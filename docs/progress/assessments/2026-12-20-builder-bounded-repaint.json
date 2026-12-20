@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "4046bcd6853610535433936ccdd86c188461fef2",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/bounded-repaint",
+  "task": "Keep pending window tiles reachable during repeated damage",
+  "criteria": [
+    "U02",
+    "U04"
+  ],
+  "previous_score": 49,
+  "summary": "U02 and U04 remain open. A host regression covers a 1280 by 720 lock cover under repeated top-strip damage. The native scale-one workspace and clipboard probe passed with trusted lock and raw exit 33. The packaged native-window-session-net profile passed three cold boots with raw exit 0 each. The tile bound establishes no display latency, atomic transition, hardware or human acceptance."
+}
