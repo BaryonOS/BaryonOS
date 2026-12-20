@@ -203,7 +203,9 @@ jobs:
       - name: Fetch locked workspace dependencies before offline Python harnesses
         # The snapshot-wipe harness builds capability-core offline. Cargo still
         # resolves the workspace closure, including update-core's dependencies.
-        run: cargo +1.100.0 fetch --locked --manifest-path Cargo.toml
+        run: |
+          cargo +1.100.0 fetch --locked --manifest-path Cargo.toml
+          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
       - name: Python syntax and DocumentSession host tests
         # A hung lane fails this step well inside the 30-minute job (244-363 s measured),
         # so the next step can still print the unprinted lane logs.
