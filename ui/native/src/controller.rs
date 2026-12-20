@@ -3032,7 +3032,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                         self.point_caret(x, y, false);
                         self.dragging = true;
                     }
-                } else if self.dragging && input.buttons.left() {
+                } else if self.dragging
+                    && (input.buttons.left()
+                        || (input.changed.left() && (input.dx != 0 || input.dy != 0)))
+                {
+                    // Button-up can carry the final movement. A stationary
+                    // release must not hit-test again after scrolling.
                     self.point_caret(x, y, true);
                 }
                 if input.changed.left() && !input.buttons.left() {

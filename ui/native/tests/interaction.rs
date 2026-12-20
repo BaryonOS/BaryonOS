@@ -855,37 +855,51 @@ fn mouse_click_uses_real_ps2_buttons_and_release_must_match_impl() {
     );
     ui.refresh().unwrap();
     let mut mouse = Ps2Mouse::new();
+    let mut packet = |flags, dx| {
+        mouse.feed(flags).unwrap();
+        mouse.feed(dx).unwrap();
+        mouse.feed(0).unwrap().unwrap()
+    };
     let mut sequence = 0;
     let new_button = Frame::new(ui.view()).layout().new;
     for (flags, x, y) in [
         (0x09, new_button.x + 16, new_button.y + 10),
         (0x08, new_button.x + 16, new_button.y + 10),
     ] {
-        let mut event = None;
-        for byte in [flags, 0, 0] {
-            event = mouse.feed(byte).unwrap();
-        }
+        let input = packet(flags, 0);
         sequence += 1;
-        ui.deliver(envelope(
-            sequence,
-            1,
-            Event::Mouse {
-                input: event.unwrap(),
-                x,
-                y,
-            },
-        ))
-        .unwrap();
+        ui.deliver(envelope(sequence, 1, Event::Mouse { input, x, y }))
+            .unwrap();
     }
     assert_eq!(ui.view().screen, Screen::Editor);
     assert!(ui.document().is_dirty());
+    // A single PS/2 packet can carry the last movement and button-up together.
+    ui.insert("Café").unwrap();
+    let layout = Frame::new(ui.view()).layout();
+    for cancelled in [false, true] {
+        for (flags, dx) in [(0x09, 0), (0x08, 96)] {
+            if cancelled && dx != 0 {
+                ui.cancel_pointer().unwrap();
+            }
+            let input = packet(flags, dx);
+            sequence += 1;
+            ui.deliver(envelope(
+                sequence,
+                1,
+                Event::Mouse {
+                    input,
+                    x: layout.text_left() + u32::from(dx),
+                    y: layout.text_top() + 4,
+                },
+            ))
+            .unwrap();
+        }
+        assert_eq!(ui.clipboard_selection(), (!cancelled).then_some("Café"));
+    }
     // Press Save, cancel input ownership, then release on Save: no BEGIN.
     let save = Frame::new(ui.view()).layout().save;
     for (flags, cancel) in [(0x09, false), (0x08, true)] {
-        let mut event = None;
-        for byte in [flags, 0, 0] {
-            event = mouse.feed(byte).unwrap();
-        }
+        let input = packet(flags, 0);
         if cancel {
             sequence += 1;
             ui.deliver(envelope(sequence, 1, Event::Cancel(CancelReason::Resync)))
@@ -896,7 +910,7 @@ fn mouse_click_uses_real_ps2_buttons_and_release_must_match_impl() {
             sequence,
             if cancel { 2 } else { 1 },
             Event::Mouse {
-                input: event.unwrap(),
+                input,
                 x: save.x + 10,
                 y: save.y + 10,
             },
