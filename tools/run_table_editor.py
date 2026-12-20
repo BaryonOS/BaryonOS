@@ -21,6 +21,7 @@ import subprocess
 import time
 import uuid
 
+from evidence_paths import build_reference, report_error
 from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json, load_json
@@ -64,7 +65,7 @@ def generate_oracle(directory: Path, deadline: float) -> dict:
     env = environment()
     env.update(CARGO_TARGET_DIR=str(private_path(TARGET / "table-editor-fixture")),
                OS_TABLE_FIXTURE_DIRECTORY=str(directory))
-    command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path", str(MANIFEST),
+    command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path", MANIFEST.relative_to(ROOT).as_posix(),
                "--test", "native_fixture"]
     with (directory / "oracle.log").open("xb") as log:
         result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -118,7 +119,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     created = False
     report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
                   body=list(CALCULATOR_BODY), script=list(SCRIPT), expected=EXPECTED,
-                  run_directory=str(directory),
+                  run_directory=build_reference(directory, BUILD),
                   scope="Built-in sample table drawn and edited by keyboard in the ring-3 table editor "
                         "in the calculator app slot; no save/reopen, conflict, I/O-error, recovery or "
                         "accessibility claim.")
@@ -134,7 +135,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             comp = snapshots(raw, "COMPOSITOR")
             if views and comp and ready(views[-1]) and comp[-1]["CALCULATOR"] == views[-1]["GEN"]:
                 path = directory / f"{name}.ppm"
-                control.command("screendump", {"filename": str(path)})
+                control.command("screendump", {"filename": path.name})
                 image = private_path(path, regular=True).read_bytes()
                 if crop(image, CALCULATOR_BODY) == oracle["frames"][name]:
                     return dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
@@ -192,7 +193,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                       readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
                       oracle=dict(kind="host-rendered by the crate's own view; not native execution",
                                   command=oracle["command"], exit=oracle["exit"], sha256=oracle["sha256"]),
-                      command=command, qemu_sha256=sha256(qemu))
+                      command=[qemu.name, *command[1:]], qemu_sha256=sha256(qemu))
         # The oracle, firmware checks and guest share one monotonic budget.
         remaining(deadline)
         with (directory / "stderr.txt").open("xb") as stderr:
@@ -226,7 +227,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             report.update(passed=True, markers=[m.decode() for m in END.split()],
                           serial_sha256=sha256(directory / "serial.txt"))
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, build=BUILD)
     finally:
         cleanup_errors = []
         if process is not None:

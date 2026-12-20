@@ -20,6 +20,7 @@ import subprocess
 import time
 import uuid
 
+from evidence_paths import build_reference, report_error
 from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json, load_json
@@ -79,7 +80,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     directory = BUILD / "run" / ("download-portal-" + uuid.uuid4().hex)
     report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
                   app="download-portal-app", readonly_budget=READONLY_BUDGET,
-                  body=list(CALCULATOR_BODY), run_directory=str(directory), qmp_trace=[],
+                  body=list(CALCULATOR_BODY), run_directory=build_reference(directory, BUILD), qmp_trace=[],
                   scope="Labelled form and the visible no-network refusal drawn by the ring-3 portal in the "
                         "calculator slot after real keys; host frames come from the same library. No network, "
                         "fetch, save, recovery or accessibility claim.")
@@ -129,7 +130,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                    "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                    "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                    "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-        report["command"] = command
+        report["command"] = [qemu.name, *command[1:]]
         # Host Cargo/frame setup does not consume the bounded guest timeout.
         guest_start = time.monotonic()
         report["setup_duration_s"] = guest_start - start
@@ -146,7 +147,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                     comp = snapshots(raw, "COMPOSITOR")
                     if views and comp and views[-1]["FRAMES"] >= 1 and comp[-1]["CALCULATOR"] == views[-1]["GEN"]:
                         path = directory / f"{phase}-native.ppm"
-                        control.command("screendump", {"filename": str(path)})
+                        control.command("screendump", {"filename": path.name})
                         if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) == frames[phase][0]:
                             report[phase] = dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
                                                  frame_sha256=sha256(path), seconds=time.monotonic() - guest_start)
@@ -177,7 +178,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             report.update(passed=True, markers=[m.decode() for m in END.split()],
                           serial_sha256=sha256(directory / "serial.txt"))
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, build=BUILD)
     finally:
         cleanup_errors = []
         if process is not None:
@@ -189,14 +190,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                         process.kill()
                         process.wait(timeout=5)
             except Exception as error:
-                cleanup_errors.append(f"process: {type(error).__name__}: {error}")
+                cleanup_errors.append("process: " + report_error(error, build=BUILD))
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
             report["qmp_trace"] = control.trace
             try:
                 control.close()
             except Exception as error:
-                cleanup_errors.append(f"QMP: {type(error).__name__}: {error}")
+                cleanup_errors.append("QMP: " + report_error(error, build=BUILD))
         if cleanup_errors:
             report.update(passed=False, cleanup_errors=cleanup_errors)
         report["duration_s"] = time.monotonic() - start
@@ -206,7 +207,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             if directory.is_dir():
                 publish_json(directory / "result.json", report)
         except Exception as error:
-            report.update(passed=False, publication_error=f"{type(error).__name__}: {error}")
+            report.update(passed=False, publication_error=report_error(error, build=BUILD))
             raise
         finally:
             publish_json(BUILD / "download-portal-report.json", report)

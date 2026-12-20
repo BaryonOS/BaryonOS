@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "f43d270cf69d19dea32935057575a36b3965df8a",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-app-reports",
+  "task": "Keep three native app reports independent of local host paths (#713)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Three isolated QEMU probes returned 33. The index and per-run receipts matched, with seven native and reference frame pairs verified. This is report maintenance. The probes do not demonstrate production delivery or physical hardware support."
+}
