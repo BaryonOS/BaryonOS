@@ -93,6 +93,7 @@ import time
 import uuid
 
 from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from evidence_paths import build_reference, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
 import volume_disk
@@ -582,12 +583,12 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
             check_fault(link_control)
             relink_order(serial)
         except (ValueError, KeyError, TypeError, IndexError, StopIteration) as error:
-            return False, f"{type(error).__name__}: {error}"
+            return False, report_error(error, build=BUILD)
     if case in (*SETTINGS_CASES, "settings-reopen"):
         try:
             settings_order(case, serial, link_control)
         except (ValueError, KeyError, TypeError, AttributeError) as error:
-            return False, f"{type(error).__name__}: {error}"
+            return False, report_error(error, build=BUILD)
     if case in ("default", "relink", *SETTINGS_CASES, "settings-reopen"):
         return evaluate(serial)
     try:
@@ -624,7 +625,7 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
         check_qmp("link", link_control, {"toggles": [bool(i % 2) for i in range(attempts)]})
         link_order(serial, attempts - int(case == BURST), exhausted=case == BURST, timed=timed)
     except (ValueError, KeyError, TypeError, IndexError) as error:
-        return False, f"{type(error).__name__}: {error}"
+        return False, report_error(error, build=BUILD)
     return True, None
 
 
@@ -723,7 +724,7 @@ def evaluate_case(case: str, serial: bytes, raw_exit: int | None, wire: dict, or
                     or app_a["632"] != 2):
                 raise ValueError("resolve: an exchange beyond the resolution")
     except (ValueError, KeyError, TypeError, IndexError) as error:
-        return False, f"{type(error).__name__}: {error}"
+        return False, report_error(error, build=BUILD)
     return True, None
 
 
@@ -745,13 +746,18 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     report = None
     try:
         with backend(record, tpm2=tpm == "swtpm-crb") as control:
+            # The live backend appends the exit status and log digest to this same record.
+            if info := record.get("backend"):
+                for key in ("directory", "log"):
+                    info[key] = build_reference(info[key], BUILD)
+                info["command"] = [Path(info["command"][0]).name, *info["command"][1:]]
             report = run_shaped(timeout, bios_rom, vga_rom, parent_namespaces, case, shape, (control, record), tpm,
                                 display_memory)
     except Exception as error:  # any teardown failure, not only RuntimeError
         if report is None:
             raise
         # swtpm failed at teardown: never leave a passing report behind, and keep the guest's own error first.
-        teardown = f"swtpm teardown: {type(error).__name__}: {error}"
+        teardown = f"swtpm teardown: {report_error(error, build=BUILD)}"
         report.update(passed=False, error=f"{report['error']}; {teardown}" if report.get("error") else teardown)
     # Republish once swtpm has stopped, so the report carries its exit status and log hash.
     publish_json(BUILD / report_name(case, shape, tpm, display_memory), report)
@@ -803,27 +809,24 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     if tpm is not None:
         command += tpm_args(tpm[0], directory)
-    if case not in STOPPED:
-        return run_case(case, command, directory, env, timeout, parent_namespaces,
-                        dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
-                             machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory, tpm=None if tpm is None else tpm[1],
-                  source_sha256=frozen, qemu_sha256=sha256(qemu), command=command,
-                             run_directory=str(directory), expected=LEASED[case], scope=SCOPES[case],
-                             error=None, records=[], raw_qemu_exit=None))
     report = dict(schema_version=1, passed=False, native_gate=False, case=case, feature=feature,
-                  machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory, tpm=None if tpm is None else tpm[1],
-                  source_sha256=frozen, qemu_sha256=sha256(qemu), command=command, run_directory=str(directory),
-                  expected={"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
-                            **{name: {"cycles": count, "outage_s": OUTAGE_S, "period_s": PERIOD_S, "max_late_s": LATE_S}
-                               for name, count in TIMED_LINK.items()},
-                            BURST: {"max_attempts": BURST_LIMIT, "offline": True},
-                            "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
-                            "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
-                            **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
-                               for name in PRODUCT_SETTINGS},
-                            "settings-write-fail": {"lease": EXPECTED, "shown": SETTINGS_SHOWN["settings-write-fail"],
-                                                    "disk": "domain-2 slots equal the seed"}}[case],
+                  machine_shape=shape, tpm_option=tpm_option, display_memory=display_memory,
+                  tpm=None if tpm is None else tpm[1], source_sha256=frozen, qemu_sha256=sha256(qemu),
+                  command=[qemu.name, *command[1:]], run_directory=build_reference(directory, BUILD),
                   scope={**PRODUCT_SCOPES, **SCOPES}[case], error=None, records=[], raw_qemu_exit=None)
+    if case not in STOPPED:
+        report["expected"] = LEASED[case]
+        return run_case(case, command, directory, env, timeout, parent_namespaces, report)
+    report["expected"] = {"default": EXPECTED, "product-link": PRODUCT_LINK, "no-nic": NO_NIC,
+                          **{name: {"cycles": count, "outage_s": OUTAGE_S, "period_s": PERIOD_S, "max_late_s": LATE_S}
+                             for name, count in TIMED_LINK.items()},
+                          BURST: {"max_attempts": BURST_LIMIT, "offline": True},
+                          "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
+                          "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
+                          **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
+                             for name in PRODUCT_SETTINGS},
+                          "settings-write-fail": {"lease": EXPECTED, "shown": SETTINGS_SHOWN["settings-write-fail"],
+                                                  "disk": "domain-2 slots equal the seed"}}[case]
     if case in SETTINGS_RESTART:
         report["expected"].update(reopen_shown=SETTINGS_SHOWN["settings-reopen"], reopen_disk="unchanged")
 
@@ -850,7 +853,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     raise ValueError("the domain-2 settings slots changed after the refused write")
             except (ValueError, KeyError, IndexError) as problem:
                 if passed:
-                    passed, error = False, f"{type(problem).__name__}: {problem}"
+                    passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
     if passed and not (boot["alive"] and boot["settle_completed"]):
@@ -1081,6 +1084,12 @@ SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profil
                                  "failure; no hardware"}
 
 
+def final_read_error(previous: str | None, error: Exception) -> str:
+    """Keep the original control failure first if the post-stop serial read also fails."""
+    detail = report_error(error, build=BUILD)
+    return f"{previous}; {detail}" if previous and previous != detail else detail
+
+
 def stopped_boot(case: str, command: list[str], directory: Path, env: dict, timeout: int, check) -> dict:
     """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
     after which QEMU is stopped while the session still runs."""
@@ -1136,7 +1145,7 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
                         settle_completed = True
                         break
         except (OSError, RuntimeError, ValueError) as error:
-            control_error = f"{type(error).__name__}: {error}"
+            control_error = report_error(error, build=BUILD)
         finally:
             # The window session never ends by itself: a QEMU exit means a halt.
             alive = process.poll() is None
@@ -1154,7 +1163,7 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
         text = TimedSerial()(path) if case in TIMED_LINK else serial_head(path)
     except (OSError, ValueError) as error:
         text = b""
-        control_error = f"{type(error).__name__}: {error}"
+        control_error = final_read_error(control_error, error)
     return {"serial": text, "evidence": control.evidence() if control is not None else None, "alive": alive,
             "settle_completed": settle_completed, "returncode": process.returncode,
             "duration_s": round(time.monotonic() - start, 3), "control_error": control_error}
@@ -1182,7 +1191,8 @@ def reopen(directory: Path, command: list[str], env: dict, timeout: int, check, 
     if passed and not (boot["alive"] and boot["settle_completed"]):
         passed, error = False, ("The reopen ended before the lease settled" if boot["alive"]
                                 else f"QEMU exited by itself in the reopen ({boot['returncode']})")
-    report["reopen"] = dict(passed=passed, error=error, command=command, disk_after_sha256=hashlib.sha256(after).hexdigest(),
+    report["reopen"] = dict(passed=passed, error=error, command=[Path(command[0]).name, *command[1:]],
+                            disk_after_sha256=hashlib.sha256(after).hexdigest(),
                             disk_unchanged=after == before, alive_at_stop=boot["alive"],
                             settle_completed_before_stop=boot["settle_completed"], raw_qemu_exit=boot["returncode"],
                             duration_s=boot["duration_s"], records=records(normalise_serial(boot["serial"])))
@@ -1213,7 +1223,7 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
                 if control is not None:
                     control(serial, process)
         except (OSError, RuntimeError, ValueError) as error:
-            report["control_error"] = f"{type(error).__name__}: {error}"
+            report["control_error"] = report_error(error, build=BUILD)
         finally:
             if process.poll() is None:
                 process.terminate()
@@ -1229,13 +1239,13 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
     try:
         wire = slirp.parse_pcap(private_path(directory / "slirp.pcap", regular=True))
     except (ValueError, OSError) as error:
-        wire = dict(error=f"{type(error).__name__}: {error}")
+        wire = dict(error=report_error(error, build=BUILD))
     link_control = control.evidence() if control is not None else None
     try:
         serial = serial_head(directory / "serial.txt")
     except (OSError, ValueError) as error:
         serial = b""
-        report["control_error"] = f"{type(error).__name__}: {error}"
+        report["control_error"] = final_read_error(report.get("control_error"), error)
     passed, error = evaluate_case(case, serial, process.returncode, wire, evidence, link_control)
     if report.get("control_error"):
         passed, error = False, report["control_error"]
@@ -1307,7 +1317,8 @@ def main(argv: list[str] | None = None) -> int:
         # its namespace init and the QEMU descendants. No native verdict exists.
         report = dict(schema_version=1, passed=False, native_gate=False, case=args.case,
                       error=f"namespace wrapper timed out after {args.timeout + 60}s",
-                      command=command, run_directory=None, records=[], raw_qemu_exit=None)
+                      command=[Path(arg).name if Path(arg).is_absolute() else arg for arg in command],
+                      run_directory=None, records=[], raw_qemu_exit=None)
         private_path(BUILD).mkdir(parents=True, exist_ok=True)
         publish_json(BUILD / report_name(args.case, args.machine_shape, args.tpm, args.display_memory), report)
         print(json.dumps({key: report[key] for key in ("passed", "error", "case")}), flush=True)
