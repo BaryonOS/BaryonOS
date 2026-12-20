@@ -421,6 +421,7 @@ macro_rules! keyboard_labels {
 }
 
 keyboard_labels! {
+    search_actions: "Search & actions", "Zoeken en acties";
     on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
     system_keyboard: "System keyboard", "Systeemtoetsenbord";
     space: "Space", "Spatie";

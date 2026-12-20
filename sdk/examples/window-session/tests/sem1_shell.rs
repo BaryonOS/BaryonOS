@@ -100,7 +100,12 @@ fn every_shell_page_round_trips_at_every_size() {
                 assert_eq!(focused, usize::from(controls > 0), "{page:?}");
                 assert_eq!(
                     tree.iter().filter(|n| n.parent == sem1::PANEL).count(),
-                    controls + if page == Page::Capability { 4 } else { 0 },
+                    controls
+                        + match page {
+                            Page::Capability => 4,
+                            Page::Search => 1,
+                            _ => 0,
+                        },
                 );
             }
         }
@@ -132,6 +137,15 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
     let tree = nodes(&scene);
     let field = find(&tree, sem1::CONTROL).unwrap();
     assert_eq!(field.role, Role::TextField);
+    let close = find(&tree, sem1::SEARCH_CLOSE).unwrap();
+    assert_eq!(close.role, Role::Button);
+    assert_eq!(close.label, nieuw_os_graphics::text::labels::UI.close);
+    assert_eq!(close.parent, sem1::PANEL);
+    assert_eq!(
+        (close.bounds.x, close.bounds.width, close.bounds.height),
+        (804, 44, 44)
+    );
+    assert!(close.bounds.y + close.bounds.height < field.bounds.y);
     assert_eq!(field.value, Some("rek"));
     assert!(field.states.contains(States::FOCUSED));
     round_trip(&scene);

@@ -52,6 +52,7 @@ pub const DESKTOP: u32 = 53;
 pub const WINDOWS: u32 = 54;
 pub const KEYBOARD: u32 = 55;
 pub const KEYBOARD_TRAY: u32 = 56;
+pub const SEARCH_CLOSE: u32 = 57;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
@@ -396,6 +397,15 @@ impl Scene {
                 })?;
             }
             if shell.page() == Page::Search {
+                out.push(Node {
+                    id: SEARCH_CLOSE,
+                    parent: PANEL,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.close,
+                    bounds: rect(crate::shell::search_close(panel, s))?,
+                    ..Node::default()
+                })?;
                 if let Some(board) = shell.keyboard(self.width, self.height, s) {
                     out.keyboard(board)?;
                 }

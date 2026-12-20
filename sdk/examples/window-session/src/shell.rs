@@ -993,7 +993,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Users => UI.select_user,
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
-            Page::Search => UI.search,
+            Page::Search => UI.search_actions(),
             Page::Settings => self.settings.heading(self.query()),
             Page::Session => UI.session,
             Page::Capability => UI.files_access,
@@ -1475,10 +1475,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 h * scale,
             );
         }
-        let limit = if matches!(self.page, Page::Launcher | Page::Search) {
-            860
-        } else {
-            568
+        let limit = match self.page {
+            Page::Launcher => 860,
+            Page::Search => 480,
+            _ => 568,
         };
         let w = (width / scale).saturating_sub(48).min(limit);
         let preferred_height = match self.page {
@@ -1490,7 +1490,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Summary => 416,
             Page::Session => 400,
             Page::Capability => 432,
-            Page::Search => 448,
+            Page::Search => 158 + 5 * 44 + 32,
             // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
             Page::Launcher => {
                 112 + 56 * (self.app_count + usize::from(self.quantum.is_some())) as u32
@@ -1528,6 +1528,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             column.saturating_sub(48 * scale),
             Font::new(Size::Body, Weight::Regular, scale == 2).height(),
         )
+    }
+
+    fn window_status(&self, index: usize) -> &'static str {
+        if self.closed[index] {
+            UI.closed
+        } else if self.hidden[index] {
+            UI.minimized
+        } else {
+            UI.switch_open
+        }
     }
 
     pub fn controls(
@@ -1647,33 +1657,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(2, 344, UI.editor_cancel, Icon::Close, 18);
             }
             Page::Search => {
-                let column = Self::menu_divider(p, scale).unwrap_or(p.width);
-                // The field spans the header. Each result owns its whole row,
-                // without extending the hit target into the preview.
+                // Keep the first action and feedback above even the shortest keyboard tray.
+                let (field, first) = if p.height >= 404 * scale {
+                    (93, 158)
+                } else {
+                    (56, 110)
+                };
+                let inset = if p.width < 480 * scale { 12 } else { 32 } * scale;
+                let row = |top: u32, h: u32| {
+                    Rect::new(
+                        p.x + inset as i32,
+                        p.y + top as i32 * s,
+                        p.width.saturating_sub(2 * inset),
+                        h * scale,
+                    )
+                };
                 out[0] = Some(Control {
-                    bounds: Rect::new(
-                        p.x + 12 * s,
-                        p.y + 12 * s,
-                        p.width.saturating_sub(24 * scale),
-                        44 * scale,
-                    ),
+                    bounds: row(field, 48),
                     label: UI.search_apps,
                     icon: Icon::Search,
                     action: 14,
                 });
-                let gap = ((p.height / scale).saturating_sub(144) / 5).clamp(44, 56);
                 for (i, (label, icon, action)) in self.results().into_iter().flatten().enumerate() {
-                    let top = 112 + gap * i as u32;
-                    if top + 44 > p.height / scale {
+                    let top = first + 44 * i as u32;
+                    if top + 44 + 26 > p.height / scale {
                         break;
                     }
                     out[i + 1] = Some(Control {
-                        bounds: Rect::new(
-                            p.x + 12 * s,
-                            p.y + top as i32 * s,
-                            column.saturating_sub(24 * scale),
-                            44 * scale,
-                        ),
+                        bounds: row(top, 44),
                         label,
                         icon,
                         action,
@@ -2300,7 +2311,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .position(|c| c.bounds.contains(x as i32, y as i32));
         let action = hit
             .and_then(|i| controls.into_iter().flatten().nth(i))
-            .map(|c| c.action);
+            .map(|c| c.action)
+            .or_else(|| {
+                (self.page == Page::Search
+                    && search_close(self.panel(width, height, scale), scale)
+                        .contains(x as i32, y as i32))
+                .then_some(0)
+            });
         if down {
             self.pressed = action;
             if self.page == Page::Settings {
@@ -2526,19 +2543,50 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return;
         }
-        if matches!(self.page, Page::Launcher | Page::Search) {
-            // Opaque Orbital material keeps the app framebuffer out of the
-            // trusted layer. The preview uses manifest metadata only.
+        if self.page == Page::Search {
+            let close = search_close(p, scale);
+            let x = p.x + 32 * s;
+            c.rounded_rect(p, 26 * scale, k.dock_bar);
+            c.stroke_rounded_rect(
+                p,
+                26 * scale,
+                scale,
+                nieuw_os_graphics::blend(
+                    opaque(k.dock_line),
+                    k.dock_bar,
+                    (k.dock_line >> 24) as u8,
+                ),
+            );
+            c.rounded_rect(
+                Rect::new(x, close.y + 12 * s, 3 * scale, 21 * scale),
+                scale,
+                k.dock_accent,
+            );
+            c.text(
+                x + 14 * s,
+                close.y + 9 * s,
+                self.heading(),
+                title,
+                k.dock_text,
+            );
+            if self.pressed == Some(0) {
+                c.rounded_rect(close, 12 * scale, k.dock_hover);
+            }
+            c.symbol(
+                Rect::new(close.x + 12 * s, close.y + 12 * s, 20 * scale, 20 * scale),
+                Icon::Close.symbol(),
+                k.dock_text,
+            );
+        } else if self.page == Page::Launcher {
+            // The preview uses manifest metadata only.
             c.rounded_rect(p, 24 * scale, pal.surface);
             c.stroke_rounded_rect(p, 24 * scale, scale, pal.border);
-            if self.page == Page::Launcher {
-                c.symbol(
-                    Rect::new(p.x + 24 * s, p.y + 22 * s, 24 * scale, 24 * scale),
-                    Symbol::Apps,
-                    pal.text,
-                );
-                c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, pal.text);
-            }
+            c.symbol(
+                Rect::new(p.x + 24 * s, p.y + 22 * s, 24 * scale, 24 * scale),
+                Symbol::Apps,
+                pal.text,
+            );
+            c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, pal.text);
             c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), pal.border);
             let detail = self.menu_detail_bounds(p, scale);
             c.text(detail.x, detail.y, self.detail(), body, pal.muted);
@@ -2548,34 +2596,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Rect::new(x, p.y + 68 * s, scale, p.height.saturating_sub(92 * scale)),
                     pal.border,
                 );
-                // Enter on the field activates the first filtered result. Map its
-                // action back to the manifest slot, never the filtered row index.
-                let selected = if self.page == Page::Search {
-                    self.results()
-                        .get(self.focus.saturating_sub(1))
-                        .copied()
-                        .flatten()
-                        .and_then(|(_, _, action)| match action {
-                            20 | 21 => Some(usize::from(action - 20)),
-                            128..=135 => Some(usize::from(action - 128)),
-                            _ => None,
-                        })
-                } else {
-                    Some(self.focus)
-                };
-                if let Some((index, slot)) = selected
-                    .filter(|i| *i < self.app_count)
-                    .and_then(|i| window_slot(i).map(|slot| (i, slot)))
-                {
+                let index = self.focus;
+                if let Some(slot) = window_slot(index).filter(|_| index < self.app_count) {
                     let center = x + ((p.width - column) / 2) as i32;
                     let top = p.y + (p.height as i32 - 60 * s) / 2;
-                    let label = if self.closed[index] {
-                        UI.closed
-                    } else if self.hidden[index] {
-                        UI.minimized
-                    } else {
-                        UI.switch_open
-                    };
+                    let label = self.window_status(index);
                     c.app_tile(
                         Rect::new(center - 20 * s, top + 4 * s, 40 * scale, 40 * scale),
                         scale,
@@ -2663,8 +2688,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         if primary { pal.text } else { pal.accent },
                     );
                 }
+            } else if self.page == Page::Search && i == 0 {
+                c.rounded_rect(b, 16 * scale, k.dock_hover);
+                c.stroke_rounded_rect(b, 16 * scale, scale, k.line_strong);
+                if self.focus == 0 {
+                    let ring = Rect::new(
+                        b.x - 4 * s,
+                        b.y - 4 * s,
+                        b.width + 8 * scale,
+                        b.height + 8 * scale,
+                    );
+                    c.stroke_rounded_rect(ring, 20 * scale, 2 * scale, pal.accent);
+                }
             } else if self.selected_result(i) {
                 draw_selected_result(c, b, scale, pal);
+                // A filtered row number is not the app slot.
+                let slot = match control.action {
+                    20 | 21 => Some(usize::from(control.action - 20)),
+                    128..=135 => Some(usize::from(control.action - 128)),
+                    _ => None,
+                };
+                if let Some(index) = slot.filter(|&i| i < self.app_count) {
+                    let status = self.window_status(index);
+                    let end = small.measure(UI.enter_key) + small.measure(status) + 44 * scale;
+                    if body.measure(control.label) + 56 * scale + end <= b.width {
+                        c.text(
+                            b.x + (b.width - end) as i32,
+                            b.y + 13 * s,
+                            status,
+                            small,
+                            pal.muted,
+                        );
+                    }
+                }
             } else {
                 c.rounded_rect(
                     b,
@@ -2981,6 +3037,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         );
     }
 }
+
+pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
+    let s = scale as i32;
+    let inset = if p.height >= 404 * scale { 32 } else { 8 };
+    Rect::new(
+        p.x + p.width as i32 - 76 * s,
+        p.y + inset * s,
+        44 * scale,
+        44 * scale,
+    )
+}
+
 /// Elide only the painted name. Selection and SEM1 retain the complete profile.
 fn entry_label(c: &mut Canvas<'_>, x: i32, y: i32, label: &str, font: Font, ink: u32, width: u32) {
     if !c.bounds().intersects(Rect::new(x, y, width, font.height())) {
@@ -3131,6 +3199,38 @@ mod visual_interaction_tests {
                 for control in controls.into_iter().flatten() {
                     assert_eq!(control.bounds.width, width.saturating_sub(72) * scale);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn compact_search_keeps_the_first_action_and_notice_clear_of_the_keyboard() {
+        for s in [1, 2] {
+            for h in [500, 520, 521, 540, 720, 900] {
+                let (w, h) = (800 * s, h * s);
+                let mut shell = Shell::new(false);
+                shell.open(Page::Search);
+                shell.keyboard = Some(Layout::Abc);
+                let p = shell.panel(w, h, s);
+                let close = search_close(p, s);
+                let rows = shell.controls(w, h, s);
+                assert!(rows[1].is_some());
+                let mut bottom = close.y as u32 + close.height;
+                for row in rows.into_iter().flatten() {
+                    let r = row.bounds;
+                    assert!(r.y as u32 >= bottom);
+                    bottom = r.y as u32 + r.height;
+                }
+                assert!(bottom + 26 * s <= p.y as u32 + p.height);
+                assert!(
+                    p.y as u32 + p.height + 44 * s
+                        <= shell.keyboard(w, h, s).unwrap().bounds().y as u32
+                );
+                let xy = (close.x as u32 + 22 * s, close.y as u32 + 22 * s);
+                shell.mouse(xy, true, true, w, h, s);
+                shell.mouse(xy, false, false, w, h, s);
+                assert_eq!(shell.page(), Page::Desktop);
+                assert!(shell.keyboard(w, h, s).is_none());
             }
         }
     }
