@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "9af28f3a842293d6e862a96dec80b97972a5cf5d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/primary-button",
+  "task": "Change the primary mouse button in Settings, use it across apps and recover by keyboard",
+  "criteria": [
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S03 case 085. The packaged guest retained the new mapping across restart and kept the old choice on a failed flush. See docs/implementation/FR-R01-R04-INPUTS.md for the guest limits and the protected FR-O01/FR-S04 retest. Personal profile isolation, hardware and human evaluation remain open."
+}
