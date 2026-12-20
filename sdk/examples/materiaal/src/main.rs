@@ -362,6 +362,9 @@ pub extern "C" fn materiaal_main() -> ! {
                     Err(nieuw_os_materiaal_app::Error::Unsaved) => {
                         support::put(496, 1);
                         send(config.registry_send, 6);
+                        if window_session && !paused {
+                            let _ = app.show_stop_refusal();
+                        }
                     }
                     Err(_) => fail(13),
                 }
