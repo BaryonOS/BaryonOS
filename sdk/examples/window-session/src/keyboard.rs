@@ -1,0 +1,540 @@
+//! Presentation and hit targets for the desktop Search keyboard.
+//! Field ownership, disclosure and editing stay with the trusted shell.
+use crate::settings::Theme;
+use nieuw_os_graphics::{
+    text::labels::UI, theme::rgb, tokens, Canvas, Font, Icon, Rect, Size, Weight,
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Key {
+    Text(char),
+    Shift,
+    Backspace,
+    Left,
+    Right,
+    Hide,
+    Device,
+    Search,
+    Abc,
+    Numbers,
+    Symbols,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Layout {
+    #[default]
+    Abc,
+    Numbers,
+    Symbols,
+}
+
+/// One layout shared by the Search renderer, pointer routing and SEM1.
+/// The full hit cells meet. The gap between key caps is visual padding.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Keyboard {
+    bounds: Rect,
+    scale: u32,
+    layout: Layout,
+    upper: bool,
+    wide: bool,
+    compact: bool,
+    rows_height: u32,
+}
+
+impl Keyboard {
+    pub fn new(width: u32, height: u32, scale: u32, layout: Layout, upper: bool) -> Self {
+        if !matches!(scale, 1 | 2)
+            || width / scale < 800
+            || height / scale < 500
+            || width > 8192
+            || height > 8192
+        {
+            return Self::default();
+        }
+        let compact = height <= 520 * scale;
+        let wide = width >= 900 * scale && height >= 521 * scale;
+        // Round the four rows together. In particular 6.45vh should not
+        // lose almost two physical pixels on a 720px display.
+        let (rows_height, chrome) = if compact {
+            ((height * 42 + 50) / 100, 32 + 4)
+        } else {
+            ((height * 258 + 500) / 1000, 44 + 10)
+        };
+        let rows_height = if compact {
+            rows_height.clamp(128 * scale, 176 * scale)
+        } else {
+            rows_height.clamp(176 * scale, 240 * scale)
+        };
+        let total = rows_height + chrome * scale;
+        Self {
+            bounds: Rect::new(0, (height - total) as i32, width, total),
+            scale,
+            layout,
+            upper,
+            wide,
+            compact,
+            rows_height,
+        }
+    }
+
+    pub fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    /// Visible targets in reading order. No allocation or retained input.
+    pub fn keys(&self) -> impl Iterator<Item = (Key, Rect)> + '_ {
+        let scale = self.scale;
+        let numbers = self.wide && self.layout == Layout::Abc;
+        let tools = if numbers { 14 } else { 4 };
+        let count = if self.bounds.width == 0 {
+            0
+        } else {
+            tools + 33
+        };
+        let width = (if self.wide { 800 } else { 660 }) * scale;
+        let x = ((self.bounds.width - width) / 2) as i32;
+        let y = self.bounds.y + scale as i32;
+        let bar = Rect::new(x, y, width, (if self.compact { 32 } else { 44 }) * scale);
+        let device = Font::new(Size::Small, Weight::Regular, scale == 2)
+            .measure(UI.system_keyboard)
+            + 10 * scale;
+        (0..count).map(move |index| {
+            if index < tools {
+                let left = width - 113 * scale;
+                let (key, start, w) = match index {
+                    0 => (Key::Hide, 5 * scale, 52 * scale),
+                    1 => (Key::Device, 61 * scale, device),
+                    n if n == tools - 2 => (Key::Left, left, 52 * scale),
+                    n if n == tools - 1 => (Key::Right, left + 56 * scale, 52 * scale),
+                    n => {
+                        let start = 77 * scale + device;
+                        let end = left - 16 * scale;
+                        let area = Rect::new(x + start as i32, y, end - start, bar.height);
+                        return (Key::Text(digit(n - 2)), cell(area, n - 2, n - 1, 10));
+                    }
+                };
+                return (key, Rect::new(x + start as i32, y, w, bar.height));
+            }
+            let n = index - tools;
+            let (row, col) = match n {
+                0..=9 => (0, n),
+                10..=18 => (1, n - 10),
+                19..=27 => (2, n - 19),
+                _ => (3, n - 28),
+            };
+            let edge = |i: u32| (self.rows_height * i + 2) / 4;
+            let inset = if row == 1 { 32 * scale } else { 0 };
+            let area = Rect::new(
+                x + inset as i32,
+                y + (bar.height + edge(row)) as i32,
+                width - 2 * inset,
+                edge(row + 1) - edge(row),
+            );
+            self.row_key(row, col, area)
+        })
+    }
+
+    fn row_key(&self, row: u32, col: u32, area: Rect) -> (Key, Rect) {
+        use Key::*;
+        let switch = match self.layout {
+            Layout::Abc => Shift,
+            Layout::Numbers => Symbols,
+            Layout::Symbols => Numbers,
+        };
+        if row == 3 {
+            let mode = if self.layout == Layout::Abc {
+                Numbers
+            } else {
+                Abc
+            };
+            let i = col as usize;
+            let key = [mode, Text(','), Text(' '), Text('.'), Search][i];
+            // Reference flex weights 1.65 / 1 / 4.4 / 1 / 1.95.
+            let edges = [0, 165, 265, 705, 805, 1000];
+            return (key, cell(area, edges[i], edges[i + 1], 1000));
+        }
+        let (index, rect) = match (row, col) {
+            (2, 0) => return (switch, cell(area, 0, 3, 20)),
+            (2, 8) => return (Backspace, cell(area, 17, 20, 20)),
+            (2, i) => (i - 1, cell(area, 2 * i + 1, 2 * i + 3, 20)),
+            _ => (col, cell(area, col, col + 1, 10 - row)),
+        };
+        let letters = match self.layout {
+            Layout::Abc => ["qwertyuiop", "asdfghjkl", "zxcvbnm"],
+            Layout::Numbers => ["1234567890", "-/:;()$&@", "¡¿?!'\"%"],
+            Layout::Symbols => ["[]{}#%^*+=", "_\\|~<>€£\u{60}", "éëïöüàè"],
+        };
+        let ch = letters[row as usize]
+            .chars()
+            .nth(index as usize)
+            .expect("fixed row character");
+        (
+            Text(if self.upper && self.layout == Layout::Abc {
+                ch.to_ascii_uppercase()
+            } else {
+                ch
+            }),
+            rect,
+        )
+    }
+
+    pub fn key_at(&self, x: i32, y: i32) -> Option<Key> {
+        if !self.bounds.contains(x, y) {
+            return None;
+        }
+        self.keys()
+            .find_map(|(key, r)| r.contains(x, y).then_some(key))
+    }
+}
+
+fn digit(i: u32) -> char {
+    char::from(b"1234567890"[i as usize])
+}
+
+fn cell(area: Rect, start: u32, end: u32, parts: u32) -> Rect {
+    let edge = |n| (area.width * n + parts / 2) / parts;
+    Rect::new(
+        area.x + edge(start) as i32,
+        area.y,
+        edge(end) - edge(start),
+        area.height,
+    )
+}
+
+struct Palette {
+    tray: u32,
+    cap: u32,
+    aux: u32,
+    label: u32,
+    focus: u32,
+    on_focus: u32,
+    hair: u32,
+}
+
+fn palette(theme: Theme) -> Palette {
+    macro_rules! keys {
+        ($name:ident) => {{
+            use tokens::$name as t;
+            Palette {
+                tray: rgb(t::HORIZON_KEYS_TRAY),
+                cap: rgb(t::HORIZON_KEYS_CAP),
+                aux: rgb(t::HORIZON_KEYS_AUX),
+                label: rgb(t::HORIZON_KEYS_LABEL),
+                focus: rgb(t::HORIZON_KEYS_FOCUS),
+                on_focus: rgb(t::HORIZON_KEYS_ON_FOCUS),
+                hair: t::HORIZON_HAIR,
+            }
+        }};
+    }
+    match theme {
+        Theme::Dark => keys!(dark),
+        Theme::Light => keys!(light),
+        Theme::Contrast => keys!(contrast),
+    }
+}
+
+impl Keyboard {
+    pub fn draw(&self, c: &mut Canvas<'_>, theme: Theme, pressed: Option<Key>) {
+        if !self.bounds.intersects(c.bounds()) {
+            return;
+        }
+        let s = self.scale;
+        let p = palette(theme);
+        c.fill_rect(self.bounds, p.tray);
+        c.translucent_rounded_rect(
+            Rect::new(0, self.bounds.y, self.bounds.width, s),
+            0,
+            rgb(p.hair),
+            (p.hair >> 24) as u8,
+        );
+        for (key, rect) in self.keys() {
+            if !rect.intersects(c.bounds()) {
+                continue;
+            }
+            let tool = matches!(key, Key::Hide | Key::Device | Key::Left | Key::Right);
+            let digit =
+                self.wide && self.layout == Layout::Abc && matches!(key, Key::Text('0'..='9'));
+            let active =
+                Some(key) == pressed || key == Key::Search || (key == Key::Shift && self.upper);
+            let label = if active { p.on_focus } else { p.label };
+            let (dx, top, bottom) = if digit {
+                (2, 1, 3)
+            } else if self.compact {
+                (3, 2, 2)
+            } else {
+                (2, 3, 3)
+            };
+            let cap = Rect::new(
+                rect.x + (dx * s) as i32,
+                rect.y + (top * s) as i32,
+                rect.width - 2 * dx * s,
+                rect.height - (top + bottom) * s,
+            );
+            if active || !tool {
+                let fill = if active {
+                    p.focus
+                } else if digit || key == Key::Text(' ') || !matches!(key, Key::Text(_)) {
+                    p.aux
+                } else {
+                    p.cap
+                };
+                c.rounded_rect(cap, 8 * s, fill);
+            }
+            if theme == Theme::Contrast {
+                c.stroke_rounded_rect(cap, 8 * s, s, label);
+            }
+            let mut utf8 = [0; 4];
+            let (text, size, weight) = match key {
+                Key::Device => (UI.system_keyboard, Size::Small, Weight::Regular),
+                Key::Text(' ') => (UI.space, Size::Body, Weight::Semibold),
+                Key::Text(ch) => (
+                    ch.encode_utf8(&mut utf8) as &str,
+                    if digit { Size::Body } else { Size::Title },
+                    Weight::Regular,
+                ),
+                Key::Abc => ("ABC", Size::Body, Weight::Semibold),
+                Key::Numbers => ("123", Size::Body, Weight::Semibold),
+                Key::Symbols => ("#+=", Size::Body, Weight::Semibold),
+                _ => {
+                    draw_icon(c, key, rect, s, label);
+                    continue;
+                }
+            };
+            let font = Font::new(size, weight, s == 2);
+            c.text(
+                rect.x + (rect.width.saturating_sub(font.measure(text)) / 2) as i32,
+                rect.y + (rect.height.saturating_sub(font.height()) / 2) as i32,
+                text,
+                font,
+                label,
+            );
+        }
+    }
+}
+
+// The entry keyboard uses a 24-unit view box inside a 22px physical icon slot at 1x.
+fn draw_icon(c: &mut Canvas<'_>, key: Key, rect: Rect, scale: u32, ink: u32) {
+    let edge = 22 * scale;
+    let x = rect.x + ((rect.width - edge) / 2) as i32;
+    let y = rect.y + ((rect.height - edge) / 2) as i32;
+    let stroke = if scale == 2 { 3 } else { 2 };
+    let paths: &[&[(i32, i32)]] = match key {
+        Key::Search => return c.icon(Rect::new(x, y, edge, edge), Icon::Search, ink, stroke),
+        Key::Shift => &[&[
+            (12, 3),
+            (2, 14),
+            (8, 14),
+            (8, 21),
+            (16, 21),
+            (16, 14),
+            (22, 14),
+            (12, 3),
+        ]],
+        Key::Backspace => &[
+            &[(9, 5), (21, 5), (21, 19), (9, 19), (2, 12), (9, 5)],
+            &[(12, 9), (18, 15)],
+            &[(18, 9), (12, 15)],
+        ],
+        Key::Hide => &[&[(5, 8), (12, 15), (19, 8)]],
+        Key::Left => &[&[(20, 12), (4, 12), (10, 6)], &[(4, 12), (10, 18)]],
+        Key::Right => &[&[(4, 12), (20, 12), (14, 6)], &[(20, 12), (14, 18)]],
+        _ => return,
+    };
+    let d = |v: i32| (v * edge as i32 + 12) / 24;
+    for path in paths {
+        for a in path.windows(2) {
+            c.line(
+                x + d(a[0].0),
+                y + d(a[0].1),
+                x + d(a[1].0),
+                y + d(a[1].1),
+                stroke,
+                ink,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{string::String, vec, vec::Vec};
+
+    const DISPLAYS: [(u32, u32, u32, u32); 3] = [
+        (800, 500, 1, 212),
+        (1280, 720, 1, 240),
+        (1920, 1080, 2, 460),
+    ];
+
+    #[test]
+    fn search_layout_uses_the_compact_and_wide_reference_rows() {
+        let compact = Keyboard::new(800, 500, 1, Layout::default(), false);
+        assert_eq!(compact.bounds(), Rect::new(0, 288, 800, 212));
+        assert_eq!(compact.key_at(70, 321), Some(Key::Text('q')));
+        assert_eq!(compact.key_at(69, 321), None);
+        assert_eq!(compact.key_at(101, 365), None);
+        assert_eq!(compact.key_at(102, 365), Some(Key::Text('a')));
+        assert_eq!(compact.key_at(70, 457), Some(Key::Numbers));
+        assert_eq!(compact.key_at(400, 457), Some(Key::Text(' ')));
+        assert_eq!(compact.key_at(729, 457), Some(Key::Search));
+        for (w, h, wide) in [
+            (899, 521, false),
+            (900, 520, false),
+            (900, 521, true),
+            (1799, 1042, false),
+            (1800, 1042, true),
+        ] {
+            let k = Keyboard::new(w, h, if w >= 1700 { 2 } else { 1 }, Layout::Abc, true);
+            assert_eq!(k.keys().count(), if wide { 47 } else { 37 });
+            assert_eq!(k.keys().any(|(key, _)| key == Key::Text('1')), wide);
+        }
+    }
+
+    #[test]
+    fn every_semantic_target_owns_its_whole_cell_and_only_that_cell() {
+        for (w, h, s, height) in DISPLAYS {
+            for layout in [Layout::Abc, Layout::Numbers, Layout::Symbols] {
+                let k = Keyboard::new(w, h, s, layout, false);
+                assert_eq!(k.bounds(), Rect::new(0, (h - height) as i32, w, height));
+                let keys: Vec<_> = k.keys().collect();
+                assert_eq!(
+                    keys.len(),
+                    if w / s >= 900 && layout == Layout::Abc {
+                        47
+                    } else {
+                        37
+                    }
+                );
+                for (i, &(key, r)) in keys.iter().enumerate() {
+                    assert!(r.width >= 44 * s && r.height >= 32 * s, "{key:?} {r:?}");
+                    assert!(keys[..i]
+                        .iter()
+                        .all(|&(other, area)| key != other && !r.intersects(area)));
+                    let (right, bottom) = (r.x + r.width as i32, r.y + r.height as i32);
+                    for (x, y) in [
+                        (r.x, r.y),
+                        (right - 1, bottom - 1),
+                        ((r.x + right) / 2, (r.y + bottom) / 2),
+                    ] {
+                        assert!(k.bounds().contains(x, y));
+                        assert_eq!(k.key_at(x, y), Some(key));
+                    }
+                    assert_ne!(k.key_at(right, r.y), Some(key));
+                    assert_ne!(k.key_at(r.x, bottom), Some(key));
+                }
+                assert_eq!(k.key_at(0, k.bounds().y - 1), None);
+                assert_eq!(k.key_at(0, h as i32), None);
+            }
+        }
+        for (w, h, s) in [
+            (799, 500, 1),
+            (800, 499, 1),
+            (800, 500, 0),
+            (1920, 1080, 3),
+            (u32::MAX, u32::MAX, 1),
+        ] {
+            let k = Keyboard::new(w, h, s, Layout::Abc, false);
+            assert_eq!(k.bounds(), Rect::default());
+            assert_eq!(k.keys().next(), None);
+            assert_eq!(k.key_at(0, 0), None);
+        }
+    }
+
+    #[test]
+    fn each_page_has_the_reference_characters_and_mode_switches() {
+        for (layout, upper, letters, toggle) in [
+            (Layout::Abc, false, "qwertyuiopasdfghjklzxcvbnm", Key::Shift),
+            (Layout::Abc, true, "QWERTYUIOPASDFGHJKLZXCVBNM", Key::Shift),
+            (
+                Layout::Numbers,
+                false,
+                "1234567890-/:;()$&@¡¿?!'\"%",
+                Key::Symbols,
+            ),
+            (
+                Layout::Symbols,
+                true,
+                "[]{}#%^*+=_\\|~<>€£\u{60}éëïöüàè",
+                Key::Numbers,
+            ),
+        ] {
+            let keys: Vec<_> = Keyboard::new(800, 500, 1, layout, upper)
+                .keys()
+                .map(|(key, _)| key)
+                .collect();
+            let text: String = keys
+                .iter()
+                .filter_map(|&k| match k {
+                    Key::Text(c) => Some(c),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(text, String::from(letters) + ", .");
+            assert_eq!(&keys[..4], &[Key::Hide, Key::Device, Key::Left, Key::Right]);
+            assert_eq!(keys[23], toggle);
+            assert_eq!(keys[31], Key::Backspace);
+            assert_eq!(
+                keys[32],
+                if layout == Layout::Abc {
+                    Key::Numbers
+                } else {
+                    Key::Abc
+                }
+            );
+            assert_eq!(keys.last(), Some(&Key::Search));
+        }
+    }
+
+    #[test]
+    fn clipped_repaints_match_the_board_in_each_theme() {
+        for ((w, h, s, height), layout, theme, pressed) in [
+            (DISPLAYS[0], Layout::Abc, Theme::Dark, Key::Text('A')),
+            (DISPLAYS[1], Layout::Abc, Theme::Light, Key::Text('7')),
+            (DISPLAYS[1], Layout::Numbers, Theme::Light, Key::Backspace),
+            (
+                DISPLAYS[2],
+                Layout::Symbols,
+                Theme::Contrast,
+                Key::Text('€'),
+            ),
+        ] {
+            let k = Keyboard::new(w, h, s, layout, true);
+            let area = k.bounds();
+            let mut full = vec![0; (w * height) as usize];
+            k.draw(
+                &mut Canvas::new(area, &mut full).unwrap(),
+                theme,
+                Some(pressed),
+            );
+            let ink = palette(theme);
+            for (key, rect) in k.keys() {
+                let at = ((rect.y - area.y) as usize + 8 * s as usize) * w as usize
+                    + rect.x as usize
+                    + (12 * s) as usize;
+                if key == pressed || matches!(key, Key::Search | Key::Shift) {
+                    assert_eq!(full[at], ink.focus);
+                }
+                // Clip through a cap edge, then through the label.
+                const END: usize = 1 + 19 * 17;
+                let center = (
+                    rect.x + rect.width as i32 / 2,
+                    rect.y + rect.height as i32 / 2,
+                );
+                for (x, y) in [(rect.x, rect.y), (center.0 - 9, center.1 - 8)] {
+                    let mut tile = [u32::MAX; END + 1];
+                    let region = Rect::new(x, y, 19, 17);
+                    k.draw(
+                        &mut Canvas::new(region, &mut tile[1..END]).unwrap(),
+                        theme,
+                        Some(pressed),
+                    );
+                    for (dy, line) in tile[1..END].as_chunks::<19>().0.iter().enumerate() {
+                        let start = ((y - area.y) as usize + dy) * w as usize + x as usize;
+                        assert_eq!(line, &full[start..start + 19], "{key:?}");
+                    }
+                    assert_eq!((tile[0], tile[END]), (u32::MAX, u32::MAX));
+                }
+            }
+        }
+    }
+}
