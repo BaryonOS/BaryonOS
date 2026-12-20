@@ -24,16 +24,25 @@ invalid IPv4 IHL and SYN/SACK panic paths that have since been fixed. The
 targeted RustSec/upstream check found no smoltcp advisory, but is neither
 an audit nor a guarantee that no vulnerabilities exist.
 
+The build uses the exact 0.14.0 crates.io archive with one local security
+patch. A SYN response is ignored until the device has emitted the matching
+SYN; this prevents an unadvertised receive window from reaching wrapping TCP
+sequence arithmetic. `services/net-stack/verify_vendor.py` binds all 134
+archive files, the single changed file and the exact unified patch. The
+original archive, source hashes and patch remain under
+`services/net-stack-vendor/upstream/`.
+
 Features are only Ethernet, IPv4, TCP and integer Reno, with one interface
 address, four neighbours, one route and four assembler segments. Default
 features are disabled: no std, alloc, libc, host socket, TUN/TAP, CUBIC,
 floating point, log, async, IPv6, fragmentation or hidden host fallback.
 DNS remains the existing separate native parser; TLS is still open.
 
-The actual Cargo.lock has eight registry crates. `stable_deref_trait` is an
-x86_64 target dependency of heapless; the earlier preliminary inspection
-without that target table was corrected. All crates were checked for
-provenance, licence, no_std code, build script and checksum:
+The actual Cargo.lock has the patched local smoltcp package and seven registry
+crates. `stable_deref_trait` is an x86_64 target dependency of heapless; the
+earlier preliminary inspection without that target table was corrected. All
+crates were checked for provenance, licence, no_std code, build script and
+checksum:
 
 | Crate | Version | Licence | SHA-256 of .crate |
 |---|---|---|---|
