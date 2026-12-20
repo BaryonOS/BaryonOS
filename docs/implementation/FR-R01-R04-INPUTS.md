@@ -1,13 +1,72 @@
 # FR-R01/FR-R04 integrated-release inputs
 
-Status: inventory and one virtual probe, 9 December 2026, main `35b2c3ca`. No
-criterion is accepted and no score changes. R owns the integrated-release result of
+The 9 December inventory below is historical. R owns the integrated-release result of
 FR-R01 and FR-R04 and coordinates the inputs from P, N and B (#503 c7546777630).
 
 Sources: the `delivery_review` rows of `docs/progress.json` at `35b2c3ca` (most
 rechecked on 2 December), the 9 December handoffs of P (#592 c7547117232), N (#529
 c7546460211) and B (#564 c7547127161), and the matrix in `docs/FULL-TEST-RELEASE.md`.
 The owning track keeps its own row current; this page only routes the inputs.
+
+## FR-R01 daily use on 19 December 2026
+
+At [3da3a363a](https://github.com/BaryonOS/BaryonOS/commit/3da3a363a46b5681a325efb8b9d36e4fa9779d00)
+the [rubric](../progress.json) records 24/51 accepted and 49/100 points,
+unchanged since `356fb9e30`. All 62 [release rows](../FULL-TEST-RELEASE.md#acceptance-matrix)
+remain open. Their individual failure cases, evidence levels and dependencies still apply.
+
+**Daily use baseline: 0/14 fully verified.** Count the [section 11 scenarios](https://github.com/BaryonOS/BaryonOS/blob/3da3a363a46b5681a325efb8b9d36e4fa9779d00/docs/FULL-TEST-RELEASE.md#L733-L751)
+in order on the same [ordinary image](../release/product-coverage.toml).
+Full verification includes applicable restart, persistence, authorisation, error
+and recovery cases. Partial means an observed subset. Missing means a required
+product path is absent. Failed requires an observed failure. Unverified means
+the evidence does not settle the outcome. Keep candidates separate until
+protected integration and recheck on the merged image.
+
+The [packaged desktop run](https://github.com/BaryonOS/BaryonOS/actions/runs/50547964942)
+on this commit used QEMU TCG, two apps and no NIC. It recovered generations
+5, 6 and 7 across three boots with raw exit 0 each. It used a public research
+workspace without an authenticated account.
+
+| Daily action | State | Observed capability and first missing step |
+|---|---|---|
+| First start and setup | Partial | Desktop boots. No durable onboarding and profile creation (FR-S01). |
+| Start, lock, unlock, shut down | Partial | Boot reaches the workspace. Authenticated lock and recovery remain open (FR-S02/S04). |
+| Use and switch apps | Unverified | Files and Calculator start. The separate switcher gate does not establish a return to a live draft in this package (FR-K02/U02). |
+| Create, edit, find, delete and restore | Partial | Create, save, search, reopen and edit worked. Deletion and recovery remain to be exercised together (FR-A01/O03). |
+| Save and retrieve after cold restart | Partial | The disk and reopened content agreed. Interrupted commits need the same image and recovery oracle (FR-O01/O04). |
+| Browse and download | Missing | The desktop lacks an integrated browser and authorised download path (FR-A05/N03/N04). |
+| Open and play media | Missing | Playback and the device path are absent from this package (FR-A06/A07/H02). |
+| Install, update and remove apps | Missing | The authorised persistent package lifecycle is absent (FR-A11/A12). |
+| Change and recover settings | Partial | Light and then Contrast persisted. Account isolation and recovery from failed writes must hold together (FR-S03). |
+| Pair, use and reconnect NAS | Missing | No authenticated desktop pairing and resume path (FR-P01–P03). |
+| Use and cancel contextual local AI | Missing | No model and authorised context lifecycle in this image (FR-L01–L03). |
+| Deny and revoke access | Missing | No integrated session-bound grant and durable revocation path (FR-K03/N04). |
+| Update, failed update and recovery | Missing | The product lacks a complete authenticated update and recovery path (FR-B03/R03). |
+| Resource, storage and network faults | Unverified | [Full storage](https://github.com/BaryonOS/BaryonOS/pull/1386) and [link recovery](https://github.com/BaryonOS/BaryonOS/pull/1393) have separate evidence. A combined workload is outstanding (FR-R02). |
+
+### Candidate evidence on 20 December 2026
+
+The [earlier hosted run](https://github.com/BaryonOS/BaryonOS/actions/runs/50551027218/job/155982584534)
+reported a seven-byte save instead of eleven. On `f3c89e535` the packaged
+desktop check waits for “Text copied” before changing focus and “Paste
+offered” before saving. Changing focus can revoke an outstanding gesture.
+The notices alone cannot establish the saved contents.
+
+In local QEMU TCG, Alt+Tab left a draft open while Calculator evaluated
+4052 / 2. Only the clipboard supplied the suffix. The stopped disks held
+`baryon 2026` in generations 5 and 6 and `baryon 2026x` after search and
+editing in generation 7. Light and Contrast returned before input.
+
+A separate local continuation on a copy of that volume exercised FR-O03.
+On boot 4, four Tabs and Delete moved the file to Recently deleted.
+Alt+R, Shift+Delete and Enter cancelled permanent deletion. After a cold
+start, Alt+R and Enter restored the file. On boot 6, Ctrl+F, `baryon` and
+Enter reopened revision 4 with the same name and edited bytes. The last
+two stopped disks were identical. All six boots used the same GPT image
+and ended by QMP quit. The continuation is outside the three-boot CI
+check. Interrupted commits, account isolation, physical testing and human
+validation remain open. No change to the baseline above.
 
 ## VM-FR boot finding at 35b2c3ca (historical)
 
@@ -36,11 +95,10 @@ more than 1 GiB of guest RAM in the boot protocol and the kernel address space.
 
 ## FR-R01 inputs from P, N and B
 
-FR-R01 needs every involved row on one final image. Today every landed P, N and B
+Historical snapshot of 9 December. At that point every landed P, N and B
 native stage is a separate single-feature kernel test profile (for example
 `native-system-nas-probe`, `native-net-service`, `native-tpm-s7-anchor`; 383 kernel
-features in `tools/build.py`). A combined product profile does not exist yet; it is an
-R input with K once VM-FR boots.
+features in `tools/build.py`). The table records the inputs at that time.
 
 | FR-R01 part | Row (rubric) | Open inputs | Route |
 |---|---|---|---|
@@ -59,17 +117,18 @@ R input with K once VM-FR boots.
 
 ## FR-R04 release inputs
 
-Rechecked on 19 December 2026 against `4942653d9`. The current product
+Rechecked on 19 December 2026 against `3da3a363a`. The current product
 profile is defined in [product coverage](../release/product-coverage.toml).
-[Cross-runner comparison](https://github.com/BaryonOS/BaryonOS/actions/runs/50536258019)
-covers the kernel, loader and ESP payloads of the default and network desktop
-profiles. Each runner compares its two ZIPs byte for byte. Across runners
-the package check compares the shared entries and isolates the runner-specific
-firmware inputs. A payload digest cannot establish full disk-image identity.
+[Cross-runner comparison](https://github.com/BaryonOS/BaryonOS/actions/runs/50550047736)
+covers the kernel, loader and ESP payloads and the network desktop's full
+read-only GPT disk. All four builds and the cold run above agree on
+`boot.img` SHA-256 `644960f18793e56182d0a27748525cf447584bbce4c002b4c4df0fb53a364354`.
+Each runner compares its two ZIPs byte for byte. The comparison between
+runners isolates firmware differences. The writable volume is separate.
 
 | FR-R04 part | Open inputs | Owner | Route |
 |---|---|---|---|
-| Clean build and hash verification | Reproduce the final release profiles, compare the complete disk image and bind the build record and provenance to the exact artifacts (R03, B04). | R with CI, B | Virtual: hosted runner as the second environment. |
+| Clean build and hash verification | Repeat the disk comparison on final release profiles and bind build records and provenance to the exact distributed artifacts (R03, B04). | R with CI, B | Virtual: hosted runner as the second environment. |
 | SBOM and licences | Reconcile the repository inventory (`tools/sbom.py`) with shipped components (`tools/image_sbom.py`), licences and public notices. Retain the private release SBOM, build record and package hash under A-R6. | R | Virtual. |
 | Signed release chain | Release-profile chain beyond TEST anchors (production keys need owner permission); hosted Secure Boot job; rotation, revocation and trust-failure runs; independent review (B04). | B, CI | Virtual first; reference hardware in H's package. |
 | Independent checks | External reviewer for the B05 scope; AI review does not count. | Owner lever (B05) | Not virtual. |
