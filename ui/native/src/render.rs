@@ -878,7 +878,9 @@ impl<'a> Frame<'a> {
     /// rect.width*rect.height in `out` remains unchanged, including on errors.
     pub fn render_tile(&self, x: u32, y: u32, out: &mut [u32]) -> Result<Rect, Error> {
         let viewport = self.view.viewport;
-        let light = self.view.light;
+        // All Files views share Light, including the compact list, history
+        // and editor. The optional VM desktop keeps its own presentation.
+        let light = self.view.workspace.light;
         let files = self.layout.detail_x.is_some()
             && matches!(self.view.screen, Screen::Material | Screen::Filter);
         #[cfg(any(not(target_os = "none"), feature = "session-preview"))]

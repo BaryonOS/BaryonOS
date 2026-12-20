@@ -31,7 +31,6 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
     View {
         draw_pointer: true,
         high_contrast: false,
-        light: false,
         desktop: None,
         viewport,
         generation: 1,
@@ -770,15 +769,34 @@ fn disabled_hover_status_and_tile_bounds_are_role_based() {
     }
 }
 
+fn with_theme_controller(check: impl FnOnce(&mut Controller<'_, Port>) + Send + 'static) {
+    scenario(move || {
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &Host::new(),
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        check(&mut ui);
+    });
+}
+
 #[test]
 fn assignment_failure_uses_danger_in_both_status_regions_and_palettes() {
-    let viewport = Viewport::new(800, 600, Scale::Percent100, 1).unwrap();
+    with_theme_controller(check_assignment_failure_colors);
+}
+
+fn check_assignment_failure_colors(ui: &mut Controller<'_, Port>) {
+    let viewport = ui.view().viewport;
     for screen in [Screen::Material, Screen::Organize] {
         for (high_contrast, light) in [(false, false), (true, false), (false, true), (true, true)] {
-            let mut state = view(viewport, &[]);
+            ui.system_theme(high_contrast, light).unwrap();
+            let mut state = ui.view();
             state.screen = screen;
-            state.high_contrast = high_contrast;
-            state.light = light;
             state.status = Status::CollectionSavedAssignmentFailed;
             let frame = Frame::new(state);
             let bounds = if screen == Screen::Material {
@@ -1209,6 +1227,30 @@ fn confirmed_theme_repaints_once_and_respects_the_local_contrast_override() {
         assert!(pixels(ui.view()) == light);
         assert_eq!(preserved(&ui), original);
         assert_eq!(host.borrow().requests.len(), requests);
+    });
+}
+
+#[test]
+fn files_light_includes_compact_lists_and_projects_but_leaves_vm_overlays_unchanged() {
+    with_theme_controller(|ui| {
+        ui.system_theme(false, true).unwrap();
+        for vp in viewports() {
+            ui.resize(vp).unwrap();
+            for screen in [Screen::Material, Screen::Filter] {
+                let mut state = ui.view();
+                state.screen = screen;
+                assert_eq!(at(&pixels(state), vp, 0, 0), rgb(light::HORIZON_BG));
+            }
+            exercise_states(vp, |name, state| {
+                if state.desktop.is_some() {
+                    let light = View {
+                        workspace: ui.view().workspace,
+                        ..state
+                    };
+                    assert!(pixels(state) == pixels(light), "{name} at {vp:?}");
+                }
+            });
+        }
     });
 }
 

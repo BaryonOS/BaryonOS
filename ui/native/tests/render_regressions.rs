@@ -19,7 +19,6 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         nieuw_os_materiaal::workspace::Workspace::new();
     View {
         high_contrast: false,
-        light: false,
         draw_pointer: true,
         desktop: None,
         viewport,

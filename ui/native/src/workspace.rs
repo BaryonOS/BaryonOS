@@ -6,6 +6,8 @@ pub const QUERY: usize = 64;
 pub const PREVIEW: usize = 2048;
 
 pub struct Workspace {
+    /// Confirmed Files base theme, retained while high contrast is active.
+    pub(crate) light: bool,
     pub(crate) query: [u8; QUERY],
     pub(crate) query_len: usize,
     pub(crate) form: [u8; NAME],
@@ -40,6 +42,7 @@ impl Default for Workspace {
 impl Workspace {
     pub const fn new() -> Self {
         Self {
+            light: false,
             query: [0; QUERY],
             query_len: 0,
             form: [0; NAME],

@@ -18,7 +18,6 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
     View {
         draw_pointer: true,
         high_contrast: false,
-        light: false,
         desktop: None,
         viewport,
         generation: 1,
