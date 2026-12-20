@@ -1012,7 +1012,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
             save_json(run_dir / "result.json", dict(case=case, passed=False, s3_control=wake.evidence(),
                                                     run_directory=rel,
                                                     error=f"{type(error).__name__}: {error}"))
-            raise RuntimeError(f"{case} control failed ({run_dir}): {error}") from error
+            raise RuntimeError(f"{case} control failed ({rel}): {error}") from error
         raise
     finally:
         if wake is not None:
@@ -1080,7 +1080,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     save_json(run_dir / "result.json", report)
     save_json(volume_dir / "last-system-stage.json", report)
     shutil.copy2(image, run_dir / "volume.after.img")
-    print(f"SYSTEM {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+    print(f"SYSTEM {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {report['run_directory']}")
     if "error" in report:
         print(report["error"])
     return report, volume_dir

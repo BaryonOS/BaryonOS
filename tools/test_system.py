@@ -127,7 +127,7 @@ def main() -> int:
     except Exception as error:
         summary.update(status="failed", error=f"{type(error).__name__}: {error}")
     save_json(path, summary)
-    print(f"FR-I01 gate passed={summary['passed']} stages={len(summary['stages'])} {path}")
+    print(f"FR-I01 gate passed={summary['passed']} stages={len(summary['stages'])} {path.name}")
     if "error" in summary:
         print(summary["error"])
     return 0 if summary["passed"] else 1

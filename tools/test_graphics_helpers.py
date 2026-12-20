@@ -255,7 +255,7 @@ def run_helpers(output_root, qmp_source, rustc):
         report['passed'] = 'error' not in report and all(report['checks'].values())
         report['finished_utc'] = datetime.now(timezone.utc).isoformat()
         save()
-    print(f'Host graphics helpers passed={report["passed"]}; {directory}')
+    print(f'Host graphics helpers passed={report["passed"]}; {directory.name}')
     return report
 
 

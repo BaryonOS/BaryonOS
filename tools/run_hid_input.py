@@ -226,4 +226,4 @@ if __name__ == "__main__":
                         help=f"Harness deadline in seconds, at most {MAX_TIMEOUT} (default: 60)")
     arguments = parser.parse_args()
     run_probe(vga_rom=arguments.vga_rom, timeout=arguments.timeout)
-    print(f"HID native IPC probe passed; {BUILD / 'hid-input-report.json'}")
+    print("HID native IPC probe passed; hid-input-report.json")

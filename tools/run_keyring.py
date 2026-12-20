@@ -325,7 +325,7 @@ def run_keyring(case: str, *, timeout=MAX_TIMEOUT):
     except Exception as error:
         report["error"] = report_error(error)
     save_json(run_dir / "result.json", report)
-    print(f"B01 {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+    print(f"B01 {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {report['run_directory']}")
     if "error" in report:
         print(report["error"])
     return report

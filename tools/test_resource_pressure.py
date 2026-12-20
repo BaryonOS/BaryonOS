@@ -126,7 +126,7 @@ def main() -> int:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
         save_json(root / "result.json", report)
-    print(f"K07 resource-pressure accepted={report['passed']}; {root / 'result.json'}")
+    print(f"K07 resource-pressure accepted={report['passed']}; {(root / 'result.json').relative_to(BUILD).as_posix()}")
     if "error" in report:
         print(report["error"])
     return 0 if report["passed"] else 1

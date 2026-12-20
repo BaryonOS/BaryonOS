@@ -528,6 +528,22 @@ class PrivateCapture(unittest.TestCase):
 
 
 class Adoption(unittest.TestCase):
+    def test_refused_power_gate_prints_a_build_relative_report(self):
+        with tempfile.TemporaryDirectory() as build:
+            result = subprocess.run(
+                [sys.executable, "-B", str(TOOLS / "test_power_system.py")],
+                env=dict(os.environ, NOS_BUILD_DIR=build, NOS_QEMU_MACHINE="unsupported"),
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertNotIn(build, result.stdout)
+            name = result.stdout.splitlines()[0].split()[-1]
+            self.assertEqual(name, "power-system-gate.json")
+            report = json.loads((Path(build) / name).read_text(encoding="utf-8"))
+            self.assertFalse(report["passed"])
+            self.assertEqual(report["stages"], [])
+            self.assertIn("power-s3 runs only", report["error"])
+
     def test_every_capture_tool_publishes_through_the_scrubber(self):
         tools = sorted(TOOLS.glob("capture_*.py"))
         self.assertGreaterEqual(len(tools), 10)
