@@ -40,6 +40,20 @@ pub const ON_DARK: Colors = Colors {
     bond_shade: rgb(brand::BOND_LO),
 };
 
+/// The light-surface mark has darker nodes and a solid bond.
+pub const ON_LIGHT: Colors = {
+    use crate::tokens::light::brand;
+    Colors {
+        nodes: [
+            rgb(brand::NODE_RED),
+            rgb(brand::NODE_GREEN),
+            rgb(brand::NODE_BLUE),
+        ],
+        bond_light: rgb(brand::BOND_HI),
+        bond_shade: rgb(brand::BOND_LO),
+    }
+};
+
 const SUB: i64 = 4; // 4x4 samples per pixel
 const ONE: i64 = 65536;
 

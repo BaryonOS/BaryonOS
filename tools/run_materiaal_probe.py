@@ -61,7 +61,7 @@ ASSIGNED = (16, 48, 768, 536)
 # actual Frame-render reproduction is stored in the U03 evidence bundle;
 # save updates revision metadata at y=184, outside the editor.
 EDITOR = (24, 216, 720, 256)
-# Frame::status_x uses the editor padding, not the Files sidebar inset.
+# Frame::status_x uses the editor padding, independent of the Files list inset.
 # Check the start of the first line where both status labels paint glyphs.
 SAVE_STATUS = (24, 488, 128, 24)
 TILES = ((ASSIGNED[2] + 31) // 32) * ((ASSIGNED[3] + 7) // 8)
@@ -269,7 +269,7 @@ def qmp_groups(directory: Path, case: str) -> list[tuple[str, list[dict]]]:
         # The source-checked ui-core Cursor::new starts at global (0,0). Move
         # without buttons, in bounded relative steps, before a fresh click.
         x, y = 0, 0
-        target_x, target_y = ASSIGNED[0] + 258, ASSIGNED[1] + 102
+        target_x, target_y = ASSIGNED[0] + 280, ASSIGNED[1] + 74
         moves = []
         while (x, y) != (target_x, target_y):
             dx, dy = max(-96, min(96, target_x-x)), max(-96, min(96, target_y-y))

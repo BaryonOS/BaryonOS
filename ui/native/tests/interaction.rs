@@ -1165,7 +1165,7 @@ fn semantic_tree_bounds_maximum_material_page_and_dirty_dialog_impl() {
     // Six visible entries, pagination and the real search/filter fields need
     // sixteen nodes plus "Recent verwijderd" (FR-O03); short output remains
     // untouched on failure.
-    ui.resize(Viewport::new(800, 720, Scale::Percent100, 3).unwrap())
+    ui.resize(Viewport::new(800, 600, Scale::Percent100, 3).unwrap())
         .unwrap();
     {
         let frame = Frame::new(ui.view());
@@ -1815,13 +1815,14 @@ fn compact_layout_keeps_a_real_object_and_full_control_targets_visible() {
         let object = layout.object(0);
         assert!(object.y + object.height <= layout.list_bottom);
         assert!(layout.new.y + layout.new.height <= object.y);
-        // Board `.btn` height (tokens::component::button), not a free literal.
-        assert_eq!(layout.new.height, nieuw_os_materiaal::design::BUTTON_HEIGHT);
-        assert_eq!(
-            layout.refresh.height,
+        let target = if w / scale.factor() > 720 && h / scale.factor() >= 360 {
+            nieuw_os_graphics::tokens::component::horizon_files::TARGET
+        } else {
             nieuw_os_materiaal::design::BUTTON_HEIGHT
-        );
-        assert_eq!(layout.new.height, 36);
+        };
+        assert_eq!(layout.new.height, target);
+        assert_eq!(layout.refresh.height, target);
+        assert!(target >= 32);
         assert!(layout.new.x + layout.new.width <= layout.refresh.x);
         assert!(layout.list_previous.x + layout.list_previous.width <= layout.list_next.x);
         assert!(layout.list_next.y + layout.list_next.height <= layout.new.y);
@@ -1829,6 +1830,116 @@ fn compact_layout_keeps_a_real_object_and_full_control_targets_visible() {
         assert!(layout.editor.height >= 32);
     }
 }
+
+fn files_detail_follows_only_the_visible_authorised_item_impl() {
+    use nieuw_os_materiaal::{controller::View, sem1};
+    use ui_core::semantics::{self as sem, Actions, States};
+
+    let host = Host::new();
+    for object in 0..volume_core::PER_DOMAIN {
+        host.borrow_mut().seed(object as u64, b"private body");
+    }
+    host.borrow_mut().seed_named(1, b"Second", b"private body");
+    let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let check = |view: View<'_>, expected: Option<(u64, u64)>| {
+        let requests = host.borrow().requests.len();
+        let mut bytes = vec![0; sem::MAX_SNAPSHOT_BYTES];
+        let len = sem1::encode(view, &mut bytes).unwrap();
+        assert!(!bytes[..len].windows(12).any(|s| s == b"private body"));
+        let mut nodes = [sem::Node::default(); MAX_SEMANTIC_NODES];
+        let count = sem::decode(&bytes[..len], sem1::surface(&view), &mut nodes).unwrap();
+        let mut details = nodes[..count]
+            .iter()
+            .filter(|n| n.role == sem::Role::ListItem && n.value.is_some());
+        if let Some((object, revision)) = expected {
+            let node = details.next().expect("visible Files detail");
+            let value = format!("{}  ·  {} {}", UI.device, UI.editor_revision, revision);
+            assert_eq!(node.id, sem1::id(SemanticId::Object(object)));
+            assert_eq!(node.value, Some(value.as_str()));
+            assert!(node.states.contains(States::READ_ONLY));
+            assert!(node.actions.contains(Actions::ACTIVATE));
+            assert!(!node.actions.contains(Actions::SET_VALUE));
+            assert_eq!(node.selection, None);
+        }
+        assert!(details.next().is_none());
+        assert_eq!(host.borrow().requests.len(), requests);
+    };
+    ui.refresh().unwrap();
+    check(ui.view(), Some((0, 1)));
+    assert_eq!(
+        ui.set_semantic_value(SemanticId::Object(0), ui.view().generation, "3"),
+        Err(Error::InvalidInput)
+    );
+    ui.activate_semantic(SemanticId::NextPage, ui.view().generation)
+        .unwrap();
+    check(ui.view(), Some((6, 1)));
+    ui.activate_semantic(SemanticId::PreviousPage, ui.view().generation)
+        .unwrap();
+    ui.deliver(envelope(1, 1, key(PhysicalKey::Tab))).unwrap();
+    assert_eq!(ui.view().focus, Focus::Object(1));
+    check(ui.view(), Some((1, 2)));
+    let mut hidden = ui.view();
+    hidden.focus = Focus::Object(7);
+    check(hidden, None);
+    hidden = ui.view();
+    hidden.list_loaded = false;
+    check(hidden, None);
+    // Compare the revision line with the unloaded pane, independently of SEM1.
+    fn revision_tile(view: View<'_>) -> [u32; TILE_PIXELS] {
+        let frame = Frame::new(view);
+        let layout = frame.layout();
+        let mut tile = [0; TILE_PIXELS];
+        frame
+            .render_tile(layout.search.x + 16, layout.list_top + 52, &mut tile)
+            .unwrap();
+        tile
+    }
+    let empty = revision_tile(hidden);
+    assert_ne!(revision_tile(ui.view()), empty);
+    host.borrow_mut().disk.fail_reads = true;
+    assert!(ui.open(1).is_err());
+    check(ui.view(), None);
+    assert_eq!(revision_tile(ui.view()), empty);
+    ui.set_high_contrast(true).unwrap();
+    check(ui.view(), None);
+    host.borrow_mut().disk.fail_reads = false;
+    host.borrow_mut().seed_named(1, b"Second", b"new body");
+    ui.refresh().unwrap();
+    check(ui.view(), Some((1, 3)));
+    ui.resize(Viewport::new(720, 510, Scale::Percent100, 2).unwrap())
+        .unwrap();
+    check(ui.view(), None);
+    ui.resize(Viewport::new(1600, 1020, Scale::Percent200, 3).unwrap())
+        .unwrap();
+    check(ui.view(), Some((1, 3)));
+    ui.set_search_query("absent").unwrap();
+    check(ui.view(), None);
+    ui.set_search_query("Second").unwrap();
+    check(ui.view(), Some((1, 3)));
+    host.borrow_mut().deny_list = true;
+    assert!(ui.refresh().is_err());
+    check(ui.view(), None);
+    ui.set_search_query("").unwrap();
+    check(ui.view(), None);
+    host.borrow_mut().deny_list = false;
+    ui.refresh().unwrap();
+    check(ui.view(), Some((0, 1)));
+    ui.close_clean().unwrap();
+    check(ui.view(), None);
+}
+scenario!(
+    files_detail_follows_only_the_visible_authorised_item,
+    files_detail_follows_only_the_visible_authorised_item_impl
+);
 
 fn narrow_list_pointer_paging_reaches_real_objects_in_both_directions_impl() {
     let host = Host::new();

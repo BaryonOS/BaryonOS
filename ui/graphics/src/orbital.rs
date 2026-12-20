@@ -363,6 +363,31 @@ mod tests {
     }
 
     #[test]
+    fn files_has_a_folder_tab_divider_and_clear_pocket_at_both_scales() {
+        use crate::tokens::dark::contrast_increased::COLOR_TEXT;
+
+        assert_eq!(crate::Icon::Folder.symbol(), Symbol::Files);
+        for side in [18, 36] {
+            let mut pixels = [0; 36 * 36];
+            let r = Rect::new(0, 0, side, side);
+            Canvas::new(r, &mut pixels)
+                .unwrap()
+                .symbol(r, Symbol::Files, COLOR_TEXT);
+            // On black, one white ink channel gives coverage on the 24-unit grid.
+            let ink =
+                |x: u32, y: u32| pixels[((y * side / 24) * side + x * side / 24) as usize] as u8;
+            assert!(ink(6, 5) >= 191);
+            assert_eq!(ink(16, 5), 0);
+            for x in [5, 12, 19] {
+                assert!(ink(x, 11) >= 191);
+            }
+            assert_eq!(ink(10, 14), 0);
+            assert!(ink(22, 15) >= 191);
+            assert!(ink(12, 20) >= 191);
+        }
+    }
+
+    #[test]
     fn exact_area_and_centering_even_at_extreme_origins() {
         for side in 1..=256 {
             for x in 0..side {

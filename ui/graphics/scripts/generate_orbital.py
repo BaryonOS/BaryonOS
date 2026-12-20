@@ -38,13 +38,20 @@ def sources():
     return icons
 
 
-def mask(markup, stroke):
+def mask(markup, stroke, *, name=None):
     # Only permit the primitive local geometry used by icons.js.
     doc = ET.fromstring(f"<g>{markup}</g>")
+    allowed = set("cx cy r rx ry x y width height d transform class fill stroke".split())
+    if name == "bestanden":
+        # Horizon 1.2 ink-files is a single unfilled path with a wider stroke.
+        if (len(doc) != 1 or doc[0].tag != "path" or len(doc[0])
+                or not doc[0].get("d") or doc[0].get("stroke-width") != "2"):
+            raise ValueError("Expected the Horizon Files path with stroke width 2")
+        allowed = {"d", "stroke-width"}
     for node in doc.iter():
         if node.tag not in ("g", "path", "circle", "rect", "ellipse"):
             raise ValueError(node.tag)
-        if set(node.attrib) - set("cx cy r rx ry x y width height d transform class fill stroke".split()):
+        if set(node.attrib) - allowed:
             raise ValueError(node.tag)
         if node.get("fill", "none") not in ("none", "currentColor") or node.get("stroke", "none") != "none":
             raise ValueError("Unexpected paint")
@@ -147,7 +154,7 @@ def main():
         first, *aliases = row.split()
         if any(icons[alias] != icons[first] for alias in aliases):
             raise ValueError(f"Alias geometry changed: {row}")
-        masks.append(mask(icons[first], "1.6"))
+        masks.append(mask(icons[first], "1.6", name=first))
         particles.append(particle(icons[first]))
     particles.append(particle(icons["nofiles"]))
     masks.append(mask(icons["nofiles"], "1.2"))

@@ -64,6 +64,30 @@ fn nodes_bond_clearance_and_blades_land_where_the_brand_geometry_puts_them() {
 }
 
 #[test]
+fn light_compact_mark_retains_the_three_nodes_and_dark_bond() {
+    use mark::ON_LIGHT;
+    let mut px = [0; 96 * 96];
+    mark::draw(
+        &mut Canvas::new(BOX, &mut px).unwrap(),
+        BOX,
+        36,
+        Variant::Compact,
+        ON_LIGHT,
+    );
+    let [red, green, blue] = ON_LIGHT.nodes;
+    assert!(red != green && red != blue && green != blue);
+    assert_eq!(at(&px, 41, 19), red);
+    assert_eq!(at(&px, 17, 76), green);
+    assert_eq!(at(&px, 78, 69), blue);
+    let bond = at(&px, 55, 47);
+    assert_eq!(bond, ON_LIGHT.bond_light);
+    for channel in [0, 8, 16] {
+        assert!((bond >> channel) & 255 < (ON_DARK.bond_shade >> channel) & 255);
+    }
+    assert_eq!(at(&px, 45, 55), 0);
+}
+
+#[test]
 fn degenerate_inputs_draw_nothing() {
     let mut px = [0x123456; 32 * 8];
     let mut c = Canvas::new(Rect::new(0, 0, 32, 8), &mut px).unwrap();

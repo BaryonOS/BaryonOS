@@ -397,6 +397,126 @@ fn clipboard_status_is_visible_only_in_its_trusted_desktop_region() {
     );
 }
 
+fn click_setting(scene: &mut Scene, label: &str) {
+    let (w, h, s) = (scene.width, scene.height, scene.scale);
+    let b = scene
+        .shell
+        .controls(w, h, s)
+        .into_iter()
+        .flatten()
+        .find(|c| c.label == label)
+        .unwrap()
+        .bounds;
+    let p = (
+        (b.x + b.width as i32 / 2) as u32,
+        (b.y + b.height as i32 / 2) as u32,
+    );
+    scene.shell.mouse(p, true, true, w, h, s);
+    scene.shell.mouse(p, false, false, w, h, s);
+}
+
+#[test]
+fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
+    use nieuw_os_graphics::{text::labels::UI, theme::rgb, tokens::light};
+    use nieuw_os_window_session::settings::CATEGORIES;
+    for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut pixels = backing();
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        assert_eq!(scene.refresh_frost(&mut pixels), Ok(true));
+        scene.shell.open(Page::Settings);
+        click_setting(&mut scene, CATEGORIES[8].0);
+        let mut damage = Damage::new(w, h).unwrap();
+        let delivered = scene.appearance_change(None, &mut damage);
+        let mut screen = reference(&scene, &pixels);
+        while damage.next_tile().is_some() {}
+        let panel = scene.shell.panel(w, h, s);
+        click_setting(&mut scene, UI.dark);
+        damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
+        assert_eq!(scene.appearance_change(delivered, &mut damage), None);
+        repaint(&scene, &pixels, &mut damage, &mut screen);
+        assert_screen(&screen, &reference(&scene, &pixels), "light surround");
+        assert_eq!(screen[0], rgb(light::COLOR_SURFACE_PANEL));
+        assert!(scene.frost_backdrop(&pixels).is_none());
+        assert_eq!(scene.refresh_frost(&mut pixels), Ok(false));
+        scene.shell.open(Page::Desktop);
+        damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
+        repaint(&scene, &pixels, &mut damage, &mut screen);
+        assert_screen(&screen, &reference(&scene, &pixels), "light desktop");
+        let at = |screen: &[u32], x: i32, y: i32| screen[(y * w as i32 + x) as usize];
+        let dock = scene.dock();
+        assert_eq!(at(&screen, 4, dock.y + 4), rgb(light::HORIZON_PANEL));
+        for i in [1, 0] {
+            let body = scene.windows[i].body;
+            assert_eq!(at(&screen, body.x, body.y), pixels[scene.windows[i].offset]);
+            let button = scene.task_button(i);
+            let x = button.x as u32 + button.width / 2;
+            let y = button.y as u32 + button.height / 2;
+            for down in [true, false] {
+                scene
+                    .mouse_with_damage(x, y, down, down, &mut damage)
+                    .unwrap();
+            }
+            assert_eq!(scene.focused, i);
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(&screen, &reference(&scene, &pixels), "light focus");
+            assert_eq!(at(&screen, x as i32, dock.y), rgb(light::HORIZON_ACCENT));
+            let frame = scene.frame(i);
+            assert_eq!(
+                at(
+                    &screen,
+                    frame.x + frame.width as i32 * 3 / 4,
+                    frame.y + 35 * s as i32
+                ),
+                rgb(light::HORIZON_BG)
+            );
+            let title_has = |index, color| {
+                let f = scene.frame(index);
+                (f.y..scene.windows[index].body.y).any(|row| {
+                    let start = (row * w as i32 + f.x) as usize;
+                    screen[start..start + f.width as usize].contains(&rgb(color))
+                })
+            };
+            assert!(title_has(i, light::HORIZON_INK));
+            assert!(title_has(1 - i, light::HORIZON_MUTED));
+            let control = scene.close_button(i);
+            let cx = control.x as u32 + control.width / 2;
+            let cy = control.y as u32 + control.height / 2;
+            for (press, fill) in [(false, light::HORIZON_LIT), (true, light::HORIZON_KEY_BASE)] {
+                scene
+                    .mouse_with_damage(cx, cy, press, press, &mut damage)
+                    .unwrap();
+                repaint(&scene, &pixels, &mut damage, &mut screen);
+                assert_eq!(
+                    at(&screen, control.x + 7 * s as i32, control.y + 12 * s as i32),
+                    rgb(fill)
+                );
+            }
+            scene
+                .mouse_with_damage(0, 0, false, true, &mut damage)
+                .unwrap();
+            scene
+                .mouse_with_damage(0, 0, false, false, &mut damage)
+                .unwrap();
+            assert_eq!(scene.take_close_request(), None);
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(
+                &screen,
+                &reference(&scene, &pixels),
+                "cancelled light press",
+            );
+        }
+        scene.shell.lock();
+        assert!(scene.shell.blocks_apps());
+        let locked = reference(&scene, &pixels);
+        pixels.fill(0);
+        assert_screen(
+            &locked,
+            &reference(&scene, &pixels),
+            "light lock hides apps",
+        );
+    }
+}
+
 #[test]
 fn a_local_contrast_change_in_settings_repaints_the_surround() {
     use nieuw_os_graphics::text::labels::UI;
@@ -411,30 +531,14 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     assert_eq!(delivered, Some(false));
     assert_eq!(scene.appearance_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
-    let click = |scene: &mut Scene, label: &str| {
-        let b = scene
-            .shell
-            .controls(w, h, s)
-            .into_iter()
-            .flatten()
-            .find(|c| c.label == label)
-            .unwrap()
-            .bounds;
-        let p = (
-            (b.x + b.width as i32 / 2) as u32,
-            (b.y + b.height as i32 / 2) as u32,
-        );
-        scene.shell.mouse(p, true, true, w, h, s);
-        scene.shell.mouse(p, false, false, w, h, s);
-    };
-    click(&mut scene, CATEGORIES[8].0);
+    click_setting(&mut scene, CATEGORIES[8].0);
     let mut screen = reference(&scene, &pixels);
     let mut damage = Damage::new(w, h).unwrap();
     // Dark -> Light -> Contrast, each with the damage the native loop marks.
     for label in [UI.dark, UI.light] {
         let (was_blocked, was_hidden) = (scene.shell.blocks_apps(), scene.shell.hidden);
         let was_panel = scene.shell.panel(w, h, s);
-        click(&mut scene, label);
+        click_setting(&mut scene, label);
         damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
     }
     assert!(scene.shell.high_contrast());

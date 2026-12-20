@@ -97,23 +97,23 @@ LIGHT_SURFACES = frozenset((b"\xed\xf0\xf7", b"\xfb\xfc\xfe"))
 SETTINGS_LINE = re.compile(r"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{1,20})")
 # Escape closes Settings back to the desktop with both app windows (shell Page::Settings).
 SETTINGS_CLOSE_KEYS = ("esc",)
-# Fixed product-layout colors the Files observations use: Orbitaal dark tokens, and the
-# app's high-contrast palette once the shell delivers the system setting (ui/native render.rs).
+# Files uses the Horizon list palette and retains the editor's own surfaces.
 APP_COLORS = {
-    False: {"pane": b"\x0d\x10\x20", "surface": b"\x12\x16\x2a", "bar": b"\xee\xf1\xf8", "row_line": b"\x23\x2a\x47"},
-    True: {"pane": b"\0\0\0", "surface": b"\0\0\0", "bar": b"\xff\xff\x00", "row_line": b"\xff\xff\xff"},
+    False: {"pane": b"\x11\x14\x1d", "row_surface": b"\x20\x24\x33", "row_line": b"\x39\x3d\x49",
+            "editor_pane": b"\x0d\x10\x20", "surface": b"\x12\x16\x2a", "bar": b"\xee\xf1\xf8"},
+    True: {"pane": b"\0\0\0", "row_surface": b"\0\0\0", "row_line": b"\xff\xff\xff",
+           "editor_pane": b"\0\0\0", "surface": b"\0\0\0", "bar": b"\xff\xff\x00"},
 }
-# System contrast oracle at 1280x720, scale 1: shell header, two desktop strips outside every
-# window and outside the dock of both app layouts (two apps: x 433..847, five: x 355..925, both
-# y 648..712; window-session orbit.rs), the dock clock, and the Files and Calculator window
-# title bars and bodies. Each must be
-# mostly black with no dark-token surface; regions that carry text also need white ink. The
-# dark palette has no black there, and a blank frame has no ink.
+SYSTEM_DARK_SURFACES = DARK_SURFACES | {APP_COLORS[False]["pane"], APP_COLORS[False]["row_surface"]}
+# At 1280x720 Orbit spans the screen from y=682. Its status stays right-aligned
+# with either app count. The 44 px contrast clock ends 8 px before the right
+# edge of the status target. Date ink must never substitute for the time.
 CONTRAST_REGIONS = {
     "header": ((0, 0, 1280, 44), 0.9, 100), "desktop-top": ((916, 50, 1276, 84), 1.0, 0),
-    "desktop-left": ((0, 640, 344, 720), 1.0, 0), "dock-clock": ((726, 652, 840, 708), 0.8, 50),
-    "files-title": ((70, 64, 780, 112), 0.9, 30), "files-body": ((28, 114, 908, 624), 0.8, 500),
-    "calculator-title": ((970, 90, 1120, 138), 0.9, 30), "calculator-body": ((932, 140, 1252, 626), 0.8, 500),
+    "desktop-left": ((0, 640, 344, 682), 1.0, 0),
+    "dock-date": ((1118, 685, 1219, 717), 0.8, 0), "dock-clock": ((1219, 685, 1271, 717), 0.8, 50),
+    "files-title": ((70, 78, 780, 112), 0.9, 30), "files-body": ((28, 114, 908, 624), 0.8, 500),
+    "calculator-title": ((970, 104, 1120, 138), 0.9, 30), "calculator-body": ((932, 140, 1252, 626), 0.8, 500),
 }
 
 
@@ -351,7 +351,8 @@ def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes,
     return state
 
 
-def product_frame(raw: bytes, *, editor: bool = False, content: bool = False, contrast: bool = False) -> dict:
+def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
+                  contrast: bool = False, light_shell: bool = False) -> dict:
     result = preview.verify_frame(raw, (1280, 720))
     width, _, pixels = preview.ppm(raw)
     # INITMASK is bootstrap readiness, not app paint. The default product layout
@@ -371,10 +372,25 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False, co
         at = (y * width + x) * 3
         return pixels[at:at + 3]
 
+    if light_shell:
+        # Boot 2 must repaint the trusted header, both title bars beyond the
+        # focus gradient and Orbit before input. Keep the 64 x 8 strips clear
+        # of title controls. Application palettes are independent.
+        for region, x0, y0, color in (
+            ("header", 160, 12, b"\xed\xf0\xf7"),
+            ("Files title", 680, 86, b"\xff\xfd\xf9"),
+            ("Calculator title", 1152, 104, b"\xff\xfd\xf9"),
+            ("Orbit", 700, 692, b"\xff\xff\xff"),
+        ):
+            if any(pixel(x, y) != color for y in range(y0, y0 + 8) for x in range(x0, x0 + 64)):
+                raise ValueError(f"Product {region} has not painted the restored light theme")
+        result["light_shell_observed"] = True
+
     # Orbitaal palette (or the app's high-contrast one) and Layout::new in ui/native/src/render.rs.
     # These are state/paint observations, not visual acceptance or ignored pixels.
     app = APP_COLORS[contrast]
-    if any(pixel(x, 615) != app["pane"] for x in (60, 884)):
+    pane = app["editor_pane" if editor else "pane"]
+    if any(pixel(x, 615) != pane for x in (60, 884)):
         raise ValueError("Product Materiaal pane is still partially painted")
     if editor and (any(pixel(x, 148) != app["bar"] for x in (780, 870))
                    or pixel(300, 350) != app["surface"]):
@@ -444,8 +460,8 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
 def product_search_frame(raw: bytes, *, matched: bool, contrast: bool = False) -> dict:
     """Observe the actual product result area before any Enter/open action.
 
-    Layout::new at 880x510 places the first row at desktop (220,318),
-    while an empty query result draws its title/body at (272,358)/(272,390).
+    At 880x510 the first Horizon row is (58,220,429,63) on the desktop.
+    Empty results draw their title/body at (110,260)/(110,292).
     These fixed palette/paint checks exclude the search field and the default
     pointer at (640,360). They establish these two result states, not visual
     design acceptance or OCR of arbitrary user content.
@@ -461,24 +477,24 @@ def product_search_frame(raw: bytes, *, matched: bool, contrast: bool = False) -
     def ink(x: int, y: int, w: int, h: int) -> int:
         return sum(sum(pixel(col, row)) > 450 for row in range(y, y + h) for col in range(x, x + w))
 
-    row_ink = ink(276, 324, 324, 24)
-    empty_title_ink = ink(272, 358, 328, 28)
-    empty_body_ink = ink(272, 390, 328, 24)
+    row_ink = ink(114, 226, 324, 24)
+    empty_title_ink = ink(110, 260, 328, 28)
+    empty_body_ink = ink(110, 292, 328, 24)
     if matched:
-        if (any(pixel(x, y) != app["surface"] for x, y in ((228, 322), (580, 322), (580, 381)))
-                or pixel(580, 382) != app["row_line"] or row_ink < 100):
+        if (any(pixel(x, y) != app["row_surface"] for x, y in ((76, 224), (468, 224), (468, 281)))
+                or pixel(468, 282) != app["row_line"] or row_ink < 100):
             raise ValueError("Product search match row has not painted")
     else:
-        clear = all(pixels[(y * width + 276) * 3:(y * width + 600) * 3] == app["pane"] * 324
-                    for y in range(324, 348))
-        if (not clear or any(pixel(x, y) != app["pane"] for x, y in ((228, 322), (580, 322), (580, 382)))
+        clear = all(pixels[(y * width + 114) * 3:(y * width + 438) * 3] == app["pane"] * 324
+                    for y in range(226, 250))
+        if (not clear or any(pixel(x, y) != app["pane"] for x, y in ((76, 224), (468, 224), (468, 282)))
                 or empty_title_ink < 100 or empty_body_ink < 100):
             raise ValueError("Product search empty-result banner has not painted or a result row remains")
     return {**result, "search_result_rows_observed": int(matched), "search_row_ink_pixels": row_ink,
             "search_empty_title_ink_pixels": empty_title_ink, "search_empty_body_ink_pixels": empty_body_ink}
 
 
-def product_contrast_frame(raw: bytes, *, viewer: bool = False) -> dict:
+def product_contrast_frame(raw: bytes) -> dict:
     """Observe that the shell, desktop, dock and both app windows paint the system contrast
     setting: every region mostly black, no Orbitaal dark surface, white ink where text lives.
     Palette state, not visual acceptance."""
@@ -486,10 +502,6 @@ def product_contrast_frame(raw: bytes, *, viewer: bool = False) -> dict:
     width, _, pixels = preview.ppm(raw)
     observed = {}
     for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
-        if viewer and name == "dock-clock":
-            # Orbit centres the dock. Three extra 52 px slots move the clock by half their width.
-            left += 78
-            right += 78
         black = white = dark = 0
         for y in range(top, bottom):
             row = pixels[(y * width + left) * 3:(y * width + right) * 3]
@@ -497,7 +509,7 @@ def product_contrast_frame(raw: bytes, *, viewer: bool = False) -> dict:
                 color = row[at:at + 3]
                 black += color == b"\0\0\0"
                 white += color == b"\xff\xff\xff"
-                dark += color in DARK_SURFACES
+                dark += color in SYSTEM_DARK_SURFACES
         total = (right - left) * (bottom - top)
         if black < total * share or white < ink or dark:
             raise ValueError(f"Product {name} is not painted in the system contrast theme")
@@ -668,9 +680,10 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                             record.update(product_search_frame(raw, matched=stage == "search-match", contrast=contrast))
                         else:
                             record.update(product_frame(raw, editor=stage not in ("ready", "desktop-contrast"),
-                                                        content=stage in ("reopened", "saved"), contrast=contrast))
+                                                        content=stage in ("reopened", "saved"), contrast=contrast,
+                                                        light_shell=light_restart and stage == "ready"))
                         if contrast and theme is None:
-                            record.update(product_contrast_frame(raw, viewer=viewer))
+                            record.update(product_contrast_frame(raw))
                         return digest
                     except ValueError as error:
                         record["unready"] = str(error)

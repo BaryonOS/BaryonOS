@@ -14,6 +14,9 @@ pub struct Workspace {
     pub(crate) name_replay: Option<crate::undo::Direction>,
     pub(crate) collections: [CollectionInfo; COLLECTIONS],
     pub(crate) metadata: Option<Stat>,
+    /// Only the visible list row, keyed by its listed object and revision.
+    pub(crate) file_detail: Option<(u64, u64, crate::render::Label)>,
+    pub(crate) detail_needs_refresh: bool,
     pub(crate) filter: ListFilter,
     pub(crate) selected_collection: usize,
     pub(crate) selected_history: usize,
@@ -51,6 +54,8 @@ impl Workspace {
                 name: [0; NAME],
             }; COLLECTIONS],
             metadata: None,
+            file_detail: None,
+            detail_needs_refresh: false,
             filter: ListFilter::All,
             selected_collection: 0,
             selected_history: 1,

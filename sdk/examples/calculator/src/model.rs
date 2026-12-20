@@ -920,11 +920,14 @@ impl Model {
                 }
             }
             Command::Tab(backwards) => {
-                self.focus = if backwards {
-                    (self.focus + 20) % 21
-                } else {
-                    (self.focus + 1) % 21
-                };
+                use crate::render::TAB_POSITION;
+                let count = TAB_POSITION.len();
+                let step = if backwards { count - 1 } else { 1 };
+                let next = (TAB_POSITION[self.focus] + step) % count;
+                self.focus = TAB_POSITION
+                    .iter()
+                    .position(|&slot| slot == next)
+                    .unwrap_or(0);
                 self.pressed = None;
                 self.changed();
             }

@@ -1,6 +1,9 @@
 use nieuw_os_document_session::volume::{Error as StorageError, ListEntry};
 use nieuw_os_graphics::{
+    blend,
     text::labels::{DUTCH, ENGLISH, UI},
+    theme::{rgb, ORBITAAL_DARK},
+    tokens::dark,
     Font, Size, Weight,
 };
 use nieuw_os_materiaal::{
@@ -55,7 +58,7 @@ fn semantics_budget_includes_paging_and_preserves_short_output() {
         object.name[0] = b'A' + index as u8;
         object.name_length = 1;
     }
-    let viewport = Viewport::new(800, 720, Scale::Percent100, 1).unwrap();
+    let viewport = Viewport::new(800, 600, Scale::Percent100, 1).unwrap();
     let frame = Frame::new(view(viewport, &objects));
 
     let mut nodes = [SemanticNode::EMPTY; 17];
@@ -468,6 +471,32 @@ fn desktop_home_card_follows_the_real_library_state_and_stays_above_the_bar() {
 }
 
 #[test]
+fn files_key_and_search_are_clipped_at_both_scales() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let f = scale.factor();
+        let viewport = Viewport::new(800 * f, 504 * f, scale, 1).unwrap();
+        let mut state = view(viewport, &[]);
+        state.focus = Focus::Search;
+        let frame = Frame::new(state);
+        let b = frame.layout().new;
+        let sample = |x, y| pixel(&frame, (b.x + x) * f, (b.y + y) * f);
+        assert!(sample(18, 4) > sample(18, b.height - 4));
+        assert!(sample(18, 4) > sample(b.width - 18, 4));
+        let r = frame.layout().search;
+        let x = (r.x + design::FIELD_INSET) * f;
+        for i in 0..24 * f {
+            assert_eq!(pixel(&frame, x, (r.y + 4) * f + i), rgb(dark::HORIZON_INK));
+        }
+        for i in 0..2 * f {
+            assert_eq!(
+                pixel(&frame, x, (r.y + r.height) * f + i),
+                rgb(dark::HORIZON_BG)
+            );
+        }
+    }
+}
+
+#[test]
 fn primary_button_has_a_visible_focus_gap() {
     for scale in [Scale::Percent100, Scale::Percent200] {
         let viewport = Viewport::new(800, 600, scale, 1).unwrap();
@@ -487,7 +516,12 @@ fn primary_button_has_a_visible_focus_gap() {
             for distance in 1..=4 * factor {
                 let y = button.y * factor - distance;
                 assert_eq!(
-                    pixel(&frame, x, y) == theme.accent,
+                    pixel(&frame, x, y)
+                        == if !high_contrast && factor == 1 {
+                            rgb(dark::HORIZON_ACCENT)
+                        } else {
+                            theme.accent
+                        },
                     distance > 2 * factor,
                     "distance={distance}, {scale:?}, high_contrast={high_contrast}"
                 );
@@ -523,39 +557,48 @@ fn primary_buttons_preserve_accent_and_focus_when_hovered_at_both_scales() {
             let hovered = Frame::new(state);
             let x = (button.x + button.width / 2) * factor;
             let fill_y = (button.y + button.height - 8) * factor;
-            assert_eq!(
-                pixel(&idle, x, fill_y),
-                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
-            );
+            let horizon = screen == Screen::Material && factor == 1;
+            let (fill, edge, text, focus) = if horizon {
+                // Sample the lower quarter of the 177-degree key face.
+                (
+                    blend(dark::HORIZON_KEY_BASE, dark::HORIZON_KEY_LIGHT, 182),
+                    blend(
+                        dark::HORIZON_REFLEX,
+                        blend(dark::HORIZON_KEY_BASE, dark::HORIZON_KEY_LIGHT, 27),
+                        43,
+                    ),
+                    rgb(dark::HORIZON_INK),
+                    rgb(dark::HORIZON_ACCENT),
+                )
+            } else {
+                (
+                    ORBITAAL_DARK.accent,
+                    ORBITAAL_DARK.accent,
+                    ORBITAAL_DARK.text,
+                    ORBITAAL_DARK.accent,
+                )
+            };
+            assert_eq!(pixel(&idle, x, fill_y), fill);
             assert_eq!(
                 pixel(&hovered, x, fill_y),
-                nieuw_os_graphics::theme::ORBITAAL_DARK.accent,
+                fill,
                 "{screen:?} loses primary fill at {scale:?}"
             );
-            assert_eq!(
-                pixel(&idle, x, button.y * factor),
-                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
-            );
-            assert_eq!(
-                pixel(&hovered, x, button.y * factor),
-                nieuw_os_graphics::theme::ORBITAAL_DARK.text
-            );
+            assert_eq!(pixel(&idle, x, button.y * factor), edge);
+            assert_eq!(pixel(&hovered, x, button.y * factor), text);
             let focus_y = (button.y - design::FOCUS_OFFSET) * factor;
-            assert_eq!(
-                pixel(&idle, x, focus_y),
-                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
-            );
-            assert_eq!(
-                pixel(&hovered, x, focus_y),
-                nieuw_os_graphics::theme::ORBITAAL_DARK.accent
-            );
-
+            assert_eq!(pixel(&idle, x, focus_y), focus);
+            assert_eq!(pixel(&hovered, x, focus_y), focus);
             let label_y = (button.y + 14) * factor;
             let mut foreground_pixels = 0;
             for y in label_y..label_y + 16 * factor {
                 for x in (button.x + 24) * factor..(button.x + button.width - 24) * factor {
                     let original = pixel(&idle, x, y);
-                    if original != nieuw_os_graphics::theme::ORBITAAL_DARK.accent {
+                    if if horizon {
+                        original > rgb(dark::HORIZON_KEY_LIGHT)
+                    } else {
+                        original != ORBITAAL_DARK.accent
+                    } {
                         assert_eq!(pixel(&hovered, x, y), original);
                         foreground_pixels += 1;
                     }
@@ -578,22 +621,32 @@ fn disabled_primary_and_secondary_hover_keep_their_distinct_styles() {
         state.editable = false;
         let layout = Frame::new(state).layout();
         for (button, expected) in [
-            (layout.new, nieuw_os_graphics::theme::ORBITAAL_DARK.border),
+            (
+                layout.new,
+                if factor == 1 {
+                    blend(dark::HORIZON_HAIR, dark::HORIZON_BG, 50)
+                } else {
+                    ORBITAAL_DARK.border
+                },
+            ),
             (
                 layout.refresh,
-                nieuw_os_graphics::theme::ORBITAAL_DARK.accent_soft,
+                if factor == 1 {
+                    rgb(dark::HORIZON_LIT)
+                } else {
+                    ORBITAAL_DARK.accent_soft
+                },
             ),
         ] {
             state.cursor = Some(((button.x + 8) * factor, (button.y + 8) * factor));
             let frame = Frame::new(state);
-            assert_eq!(
-                pixel(
-                    &frame,
-                    (button.x + button.width / 2) * factor,
-                    (button.y + button.height - 8) * factor
-                ),
-                expected
-            );
+            // Stay in the fill, clear of the centered Refresh glyph.
+            let (x, y) = if button == layout.refresh && factor == 1 {
+                (button.x + 4, button.y + button.height / 2)
+            } else {
+                (button.x + button.width / 2, button.y + button.height - 8)
+            };
+            assert_eq!(pixel(&frame, x * factor, y * factor), expected);
         }
     }
 }
@@ -1224,3 +1277,53 @@ fn sr11_painter_draws_the_compact_status_text() {
 }
 #[allow(dead_code)]
 mod common;
+
+#[test]
+fn files_navigation_and_details_share_the_scaled_list_bounds() {
+    for scale in [Scale::Percent100, Scale::Percent200] {
+        let factor = scale.factor();
+        for width in [721, 768, 880, 960] {
+            let viewport = Viewport::new(width * factor, 510 * factor, scale, 1).unwrap();
+            let l = Layout::new(viewport);
+            let row = l.object(0);
+            let inset = width * 3 / 100;
+            let col = (width - 3 * inset) * 6 / 11;
+            assert_eq!(
+                (row.x, row.y, row.width, row.height),
+                (inset + 4, 106, col - 8, 63)
+            );
+            assert_eq!(l.object(1).y, row.y + 66);
+            assert_eq!(l.list_previous.y, 12);
+            assert_eq!(l.search.y, l.new.y);
+            assert!(l.search.x >= l.refresh.x + l.refresh.width);
+            assert!(l.search.x + l.search.width <= l.filter.x);
+            assert_eq!((l.new.x, l.new.y), (inset + col - 203, 58));
+            assert!(l.new.x + l.new.width < l.refresh.x);
+            assert_eq!(l.refresh.x + l.refresh.width, inset + col);
+            assert!(l.object(l.list_rows() - 1).y + row.height <= l.list_bottom);
+            let mut item = ListEntry::EMPTY;
+            item.name[..8].copy_from_slice(b"memo.txt");
+            item.name_length = 8;
+            item.object = 17;
+            item.revision = 1;
+            let first = [item];
+            item.revision = 2;
+            let second = [item];
+            let render = |entries: &[ListEntry]| {
+                let mut v = view(viewport, entries);
+                v.focus = Focus::Object(0);
+                image(&Frame::new(v), width * factor, 510 * factor)
+            };
+            let (before, after) = (render(&first), render(&second));
+            let mut changed = false;
+            for (i, (a, b)) in before.iter().zip(after).enumerate() {
+                if *a != b {
+                    let x = i as u32 % (width * factor) / factor;
+                    assert!(x > 2 * inset + col, "revision outside details");
+                    changed = true;
+                }
+            }
+            assert!(changed);
+        }
+    }
+}

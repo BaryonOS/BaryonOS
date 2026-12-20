@@ -163,7 +163,7 @@ fn real_keyboard_semantics_include_modifiers_keypad_focus_and_press_only_actions
     }
     assert_eq!(m.evaluations(), calls);
     key(&mut m, PhysicalKey::Tab, true);
-    assert_eq!(m.focus(), 20);
+    assert_eq!(m.focus(), 19); // Last visual key is +.
     key(&mut m, PhysicalKey::Tab, false);
     assert_eq!(m.focus(), 0);
     m.command(Command::Reset);
@@ -233,6 +233,7 @@ fn every_control_is_inside_both_scales_and_hit_testing_never_clamps() {
             assert_eq!(l.hit(b.x + b.width / 2, b.y + b.height / 2), Some(i));
         }
         assert_eq!(l.hit(u32::MAX, u32::MAX), None);
+        assert_eq!(l.button(usize::MAX).width, 0);
     }
     assert!(Viewport::new(319, 240, 1).is_none());
     assert!(Viewport::new(639, 480, 2).is_none());
@@ -294,6 +295,57 @@ fn renderer_is_bounded_tracks_real_state_and_scrolls_long_input_at_both_scales()
     }
 }
 
+#[test]
+fn horizon_grid_hits_and_keyboard_traversal_share_the_visible_order() {
+    // Stable model IDs in Horizon 1.2 tool-calc order, starting with Clear.
+    let order = [
+        4, 14, 19, 9, 0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 18,
+    ];
+    for (width, height) in [(320, 240), (320, 304), (320, 480), (320, 484), (768, 536)] {
+        for scale in [1, 2] {
+            let view = Viewport::new(width * scale, height * scale, scale).unwrap();
+            let l = Layout::new(view);
+            let mut model = Model::new();
+            if height >= 480 {
+                assert_eq!((l.expression.height, l.button_height, l.gap), (64, 54, 7));
+                assert_eq!(l.width, (width - 48).min(458));
+                assert!(l.result_bounds(scale).contains(l.x + 1, 90));
+            }
+            if width == 320 {
+                assert!(l.expression.contains(40, 30));
+            }
+            let status = l.status_bounds(scale);
+            let result = l.result_bounds(scale);
+            assert!(result.y + result.height <= status.y);
+            assert!(status.y + status.height <= l.grid_y);
+            for (slot, &id) in order.iter().enumerate() {
+                let column = slot as u32 % 4;
+                let row = slot as u32 / 4;
+                let x = l.x + (2 * column + 1) * l.width / 8;
+                let y = l.grid_y + row * (l.button_height + l.gap) + l.button_height / 2;
+                assert_eq!(l.hit(x, y), Some(id));
+                let key = l.button(id);
+                assert!(key.width >= 44 && key.height >= 24);
+                assert_eq!(l.hit(key.x + key.width, y), None);
+                assert_eq!(l.hit(x, key.y + key.height), None);
+                if column == 3 {
+                    assert_eq!(key.x + key.width, l.x + l.width);
+                }
+                model.command(Command::Tab(false));
+                assert_eq!(model.focus(), id + 1);
+            }
+            model.command(Command::Tab(false));
+            assert_eq!(model.focus(), 0);
+            for id in order.into_iter().rev() {
+                model.command(Command::Tab(true));
+                assert_eq!(model.focus(), id + 1);
+            }
+            model.command(Command::Tab(true));
+            assert_eq!(model.focus(), 0);
+        }
+    }
+}
+
 fn image(model: &Model, view: Viewport) -> Vec<u32> {
     let mut pixels = vec![0; (view.width() * view.height()) as usize];
     for y in (0..view.height()).step_by(8) {
@@ -331,13 +383,28 @@ fn orbitaal_primary_focus() {
         let default_pixels = image(&model, view);
         assert_eq!(
             default_pixels[(top_y * width + rect.x * scale) as usize],
-            ORBITAAL_DARK.background
+            ORBITAAL_DARK.surface
         );
         assert_eq!(
             default_pixels[index],
             dark::COLOR_BUTTON_PRIMARY_BG_START & 0x00ff_ffff
         );
-        for _ in 0..18 {
+        let bottom = ((rect.y + rect.height) * scale - 1) * width + mid_x;
+        assert_eq!(
+            default_pixels[bottom as usize],
+            dark::COLOR_BUTTON_PRIMARY_BG_END & 0x00ff_ffff
+        );
+        let digit = layout.button(0);
+        let sample =
+            |x, y| default_pixels[(((digit.y + y) * width + digit.x + x) * scale) as usize];
+        let face = nieuw_os_graphics::blend(
+            dark::COLOR_BUTTON_SECONDARY_BG,
+            ORBITAAL_DARK.surface,
+            (dark::COLOR_BUTTON_SECONDARY_BG >> 24) as u8,
+        );
+        assert_eq!(sample(digit.width - 12, digit.height - 4), face);
+        assert_ne!(sample(12, 4), face);
+        for _ in 0..19 {
             model.command(Command::Tab(false));
         }
         let focused_pixels = image(&model, view);
@@ -549,7 +616,9 @@ fn proportional_formula_hit_testing_and_caret_follow_exact_visible_advances() {
                 model.command(Command::Right(false));
             }
             assert_eq!(render::expression_start(&model, layout, scale), 0);
-            let physical = (layout.expression.x + 8) * scale + (advance / 64) as u32;
+            let right = (layout.expression.x + layout.expression.width - 13) * scale;
+            let total: u32 = model.expression().chars().map(|ch| font.advance(ch)).sum();
+            let physical = right - total / 64 + (advance / 64) as u32;
             let logical = (physical + scale / 2) / scale;
             assert_eq!(
                 render::expression_caret_at(&model, layout, scale, logical),
@@ -595,10 +664,12 @@ fn selected_narrow_glyph_and_caret_use_same_pixel_edges_at_both_scales() {
         model.command(Command::Right(true));
         assert_eq!(model.selection(), 1..2);
         let pixels = image(&model, view);
-        let origin = (layout.expression.x + 8) * scale;
+        let origin = (layout.expression.x + layout.expression.width - 13) * scale
+            - (font.advance('1') * 2 + font.advance('.')) / 64;
         let left = origin + font.advance('1') / 64;
         let right = origin + (font.advance('1') + font.advance('.')) / 64;
-        let row = (layout.expression.y + 4) * scale;
+        let row =
+            layout.expression.y * scale + (layout.expression.height * scale - font.height()) / 2;
         for x in left..right {
             assert_eq!(
                 pixels[(row * view.width() + x) as usize],
@@ -611,7 +682,7 @@ fn selected_narrow_glyph_and_caret_use_same_pixel_edges_at_both_scales() {
         );
         assert_eq!(
             pixels[(row * view.width() + left - 1) as usize],
-            ORBITAAL_DARK.background
+            nieuw_os_graphics::tokens::dark::COLOR_SURFACE_INSET & 0x00ff_ffff
         );
     }
 }
@@ -643,7 +714,7 @@ fn longest_signed_answer_raster_uses_body_at_1x_and_title_at_2x() {
             layout.width * scale,
             font.height(),
         );
-        let mut expected = vec![ORBITAAL_DARK.background; (region.width * region.height) as usize];
+        let mut expected = vec![ORBITAAL_DARK.surface; (region.width * region.height) as usize];
         Canvas::new(region, &mut expected).unwrap().text(
             region.x + region.width as i32 - font.measure(answer.as_str()) as i32,
             region.y,
@@ -669,7 +740,13 @@ fn paper_calculator_host_fixtures_use_the_real_bounded_renderer() {
         return;
     };
     let directory = std::path::PathBuf::from(directory);
-    for (width, height, scale) in [(320, 484, 1), (640, 608, 2), (640, 968, 2), (320, 240, 1)] {
+    for (width, height, scale) in [
+        (320, 480, 1),
+        (320, 484, 1),
+        (640, 608, 2),
+        (640, 968, 2),
+        (320, 240, 1),
+    ] {
         let view = Viewport::new(width, height, scale).unwrap();
         let mut model = Model::new();
         type_text(&mut model, "12,5 * (8 - 3)");
@@ -815,7 +892,7 @@ fn expression_hit_testing_uses_the_rendered_scroll_origin_at_both_scales() {
         let mut model = Model::new();
         type_text(&mut model, &"1234567890".repeat(12));
         let step = render::character_width(scale);
-        let left = layout.expression.x + 8;
+        let left = layout.expression.x + 12;
         let start = render::expression_start(&model, layout, scale);
         assert!(start > 0);
         for column in 0..5 {

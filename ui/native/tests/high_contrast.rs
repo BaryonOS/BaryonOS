@@ -217,22 +217,25 @@ fn default_source_fingerprints() {
     // take the 13 px `.btn.lg` corner and Refresh and Tool sit one 8 px button
     // gap after New and Back. Host renders against the prior head differ only
     // in those three areas; all twelve changed.
+    // Horizon 1.2: wide Files affects empty/list at indices 2, 4 and 5.
+    // The folder glyph also affects compact Files and desktop navigation.
+    // Independent per-state comparison preserved all account and sign-in views.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0x2a70c3004251ea67,
-            0x32dea4950dab91e5,
-            0x9fa3ba11fc4a1e84,
-            0x5639ae66d69833f8,
-            0x4678b77169ae9057,
-            0xf8dcc62781df7f89,
+            0xdf7004c6ae07ee4f,
+            0xd0d9440e402f194c,
+            0xa047f6f7cd89cdbd,
+            0x5167c46bff0b16d1,
+            0x6a4c782e79b50fce,
+            0xbc0002565ba1c272,
         ],
         "nl" => [
-            0x36f7c08c7ae7eca7,
-            0x460f9ff9ef750687,
-            0xa16eefd62d57a8ae,
-            0xa78f1199a87132e1,
-            0x4b6925f24d958ea1,
-            0x46d7f2317fd4a1a4,
+            0x0223219d5a8a4483,
+            0x836cb61d8f7c58e6,
+            0x7d181fc2df7e701f,
+            0x6f13ed517d1adafc,
+            0xa2ffde0a8c9b0b10,
+            0x8fb1310079c7728b,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
@@ -324,6 +327,15 @@ fn pair(image: &[u32], viewport: Viewport, bounds: Rect, fg: u32, bg: u32, minim
 }
 
 fn label_bounds(r: Rect) -> Rect {
+    if r.width == r.height {
+        // Square icon controls have no text inset. Sample the glyph, clear of the border.
+        return Rect {
+            x: r.x + 5,
+            y: r.y + 5,
+            width: r.width - 10,
+            height: r.height - 10,
+        };
+    }
     Rect {
         x: r.x + 16,
         y: r.y + 8,

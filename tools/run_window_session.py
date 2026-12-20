@@ -81,8 +81,8 @@ WORKSPACE_REGIONS = {
     "selected": ((0, 0, 1280, 114), (0, 114, 28, 510), (908, 114, 372, 26),
                  (908, 140, 24, 484), (1252, 140, 28, 484), (0, 624, 1280, 96)),
     # Orbital menu interior, inset by the 8 px corner radius on every side.
-    "window-menu": ((784, 115, 284, 212),),
-    "window-menu-next": ((784, 115, 284, 212),),
+    "window-menu": ((808, 122, 284, 212),),
+    "window-menu-next": ((808, 122, 284, 212),),
     "window-minimized": ((16, 64, 904, 576), (0, 650, 1280, 70)),
     "window-empty": ((0, 44, 1280, 676),),
     "window-restored": ((0, 650, 1280, 70),),
@@ -98,8 +98,8 @@ HIDPI_WORKSPACE_REGIONS = {
     "search": ((444, 192, 1032, 464),),
     "selected": ((0, 0, 1920, 228), (0, 228, 56, 660), (1176, 228, 744, 52),
                  (1176, 280, 48, 608), (1864, 280, 56, 608), (0, 888, 1920, 192)),
-    "window-menu": ((928, 230, 568, 424),),
-    "window-menu-next": ((928, 230, 568, 424),),
+    "window-menu": ((976, 244, 568, 424),),
+    "window-menu-next": ((976, 244, 568, 424),),
     "window-minimized": ((32, 128, 1168, 792), (0, 940, 1920, 140)),
     "window-empty": ((0, 88, 1920, 992),),
     "window-restored": ((0, 940, 1920, 140),),
@@ -1659,8 +1659,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if any(numbers(after, f"WINDOW:{role}:KEYS")[-1] != count
                            for role, count in hidden_keys.items()):
                         raise ValueError("A minimized app received keyboard input")
-                    # The centred two-app Orbit places Files after Menu and Search.
-                    move(width // 2 - 58 * scale, height - 40 * scale)
+                    # Horizon Orbit anchors Files after Menu and Search at either scale.
+                    move(220 * scale, height - 19 * scale)
                     button(True); button(False); move(width - 20, 50 * scale)
                     wait("window-restored", lambda raw, s: comp(raw).get("FOCUSED") == 0
                          and s["MATERIAL"][-1]["DRAFT_SUM"] == TEXT_SUM

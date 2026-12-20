@@ -373,6 +373,25 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
 
     fn invalidate(&mut self) -> Result<(), Error> {
+        // SEM1 borrows its strings from the immutable view. Bind this one to
+        // the current list snapshot without opening or reading a document.
+        self.workspace.file_detail = if self.screen == Screen::Material
+            && self.list_loaded
+            && !self.workspace.detail_needs_refresh
+        {
+            Layout::new(self.viewport)
+                .detail_index(self.focus, self.list_scroll)
+                .and_then(|i| self.objects[..self.object_count].get(i))
+                .map(|row| {
+                    (
+                        row.object,
+                        row.revision,
+                        crate::render::file_metadata(row.revision),
+                    )
+                })
+        } else {
+            None
+        };
         self.paint_damage = PaintDamage(Some(self.viewport.bounds()));
         self.invalidate_generation()
     }
@@ -418,6 +437,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             error
         });
+        // A repaint or a local name filter must not revive pre-error metadata.
+        self.workspace.detail_needs_refresh = true;
         // Counter exhaustion must never clear outstanding repaint work.
         let _ = self.invalidate();
         error
@@ -686,6 +707,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.unfiltered_count = count;
                 self.filter_query()?;
                 self.list_loaded = true;
+                self.workspace.detail_needs_refresh = false;
                 self.list_scroll = self.list_scroll.min(count.saturating_sub(1));
                 self.invalidate()
             }
@@ -770,6 +792,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Forget both visible hits and the source of a later name-only filter.
     /// Clearing a query must not restore entries after authority/session loss.
     fn forget_library(&mut self) {
+        self.workspace.file_detail = None;
         self.workspace
             .deleted
             .fill(nieuw_os_document_session::volume::Deleted::EMPTY);

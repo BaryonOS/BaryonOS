@@ -16,24 +16,20 @@ def cold_list_frame(frames: dict[str, bytes]) -> bytes:
     rw, rh, ready = preview.ppm(frames["ready"])
     if (width, height, rw, rh) != (800, 600, 800, 600):
         raise ValueError("Cold reference requires the fixed scale1 native geometry")
-    # At scale 1 and width 768, native Layout::status lies right of the 168px
-    # sidebar in rows 488..536, translated by ASSIGNED=(16,48,768,536): x 184..760.
-    # The status glyph starts left of content_left, so the band starts at the
-    # sidebar edge. A fresh controller retains Ready after refresh. Each status
-    # pixel is borrowed from native Ready;
-    # every other pixel remains the populated native list. Nothing is masked.
+    # A fresh controller retains Ready after refresh. At 768x536 the status
+    # starts at x=23, with possible glyph overhang into the left inset. Copy
+    # only the native status band, keeping all other populated-list pixels.
     result = bytearray(pixels)
     for y in range(536, 584):
-        start, end = (y * width + 184) * 3, (y * width + 760) * 3
+        start, end = (y * width + 16) * 3, (y * width + 760) * 3
         result[start:end] = ready[start:end]
     return listed[:-len(pixels)] + result
 
 
 def cold_groups(directory: Path) -> list:
     normal = preview.interactive_groups(directory)
-    moves = normal[1][1][:3]
-    # The scale1 New rect is local (192,80,164,44). The reviewed click
-    # (258,102), translated by ASSIGNED, is global (274,150). Retain every
+    # The scale1 New rect is local (201,58,164,32). The reviewed click
+    # (280,74), translated by ASSIGNED, is global (296,122). Retain every
     # bounded no-button step so the cold list cursor matches the native list.
     expected_moves = [
         {"execute": "input-send-event", "arguments": {"events": [
@@ -42,10 +38,13 @@ def cold_groups(directory: Path) -> list:
         ]}},
         {"execute": "input-send-event", "arguments": {"events": [
             {"type": "rel", "data": {"axis": "x", "value": 96}},
-            {"type": "rel", "data": {"axis": "y", "value": 54}},
+            {"type": "rel", "data": {"axis": "y", "value": 26}},
         ]}},
         {"execute": "input-send-event", "arguments": {"events": [
-            {"type": "rel", "data": {"axis": "x", "value": 82}},
+            {"type": "rel", "data": {"axis": "x", "value": 96}},
+        ]}},
+        {"execute": "input-send-event", "arguments": {"events": [
+            {"type": "rel", "data": {"axis": "x", "value": 8}},
         ]}},
     ]
     expected_tail = [
@@ -53,10 +52,10 @@ def cold_groups(directory: Path) -> list:
             {"type": "btn", "data": {"down": down, "button": "left"}},
         ]}} for down in (True, False)
     ] + [{"execute": "screendump", "arguments": {"filename": str(directory / "editor.ppm")}}]
-    if moves != expected_moves or normal[1][1][3:] != expected_tail:
+    if normal[1][1] != expected_moves + expected_tail:
         raise ValueError("Review changed native cold cursor placement contract")
     return [
-        ("list", [*moves, {"execute": "screendump", "arguments": {
+        ("list", [*expected_moves, {"execute": "screendump", "arguments": {
             "filename": str(directory / "list.ppm"),
         }}]),
         normal[-1],

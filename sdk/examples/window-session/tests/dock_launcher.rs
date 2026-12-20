@@ -373,7 +373,11 @@ fn search_uses_tiles_for_apps_and_a_plain_glyph_for_open_documents() {
                 );
                 assert!(pixels.iter().any(|&v| v != surface));
             } else {
-                assert!(pixels.contains(&particle), "{icon:?} at {scale}x");
+                assert_eq!(
+                    pixels.contains(&particle),
+                    icon != Symbol::Files,
+                    "{icon:?} at {scale}x"
+                );
                 canvas.app_tile(r, scale, icon, r);
             }
             assert!(pixels == expected, "{icon:?} at {scale}x");
