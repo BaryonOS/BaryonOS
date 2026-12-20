@@ -1794,7 +1794,7 @@ impl Scene {
 
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work
     /// decision must be reachable even when requested from another window.
-    pub fn prepare_session_stop(&mut self) -> Result<bool, Invalid> {
+    pub fn prepare_session_stop(&mut self, storage_ready: u64) -> Result<bool, Invalid> {
         use crate::shell::Page;
         if !matches!(
             self.shell.page(),
@@ -1802,6 +1802,9 @@ impl Scene {
         ) || self.overlay_is_open()
             || self.switcher_is_open()
         {
+            return Ok(false);
+        }
+        if !self.shell.storage_allows_stop(storage_ready) {
             return Ok(false);
         }
         if !self.is_retired(0) && !self.shell.closed[0] {

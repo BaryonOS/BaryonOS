@@ -155,10 +155,46 @@ without a NIC. Boot disk SHA-256 was
    VM reached a second desktop after the reset write, reopened revision
    3 and powered off via F10 and S5. Both cleanup checks passed.
 
-These continuations are local VM evidence. Unresponsive-app recovery,
-a failed storage flush in this product path, physical power states and
-human validation remain open. The standalone preview keeps its existing
-supervisor-only behaviour.
+These continuations are local VM evidence. The standalone preview keeps
+its existing supervisor-only behaviour.
+
+#### Storage refusal before session teardown (FR-S04)
+
+A failed block operation leaves the kernel's submission and successful
+completion counts unequal for the rest of that boot. A later successful
+save cannot clear this condition. Previously, a subsequent power request
+could close the apps and then halt at `WINDOW:FAIL:BROKERS_NOT_IDLE`.
+
+After each compositor signals readiness at byte 472, the kernel samples
+the volume broker on the existing tick and publishes one aligned word at
+byte 936 of that compositor's private WINCOMP1 page. Only 1 means idle
+with matching counters. Any other value leaves the session open and
+displays the storage notice before sending a stop request. Esc returns
+to work. A transient busy state can clear, but another gesture is required.
+The observation conveys no authority. A later fault can overtake it.
+The terminal kernel checks on both brokers still apply to every attempt.
+
+Local QEMU TCG verification on [b2c83d224](https://github.com/BaryonOS/BaryonOS/commit/b2c83d224bfa7362ff4e095a9bf36080c31a1d24)
+used the same product profile and no NIC. The boot disk SHA-256 was
+`9a21d9534235102297e35adef6623a78b58b4fcdb004434b7d60d90531b2168c`.
+
+1. Repeat step 1 above after the package check. On the disposable data
+   copy only, use the `blkdebug` drive setup in `tools/run_window_session.py`
+   with one `[inject-error]` rule, `event = "none"`, `iotype = "flush"`,
+   `errno = "5"`, `once = "on"` and no sector filter.
+2. Choose Save. There was no save acknowledgement. The active table
+   retained revision 2 despite modified data sectors. F10 showed the
+   storage notice. Esc returned to the draft with the final letter.
+3. Ctrl+S confirmed 13 bytes. F10 and Session → Restart each refused
+   teardown. Esc returned to the editor after each request. There was
+   no app exit, cleanup, power write or kernel failure.
+4. End this VM with QMP `quit`. Cold-boot a copy of the resulting data
+   without injection. The editor reopened revision 3 with `baryon 2026xj`.
+   F10 reached S5 with zero live processes and handles, exit 0 and an
+   unchanged data disk. Only this last stop was a guest shutdown.
+
+Recovery without a cold boot after an I/O error, a fault during teardown,
+an unresponsive app, physical power states and human validation remain open.
 
 Evidence fields: 400 current UIReady (complete current paint + actual INP1
 response), 408 complete frames, 416 actual tile ACKs, 424 delivered keys,

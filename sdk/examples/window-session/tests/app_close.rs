@@ -324,7 +324,7 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
         scene.minimize(0, &mut damage).unwrap();
         scene.select(1).unwrap();
         scene.shell.open(page);
-        assert!(scene.prepare_session_stop().unwrap());
+        assert!(scene.prepare_session_stop(1).unwrap());
         assert_eq!(scene.shell.page(), Page::Desktop);
         assert_eq!(scene.focused, 0);
         assert!(scene.focused_visible());
@@ -340,16 +340,42 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
         let (mut scene, _) = fresh();
         scene.select(1).unwrap();
         scene.shell.open(page);
-        assert!(!scene.prepare_session_stop().unwrap());
+        assert!(!scene.prepare_session_stop(1).unwrap());
+        assert!(!scene.prepare_session_stop(0).unwrap());
         assert_eq!(scene.shell.page(), page);
         assert_eq!(scene.focused, 1);
     }
     let (mut scene, mut damage) = fresh();
     scene.close_leaf(0, &mut damage).unwrap();
     scene.shell.open(Page::Session);
-    assert!(scene.prepare_session_stop().unwrap());
+    assert!(!scene.prepare_session_stop(0).unwrap());
+    assert!(!scene.shell.notice().is_empty());
+    assert!(scene.prepare_session_stop(1).unwrap());
+    assert!(scene.shell.notice().is_empty());
     assert!(scene.shell.closed[0]);
     assert_eq!(scene.focused, 1);
+}
+
+#[test]
+fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
+    for page in [Page::Desktop, Page::Session, Page::Settings] {
+        let (mut scene, mut damage) = fresh();
+        scene.minimize(0, &mut damage).unwrap();
+        scene.select(1).unwrap();
+        scene.shell.open(page);
+        for status in [0, 2, u64::MAX] {
+            assert!(!scene.prepare_session_stop(status).unwrap());
+            assert_eq!(scene.shell.page(), Page::Session);
+            assert!(!scene.shell.notice().is_empty());
+            assert_eq!(scene.focused, 1);
+            assert_eq!(scene.window_state(0), Some(WindowState::Minimized));
+            assert!(!scene.shell.closed[0]);
+        }
+        assert!(scene.prepare_session_stop(1).unwrap());
+        assert!(scene.shell.notice().is_empty());
+        assert!(scene.focused_visible());
+        assert_eq!(scene.focused, 0);
+    }
 }
 
 #[test]

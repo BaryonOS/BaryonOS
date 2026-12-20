@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "b2c83d224bfa7362ff4e095a9bf36080c31a1d24",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/storage-stop-guard",
+  "task": "Retain the native desktop on a storage refusal before session teardown",
+  "criteria": [
+    "H05",
+    "U05",
+    "R01"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S04 advanced on the packaged native-window-session-net desktop. A one-shot data flush failure left the previous revision active without an acknowledgement. The editor kept the draft. A manual save succeeded. Both power requests kept the session alive. After QMP quit, a cold boot on the resulting disk reopened revision 3 and reached S5 normally. See docs/implementation/NATIVE-MATERIAAL.md. The observation can go stale. Recovery in the same boot after EIO, unresponsive apps, hardware and human evidence remain open. No criterion or release status change."
+}
