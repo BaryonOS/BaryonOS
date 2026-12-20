@@ -304,6 +304,7 @@ def run_display_probe(*, build_directory=BUILD, run_root=None, machine=None,
     run_root = private_path(build / "run" if run_root is None else Path(run_root))
     require(run_root.resolve().is_relative_to(build), "Run outputs must stay inside the selected build directory")
     run_root.mkdir(parents=True, exist_ok=True)
+    run_root = run_root.resolve(strict=True)
     report_path = private_path(build / "display-probe-report.json")
     # Retire a prior pass before reading any new manifest/source. Invalid or
     # incomplete preparation must leave an explicit failed current attempt.

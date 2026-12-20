@@ -277,7 +277,8 @@ class ProbeTests(unittest.TestCase):
                     patch.object(d.subprocess, "check_output", side_effect=["QEMU emulator version test", "c" * 40]), \
                     patch.object(d.subprocess, "Popen", return_value=process), \
                     patch.object(d, "QmpPipe", side_effect=TimeoutError(f"absent QMP greeting in {build}")):
-                result = d.run_display_probe(build_directory=build, qmp_transport="pipe", vga_rom=rom)
+                result = d.run_display_probe(build_directory=build, run_root=build / ".." / build.name / "runs",
+                                             qmp_transport="pipe", vga_rom=rom)
             self.assertIs(result["passed"], False)
             self.assertIs(result["timed_out"], True)
             self.assertEqual(result["raw_qemu_exit"], 33)
@@ -285,6 +286,7 @@ class ProbeTests(unittest.TestCase):
             self.assertIs(saved["passed"], False)
             self.assertEqual(saved["build_directory"], ".")
             self.assertEqual(saved["cwd"], saved["run_directory"])
+            self.assertEqual(Path(saved["cwd"]).parent, Path("runs"))
             self.assertEqual(build / saved["cwd"], Path(result["cwd"]))
             self.assertNotIn(str(root), json.dumps(saved))
             self.assertEqual(saved["command"][0], qemu.name)

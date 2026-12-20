@@ -50,6 +50,19 @@ def leaks(text: str) -> list[str]:
 
 
 class TextScrub(unittest.TestCase):
+    def test_bad_references_do_not_disclose_outside_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for fn in (ep.build_reference, ep.inside_run):
+                with self.assertRaisesRegex(ValueError, "^unexpected evidence source path$"):
+                    fn(root / "private", root / "build")
+
+    def test_multiple_qemu_search_paths_do_not_change_launch_arguments(self):
+        args = ["/opt/qemu", "-L", "/one/share", "-L", "/two/roms", "-L/three/lib"]
+        self.assertEqual(ep.qemu_report_command(args), ["qemu", "-L", "share", "-L", "roms", "-Llib"])
+        self.assertEqual(args[-1], "-L/three/lib")
+        self.assertEqual(args[2], "/one/share")
+
     def linux(self, **extra):
         return ep.Scrubber(root=LINUX_ROOT, build=LINUX_ROOT + "/build", target=LINUX_ROOT + "/target",
                            home=LINUX_HOME, **extra)

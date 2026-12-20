@@ -306,7 +306,10 @@ def publication_checksums(files: dict[str, bytes]) -> str:
 
 def build_reference(path: str | Path, build: Path) -> str:
     """Store a build-local reference without the checkout or the host prefix."""
-    relative = (build / path).relative_to(build)
+    path = build / path
+    if not path.is_relative_to(build):
+        raise ValueError("unexpected evidence source path")
+    relative = path.relative_to(build)
     if ".." in relative.parts:
         raise ValueError("unexpected evidence source path")
     return relative.as_posix()
@@ -315,6 +318,8 @@ def build_reference(path: str | Path, build: Path) -> str:
 def inside_run(path: str | Path, build_root: Path) -> Path:
     """Resolve a run reference or a legacy absolute path, never relative to cwd."""
     path = build_root / path
+    if not path.is_relative_to(build_root / "run"):
+        raise ValueError("unexpected evidence source path")
     relative = path.relative_to(build_root / "run")
     if not relative.parts or ".." in relative.parts or path.resolve(strict=True) != path:
         raise ValueError("unexpected evidence source path")
@@ -337,9 +342,11 @@ def report_error(error: Exception, *, root: Path = ROOT, build: Path = BUILD) ->
 def qemu_report_command(args: list[str]) -> list[str]:
     """Record the tool name and its adjacent share directory without changing argv."""
     command = [Path(args[0]).name, *args[1:]]
-    if "-L" in command:
-        index = command.index("-L") + 1
-        command[index] = Path(command[index]).name
+    for index in range(1, len(args)):
+        if args[index - 1] == "-L":
+            command[index] = Path(args[index]).name
+        elif args[index].startswith("-L") and len(args[index]) > 2:
+            command[index] = "-L" + Path(args[index][2:]).name
     return command
 
 
