@@ -10,10 +10,13 @@ No new registry dependency, kernel ABI, runtime or rights layer.
 ## Usage and format
 
 ```sh
-cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < invoer.csv > uitvoer.csv
+cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < input.csv > output.csv
 ```
 
-`--set RIJ KOLOM TEKST` may be repeated; indices start at 1.
+The host CLI reports errors in English by default. Use
+`--features host-cli,locale-nl` for Dutch diagnostics. CSV values are unchanged.
+
+`--set ROW COLUMN TEXT` may be repeated. Indices start at 1.
 Without an edit the file is checked and written canonically.
 All import, argument, edit and export checks happen before stdout
 is written. On such an error: exit 1, an error on stderr, no CSV output.

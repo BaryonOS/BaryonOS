@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "e5c1ab01a11a6e7f154b9f9d8d12920769341d49",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-table-cli",
+  "task": "Issue #274 – English and Dutch table-csv diagnostics",
+  "previous_score": 49,
+  "summary": "Localise host CSV command errors without changing CSV values, edit validation or the native table application. A cross-build and host tests do not establish native or full runtime language coverage. No score change."
+}

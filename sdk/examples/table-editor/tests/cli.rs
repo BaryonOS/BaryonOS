@@ -62,7 +62,13 @@ fn rejected_arguments_close_stdin_without_consuming_a_large_input() {
     let result = run(&vec![b'a'; 128 * 1024], &["--unknown"]);
     assert_eq!(result.status.code(), Some(1));
     assert!(result.stdout.is_empty());
-    assert!(!result.stderr.is_empty());
+    let usage = if cfg!(feature = "locale-nl") {
+        "Gebruik: table-csv [--set RIJ KOLOM TEKST]"
+    } else {
+        "Usage: table-csv [--set ROW COLUMN TEXT]"
+    };
+    let error = String::from_utf8(result.stderr).unwrap();
+    assert!(error.starts_with(usage), "{error}");
 }
 
 #[cfg(unix)]

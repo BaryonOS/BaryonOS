@@ -10,6 +10,7 @@ resolver = "2"
 
 [features]
 host-cli = []
+locale-nl = []
 # Native ring-3 shell only (A-FMT-1 format-app slot); the host library is unchanged.
 native = ["dep:nieuw-os-surface-protocol", "dep:nieuw-os-sdk-runtime",
           "dep:nieuw-os-input-client", "dep:nieuw-os-heap-allocator"]
