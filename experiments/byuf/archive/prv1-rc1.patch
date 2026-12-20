@@ -421,12 +421,13 @@ index 3584bcb..e67eecc 100644
 -    assert_eq!(&**fresh.read(&mut rotated, 0x1004, 0).unwrap(), b"other");
 -}
 diff --git a/bench.py b/bench.py
-index eeb9942..3062433 100644
+index 223381e..3062433 100644
 --- a/bench.py
 +++ b/bench.py
 @@ -1,13 +1,11 @@
  """Local comparison. One fresh process per operation. Synthetic fixture only."""
- import os,subprocess as sp,statistics as st,csv,shutil,tempfile,sys,resource,time
+-import os,subprocess as sp,statistics as st,csv,tempfile,sys,time
++import os,subprocess as sp,statistics as st,csv,shutil,tempfile,sys,resource,time
  from pathlib import Path as P
 -B=P(os.getenv('BYUF_TOOL','work/compare'))
 -LIMIT=int(os.getenv('BYUF_LIMIT_MIB','0'))*1024**2

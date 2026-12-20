@@ -19,7 +19,8 @@ else:
     fd=os.memfd_create('public-example',os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING)
     try:
         page=raw.ljust(4096,b'\0')
-        assert os.write(fd,page)==4096
+        written=os.write(fd,page)
+        assert written==len(page)
         flags=fcntl.F_SEAL_GROW|fcntl.F_SEAL_SHRINK|fcntl.F_SEAL_WRITE|fcntl.F_SEAL_SEAL
         fcntl.fcntl(fd,fcntl.F_ADD_SEALS,flags)
         assert fcntl.fcntl(fd,fcntl.F_GET_SEALS)&flags==flags

@@ -1,5 +1,5 @@
 """Local comparison. One fresh process per operation. Synthetic fixture only."""
-import os,subprocess as sp,statistics as st,csv,shutil,tempfile,sys,resource,time
+import os,subprocess as sp,statistics as st,csv,tempfile,sys,time
 from pathlib import Path as P
 B=P(os.getenv('BYUF_TOOL','work/compare'))
 LIMIT=int(os.getenv('BYUF_LIMIT_MIB','0'))*1024**2

@@ -77,6 +77,7 @@ def worker(pipe, sent, scope, path, issued):
                 del result
                 sent.set()
     except (EOFError, BrokenPipeError, ConnectionResetError):
+        # Revoking the test session closes the peer while a reply may be pending.
         pass
     finally:
         pipe.close()

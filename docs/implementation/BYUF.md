@@ -78,6 +78,16 @@ release acceptance retain their separate evidence requirements.
   one Markdown part, one tab-separated index and at most one PNG. It
   refuses wider layouts and loss of an existing image. General streaming
   and table updates are demonstrated by the separate host reader.
+- **History and trash restore remain open.** The ordinary
+  [v7 restore operation](../../services/volume/src/service.rs) assigns
+  a new content revision to unchanged historical bytes. The SDK binds
+  each envelope to the original revision, so those bytes cannot be
+  opened as the new revision. Prevent direct restore of protected projects
+  in Files. A trusted broker must authenticate the selected historical
+  version under an explicit recovery grant and seal a new revision.
+  Test reopening after history and trash recovery, preserve the original
+  on failure and continue to reject unapproved rollback. A service restart
+  on the same revision does not exercise this case.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind

@@ -95,6 +95,9 @@ updates:
       - /experiments/ai/model-store-contract
       - /experiments/ai/native-job
       - /experiments/ai/reference-forward
+      - /experiments/byuf/archive/prototype/baryon-format
+      - /experiments/byuf/guest/fixture
+      - /experiments/byuf/host
       - /experiments/quantum/job-protocol
       - /experiments/quantum/native
       - /experiments/quantum/native/job

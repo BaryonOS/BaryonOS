@@ -182,6 +182,8 @@ impl Snapshot {
         stripe::check_or_repair(s, None)
     }
     /// Rotate the whole project seed and all ciphertext. Keep the original unchanged.
+    /// The caller must supply a fresh, independent 32-byte pre-shared key.
+    /// Reusing the old key leaves its holders able to open the new copy.
     pub fn rotate(
         &self,
         s: &mut impl Storage,
