@@ -8,6 +8,7 @@ import sys
 
 from build import build
 from common import BUILD, save_json, source_hash
+from evidence_paths import report_location
 from run_system import FEATURE, POWER_FEATURE, run_system, s3_machine
 
 
@@ -36,7 +37,7 @@ def main() -> int:
     except Exception as error:
         summary.update(status="failed", error=f"{type(error).__name__}: {error}")
     save_json(path, summary)
-    print(f"H05 power gate passed={summary['passed']} stages={len(summary['stages'])} {path.name}")
+    print(f"H05 power gate passed={summary['passed']} stages={len(summary['stages'])} {report_location(path)}")
     if "error" in summary:
         print(summary["error"])
     return 0 if summary["passed"] else 1

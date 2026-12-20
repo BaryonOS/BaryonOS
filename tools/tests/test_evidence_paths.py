@@ -528,6 +528,10 @@ class PrivateCapture(unittest.TestCase):
 
 
 class Adoption(unittest.TestCase):
+    def test_summary_names_the_build_directory_inside_the_checkout(self):
+        path = ep.ROOT / "build" / "example" / "gate.json"
+        self.assertEqual(ep.report_location(path), "build/example/gate.json")
+
     def test_refused_power_gate_prints_a_build_relative_report(self):
         with tempfile.TemporaryDirectory() as build:
             result = subprocess.run(
@@ -538,8 +542,14 @@ class Adoption(unittest.TestCase):
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertNotIn(build, result.stdout)
             name = result.stdout.splitlines()[0].split()[-1]
-            self.assertEqual(name, "power-system-gate.json")
-            report = json.loads((Path(build) / name).read_text(encoding="utf-8"))
+            base = Path(build).resolve()
+            if base.is_relative_to(ep.ROOT):
+                path = ep.ROOT / name
+            else:
+                self.assertEqual(name, "<build>/power-system-gate.json")
+                path = base / Path(name).relative_to("<build>")
+            self.assertEqual(path, base / "power-system-gate.json")
+            report = json.loads(path.read_text(encoding="utf-8"))
             self.assertFalse(report["passed"])
             self.assertEqual(report["stages"], [])
             self.assertIn("power-s3 runs only", report["error"])

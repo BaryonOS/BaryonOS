@@ -13,6 +13,7 @@ from pathlib import Path
 import stat
 
 from common import BUILD, save_json, source_hash
+from evidence_paths import report_location
 from build_users import inspect_user
 from run import is_success, run_guest
 
@@ -226,4 +227,4 @@ if __name__ == "__main__":
                         help=f"Harness deadline in seconds, at most {MAX_TIMEOUT} (default: 60)")
     arguments = parser.parse_args()
     run_probe(vga_rom=arguments.vga_rom, timeout=arguments.timeout)
-    print("HID native IPC probe passed; hid-input-report.json")
+    print(f"HID native IPC probe passed; {report_location(BUILD / 'hid-input-report.json')}")

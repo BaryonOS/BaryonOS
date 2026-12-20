@@ -5,5 +5,5 @@
   "branch": "codex/issue-713-run-summaries",
   "task": "Issue #713 - portable runner and gate summaries",
   "previous_score": 49,
-  "summary": "Reuse relative report references in 14 command-line summaries. No change to native status, retained logs or acceptance credit. Volume and window-session reporting remain separate while their harnesses are in active use."
+  "summary": "Reuse relative report references in 15 runner and gate tools. Report locations identify the build or checkout root. No change to native status, retained logs or acceptance credit. Volume and window-session reporting remain separate while their harnesses are in active use."
 }

@@ -8,6 +8,7 @@ import sys
 
 from build import build
 from common import ROOT, BUILD, environment, save_json, source_hash
+from evidence_paths import report_location
 from test_system import host_record
 from run_net_system import FEATURE, run_net_system
 
@@ -62,7 +63,7 @@ def main() -> int:
     except Exception as error:
         summary.update(status="failed", error=f"{type(error).__name__}: {error}")
     save_json(path, summary)
-    print(f"Native network gate passed={summary['passed']} stages={len(summary['stages'])} {path.name}")
+    print(f"Native network gate passed={summary['passed']} stages={len(summary['stages'])} {report_location(path)}")
     if "error" in summary:
         print(summary["error"])
     return 0 if summary["passed"] else 1
