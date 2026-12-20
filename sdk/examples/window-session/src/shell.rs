@@ -348,6 +348,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_now: u64,
     /// The user's last requested value, until a stored record equals it.
     wanted: Option<Choice>,
+    /// A refused input must not be acknowledged by an earlier restoration.
+    declined: bool,
     /// A requested change was not confirmed: `settings::NOT_SAVED` in the report.
     unsaved: bool,
     clock: [u8; 5],
@@ -405,6 +407,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             wanted: None,
+            declined: false,
             unsaved: false,
             clock: *b"--:--",
             clock_valid: false,
@@ -473,7 +476,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Connects the resident settings service and queues the start-up GET.
     pub fn connect_settings(&mut self, pid: u64, epoch: u64, timeout: u64, now: u64) {
-        self.forget_reset();
+        self.settings.undo = None;
+        self.wanted = None;
+        self.declined = false;
+        self.unsaved = false;
         let mut client = settings::Client::new(pid, epoch, timeout);
         self.service_now = now;
         self.service_out = client.get(now);
@@ -500,11 +506,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         tag: u64,
         payload: &[u8],
     ) -> bool {
+        // The confirmation may insert or remove Reset immediately before Close.
+        let close = 80 + u32::from(SettingTarget::Back.action() - 64);
+        let closing = self.page == Page::Settings && self.control_id(self.focus) == close;
         let outcome = self
             .service
             .as_mut()
             .and_then(|client| client.accept(sender, cap_count, tag, payload));
-        self.settings_outcome(outcome)
+        let changed = self.settings_outcome(outcome);
+        if closing && changed {
+            self.focus = self
+                .settings
+                .controls(Rect::new(0, 0, 800, 456), 1, self.settings_view())
+                .iter()
+                .flatten()
+                .count()
+                - 1;
+        }
+        changed
     }
     /// Advances the request deadline clock; true if the view changed.
     pub fn settings_tick(&mut self, now: u64) -> bool {
@@ -554,8 +573,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             == Some(desired) =>
                     {
                         self.wanted = None;
-                        self.settings.undo = previous;
-                        if previous.is_some() {
+                        self.settings.undo = previous.filter(|&old| old != desired);
+                        if self.page != Page::Settings {
+                            ""
+                        } else if desired == proto::defaults() {
                             UI.settings_reset
                         } else {
                             UI.settings_restored
@@ -569,7 +590,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     }
                     _ => "",
                 };
-                self.unsaved = self.wanted.is_some();
+                self.unsaved = self.declined || self.wanted.is_some();
                 // A failed change outranks "defaults in use": the resync GET
                 // after a refused write to a corrupt store answers DEFAULTED.
                 if self.unsaved {
@@ -590,7 +611,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Outcome::Failed(Kind::Get) => {
                 // A lost read settles nothing: an unconfirmed choice stays unsaved.
-                self.unsaved = self.wanted.is_some();
+                self.unsaved = self.declined || self.wanted.is_some();
                 let text = if self.unsaved {
                     UI.settings_not_saved
                 } else {
@@ -622,6 +643,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.set_settings_notice(notice);
             return;
         };
+        if client.busy() && matches!(self.wanted, Some(Choice::Restore { .. })) {
+            self.decline_change();
+            return;
+        }
+        self.declined = false;
         let choice = Some(Choice::Edit(theme, reduced_motion, pointer));
         self.settings.undo = None;
         match client.set(self.service_now, theme, reduced_motion, pointer) {
@@ -640,11 +666,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The choice is kept until a stored record confirms it.
         self.wanted = choice;
     }
-    fn forget_reset(&mut self) {
-        self.settings.undo = None;
-        if matches!(self.wanted, Some(Choice::Restore { .. })) {
-            self.wanted = None;
-        }
+    fn decline_change(&mut self) {
+        self.declined = true;
+        self.unsaved = true;
+        self.set_settings_notice(UI.settings_not_saved);
     }
 
     fn restore_settings(&mut self) {
@@ -658,12 +683,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Some(original) => (original, None),
             None => (proto::defaults(), Some(current)),
         };
-        if desired == current && self.wanted.is_none() {
+        if client.busy() {
+            if !matches!(self.wanted, Some(Choice::Restore { desired: pending, .. }) if pending == desired)
+            {
+                self.decline_change();
+            }
+            return;
+        }
+        if desired == current && !self.unsaved {
             self.set_settings_notice(UI.settings_already_default);
             return;
         }
         if let Some(frame) = client.set_record(self.service_now, desired) {
             self.service_out = Some(frame);
+            self.declined = false;
             self.wanted = Some(Choice::Restore { desired, previous });
             self.set_settings_notice(UI.fs_saving);
         }
@@ -1063,7 +1096,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.name.clear();
         }
         if page != Page::Settings {
-            self.forget_reset();
+            self.settings.undo = None;
+            if let Some(Choice::Restore { previous, .. }) = &mut self.wanted {
+                *previous = None;
+            }
         }
         self.page = page;
         self.focus = 0;

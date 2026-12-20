@@ -793,6 +793,9 @@ impl Client {
     pub const fn persistent(&self) -> bool {
         self.shown & (SHOWN | SHOWN_DEFAULTED) == SHOWN
     }
+    pub(super) fn busy(&self) -> bool {
+        self.pending.is_some()
+    }
     pub(super) fn stored(&self) -> Option<record::Settings> {
         self.committed.filter(|_| self.persistent())
     }

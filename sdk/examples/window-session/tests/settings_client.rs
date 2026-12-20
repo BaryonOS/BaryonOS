@@ -1157,3 +1157,73 @@ fn refused_undo_retains_the_original_until_an_acknowledged_retry() {
     assert!(deliver(&mut shell, &frame, COMMITTED, before));
     assert_eq!(shell.notice(), UI.settings_restored);
 }
+
+#[test]
+fn reset_in_flight_cannot_confirm_a_dropped_edit_or_lose_undo() {
+    let before = record(RecordTheme::Dark, 150, false, Contrast::Standard);
+    let mut shell = connected(COMMITTED, before);
+    click(&mut shell, UI.reset_settings);
+    let (set, frame) = request(&mut shell);
+    click_motion(&mut shell);
+    assert!(shell.take_settings_request().is_none());
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_ne!(shell.settings_report() & settings::NOT_SAVED, 0);
+    click(&mut shell, UI.undo_reset);
+    assert_eq!(request(&mut shell).0.value, before);
+}
+
+#[test]
+fn reset_during_an_edit_is_refused_and_cannot_create_a_noop_undo() {
+    let defaults = encode(proto::defaults());
+    let mut shell = connected(COMMITTED, defaults);
+    click_motion(&mut shell);
+    let (_, frame) = request(&mut shell);
+    click(&mut shell, UI.reset_settings);
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    assert!(deliver(&mut shell, &frame, FAILED, 0));
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
+    click(&mut shell, UI.reset_settings);
+    if let Some(set) = shell.take_settings_request() {
+        assert!(deliver(&mut shell, &set, COMMITTED, defaults));
+    }
+    assert_eq!(shell.settings_report(), defaults | settings::SHOWN);
+    assert!(!shell
+        .controls(D.0, D.1, D.2)
+        .iter()
+        .flatten()
+        .any(|c| c.label == UI.undo_reset));
+}
+
+#[test]
+fn closing_settings_does_not_confirm_a_refused_reset() {
+    let mut shell = connected(COMMITTED, committed_light());
+    click(&mut shell, UI.reset_settings);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, FAILED, 0));
+    key(&mut shell, PhysicalKey::Escape);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    assert_ne!(shell.settings_report() & settings::NOT_SAVED, 0);
+}
+
+#[test]
+fn delayed_initial_get_never_moves_close_focus_to_reset() {
+    let mut shell = enter();
+    shell.connect_settings(PID, EPOCH, TIMEOUT, 0);
+    let (_, frame) = request(&mut shell);
+    for _ in 0..32 {
+        if shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label == UI.close {
+            break;
+        }
+        key(&mut shell, PhysicalKey::Tab);
+    }
+    assert_eq!(
+        shell.controls(D.0, D.1, D.2)[shell.focus()].unwrap().label,
+        UI.close
+    );
+    assert!(deliver(&mut shell, &frame, COMMITTED, committed_light()));
+    key(&mut shell, PhysicalKey::Enter);
+    assert_eq!(shell.page(), Page::Desktop);
+    assert!(shell.take_settings_request().is_none());
+}
