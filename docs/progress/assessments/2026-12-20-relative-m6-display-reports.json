@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "8e0c8577036319b3bd83e8ecd6a3b2067c9555f3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-relative",
+  "task": "Keep M6 stage references and display-probe paths portable at the report source (#713)",
+  "criteria": ["S01", "S02", "U02", "R03"],
+  "previous_score": 49,
+  "summary": "M6a, M6b and M6c each completed a normal invocation and a separate recovery invocation under QEMU. The capture checks revalidated all six reports against the original image, artifacts and source. The display and input probe passed with pipe-based QMP. All seven guest exits were 33. These checks cover path handling on the selected profiles only. Other report producers and complete acceptance remain outside this change. No score change."
+}

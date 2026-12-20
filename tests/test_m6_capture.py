@@ -117,6 +117,41 @@ class HostLogRouting(unittest.TestCase):
                     capture.raw_checks(directory, report, "fixture", self.build)
                 path.write_bytes(b"\xff")
 
+    def test_stage_references_are_bound_to_the_selected_build(self):
+        from unittest.mock import Mock
+        import run_m6
+        import run_m6b
+        import run_m6c
+
+        stage = self.build / "run" / "stage"
+        stage.mkdir(parents=True)
+        volume = Mock(directory=self.build / "run" / "volume", identity="fixture")
+        volume.directory.mkdir()
+        volume.path = volume.directory / "volume.img"
+        volume.path.write_bytes(b"synthetic volume")
+        (stage / "test-disk.after.img").write_bytes(volume.path.read_bytes())
+        pointer = volume.directory / "last-stage.json"
+        report = dict(passed=True, case="normal", source_fingerprint_version=3,
+                      source_sha256="fixture", disk_oracle={"identity": volume.identity},
+                      artifact_sha256={"test-disk.after.img": capture.sha256(volume.path)})
+        for runner in (run_m6, run_m6b, run_m6c):
+            with self.subTest(runner=runner.__name__), patch.object(runner, "BUILD", self.build), \
+                    patch.object(runner, "source_hash", return_value="fixture"):
+                for legacy in (False, True):
+                    report["run_directory"] = str(stage) if legacy else "run/stage"
+                    report["volume_path"] = str(volume.path) if legacy else "run/volume/volume.img"
+                    pointer.write_text(json.dumps({"run_directory": report["run_directory"]}))
+                    (stage / "result.json").write_text(json.dumps(report))
+                    self.assertEqual(runner.previous_stage(volume), stage)
+                report["volume_path"] = "run/stage/test-disk.after.img"
+                (stage / "result.json").write_text(json.dumps(report))
+                with self.assertRaises(ValueError):
+                    runner.previous_stage(volume)
+                for wrong in ("run/../run/stage", "../build/run/stage", str(self.root)):
+                    pointer.write_text(json.dumps({"run_directory": wrong}))
+                    with self.assertRaises(ValueError):
+                        runner.previous_stage(volume)
+
     def test_sibling_capture_suites_reject_links_in_their_own_build_roots(self):
         import capture_m6b
         import capture_m6c
@@ -203,8 +238,8 @@ class UserArtifactEvidenceProducer(unittest.TestCase):
             suite = json.loads((build / 'm6-test-results.json').read_text())
             group = next(group for group in suite['results'] if group['name'] == 'm6-user-artifact-tests')
             self.assertEqual(group['requirements'], ['M6A-USER-ELF'])
-            self.assertEqual(group['evidence'], 'build/logs/m6a-user-artifact-tests.stderr.txt')
-            self.assertEqual((root / group['evidence']).read_text(), 'Synthetic unittest result fixture.\n')
+            self.assertEqual(group['evidence'], 'logs/m6a-user-artifact-tests.stderr.txt')
+            self.assertEqual((build / group['evidence']).read_text(), 'Synthetic unittest result fixture.\n')
 
 
 if __name__ == '__main__':

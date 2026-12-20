@@ -403,6 +403,8 @@ class ObserverCasesInGate(unittest.TestCase):
                 gate.test_m6c()
             suite = json.loads((build/'m6c-test-results.json').read_text())
         self.assertEqual(suite['status'], 'completed')
+        self.assertEqual(suite['results'][0]['evidence'], 'logs/m6c-preflight.stdout.txt')
+        self.assertTrue(all(not Path(item['evidence']).is_absolute() for item in suite['results']))
         self.assertEqual([group['name'] for group in suite['results']],
                          [name for name, _, _ in capture.required_groups()])
         for case in self.OBSERVERS:

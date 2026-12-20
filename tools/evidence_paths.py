@@ -303,6 +303,38 @@ def publication_checksums(files: dict[str, bytes]) -> str:
     return sums
 
 
+def build_reference(path: str | Path, build: Path) -> str:
+    """Store a build-local reference without the checkout or the host prefix."""
+    relative = (build / path).relative_to(build)
+    if ".." in relative.parts:
+        raise ValueError("unexpected evidence source path")
+    return relative.as_posix()
+
+
+def inside_run(path: str | Path, build_root: Path) -> Path:
+    """Resolve a run reference or a legacy absolute path, never relative to cwd."""
+    path = build_root / path
+    relative = path.relative_to(build_root / "run")
+    if not relative.parts or ".." in relative.parts or path.resolve(strict=True) != path:
+        raise ValueError("unexpected evidence source path")
+    return path
+
+
+def report_error(error: Exception, *, root: Path = ROOT, build: Path = BUILD) -> str:
+    """Keep diagnostic messages without embedding local checkout or account paths."""
+    scrubber = Scrubber(root=str(root), build=str(build), home=str(Path.home()))
+    return scrubber.text(f"{type(error).__name__}: {error}")
+
+
+def qemu_report_command(args: list[str]) -> list[str]:
+    """Record the tool name and its adjacent share directory without changing argv."""
+    command = [Path(args[0]).name, *args[1:]]
+    if "-L" in command:
+        index = command.index("-L") + 1
+        command[index] = Path(command[index]).name
+    return command
+
+
 def capture_source(path: Path, root: Path) -> Path:
     """Require one ordinary, unaliased file beneath the single-writer run root before copying."""
     relative = path.absolute().relative_to(root.absolute())

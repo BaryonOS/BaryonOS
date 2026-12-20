@@ -13,6 +13,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import inside_run, qemu_report_command
 from build import M6A_CASES
 from m6_disk import Volume, create_volume, scan, verify_volume
 from run import is_success, FAIL_MARKERS
@@ -93,12 +94,12 @@ def previous_stage(volume):
     """Recovery is evidence about an actual previous run, never fresh format."""
     volume.guard()
     pointer = json.loads((volume.directory / "last-stage.json").read_text(encoding="utf-8"))
-    previous = Path(pointer["run_directory"]).resolve(strict=True)
-    previous.relative_to((BUILD / "run").resolve())
+    previous = inside_run(pointer["run_directory"], BUILD)
     report = json.loads((previous / "result.json").read_text(encoding="utf-8"))
     image = volume.path.resolve(strict=True)
     if (report.get("passed") is not True or report.get("case") == "recover"
-            or Path(report["volume_path"]).resolve(strict=True) != image
+            or inside_run(report["run_directory"], BUILD) != previous
+            or inside_run(report["volume_path"], BUILD) != image
             or report["disk_oracle"]["identity"] != volume.identity
             or report["artifact_sha256"]["test-disk.after.img"] != sha256(image)
             or (previous / "test-disk.after.img").read_bytes() != image.read_bytes()):
@@ -268,17 +269,17 @@ def run_m6(case="normal", *, volume: Volume | None = None, label=None, timeout=6
               "required_markers": list(markers),
               "forbidden_markers": list(FAILURES + (("M6A:PASS", "M1:PASS") if cut else ())),
               "passed": bool(guest_pass and oracle["passed"] and unknown_pass),
-              "command": args, "qemu_version": version, "profile": f"M6a {machine}/qemu64/TCG/1CPU/256MiB; synthetic writeback raw volume",
+              "command": qemu_report_command(args), "qemu_version": version, "profile": f"M6a {machine}/qemu64/TCG/1CPU/256MiB; synthetic writeback raw volume",
               "base_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "source_fingerprint_version": 3, "source_sha256": source_hash(), "artifact_sha256": artifacts,
-              "volume_path": str(image), "disk_oracle": oracle, "host_crash": crash,
+              "volume_path": image.relative_to(BUILD).as_posix(), "disk_oracle": oracle, "host_crash": crash,
               "serial_sha256": sha256(run_dir / "serial.txt"), "stderr_sha256": sha256(run_dir / "stderr.txt"),
-              "previous_stage": str(previous) if previous else None,
-              "unknown_marker_passed": unknown_pass, "run_directory": str(run_dir), "stdout": out, "stderr": err}
+              "previous_stage": previous.relative_to(BUILD).as_posix() if previous else None,
+              "unknown_marker_passed": unknown_pass, "run_directory": run_dir.relative_to(BUILD).as_posix(), "stdout": out, "stderr": err}
     save_json(run_dir / "result.json", report)
-    save_json(volume.directory / "last-stage.json", {"run_directory": str(run_dir)})
+    save_json(volume.directory / "last-stage.json", {"run_directory": report["run_directory"]})
     print(out, end=""); print(err, end="")
-    print(f"M6a raw={rc}; timeout={timed_out}; passed={report['passed']}; {run_dir}")
+    print(f"M6a raw={rc}; timeout={timed_out}; passed={report['passed']}; {report['run_directory']}")
     return report, volume
 
 
