@@ -3387,7 +3387,7 @@ fn window_key(
         a.step().unwrap();
     }
 }
-fn actual_clipboard_ack_contract(fault: InputFault, cancel_paste: bool) {
+fn actual_clipboard_ack_contract(fault: InputFault, cancel: bool, action: ui_core::PhysicalKey) {
     use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
     let h = Host::new_window();
     let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -3405,26 +3405,28 @@ fn actual_clipboard_ack_contract(fault: InputFault, cancel_paste: bool) {
     }
     window_key(&h, &mut a, PhysicalKey::A, true);
     assert_eq!(a.controller().clipboard_selection(), Some("hi"));
-    window_key(&h, &mut a, PhysicalKey::C, true);
-    assert_eq!(a.controller().view().status, Status::ClipboardCopied);
-    assert_eq!(
-        h.borrow().clipboard_trace,
-        vec![
-            ClipboardTrace::Request,
-            ClipboardTrace::Received,
-            ClipboardTrace::AckAccepted
-        ]
-    );
-    window_key(&h, &mut a, PhysicalKey::End, false);
+    if action == PhysicalKey::V {
+        window_key(&h, &mut a, PhysicalKey::C, true);
+        assert_eq!(a.controller().view().status, Status::ClipboardCopied);
+        assert_eq!(
+            h.borrow().clipboard_trace,
+            vec![
+                ClipboardTrace::Request,
+                ClipboardTrace::Received,
+                ClipboardTrace::AckAccepted
+            ]
+        );
+        window_key(&h, &mut a, PhysicalKey::End, false);
+    }
     let before = a.observation();
     let evidence = a.evidence();
     let requests = h.borrow().requests.len();
     h.borrow_mut().input_fault = fault;
-    if cancel_paste {
+    if cancel {
         h.borrow_mut().clipboard_fault = ClipboardFault::CancelAfterReceive;
     }
     h.borrow_mut().window_key(KeyboardEvent {
-        key: PhysicalKey::V,
+        key: action,
         action: KeyAction::Press,
         modifiers: KeyboardModifiers {
             left_control: true,
@@ -3438,7 +3440,7 @@ fn actual_clipboard_ack_contract(fault: InputFault, cancel_paste: bool) {
         assert!(h.borrow().input_fault_triggered);
         assert_eq!(a.evidence().input_acks, evidence.input_acks);
         assert_eq!(a.observation(), before);
-    } else if cancel_paste {
+    } else if cancel {
         result.unwrap();
         assert_eq!(a.observation(), before);
         assert_eq!(a.evidence().superseded, evidence.superseded + 1);
@@ -3446,6 +3448,20 @@ fn actual_clipboard_ack_contract(fault: InputFault, cancel_paste: bool) {
             h.borrow().clipboard_trace.last(),
             Some(&ClipboardTrace::AckSuperseded)
         );
+    } else if action == PhysicalKey::X {
+        result.unwrap();
+        assert_eq!(a.controller().view().contents, Some(""));
+        assert_eq!(a.controller().view().status, Status::ClipboardCopied);
+        assert_eq!(a.evidence().input_acks, evidence.input_acks + 1);
+        assert_eq!(
+            h.borrow().clipboard_trace.last(),
+            Some(&ClipboardTrace::AckAccepted)
+        );
+        window_key(&h, &mut a, PhysicalKey::Z, true);
+        assert_eq!(a.controller().view().contents, Some("hi"));
+        window_key(&h, &mut a, PhysicalKey::End, false);
+        window_key(&h, &mut a, PhysicalKey::V, true);
+        assert_eq!(a.controller().view().contents, Some("hihi"));
     } else {
         result.unwrap();
         assert_eq!(a.controller().view().contents, Some("hihi"));
@@ -3464,14 +3480,73 @@ fn actual_clipboard_ack_contract(fault: InputFault, cancel_paste: bool) {
     assert!(h.borrow().engine.check_invariants());
 }
 fn actual_copy_paste() {
-    actual_clipboard_ack_contract(InputFault::None, false);
+    actual_clipboard_ack_contract(InputFault::None, false, ui_core::PhysicalKey::V);
 }
 fn actual_paste_focus_loss() {
-    actual_clipboard_ack_contract(InputFault::None, true);
+    actual_clipboard_ack_contract(InputFault::None, true, ui_core::PhysicalKey::V);
 }
 fn actual_paste_lost_ack() {
-    actual_clipboard_ack_contract(InputFault::LoseAcceptedAckReply, false);
+    actual_clipboard_ack_contract(
+        InputFault::LoseAcceptedAckReply,
+        false,
+        ui_core::PhysicalKey::V,
+    );
 }
+fn refused_cut() {
+    use ui_core::PhysicalKey::*;
+    let h = Host::new_window();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    a.enable_clipboard();
+    window_key(&h, &mut a, Enter, false);
+    window_key(&h, &mut a, H, false);
+    window_key(&h, &mut a, X, true);
+    assert_eq!(a.controller().view().contents, Some("h"));
+    assert_eq!(a.controller().view().status, Status::ClipboardSelection);
+    window_key(&h, &mut a, F4, false);
+    window_key(&h, &mut a, A, true);
+    assert!(!a.controller().view().editable);
+    assert_eq!(a.controller().clipboard_selection(), Some("h"));
+    window_key(&h, &mut a, X, true);
+    assert_eq!(a.controller().clipboard_selection(), Some("h"));
+    assert_eq!(a.controller().view().status, Status::ClipboardUnavailable);
+    window_key(&h, &mut a, F4, false);
+    window_key(&h, &mut a, End, false);
+    for _ in 0..clip::MAX_TEXT {
+        window_key(&h, &mut a, H, false);
+    }
+    window_key(&h, &mut a, A, true);
+    window_key(&h, &mut a, X, true);
+    assert_eq!(a.controller().view().status, Status::ClipboardTooLong);
+    assert_eq!(
+        a.controller().clipboard_selection().unwrap(),
+        "h".repeat(clip::MAX_TEXT + 1)
+    );
+    assert!(h.borrow().clipboard_trace.is_empty());
+    assert_eq!(a.evidence().save_acks, 0);
+}
+scenario!(
+    cut_refuses_empty_read_tool_and_oversize_selections,
+    refused_cut
+);
+
+fn actual_cut() {
+    use ui_core::PhysicalKey::X;
+    actual_clipboard_ack_contract(InputFault::None, false, X);
+    actual_clipboard_ack_contract(InputFault::None, true, X);
+    actual_clipboard_ack_contract(InputFault::LoseAcceptedAckReply, false, X);
+}
+scenario!(
+    cut_requires_copy_and_original_ack_and_supports_undo,
+    actual_cut
+);
 scenario!(
     ack_preserves_real_compositor_copy_and_paste,
     actual_copy_paste
@@ -3483,6 +3558,73 @@ scenario!(
 scenario!(
     ack_drops_real_compositor_paste_after_lost_reply,
     actual_paste_lost_ack
+);
+
+fn window_stop_refusal() {
+    use nieuw_os_materiaal::controller::Focus;
+
+    let h = Host::new();
+    let (mut draft, mut original, mut staging) = ([0; 4096], [0; 4096], [0; 4096]);
+    let mut a = app(
+        &h,
+        Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        },
+    );
+    new_text(&h, &mut a);
+    let requests = h.borrow().requests.len();
+    let refuse = |a: &mut App<'_, Port, Port, Port>| {
+        assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+        a.show_stop_refusal().unwrap();
+        assert!(h.borrow().closed.is_empty());
+        assert!(!a.controller().view().app_close_requested);
+    };
+    let menu = [0x2a, 0x44, 0xc4, 0xaa]; // Shift+F10
+    let switch_tool = [0x0f, 0x8f, 0x1c, 0x9c];
+    keys(&h, &mut a, &menu);
+    refuse(&mut a);
+    assert!(a.controller().view().document_menu.is_some());
+    keys(&h, &mut a, &switch_tool);
+    assert!(!a.controller().view().editable);
+    refuse(&mut a);
+    assert_eq!(a.controller().view().screen, Screen::Editor);
+    keys(&h, &mut a, &menu);
+    keys(&h, &mut a, &switch_tool);
+
+    refuse(&mut a);
+    assert_eq!(a.controller().view().screen, Screen::ConfirmClose);
+    assert_eq!(a.controller().view().focus, Focus::KeepEditing);
+    keys(&h, &mut a, &[0x1c, 0x9c]); // Enter keeps editing.
+    assert_eq!(a.controller().view().screen, Screen::Editor);
+    assert_eq!(a.controller().view().contents, Some("hi"));
+    assert_eq!(h.borrow().requests.len(), requests);
+
+    refuse(&mut a);
+    keys(&h, &mut a, &[0x0f, 0x8f, 0x0f, 0x8f]);
+    refuse(&mut a);
+    assert_eq!(a.controller().view().focus, Focus::SaveAndBack);
+    keys(&h, &mut a, &[0x1c]);
+    assert!(a.controller().document().is_saving());
+    let status = a.controller().view().status;
+    refuse(&mut a);
+    assert_eq!(a.controller().view().status, status);
+    assert_eq!(a.controller().view().focus, Focus::CancelSave);
+    for _ in 0..8 {
+        a.step().unwrap();
+    }
+    assert_eq!(a.evidence().save_acks, 1);
+    assert_eq!(h.borrow_mut().contents(), b"hi");
+    assert_eq!(a.controller().view().screen, Screen::Material);
+    assert!(!a.app_close_ready());
+    assert!(h.borrow().closed.is_empty());
+    a.stop_clean().unwrap(); // Only a new explicit STOP may clean up.
+    assert!(a.controller().document().is_closed());
+}
+scenario!(
+    stop_refusal_keeps_editing_then_saves_without_exiting,
+    window_stop_refusal
 );
 
 #[derive(Clone, Copy)]
@@ -3535,6 +3677,8 @@ fn app_close_contract(case: CloseCase) {
             assert_eq!(a.controller().view().contents, Some("hi"));
             assert!(!a.app_close_ready());
             assert_eq!(a.stop_clean(), Err(Error::Unsaved));
+            a.show_stop_refusal().unwrap();
+            assert!(a.controller().view().app_close_requested);
             assert!(h.borrow().closed.is_empty());
             if matches!(case, CloseCase::CancelThenDiscard) {
                 let requests = h.borrow().requests.len();

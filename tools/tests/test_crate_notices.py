@@ -33,6 +33,13 @@ class CrateNoticeTests(unittest.TestCase):
         tree = "ui-core v0.1.0 (/vendor/work/crates/ui-core) |\n"
         self.assertEqual(crate_notices.third_party(tree, Path("/vendor/work")), set())
         self.assertEqual(crate_notices.third_party(tree, Path("/elsewhere")), {("ui-core", "0.1.0")})
+        sibling = "smoltcp v0.14.0 (/work/services/net-stack-vendor/smoltcp-0.14.0) |\n"
+        self.assertEqual(crate_notices.third_party(sibling, Path("/work")),
+                         {("smoltcp", "0.14.0")})
+        first_party = "helper v0.1.0 (/work/services/build-vendor/helper) |\n"
+        self.assertEqual(crate_notices.third_party(first_party, Path("/work")), set())
+        nested = "helper v0.1.0 (/work/app/net-stack-vendor/helper) |\n"
+        self.assertEqual(crate_notices.third_party(nested, Path("/work")), set())
 
     def test_a_linked_crate_missing_from_the_notices_fails(self):
         missing, stale = crate_notices.compare({"A": {("r-efi", "7.2.0"), ("zeroize", "1.9.2")}, "B": set()},

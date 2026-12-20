@@ -4,6 +4,12 @@
 
 These texts accompany the pinned TCP library and the built TCP program. The MIT option is selected here for dual-licensed crates. Include this file with binary distributions; it is not a license for Nieuw OS itself.
 
+smoltcp is the exact 0.14.0 crates.io archive with one local change in
+`src/socket/tcp.rs`: a SYN response is rejected until the corresponding SYN
+has reached the device. `../net-stack-vendor/upstream/` retains the original
+archive, the complete patch and the source hashes; `python3 -B
+verify_vendor.py` verifies that no other vendored file differs.
+
 ## smoltcp 0.14.0 — LICENSE-0BSD.txt
 
 ```text
