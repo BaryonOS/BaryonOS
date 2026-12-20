@@ -332,9 +332,10 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// The notice is the lockout countdown and follows `advance_time`.
     countdown: bool,
     pressed: Option<u8>,
-    /// Keep each control's key until its own release. An intervening modifier
-    /// must not send a held key into the next page's text field.
-    activators: u8,
+    /// Keys pressed on a shell page may repeat there, never in the next focus.
+    held_keys: u128,
+    /// Activations and keys inherited from an earlier page wait for key-up.
+    activators: u128,
     pub hidden: [bool; MAX_APPS],
     desktop_restore: Option<[bool; MAX_APPS]>,
     /// Apps that exited cleanly this session; never restored (#1041).
@@ -400,6 +401,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             quantum_retired: false,
             countdown: false,
             pressed: None,
+            held_keys: 0,
             activators: 0,
             desktop_restore: None,
             hidden: core::array::from_fn(|index| index >= 2),
@@ -1118,6 +1120,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if !onboarding(page) {
             self.name.clear();
+        }
+        if page != self.page {
+            self.activators |= self.held_keys;
         }
         if page != Page::Settings {
             self.settings.undo = None;
@@ -1857,16 +1862,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
-        // Only these keys activate controls. Keep the compositor stack bounded.
-        let activation = match key.key {
-            PhysicalKey::Enter => 1,
-            PhysicalKey::Space => 2,
-            PhysicalKey::I => 4,
-            PhysicalKey::E => 8,
-            PhysicalKey::D => 16,
-            _ => 0,
-        };
+        const _: () = assert!((PhysicalKey::Menu as u32) < u128::BITS);
+        let activation = 1u128 << key.key as u8;
         if key.action == KeyAction::Release {
+            self.held_keys &= !activation;
             if self.activators & activation != 0 {
                 self.activators &= !activation;
                 return Effect::take(false, Command::None);
@@ -1890,8 +1889,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if key.action == KeyAction::Press {
             self.activators &= !activation;
+            self.held_keys &= !activation;
+            if self.blocks_apps() {
+                self.held_keys |= activation;
+            }
         } else if self.activators & activation != 0 {
-            return Effect::take(true, Command::None);
+            return Effect::take(false, Command::None);
         }
         if self.page == Page::Desktop {
             if key.modifiers.super_key() {

@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "7b21e71bb5e97818ea8906219661ec33403d8a1e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/held-shell-keys",
+  "task": "Keep held shell input out of the application after returning from Settings",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04 and U05 remain open. On the packaged native-window-session-net guest a repeated key from Settings no longer edits the resumed document. Two deliberate characters were saved and preserved after cold reopen, with a matching read-back and unchanged volume. Host tests cover Escape, held text, release and fresh input at two scales. The VM test does not qualify hardware, screen-reader support or human usability."
+}

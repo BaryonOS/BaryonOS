@@ -81,6 +81,32 @@ fn open_overlay(scene: &mut Scene, damage: &mut Damage, overlay: usize) {
 }
 
 #[test]
+fn closing_settings_keeps_held_keys_out_of_the_resumed_app() {
+    for (w, h, s) in DISPLAYS {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let shell = &mut scene.shell;
+        shell.key(with_super(PhysicalKey::I), w, h, s);
+        let mut letter = plain(PhysicalKey::B);
+        shell.key(letter, w, h, s);
+        letter.action = KeyAction::Repeat;
+        shell.key(letter, w, h, s);
+        assert_eq!(shell.query(), "bb");
+        assert!(shell.key(plain(PhysicalKey::Escape), w, h, s).consumed);
+        assert_eq!(shell.page(), Page::Desktop);
+        for key in [PhysicalKey::Escape, PhysicalKey::B] {
+            let mut event = plain(key);
+            for action in [KeyAction::Repeat, KeyAction::Release] {
+                event.action = action;
+                let effect = shell.key(event, w, h, s);
+                assert!(effect.consumed, "{key:?} {action:?}");
+                assert!(!effect.changed, "a stale key must not interrupt a new drag");
+            }
+            assert!(!shell.key(plain(key), w, h, s).consumed);
+        }
+    }
+}
+
+#[test]
 fn settings_shortcut_belongs_to_the_desktop_and_does_not_type_into_search() {
     let (w, h, s) = DISPLAYS[0];
     let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
