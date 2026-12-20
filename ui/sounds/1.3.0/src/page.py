@@ -16,8 +16,11 @@ CSS = 'system/tokens.css'
 
 
 def orbital(template):
-    # Use the product generator's output verbatim except for the offline font URL.
-    css = (DESIGN / CSS).read_text()
+    # The static mark owns its palette. Only product roles belong in the lab.
+    css = ''.join(line for line in (DESIGN / CSS).read_text().splitlines(keepends=True)
+                  if not line.lstrip().startswith('--brand-'))
+    if '--brand-' in css or '--brand-' in template:
+        raise ValueError('The listening lab must not use brand identity tokens')
     url = '../fonts/Inter%5Bopsz,wght%5D.ttf'
     if css.count(url) != 1:
         raise ValueError('Check the canonical Inter URL before embedding the stylesheet')
