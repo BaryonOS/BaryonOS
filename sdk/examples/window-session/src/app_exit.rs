@@ -13,6 +13,9 @@ pub const APP_ENDED: u8 = 11;
 /// A user close request, compositor -> init `[12, slot]`, init -> app `[12]`.
 /// This request grants no authority and is not an app-end acknowledgement.
 pub const APP_CLOSE_REQUEST: u8 = 12;
+/// Init to compositor only. The session remains active.
+pub const STOP_REFUSED: u8 = 6;
+pub const CONTROL_TICKS: u64 = 200;
 
 /// Decode only the current compositor's bounded request in an ordinary session.
 /// The caller rejects transferred capabilities before dispatching any control.
@@ -117,16 +120,21 @@ pub fn kind(status: ProcessStatus) -> Option<u8> {
 pub enum Stop {
     /// Send stop request `[5]` to this app.
     Ask(usize),
-    /// The asked app has neither acknowledged nor ended yet.
+    /// The requested app is still running within the response budget.
     Wait,
-    /// Every app acknowledged or ended: stop the compositor.
+    /// Cancel an expired power request.
+    Refuse,
+    /// Every app ended: stop the compositor.
     Done,
 }
 
-/// Init stops apps one at a time in slot order. `done` holds the apps that
-/// acknowledged `[3]` or ended, `asked` those already sent `[5]`.
-pub fn next_stop(done: u8, asked: u8, apps: usize) -> Stop {
-    match (0..apps).find(|i| done & 1 << i == 0) {
+/// A late [3] cannot be distinguished from a fresh acknowledgement.
+/// Only observed exits advance a stop. Each sent [5] has its own deadline.
+pub fn next_stop(gone: u8, asked: u8, apps: usize, elapsed: u64) -> Stop {
+    if asked != 0 && elapsed >= CONTROL_TICKS {
+        return Stop::Refuse;
+    }
+    match (0..apps).find(|i| gone & 1 << i == 0) {
         None => Stop::Done,
         Some(i) if asked & 1 << i == 0 => Stop::Ask(i),
         Some(_) => Stop::Wait,

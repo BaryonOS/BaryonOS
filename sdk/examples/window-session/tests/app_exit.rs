@@ -113,15 +113,25 @@ fn only_exit_code_zero_is_a_clean_end() {
 #[test]
 fn stop_asks_live_apps_in_order_and_skips_ended_ones() {
     // Both live: app 0 first, app 1 only after app 0 is done.
-    assert_eq!(next_stop(0, 0, 2), Stop::Ask(0));
-    assert_eq!(next_stop(0, 1, 2), Stop::Wait);
-    assert_eq!(next_stop(1, 1, 2), Stop::Ask(1));
-    assert_eq!(next_stop(1, 3, 2), Stop::Wait);
-    assert_eq!(next_stop(3, 3, 2), Stop::Done);
+    assert_eq!(next_stop(0, 0, 2, 0), Stop::Ask(0));
+    assert_eq!(next_stop(0, 1, 2, 0), Stop::Wait);
+    assert_eq!(next_stop(1, 1, 2, 0), Stop::Ask(1));
+    assert_eq!(next_stop(1, 3, 2, 0), Stop::Wait);
+    assert_eq!(next_stop(3, 3, 2, 0), Stop::Done);
     // App 0 ended before the stop: app 1 is asked at once.
-    assert_eq!(next_stop(1, 0, 2), Stop::Ask(1));
+    assert_eq!(next_stop(1, 0, 2, 0), Stop::Ask(1));
     // Both ended: nothing to wait for.
-    assert_eq!(next_stop(3, 0, 2), Stop::Done);
+    assert_eq!(next_stop(3, 0, 2, 0), Stop::Done);
+}
+
+#[test]
+fn a_silent_or_late_exit_cannot_complete_an_expired_stop() {
+    assert_eq!(next_stop(0, 1, 2, 199), Stop::Wait);
+    assert_eq!(next_stop(0, 1, 2, 200), Stop::Refuse);
+    assert_eq!(next_stop(1, 1, 2, 200), Stop::Refuse);
+    assert_eq!(next_stop(3, 3, 2, 201), Stop::Refuse);
+    assert_eq!(next_stop(1, 0, 2, 0), Stop::Ask(1));
+    assert_eq!(next_stop(3, 2, 2, 199), Stop::Done);
 }
 
 #[test]

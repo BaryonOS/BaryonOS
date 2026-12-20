@@ -1792,19 +1792,62 @@ impl Scene {
         }
     }
 
+    fn session_stop_visible(&self) -> bool {
+        use crate::shell::Page;
+        matches!(
+            self.shell.page(),
+            Page::Desktop | Page::Session | Page::Settings
+        ) && !self.overlay_is_open()
+            && !self.switcher_is_open()
+    }
+
+    /// Both local input and init messages can change the trusted cover.
+    pub fn revoke_cover_input(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        if self.shell.blocks_apps() {
+            self.cancel_palette_input(damage);
+        }
+        for owner in owners {
+            *owner = None;
+        }
+        self.cancel_pointer();
+        for queue in queues.iter_mut() {
+            queue
+                .cancel(nieuw_os_input_core::CancelReason::FocusLost)
+                .map_err(|_| Invalid)?;
+        }
+        clipboard.clear(queues).map_err(|_| Invalid)
+    }
+
+    /// Init can report a failed stop after the user has locked the desktop.
+    pub fn stop_timed_out(
+        &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<bool, Invalid> {
+        if !self.session_stop_visible() {
+            return Ok(false);
+        }
+        let was_blocked = self.shell.blocks_apps();
+        self.shell.app_stop_refused();
+        if !was_blocked {
+            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        }
+        Ok(true)
+    }
+
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work
     /// decision must be reachable even when requested from another window.
     pub fn prepare_session_stop(&mut self, storage_ready: u64) -> Result<bool, Invalid> {
         use crate::shell::Page;
-        if !matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Session | Page::Settings
-        ) || self.overlay_is_open()
-            || self.switcher_is_open()
-        {
-            return Ok(false);
-        }
-        if !self.shell.storage_allows_stop(storage_ready) {
+        if !self.session_stop_visible() || !self.shell.storage_allows_stop(storage_ready) {
             return Ok(false);
         }
         if !self.is_retired(0) && !self.shell.closed[0] {

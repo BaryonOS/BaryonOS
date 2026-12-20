@@ -357,6 +357,65 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
 }
 
 #[test]
+fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
+    use nieuw_os_window_session::{
+        clipboard::{Broker, Notice},
+        input::Queue,
+    };
+    let (mut scene, mut damage) = fresh();
+    let mut queues = [
+        Queue::new(42, 1, 17).unwrap(),
+        Queue::new(43, 2, 17).unwrap(),
+    ];
+    let previous = queues.each_ref().map(Queue::generation);
+    let mut clipboard = Broker::new();
+    let (mut capture, mut hover) = (Some(1), Some(0));
+    scene.select(1).unwrap();
+    for page in [
+        Page::Lock,
+        Page::Users,
+        Page::Auth,
+        Page::Unlocking,
+        Page::Password,
+        Page::Capability,
+    ] {
+        scene.shell.open(page);
+        assert!(!scene
+            .stop_timed_out(
+                &mut damage,
+                [&mut capture, &mut hover],
+                &mut queues,
+                &mut clipboard
+            )
+            .unwrap());
+        assert_eq!(scene.shell.page(), page);
+    }
+    assert_eq!(queues.each_ref().map(Queue::generation), previous);
+    scene.shell.open(Page::Desktop);
+    assert!(scene
+        .stop_timed_out(
+            &mut damage,
+            [&mut capture, &mut hover],
+            &mut queues,
+            &mut clipboard
+        )
+        .unwrap());
+    assert_eq!((capture, hover), (None, None));
+    assert_eq!(clipboard.notice(), Notice::Cleared);
+    assert!(queues
+        .iter()
+        .zip(previous)
+        .all(|(q, old)| q.generation() > old));
+    assert_eq!(scene.shell.page(), Page::Session);
+    assert!(!scene.shell.notice().is_empty());
+    assert_eq!(scene.focused, 1);
+    assert!(!scene.shell.closed[0] && !scene.shell.closed[1]);
+    assert!(scene.prepare_session_stop(1).unwrap());
+    assert_eq!(scene.shell.page(), Page::Desktop);
+    assert!(scene.shell.notice().is_empty());
+}
+
+#[test]
 fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
     for page in [Page::Desktop, Page::Session, Page::Settings] {
         let (mut scene, mut damage) = fresh();
@@ -419,4 +478,30 @@ fn session_entry_orders_keyboard_and_pointer_input_but_never_delays_lock() {
     };
     assert!(scene.session_action(click(1275, 10)));
     assert!(!scene.session_action(click(500, 300)));
+}
+
+#[test]
+fn stop_while_moving_is_deferred_until_the_trusted_key_closes_the_overlay() {
+    let (mut scene, mut damage) = fresh();
+    for action in [KeyAction::Press, KeyAction::Release] {
+        assert!(route(
+            &mut scene,
+            &mut damage,
+            PhysicalKey::F7,
+            action,
+            true
+        ));
+    }
+    assert!(scene.keyboard_move_is_active());
+    assert!(!scene.prepare_session_stop(1).unwrap());
+    // False passes the trusted F10 through to the outer power route.
+    assert!(!route(
+        &mut scene,
+        &mut damage,
+        PhysicalKey::F10,
+        KeyAction::Press,
+        false
+    ));
+    assert!(!scene.keyboard_move_is_active());
+    assert!(scene.prepare_session_stop(1).unwrap());
 }

@@ -193,8 +193,36 @@ used the same product profile and no NIC. The boot disk SHA-256 was
    F10 reached S5 with zero live processes and handles, exit 0 and an
    unchanged data disk. Only this last stop was a guest shutdown.
 
-Recovery without a cold boot after an I/O error, a fault during teardown,
-an unresponsive app, physical power states and human validation remain open.
+#### Bounded app stop (FR-S04)
+
+Init gives each app 200 ticks after sending `[5]`. Only an observed exit
+advances the sequence. A delayed `[3]` carries no request identity and
+cannot release another app or renew the budget. A dirty editor refuses
+promptly and leaves the decision to the user without a timer. If sending
+fails with the app still live, or the wait expires, init cancels both
+power intents. It never forces an exit or retries the action automatically.
+Init retains one pending `[6]` notice when the compositor queue is full.
+Each subsequent pass can retry delivery once. A new accepted power request
+or compositor loss retires the pending notice. The notice respects
+existing covers. Raising a new cover revokes input and clipboard state
+just as a local cover change does. Esc returns to the session.
+
+At source `1275c8e5e`, the packaged guest repeated the storage refusal,
+manual retry, cold reopening and clean S5 sequence above. Without fault
+injection it also completed the unsaved-work cases and a guest restart
+into a second desktop with revision 3 intact.
+
+To exercise silence in a separate diagnostic build, let Files consume
+only the first authenticated, one-byte stop request without calling
+`app.stop_clean()`. Keep its event loop running. Open revision 2, request
+Restart from the menu and wait for the refusal. Esc returned to the
+editor. End, J and Ctrl+S produced one 13-byte acknowledgement and
+revision 3 on disk. A **new** F10 reached S5 with zero live processes
+and handles and exit 0. This injection is absent from the product.
+
+The notice can be lost if the compositor cannot receive it. A permanent
+app hang, faults during teardown, recovery in the same boot after an I/O
+error, physical power states and human validation remain open.
 
 Evidence fields: 400 current UIReady (complete current paint + actual INP1
 response), 408 complete frames, 416 actual tile ACKs, 424 delivered keys,

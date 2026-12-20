@@ -369,6 +369,7 @@ catalog! {
     shutdown: "Shut down", "Afsluiten";
     restart: "Restart", "Opnieuw opstarten";
     storage_not_ready: "Storage not ready. Esc to return.", "Opslag niet gereed. Esc om terug te gaan.";
+    app_stop_timeout: "App did not close. Esc to return.", "App bleef open. Esc om terug te gaan.";
     close: "Close", "Sluiten";
     choose_category: "Choose a category or change the search.", "Kies een gevonden categorie of pas je zoekopdracht aan.";
     session_controls: "Controls for this session.", "Bediening van de huidige sessie.";
