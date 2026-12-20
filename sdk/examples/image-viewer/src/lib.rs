@@ -3,6 +3,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::ORBITAAL_CONTRAST;
 use nieuw_os_image_codec::{decode, Cancellation, Image, Limits, Orientation, Pixels};
 use nieuw_os_input_core::Event;
@@ -38,19 +39,50 @@ pub enum Failure {
     Decoder(nieuw_os_image_codec::Error),
 }
 
+const fn localized(english: &'static str, dutch: &'static str) -> &'static str {
+    match UI.language_tag.as_bytes() {
+        b"nl" => dutch,
+        _ => english,
+    }
+}
+
 impl Failure {
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Denied => "Geen toegang tot deze afbeelding.",
-            Self::Revoked => "Toegang tot de afbeelding is ingetrokken.",
-            Self::Stale => "De gekozen versie is gewijzigd. Open opnieuw.",
-            Self::Io => "De afbeelding kon niet worden gelezen.",
-            Self::TooLarge => "De afbeelding past niet binnen het afgesproken geheugenbudget.",
-            Self::Corrupt => "De afbeelding is beschadigd.",
-            Self::Unsupported => "Dit afbeeldingsformaat wordt niet ondersteund.",
-            Self::OutOfMemory => "Onvoldoende geheugen om de afbeelding te openen.",
-            Self::Cancelled => "Openen geannuleerd.",
-            Self::Decoder(_) => "De afbeelding kon niet worden verwerkt.",
+            Self::Denied => localized(
+                "Access to this image was denied.",
+                "Geen toegang tot deze afbeelding.",
+            ),
+            Self::Revoked => localized(
+                "Access to this image was revoked.",
+                "Toegang tot de afbeelding is ingetrokken.",
+            ),
+            Self::Stale => localized(
+                "The selected version has changed. Reopen the image.",
+                "De gekozen versie is gewijzigd. Open opnieuw.",
+            ),
+            Self::Io => localized(
+                "Could not read the image.",
+                "De afbeelding kon niet worden gelezen.",
+            ),
+            Self::TooLarge => localized(
+                "The image exceeds the memory limit.",
+                "De afbeelding past niet binnen het afgesproken geheugenbudget.",
+            ),
+            Self::Corrupt => localized("The image is damaged.", "De afbeelding is beschadigd."),
+            Self::Unsupported => localized(
+                "This image format is not supported.",
+                "Dit afbeeldingsformaat wordt niet ondersteund.",
+            ),
+            Self::OutOfMemory => localized(
+                "Not enough memory to open the image.",
+                "Onvoldoende geheugen om de afbeelding te openen.",
+            ),
+            Self::Cancelled => localized("Opening cancelled.", "Openen geannuleerd."),
+            Self::Decoder(_) => localized(
+                "Could not process the image.",
+                "De afbeelding kon niet worden verwerkt.",
+            ),
         }
     }
 }
@@ -413,11 +445,11 @@ impl<'a> Viewer<'a> {
         Semantics {
             state: self.state,
             status: match self.state {
-                State::Empty => "Geen afbeelding geopend.",
-                State::Loading => "Afbeelding openen.",
-                State::Ready => "Afbeelding geopend.",
+                State::Empty => localized("No image open.", "Geen afbeelding geopend."),
+                State::Loading => localized("Opening image.", "Afbeelding openen."),
+                State::Ready => localized("Image opened.", "Afbeelding geopend."),
                 State::Failed(failure) => failure.label(),
-                State::Closed => "Afbeeldingsviewer gesloten.",
+                State::Closed => localized("Image viewer closed.", "Afbeeldingsviewer gesloten."),
             },
             image_size: self
                 .image

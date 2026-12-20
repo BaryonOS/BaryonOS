@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "d942e2e27c31de6b8312e9be7dd5ccb32af5475e",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-viewer",
+  "task": "Localize the image viewer status and failure messages (#274)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. English and Dutch host tests cover semantic messages during loading, refusal, closure and a successful open. The example cross-builds for x86_64-unknown-none. These checks do not establish presentation of the messages or screen reader support."
+}

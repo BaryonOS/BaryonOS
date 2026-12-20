@@ -216,6 +216,46 @@ fn limits() -> Limits {
 fn viewer() -> Viewer<'static> {
     Viewer::new(geometry(128, 96), 1).unwrap()
 }
+
+#[test]
+fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
+    if cfg!(feature = "locale-nl") {
+        assert_eq!(nieuw_os_graphics::text::labels::UI.language_tag, "nl");
+    }
+    let mut v = viewer();
+    let empty = v.semantics().status;
+    let load = v.begin(selection()).unwrap();
+    let opening = v.semantics().status;
+    v.fail(load, Failure::Denied).unwrap();
+    let denied = v.semantics().status;
+    v.close().unwrap();
+    let statuses = [
+        empty,
+        opening,
+        denied,
+        v.semantics().status,
+        loaded().semantics().status,
+    ];
+    let expected = if nieuw_os_graphics::text::labels::UI.language_tag == "nl" {
+        [
+            "Geen afbeelding geopend.",
+            "Afbeelding openen.",
+            "Geen toegang tot deze afbeelding.",
+            "Afbeeldingsviewer gesloten.",
+            "Afbeelding geopend.",
+        ]
+    } else {
+        [
+            "No image open.",
+            "Opening image.",
+            "Access to this image was denied.",
+            "Image viewer closed.",
+            "Image opened.",
+        ]
+    };
+    assert_eq!(statuses, expected);
+}
+
 fn loaded() -> Viewer<'static> {
     let mut viewer = viewer();
     let load = viewer.begin(selection()).unwrap();
