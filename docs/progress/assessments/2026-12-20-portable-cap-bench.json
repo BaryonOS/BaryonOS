@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "f190a70ee2f7426b9e8d3146e07e21bd0dc5930b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-bench",
+  "task": "Keep cap-bench source paths private when recording immutable inputs and results (#713).",
+  "criteria": [
+    "R03"
+  ],
+  "previous_score": 49,
+  "summary": "The diagnostic report uses portable references while the runner retains original and resolved paths for source verification. No change to benchmark arithmetic, performance claims or criterion acceptance."
+}

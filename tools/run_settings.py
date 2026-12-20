@@ -301,24 +301,35 @@ def boot(build_dir: Path, run_dir: Path, image: Path, readonly: bool, timeout: i
     shutil.copy2(code, run_dir / "OVMF_CODE.fd")
     rel = drive_path(Path(os.path.relpath(run_dir, ROOT)).as_posix())
     image_rel = drive_path(Path(os.path.relpath(image, ROOT)).as_posix())
-    args = [qemu, "-machine", qemu_machine(), "-accel", qemu_accel(), "-cpu", "qemu64",
-            "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none",
-            "-serial", "stdio", "-nic", "none", "-no-reboot",
-            "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={rel}/OVMF_CODE.fd",
-            "-drive", f"if=pflash,unit=1,format=raw,file={rel}/OVMF_VARS.fd",
-            "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{rel}/esp",
-            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-            "-drive", f"if=none,id=volume,format=raw,cache=writeback,readonly={'on' if readonly else 'off'},"
-                      + f"file={image_rel}",
-            "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,"
-                       + "queue-size=8,serial=NOS-M6E-TEST"]
+    machine, accel = qemu_machine(), qemu_accel()
+
+    def command(executable, rel, image_rel):
+        return [executable, "-machine", machine, "-accel", accel, "-cpu", "qemu64",
+                "-smp", "1", "-m", "256M", "-nodefaults", "-display", "none", "-monitor", "none",
+                "-serial", "stdio", "-nic", "none", "-no-reboot",
+                "-drive", f"if=pflash,unit=0,format=raw,readonly=on,file={rel}/OVMF_CODE.fd",
+                "-drive", f"if=pflash,unit=1,format=raw,file={rel}/OVMF_VARS.fd",
+                "-drive", f"if=virtio,index=0,format=raw,readonly=on,file=fat:{rel}/esp",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+                "-drive", f"if=none,id=volume,format=raw,cache=writeback,readonly={'on' if readonly else 'off'},"
+                          + f"file={image_rel}",
+                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,"
+                           + "queue-size=8,serial=NOS-M6E-TEST"]
+
+    args = command(qemu, rel, image_rel)
     rc, out, err, timed_out, _, _ = execute(args, env, timeout=timeout)
     try:  # A failing version probe must not hide the boot result already captured.
         version = subprocess.run([qemu, "--version"], capture_output=True, text=True,
                                  timeout=30, check=True).stdout.strip()
     except (OSError, subprocess.SubprocessError) as error:
         version = f"unavailable: {type(error).__name__}"
-    return args, version, rc, out, err, timed_out
+    # Both profiles record names relative to the build that owns the run.
+    # Recovery mounts the chain made by the separate settings build.
+    run_ref = run_dir.relative_to(build_dir).as_posix()
+    disk_ref = ("<settings-build>/run/" + image.parent.name + "/" + image.name
+                if readonly else image.relative_to(build_dir).as_posix())
+    saved = command(Path(qemu).name, drive_path(run_ref), drive_path(disk_ref))
+    return saved, version, rc, out, err, timed_out
 
 
 def reported(evidence) -> dict:
@@ -379,7 +390,7 @@ def run_step(step: int, build_dir: Path, chain: Path, previous: Path | None, fro
                   started_utc=started, duration_s=duration, raw_qemu_exit=rc, timed_out=timed_out,
                   command=args, qemu_version=version, source_sha256=frozen,
                   kernel_sha256=manifest["kernel"]["sha256"], app=manifest.get("volume_docs"),
-                  before_sha256=before, after_sha256=after, run_directory=str(run_dir),
+                  before_sha256=before, after_sha256=after, run_directory=run_dir.relative_to(build_dir).as_posix(),
                   expected={str(d): list(v) for d, v in want.items()}, passed=False)
     try:
         markers = BOOT + ("VOLUME:MANIFEST:PASS", "VOLUME:READY", f"VOLUME:CASE:{MARKER[case]}:PASS",
@@ -445,7 +456,10 @@ def main() -> int:
             step3 = image
     passed = len(results) == len(STEPS) and all(r["passed"] for r in results) and source_hash() == frozen
     save_json(chain / "summary.json", dict(schema_version=1, source_sha256=frozen, passed=passed,
-                                           steps=results, builds={k: str(v) for k, v in builds.items()}))
+                                           steps=results, builds={
+        case: path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else f"<{case}-build>"
+        for case, path in builds.items()
+    }))
     print(f"U05-N1 settings sequence: passed={passed} {chain / 'summary.json'}")
     return 0 if passed else 1
 

@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
 from run_graphics import Qmp, QmpPipe, ppm, changed_bounds, frame_checks, valid_sequence, run_graphics
+from common import with_acpi_markers
 
 
 def frame(width=4, height=3, pixels=None):
@@ -41,6 +42,13 @@ class FramebufferEvidence(unittest.TestCase):
                    'G0:INPUT:1','G0:INPUT:2','G0:INPUT:1','G0:INPUT:2','G0:PASS','M1:PASS']
         output = '\n'.join(markers)+'\n'
         self.assertTrue(valid_sequence(output,800,600))
+        current = '\n'.join(with_acpi_markers(tuple(markers))) + '\n'
+        self.assertTrue(valid_sequence(current,800,600))
+        for extra in ('ACPI:UNAVAILABLE:INVALID_TABLES', 'DEVICE-EXECUTION:UNKNOWN'):
+            with self.subTest(extra=extra):
+                self.assertFalse(valid_sequence(extra + '\n' + current,800,600))
+                self.assertFalse(valid_sequence(current + extra + '\n',800,600))
+                self.assertFalse(valid_sequence('prefix ' + extra + '\n' + current,800,600))
         self.assertFalse(valid_sequence(output,1024,768))
         for old,new in [('800:600:800:1','800:600:799:1'),('800:600:800:1','800:600:4097:1'),('800:600:800:1','800:600:800:2'),
                         ('800:600:800:1','foo'),('G0:READY','G0:READY\nM6B:PASS')]:

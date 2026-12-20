@@ -15,6 +15,7 @@ from pathlib import Path
 from common import (ROOT, BUILD, TARGET, environment, firmware, qemu_machine, sha256, source_hash,
                     without_acpi_diagnostics, DEVICE_EXECUTION_MARKER, EXPECTED_ACPI_MARKER)
 from run_fpu import private_path, publish_json, publish
+from evidence_paths import build_reference, qemu_report_command, report_error
 from run_system import check_esp
 from build_users import inspect_user
 import volume_disk
@@ -105,6 +106,7 @@ class FrozenInputs:
     """Expected source bytes are frozen BEFORE copy, never learned after VM."""
     def __init__(self):
         self.sources = {}
+        self._locations = {}
         self.expected = {}
         self.payloads = {}
 
@@ -125,7 +127,13 @@ class FrozenInputs:
         path, resolved = self.guard(path, cargo=cargo, external=external)
         data = path.read_bytes()
         require(len(data) <= MAX_INPUT, "Input grew while reading")
-        self.sources[label] = {"path": str(path), "resolved": str(resolved), "bytes": len(data),
+        # Keep host paths for re-attestation only. External inputs are identified by role and digest.
+        self._locations[label] = path, resolved
+        reference = None
+        if not external:
+            root = {"source": ROOT, "build": BUILD, "elf": TARGET}[label.partition("/")[0]]
+            reference = build_reference(path, root)
+        self.sources[label] = {"path": reference, "bytes": len(data),
                                "sha256": digest(data), "cargo_output": cargo, "external": external}
         return data
 
@@ -135,10 +143,11 @@ class FrozenInputs:
         self.payloads[name] = data
 
     def attest_sources(self):
-        for entry in self.sources.values():
-            path, resolved = self.guard(entry["path"], cargo=entry["cargo_output"], external=entry["external"])
-            require(str(resolved) == entry["resolved"] and path.stat().st_size == entry["bytes"]
-                    and sha256(path) == entry["sha256"], "Frozen source input changed: " + str(path))
+        for label, entry in self.sources.items():
+            path, original = self._locations[label]
+            path, resolved = self.guard(path, cargo=entry["cargo_output"], external=entry["external"])
+            require(resolved == original and path.stat().st_size == entry["bytes"]
+                    and sha256(path) == entry["sha256"], "Frozen source input changed: " + label)
 
     def publish(self, directory):
         for name, data in self.payloads.items():
@@ -163,7 +172,7 @@ def run(timeout=30):
     try:
         return _run(timeout, index)
     except Exception as error:
-        attempt.update(status="failed", error=f"{type(error).__name__}: {error}")
+        attempt.update(status="failed", error=report_error(error, root=ROOT, build=BUILD))
         publish_json(index, attempt)
         raise
 
@@ -257,12 +266,13 @@ def _run(timeout, index):
         stderr = error.stderr or b""
         if isinstance(stdout, bytes): stdout = stdout.decode("utf-8", "replace")
         if isinstance(stderr, bytes): stderr = stderr.decode("utf-8", "replace")
+    reference = build_reference(run_dir, BUILD)
     report = {"passed": False, "source_commit": commit, "source_fingerprint_version": 3, "source_sha256": frozen,
               "source_files_sha256": {name: bindings.sources["source/" + name]["sha256"] for name in SOURCE_FILES},
               "frozen_sources": bindings.sources, "expected_artifacts": bindings.expected,
               "initial_mutable_artifacts": initial_mutable,
               "scope": "Read-only CPL0 digest cost in own kernel before userspace/timer; no GUI, app, boot-latency or physical-cycle acceptance",
-              "command": command, "cwd": str(run_dir), "run_directory": str(run_dir), "manifest": manifest,
+              "command": qemu_report_command(command), "cwd": reference, "run_directory": reference, "manifest": manifest,
               "qemu_sha256": qemu_hash, "qemu_version": qemu_version,
               "firmware_sha256": {"code": digest(code_bytes), "vars_template": digest(vars_bytes)},
               "raw_qemu_exit": raw, "timed_out": timed_out, "duration_s": time.monotonic() - started,
@@ -301,11 +311,11 @@ def _run(timeout, index):
         report["artifact_sha256"] = actual
         report["passed"] = True
     except (ValueError, KeyError, OSError) as error:
-        report["error"] = str(error)
+        report["error"] = report_error(error, root=ROOT, build=BUILD)
     report["status"] = "completed" if report["passed"] else "failed"
     publish_json(run_dir / "result.json", report)
     publish_json(index, report)
-    print(f"CAPBENCH passed={report['passed']} raw={raw}; {run_dir}")
+    print(f"CAPBENCH passed={report['passed']} raw={raw}; {reference}")
     if "error" in report: print(report["error"])
     return report
 

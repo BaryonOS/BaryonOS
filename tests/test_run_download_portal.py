@@ -96,7 +96,9 @@ class FailedRunReports(unittest.TestCase):
         self.assertIsNone(caught, f"setup failure escaped the report boundary: {caught!r}")
         self.assertEqual(report, published)
         self.assertNotIn("old_result", report)
-        self.assertEqual(json.loads((Path(report["run_directory"]) / "result.json").read_text()), report)
+        self.assertEqual(Path(report["run_directory"]).parent, Path("run"))
+        self.assertNotIn(str(directory), json.dumps(report))
+        self.assertEqual(json.loads((directory / report["run_directory"] / "result.json").read_text()), report)
         self.assertIsNone(report.get("raw_qemu_exit"))
         self.assertEqual(report["qmp_trace"], [])
         return report
@@ -131,7 +133,7 @@ class FailedRunReports(unittest.TestCase):
                     failing = create
                 else:
                     failing = mocks[stage]
-                failing.side_effect = OSError(f"injected {stage} failure")
+                failing.side_effect = OSError(2, f"injected {stage} failure", str(directory / "private-input"))
                 report = self.assert_failed_report(directory, latest)
                 self.assertIn(f"injected {stage} failure", report["error"])
                 popen.assert_not_called()
@@ -158,6 +160,8 @@ class FailedRunReports(unittest.TestCase):
                 report = runner.run(timeout=60, bios_rom=directory / "bios", vga_rom=directory / "vga")
             self.assertFalse(report["passed"])
             self.assertEqual(qmp.call_args.args[1], 761.0)
+            self.assertEqual(popen.call_args.args[0][0], str(directory / "qemu"))
+            self.assertEqual(report["command"], ["qemu", *popen.call_args.args[0][1:]])
             self.assertEqual(report["qmp_trace"], control.trace)
             self.assertEqual(report["setup_duration_s"], 701.0)
             self.assertEqual(report["duration_s"], 701.0)

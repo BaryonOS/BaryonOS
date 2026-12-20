@@ -7,8 +7,10 @@ oracle. Damage helpers run on synthetic volume images from tools/volume_disk.py.
 from __future__ import annotations
 import hashlib
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import run_settings as rs  # noqa: E402
@@ -75,6 +77,31 @@ def step3_image() -> bytes:
     return synthetic([(0, record(1, A1, None)), (8, record(1, B1, None)),
                       (1, record(2, A2, A1)), (9, record(2, B2, B1)),
                       (0, record(3, A1, A2)), (8, record(3, B1, B2))])
+
+
+class BootReport(unittest.TestCase):
+    def test_recovery_keeps_disk_and_run_in_distinct_roots(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            build = root / "private,recovery"
+            run = build / "run/settings-2-sample"
+            image = root / "private,settings/run/settings-chain-sample/step2.img"
+            run.mkdir(parents=True)
+            (build / "esp").mkdir()
+            kernel = build / "esp/kernel.elf"
+            kernel.write_bytes(b"fixture")
+            with (patch.object(rs.shutil, "which", return_value=str(root / "qemu-system-x86_64")),
+                  patch.object(rs, "firmware", return_value=(kernel, kernel)),
+                  patch.object(rs, "execute", return_value=(33, "", "", False, None, None)) as launch,
+                  patch.object(rs.subprocess, "run")):
+                saved, *_ = rs.boot(build, run, image, True, 60, rs.sha256(kernel))
+            actual = launch.call_args.args[0]
+            self.assertIn("private,,settings", " ".join(actual))
+            self.assertIn("private,,recovery", " ".join(actual))
+            self.assertEqual(saved[0], "qemu-system-x86_64")
+            self.assertNotIn("private", " ".join(saved))
+            self.assertIn("file=run/settings-2-sample/OVMF_CODE.fd", " ".join(saved))
+            self.assertIn("readonly=on,file=<settings-build>/run/settings-chain-sample/step2.img", " ".join(saved))
 
 
 class RecordOracle(unittest.TestCase):

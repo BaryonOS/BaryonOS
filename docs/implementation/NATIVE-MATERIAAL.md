@@ -201,7 +201,9 @@ cannot release another app or renew the budget. A dirty editor refuses
 promptly and leaves the decision to the user without a timer. If sending
 fails with the app still live, or the wait expires, init cancels both
 power intents. It never forces an exit or retries the action automatically.
-Init attempts to notify the compositor with `[6]`. The notice respects
+Init retains one pending `[6]` notice when the compositor queue is full.
+Each subsequent pass can retry delivery once. A new accepted power request
+or compositor loss retires the pending notice. The notice respects
 existing covers. Raising a new cover revokes input and clipboard state
 just as a local cover change does. Esc returns to the session.
 

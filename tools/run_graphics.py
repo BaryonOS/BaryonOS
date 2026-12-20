@@ -16,7 +16,9 @@ import socket
 import subprocess
 import time
 import uuid
-from common import ROOT, BUILD, QEMU_MACHINES, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from common import (ROOT, BUILD, QEMU_MACHINES, environment, firmware, qemu_machine, save_json,
+                    sha256, source_hash, with_acpi_markers, without_acpi_diagnostics)
+from evidence_paths import build_reference, qemu_report_command, report_error
 
 MACHINES = QEMU_MACHINES
 
@@ -65,7 +67,13 @@ def frame_checks(initial, first, second, erased, final):
 
 
 def valid_sequence(stdout, screenshot_width, screenshot_height):
-    lines = stdout.splitlines()
+    try:
+        normalized = without_acpi_diagnostics(stdout)
+    except ValueError:
+        return False
+    if 'ACPI:' in normalized or 'DEVICE-EXECUTION:' in normalized:
+        return False
+    lines = normalized.splitlines()
     dimensions = [line for line in lines if line.startswith('G0:FRAMEBUFFER:')]
     if len(dimensions) != 1:
         return False
@@ -260,6 +268,11 @@ class QmpPipe(_QmpProtocol):
         self.writer.close()
 
 
+def run_reference(directory, build):
+    """Resolve default reports from the build and short socket runs from their explicit root."""
+    return build_reference(directory, build) if directory.parent == build/'run' else directory.name
+
+
 def run_graphics(*, build_directory=BUILD, run_root=None, machine=None,
                  qmp_transport='unix', vga_rom=None, vga_rom_sha256=None):
     if os.name == 'nt':
@@ -298,7 +311,7 @@ def run_graphics(*, build_directory=BUILD, run_root=None, machine=None,
         copied_hash = sha256(directory/'VGA.rom')
         if vga_rom_sha256 is not None and copied_hash != vga_rom_sha256:
             raise ValueError('VGA ROM does not match the explicitly pinned SHA256')
-        rom_record = dict(source_path=str(rom), copied_path='VGA.rom', sha256=copied_hash,
+        rom_record = dict(source_path=rom.name, copied_path='VGA.rom', sha256=copied_hash,
                           expected_sha256=vga_rom_sha256,
                           expected_hash_checked=vga_rom_sha256 is not None)
         vga_device += ',romfile=VGA.rom'
@@ -343,7 +356,7 @@ def run_graphics(*, build_directory=BUILD, run_root=None, machine=None,
                     time.sleep(0.02)
             def screenshot(name):
                 path = directory/(name+'.ppm')
-                control.command('screendump',dict(filename=str(path)))
+                control.command('screendump',dict(filename=path.name))
                 raw = path.read_bytes()
                 ppm(raw)
                 return raw
@@ -368,7 +381,7 @@ def run_graphics(*, build_directory=BUILD, run_root=None, machine=None,
             key('esc')
             rc = process.wait(timeout=max(0.1,deadline-time.monotonic()))
         except Exception as error:
-            failure = f'{type(error).__name__}: {error}'
+            failure = report_error(error, build=build_directory)
         finally:
             if process.poll() is None:
                 process.kill()
@@ -382,28 +395,30 @@ def run_graphics(*, build_directory=BUILD, run_root=None, machine=None,
     text = raw.decode('utf-8','replace')
     lines = text.splitlines()
     checks['real_exit33'] = rc==33
-    checks['post_ebs_kernel_m2'] = all(lines.count(marker)==1 for marker in
-        ('BOOT:EBS_OK','KERNEL:ENTRY','BOOTINFO:OK','KS-01:PASS','KS-02:PASS','KS-03:PASS'))
+    boot = with_acpi_markers(('BOOT:EBS_OK','KERNEL:ENTRY','BOOTINFO:OK','KS-01:PASS','KS-02:PASS','KS-03:PASS'))
+    checks['post_ebs_kernel_m2'] = (all(lines.count(marker)==1 for marker in boot)
+        and tuple(lines[lines.index(boot[0]):][:len(boot)]) == boot)
     checks['exact_g0_sequence'] = valid_sequence(text,*screen_size)
     checks['no_guest_failure'] = not any(marker in text for marker in ('FAIL','KERNEL_PANIC','M2:PANIC_LINE:'))
     checks['source_unchanged'] = source_hash()==frozen
     checks['normal_end_marker'] = lines.count('M1:PASS')==1
     save_json(directory/'qmp-trace.json',trace)
+    reference = run_reference(directory, build_directory)
     report = dict(scope='actual own-kernel G0 framebuffer and PS/2 RAM input; not desktop or persistence',
         passed=failure is None and all(checks.values()),checks=checks,error=failure,
-        command=arguments,cwd=str(directory),machine=machine,qmp_transport=qmp_transport,
-        build_directory=str(build_directory),raw_qemu_exit=rc,duration_s=time.monotonic()-start,
+        command=qemu_report_command(arguments),cwd=reference,machine=machine,qmp_transport=qmp_transport,
+        build_directory='.',raw_qemu_exit=rc,duration_s=time.monotonic()-start,
         source_fingerprint_version=3,source_sha256=frozen,
         base_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
         qemu_version=subprocess.check_output([qemu,'--version'],env=env,text=True).strip(),
-        qemu_entry_path=qemu,qemu_entry_sha256=sha256(Path(qemu)),
-        run_directory=str(directory),stdout=text,
+        qemu_entry_path=Path(qemu).name,qemu_entry_sha256=sha256(Path(qemu)),
+        run_directory=reference,stdout=text,
         artifacts={p.relative_to(directory).as_posix():sha256(p) for p in directory.rglob('*') if p.is_file()},
         changed_bounds=bounds, step_changed_bounds=step_bounds, vga_rom=rom_record)
     save_json(directory/'result.json',report)
     save_json(build_directory/'graphics-g0-result.json',report)
     print(text,end='')
-    print(f'G0 raw={rc}; passed={report["passed"]}; {directory}')
+    print(f'G0 raw={rc}; passed={report["passed"]}; {reference}')
     if failure: print(failure)
     return report
 

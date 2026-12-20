@@ -9,6 +9,9 @@ Evidence level: design only. Nothing here has been implemented, run in QEMU or
 tried with participants. It is accepted per screen only when the host tests
 and the native run listed in section 8 pass on the implementation.
 
+For the English wording of the Dutch examples, see the
+[English screen text](#english-screen-text) by screen and outcome.
+
 ## 1. Terms
 
 | Concept (ADR) | Dutch UI | English UI | Notes |
@@ -316,3 +319,63 @@ and S item.
 - **O-R3 (U):** a task trial with at least five participants on I1–I3 and R1
   before acceptance (U06): can people copy 32 characters correctly in one
   attempt, and do they understand "vervangen is geen intrekken"?
+
+## English screen text
+
+These translations accompany the proposed screens in sections 3–7. The
+conditions in those sections still determine which messages and actions
+appear. `{minuten}` stands for the remaining time in minutes.
+
+### Installation and shared controls
+
+| Screen or event | English text | Actions or labels |
+|---|---|---|
+| I1 · Your recovery code | This code lets you regain access to your data if your password stops working or this device’s security chip changes. No one else has this code, including Baryon OS. Write it on a recovery card and keep the card somewhere safe, away from the device. | Code ID: `ID-XXXX-XXXX-XXXXX` · I’ve written down the code · Read the code aloud |
+| I2 · Check your recovery code | Enter the code from your recovery card to check that you wrote it down correctly. | Back to the code · Use one field · Confirm |
+| Exit before confirmation | You haven’t confirmed your recovery code yet. Stop anyway? | Stop anyway |
+| I2 · Example mismatch | Groups 3 and 6 don’t match the code. Check your recovery card. | |
+| Invalid input | The letter U is never used in a recovery code. | |
+| Other invalid character | This character is never used in a recovery code. | |
+| I3 · Recovery code set | Your recovery code is set. Keep your recovery card. You’ll need it if your password stops working or the security chip changes. | Code ID: `ID-XXXX-XXXX-XXXXX` |
+| Technical detail example | TPM changed | More details |
+
+### Sign-in and entry into Recovery
+
+| Screen or event | English text | Actions or labels |
+|---|---|---|
+| Forgot your password? | Use your recovery code in Recovery to set a new password. The device will restart. | Start Recovery · Cancel |
+| Security chip locked | Too many attempts. Try again in {minuten} minutes or start Recovery with your recovery code. | Start Recovery |
+| Boot state changed | This device started differently this time. Your data remains locked. Start Recovery and enter your recovery code to approve this device again. | Start Recovery |
+| Secure Boot off, including R2 | Secure Boot is off. While it’s off, Baryon OS won’t unlock your data, even with the recovery code. Turn on Secure Boot in the firmware settings and restart. | Restart · Shut down |
+| R0 · Banner | Recovery | TEST on test profiles |
+| R0 · Loader refusal | Recovery can’t start safely on this device. Nothing has changed. | Restart · Shut down |
+| R0 · Multiple accounts | Which account do you want to use Recovery for? | |
+| R0 · Card selection | Enter your recovery code. You’ll find it on your recovery card. Use the card with code ID `ID-XXXX-XXXX-XXXXX`. | |
+| R1 · Typing error | This code contains a typing error. Check each group against your recovery card. | |
+| R1 · Wrong device or account | This recovery code doesn’t belong to this device. Check that the code ID on your card matches. | |
+| R1 · Delay | Please wait 2 seconds. | Announce “Please wait” once. |
+
+### Recovery decisions and completion
+
+| Screen or event | English text | Actions or labels |
+|---|---|---|
+| R2 · Set a new password | Your recovery code is correct. Set a new password for this account. | Set a new password · Replace recovery code · More details |
+| R2 · Approve this device again | This device’s startup software has changed, for example after a firmware update. If you expected this change, approve the device again. | Approve again (only after the full check in §6.3 passes) · Set a new password · Replace recovery code · More details |
+| R2 · Security chip changed | This device’s security chip has been replaced or cleared. Use your recovery code to set up your data again on this chip. | Set up again · More details |
+| R2 · Older data found | This device’s security records are older than the last known state. This can happen when an older disk copy is restored. Baryon OS won’t unlock this data. | Explanations only — How do I restore the latest disk copy? · What does reinstalling mean? · More details |
+| R2 · Resolving an earlier change | A change was interrupted earlier. Recovery will resolve it first. | |
+| R2 · Lockout notice | Your new password won’t work until the security chip’s waiting period ends. You have {minuten} minutes left. | |
+| R2 · Version below the floor | This startup software is older than allowed. Install a newer version. | |
+| R2 · Other approval refusal under §6.3 | This startup state can’t be approved. Your data remains locked. Nothing has changed. | |
+| R3 · Replace recovery code | You’ll get a new recovery code. Replacing the code does not revoke it. The old code can still unlock an older disk copy or backup. If you think someone knows your old code, choose “Revoke recovery code”. | Replace · Revoke recovery code · Cancel |
+| R3 · Revoke recovery code | After revocation, the old code will no longer work on this device. It can still unlock an older disk copy or backup. Revocation can’t fully protect your data while those copies exist. Destroy those copies. | Revoke · Cancel |
+| R4 · Done | You can access your data again. Restart to continue. | |
+| R4 · Next step — pair your NAS again | After the security chip is replaced, this device has a new identity. Your NAS decides whether this device can reconnect. After startup, open Settings › NAS to pair this device again. | Information only |
+
+### Accessible names and speech
+
+- Name the fields “Group 1 of 8” through “Group 8 of 8”, or “Recovery code,
+  32 characters” for one field. Append “error” to an invalid field’s description.
+- “Read the code aloud” starts with the group number, for example “Group 1,
+  A, 7, K, 2”. “Zero” and “one” always denote digits. The controls are
+  “Next group” and “Previous group”.

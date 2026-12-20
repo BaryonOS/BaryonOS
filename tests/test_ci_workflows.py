@@ -1058,6 +1058,7 @@ tar() { echo extracted; exit 99; }
             prefix + "net-settings-fault/window-session-net-settings-write-fail-report.json",
             prefix + "normal/window-session-net-settings-unavailable-report.json",
             prefix + "normal/window-session-net-settings-full-report.json",
+            prefix + "evidence/image-sbom-digest.txt", prefix + "evidence/bundle-sbom-digest.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
@@ -3689,6 +3690,12 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         compile(cls.driver, "native-window-session product cold driver", "exec")
         sys.path.insert(0, str(ROOT / "tools"))
         import volume_disk
+        import hw_inventory_image
+        import package_windows_qemu as pack
+        cls.kernel = b"host-only kernel fixture; never executed"
+        cls.loader = b"host-only loader fixture; never executed"
+        cls.boot = hw_inventory_image.product_image(cls.kernel, cls.loader)
+        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.GRAPHICS_FILES
         cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
@@ -3703,8 +3710,11 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.source = "1" * 40
         self.source_sha = "2" * 64
         self.payload = {
-            "esp/kernel.elf": b"host-only kernel fixture; never executed",
-            "esp/EFI/BOOT/BOOTX64.EFI": b"host-only loader fixture; never executed",
+            **{name: name.encode() for _, name in self.members},
+            "esp/kernel.elf": self.kernel, "esp/EFI/BOOT/BOOTX64.EFI": self.loader,
+            "boot.img": self.boot,
+            "licenses/OVMF-COPYRIGHT": b"host firmware notice fixture",
+            "licenses/THIRD-PARTY-NOTICES.txt": b"host notice index fixture",
             "OVMF_CODE.fd": b"host firmware fixture",
             "OVMF_VARS.template.fd": b"host variables fixture",
             "licenses/OVMF-edk2-License.txt": b"host edk2 licence fixture",
@@ -3715,6 +3725,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "schema_version": 1, "source_commit": self.source,
             "source_fingerprint_version": 3, "source_sha256": self.source_sha,
             "kernel_feature": "native-window-session-net", "loader_feature": "desktop-mode",
+            "firmware": {"ovmf_package_version": "test-version"},
             "session": {"width": 1280, "height": 720, "initial_processes": 9, "app_count": 2},
             "qemu": {"acceptance_acceleration": "tcg,thread=single", "required_rng_backend": "rng-builtin",
                      "machine": "pc-q35-8.2", "minimum_version": "10.2.1"},
@@ -3727,6 +3738,12 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "loader": {"sha256": self.manifest["files"]["esp/EFI/BOOT/BOOTX64.EFI"]["sha256"]},
         }
         self.archive = self.evidence / "BaryonOS-Venstersessie-Windows-QEMU.zip"
+        self.private = self.root / "private"
+        self.private.mkdir(mode=0o700)
+        self.inventory = self.private / "image-sbom.cdx.json"
+        self.inventory.write_bytes(b"synthetic private image inventory")
+        self.image_hash = hashlib.sha256(self.inventory.read_bytes()).hexdigest()
+        (self.evidence / "image-sbom-digest.txt").write_text(f"image SBOM sha256 {self.image_hash}\n")
         self.child_calls = []
         self.report_overrides = {}
         self.child_exit = 0
@@ -3790,7 +3807,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         return subprocess.CompletedProcess(command, 0)
 
     def run_driver(self):
-        env = {"NOS_BUILD_DIR": str(self.build), "CI_EVIDENCE_DIR": str(self.evidence),
+        env = {"NOS_BUILD_DIR": str(self.build), "CI_EVIDENCE_DIR": str(self.evidence), "RUNNER_TEMP": str(self.private),
                "NOS_WINDOW_NORMAL_FEATURE": "native-window-session-net"}
         with mock.patch.dict(os.environ, env), mock.patch("subprocess.run", side_effect=self.child), \
                 mock.patch.object(sys, "path", list(sys.path)), contextlib.redirect_stdout(io.StringIO()):
@@ -3809,6 +3826,51 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         pins = json.loads((self.evidence / "product-cold-pins.json").read_text())
         self.assertEqual(pins["package_sha256"], hashlib.sha256(self.archive.read_bytes()).hexdigest())
         self.assertEqual(pins["app_count"], 2)
+        path = self.private / "bundle-sbom.cdx.json"
+        self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        self.assertFalse(list(self.evidence.glob("*.cdx.json")))
+        self.assertEqual(json.loads((self.evidence / "bundle-sbom-digest.json").read_text()),
+                         {"sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+        inventory = json.loads(path.read_bytes())
+        meta = inventory["metadata"]
+        self.assertEqual(meta["component"]["hashes"][0]["content"], pins["package_sha256"])
+        props = {p["name"]: p["value"] for p in meta["properties"]}
+        self.assertEqual(props["baryonos:image-sbom-sha256"], self.image_hash)
+        self.assertEqual(props["baryonos:manifest-sha256"], pins["manifest_sha256"])
+        files = {f["name"]: f for f in inventory["components"]}
+        self.assertEqual({k: f["hashes"][0]["content"] for k, f in files.items()},
+                         {k: hashlib.sha256(data).hexdigest() for k, data in self.payload.items()})
+        self.assertEqual(files["OVMF_CODE.fd"]["type"], "firmware")
+        self.assertEqual(files["OVMF_VARS.template.fd"]["version"], "test-version")
+
+    def test_inventory_refuses_replaced_private_record_before_boot(self):
+        self.inventory.write_bytes(b"replacement")
+        with self.assertRaisesRegex(ValueError, "inventory changed"):
+            self.run_driver()
+        self.assertFalse(self.child_calls)
+
+    def test_inventory_refuses_unclassified_payload_even_under_licenses(self):
+        name, data = "licenses/unknown.bin", b"unclassified bytes"
+        self.payload[name] = data
+        self.manifest["files"][name] = {"size_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        self.write_inputs()
+        with self.assertRaisesRegex(ValueError, "unclassified"):
+            self.run_driver()
+        self.assertFalse(self.child_calls)
+
+    def test_inventory_requires_ovmf_version(self):
+        del self.manifest["firmware"]
+        self.write_inputs()
+        with self.assertRaisesRegex(ValueError, "OVMF package version"):
+            self.run_driver()
+        self.assertFalse(self.child_calls)
+
+    def test_inventory_requires_ovmf_copyright(self):
+        del self.payload["licenses/OVMF-COPYRIGHT"], self.manifest["files"]["licenses/OVMF-COPYRIGHT"]
+        self.write_inputs()
+        with self.assertRaisesRegex(ValueError, "Missing or unclassified"):
+            self.run_driver()
+        self.assertFalse(self.child_calls)
 
     def test_step_is_after_packaging_fail_closed_and_uses_existing_evidence_preservation(self):
         steps = self.job["steps"]
@@ -3822,7 +3884,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps)
         self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5)
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
-        for path in ("evidence/product-cold-pins.json", "evidence/product-cold.txt",
+        for path in ("evidence/image-sbom-digest.txt", "evidence/bundle-sbom-digest.json",
+                     "evidence/product-cold-pins.json", "evidence/product-cold.txt",
                      "normal/product-cold/product-cold-result.json"):
             self.assertIn("build/window-session-ci/" + path, preserve["with"]["required-paths"])
         self.assertIn("build/window-session-ci/normal/product-cold/", preserve["with"]["path"])
