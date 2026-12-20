@@ -1893,9 +1893,22 @@ fn files_detail_follows_only_the_visible_authorised_item_impl() {
     hidden = ui.view();
     hidden.list_loaded = false;
     check(hidden, None);
+    // Compare the revision line with the unloaded pane, independently of SEM1.
+    fn revision_tile(view: View<'_>) -> [u32; TILE_PIXELS] {
+        let frame = Frame::new(view);
+        let layout = frame.layout();
+        let mut tile = [0; TILE_PIXELS];
+        frame
+            .render_tile(layout.search.x + 16, layout.list_top + 52, &mut tile)
+            .unwrap();
+        tile
+    }
+    let empty = revision_tile(hidden);
+    assert_ne!(revision_tile(ui.view()), empty);
     host.borrow_mut().disk.fail_reads = true;
     assert!(ui.open(1).is_err());
     check(ui.view(), None);
+    assert_eq!(revision_tile(ui.view()), empty);
     ui.set_high_contrast(true).unwrap();
     check(ui.view(), None);
     host.borrow_mut().disk.fail_reads = false;

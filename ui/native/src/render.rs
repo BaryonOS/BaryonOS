@@ -3051,7 +3051,7 @@ impl Paint<'_> {
         // read object contents for a preview or keep a stale selection.
         if let Some(index) = layout
             .detail_index(view.focus, view.list_scroll)
-            .filter(|_| view.list_loaded)
+            .filter(|_| view.list_loaded && !view.workspace.detail_needs_refresh)
         {
             if let Some(item) = view.objects.get(index) {
                 let name = item
