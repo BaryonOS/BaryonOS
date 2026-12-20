@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "d93b0ae630c71b90a800cd3083eb3d2a2da133c0",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-settings",
+  "task": "Use build-relative references for Settings and Search gate results (#713)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Six Settings stages and a Search guest returned 33. The check covered the two build roles and read-only recovery references on disposable images. This evidence change grants no new product acceptance."
+}
