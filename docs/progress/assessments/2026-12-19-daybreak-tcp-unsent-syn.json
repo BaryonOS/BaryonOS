@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-19",
+  "source_commit": "791a6f81a6e215e6a06f4843eedd44a84e40b693",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/daybreak-tcp-unsent-syn-1219",
+  "task": "Daybreak acf_8967a5976aa9d99c28ed09425dfd5f7f: reject TCP responses before the corresponding SYN reaches the device",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. One four-line smoltcp boundary check keeps a premature SYN-ACK in SynSent and removes the crafted half-space sequence panic. The exact upstream 0.14.0 archive, one-file patch and all 134 source files are hash-bound. Host tests cover net-stack and both direct consumers; the native TCP system gate passed normal and recovery cases under KVM/QEMU. Hardware, off-link reachability, independent review and protected integration remain open; keep the Daybreak finding open until Builder integrates and the protected gates pass."
+}
