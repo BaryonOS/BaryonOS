@@ -76,6 +76,12 @@ GRAPHICS_FILES = (
 )
 
 
+def graphics_files(kernel_feature: str | None) -> tuple[tuple[str, str], ...]:
+    if kernel_feature == WINDOW_APPS_PROFILE:
+        return GRAPHICS_FILES + (("services/image-codec/THIRD-PARTY.md", "licenses/image-codec-NOTICE.md"),)
+    return GRAPHICS_FILES
+
+
 def regular_file(path: Path, label: str, limit: int) -> Path:
     details = path.lstat()
     if not stat.S_ISREG(details.st_mode) or details.st_nlink != 1:
@@ -279,9 +285,7 @@ def package_bundle(
         payload[name] = data
         hashes[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
 
-    package_files = PACKAGE_FILES + GRAPHICS_FILES
-    if manifest["kernel_feature"] == WINDOW_APPS_PROFILE:
-        package_files += (("services/image-codec/THIRD-PARTY.md", "licenses/image-codec-NOTICE.md"),)
+    package_files = PACKAGE_FILES + graphics_files(manifest["kernel_feature"])
     for source_name, package_name in package_files:
         path = ROOT / source_name
         data, record = file_record(path, source_name, MAX_LICENSE_BYTES)
