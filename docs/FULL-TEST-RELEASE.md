@@ -386,6 +386,18 @@ The links below give the required success and failure cases.
 | [TASK-MIGRATION-UNDO](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-migration-undo) | FR-O06, FR-R03 | Preview and undo one import without losing subsequent changes. |
 | [TASK-WEB-PASSKEYS](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-web-passkeys) | FR-A05, FR-B04 | Use and manage website passkeys independently of OS sign-in. |
 
+#### Product tasks and privacy defaults
+
+Use the [product tasks](implementation/PRODUCT-TASKS.md) with the affected
+FR rows and the seven work packages above. The
+[scope and reuse rules](decisions/ADR-PRODUCT-TASKS-20261220.md) assign
+299 cases to existing routes. Apply the
+[privacy checks](implementation/PRODUCT-TASKS.md#privacy-checks-for-every-case)
+in the same run as the user action, including denial, interruption and
+recovery. Attach the case number to the existing result. Preserve all prior
+requirements and evidence levels, including those for optional features
+once offered. Deferred profiles retain their original release boundary.
+
 <a id="uitvoering-en-integratie"></a>
 ## Execution and integration
 

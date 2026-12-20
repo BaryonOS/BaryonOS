@@ -2,6 +2,13 @@
 
 ## Release assignment — 20 December 2026
 
+The [product tasks](implementation/PRODUCT-TASKS.md) map 220 related cases
+and 79 additions to the existing release work. Resume with the case number,
+FR row and profile, check existing evidence and implement only the remaining
+outcome. Use the same run for privacy and recovery checks. The
+[assessment](progress/assessments/2026-12-20-product-tasks.json) keeps
+49/100. No case is accepted by this planning change.
+
 The [seven open work packages](FULL-TEST-RELEASE.md#release-tasks-20261220)
 extend existing rows. Resume each through its owning task with the linked
 success and failure cases. This documentation change adds no runtime
