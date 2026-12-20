@@ -1,0 +1,2212 @@
+diff --git a/kernel/src/m2/m3/image_fixture.rs b/kernel/src/m2/m3/image_fixture.rs
+index 9eb15cd0bc7fd2354a575598ca0f46d323eac12d..b1fbc0992ec71c55c8944e0c487cc124f64c9b97 100644
+--- a/kernel/src/m2/m3/image_fixture.rs
++++ b/kernel/src/m2/m3/image_fixture.rs
+@@ -373,6 +373,22 @@ mod native {
+         if s.last_event.code != 0 || snapshot.done != 1 || snapshot.error != 0 {
+             print_number(b"SYSTEM:IMAGE_ERROR_STEP:", snapshot.error);
+         }
++        // Local research diagnostics from the already bound app startup page.
++        // Fixed-size counters are untrusted observations, never grants or addresses.
++        for (label, offset) in [
++            (&b"BYUF:FILE_BYTES:"[..], 512),
++            (b"BYUF:READ_BYTES:", 520),
++            (b"BYUF:TABLE_BYTES:", 528),
++            (b"BYUF:ROWS_CHECKED:", 536),
++            (b"BYUF:ELAPSED_TICKS:", 544),
++            (b"BYUF:WRONG_KEY_REJECTED:", 552),
++            (b"BYUF:TABLE_SUM:", 560),
++            (b"BYUF:ARENA_PEAK:", 568),
++            (b"BYUF:BATCH_READS:", 576),
++            (b"BYUF:BATCH_TICKS:", 584),
++        ] {
++            print_number(label, read_word(pa + offset));
++        }
+         let kernel = facts(s, slot);
+         observer()
+             .observe_exit(
+diff --git a/sdk/examples/image-probe/Cargo.lock b/sdk/examples/image-probe/Cargo.lock
+index 9242fb0de4780fb084e06227072ed213e267a760..0b6d48d4817f1630d016d6b9b880025fd499feef 100644
+--- a/sdk/examples/image-probe/Cargo.lock
++++ b/sdk/examples/image-probe/Cargo.lock
+@@ -2,12 +2,203 @@
+ # It is not intended for manual editing.
+ version = 4
+
++[[package]]
++name = "adler2"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
++
++[[package]]
++name = "aead"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
++dependencies = [
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "arrayvec"
++version = "0.7.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
++dependencies = [
++ "zeroize",
++]
++
++[[package]]
++name = "baryon-format"
++version = "1.1.0-rc.1"
++dependencies = [
++ "blake3",
++ "chacha20poly1305",
++ "miniz_oxide",
++ "zeroize",
++]
++
++[[package]]
++name = "blake3"
++version = "1.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "68fe79e887dd9b3d00ffb29973ff39df3d99b81e6fefbde49636989bd56264d6"
++dependencies = [
++ "arrayvec",
++ "cc",
++ "cfg-if",
++ "constant_time_eq",
++ "cpufeatures",
++ "zeroize",
++]
++
++[[package]]
++name = "block-buffer"
++version = "0.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "cc"
++version = "1.15.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
++dependencies = [
++ "find-msvc-tools",
++ "shlex",
++]
++
++[[package]]
++name = "cfg-if"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
++
++[[package]]
++name = "chacha20"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
++dependencies = [
++ "cfg-if",
++ "cipher",
++ "cpufeatures",
++ "zeroize",
++]
++
++[[package]]
++name = "chacha20poly1305"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
++dependencies = [
++ "aead",
++ "chacha20",
++ "cipher",
++ "poly1305",
++ "zeroize",
++]
++
++[[package]]
++name = "cipher"
++version = "0.5.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
++dependencies = [
++ "block-buffer",
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "cmov"
++version = "0.5.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
++
++[[package]]
++name = "constant_time_eq"
++version = "0.6.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
++dependencies = [
++ "rustversion",
++]
++
++[[package]]
++name = "cpufeatures"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "crypto-common"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "ctutils"
++version = "0.4.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
++dependencies = [
++ "cmov",
++]
++
++[[package]]
++name = "find-msvc-tools"
++version = "0.1.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
++
++[[package]]
++name = "hybrid-array"
++version = "0.4.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
++dependencies = [
++ "typenum",
++]
++
++[[package]]
++name = "inout"
++version = "0.2.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "libc"
++version = "0.2.192"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
++
+ [[package]]
+ name = "linked_list_allocator"
+ version = "0.10.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2b23ac50abb8261cb38c6e2a7192d3302e0836dac1628f6a93b82b4fad185897"
+
++[[package]]
++name = "miniz_oxide"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
++dependencies = [
++ "adler2",
++]
++
+ [[package]]
+ name = "nieuw-os-heap-allocator"
+ version = "0.1.0"
+@@ -30,6 +221,7 @@ dependencies = [
+ name = "nieuw-os-native-image-probe"
+ version = "0.1.0"
+ dependencies = [
++ "baryon-format",
+  "nieuw-os-heap-allocator",
+  "nieuw-os-image-codec",
+  "nieuw-os-sdk-runtime",
+@@ -42,12 +234,50 @@ dependencies = [
+  "zeroize",
+ ]
+
++[[package]]
++name = "poly1305"
++version = "0.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
++dependencies = [
++ "cpufeatures",
++ "universal-hash",
++]
++
++[[package]]
++name = "rustversion"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
++
++[[package]]
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
++
+ [[package]]
+ name = "simd-adler32"
+ version = "0.3.10"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
++[[package]]
++name = "typenum"
++version = "1.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
++
++[[package]]
++name = "universal-hash"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
++dependencies = [
++ "crypto-common",
++ "ctutils",
++]
++
+ [[package]]
+ name = "zeroize"
+ version = "1.9.2"
+diff --git a/sdk/examples/image-probe/Cargo.toml b/sdk/examples/image-probe/Cargo.toml
+index be3b5d11505089c1595f91a226a0c93f62415dc4..778fa760efbfd7845991ee2f93229661cde7e44f 100644
+--- a/sdk/examples/image-probe/Cargo.toml
++++ b/sdk/examples/image-probe/Cargo.toml
+@@ -6,11 +6,13 @@ rust-version = "1.90"
+ publish = false
+
+ [workspace]
++exclude = ["baryon-format"]
+
+ [features]
+ native = []
+
+ [dependencies]
++baryon-format = { path = "baryon-format" }
+ nieuw-os-sdk-runtime = { path = "../../runtime" }
+ nieuw-os-heap-allocator = { path = "../../heap-allocator" }
+ nieuw-os-image-codec = { path = "../../../services/image-codec" }
+diff --git a/sdk/examples/image-probe/baryon-format/Cargo.lock b/sdk/examples/image-probe/baryon-format/Cargo.lock
+new file mode 100644
+index 0000000000000000000000000000000000000000..525a7f4887d0f511bc07e3df7b8dd6fe0bc889d4
+--- /dev/null
++++ b/sdk/examples/image-probe/baryon-format/Cargo.lock
+@@ -0,0 +1,238 @@
++# This file is automatically @generated by Cargo.
++# It is not intended for manual editing.
++version = 4
++
++[[package]]
++name = "adler2"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
++
++[[package]]
++name = "aead"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
++dependencies = [
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "arrayvec"
++version = "0.7.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
++dependencies = [
++ "zeroize",
++]
++
++[[package]]
++name = "baryon-format"
++version = "1.1.0-rc.1"
++dependencies = [
++ "blake3",
++ "chacha20poly1305",
++ "miniz_oxide",
++ "zeroize",
++]
++
++[[package]]
++name = "blake3"
++version = "1.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "68fe79e887dd9b3d00ffb29973ff39df3d99b81e6fefbde49636989bd56264d6"
++dependencies = [
++ "arrayvec",
++ "cc",
++ "cfg-if",
++ "constant_time_eq",
++ "cpufeatures",
++ "zeroize",
++]
++
++[[package]]
++name = "block-buffer"
++version = "0.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "cc"
++version = "1.15.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
++dependencies = [
++ "find-msvc-tools",
++ "shlex",
++]
++
++[[package]]
++name = "cfg-if"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
++
++[[package]]
++name = "chacha20"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
++dependencies = [
++ "cfg-if",
++ "cipher",
++ "cpufeatures",
++ "zeroize",
++]
++
++[[package]]
++name = "chacha20poly1305"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
++dependencies = [
++ "aead",
++ "chacha20",
++ "cipher",
++ "poly1305",
++ "zeroize",
++]
++
++[[package]]
++name = "cipher"
++version = "0.5.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
++dependencies = [
++ "block-buffer",
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "cmov"
++version = "0.5.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
++
++[[package]]
++name = "constant_time_eq"
++version = "0.6.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
++dependencies = [
++ "rustversion",
++]
++
++[[package]]
++name = "cpufeatures"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "crypto-common"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "ctutils"
++version = "0.4.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
++dependencies = [
++ "cmov",
++]
++
++[[package]]
++name = "find-msvc-tools"
++version = "0.1.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
++
++[[package]]
++name = "hybrid-array"
++version = "0.4.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
++dependencies = [
++ "typenum",
++]
++
++[[package]]
++name = "inout"
++version = "0.2.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "libc"
++version = "0.2.192"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
++
++[[package]]
++name = "miniz_oxide"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
++dependencies = [
++ "adler2",
++]
++
++[[package]]
++name = "poly1305"
++version = "0.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
++dependencies = [
++ "cpufeatures",
++ "universal-hash",
++]
++
++[[package]]
++name = "rustversion"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
++
++[[package]]
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
++
++[[package]]
++name = "typenum"
++version = "1.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
++
++[[package]]
++name = "universal-hash"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
++dependencies = [
++ "crypto-common",
++ "ctutils",
++]
++
++[[package]]
++name = "zeroize"
++version = "1.9.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+diff --git a/sdk/examples/image-probe/baryon-format/Cargo.toml b/sdk/examples/image-probe/baryon-format/Cargo.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b90f1856056c2cd5893158f8bc4de2e9be053f15
+--- /dev/null
++++ b/sdk/examples/image-probe/baryon-format/Cargo.toml
+@@ -0,0 +1,14 @@
++[package]
++name = "baryon-format"
++version = "1.1.0-rc.1"
++edition = "2021"
++publish = false
++
++[dependencies]
++blake3 = { version = "=1.8.9", default-features = false, features = ["pure","zeroize"] }
++zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
++chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["zeroize"] }
++miniz_oxide = { version = "=0.8.9", default-features = false, features = ["with-alloc"] }
++[target.'cfg(target_os = "none")'.dependencies]
++blake3 = { version = "=1.8.9", default-features = false, features = ["pure","no_sse2","no_sse41","no_avx2","no_avx512","no_neon","zeroize"] }
++[workspace]
+diff --git a/sdk/examples/image-probe/baryon-format/src/lib.rs b/sdk/examples/image-probe/baryon-format/src/lib.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4eb00511b47fb17b3062da95c08d7cf5eaff2ff
+--- /dev/null
++++ b/sdk/examples/image-probe/baryon-format/src/lib.rs
+@@ -0,0 +1,756 @@
++//! BYUF private profile. The caller supplies immutable or exclusively locked storage
++//! and a trusted, durable head. All multi-byte fields are little endian.
++#![no_std]
++#![forbid(unsafe_code)]
++extern crate alloc;
++use alloc::{collections::BTreeMap, vec, vec::Vec};
++use chacha20poly1305::{aead::AeadInOut, ChaCha20Poly1305, KeyInit, Nonce, Tag};
++use miniz_oxide::{deflate::compress_to_vec, inflate::decompress_to_vec_with_limit};
++use zeroize::Zeroizing;
++
++pub const MAGIC: &[u8; 8] = b"BYUF\r\n\x1a\n";
++pub const TEXT: u16 = 0x100;
++pub const IMAGE: u16 = 0x101;
++pub const TABLE: u16 = 0x105;
++pub const INDEX: u16 = 5;
++pub const PAGE: usize = 512;
++pub const BLOCK: usize = 65536 - 28;
++pub const MAX_ROWS: usize = 4096;
++const ROW: usize = 64;
++const P: u64 = PAGE as u64;
++pub type Secret = Zeroizing<[u8; 32]>;
++pub type Bytes = Zeroizing<Vec<u8>>;
++pub type Envelope = [u8; 72];
++type Hash = [u8; 32];
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Error {
++    Io,
++    Locked,
++    Rollback,
++    InvalidMagic,
++    Unsupported,
++    Bounds,
++    Integrity,
++    Authorization,
++    Missing,
++    ForbiddenChunkType { entry: usize, kind: u16 },
++    UnknownCore(u16),
++    InvalidIndex,
++    Stale,
++    TooLarge,
++}
++pub type Result<T> = core::result::Result<T, Error>;
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub struct Head {
++    pub revision: u64,
++    pub end: u64,
++    pub root: Hash,
++}
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Domain {
++    Content,
++    Metadata,
++    Search,
++}
++pub trait Storage {
++    fn extent(&self) -> Result<u64>;
++    fn read(&mut self, at: u64, out: &mut [u8]) -> Result<()>;
++    fn write(&mut self, at: u64, data: &[u8]) -> Result<()>;
++    fn trim(&mut self, end: u64) -> Result<()>;
++    fn flush(&mut self) -> Result<()>;
++}
++pub trait Keyring {
++    fn random(&mut self, out: &mut [u8]) -> Result<()>;
++    fn wrap_new(&mut self, id: &[u8; 16]) -> Result<Vec<Envelope>>;
++    fn key(&mut self, id: &[u8; 16], env: &[Envelope], domain: Domain) -> Result<Secret>;
++    fn current(&self) -> Result<Option<Head>>;
++    /// Compare-and-publish. A failure after replacement requires reopening.
++    fn publish(&mut self, old: Option<Head>, new: Head) -> Result<()>;
++}
++pub fn derive(master: &Secret, domain: Domain) -> Secret {
++    let label = match domain {
++        Domain::Content => "Baryon Universal Format private v1 content",
++        Domain::Metadata => "Baryon Universal Format private v1 metadata",
++        Domain::Search => "Baryon Universal Format private v1 search index",
++    };
++    Zeroizing::new(blake3::derive_key(label, master.as_ref()))
++}
++
++fn check(ok: bool) -> Result<()> {
++    if ok {
++        Ok(())
++    } else {
++        Err(Error::Bounds)
++    }
++}
++fn hash(data: &[u8]) -> Hash {
++    blake3::hash(data).into()
++}
++// Accessors only operate on complete fixed-size fields after length checks.
++fn bytes<const N: usize>(d: &[u8], i: usize) -> [u8; N] {
++    let mut v = [0; N];
++    v.copy_from_slice(&d[i..i + N]);
++    v
++}
++fn u16at(d: &[u8], i: usize) -> u16 {
++    u16::from_le_bytes(bytes(d, i))
++}
++fn u32at(d: &[u8], i: usize) -> u32 {
++    u32::from_le_bytes(bytes(d, i))
++}
++fn u64at(d: &[u8], i: usize) -> u64 {
++    u64::from_le_bytes(bytes(d, i))
++}
++fn check_kind(i: usize, k: u16) -> Result<()> {
++    match k {
++        0x1001..=0x1003 | 0x8000..=0xffff => Err(Error::ForbiddenChunkType { entry: i, kind: k }),
++        0x100..=0x108 | INDEX | 0x1004..=0x7fff => Ok(()),
++        _ => Err(Error::UnknownCore(k)),
++    }
++}
++// High collision entropy in three separated 512-byte samples. This is
++// a speed heuristic only. It never changes authentication or fidelity.
++fn try_deflate(kind: u16, d: &[u8]) -> bool {
++    if matches!(kind, IMAGE | 0x103 | 0x104) || d.len() < 128 {
++        return false;
++    }
++    if d.len() < 1536 {
++        return true;
++    }
++    [0, (d.len() - 512) / 2, d.len() - 512].iter().any(|&off| {
++        let mut counts = [0u32; 256];
++        for &b in &d[off..off + 512] {
++            counts[b as usize] += 1;
++        }
++        counts.iter().map(|n| n * n).sum::<u32>() > 1850
++    })
++}
++fn domain(k: u16) -> Domain {
++    if k == INDEX {
++        Domain::Search
++    } else {
++        Domain::Content
++    }
++}
++fn span(n: usize, rs: bool) -> usize {
++    let sectors = n.div_ceil(PAGE);
++    (sectors + if rs { sectors.div_ceil(16) } else { 0 }) * PAGE
++}
++// Interleaved systematic shortened RS(k+1,k), k <= 16 over GF(256).
++// Each byte column has one check symbol. Recover a contiguous erased
++// sector range by trying placements and matching the authenticated hash.
++fn parity(data: &[u8], width: usize) -> Vec<u8> {
++    let mut p = vec![0; width];
++    for part in data.chunks(width) {
++        for (a, b) in p.iter_mut().zip(part) {
++            *a ^= *b;
++        }
++    }
++    p
++}
++fn repair(d: &mut [u8], digest: Hash, n: usize) -> Result<()> {
++    let base = span(n, false);
++    let stride = d.len() - base;
++    let mut delta = parity(d, stride);
++    for pos in (0..=base).step_by(PAGE) {
++        for (a, b) in d[pos..pos + stride].iter_mut().zip(&delta) {
++            *a ^= *b;
++        }
++        if hash(d) == digest {
++            return Ok(());
++        }
++        for (a, b) in d[pos..pos + stride].iter_mut().zip(&delta) {
++            *a ^= *b;
++        }
++        delta.rotate_left(PAGE);
++    }
++    Err(Error::Integrity)
++}
++fn encrypt(key: &Secret, nonce: [u8; 12], aad: &[u8], plain: &[u8], rs: bool) -> Result<Vec<u8>> {
++    let n = plain.len() + 28;
++    let mut d = vec![0; span(n, rs)];
++    d[..12].copy_from_slice(&nonce);
++    d[12..n - 16].copy_from_slice(plain);
++    let tag = ChaCha20Poly1305::new((&**key).into())
++        .encrypt_inout_detached(&Nonce::from(nonce), aad, (&mut d[12..n - 16]).into())
++        .map_err(|_| Error::Integrity)?;
++    d[n - 16..n].copy_from_slice(&tag);
++    if rs {
++        let i = span(n, false);
++        let mut p = parity(&d[..i], d.len() - i);
++        let rotate = i % p.len();
++        p.rotate_left(rotate);
++        d[i..].copy_from_slice(&p);
++    }
++    Ok(d)
++}
++fn decrypt(key: &Secret, aad: &[u8], mut d: Bytes, n: usize) -> Result<Bytes> {
++    let nonce = Nonce::from(bytes::<12>(&d, 0));
++    let tag = Tag::from(bytes::<16>(&d, n - 16));
++    ChaCha20Poly1305::new((&**key).into())
++        .decrypt_inout_detached(&nonce, aad, (&mut d[12..n - 16]).into(), &tag)
++        .map_err(|_| Error::Integrity)?;
++    Ok(Zeroizing::new(d[12..n - 16].to_vec()))
++}
++
++#[derive(Clone)]
++struct Row([u8; ROW]);
++impl Row {
++    fn kind(&self) -> u16 {
++        u16at(&self.0, 0)
++    }
++    fn seq(&self) -> u32 {
++        u32at(&self.0, 4)
++    }
++    fn plain(&self) -> usize {
++        u32at(&self.0, 8) as usize
++    }
++    fn stored(&self) -> usize {
++        u32at(&self.0, 12) as usize
++    }
++    fn born(&self) -> u64 {
++        u64at(&self.0, 16)
++    }
++    fn at(&self) -> u64 {
++        u64at(&self.0, 24)
++    }
++    fn digest(&self) -> Hash {
++        bytes(&self.0, 32)
++    }
++}
++// Canonical CBOR: [1, [ + bstr .size 64 ]]. Only this grammar is accepted.
++fn manifest(rows: &[Row]) -> Bytes {
++    let n = rows.len();
++    let mut b = Zeroizing::new(Vec::with_capacity(n * 66 + 5));
++    b.extend_from_slice(&[0x82, 1]);
++    if n < 24 {
++        b.push(0x80 + n as u8)
++    } else if n < 256 {
++        b.extend_from_slice(&[0x98, n as u8])
++    } else {
++        b.push(0x99);
++        b.extend_from_slice(&(n as u16).to_be_bytes());
++    }
++    for r in rows {
++        b.extend_from_slice(&[0x58, 64]);
++        b.extend_from_slice(&r.0);
++    }
++    b
++}
++fn decode_manifest(data: &[u8]) -> Result<Vec<Row>> {
++    let (n, body) = match data {
++        [0x82, 1, k @ 0x81..=0x97, rest @ ..] => ((k - 0x80) as usize, rest),
++        [0x82, 1, 0x98, k @ 24..=255, rest @ ..] => (*k as usize, rest),
++        [0x82, 1, 0x99, h @ 1..=255, l, rest @ ..] => (u16::from_be_bytes([*h, *l]) as usize, rest),
++        _ => return Err(Error::Bounds),
++    };
++    check(n <= MAX_ROWS && body.len() == n * 66)?;
++    body.as_chunks::<66>()
++        .0
++        .iter()
++        .map(|d| {
++            check(d[..2] == [0x58, 64])?;
++            Ok(Row(bytes(d, 2)))
++        })
++        .collect()
++}
++fn validate(rows: &[Row], rs: bool, revision: u64, limit: u64) -> Result<()> {
++    check(!rows.is_empty() && rows.len() <= MAX_ROWS)?;
++    for (i, r) in rows.iter().enumerate() {
++        check_kind(i, r.kind())?;
++    }
++    let mut end = P;
++    let mut next = BTreeMap::<u16, u32>::new();
++    for r in rows {
++        let seq = next.entry(r.kind()).or_default();
++        check(r.seq() == *seq && r.born() > 0 && r.born() <= revision)?;
++        *seq += 1;
++        check(
++            r.at() >= end
++                && r.at().is_multiple_of(P)
++                && r.plain() <= BLOCK
++                && (28..=BLOCK + 28).contains(&r.stored()),
++        )?;
++        check(match u16at(&r.0, 2) {
++            0 => r.stored() == r.plain() + 28,
++            1 => r.stored() < r.plain() + 28,
++            _ => false,
++        })?;
++        end = r
++            .at()
++            .checked_add(span(r.stored(), rs) as u64)
++            .ok_or(Error::Bounds)?;
++        check(end <= limit)?;
++    }
++    Ok(())
++}
++
++pub struct Input<'a> {
++    pub kind: u16,
++    pub data: &'a [u8],
++}
++pub struct Project {
++    head: Head,
++    header: Hash,
++    id: [u8; 16],
++    env: Vec<Envelope>,
++    rs: bool,
++    rows: Vec<Row>,
++}
++impl Project {
++    pub fn head(&self) -> Head {
++        self.head
++    }
++    pub fn has_parity(&self) -> bool {
++        self.rs
++    }
++    pub fn blocks(&self, kind: u16) -> usize {
++        self.rows.iter().filter(|r| r.kind() == kind).count()
++    }
++    pub fn location(&self, kind: u16, seq: u32) -> Result<(u64, usize)> {
++        let r = self.find(kind, seq)?;
++        Ok((r.at(), span(r.stored(), self.rs)))
++    }
++    fn find(&self, kind: u16, seq: u32) -> Result<&Row> {
++        self.rows
++            .iter()
++            .find(|r| r.kind() == kind && r.seq() == seq)
++            .ok_or(Error::Missing)
++    }
++    fn live(&self, k: &impl Keyring) -> Result<()> {
++        if k.current()? != Some(self.head) {
++            Err(Error::Stale)
++        } else {
++            Ok(())
++        }
++    }
++    pub fn create(
++        s: &mut impl Storage,
++        k: &mut impl Keyring,
++        rs: bool,
++        mut next: impl FnMut(&mut [u8]) -> Result<Option<(u16, usize)>>,
++    ) -> Result<Self> {
++        check(s.extent()? == 0 && k.current()?.is_none())?;
++        let mut id = [0; 16];
++        k.random(&mut id)?;
++        let env = k.wrap_new(&id)?;
++        let mut h = [0; PAGE];
++        h[..8].copy_from_slice(MAGIC);
++        h[8..12].copy_from_slice(b"PRV1");
++        h[12] = u8::from(rs);
++        h[16..32].copy_from_slice(&id);
++        check((1..=6).contains(&env.len()))?;
++        h[13] = env.len() as u8;
++        for (i, e) in env.iter().enumerate() {
++            h[32 + 72 * i..104 + 72 * i].copy_from_slice(e);
++        }
++        s.write(0, &h)?;
++        let mut project = Self {
++            header: hash(&h),
++            id,
++            env,
++            rs,
++            head: Head {
++                revision: 0,
++                end: P,
++                root: [0; 32],
++            },
++            rows: Vec::new(),
++        };
++        let mut tx = Tx::new(P, 1);
++        let mut buf = Zeroizing::new(vec![0; BLOCK]);
++        let mut sequences = BTreeMap::<u16, u32>::new();
++        while let Some((kind, n)) = next(&mut buf)? {
++            check(n <= BLOCK)?;
++            let seq = sequences.entry(kind).or_default();
++            tx.append(
++                &mut project,
++                s,
++                k,
++                Input {
++                    kind,
++                    data: &buf[..n],
++                },
++                *seq,
++            )?;
++            *seq += 1;
++        }
++        tx.commit(&mut project, s, k, None)?;
++        Ok(project)
++    }
++    pub fn open(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
++        Self::open_inner(s, k, false)
++    }
++    fn open_inner(s: &mut impl Storage, k: &mut impl Keyring, fix: bool) -> Result<Self> {
++        let trusted = k.current()?.ok_or(Error::Locked)?;
++        let mut h = [0; PAGE];
++        s.read(0, &mut h)?;
++        if &h[..8] != MAGIC {
++            return Err(Error::InvalidMagic);
++        }
++        if &h[8..12] != b"PRV1" || h[12] > 1 {
++            return Err(Error::Unsupported);
++        }
++        if s.extent()? != trusted.end {
++            return Err(Error::Rollback);
++        }
++        let f = footer(s, trusted)?;
++        let header = hash(&h);
++        if f[8..40] != header {
++            return Err(Error::Integrity);
++        }
++        let rs = h[12] != 0;
++        let id = bytes(&h, 16);
++        let nenv = h[13] as usize;
++        check(
++            (1..=6).contains(&nenv)
++                && h[14..16] == [0; 2]
++                && h[32 + 72 * nenv..].iter().all(|&b| b == 0),
++        )?;
++        let env: Vec<Envelope> = (0..nenv).map(|i| bytes(&h, 32 + 72 * i)).collect();
++        let at = u64at(&f, 88);
++        let n = u32at(&f, 96) as usize;
++        check(
++            (97..=MAX_ROWS * 66 + 33).contains(&n)
++                && f[100..104] == [0; 4]
++                && f[168..].iter().all(|&b| b == 0)
++                && at >= P
++                && at.is_multiple_of(P),
++        )?;
++        let len = span(n, rs);
++        check(trusted.end.checked_sub(P + len as u64) == Some(at))?;
++        let mut d = Zeroizing::new(vec![0; len]);
++        s.read(at, &mut d)?;
++        let digest = bytes::<32>(&f, 104);
++        if hash(&d) != digest {
++            if !fix || !rs {
++                return Err(Error::Integrity);
++            }
++            repair(&mut d, digest, n)?;
++            s.write(at, &d)?;
++        }
++        let m = decrypt(&k.key(&id, &env, Domain::Metadata)?, &f[..104], d, n)?;
++        let rows = decode_manifest(&m)?;
++        validate(&rows, rs, trusted.revision, at)?;
++        Ok(Self {
++            head: trusted,
++            id,
++            env,
++            header,
++            rows,
++            rs,
++        })
++    }
++    /// Only discard an interrupted append under external exclusive ownership.
++    /// Authenticate the anchored prefix before allowing truncation.
++    pub fn recover(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
++        let head = k.current()?.ok_or(Error::Locked)?;
++        if s.extent()? < head.end {
++            return Err(Error::Rollback);
++        }
++        footer(s, head)?;
++        if s.extent()? > head.end {
++            let mut prefix = Prefix(s, head.end);
++            let project = Self::open(&mut prefix, k)?;
++            project.verify(&mut prefix, k)?;
++            s.trim(head.end)?;
++            s.flush()?;
++            return Ok(project);
++        }
++        Self::open(s, k)
++    }
++    fn decode(&self, k: &mut impl Keyring, r: &Row, data: Bytes) -> Result<Bytes> {
++        let key = k.key(&self.id, &self.env, domain(r.kind()))?;
++        let mut aad = [0; 64];
++        aad[..32].copy_from_slice(&self.header);
++        aad[32..].copy_from_slice(&r.0[..32]);
++        let d = decrypt(&key, &aad, data, r.stored())?;
++        let out = if r.0[2] == 1 {
++            Zeroizing::new(
++                decompress_to_vec_with_limit(&d, r.plain()).map_err(|_| Error::Integrity)?,
++            )
++        } else {
++            d
++        };
++        check(out.len() == r.plain())?;
++        Ok(out)
++    }
++    pub fn read(
++        &self,
++        s: &mut impl Storage,
++        k: &mut impl Keyring,
++        kind: u16,
++        seq: u32,
++    ) -> Result<Bytes> {
++        self.live(k)?;
++        let r = self.find(kind, seq)?;
++        let mut d = Zeroizing::new(vec![0; span(r.stored(), self.rs)]);
++        s.read(r.at(), &mut d)?;
++        if hash(&d) != r.digest() {
++            return Err(Error::Integrity);
++        }
++        self.decode(k, r, d)
++    }
++    pub fn search(&self, s: &mut impl Storage, k: &mut impl Keyring, term: &str) -> Result<bool> {
++        if term.is_empty() || self.blocks(INDEX) != 1 {
++            return Err(Error::InvalidIndex);
++        }
++        let index = self.read(s, k, INDEX, 0)?;
++        let text = core::str::from_utf8(&index).map_err(|_| Error::InvalidIndex)?;
++        Ok(text
++            .lines()
++            .any(|line| line.split_once('\t').is_some_and(|(key, _)| key == term)))
++    }
++    /// Replace a part in one transaction. Other parts keep their original bytes.
++    pub fn replace(
++        self,
++        s: &mut impl Storage,
++        k: &mut impl Keyring,
++        input: Input<'_>,
++    ) -> Result<Self> {
++        let mut data = Some(input.data);
++        self.replace_stream(s, k, input.kind, |dst| match data.take() {
++            None => Ok(None),
++            Some(bytes) if bytes.len() <= BLOCK => {
++                dst[..bytes.len()].copy_from_slice(bytes);
++                Ok(Some(bytes.len()))
++            }
++            _ => Err(Error::TooLarge),
++        })
++    }
++    pub fn replace_stream(
++        mut self,
++        s: &mut impl Storage,
++        k: &mut impl Keyring,
++        kind: u16,
++        mut next: impl FnMut(&mut [u8]) -> Result<Option<usize>>,
++    ) -> Result<Self> {
++        self.live(k)?;
++        check(s.extent()? == self.head.end && self.blocks(kind) > 0)?;
++        let old = self.head;
++        let mut tx = Tx::new(old.end, old.revision.checked_add(1).ok_or(Error::Bounds)?);
++        self.rows.retain(|r| r.kind() != kind);
++        let mut buf = Zeroizing::new(vec![0; BLOCK]);
++        let mut seq = 0;
++        while let Some(n) = next(&mut buf)? {
++            check(n <= BLOCK)?;
++            tx.append(
++                &mut self,
++                s,
++                k,
++                Input {
++                    kind,
++                    data: &buf[..n],
++                },
++                seq,
++            )?;
++            seq += 1;
++        }
++        check(seq > 0)?;
++        tx.commit(&mut self, s, k, Some(old))?;
++        Ok(self)
++    }
++    /// Verify every historical byte plus every active AEAD tag. No plaintext leaves this call.
++    pub fn verify(&self, s: &mut impl Storage, k: &mut impl Keyring) -> Result<()> {
++        self.live(k)?;
++        check(s.extent()? == self.head.end)?;
++        let mut h = [0; PAGE];
++        s.read(0, &mut h)?;
++        if hash(&h) != self.header {
++            return Err(Error::Integrity);
++        }
++        let mut expected = self.head;
++        let mut buf = vec![0; 16 * PAGE];
++        loop {
++            let f = footer(s, expected)?;
++            let mut pos = u64at(&f, 48);
++            let stop = expected.end - P;
++            check(pos >= P && pos.is_multiple_of(P) && pos < stop)?;
++            let mut hasher = blake3::Hasher::new();
++            while pos < stop {
++                let len = (stop - pos).min(buf.len() as u64) as usize;
++                s.read(pos, &mut buf[..len])?;
++                hasher.update(&buf[..len]);
++                pos += len as u64;
++            }
++            if hasher.finalize().as_bytes() != &f[136..168] {
++                return Err(Error::Integrity);
++            }
++            if expected.revision == 1 {
++                check(u64at(&f, 48) == P && f[56..88] == [0; 32])?;
++                break;
++            }
++            expected = Head {
++                revision: expected.revision - 1,
++                end: u64at(&f, 48),
++                root: bytes(&f, 56),
++            };
++        }
++        for r in &self.rows {
++            self.read(s, k, r.kind(), r.seq())?;
++        }
++        Ok(())
++    }
++    /// Call on a private copy. Repair only after the trusted directory, digest and AEAD agree.
++    pub fn repair_copy(s: &mut impl Storage, k: &mut impl Keyring) -> Result<Self> {
++        let project = Self::open_inner(s, k, true)?;
++        project.live(k)?;
++        if !project.rs {
++            return Err(Error::Unsupported);
++        }
++
++        for r in &project.rows {
++            let mut d = Zeroizing::new(vec![0; span(r.stored(), true)]);
++            s.read(r.at(), &mut d)?;
++            if hash(&d) != r.digest() {
++                repair(&mut d, r.digest(), r.stored())?;
++                project.decode(k, r, Zeroizing::new(d.to_vec()))?;
++                s.write(r.at(), &d)?;
++            }
++        }
++        s.flush()?;
++        project.verify(s, k)?;
++        Ok(project)
++    }
++}
++
++fn footer(s: &mut impl Storage, h: Head) -> Result<[u8; PAGE]> {
++    check(h.end >= P * 3 && h.end.is_multiple_of(P) && h.revision > 0)?;
++    let mut f = [0; PAGE];
++    s.read(h.end - P, &mut f)?;
++    if hash(&f) != h.root || &f[..8] != b"BYUFCMT1" || u64at(&f, 40) != h.revision {
++        return Err(Error::Rollback);
++    }
++    Ok(f)
++}
++pub(crate) struct Prefix<'a, S>(&'a mut S, u64);
++impl<S: Storage> Storage for Prefix<'_, S> {
++    fn extent(&self) -> Result<u64> {
++        Ok(self.1)
++    }
++    fn read(&mut self, a: u64, d: &mut [u8]) -> Result<()> {
++        check(a.checked_add(d.len() as u64).is_some_and(|e| e <= self.1))?;
++        self.0.read(a, d)
++    }
++    fn write(&mut self, _: u64, _: &[u8]) -> Result<()> {
++        Err(Error::Authorization)
++    }
++    fn trim(&mut self, _: u64) -> Result<()> {
++        Err(Error::Authorization)
++    }
++    fn flush(&mut self) -> Result<()> {
++        Err(Error::Authorization)
++    }
++}
++struct Tx {
++    pos: u64,
++    revision: u64,
++    digest: blake3::Hasher,
++}
++impl Tx {
++    fn new(pos: u64, revision: u64) -> Self {
++        Self {
++            pos,
++            revision,
++            digest: blake3::Hasher::new(),
++        }
++    }
++    fn append(
++        &mut self,
++        p: &mut Project,
++        s: &mut impl Storage,
++        k: &mut impl Keyring,
++        input: Input<'_>,
++        seq: u32,
++    ) -> Result<()> {
++        let Input { kind, data } = input;
++        check_kind(p.rows.len(), kind)?;
++        if data.len() > BLOCK || p.rows.len() >= MAX_ROWS {
++            return Err(Error::TooLarge);
++        }
++        let mut r = Row([0; ROW]);
++        let compressed = Zeroizing::new(if try_deflate(kind, data) {
++            compress_to_vec(data, 1)
++        } else {
++            Vec::new()
++        });
++        let payload = if !compressed.is_empty() && compressed.len() < data.len() {
++            r.0[2] = 1;
++            &compressed[..]
++        } else {
++            data
++        };
++        r.0[..2].copy_from_slice(&kind.to_le_bytes());
++        r.0[4..8].copy_from_slice(&seq.to_le_bytes());
++        r.0[8..12].copy_from_slice(&(data.len() as u32).to_le_bytes());
++        r.0[12..16].copy_from_slice(&((payload.len() + 28) as u32).to_le_bytes());
++        r.0[16..24].copy_from_slice(&self.revision.to_le_bytes());
++        r.0[24..32].copy_from_slice(&self.pos.to_le_bytes());
++        let mut aad = [0; 64];
++        aad[..32].copy_from_slice(&p.header);
++        aad[32..].copy_from_slice(&r.0[..32]);
++        let mut nonce = [0; 12];
++        k.random(&mut nonce)?;
++        let d = encrypt(
++            &k.key(&p.id, &p.env, domain(kind))?,
++            nonce,
++            &aad,
++            payload,
++            p.rs,
++        )?;
++        r.0[32..].copy_from_slice(&hash(&d));
++        s.write(self.pos, &d)?;
++        self.digest.update(&d);
++        self.pos = self.pos.checked_add(d.len() as u64).ok_or(Error::Bounds)?;
++        p.rows.push(r);
++        Ok(())
++    }
++    fn commit(
++        mut self,
++        p: &mut Project,
++        s: &mut impl Storage,
++        k: &mut impl Keyring,
++        old: Option<Head>,
++    ) -> Result<()> {
++        validate(&p.rows, p.rs, self.revision, self.pos)?;
++        let m = manifest(&p.rows);
++        let mut f = [0; PAGE];
++        f[..8].copy_from_slice(b"BYUFCMT1");
++        f[8..40].copy_from_slice(&p.header);
++        f[40..48].copy_from_slice(&self.revision.to_le_bytes());
++        f[48..56].copy_from_slice(&p.head.end.to_le_bytes());
++        f[56..88].copy_from_slice(&p.head.root);
++        f[88..96].copy_from_slice(&self.pos.to_le_bytes());
++        f[96..100].copy_from_slice(&((m.len() + 28) as u32).to_le_bytes());
++        let mut nonce = [0; 12];
++        k.random(&mut nonce)?;
++        let d = encrypt(
++            &k.key(&p.id, &p.env, Domain::Metadata)?,
++            nonce,
++            &f[..104],
++            &m,
++            p.rs,
++        )?;
++        self.digest.update(&d);
++        f[104..136].copy_from_slice(&hash(&d));
++        f[136..168].copy_from_slice(self.digest.finalize().as_bytes());
++        let foot = self.pos.checked_add(d.len() as u64).ok_or(Error::Bounds)?;
++        let new = Head {
++            revision: self.revision,
++            end: foot.checked_add(P).ok_or(Error::Bounds)?,
++            root: hash(&f),
++        };
++        s.write(self.pos, &d)?;
++        s.write(foot, &f)?;
++        s.flush()?;
++        k.publish(old, new)?;
++        p.head = new;
++        Ok(())
++    }
++}
++
++#[cfg(test)]
++mod tests;
++
++pub mod snapshot;
+diff --git a/sdk/examples/image-probe/baryon-format/src/snapshot.rs b/sdk/examples/image-probe/baryon-format/src/snapshot.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4715fc65f29de06c171e2b9fe7b39cae9cad54d9
+--- /dev/null
++++ b/sdk/examples/image-probe/baryon-format/src/snapshot.rs
+@@ -0,0 +1,239 @@
++//! Immutable, portable transfer copy. A mutable project retains its separate trusted head.
++use super::*;
++use chacha20poly1305::{XChaCha20Poly1305, XNonce};
++mod stripe;
++const MARK: &[u8; 8] = b"BYUF1.1S";
++pub const KEY_ENVELOPE: usize = 72;
++const _: () = assert!(KEY_ENVELOPE <= 128);
++
++fn sub(key: &Secret, label: &'static str) -> Secret {
++    Zeroizing::new(blake3::derive_key(label, key.as_ref()))
++}
++fn root_key(key: &Secret) -> Secret {
++    sub(key, "BYUF snapshot v1.1 wrap")
++}
++fn head_key(key: &Secret) -> Secret {
++    sub(key, "BYUF snapshot v1.1 checkpoint")
++}
++
++type Entropy<'a> = &'a mut dyn FnMut(&mut [u8]) -> Result<()>;
++struct Ring<'a> {
++    random: Option<Entropy<'a>>,
++    wrapping: Secret,
++    head: Option<Head>,
++}
++impl Keyring for Ring<'_> {
++    fn random(&mut self, out: &mut [u8]) -> Result<()> {
++        self.random.as_mut().ok_or(Error::Authorization)?(out)
++    }
++    fn wrap_new(&mut self, id: &[u8; 16]) -> Result<Vec<Envelope>> {
++        let mut d = Zeroizing::new([0u8; KEY_ENVELOPE]);
++        let mut nonce = [0u8; 24];
++        self.random(&mut nonce)?;
++        self.random(&mut d[24..56])?;
++        d[..24].copy_from_slice(&nonce);
++        let tag = XChaCha20Poly1305::new((&*self.wrapping).into())
++            .encrypt_inout_detached(&XNonce::from(nonce), id, (&mut d[24..56]).into())
++            .map_err(|_| Error::Integrity)?;
++        d[56..].copy_from_slice(&tag);
++        Ok(vec![*d])
++    }
++    fn key(&mut self, id: &[u8; 16], env: &[Envelope], domain: Domain) -> Result<Secret> {
++        check(env.len() == 1)?;
++        let d = &env[0];
++        let mut master = Zeroizing::new(bytes::<32>(d, 24));
++        XChaCha20Poly1305::new((&*self.wrapping).into())
++            .decrypt_inout_detached(
++                &XNonce::from(bytes::<24>(d, 0)),
++                id,
++                master[..].as_mut().into(),
++                &Tag::from(bytes::<16>(d, 56)),
++            )
++            .map_err(|_| Error::Authorization)?;
++        Ok(derive(&master, domain))
++    }
++    fn current(&self) -> Result<Option<Head>> {
++        Ok(self.head)
++    }
++    fn publish(&mut self, old: Option<Head>, new: Head) -> Result<()> {
++        check(old.is_none() && self.head.is_none() && new.revision == 1)?;
++        self.head = Some(new);
++        Ok(())
++    }
++}
++
++pub struct Snapshot {
++    project: Project,
++    wrapping: Secret,
++}
++
++impl Snapshot {
++    /// Write only into an empty, unpublished destination. Use fresh OS entropy.
++    pub fn create(
++        s: &mut impl Storage,
++        psk: &Secret,
++        random: &mut impl FnMut(&mut [u8]) -> Result<()>,
++        next: impl FnMut(&mut [u8]) -> Result<Option<(u16, usize)>>,
++    ) -> Result<()> {
++        let mut ring = Ring {
++            random: Some(random),
++            wrapping: root_key(psk),
++            head: None,
++        };
++        let h = Project::create(s, &mut ring, false, next)?.head();
++        let mut record = [0; 48];
++        record[..8].copy_from_slice(&h.revision.to_le_bytes());
++        record[8..16].copy_from_slice(&h.end.to_le_bytes());
++        record[16..].copy_from_slice(&h.root);
++        let mut nonce = [0; 12];
++        ring.random(&mut nonce)?;
++        let seal = encrypt(&head_key(psk), nonce, MARK, &record, false)?;
++        let width = (h.end + P).div_ceil(8 * P) * P;
++        let mut page = [0u8; PAGE];
++        for i in h.end / P..8 * width / P - 1 {
++            s.write(i * P, &page)?;
++        }
++        page[..8].copy_from_slice(MARK);
++        page[8..84].copy_from_slice(&seal[..76]);
++        s.write(8 * width - P, &page)?;
++        stripe::encode(s, width)?;
++        s.flush()
++    }
++
++    /// The caller can pin a previously trusted footer root for rollback protection.
++    pub fn open(s: &mut impl Storage, psk: &Secret, pin: Option<Hash>) -> Result<Self> {
++        let width = stripe::width(s)?;
++        let mut page = [0u8; PAGE];
++        s.read(8 * width - P, &mut page)?;
++        if &page[..8] != MARK {
++            return Err(Error::InvalidMagic);
++        }
++        check(page[84..].iter().all(|x| *x == 0))?;
++        let d = decrypt(
++            &head_key(psk),
++            MARK,
++            Zeroizing::new(page[8..84].to_vec()),
++            76,
++        )?;
++        let head = Head {
++            revision: u64at(&d, 0),
++            end: u64at(&d, 8),
++            root: bytes(&d, 16),
++        };
++        check(
++            head.revision == 1
++                && head.end.is_multiple_of(P)
++                && head.end <= 8 * width - P
++                && head.end >= 8 * (width - P),
++        )?;
++        if pin.is_some_and(|p| p != head.root) {
++            return Err(Error::Rollback);
++        }
++        let mut ring = Ring {
++            random: None,
++            wrapping: root_key(psk),
++            head: Some(head),
++        };
++        let project = Project::open(&mut Prefix(s, head.end), &mut ring)?;
++        check(!project.rs && project.env.len() == 1)?;
++        Ok(Self {
++            project,
++            wrapping: ring.wrapping,
++        })
++    }
++    fn ring(&self) -> Ring<'static> {
++        // Read-only key provider, with no entropy or publication capability.
++        Ring {
++            random: None,
++            wrapping: self.wrapping.clone(),
++            head: Some(self.project.head),
++        }
++    }
++    pub fn blocks(&self, kind: u16) -> usize {
++        self.project.blocks(kind)
++    }
++    pub fn root(&self) -> Hash {
++        self.project.head.root
++    }
++    pub fn read(&self, s: &mut impl Storage, kind: u16, seq: u32) -> Result<Bytes> {
++        self.project.read(
++            &mut Prefix(s, self.project.head.end),
++            &mut self.ring(),
++            kind,
++            seq,
++        )
++    }
++    pub fn search(&self, s: &mut impl Storage, term: &str) -> Result<bool> {
++        self.project.search(
++            &mut Prefix(s, self.project.head.end),
++            &mut self.ring(),
++            term,
++        )
++    }
++    pub fn verify(&self, s: &mut impl Storage) -> Result<()> {
++        let width = stripe::width(s)?;
++        let mut zero = [0; PAGE];
++        for i in self.project.head.end / P..8 * width / P - 1 {
++            s.read(i * P, &mut zero)?;
++            check(zero == [0; PAGE])?;
++        }
++        self.project
++            .verify(&mut Prefix(s, self.project.head.end), &mut self.ring())?;
++        stripe::check_or_repair(s, None)
++    }
++    /// Rotate the whole project seed and all ciphertext. Keep the original unchanged.
++    pub fn rotate(
++        &self,
++        s: &mut impl Storage,
++        out: &mut impl Storage,
++        new_key: &Secret,
++        random: &mut impl FnMut(&mut [u8]) -> Result<()>,
++    ) -> Result<()> {
++        self.verify(s)?;
++        let mut rows = self.project.rows.iter();
++        Self::create(out, new_key, random, |dst| {
++            let Some(r) = rows.next() else {
++                return Ok(None);
++            };
++            let d = self.read(s, r.kind(), r.seq())?;
++            dst[..d.len()].copy_from_slice(&d);
++            Ok(Some((r.kind(), d.len())))
++        })
++    }
++    /// The destination must be unpublished scratch space. Discard on any error.
++    pub fn repair(
++        s: &mut impl Storage,
++        out: &mut impl Storage,
++        psk: &Secret,
++        pin: Option<Hash>,
++    ) -> Result<()> {
++        check(out.extent()? == 0)?;
++        stripe::check_or_repair(s, Some(out))?;
++        out.flush()?;
++        Self::open(out, psk, pin)?.verify(out)
++    }
++}
++#[cfg(test)]
++#[test]
++fn invalid_envelope_and_cross_project_substitution_are_rejected() {
++    let mut entropy = |b: &mut [u8]| {
++        b.fill(7);
++        Ok(())
++    };
++    let mut ring = Ring {
++        random: Some(&mut entropy),
++        wrapping: Secret::new(hash(b"test wrap")),
++        head: None,
++    };
++    let project = [7; 16];
++    let mut slots = ring.wrap_new(&project).unwrap();
++    assert!(ring.key(&[8; 16], &slots, Domain::Search).is_err());
++    for i in [0, 24, 55, 56, 71] {
++        slots[0][i] ^= 1;
++        assert_eq!(
++            ring.key(&project, &slots, Domain::Content).err(),
++            Some(Error::Authorization)
++        );
++        slots[0][i] ^= 1;
++    }
++}
+diff --git a/sdk/examples/image-probe/baryon-format/src/snapshot/stripe.rs b/sdk/examples/image-probe/baryon-format/src/snapshot/stripe.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2249b064dbf1509e002d95a7844469e52ef1a5e
+--- /dev/null
++++ b/sdk/examples/image-probe/baryon-format/src/snapshot/stripe.rs
+@@ -0,0 +1,80 @@
++//! Shortened systematic RS(10,8) in parity-check form over GF(256), polynomial 0x11d.
++//! Each column at the same byte offset across the ten lanes is one codeword.
++use super::*;
++type Page = [u8; PAGE];
++fn double(x: u8) -> u8 {
++    (x << 1) ^ if x & 128 != 0 { 0x1d } else { 0 }
++}
++pub(super) fn width(s: &impl Storage) -> Result<u64> {
++    let n = s.extent()?;
++    check(n >= 10 * P && n.is_multiple_of(10 * P))?;
++    Ok(n / 10)
++}
++fn sums(lanes: &[Page]) -> [Page; 2] {
++    let mut p = [0; PAGE];
++    let mut q = [0; PAGE];
++    for d in lanes[..8].iter().rev() {
++        for i in 0..PAGE {
++            p[i] ^= d[i];
++            q[i] = double(q[i]) ^ d[i];
++        }
++    }
++    [p, q]
++}
++pub(super) fn encode(s: &mut impl Storage, w: u64) -> Result<()> {
++    let mut pages = vec![[0; PAGE]; 8];
++    for at in (0..w).step_by(PAGE) {
++        for (i, d) in pages.iter_mut().enumerate() {
++            s.read(at + i as u64 * w, d)?;
++        }
++        let [p, q] = sums(&pages);
++        s.write(at + 8 * w, &p)?;
++        s.write(at + 9 * w, &q)?;
++    }
++    Ok(())
++}
++pub(super) fn check_or_repair(
++    s: &mut impl Storage,
++    mut dest: Option<&mut dyn Storage>,
++) -> Result<()> {
++    let w = width(s)?;
++    let mut pages = vec![[0; PAGE]; 10];
++    for at in (0..w).step_by(PAGE) {
++        for (i, d) in pages.iter_mut().enumerate() {
++            s.read(at + i as u64 * w, d)?;
++        }
++        let [p, q] = sums(&pages);
++        for j in 0..PAGE {
++            let a = p[j] ^ pages[8][j];
++            let b = q[j] ^ pages[9][j];
++            if a == 0 && b == 0 {
++                continue;
++            }
++            if dest.is_none() {
++                return Err(Error::Integrity);
++            }
++            if a == 0 {
++                pages[9][j] ^= b;
++            } else if b == 0 {
++                pages[8][j] ^= a;
++            } else {
++                let mut v = a;
++                let mut i = 0;
++                while v != b && i < 8 {
++                    v = double(v);
++                    i += 1;
++                }
++                if i == 8 {
++                    return Err(Error::Integrity);
++                }
++                pages[i][j] ^= a;
++            }
++        }
++        if let Some(out) = dest.as_deref_mut() {
++            for (i, d) in pages.iter().enumerate() {
++                out.write(at + i as u64 * w, d)?;
++            }
++        }
++    }
++    Ok(())
++}
+diff --git a/sdk/examples/image-probe/baryon-format/src/tests.rs b/sdk/examples/image-probe/baryon-format/src/tests.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3584bcb94cc401716d46d2b65ec23fb51d366906
+--- /dev/null
++++ b/sdk/examples/image-probe/baryon-format/src/tests.rs
+@@ -0,0 +1,284 @@
++use super::*;
++
++// In-memory, deterministic test doubles. The CLI exercises the service separately.
++#[derive(Default)]
++struct Ram(Vec<u8>);
++impl Storage for Ram {
++    fn extent(&self) -> Result<u64> {
++        Ok(self.0.len() as u64)
++    }
++    fn read(&mut self, at: u64, out: &mut [u8]) -> Result<()> {
++        out.copy_from_slice(
++            self.0
++                .get(at as usize..at as usize + out.len())
++                .ok_or(Error::Io)?,
++        );
++        Ok(())
++    }
++    fn write(&mut self, at: u64, data: &[u8]) -> Result<()> {
++        let at = at as usize;
++        let end = at + data.len();
++        self.0.resize(self.0.len().max(end), 0);
++        self.0[at..end].copy_from_slice(data);
++        Ok(())
++    }
++    fn trim(&mut self, n: u64) -> Result<()> {
++        self.0.truncate(n as usize);
++        Ok(())
++    }
++    fn flush(&mut self) -> Result<()> {
++        Ok(())
++    }
++}
++#[derive(Default)]
++struct Ring {
++    head: Option<Head>,
++    serial: u8,
++    domains: Vec<Domain>,
++    wrong: bool,
++}
++impl Keyring for Ring {
++    fn random(&mut self, out: &mut [u8]) -> Result<()> {
++        self.serial += 1;
++        out.fill(self.serial);
++        Ok(())
++    }
++    fn wrap_new(&mut self, _: &[u8; 16]) -> Result<Vec<Envelope>> {
++        Ok(vec![[0; 72]])
++    }
++    fn key(&mut self, id: &[u8; 16], _: &[Envelope], mut domain: Domain) -> Result<Secret> {
++        self.domains.push(domain);
++        if self.wrong && domain == Domain::Content {
++            domain = Domain::Search;
++        }
++        Ok(derive(&Zeroizing::new(hash(id)), domain))
++    }
++    fn current(&self) -> Result<Option<Head>> {
++        Ok(self.head)
++    }
++    fn publish(&mut self, old: Option<Head>, new: Head) -> Result<()> {
++        assert_eq!(old, self.head);
++        self.head = Some(new);
++        Ok(())
++    }
++}
++fn sample() -> (Ram, Ring, Project) {
++    let (mut s, mut k) = (Ram::default(), Ring::default());
++    let mut parts = [
++        (INDEX, &b"dune\tfield notes\n"[..]),
++        (TABLE, b"a"),
++        (0x1004, b"\0opaque\xff"),
++    ]
++    .into_iter();
++    let p = Project::create(&mut s, &mut k, true, |b| {
++        Ok(parts.next().map(|(t, d)| {
++            b[..d.len()].copy_from_slice(d);
++            (t, d.len())
++        }))
++    })
++    .unwrap();
++    k.domains.clear();
++    (s, k, p)
++}
++#[test]
++fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
++    let (mut s, mut k, p) = sample();
++    let stale = Project::open(&mut s, &mut k).unwrap();
++    let (a, n) = p.location(0x1004, 0).unwrap();
++    let raw = s.0[a as usize..a as usize + n].to_vec();
++    let mut blocks = b"bc".iter().copied();
++    let q = p
++        .replace_stream(&mut s, &mut k, TABLE, |b| {
++            Ok(blocks.next().map(|x| {
++                b[0] = x;
++                1
++            }))
++        })
++        .unwrap();
++    assert_eq!(stale.read(&mut s, &mut k, TABLE, 0), Err(Error::Stale));
++    assert_eq!(q.location(0x1004, 0).unwrap(), (a, n));
++    assert_eq!(raw, s.0[a as usize..a as usize + n]);
++    let q = Project::open(&mut s, &mut k).unwrap();
++    assert_eq!(
++        &**q.read(&mut s, &mut k, 0x1004, 0).unwrap(),
++        b"\0opaque\xff"
++    );
++    assert_eq!(&**q.read(&mut s, &mut k, TABLE, 1).unwrap(), b"c");
++    q.verify(&mut s, &mut k).unwrap();
++}
++#[test]
++fn search_excludes_content_and_wrong_domain_fails() {
++    let (mut s, mut k, _) = sample();
++    let q = Project::open(&mut s, &mut k).unwrap();
++    assert!(q.search(&mut s, &mut k, "dune").unwrap());
++    assert_eq!(k.domains, [Domain::Metadata, Domain::Search]);
++    assert!(!q.search(&mut s, &mut k, "du").unwrap());
++    k.wrong = true;
++    assert_eq!(q.read(&mut s, &mut k, TABLE, 0), Err(Error::Integrity));
++    k.head = None;
++    assert_eq!(Project::open(&mut s, &mut k).err(), Some(Error::Locked));
++}
++#[test]
++fn authenticated_last_row_must_be_data_before_any_content_key_request() {
++    for kind in [0x1001u16, 0x1002, 0x1003, 0x8000, 0xffff, 0x0099] {
++        let (mut s, mut k, mut p) = sample();
++        p.rows[2].0[..2].copy_from_slice(&kind.to_le_bytes());
++        let mut f = footer(&mut s, p.head).unwrap();
++        let at = u64at(&f, 88);
++        let mut nonce = [0; 12];
++        k.random(&mut nonce).unwrap();
++        let d = encrypt(
++            &k.key(&p.id, &p.env, Domain::Metadata).unwrap(),
++            nonce,
++            &f[..104],
++            &manifest(&p.rows),
++            true,
++        )
++        .unwrap();
++        s.write(at, &d).unwrap();
++        f[104..136].copy_from_slice(&hash(&d));
++        f[136..168].copy_from_slice(&hash(&s.0[PAGE..s.0.len() - PAGE]));
++        s.write(p.head.end - P, &f).unwrap();
++        k.head.as_mut().unwrap().root = hash(&f);
++        k.domains.clear();
++        let want = if kind == 0x99 {
++            Error::UnknownCore(kind)
++        } else {
++            Error::ForbiddenChunkType { entry: 2, kind }
++        };
++        assert_eq!(Project::open(&mut s, &mut k).err(), Some(want));
++        assert_eq!(k.domains, [Domain::Metadata]);
++    }
++}
++#[test]
++fn invalid_magic_version_overlap_and_misalignment() {
++    let (mut s, mut k, mut p) = sample();
++    s.0[8] = 0;
++    assert_eq!(
++        Project::open(&mut s, &mut k).err(),
++        Some(Error::Unsupported)
++    );
++    s.0[0] = 0;
++    assert_eq!(
++        Project::open(&mut s, &mut k).err(),
++        Some(Error::InvalidMagic)
++    );
++    for offset in [P, P + 1, u64::MAX - 511] {
++        p.rows[1].0[24..32].copy_from_slice(&offset.to_le_bytes());
++        assert_eq!(validate(&p.rows, true, 1, u64::MAX), Err(Error::Bounds));
++    }
++}
++#[test]
++fn canonical_cbor_lengths_and_truncations() {
++    for n in [1, 23, 24, 255, 256, MAX_ROWS] {
++        let mut bytes = manifest(&vec![Row([0; 64]); n]);
++        assert_eq!(decode_manifest(&bytes).unwrap().len(), n);
++        bytes.pop();
++        assert!(decode_manifest(&bytes).is_err());
++    }
++    let one = manifest(&[Row([0; 64])]);
++    let mut wrong = vec![0x82, 1, 0x98, 1];
++    wrong.extend_from_slice(&one[3..]);
++    assert!(decode_manifest(&wrong).is_err());
++}
++#[test]
++fn compressed_media_and_high_entropy_skip_deflate() {
++    let cycle: Vec<u8> = (0..=255).cycle().take(BLOCK).collect();
++    assert!(!try_deflate(TEXT, &cycle));
++    assert!(!try_deflate(IMAGE, &[0; 2048]));
++    assert!(try_deflate(TEXT, &[0; 2048]));
++}
++#[test]
++fn one_sector_per_record_including_parity_and_directory() {
++    let (s, k, p) = sample();
++    for at in (PAGE..s.0.len() - PAGE).step_by(PAGE) {
++        let mut copy = Ram(s.0.clone());
++        let mut key = Ring {
++            head: k.head,
++            ..Default::default()
++        };
++        copy.0[at..at + PAGE].iter_mut().for_each(|b| *b ^= 0x5a);
++        assert!(p.verify(&mut copy, &mut key).is_err());
++        Project::repair_copy(&mut copy, &mut key).unwrap();
++        assert_eq!(s.0, copy.0);
++    }
++}
++#[test]
++fn damaged_confirmed_prefix_is_never_trimmed() {
++    let (mut s, mut k, _) = sample();
++    s.0[PAGE] ^= 1;
++    s.0.extend_from_slice(b"unfinished");
++    let before = s.0.clone();
++    assert_eq!(
++        Project::recover(&mut s, &mut k).err(),
++        Some(Error::Integrity)
++    );
++    assert_eq!(s.0, before);
++}
++
++fn portable() -> (Ram, Secret) {
++    let mut store = Ram::default();
++    let mut rng = Ring::default();
++    let mut parts = [
++        (INDEX, &b"dune\tfield notes\n"[..]),
++        (TABLE, b"1234"),
++        (0x1004, b"other"),
++    ]
++    .into_iter();
++    let key = Secret::new(hash(b"public fixture for the isolated transport tests"));
++    snapshot::Snapshot::create(&mut store, &key, &mut |b| rng.random(b), |b| {
++        Ok(parts.next().map(|(t, d)| {
++            b[..d.len()].copy_from_slice(d);
++            (t, d.len())
++        }))
++    })
++    .unwrap();
++    (store, key)
++}
++#[test]
++fn burst_covers_header_checkpoint_padding_and_both_parity_lanes() {
++    use snapshot::Snapshot;
++    let (source, key) = portable();
++    let n = source.0.len() / 10;
++    for start in (0..=9 * n)
++        .step_by(101)
++        .chain([0, 1, n - 1, 8 * n - 1, 9 * n])
++    {
++        let mut bad = Ram(source.0.clone());
++        for b in &mut bad.0[start..start + n] {
++            *b ^= 0x5a;
++        }
++        let mut corrected = Ram::default();
++        Snapshot::repair(&mut bad, &mut corrected, &key, None).unwrap();
++        assert_eq!(corrected.0, source.0);
++    }
++}
++#[test]
++fn rotation_reencrypts_all_parts_and_pinned_history_rejects_replay() {
++    use snapshot::Snapshot;
++    let (mut original, key) = portable();
++    let old = Snapshot::open(&mut original, &key, None).unwrap();
++    let next = Secret::new(hash(b"distinct public test input"));
++    let mut rotated = Ram::default();
++    let mut rng = Ring {
++        serial: 51,
++        ..Default::default()
++    };
++    old.rotate(&mut original, &mut rotated, &next, &mut |buf| {
++        rng.random(buf)
++    })
++    .unwrap();
++    let fresh = Snapshot::open(&mut rotated, &next, None).unwrap();
++    assert_ne!(old.root(), fresh.root());
++    assert_eq!(
++        Snapshot::open(&mut original, &key, Some(fresh.root())).err(),
++        Some(Error::Rollback)
++    );
++    assert_eq!(
++        Snapshot::open(&mut rotated, &key, None).err(),
++        Some(Error::Integrity)
++    );
++    assert_ne!(original.0[PAGE..2 * PAGE], rotated.0[PAGE..2 * PAGE]);
++    assert!(fresh.search(&mut rotated, "dune").unwrap());
++    assert_eq!(&**fresh.read(&mut rotated, 0x1004, 0).unwrap(), b"other");
++}
+diff --git a/sdk/examples/image-probe/build.py b/sdk/examples/image-probe/build.py
+index 3786f047448e3b8f5c0edc51fb743958b0d0152b..5f4b9a19cdcfdc80cef40dd20ef706dd94aa6b06 100644
+--- a/sdk/examples/image-probe/build.py
++++ b/sdk/examples/image-probe/build.py
+@@ -39,6 +39,7 @@ def main() -> int:
+              "-C", "no-redzone=yes", "-C", f"linker={linker}",
+              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
+              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
++             '--cfg', 'chacha20_backend="soft"', '--cfg', 'poly1305_backend="soft"',
+              *path_remaps(env)]
+     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
+     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-image-probe-rust190"))
+diff --git a/sdk/examples/image-probe/src/byuf.rs b/sdk/examples/image-probe/src/byuf.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..60887dc7ef6642aba87ccd55237560683d588dc2
+--- /dev/null
++++ b/sdk/examples/image-probe/src/byuf.rs
+@@ -0,0 +1,89 @@
++//! Public test vector in app rodata. No private device key, file grant or network.
++use super::{check, fail, native, support};
++use baryon_format::{snapshot::Snapshot, Error, Result, Secret, Storage, TABLE};
++
++const FILE: &[u8] = include_bytes!("field.byuf");
++struct ReadOnly(u64);
++impl Storage for ReadOnly {
++    fn extent(&self) -> Result<u64> {
++        Ok(FILE.len() as u64)
++    }
++    fn read(&mut self, at: u64, out: &mut [u8]) -> Result<()> {
++        let start = usize::try_from(at).map_err(|_| Error::Bounds)?;
++        let end = start.checked_add(out.len()).ok_or(Error::Bounds)?;
++        out.copy_from_slice(FILE.get(start..end).ok_or(Error::Bounds)?);
++        self.0 += out.len() as u64;
++        Ok(())
++    }
++    fn write(&mut self, _: u64, _: &[u8]) -> Result<()> {
++        Err(Error::Authorization)
++    }
++    fn flush(&mut self) -> Result<()> {
++        Err(Error::Authorization)
++    }
++    fn trim(&mut self, _: u64) -> Result<()> {
++        Err(Error::Authorization)
++    }
++}
++pub(super) fn run() {
++    let mut store = ReadOnly(0);
++    let mut vector = Secret::new(core::array::from_fn(|i| i as u8));
++    let start = native::monotonic_ticks().unwrap_or_else(|_| fail(70));
++    let project = Snapshot::open(&mut store, &vector, None).unwrap_or_else(|_| fail(71));
++    let table = project
++        .read(&mut store, TABLE, 0)
++        .unwrap_or_else(|_| fail(72));
++    let elapsed = native::monotonic_ticks().unwrap_or_else(|_| fail(73)) - start;
++    check(
++        table.len() == 1795 && table[..3] == [0x99, 1, 0] && store.0 < FILE.len() as u64,
++        74,
++    );
++    let mut sum = 0u64;
++    let mut count = 0u64;
++    for (i, row) in table[3..].as_chunks::<7>().0.iter().enumerate() {
++        let value = u16::from_be_bytes([row[5], row[6]]);
++        check(
++            row[0] == 0x82
++                && row[1] == 25
++                && row[4] == 25
++                && u16::from_be_bytes([row[2], row[3]]) == 256 + i as u16
++                && value == 1967 + i as u16,
++            75,
++        );
++        count += 1;
++        sum += u64::from(value);
++    }
++    support::put(512, FILE.len() as u64);
++    support::put(520, store.0);
++    support::put(528, table.len() as u64);
++    support::put(536, count);
++    support::put(544, elapsed);
++    support::put(568, super::ALLOCATOR.usage().high_water_engine as u64);
++    drop(table);
++    drop(project);
++    // One operation can finish within one 100 Hz tick. Measure a separate batch.
++    const RUNS: u64 = 64;
++    let batch = native::monotonic_ticks().unwrap_or_else(|_| fail(78));
++    for _ in 0..RUNS {
++        let project = Snapshot::open(&mut store, &vector, None).unwrap_or_else(|_| fail(79));
++        let part = project
++            .read(&mut store, TABLE, 0)
++            .unwrap_or_else(|_| fail(80));
++        check(part.len() == 1795, 81);
++    }
++    support::put(576, RUNS);
++    support::put(
++        584,
++        native::monotonic_ticks().unwrap_or_else(|_| fail(82)) - batch,
++    );
++    vector[0] ^= 1;
++    check(
++        matches!(
++            Snapshot::open(&mut store, &vector, None),
++            Err(Error::Integrity)
++        ),
++        77,
++    );
++    support::put(552, 1);
++    support::put(560, sum);
++}
+diff --git a/sdk/examples/image-probe/src/field.byuf b/sdk/examples/image-probe/src/field.byuf
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4d979700e1458960e2eb90cb20ef59f9a6e0c0a
+GIT binary patch
+literal 10240
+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
+O>C9Z83Ip&g@jn3ZazY{i
+
+literal 0
+HcmV?d00001
+
+diff --git a/sdk/examples/image-probe/src/main.rs b/sdk/examples/image-probe/src/main.rs
+index 11b1880592379fec3122feaadc7eafb8a3c24581..561842884761838fb0bd3ec9d1430c9d43499d0c 100644
+--- a/sdk/examples/image-probe/src/main.rs
++++ b/sdk/examples/image-probe/src/main.rs
+@@ -2,6 +2,7 @@
+ #![no_main]
+ #![deny(unsafe_op_in_unsafe_fn)]
+ extern crate alloc;
++mod byuf;
+
+ #[path = "../../system/src/support.rs"]
+ mod support;
+@@ -226,6 +227,8 @@ extern "C" fn image_main() -> ! {
+         ALLOCATOR.initialize_raw(arena).unwrap_or_else(|_| fail(6));
+     }
+     support::put(GROWTH, pages.page_count());
++    byuf::run();
++    check(ALLOCATOR.usage().live_allocations == 0, 76);
+     for fixture in &FIXTURES {
+         {
+             let cancel = Cancellation::default();

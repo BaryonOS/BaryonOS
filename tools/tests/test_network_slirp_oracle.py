@@ -339,6 +339,13 @@ class SlirpRunnerTest(unittest.TestCase):
         oracle = dict(connections=1, request_ok=True, response_sent=True, error=None) if oracle is None else oracle
         return runner.evaluate_slirp(report, oracle, observed, case=case)
 
+    def test_checkout_relative_run_binds_the_same_capture(self):
+        relative = self.RUN.relative_to(runner.ROOT).as_posix()
+        self.evaluate(dict(self.report(), run_directory=relative))
+        for other in (relative + "-other", "../" + relative):
+            with self.subTest(path=other), self.assertRaises(ValueError):
+                self.evaluate(dict(self.report(), run_directory=other))
+
     def test_good_report_passes_and_case_is_registered(self):
         self.assertEqual(runner.CASES["slirp"], "test-net-service-slirp")
         self.evaluate(self.report())

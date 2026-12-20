@@ -315,6 +315,13 @@ def build_reference(path: str | Path, build: Path) -> str:
     return relative.as_posix()
 
 
+def report_location(path: Path) -> str:
+    """Identify a summary from the checkout or the external NOS_BUILD_DIR."""
+    if path.is_relative_to(ROOT):
+        return path.relative_to(ROOT).as_posix()
+    return f"<build>/{build_reference(path, BUILD)}"
+
+
 def inside_run(path: str | Path, build_root: Path) -> Path:
     """Resolve a run reference or a legacy absolute path, never relative to cwd."""
     path = build_root / path

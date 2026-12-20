@@ -104,6 +104,7 @@ jobs:
           cargo +1.100.0 fetch --locked
           for manifest in \
             drivers/ps2/Cargo.toml \
+            sdk/Cargo.toml \
             sdk/display-client/Cargo.toml \
             ui/native/Cargo.toml \
             ui/surface-protocol/Cargo.toml \

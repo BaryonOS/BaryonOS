@@ -12,7 +12,8 @@ import uuid
 from common import (ROOT, BUILD, TARGET, environment, qemu_machine, regular_files_below, run_logged, save_json,
                     sha256, source_hash, without_acpi_diagnostics)
 from build_users import inspect_user, path_remaps
-from run import run_guest
+from evidence_paths import build_reference, report_error
+from run import guest_record, run_guest
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 CASES = ("FPU:MANIFEST:PASS", "FPU:UNSUPPORTED_AVX:PASS", "FPU:SURVIVOR:PASS", "FPU:SLOT_REUSE:PASS")
@@ -273,14 +274,14 @@ def run_fpu() -> dict:
     checks = {"before_launch_source_unchanged": source_hash() == frozen}
     report = {"schema_version": 1, "scope": "eager x87/SSE state on qemu64, three ring3 lifetimes, actual unsupported-AVX fault, timer/syscall switches, boot-monotonic PIT clock; no AVX support, walltime or physical-CPU claim",
               "passed": False, "blocking_wait_required": wait, "checks": checks, "source_fingerprint_version": 3, "source_sha256": frozen,
-              "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash, "inputs_directory": str(inputs)}
+              "qemu_entry_path": Path(qemu).name, "qemu_entry_sha256": qemu_hash, "inputs_directory": build_reference(inputs, ROOT)}
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing build inputs")
-        guest = run_guest(bound["manifest"]["kernel_feature"], timeout=60, required_markers=required, expected_exit=33,
+        guest = run_guest(bound["manifest"]["kernel_feature"], timeout=60, required_markers=required, expected_exit=33, live_paths=True,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
-        report["guest"] = guest
+        report["guest"] = guest_record(guest)
         report["observed"] = validate_guest(guest, bound, frozen, qemu_machine(), qemu, build)
         checks["guest_exit_sequence_profile_and_artifacts"] = True
         checks["after_run_source_unchanged"] = source_hash() == frozen
@@ -292,7 +293,7 @@ def run_fpu() -> dict:
         checks["build_artifacts_unchanged"] = True
         report["passed"] = all(checks.values())
     except (ValueError, KeyError, TypeError, OSError) as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     publish_json(build / "fpu-report.json", report)
     return report
 

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "f2b46c1df754711fa39f268e0b44c9406087d857",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-run-summaries",
+  "task": "Issue #713 - portable runner and gate summaries",
+  "previous_score": 49,
+  "summary": "Reuse relative report references in 15 runner and gate tools. Report locations identify the build or checkout root. No change to native status, retained logs or acceptance credit. Volume and window-session reporting remain separate while their harnesses are in active use."
+}

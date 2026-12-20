@@ -10,6 +10,8 @@ use nieuw_os_catalog_client::{
 };
 use nieuw_os_sdk_runtime::Error as RuntimeError;
 
+/// Untrusted, allocation-free file type hints.
+pub mod byuf;
 /// Create-only save step for fetched downloads (FR-A05).
 pub mod save_portal;
 /// Streaming document sessions for the current volume v6 service. The legacy

@@ -496,6 +496,43 @@ def check_power(case: str, stdout: str, found: dict) -> None:
         raise ValueError("ENTROPY_BYTES: fewer than 256 bytes delivered before the sleep")
 
 
+def _exit_checkpoint(lines: list[str], failure: str) -> str:
+    """Recognise only contiguous legacy and current system.rs observe_exit frames."""
+    at = lines.index(failure)
+    frame = [line for line in lines if line.startswith("SYSTEM:ERROR:")]
+    if len(frame) not in (2, 11, 12) or frame != lines[at - len(frame):at]:
+        return ""
+    fields = {}
+    for line in frame:
+        match = re.fullmatch(r"SYSTEM:ERROR:([A-Z0-9_]+):([0-9]{20})", line)
+        if not match or match[1] in fields or int(match[2]) >= 1 << 64:
+            return ""
+        fields[match[1]] = int(match[2])
+    actor = {0: "init", 3: "app"}.get(fields.get("SLOT"))
+    step = fields.get("STEP", 0)
+    if not actor or not 1 <= step <= 99:
+        return ""
+    expected = ["SLOT", "STEP"]
+    if len(frame) > 2:
+        if actor == "init":
+            expected.append("DETAIL")
+        expected.extend(("VOLUME_WORD_352", "VOLUME_WORD_368", "VOLUME_WORD_376",
+                         "BLOCK_SUBMITTED_READ", "BLOCK_SUBMITTED_WRITE", "BLOCK_SUBMITTED_FLUSH",
+                         "BLOCK_COMPLETED_READ", "BLOCK_COMPLETED_WRITE", "BLOCK_COMPLETED_FLUSH"))
+    if list(fields) != expected:
+        return ""
+    detail = ""
+    if actor == "init" and step == 21 and "DETAIL" in fields:
+        # persist_key_state emits a sign-extended status or a tagged revision.
+        word = fields["DETAIL"]
+        status = word - (1 << 64)
+        if -99 <= status < 0:
+            detail = f", volume status {status}"
+        elif word >> 32 == 1:
+            detail = ", unexpected revision"
+    return f" ({actor} step {step}{detail})"
+
+
 def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> dict[str, int]:
     expected = expected_markers(case)
     controlled = [line for line in stdout.splitlines()
@@ -515,16 +552,7 @@ def evaluate(case: str, stdout: str, raw_exit: int | None, timed_out: bool) -> d
                  "SYSTEM:FAIL:SUSPEND_EVIDENCE", "SYSTEM:FAIL:S3_LOCK_BUSY_EVIDENCE"}
         reason = failures[0] if len(failures) == 1 and failures[0] in known else "unclassified"
         if reason == "SYSTEM:FAIL:APP_OR_INIT_RESULT":
-            # system.rs emits SLOT, STEP and FAIL consecutively. Never include
-            # free-form guest data or an ambiguous checkpoint in the report.
-            lines = stdout.splitlines()
-            at = lines.index(reason)
-            if at >= 2 and sum(line.startswith("SYSTEM:ERROR:") for line in lines) == 2:
-                slot = re.fullmatch(r"SYSTEM:ERROR:SLOT:0{19}([03])", lines[at - 2])
-                step = re.fullmatch(r"SYSTEM:ERROR:STEP:0{18}([0-9]{2})", lines[at - 1])
-                if slot and step and int(step[1]):
-                    actor = "init" if slot[1] == "0" else "app"
-                    reason += f" ({actor} step {int(step[1])})"
+            reason += _exit_checkpoint(stdout.splitlines(), reason)
         raise ValueError(f"system marker sequence mismatch at {index + 1}, expected {wanted}, guest marker {reason}")
     # Only a guest poweroff exits 0: the power runs override -no-reboot.
     if timed_out or raw_exit != (0 if case in ("power", "power-lock", *S3_LOCK_CASES) else 33):
@@ -984,7 +1012,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
             save_json(run_dir / "result.json", dict(case=case, passed=False, s3_control=wake.evidence(),
                                                     run_directory=rel,
                                                     error=f"{type(error).__name__}: {error}"))
-            raise RuntimeError(f"{case} control failed ({run_dir}): {error}") from error
+            raise RuntimeError(f"{case} control failed ({rel}): {error}") from error
         raise
     finally:
         if wake is not None:
@@ -1052,7 +1080,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     save_json(run_dir / "result.json", report)
     save_json(volume_dir / "last-system-stage.json", report)
     shutil.copy2(image, run_dir / "volume.after.img")
-    print(f"SYSTEM {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+    print(f"SYSTEM {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {report['run_directory']}")
     if "error" in report:
         print(report["error"])
     return report, volume_dir

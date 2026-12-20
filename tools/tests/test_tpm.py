@@ -509,6 +509,11 @@ class NativeTpmBackendTests(unittest.TestCase):
                 child.terminate.assert_called_once_with()
                 child.wait.assert_called_once_with(timeout=5)
                 self.assertEqual(report["backend"]["exit_status"], 0)
+                saved = report["backend"]
+                self.assertEqual(saved["command"], [binary.name, *command[1:]])
+                self.assertEqual(root / "build" / saved["log"], state.parent / "backend.log")
+                self.assertEqual(saved["directory"], state.parent.relative_to(root / "build").as_posix())
+                self.assertNotIn(str(root), str(saved))
                 # A second boot reuses exactly that state; nothing else is accepted.
                 with probe.backend(report, state.parent):
                     command = start.call_args.args[0]

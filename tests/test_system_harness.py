@@ -1251,6 +1251,37 @@ class PowerHarnessTests(unittest.TestCase):
                 self.assertNotIn("untrusted", message)
         self.assertNotIn(" step ", failure(slot, step, "SYSTEM:FAIL:TIMEOUT"))
 
+    def test_extended_exit_diagnostics_keep_only_the_bounded_checkpoint(self):
+        # #1271: observe_exit adds the init detail and nine counters before FAIL.
+        def marker(label, value):
+            return f"SYSTEM:ERROR:{label}:{value:020d}"
+
+        def failure(*lines):
+            trace = [*BOOT, "SYSTEM:MANIFEST:PASS", *lines, "SYSTEM:FAIL:APP_OR_INIT_RESULT"]
+            with self.assertRaises(ValueError) as caught:
+                evaluate("normal", "\n".join(trace), 35, False)
+            return str(caught.exception)
+
+        init = [marker("SLOT", 0), marker("STEP", 21)]
+        counters = [marker(name, i) for i, name in enumerate((
+            "VOLUME_WORD_352", "VOLUME_WORD_368", "VOLUME_WORD_376",
+            "BLOCK_SUBMITTED_READ", "BLOCK_SUBMITTED_WRITE", "BLOCK_SUBMITTED_FLUSH",
+            "BLOCK_COMPLETED_READ", "BLOCK_COMPLETED_WRITE", "BLOCK_COMPLETED_FLUSH"))]
+        refused = marker("DETAIL", (1 << 64) - 13)
+        revision = marker("DETAIL", (1 << 32) | 2)
+        self.assertIn("init step 21, volume status -13", failure(*init, refused, *counters))
+        self.assertIn("init step 21, unexpected revision", failure(*init, revision, *counters))
+        self.assertIn("app step 9", failure(marker("SLOT", 3), marker("STEP", 9), *counters))
+        self.assertIn("(init step 76)", failure(init[0], marker("STEP", 76), refused, *counters))
+        for tail in ([*counters], [refused, *counters[1:]], [refused, *reversed(counters)],
+                     [refused, refused, *counters], [refused, "private", *counters],
+                     [refused, *counters, counters[-1]], [refused + "private", *counters],
+                     [marker("DETAIL", 1 << 64), *counters], [refused, *counters[:-1], counters[-1][:-1]]):
+            with self.subTest(tail=tail):
+                message = failure(*init, *tail)
+                self.assertNotIn(" step ", message)
+                self.assertNotIn("private", message)
+
     def test_power_needs_gate_and_exact_s5_tail(self):
         marker = expected_markers("power")[-2]
         for tail in (["SYSTEM:POWER:GATE:PASS", marker, "M1:PASS", S5_TAIL[0]],

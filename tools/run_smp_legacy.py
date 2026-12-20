@@ -13,6 +13,7 @@ import time
 import uuid
 
 from common import BUILD, ROOT, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import qemu_report_command, report_error
 from gate_contract import guest_expectation
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS")
@@ -642,6 +643,7 @@ def run_smp(cpus: int, *, timeout: int = MAX_TIMEOUT, profile: str = "native-smp
             raise ValueError(f"copied SMP artifact mismatch: {relative}")
     shutil.copy2(variables, run_dir / "OVMF_VARS.fd")
     shutil.copy2(code, run_dir / "OVMF_CODE.fd")
+    firmware_hashes = [sha256(run_dir / name) for name in ("OVMF_CODE.fd", "OVMF_VARS.fd")]
     run_rel = run_dir.relative_to(root).as_posix()
     machine = qemu_machine()
     command = [
@@ -725,14 +727,15 @@ def run_smp(cpus: int, *, timeout: int = MAX_TIMEOUT, profile: str = "native-smp
                              *(("M3:EXIT:PASS", "M3:SURVIVOR_PROGRESS:PASS",
                                 "M3:SMP:TLB_REUSE:PASS")
                                if profile == "native-smp-m3-tlb-reuse" else ())],
-        "command": command,
+        "command": qemu_report_command(command),
         "qemu_version": version,
         "profile": f"{machine}/qemu64/TCG-multi/{cpus}CPU/256MiB",
         "source_fingerprint_version": 3,
         "source_sha256": frozen,
         "kernel_sha256": manifest["kernel"]["sha256"],
-        "firmware_source": [str(code), str(variables)],
-        "run_directory": str(run_dir),
+        "firmware_source": [code.name, variables.name],
+        "firmware_sha256": firmware_hashes,
+        "run_directory": run_rel,
         "stdout": stdout,
         "stderr": stderr,
         "passed": False,
@@ -770,11 +773,11 @@ def run_smp(cpus: int, *, timeout: int = MAX_TIMEOUT, profile: str = "native-smp
         if not report["passed"]:
             raise ValueError("source changed during QEMU run")
     except (ValueError, TypeError) as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, root=root, build=build)
     report["duration_s"] = duration if math.isfinite(duration) else None
     save_json(run_dir / "result.json", report)
     print(f"{profile} {cpus} CPU: passed={report['passed']} raw={raw_exit} "
-          f"duration={duration:.1f}s {run_dir}")
+          f"duration={duration:.1f}s {run_rel}")
     if "error" in report:
         print(report["error"])
     return report

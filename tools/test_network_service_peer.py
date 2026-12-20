@@ -906,6 +906,14 @@ else:
             server = counts["server_frames"]
             observed = evaluate(report(server - 2), peer, case="port-sweep")
             self.assertEqual(observed["sweep_ticks"]["POST_RELEASE"], 25)
+            portable = dict(report(server - 2), run_directory=raw.parent.relative_to(ROOT).as_posix())
+            captured = dict(peer, raw_path=raw.relative_to(ROOT).as_posix())
+            self.assertEqual(evaluate(portable, captured, case="port-sweep"), observed)
+            self.assertEqual(captured["raw_path"], raw.relative_to(ROOT).as_posix())
+            with self.assertRaisesRegex(ValueError, "not bound"):
+                evaluate(portable, dict(captured, raw_path=raw.name), case="port-sweep")
+            with self.assertRaises(ValueError):
+                evaluate(dict(portable, run_directory="../" + portable["run_directory"]), captured, case="port-sweep")
             # Over-subtracting every prime, or forgetting the undelivered ones, is refused.
             for rx in (server - 3, server - 1, server):
                 with self.subTest(rx=server - rx), self.assertRaisesRegex(ValueError, "wire/service/broker"):

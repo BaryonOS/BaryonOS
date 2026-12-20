@@ -1374,9 +1374,11 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
 
         fill(1105, 695, 70, 2, b"\xff\xff\xff")  # Date to the left of the clock.
         fill(1246, 692, 18, 4, b"\xff\xff\xff")  # Power icon to the right.
+        baseline = bytes(frame)
         # English Settings target follows the open apps at either launch count.
         for app_count, settings_x in ((2, 367), (5, 699)):
             with self.subTest(apps=app_count):
+                frame[:] = baseline
                 fill(settings_x + 8, 695, 72, 2, b"\xff\xff\xff")
                 fill(1184, 685, 52, 32, bytes(3))
                 fill(1185, 695, 7, 7, b"\xff\xff\xff")

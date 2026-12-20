@@ -145,11 +145,12 @@ class DesktopQuantum(unittest.TestCase):
             with self.assertRaises(UnicodeDecodeError):
                 runner.serial(path, live=True)
 
-    def test_setup_failure_replaces_stale_success_and_never_starts_a_guest(self):
-        for stage in ("source", "build", "qemu", "firmware", "rom", "launch"):
+    def test_failure_replaces_stale_success_without_disclosing_host_paths(self):
+        for stage in ("source", "build", "qemu", "firmware", "rom", "launch", "guest"):
             with self.subTest(stage=stage), tempfile.TemporaryDirectory() as folder:
-                root = Path(folder).resolve()
-                (root / "esp").mkdir()
+                checkout = Path(folder).resolve()
+                root = checkout / "build/window-session-ci/qsim"
+                (root / "esp").mkdir(parents=True)
                 latest = root / "native-window-qsim-result.json"
                 latest.write_text('{"passed": true}')
                 rom = root / "empty.rom"
@@ -157,27 +158,31 @@ class DesktopQuantum(unittest.TestCase):
                 digest = unittest.mock.Mock(return_value="0" * 64)
                 validate = unittest.mock.Mock(return_value={})
                 firmware = unittest.mock.Mock(return_value=(rom, rom))
-                if stage == "launch":
+                qemu = str(root / "bin" / "qemu-system-x86_64")
+                launching = stage in ("launch", "guest")
+                if launching:
                     rom.write_bytes(b"fixture")
                 elif stage not in ("rom", "qemu"):
                     step = {"source": digest, "build": validate, "firmware": firmware}[stage]
                     step.side_effect = ValueError("private detail")
                 output = io.StringIO()
                 clock = unittest.mock.Mock()
-                clock.monotonic.side_effect = [10, 14, 17] if stage == "launch" else [10, 14]
+                clock.monotonic.side_effect = [10, 14, 17] if launching else [10, 14]
                 with unittest.mock.patch.object(runner, "time", clock), \
-                        unittest.mock.patch.object(run_fpu, "ROOT", root), \
-                        unittest.mock.patch.multiple(runner, BUILD=root, source_hash=digest, validate_build=validate,
+                        unittest.mock.patch.object(run_fpu, "ROOT", checkout), \
+                        unittest.mock.patch.multiple(runner, ROOT=checkout, BUILD=root, source_hash=digest, validate_build=validate,
                                                      firmware=firmware, environment=lambda: {"PATH": ""},
                                                      check_esp=lambda *args: None, check_image=lambda path: None,
                                                      qemu_accel=lambda: "tcg", qemu_machine=lambda: "fixture"), \
-                        unittest.mock.patch.object(runner.shutil, "which", return_value=None if stage == "qemu" else "qemu"), \
+                        unittest.mock.patch.object(runner.shutil, "which", return_value=None if stage == "qemu" else qemu), \
                         unittest.mock.patch.object(runner.volume_disk, "create_image"), \
-                        unittest.mock.patch.object(runner.subprocess, "Popen", side_effect=OSError("private detail")) as start, \
+                        unittest.mock.patch.object(runner.subprocess, "Popen",
+                                                   side_effect=None if stage == "guest" else OSError("private detail")) as start, \
+                        unittest.mock.patch.object(runner, "QmpPipe", side_effect=OSError(f"Cannot open {rom}")), \
                         unittest.mock.patch.object(sys, "argv", ["runner", "--bios-rom", str(rom), "--vga-rom", str(rom)]), \
                         contextlib.redirect_stdout(output):
                     self.assertEqual(runner.main(), 1)
-                self.assertEqual(start.call_count, int(stage == "launch"))
+                self.assertEqual(start.call_count, int(launching))
                 report = json.loads(latest.read_text())
                 self.assertIs(report["passed"], False)
                 self.assertEqual(report["error_stage"], stage)
@@ -185,11 +190,19 @@ class DesktopQuantum(unittest.TestCase):
                     self.assertIn("qemu-system-x86_64", report["error"])
                 if stage == "build":
                     self.assertIn(runner.FEATURE, report["error"])
-                self.assertEqual(report["seconds"], 7 if stage == "launch" else 4)
+                self.assertEqual(report["seconds"], 7 if launching else 4)
                 self.assertNotIn("raw_qemu_exit", report)
                 self.assertNotIn("private detail", output.getvalue() + latest.read_text())
                 attempt, = (root / "run").glob("window-qsim-*/result.json")
                 self.assertEqual(json.loads(attempt.read_text()), report)
+                self.assertEqual(report["run_directory"], attempt.parent.relative_to(checkout).as_posix())
+                self.assertNotIn(str(checkout), output.getvalue() + latest.read_text())
+                if launching:
+                    command = start.call_args.args[0]
+                    self.assertEqual(command[:3], [qemu, "-L", "."])
+                    self.assertEqual(report["command"], ["qemu-system-x86_64", *command[1:]])
+                if stage == "guest":
+                    self.assertIn("Cannot open", report["error"])
                 if stage != "source":
                     self.assertEqual(report["source_sha256"], "0" * 64)
 

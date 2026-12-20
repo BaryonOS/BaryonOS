@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 from build import build
 from common import ROOT, save_json, source_hash
+from evidence_paths import build_reference, report_error
 from run import MILESTONE_MARKERS, run_gate_case, run_guest
 from run_smp_legacy import run_smp
 
@@ -159,9 +160,9 @@ def main() -> int:
                 "passed": report["passed"],
                 "raw_qemu_exit": report.get("raw_qemu_exit"),
                 "duration_s": report.get("duration_s"),
-                "run_directory": report.get("run_directory"),
+                "run_directory": build_reference(report["run_directory"], ROOT) if report.get("run_directory") else None,
                 "evidence": report.get("evidence"),
-                "error": report.get("error"),
+                "error": scrub(report["error"]) if report.get("error") else None,
             })
             stage_passed = report["passed"] and source_hash() == source
             # Only the completed, fully verified matrix may publish passed=True.
@@ -174,7 +175,7 @@ def main() -> int:
             summary["status"] = "failed"
             summary["passed"] = False
             summary["failed_stage"] = label
-            summary["error"] = f"{type(error).__name__}: {error}"
+            summary["error"] = report_error(error, root=ROOT)
             save_json(receipt, summary)
             raise
 
@@ -183,7 +184,7 @@ def main() -> int:
         host_passed and source_hash() == source and len(summary["stages"]) == len(stages)
     )
     save_json(receipt, summary)
-    print(f"SMP gates passed={summary['passed']} stages={len(summary['stages'])} {receipt}")
+    print(f"SMP gates passed={summary['passed']} stages={len(summary['stages'])} {receipt.relative_to(ROOT)}")
     return 0 if summary["passed"] else 1
 
 

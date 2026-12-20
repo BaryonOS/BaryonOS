@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "a7299e15593a8ebb4d79e63dc26f7dd04e69b18f",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-qsim",
+  "task": "Issue #713 - portable desktop simulator reports",
+  "previous_score": 49,
+  "summary": "The native desktop simulator runner records checkout-relative run directories and the executable name in both result copies. It redacts guest diagnostics while keeping the launch command and raw local logs intact. This is evidence maintenance and earns no product acceptance credit."
+}

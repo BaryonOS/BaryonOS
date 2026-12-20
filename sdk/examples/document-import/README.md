@@ -7,6 +7,10 @@ headers/footers and unknown content are rejected rather than returned as
 incomplete successful text. Referenced styles are not visually resolved;
 no visibility claim. The source is read only and remains unchanged.
 
+The host command prints diagnostics in English by default. Use
+`--features host-cli,locale-nl` for Dutch. The input format, plain text
+output and requirement to pass `--plain-text` stay the same.
+
 ```sh
 cargo +1.90.0 test --offline --locked --manifest-path sdk/examples/document-import/Cargo.toml --features host-cli
 cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/document-import/Cargo.toml --features host-cli --bin docx-text -- --plain-text < bron.docx > tekst.txt

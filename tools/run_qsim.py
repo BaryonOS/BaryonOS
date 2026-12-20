@@ -10,7 +10,8 @@ import shutil
 import uuid
 
 from common import ROOT, BUILD, environment, save_json, sha256, source_hash, without_acpi_diagnostics
-from run import run_guest
+from evidence_paths import build_reference, report_error
+from run import guest_record, run_guest
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK", "KS-01:PASS", "KS-02:PASS", "KS-03:PASS", "M2:PASS")
 CASES = ("QSIM:BELL4096:PASS", "QSIM:SIX_QUBIT:PASS", "QSIM:CANCEL:PASS", "QSIM:DEADLINE:PASS", "QSIM:RESOURCE_LIMITS:PASS", "QSIM:PROCESS_ISOLATION:PASS")
@@ -182,14 +183,14 @@ def run_qsim() -> dict:
         shutil.copyfile(build / "users/qsim" / name, inputs / name)
     save_json(inputs / "build-manifest.json", bound["manifest"])
     checks = {"before_launch_source_unchanged": source_hash() == frozen}
-    report = {"schema_version": 1, "scope": "two isolated ring-3 qsim reference jobs, cancellation, resource bounds and cleanup; no QPU or general service API", "passed": False, "checks": checks, "source_fingerprint_version": 3, "source_sha256": frozen, "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash, "inputs_directory": str(inputs)}
+    report = {"schema_version": 1, "scope": "two isolated ring-3 qsim reference jobs, cancellation, resource bounds and cleanup; no QPU or general service API", "passed": False, "checks": checks, "source_fingerprint_version": 3, "source_sha256": frozen, "qemu_entry_path": Path(qemu).name, "qemu_entry_sha256": qemu_hash, "inputs_directory": build_reference(inputs, ROOT)}
     guest = None
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing quantum build inputs")
-        guest = run_guest("native-qsim", esp=build / "esp", timeout=60, required_markers=REQUIRED, expected_exit=33, forbidden_markers=FORBIDDEN,
+        guest = run_guest("native-qsim", esp=build / "esp", timeout=60, required_markers=REQUIRED, expected_exit=33, forbidden_markers=FORBIDDEN, live_paths=True,
                           expected_kernel_sha256=bound["expected"]["esp/kernel.elf"], expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
-        report["guest"] = guest
+        report["guest"] = guest_record(guest)
         report["observed"] = validate_guest(guest, bound, frozen, machine, qemu, build)
         checks["guest_exit_sequence_profile_and_artifacts"] = True
         checks["after_run_source_unchanged"] = source_hash() == frozen
@@ -200,7 +201,7 @@ def run_qsim() -> dict:
         checks["build_artifacts_unchanged"] = True
         report["passed"] = all(checks.values())
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     report["input_artifact_sha256"] = {p.name: sha256(p) for p in inputs.iterdir() if p.is_file()}
     save_json(inputs / "result.json", report)
     if guest is not None:
@@ -208,7 +209,7 @@ def run_qsim() -> dict:
         if destination.is_relative_to(run_parent.resolve()):
             save_json(destination / "qsim-result.json", report)
     save_json(build / "native-qsim-result.json", report)
-    print(f"Native qsim accepted={report['passed']}; {inputs}")
+    print(f"Native qsim accepted={report['passed']}; {report['inputs_directory']}")
     if "error" in report:
         print(report["error"])
     return report

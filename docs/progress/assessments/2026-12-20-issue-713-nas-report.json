@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "16706988eaf7fe7a0f7b186e59855bd9d6c0f6ca",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-nas-report",
+  "task": "Issue #713 - Portable NAS gate records",
+  "previous_score": 49,
+  "summary": "NAS stage and summary reports use checkout-relative paths and keep private handoff locations out of diagnostics. Parent replay retains the full executable binding. No acceptance score change."
+}

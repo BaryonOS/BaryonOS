@@ -318,7 +318,9 @@ jobs:
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
       - name: Fetch locked build dependencies before the native builders
-        run: cargo +1.100.0 fetch --locked
+        run: |
+          cargo +1.100.0 fetch --locked
+          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
       - name: Native virtio-net TX held across one edge, across down and up, and the unheld control
         run: |
           set -euo pipefail

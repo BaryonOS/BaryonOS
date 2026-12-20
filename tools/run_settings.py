@@ -423,7 +423,7 @@ def run_step(step: int, build_dir: Path, chain: Path, previous: Path | None, fro
         report["error"] = f"{type(error).__name__}: {error}"
     save_json(run_dir / "result.json", report)
     print(f"U05-N1 step {step} {case} ({source}): passed={report['passed']} raw={rc} "
-          f"duration={duration:.1f}s before={before[:16]} after={after[:16]} {run_dir}", flush=True)
+          f"duration={duration:.1f}s before={before[:16]} after={after[:16]} {report['run_directory']}", flush=True)
     if "error" in report:
         print(report["error"], flush=True)
     return report, image
