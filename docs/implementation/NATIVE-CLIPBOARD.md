@@ -21,15 +21,41 @@ reply and acknowledgement of that original input event. Losing the ACK
 can leave a copy on the clipboard, but the app keeps the source text.
 Cut never saves to storage.
 
-The regression cases in the input client, window session, document and
-Calculator suites exercise the grant, refusal paths and Ctrl+Z. For a
-product check, reopen the saved draft in the ordinary network desktop
-with no NIC attached. Cut and paste its text, undo both edits, switch to
-Calculator, enter 314, select all and cut. Undo and redo in Calculator,
-return to the document, paste at the end and save. Check the acknowledged
-length and exact committed bytes, then cold-start the same disk, search,
-reopen and compare the bytes again. A QMP stop does not verify graceful
-shutdown or physical input latency.
+Ctrl+Z and Ctrl+Y move a document edit between two bounded journals.
+Each direction holds up to 32 entries and 1,024 removed bytes for the open
+draft. A failed edit leaves both journals intact. A new accepted edit
+discards the redo branch. If the inverse would exceed the byte limit, the
+operation can still succeed, but its destination journal is cleared. No
+partial edit is recorded. Read mode cannot replay changes.
+
+### Ordinary desktop check at `96894925c`
+
+1. Boot the packaged network desktop without a NIC. Use the existing
+   three-boot product check to save a document, change settings, search,
+   reopen and edit. The confirmed second revision contains `baryon 2026x`.
+2. Continue from a private copy of that volume on the same read-only
+   boot image. Search for `baryon` and open the document. Press Ctrl+A,
+   Ctrl+X, Ctrl+Z, Ctrl+Y and Ctrl+V. Observe an empty editor after cut
+   and redo, and the original text after undo and paste.
+3. Move to the end and switch to Calculator. Enter `314`, select all and
+   cut. Undo and redo in Calculator. Switch back, paste and save. Check
+   the 15-byte save acknowledgement and the exact third revision
+   `baryon 2026x314` on disk. Cold-start, search and reopen it.
+4. Cold-start again. Delete the document, open Recently deleted with
+   Alt+R and cancel permanent deletion using the default Enter action.
+   On the next boot verify that searching for `314` returns no result.
+   Clear the search, restore the item from Recently deleted and cold-start
+   again. Search for `314` and reopen revision 5. Verify the same name and
+   bytes, unchanged other entries and an unchanged volume after reopening.
+
+All eight QEMU TCG boots used boot image SHA-256
+`30ce3f5e59c835ee21d91213fc3b543877143ac3c9e67a370cf61eefc75036f6`.
+The final two volume digests agreed at
+`b68af5dc13eeca77a882435db18519f02cedc21ebcf9c3035c0faecf9fc46c83`.
+Boots 4–8 were a local QMP continuation outside hosted CI. Each stop
+used QMP quit. The separate scale-1 window probe passed with raw exit 33.
+Neither check establishes graceful shutdown, account isolation, physical
+interaction latency or full U02 acceptance.
 
 ## Original copy and paste contract (2 November 2026)
 
