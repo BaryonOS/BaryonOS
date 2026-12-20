@@ -17,6 +17,19 @@ These short definitions are reading aids; the linked repository contracts determ
 | ISA | Instruction-set architecture, the machine instruction model targeted by compiled code; [roadmap](https://github.com/BaryonOS/BaryonOS/blob/main/docs/ROADMAP.md) |
 | QPU | Quantum processing unit; simulator evidence is a separate category; [quantum research](https://github.com/BaryonOS/BaryonOS/blob/main/docs/QUANTUM-RESEARCH.md) |
 
+## Documents and delivery
+
+| Term | Reading guide |
+|---|---|
+| BYUF | [Baryon Universal Format](https://github.com/BaryonOS/BaryonOS/wiki/Baryon-Universal-Format), the planned first-save default for new native documents and projects. |
+| Revision | A specific version of an object. Restoring bytes and establishing a usable new revision can require different operations. See [history](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/S06-COLLECTIONS-HISTORY.md). |
+| NAS | Network-attached storage. [Space administration and content access](https://github.com/BaryonOS/BaryonOS/wiki/Personal-storage) are separate responsibilities. |
+| Orbital v2 | The [design system](https://github.com/BaryonOS/BaryonOS/wiki/Orbital-and-accessibility) for the shell and applications. |
+| FR | A functional release requirement. A [product case](https://github.com/BaryonOS/BaryonOS/wiki/Product-tasks) can refine an FR row without creating a separate acceptance criterion. |
+| VM-B0, VM-FR, VM-AI | [Test profiles](https://github.com/BaryonOS/BaryonOS/wiki/Release-and-acceptance) for regression, integrated functionality and model-dependent work. |
+| Cold restart | Starting a fresh session with persisted state. The [release requirements](https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md) determine which data and permissions must survive. |
+| ADR | An architecture decision record. Read the status, date and superseding decisions in the [decision register](https://github.com/BaryonOS/BaryonOS/blob/main/docs/DECISIONS.md). |
+
 ---
 
 [Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Canonical project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)
