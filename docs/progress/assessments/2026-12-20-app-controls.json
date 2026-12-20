@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "6e951a5ce1d12f463589fe5712e768896a15f003",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/app-controls-38",
+  "task": "Publish the application control study and link its localized scenarios to the existing suite tasks",
+  "criteria": [
+    "A01",
+    "A02",
+    "A03",
+    "A04",
+    "B06",
+    "L01",
+    "N04",
+    "P02",
+    "S09",
+    "U04",
+    "U05",
+    "U06"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The design study describes interaction paths, exceptions and privacy defaults. No native functionality, release requirement, acceptance result or score weight changes."
+}

@@ -1,0 +1,373 @@
+﻿ID;Onderwerp;Ontwerproute;Bediening;Label;Pad;Waarneming;x;y;Breedte;Hoogte
+P002 · 4;Versie en hulp;A33.38;Link;Hulp bij browser;Instellingen › help › Over browser;Alleen zichtbare bediening gecontroleerd;1029;259;32;32
+P002 · 5;Versie en hulp;A33.38;Link;Een probleem melden;Instellingen › help › Over browser;Alleen zichtbare bediening gecontroleerd;1029;307;32;32
+P002 · 6;Versie en hulp;A33.38;Link;Privacybeleid;Instellingen › help › Over browser;Alleen zichtbare bediening gecontroleerd;1029;355;32;32
+P002 · 8;Versie en hulp;A33.38;Link;browser;Instellingen › help › Over browser;Alleen zichtbare bediening gecontroleerd;770;505;60;15
+P002 · 11;Versie en hulp;A33.38;Link;opensource-software;Instellingen › help › Over browser;Alleen zichtbare bediening gecontroleerd;894;505;123;15
+P002 · 14;Versie en hulp;A33.38;Link;Servicevoorwaarden;Instellingen › help › Over browser;Alleen zichtbare bediening gecontroleerd;413;537;117;15
+P003 · 8;Zoekvoorkeuren;A33.27;Knop;Wijzigen;Instellingen › search › Zoekmachine;Alleen zichtbare bediening gecontroleerd;969;203;83;36
+P003 · 9;Zoekvoorkeuren;A33.27;Link;Zoekmachines en Site Search beheren;Instellingen › search › Zoekmachine;Alleen zichtbare bediening gecontroleerd;1029;257;32;32
+P004 · 4;Profiel;A33.10;Knop;Profiel aanpassen;Instellingen › people › Jij en aanbieder;Alleen zichtbare bediening gecontroleerd;1029;137;32;32
+P004 · 5;Profiel;A33.10;Link;aanbieder-services;Instellingen › people › Jij en aanbieder;Alleen zichtbare bediening gecontroleerd;1029;194;32;32
+P004 · 6;Profiel;A33.10;Link;Profiel aanpassen;Instellingen › people › Jij en aanbieder;Alleen zichtbare bediening gecontroleerd;1029;242;32;32
+P004 · 7;Profiel;A33.10;Link;Bookmarks en instellingen importeren;Instellingen › people › Jij en aanbieder;Alleen zichtbare bediening gecontroleerd;1029;290;32;32
+P005 · 9;Schrijfhulp;A33.43;Link;AI-modus van aanbieder Zoeken en gekoppelde apps De koppeling tussen Zoeken-services en externe apps, beheren;Instellingen › ai › AI-innovaties;Alleen zichtbare bediening gecontroleerd;1029;381;32;32
+P005 · 11;Schrijfhulp;A33.43;Knop;AI op het apparaat;Instellingen › ai;Alleen zichtbare bediening gecontroleerd;1029;450;32;32
+P005 · 15;Schrijfhulp;A33.43;Schakelaar;AI op het apparaat;Instellingen › ai;Geselecteerd in proef;1027;539;26;16
+P006 · 3;Uiterlijk;A33.25;Link;Thema Klassiek;Instellingen › appearance › Vormgeving;Alleen zichtbare bediening gecontroleerd;741;137;32;32
+P006 · 4;Uiterlijk;A33.25;Knop;GTK gebruiken;Instellingen › appearance › Vormgeving;Alleen zichtbare bediening gecontroleerd;802;135;120;36
+P006 · 5;Uiterlijk;A33.25;Knop;interfacebibliotheek gebruiken;Instellingen › appearance › Vormgeving;Alleen zichtbare bediening gecontroleerd;942;135;111;36
+P006 · 6;Uiterlijk;A33.25;Link;Je werkbalk aanpassen;Instellingen › appearance › Vormgeving;Alleen zichtbare bediening gecontroleerd;1029;194;32;32
+P006 · 7;Uiterlijk;A33.25;Keuzelijst;Modus;Instellingen › appearance › Vormgeving;Keuzes · Licht / Donker / Apparaat;853;241;200;36
+P006 · 11;Uiterlijk;A33.25;Schakelaar;Knop Homepage tonen;Instellingen › appearance › Vormgeving;Niet geselecteerd in proef;1027;308;26;16
+P006 · 12;Uiterlijk;A33.25;Keuzelijst;Bookmarkbalk;Instellingen › appearance › Vormgeving;Keuzes · Altijd bekijken / Alleen tonen op de pagina Nieuw tabblad / Altijd verbergen;853;356;200;36
+P006 · 16;Uiterlijk;A33.25;Keuzelijst;Positie van tabblad;Instellingen › appearance › Vormgeving;Keuzes · Verticaal / Horizontaal;853;405;200;36
+P006 · 19;Uiterlijk;A33.25;Schakelaar;Knop Tabbladen doorzoeken tonen;Instellingen › appearance › Vormgeving;Geselecteerd in proef;1027;464;26;16
+P006 · 20;Uiterlijk;A33.25;Schakelaar;Tabbladgroepen tonen in bookmarkbalk;Instellingen › appearance › Vormgeving;Geselecteerd in proef;1027;513;26;16
+P006 · 21;Uiterlijk;A33.25;Schakelaar;Nieuwe tabbladgroepen die je maakt automatisch vastzetten op de bookmarkbalk;Instellingen › appearance › Vormgeving;Geselecteerd in proef;1027;562;26;16
+P006 · 22;Uiterlijk;A33.25;Schakelaar;Wissel tussen de 2 meest recent gebruikte tabbladen met Ctrl+Tab;Instellingen › appearance › Vormgeving;Niet geselecteerd in proef;1027;611;26;16
+P006 · 24;Uiterlijk;A33.25;Keuzelijst;aanbieder Zoeken Positie van zijvenster;Instellingen › appearance › Vormgeving;Keuzes · Links / Rechts;853;698;200;36
+P006 · 27;Uiterlijk;A33.25;Keuzelijst;browser-deelvensters Positie van zijvenster;Instellingen › appearance › Vormgeving;Keuzes · Links / Rechts;853;746;200;36
+P006 · 31;Uiterlijk;A33.25;Schakelaar;Voorbeeldafbeeldingen voor tabbladen tonen;Instellingen › appearance › Vormgeving;Geselecteerd in proef;1027;853;26;16
+P006 · 32;Uiterlijk;A33.25;Schakelaar;Geheugengebruik voor tabblad tonen;Instellingen › appearance › Vormgeving;Geselecteerd in proef;1027;902;26;16
+P006 · 33;Uiterlijk;A33.25;Schakelaar;Titelbalk en kaders van systeem gebruiken;Instellingen › appearance › Vormgeving;Geselecteerd in proef;1027;951;26;16
+P006 · 34;Uiterlijk;A33.25;Keuzelijst;Lettergrootte;Instellingen › appearance › Vormgeving;Keuzes · Zeer klein / Klein / Gemiddeld (aanbevolen) / Groot / Zeer groot;853;990;200;36
+P006 · 40;Uiterlijk;A33.25;Link;Lettertypen aanpassen;Instellingen › appearance › Vormgeving;Alleen zichtbare bediening gecontroleerd;1029;1041;32;32
+P006 · 41;Uiterlijk;A33.25;Keuzelijst;Zoomen op pagina;Instellingen › appearance › Vormgeving;Keuzes · 25% / 33% / 50% / 67% / 75% / 80% / 90% / 100% / 110% / 125% / 150% / 175% / 200% / 250% / 300% / 400% / 500%;853;1087;200;36
+P006 · 59;Uiterlijk;A33.25;Schakelaar;Slepen en neerzetten voor gesplitste weergave toestaan aan de linker-, rechter- of onderrand van het venster;Instellingen › appearance › Vormgeving;Geselecteerd in proef;1027;1154;26;16
+P007 · 5;Automatisch invullen;A33.28;Link;aanbieder Wachtwoordmanager;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;;;;
+P007 · 7;Automatisch invullen;A33.28;Knop;Wachtwoorden;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;401;269;211;36
+P007 · 10;Automatisch invullen;A33.28;Knop;Toegangscodes;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;627;269;211;36
+P007 · 13;Automatisch invullen;A33.28;Link;Betalingen;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;1029;337;32;32
+P007 · 15;Automatisch invullen;A33.28;Knop;Creditcards en betaalpassen;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;401;385;211;36
+P007 · 18;Automatisch invullen;A33.28;Knop;IBAN's;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;627;385;211;36
+P007 · 21;Automatisch invullen;A33.28;Knop;Klantenkaarten;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;854;385;211;36
+P007 · 24;Automatisch invullen;A33.28;Link;Contactgegevens;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;1029;453;32;32
+P007 · 26;Automatisch invullen;A33.28;Knop;Adressen;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;401;501;211;36
+P007 · 29;Automatisch invullen;A33.28;Link;Identiteitsdocumenten;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;1029;569;32;32
+P007 · 31;Automatisch invullen;A33.28;Knop;Rijbewijzen;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;401;617;211;36
+P007 · 34;Automatisch invullen;A33.28;Knop;Identiteitskaarten;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;627;617;211;36
+P007 · 37;Automatisch invullen;A33.28;Knop;Paspoorten;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;854;617;211;36
+P007 · 40;Automatisch invullen;A33.28;Link;Reizen;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;1029;685;32;32
+P007 · 42;Automatisch invullen;A33.28;Knop;Reisinformatie;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;401;733;211;36
+P007 · 45;Automatisch invullen;A33.28;Knop;Voertuigen;Instellingen › autofill › Automatisch invullen en wachtwoorden;Alleen zichtbare bediening gecontroleerd;627;733;211;36
+P007 · 49;Automatisch invullen;A33.28;Knop;Instellingen voor Automatisch invullen Instellingen die van invloed zijn op hoe automatisch invullen werkt voor verschillende typen informatie;Instellingen › autofill › Instellingen voor Automatisch invullen;Alleen zichtbare bediening gecontroleerd;1025;856;36;36
+P007 · 51;Automatisch invullen;A33.28;Link;aanbieder Wachtwoordmanager;Instellingen › autofill › Gerelateerde aanbieder-services;Alleen zichtbare bediening gecontroleerd;;;;
+P007 · 52;Automatisch invullen;A33.28;Link;Digitale portefeuille;Instellingen › autofill › Gerelateerde aanbieder-services;Alleen zichtbare bediening gecontroleerd;1029;1027;32;32
+P007 · 53;Automatisch invullen;A33.28;Link;aanbieder-account;Instellingen › autofill › Gerelateerde aanbieder-services;Alleen zichtbare bediening gecontroleerd;1029;1075;32;32
+P008 · 4;Privacyoverzicht;A33.30;Knop;Aan de slag;Instellingen › privacy › Privacygids doorlopen;Alleen zichtbare bediening gecontroleerd;413;214;100;36
+P008 · 5;Privacyoverzicht;A33.30;Knop;Nee, bedankt;Instellingen › privacy › Privacygids doorlopen;Alleen zichtbare bediening gecontroleerd;532;214;110;36
+P008 · 10;Privacyoverzicht;A33.30;Knop;Naar Veiligheidscheck;Instellingen › privacy › Veiligheidscheck;Alleen zichtbare bediening gecontroleerd;893;366;164;36
+P008 · 12;Privacyoverzicht;A33.30;Link;Browsegegevens verwijderen Verwijder de geschiedenis, cookies, het cachegeheugen en andere items;Instellingen › privacy › Privacy en beveiliging;Alleen zichtbare bediening gecontroleerd;1029;497;32;32
+P008 · 13;Privacyoverzicht;A33.30;Link;Privacygids Neem belangrijke privacy- en beveiligingsopties door;Instellingen › privacy › Privacy en beveiliging;Alleen zichtbare bediening gecontroleerd;1029;562;32;32
+P008 · 14;Privacyoverzicht;A33.30;Link;Cookies van derden Cookies van derden zijn toegestaan;Instellingen › privacy › Privacy en beveiliging;Alleen zichtbare bediening gecontroleerd;1029;627;32;32
+P008 · 15;Privacyoverzicht;A33.30;Link;Beveiliging Sitecontrole (bescherming tegen gevaarlijke sites) en andere beveiligingsinstellingen;Instellingen › privacy › Privacy en beveiliging;Alleen zichtbare bediening gecontroleerd;1029;692;32;32
+P008 · 16;Privacyoverzicht;A33.30;Link;Site-instellingen Beheert welke informatie sites mogen gebruiken en tonen (locatie, camera, pop-ups en meer);Instellingen › privacy › Privacy en beveiliging;Alleen zichtbare bediening gecontroleerd;1029;757;32;32
+P010 · 4;Bij opstarten;A33.26;Keuzerondje;De pagina Nieuw tabblad openen;Instellingen › onStartup › Bij opstarten;Geselecteerd in proef;413;137;16;16
+P010 · 6;Bij opstarten;A33.26;Keuzerondje;Doorgaan waar je gebleven was;Instellingen › onStartup › Bij opstarten;Niet geselecteerd in proef;413;185;16;16
+P010 · 8;Bij opstarten;A33.26;Keuzerondje;Een specifieke pagina of reeks pagina's openen;Instellingen › onStartup › Bij opstarten;Niet geselecteerd in proef;413;233;16;16
+P011 · 4;Talen;A33.37;Knop;Talen toevoegen;Instellingen › languages › Voorkeurstalen;Alleen zichtbare bediening gecontroleerd;923;151;129;36
+P011 · 8;Talen;A33.37;Knop;Meer acties;Instellingen › languages › Voorkeurstalen;Alleen zichtbare bediening gecontroleerd;;;;
+P011 · 11;Talen;A33.37;Knop;Meer acties;Instellingen › languages › Voorkeurstalen;Alleen zichtbare bediening gecontroleerd;;;;
+P011 · 14;Talen;A33.37;Knop;Meer acties;Instellingen › languages › Voorkeurstalen;Alleen zichtbare bediening gecontroleerd;;;;
+P011 · 16;Talen;A33.37;Schakelaar;Checken op spelfouten als je tekst op webpagina's typt;Instellingen › languages › Spellingcontrole;Geselecteerd in proef;1027;448;26;16
+P011 · 19;Talen;A33.37;Keuzerondje;Standaard spellingcontrole;Instellingen › languages › Spellingcontrole;Geselecteerd in proef;413;496;16;16
+P011 · 21;Talen;A33.37;Keuzerondje;Uitgebreide spellingcontrole;Instellingen › languages › Spellingcontrole;Niet geselecteerd in proef;413;530;16;16
+P011 · 27;Talen;A33.37;Schakelaar;Nederlands;Instellingen › languages › Spellingcontrole;Niet geselecteerd in proef;1027;664;26;16
+P011 · 30;Talen;A33.37;Schakelaar;Engels (Verenigde Staten);Instellingen › languages › Spellingcontrole;Niet geselecteerd in proef;1027;713;26;16
+P011 · 33;Talen;A33.37;Schakelaar;Engels;Instellingen › languages › Spellingcontrole;Niet geselecteerd in proef;1027;762;26;16
+P011 · 34;Talen;A33.37;Link;Spellingcontrole aanpassen;Instellingen › languages › Spellingcontrole;Alleen zichtbare bediening gecontroleerd;1029;803;32;32
+P011 · 36;Talen;A33.37;Schakelaar;Vertalen gebruiken;Instellingen › languages › Vertalen;Geselecteerd in proef;1027;942;26;16
+P011 · 38;Talen;A33.37;Keuzelijst;Vertalen naar deze taal;Instellingen › languages › Vertalen;Variabele lijst · inhoud weggelaten;853;998;200;36
+P011 · 174;Talen;A33.37;Knop;Talen toevoegen om automatisch te vertalen;Instellingen › languages › Deze talen automatisch vertalen;Alleen zichtbare bediening gecontroleerd;923;1052;129;36
+P011 · 178;Talen;A33.37;Knop;Talen toevoegen waarvoor nooit een vertaling wordt aangeboden;Instellingen › languages › Nooit aanbieden om deze talen te vertalen;Alleen zichtbare bediening gecontroleerd;923;1148;129;36
+P011 · 182;Talen;A33.37;Knop;Nederlands verwijderen uit de lijst met talen waarvoor nooit een vertaling wordt aangeboden;Instellingen › languages › Nooit aanbieden om deze talen te vertalen;· niet actief;1021;1192;32;32
+P012 · 3;Downloadvoorkeuren;A33.38;Knop;Wijzigen;Instellingen › downloads › Downloads;Alleen zichtbare bediening gecontroleerd;969;135;83;36
+P012 · 4;Downloadvoorkeuren;A33.38;Schakelaar;Voorafgaand aan een download vragen waar een bestand moet worden opgeslagen;Instellingen › downloads › Downloads;Niet geselecteerd in proef;1027;202;26;16
+P012 · 5;Downloadvoorkeuren;A33.38;Schakelaar;Downloads tonen als ze klaar zijn;Instellingen › downloads › Downloads;Geselecteerd in proef;1027;251;26;16
+P013 · 3;Toegankelijkheid;A33.37;Link;Ondertiteling;Instellingen › accessibility › Toegankelijkheid;Alleen zichtbare bediening gecontroleerd;1029;130;32;32
+P013 · 4;Toegankelijkheid;A33.37;Schakelaar;Een snelle markering bekijken op het object waarop de focus is geplaatst;Instellingen › accessibility › Toegankelijkheid;Niet geselecteerd in proef;1027;186;26;16
+P013 · 5;Toegankelijkheid;A33.37;Schakelaar;Navigeren op pagina's met een tekstcursor;Instellingen › accessibility › Toegankelijkheid;Niet geselecteerd in proef;1027;243;26;16
+P013 · 6;Toegankelijkheid;A33.37;Schakelaar;Swipen tussen pagina's;Instellingen › accessibility › Toegankelijkheid;Geselecteerd in proef;1027;308;26;16
+P013 · 7;Toegankelijkheid;A33.37;Schakelaar;Bevestigingen voor gekopieerd naar klembord;Instellingen › accessibility › Toegankelijkheid;Geselecteerd in proef;1027;373;26;16
+P013 · 8;Toegankelijkheid;A33.37;Link;Toegankelijkheidsfuncties toevoegen Open de uitbreidingenwinkel;Instellingen › accessibility › Toegankelijkheid;Alleen zichtbare bediening gecontroleerd;1029;430;32;32
+P015 · 3;Systeem;A33.38;Schakelaar;Achtergrondapps blijven uitvoeren wanneer browser is gesloten;Instellingen › system › Systeem;Niet geselecteerd in proef;1027;137;26;16
+P015 · 4;Systeem;A33.38;Schakelaar;Grafische versnelling gebruiken indien beschikbaar;Instellingen › system › Systeem;Geselecteerd in proef;1027;186;26;16
+P015 · 6;Systeem;A33.38;Knop;Open de proxy-instellingen van je computer;Instellingen › system › Systeem;Alleen zichtbare bediening gecontroleerd;1029;227;32;32
+P016 · 3;Herstellen;A33.38;Link;Instellingen terugzetten naar de oorspronkelijke standaardwaarden;Instellingen › reset › Instellingen resetten;Alleen zichtbare bediening gecontroleerd;1029;129;32;32
+P017 · 3;Prestaties;A33.36;Knop;Algemeen;Instellingen › performance;Alleen zichtbare bediening gecontroleerd;1029;77;32;32
+P017 · 7;Prestaties;A33.36;Schakelaar;Meldingen over prestatieproblemen;Instellingen › performance › Algemeen;Geselecteerd in proef;1027;155;26;16
+P017 · 11;Prestaties;A33.36;Schakelaar;Uiterlijk van inactieve tabbladen;Instellingen › performance › Algemeen;Geselecteerd in proef;1027;229;26;16
+P017 · 12;Prestaties;A33.36;Link;Weergave van pop-upkaarten voor tabbladen Kies of je geheugengebruik en afbeeldingen wilt tonen op pop-upkaarten voor tabbladen;Instellingen › performance › Algemeen;Alleen zichtbare bediening gecontroleerd;1029;285;32;32
+P017 · 14;Prestaties;A33.36;Knop;Toevoegen aan de lijst Deze sites altijd actief houden;Instellingen › performance › Algemeen;Alleen zichtbare bediening gecontroleerd;956;347;97;36
+P017 · 17;Prestaties;A33.36;Knop;Geheugen;Instellingen › performance;Alleen zichtbare bediening gecontroleerd;1029;466;32;32
+P017 · 21;Prestaties;A33.36;Schakelaar;Geheugenbesparing;Instellingen › performance › Geheugen;Niet geselecteerd in proef;1027;554;26;16
+P017 · 23;Prestaties;A33.36;Knop;Snelheid;Instellingen › performance;Alleen zichtbare bediening gecontroleerd;1029;635;32;32
+P017 · 27;Prestaties;A33.36;Schakelaar;Pagina's vooraf laden;Instellingen › performance › Snelheid;Geselecteerd in proef;1027;713;26;16
+P017 · 30;Prestaties;A33.36;Keuzerondje;Uitgebreid vooraf laden;Instellingen › performance › Snelheid;Niet geselecteerd in proef;413;797;16;16
+P017 · 33;Prestaties;A33.36;Keuzerondje;Standaard vooraf laden;Instellingen › performance › Snelheid;Geselecteerd in proef;413;872;16;16
+P018 · 6;Veiligheidscontrole;A33.35;Link;Geen opgeslagen wachtwoorden browser kan je wachtwoorden controleren als je deze hebt opgeslagen;Instellingen › safetyCheck › Veiligheid in één oogopslag;Alleen zichtbare bediening gecontroleerd;393;164;216;132
+P018 · 9;Veiligheidscontrole;A33.35;Link;browser is up-to-date Versie 159.0.8154.112 (Officiële build) (x86_64);Instellingen › safetyCheck › Veiligheid in één oogopslag;Alleen zichtbare bediening gecontroleerd;625;164;216;132
+P018 · 12;Veiligheidscontrole;A33.35;Link;Sitecontrole staat aan Je krijgt standaardbeveiliging;Instellingen › safetyCheck › Veiligheid in één oogopslag;Alleen zichtbare bediening gecontroleerd;857;164;216;132
+P018 · 23;Veiligheidscontrole;A33.35;Link;tools van browser;Instellingen › safetyCheck › Meer informatie over hoe browser je beschermt;Alleen zichtbare bediening gecontroleerd;475;544;101;15
+P018 · 28;Veiligheidscontrole;A33.35;Link;je browsen privé houden voor anderen;Instellingen › safetyCheck › Meer informatie over hoe browser je beschermt;Alleen zichtbare bediening gecontroleerd;626;608;219;15
+P018 · 33;Veiligheidscontrole;A33.35;Link;browser waarschuwt je;Instellingen › safetyCheck › Meer informatie over hoe browser je beschermt;Alleen zichtbare bediening gecontroleerd;449;672;132;15
+P020 · 7;Site-instellingen;A33.32;Link;Rechten en op sites opgeslagen gegevens bekijken;Instellingen › Sites › Recente activiteit;Alleen zichtbare bediening gecontroleerd;1029;232;32;32
+P020 · 9;Site-instellingen;A33.32;Link;Locatie Sites kunnen om je locatie vragen;Instellingen › Sites › Rechten;Alleen zichtbare bediening gecontroleerd;1029;336;32;32
+P020 · 10;Site-instellingen;A33.32;Link;Camera Sites kunnen toegang tot je camera vragen;Instellingen › Sites › Rechten;Alleen zichtbare bediening gecontroleerd;1029;401;32;32
+P020 · 11;Site-instellingen;A33.32;Link;Microfoon Sites kunnen vragen of ze je microfoon mogen gebruiken;Instellingen › Sites › Rechten;Alleen zichtbare bediening gecontroleerd;1029;466;32;32
+P020 · 12;Site-instellingen;A33.32;Link;Meldingen Ongewenste verzoeken samenvouwen (aanbevolen);Instellingen › Sites › Rechten;Alleen zichtbare bediening gecontroleerd;1029;531;32;32
+P020 · 13;Site-instellingen;A33.32;Link;Ingesloten content Sites kunnen vragen of ze informatie over je mogen gebruiken;Instellingen › Sites › Rechten;Alleen zichtbare bediening gecontroleerd;1029;596;32;32
+P020 · 14;Site-instellingen;A33.32;Knop;Aanvullende rechten;Instellingen › Sites › Rechten;Alleen zichtbare bediening gecontroleerd;1025;651;36;36
+P020 · 16;Site-instellingen;A33.32;Link;Cookies van derden Cookies van derden zijn toegestaan;Instellingen › Sites › Content;Alleen zichtbare bediening gecontroleerd;1029;757;32;32
+P020 · 17;Site-instellingen;A33.32;Link;browserscript Sites kunnen browserscript gebruiken;Instellingen › Sites › Content;Alleen zichtbare bediening gecontroleerd;1029;822;32;32
+P020 · 18;Site-instellingen;A33.32;Link;Afbeeldingen Sites kunnen afbeeldingen laten zien;Instellingen › Sites › Content;Alleen zichtbare bediening gecontroleerd;1029;887;32;32
+P020 · 19;Site-instellingen;A33.32;Link;Pop-ups en omleidingen Niet toestaan dat sites pop-ups sturen of omleidingen gebruiken;Instellingen › Sites › Content;Alleen zichtbare bediening gecontroleerd;1029;952;32;32
+P020 · 20;Site-instellingen;A33.32;Knop;Aanvullende contentinstellingen;Instellingen › Sites › Content;Alleen zichtbare bediening gecontroleerd;1025;1007;36;36
+P020 · 21;Site-instellingen;A33.32;Schakelaar;Rechten automatisch verwijderen voor ongebruikte sites;Instellingen › Sites › Content;Geselecteerd in proef;1027;1083;26;16
+P021 · 7;Verbindingsbeveiliging;A33.35;Keuzerondje;Geoptimaliseerde beveiliging;Instellingen › security › Sitecontrole;Niet geselecteerd in proef;413;194;16;16
+P021 · 9;Verbindingsbeveiliging;A33.35;Knop;Details van geoptimaliseerde beveiliging bekijken;Instellingen › security › Sitecontrole;Alleen zichtbare bediening gecontroleerd;1025;184;36;36
+P021 · 10;Verbindingsbeveiliging;A33.35;Keuzerondje;Standaardbeveiliging;Instellingen › security › Sitecontrole;Geselecteerd in proef;413;299;16;16
+P021 · 13;Verbindingsbeveiliging;A33.35;Keuzerondje;Geen beveiliging (niet aanbevolen);Instellingen › security › Sitecontrole;Niet geselecteerd in proef;413;404;16;16
+P021 · 16;Verbindingsbeveiliging;A33.35;Schakelaar;Altijd beveiligde verbindingen gebruiken;Instellingen › security › Beveiligde verbindingen;Niet geselecteerd in proef;1027;538;26;16
+P021 · 18;Verbindingsbeveiliging;A33.35;Schakelaar;Waarschuwen als een wachtwoord is gelekt bij een gegevenslek;Instellingen › security › Geavanceerd;Geselecteerd in proef;1027;670;26;16
+P021 · 19;Verbindingsbeveiliging;A33.35;Schakelaar;Beveiligde DNS gebruiken;Instellingen › security › Geavanceerd;Geselecteerd in proef;1027;776;26;16
+P021 · 22;Verbindingsbeveiliging;A33.35;Keuzelijst;DNS-provider selecteren;Instellingen › security › Geavanceerd;Variabele lijst · inhoud weggelaten;787;842;266;36
+P021 · 30;Verbindingsbeveiliging;A33.35;Link;Beveiligingssleutels beheren Reset beveiligingssleutels en maak pincodes;Instellingen › security › Geavanceerd;Alleen zichtbare bediening gecontroleerd;1029;986;32;32
+P021 · 31;Verbindingsbeveiliging;A33.35;Link;Certificaten beheren HTTPS/SSL-certificaten en -instellingen beheren;Instellingen › security › Geavanceerd;Alleen zichtbare bediening gecontroleerd;1029;1051;32;32
+P021 · 32;Verbindingsbeveiliging;A33.35;Link;Geavanceerde beveiliging van aanbieder Biedt de krachtigste accountbeveiliging van aanbieder voor mensen die risico lopen op gerichte aanvallen;Instellingen › security › Geavanceerd;Alleen zichtbare bediening gecontroleerd;1029;1116;32;32
+P022 · 6;Cookies;A33.31;Zoekveld;Sites op pagina filteren;Instellingen › cookies › Cookies van derden;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P022 · 9;Cookies;A33.31;Keuzerondje;Cookies van derden toestaan;Instellingen › cookies › Cookies van derden;Geselecteerd in proef;413;196;16;16
+P022 · 18;Cookies;A33.31;Keuzerondje;Cookies van derden blokkeren;Instellingen › cookies › Cookies van derden;Niet geselecteerd in proef;413;417;16;16
+P022 · 21;Cookies;A33.31;Schakelaar;Een verzoek voor 'Do Not Track' met je browseverkeer verzenden;Instellingen › cookies › Geavanceerd;Niet geselecteerd in proef;1027;517;26;16
+P022 · 22;Cookies;A33.31;Link;Alle sitegegevens en -rechten bekijken;Instellingen › cookies › Geavanceerd;Alleen zichtbare bediening gecontroleerd;1029;578;32;32
+P022 · 25;Cookies;A33.31;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › cookies › Dit heeft gevolgen voor de hier vermelde sites. Als je [*.] invoegt vóór een domeinnaam, wordt er een uitzondering gemaakt voor het hele domein. Als je bijvoorbeeld '[*.]aanbieder.com' toevoegt, kunnen cookies van derden ook actief zijn voor mail.aanbieder.com, omdat dit onderdeel is van aanbieder.com;Alleen zichtbare bediening gecontroleerd;956;667;97;36
+P023 · 5;Alle sitegegevens;A33.31;Zoekveld;Sites op pagina filteren;Instellingen › Sites › all › Alle sites;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P023 · 7;Alle sitegegevens;A33.31;Keuzelijst;Sorteren op;Instellingen › Sites › all › Alle sites;Keuzes · Meest bezocht / Opgeslagen gegevens / Naam;508;128;200;36
+P025 · 8;Koppelingen openen;A33.42;Keuzerondje;Sites kunnen vragen of ze protocollen mogen verwerken;Instellingen › handlers › Standaardgedrag;Geselecteerd in proef;413;236;16;16
+P025 · 11;Koppelingen openen;A33.42;Keuzerondje;Niet toestaan dat sites protocollen verwerken;Instellingen › handlers › Standaardgedrag;Niet geselecteerd in proef;413;285;16;16
+P026 · 5;Hinderlijke advertenties;A33.33;Zoekveld;Sites op pagina filteren;Instellingen › Sites › ads › Opdringerige advertenties;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P026 · 10;Hinderlijke advertenties;A33.33;Keuzerondje;Elke site die je bezoekt, kan elke advertentie aan je tonen;Instellingen › Sites › ads › Standaardgedrag;Niet geselecteerd in proef;413;246;16;16
+P026 · 12;Hinderlijke advertenties;A33.33;Keuzerondje;Advertenties worden geblokkeerd op sites waarvan bekend is dat ze opdringerige of misleidende advertenties tonen;Instellingen › Sites › ads › Standaardgedrag;Geselecteerd in proef;413;303;16;16
+P027 · 5;Aangevulde werkelijkheid;A33.34;Zoekveld;Sites op pagina filteren;Instellingen › Sites › ar › Augmented reality;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P027 · 10;Aangevulde werkelijkheid;A33.34;Keuzerondje;Vragen als een site een 3D-kaart van je omgeving wil maken of de camerapositie wil volgen;Instellingen › Sites › ar › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P027 · 13;Aangevulde werkelijkheid;A33.34;Keuzerondje;Niet toestaan dat sites een 3D-kaart van je omgeving maken of de camerapositie volgen;Instellingen › Sites › ar › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P028 · 5;Meerdere downloads;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › automaticDownloads › Automatische downloads;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P028 · 10;Meerdere downloads;A33.32;Keuzerondje;Sites kunnen vragen of ze automatisch meerdere bestanden mogen downloaden;Instellingen › Sites › automaticDownloads › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P028 · 13;Meerdere downloads;A33.32;Keuzerondje;Niet toestaan dat sites automatisch meerdere bestanden downloaden;Instellingen › Sites › automaticDownloads › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P028 · 18;Meerdere downloads;A33.32;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › automaticDownloads › Geen toestemming om automatisch meerdere bestanden te downloaden;Alleen zichtbare bediening gecontroleerd;956;380;97;36
+P028 · 21;Meerdere downloads;A33.32;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › automaticDownloads › Toestemming om automatisch meerdere bestanden te downloaden;Alleen zichtbare bediening gecontroleerd;956;492;97;36
+P029 · 5;Automatisch zwevend beeld;A33.16;Zoekveld;Sites op pagina filteren;Instellingen › Sites › autoPictureInPicture › Automatisch scherm-in-scherm;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P029 · 10;Automatisch zwevend beeld;A33.16;Keuzerondje;Sites kunnen automatisch scherm-in-scherm openen;Instellingen › Sites › autoPictureInPicture › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P029 · 13;Automatisch zwevend beeld;A33.16;Keuzerondje;Niet toestaan dat sites automatisch scherm-in-scherm openen;Instellingen › Sites › autoPictureInPicture › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P029 · 18;Automatisch zwevend beeld;A33.16;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › autoPictureInPicture › Geen toestemming om automatisch scherm-in-scherm te openen;Alleen zichtbare bediening gecontroleerd;956;400;97;36
+P029 · 21;Automatisch zwevend beeld;A33.16;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › autoPictureInPicture › Toestemming om automatisch scherm-in-scherm te openen;Alleen zichtbare bediening gecontroleerd;956;512;97;36
+P030 · 5;Gedeeld scherm bedienen;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › capturedSurfaceControl › Scrollen en zoomen op gedeelde tabbladen;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P030 · 10;Gedeeld scherm bedienen;A33.32;Keuzerondje;Sites kunnen vragen of ze mogen scrollen en zoomen op gedeelde tabbladen;Instellingen › Sites › capturedSurfaceControl › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P030 · 13;Gedeeld scherm bedienen;A33.32;Keuzerondje;Niet toestaan dat sites scrollen en zoomen op gedeelde tabbladen;Instellingen › Sites › capturedSurfaceControl › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P030 · 18;Gedeeld scherm bedienen;A33.32;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › capturedSurfaceControl › Scrollen en zoomen op gedeelde tabbladen niet toegestaan;Alleen zichtbare bediening gecontroleerd;956;380;97;36
+P030 · 21;Gedeeld scherm bedienen;A33.32;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › capturedSurfaceControl › Scrollen en zoomen op gedeelde tabbladen toegestaan;Alleen zichtbare bediening gecontroleerd;956;492;97;36
+P033 · 4;Automatische verificatie;A33.35;Schakelaar;Automatisch verifiëren;Instellingen › Sites › autoVerify;Geselecteerd in proef;1027;152;26;16
+P034 · 5;Achtergrondsynchronisatie;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › backgroundSync › Synchronisatie op de achtergrond;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P034 · 10;Achtergrondsynchronisatie;A33.32;Keuzerondje;Onlangs gesloten sites kunnen het sturen en ontvangen van gegevens afronden;Instellingen › Sites › backgroundSync › Standaardgedrag;Geselecteerd in proef;413;246;16;16
+P034 · 13;Achtergrondsynchronisatie;A33.32;Keuzerondje;Niet toestaan dat gesloten sites het sturen of ontvangen van gegevens afronden;Instellingen › Sites › backgroundSync › Standaardgedrag;Niet geselecteerd in proef;413;303;16;16
+P034 · 19;Achtergrondsynchronisatie;A33.32;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › backgroundSync › Geen toestemming om het sturen of ontvangen van gegevens te voltooien;Alleen zichtbare bediening gecontroleerd;956;415;97;36
+P034 · 22;Achtergrondsynchronisatie;A33.32;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › backgroundSync › Toestemming om het sturen en ontvangen van gegevens te voltooien;Alleen zichtbare bediening gecontroleerd;956;527;97;36
+P035 · 5;Camera;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › camera › Camera;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P035 · 6;Camera;A33.32;Keuzelijst;Camera;Instellingen › Sites › camera;Variabele lijst · inhoud weggelaten;413;134;200;36
+P035 · 12;Camera;A33.32;Keuzerondje;Sites kunnen toegang tot je camera vragen;Instellingen › Sites › camera › Standaardgedrag;Geselecteerd in proef;413;275;16;16
+P035 · 15;Camera;A33.32;Keuzerondje;Niet toestaan dat sites je camera gebruiken;Instellingen › Sites › camera › Standaardgedrag;Niet geselecteerd in proef;413;332;16;16
+P036 · 5;Klembord;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › clipboard › Klembord;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P036 · 10;Klembord;A33.32;Keuzerondje;Sites kunnen vragen of ze tekst en afbeeldingen op je klembord mogen bekijken;Instellingen › Sites › clipboard › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P036 · 13;Klembord;A33.32;Keuzerondje;Niet toestaan dat sites tekst of afbeeldingen op je klembord bekijken;Instellingen › Sites › clipboard › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P036 · 18;Klembord;A33.32;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › clipboard › Geen toestemming om je klembord te bekijken;Alleen zichtbare bediening gecontroleerd;956;380;97;36
+P036 · 21;Klembord;A33.32;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › clipboard › Toestemming om je klembord te bekijken;Alleen zichtbare bediening gecontroleerd;956;492;97;36
+P038 · 5;Activiteitsdetectie;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › idleDetection › Je apparaatgebruik;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P038 · 10;Activiteitsdetectie;A33.32;Keuzerondje;Sites kunnen vragen of ze mogen weten wanneer je je apparaat actief gebruikt;Instellingen › Sites › idleDetection › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P038 · 13;Activiteitsdetectie;A33.32;Keuzerondje;Niet toestaan dat sites weten wanneer je je apparaat actief gebruikt;Instellingen › Sites › idleDetection › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P038 · 18;Activiteitsdetectie;A33.32;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › idleDetection › Mogen niet weten wanneer je je apparaat actief gebruikt;Alleen zichtbare bediening gecontroleerd;956;400;97;36
+P038 · 21;Activiteitsdetectie;A33.32;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › idleDetection › Mogen weten wanneer je je apparaat actief gebruikt;Alleen zichtbare bediening gecontroleerd;956;512;97;36
+P039 · 5;Afbeeldingen;A33.33;Zoekveld;Sites op pagina filteren;Instellingen › Sites › images › Afbeeldingen;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P039 · 10;Afbeeldingen;A33.33;Keuzerondje;Sites kunnen afbeeldingen laten zien;Instellingen › Sites › images › Standaardgedrag;Geselecteerd in proef;413;226;16;16
+P039 · 13;Afbeeldingen;A33.33;Keuzerondje;Niet toestaan dat sites afbeeldingen bekijken;Instellingen › Sites › images › Standaardgedrag;Niet geselecteerd in proef;413;283;16;16
+P039 · 19;Afbeeldingen;A33.33;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › images › Geen toestemming om afbeeldingen te bekijken;Alleen zichtbare bediening gecontroleerd;956;395;97;36
+P039 · 22;Afbeeldingen;A33.33;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › images › Toestemming om afbeeldingen te bekijken;Alleen zichtbare bediening gecontroleerd;956;507;97;36
+P040 · 5;Onveilige inhoud;A33.33;Zoekveld;Sites op pagina filteren;Instellingen › Sites › insecureContent › Onveilige content;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P040 · 10;Onveilige inhoud;A33.33;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › insecureContent › Geen toestemming om onveilige content te bekijken;Alleen zichtbare bediening gecontroleerd;956;268;97;36
+P040 · 13;Onveilige inhoud;A33.33;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › insecureContent › Toestemming om onveilige content te bekijken;Alleen zichtbare bediening gecontroleerd;956;380;97;36
+P041 · 5;Scripts;A33.33;Zoekveld;Sites op pagina filteren;Instellingen › Sites › scripts › browserscript;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P041 · 10;Scripts;A33.33;Keuzerondje;Sites kunnen browserscript gebruiken;Instellingen › Sites › scripts › Standaardgedrag;Geselecteerd in proef;413;226;16;16
+P041 · 13;Scripts;A33.33;Keuzerondje;Niet toestaan dat sites browserscript gebruiken;Instellingen › Sites › scripts › Standaardgedrag;Niet geselecteerd in proef;413;275;16;16
+P041 · 18;Scripts;A33.33;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › scripts › Geen toestemming om browserscript te gebruiken;Alleen zichtbare bediening gecontroleerd;956;379;97;36
+P041 · 21;Scripts;A33.33;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › scripts › Toestemming om browserscript te gebruiken;Alleen zichtbare bediening gecontroleerd;956;491;97;36
+P042 · 4;Versnelling van scripts;A33.33;Zoekveld;Zoeken;Instellingen › Sites › v8 › browserscript-optimalisatie en -beveiliging;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P042 · 9;Versnelling van scripts;A33.33;Keuzerondje;Sites kunnen browserscript-optimalisatie gebruiken;Instellingen › Sites › v8 › Standaardgedrag;Geselecteerd in proef;413;224;16;16
+P042 · 12;Versnelling van scripts;A33.33;Keuzerondje;browserscript-optimalisaties automatisch uitzetten op onbekende sites;Instellingen › Sites › v8 › Standaardgedrag;Niet geselecteerd in proef;413;289;16;16
+P042 · 14;Versnelling van scripts;A33.33;Keuzerondje;Niet toestaan dat sites browserscript-optimalisatie gebruiken;Instellingen › Sites › v8 › Standaardgedrag;Niet geselecteerd in proef;413;354;16;16
+P042 · 19;Versnelling van scripts;A33.33;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › v8 › Geen toestemming om browserscript-optimalisatie te gebruiken;Alleen zichtbare bediening gecontroleerd;956;466;97;36
+P042 · 22;Versnelling van scripts;A33.33;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › v8 › browserscript-optimalisatie mag altijd worden gebruikt;Alleen zichtbare bediening gecontroleerd;956;578;97;36
+P044 · 4;Geluid;A33.33;Zoekveld;Zoeken;Instellingen › Sites › sound › Geluid;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P044 · 9;Geluid;A33.33;Keuzerondje;Sites kunnen geluiden afspelen;Instellingen › Sites › sound › Standaardgedrag;Geselecteerd in proef;413;226;16;16
+P044 · 12;Geluid;A33.33;Keuzerondje;Niet toestaan dat sites geluid afspelen;Instellingen › Sites › sound › Standaardgedrag;Niet geselecteerd in proef;413;283;16;16
+P044 · 18;Geluid;A33.33;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › sound › Geen toestemming om geluid af te spelen;Alleen zichtbare bediening gecontroleerd;956;395;97;36
+P044 · 21;Geluid;A33.33;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › sound › Toestemming om geluid af te spelen;Alleen zichtbare bediening gecontroleerd;956;507;97;36
+P045 · 4;Bewegingssensoren;A33.32;Zoekveld;Zoeken;Instellingen › Sites › sensors › Bewegingssensoren;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P045 · 9;Bewegingssensoren;A33.32;Keuzerondje;Sites kunnen bewegingssensoren gebruiken;Instellingen › Sites › sensors › Standaardgedrag;Geselecteerd in proef;413;246;16;16
+P045 · 12;Bewegingssensoren;A33.32;Keuzerondje;Niet toestaan dat sites bewegingssensoren gebruiken;Instellingen › Sites › sensors › Standaardgedrag;Niet geselecteerd in proef;413;303;16;16
+P046 · 5;Locatie;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › location › Locatie;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P046 · 10;Locatie;A33.32;Keuzerondje;Sites kunnen om je locatie vragen;Instellingen › Sites › location › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P046 · 13;Locatie;A33.32;Keuzerondje;Niet toestaan dat sites je locatie zien;Instellingen › Sites › location › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P046 · 17;Locatie;A33.32;Keuzerondje;Alle verzoeken in de adresbalk samenvouwen;Instellingen › Sites › location › Hoe verzoeken tonen;Niet geselecteerd in proef;413;390;16;16
+P046 · 18;Locatie;A33.32;Keuzerondje;Ongewenste verzoeken samenvouwen (aanbevolen);Instellingen › Sites › location › Hoe verzoeken tonen;Geselecteerd in proef;413;439;16;16
+P046 · 20;Locatie;A33.32;Keuzerondje;Alle verzoeken uitvouwen;Instellingen › Sites › location › Hoe verzoeken tonen;Niet geselecteerd in proef;413;488;16;16
+P047 · 5;Microfoon;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › microphone › Microfoon;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P047 · 6;Microfoon;A33.32;Keuzelijst;Microfoon;Instellingen › Sites › microphone;Variabele lijst · inhoud weggelaten;413;134;200;36
+P047 · 34;Microfoon;A33.32;Keuzerondje;Sites kunnen vragen of ze je microfoon mogen gebruiken;Instellingen › Sites › microphone › Standaardgedrag;Geselecteerd in proef;413;275;16;16
+P047 · 37;Microfoon;A33.32;Keuzerondje;Niet toestaan dat sites je microfoon gebruiken;Instellingen › Sites › microphone › Standaardgedrag;Niet geselecteerd in proef;413;332;16;16
+P048 · 5;Meldingen;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › notifications › Meldingen;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P048 · 10;Meldingen;A33.32;Keuzerondje;Sites kunnen vragen of ze je meldingen mogen sturen;Instellingen › Sites › notifications › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P048 · 13;Meldingen;A33.32;Keuzerondje;Niet toestaan dat sites meldingen sturen;Instellingen › Sites › notifications › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P048 · 17;Meldingen;A33.32;Keuzerondje;Alle verzoeken in de adresbalk samenvouwen;Instellingen › Sites › notifications › Hoe verzoeken tonen;Niet geselecteerd in proef;413;370;16;16
+P048 · 18;Meldingen;A33.32;Keuzerondje;Ongewenste verzoeken samenvouwen (aanbevolen);Instellingen › Sites › notifications › Hoe verzoeken tonen;Geselecteerd in proef;413;419;16;16
+P048 · 20;Meldingen;A33.32;Keuzerondje;Alle verzoeken uitvouwen;Instellingen › Sites › notifications › Hoe verzoeken tonen;Niet geselecteerd in proef;413;468;16;16
+P048 · 24;Meldingen;A33.32;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › notifications › Geen toestemming om meldingen te sturen;Alleen zichtbare bediening gecontroleerd;956;572;97;36
+P048 · 27;Meldingen;A33.32;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › notifications › Toestemming om meldingen te sturen;Alleen zichtbare bediening gecontroleerd;956;684;97;36
+P049 · 5;Pop-ups en omleidingen;A33.33;Zoekveld;Sites op pagina filteren;Instellingen › Sites › popups › Pop-ups en omleidingen;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P049 · 10;Pop-ups en omleidingen;A33.33;Keuzerondje;Sites kunnen pop-ups sturen en omleidingen gebruiken;Instellingen › Sites › popups › Standaardgedrag;Niet geselecteerd in proef;413;246;16;16
+P049 · 12;Pop-ups en omleidingen;A33.33;Keuzerondje;Niet toestaan dat sites pop-ups sturen of omleidingen gebruiken;Instellingen › Sites › popups › Standaardgedrag;Geselecteerd in proef;413;295;16;16
+P049 · 18;Pop-ups en omleidingen;A33.33;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › popups › Geen toestemming om pop-ups te sturen of omleidingen te gebruiken;Alleen zichtbare bediening gecontroleerd;956;399;97;36
+P049 · 21;Pop-ups en omleidingen;A33.33;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › popups › Toestemming om pop-ups te sturen en omleidingen te gebruiken;Alleen zichtbare bediening gecontroleerd;956;511;97;36
+P050 · 5;Muziekapparaten;A33.34;Zoekveld;Sites op pagina filteren;Instellingen › Sites › midiDevices › MIDI-apparaatbediening en -herprogrammering;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P050 · 10;Muziekapparaten;A33.34;Keuzerondje;Sites kunnen vragen om je MIDI-apparaten te bedienen en te herprogrammeren;Instellingen › Sites › midiDevices › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P050 · 13;Muziekapparaten;A33.34;Keuzerondje;Niet toestaan dat sites je MIDI-apparaten bedienen en herprogrammeren;Instellingen › Sites › midiDevices › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P051 · 9;USB-apparaten;A33.34;Keuzerondje;Sites kunnen vragen of ze verbinding mogen maken met USB-apparaten;Instellingen › Sites › usbDevices › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P051 · 12;USB-apparaten;A33.34;Keuzerondje;Niet toestaan dat sites verbinding maken met USB-apparaten;Instellingen › Sites › usbDevices › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P052 · 9;Bedieningsapparaten;A33.34;Keuzerondje;Sites kunnen vragen of ze verbinding mogen maken met HID-apparaten;Instellingen › Sites › hidDevices › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P052 · 12;Bedieningsapparaten;A33.34;Keuzerondje;Niet toestaan dat sites verbinding maken met HID-apparaten;Instellingen › Sites › hidDevices › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P053 · 9;Seriële poorten;A33.34;Keuzerondje;Sites kunnen vragen of ze verbinding mogen maken met seriële poorten;Instellingen › Sites › serialPorts › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P053 · 12;Seriële poorten;A33.34;Keuzerondje;Niet toestaan dat sites verbinding maken met seriële poorten;Instellingen › Sites › serialPorts › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P056 · 8;PDF-documenten;A33.22;Keuzerondje;Pdf's downloaden;Instellingen › Sites › pdfDocuments › Standaardgedrag;Niet geselecteerd in proef;413;216;16;16
+P056 · 10;PDF-documenten;A33.22;Keuzerondje;Pdf's openen in browser;Instellingen › Sites › pdfDocuments › Standaardgedrag;Geselecteerd in proef;413;265;16;16
+P057 · 8;Beveiligde media;A33.33;Keuzerondje;Sites kunnen contentbeveiligingsservices gebruiken;Instellingen › Sites › protectedContent › Standaardgedrag;Geselecteerd in proef;413;236;16;16
+P057 · 11;Beveiligde media;A33.33;Keuzerondje;Niet toestaan dat sites contentbeveiligingsservices gebruiken;Instellingen › Sites › protectedContent › Standaardgedrag;Niet geselecteerd in proef;413;293;16;16
+P058 · 5;Betalingsafhandeling;A33.34;Zoekveld;Sites op pagina filteren;Instellingen › Sites › paymentHandler › Betalingshandlers;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P058 · 10;Betalingsafhandeling;A33.34;Keuzerondje;Sites kunnen betalingshandlers installeren;Instellingen › Sites › paymentHandler › Standaardgedrag;Geselecteerd in proef;413;226;16;16
+P058 · 13;Betalingsafhandeling;A33.34;Keuzerondje;Niet toestaan dat sites betalingshandlers installeren;Instellingen › Sites › paymentHandler › Standaardgedrag;Niet geselecteerd in proef;413;275;16;16
+P058 · 18;Betalingsafhandeling;A33.34;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › paymentHandler › Geen toestemming om betalingshandlers te installeren;Alleen zichtbare bediening gecontroleerd;956;379;97;36
+P058 · 21;Betalingsafhandeling;A33.34;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › paymentHandler › Toestemming om betalingshandlers te installeren;Alleen zichtbare bediening gecontroleerd;956;491;97;36
+P059 · 5;Aanmelden via een andere dienst;A33.34;Zoekveld;Sites op pagina filteren;Instellingen › Sites › federatedIdentityApi › Externe login;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P059 · 10;Aanmelden via een andere dienst;A33.34;Keuzerondje;Sites kunnen inlogprompts van identiteitsservices tonen;Instellingen › Sites › federatedIdentityApi › Standaardgedrag;Geselecteerd in proef;413;226;16;16
+P059 · 13;Aanmelden via een andere dienst;A33.34;Keuzerondje;Inlogprompts van identiteitsservices blokkeren;Instellingen › Sites › federatedIdentityApi › Standaardgedrag;Niet geselecteerd in proef;413;275;16;16
+P059 · 18;Aanmelden via een andere dienst;A33.34;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › federatedIdentityApi › Geen toestemming om externe inlogprompts te tonen;Alleen zichtbare bediening gecontroleerd;956;379;97;36
+P059 · 21;Aanmelden via een andere dienst;A33.34;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › federatedIdentityApi › Toestemming om externe inlogprompts te tonen;Alleen zichtbare bediening gecontroleerd;956;491;97;36
+P060 · 4;Lokale siteopslag;A33.31;Zoekveld;Zoeken;Instellingen › Sites › siteData › Sitegegevens op het apparaat;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P060 · 9;Lokale siteopslag;A33.31;Keuzerondje;Toestaan dat sites gegevens opslaan op je apparaat;Instellingen › Sites › siteData › Standaardgedrag;Geselecteerd in proef;413;274;16;16
+P060 · 13;Lokale siteopslag;A33.31;Keuzerondje;Gegevens die sites op je apparaat hebben opgeslagen verwijderen als je alle vensters sluit;Instellingen › Sites › siteData › Standaardgedrag;Niet geselecteerd in proef;413;349;16;16
+P060 · 16;Lokale siteopslag;A33.31;Keuzerondje;Niet toestaan dat sites gegevens opslaan op je apparaat (niet aanbevolen);Instellingen › Sites › siteData › Standaardgedrag;Niet geselecteerd in proef;413;434;16;16
+P060 · 22;Lokale siteopslag;A33.31;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › siteData › Toestemming om gegevens op je apparaat op te slaan;Alleen zichtbare bediening gecontroleerd;956;566;97;36
+P060 · 25;Lokale siteopslag;A33.31;Knop;Toevoegen;Instellingen › Sites › siteData › Sitegegevens altijd verwijderen van je apparaat als je browser sluit;Alleen zichtbare bediening gecontroleerd;956;678;97;36
+P060 · 28;Lokale siteopslag;A33.31;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › siteData › Geen toestemming om gegevens op je apparaat op te slaan;Alleen zichtbare bediening gecontroleerd;956;790;97;36
+P061 · 4;Virtuele werkelijkheid;A33.34;Zoekveld;Zoeken;Instellingen › Sites › vr › Virtual reality;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P061 · 9;Virtuele werkelijkheid;A33.34;Keuzerondje;Sites kunnen vragen of ze apparaten en gegevens voor virtual reality mogen gebruiken;Instellingen › Sites › vr › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P061 · 12;Virtuele werkelijkheid;A33.34;Keuzerondje;Niet toestaan dat sites virtualreality-apparaten of -gegevens gebruiken;Instellingen › Sites › vr › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P063 · 4;Vensterbeheer;A33.32;Zoekveld;Zoeken;Instellingen › Sites › windowManagement › Vensterbeheer;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P063 · 9;Vensterbeheer;A33.32;Keuzerondje;Sites kunnen vragen of ze vensters mogen beheren op al je schermen;Instellingen › Sites › windowManagement › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P063 · 12;Vensterbeheer;A33.32;Keuzerondje;Niet toestaan dat sites vensters beheren op al je schermen;Instellingen › Sites › windowManagement › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P063 · 17;Vensterbeheer;A33.32;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › windowManagement › Geen toestemming om vensters te beheren op al je schermen;Alleen zichtbare bediening gecontroleerd;956;400;97;36
+P063 · 20;Vensterbeheer;A33.32;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › windowManagement › Toestemming om vensters te beheren op al je schermen;Alleen zichtbare bediening gecontroleerd;956;512;97;36
+P064 · 5;Bestanden en mappen;A33.34;Zoekveld;Sites op pagina filteren;Instellingen › Sites › filesystem › Bestanden bewerken;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P064 · 10;Bestanden en mappen;A33.34;Keuzerondje;Sites kunnen vragen of ze bestanden en mappen op je apparaat mogen bewerken;Instellingen › Sites › filesystem › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P064 · 13;Bestanden en mappen;A33.34;Keuzerondje;Niet toestaan dat sites bestanden of mappen op je apparaat bewerken;Instellingen › Sites › filesystem › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P066 · 5;Lokale lettertypen;A33.33;Zoekveld;Sites op pagina filteren;Instellingen › Sites › localFonts › Lettertypen;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P066 · 10;Lokale lettertypen;A33.33;Keuzerondje;Sites kunnen vragen of ze de lettertypen mogen gebruiken die zijn geïnstalleerd op je apparaat;Instellingen › Sites › localFonts › Standaardgedrag;Geselecteerd in proef;413;247;16;16
+P066 · 13;Lokale lettertypen;A33.33;Keuzerondje;Niet toestaan dat sites lettertypen gebruiken die zijn geïnstalleerd op je apparaat;Instellingen › Sites › localFonts › Standaardgedrag;Niet geselecteerd in proef;413;296;16;16
+P066 · 18;Lokale lettertypen;A33.33;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › localFonts › Mogen geen lettertypen gebruiken die zijn geïnstalleerd op je apparaat;Alleen zichtbare bediening gecontroleerd;956;400;97;36
+P066 · 21;Lokale lettertypen;A33.33;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › localFonts › Mogen lettertypen gebruiken die zijn geïnstalleerd op je apparaat;Alleen zichtbare bediening gecontroleerd;956;512;97;36
+P067 · 5;Toegang tot ingesloten opslag;A33.31;Zoekveld;Sites op pagina filteren;Instellingen › Sites › storageAccess › Ingesloten content;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P067 · 10;Toegang tot ingesloten opslag;A33.31;Keuzerondje;Sites kunnen vragen of ze informatie over je mogen gebruiken;Instellingen › Sites › storageAccess › Standaardgedrag;Geselecteerd in proef;413;267;16;16
+P067 · 13;Toegang tot ingesloten opslag;A33.31;Keuzerondje;Sites kunnen je niet vragen om informatie te gebruiken die ze over jou hebben opgeslagen;Instellingen › Sites › storageAccess › Standaardgedrag;Niet geselecteerd in proef;413;316;16;16
+P068 · 5;Automatisch volledig scherm;A33.32;Zoekveld;Sites op pagina filteren;Instellingen › Sites › automaticFullScreen › Automatisch volledig scherm;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P069 · 4;Webapps installeren;A33.24;Zoekveld;Zoeken;Instellingen › Sites › webAppInstallations › Installaties van web-apps;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P069 · 9;Webapps installeren;A33.24;Keuzerondje;Sites kunnen vragen of ze web-apps mogen installeren op je apparaat;Instellingen › Sites › webAppInstallations › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P069 · 12;Webapps installeren;A33.24;Keuzerondje;Niet toestaan dat sites web-apps installeren op je apparaat;Instellingen › Sites › webAppInstallations › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P069 · 17;Webapps installeren;A33.24;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › webAppInstallations › Mag geen web-apps installeren op je apparaat;Alleen zichtbare bediening gecontroleerd;956;380;97;36
+P069 · 20;Webapps installeren;A33.24;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › webAppInstallations › Mag vragen om web-apps te installeren op je apparaat;Alleen zichtbare bediening gecontroleerd;956;492;97;36
+P070 · 5;Lokaal netwerk;A33.34;Zoekveld;Sites op pagina filteren;Instellingen › Sites › localNetwork › Lokaal netwerk;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P070 · 10;Lokaal netwerk;A33.34;Keuzerondje;Sites kunnen vragen om toegang tot andere apparaten in je lokale netwerk;Instellingen › Sites › localNetwork › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P070 · 13;Lokaal netwerk;A33.34;Keuzerondje;Niet toestaan dat sites toegang krijgen tot andere apparaten in je lokale netwerk;Instellingen › Sites › localNetwork › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P070 · 18;Lokaal netwerk;A33.34;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › localNetwork › Toegang tot andere apparaten in je lokale netwerk niet toegestaan;Alleen zichtbare bediening gecontroleerd;956;380;97;36
+P070 · 21;Lokaal netwerk;A33.34;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › localNetwork › Toegang tot andere apparaten in je lokale netwerk toegestaan;Alleen zichtbare bediening gecontroleerd;956;492;97;36
+P071 · 5;Diensten op dit apparaat;A33.34;Zoekveld;Sites op pagina filteren;Instellingen › Sites › loopbackNetwork › Apps op apparaat;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P071 · 10;Diensten op dit apparaat;A33.34;Keuzerondje;Sites kunnen vragen om toegang tot andere apps en services op dit apparaat;Instellingen › Sites › loopbackNetwork › Standaardgedrag;Geselecteerd in proef;413;227;16;16
+P071 · 13;Diensten op dit apparaat;A33.34;Keuzerondje;Niet toestaan dat sites toegang krijgen tot andere apps en services op dit apparaat;Instellingen › Sites › loopbackNetwork › Standaardgedrag;Niet geselecteerd in proef;413;276;16;16
+P071 · 18;Diensten op dit apparaat;A33.34;Knop;Site toevoegen aan lijst met niet-toegestane sites;Instellingen › Sites › loopbackNetwork › Geen toegang tot andere apps en services op dit apparaat;Alleen zichtbare bediening gecontroleerd;956;380;97;36
+P071 · 21;Diensten op dit apparaat;A33.34;Knop;Site toevoegen aan lijst met toegestane sites;Instellingen › Sites › loopbackNetwork › Toegang tot andere apps en services op dit apparaat toegestaan;Alleen zichtbare bediening gecontroleerd;956;492;97;36
+P073 · 5;Zoekbronnen en trefwoorden;A33.27;Zoekveld;Sites op pagina filteren;Instellingen › searchEngines › Zoekmachines en Site Search beheren;Alleen zichtbare bediening gecontroleerd;893;70;160;24
+P073 · 8;Zoekbronnen en trefwoorden;A33.27;Keuzerondje;Spatiebalk of Tab;Instellingen › searchEngines › Zoekmachines en Site Search beheren;Geselecteerd in proef;453;276;16;16
+P073 · 10;Zoekbronnen en trefwoorden;A33.27;Keuzerondje;Tab;Instellingen › searchEngines › Zoekmachines en Site Search beheren;Niet geselecteerd in proef;453;324;16;16
+P073 · 24;Zoekbronnen en trefwoorden;A33.27;Knop;Klik om het dialoogvenster Bewerken voor aanbieder (standaard) te openen;Instellingen › searchEngines › Zoekmachines;Alleen zichtbare bediening gecontroleerd;973;521;32;32
+P073 · 25;Zoekbronnen en trefwoorden;A33.27;Knop;Meer acties voor aanbieder (standaard);Instellingen › searchEngines › Zoekmachines;· niet actief;1021;521;32;32
+P073 · 30;Zoekbronnen en trefwoorden;A33.27;Knop;Klik om het dialoogvenster Bewerken voor zoekdienst te openen;Instellingen › searchEngines › Zoekmachines;Alleen zichtbare bediening gecontroleerd;973;570;32;32
+P073 · 31;Zoekbronnen en trefwoorden;A33.27;Knop;Meer acties voor zoekdienst;Instellingen › searchEngines › Zoekmachines;Alleen zichtbare bediening gecontroleerd;1021;570;32;32
+P073 · 36;Zoekbronnen en trefwoorden;A33.27;Knop;Klik om het dialoogvenster Bewerken voor zoekdienst! te openen;Instellingen › searchEngines › Zoekmachines;Alleen zichtbare bediening gecontroleerd;973;619;32;32
+P073 · 37;Zoekbronnen en trefwoorden;A33.27;Knop;Meer acties voor zoekdienst!;Instellingen › searchEngines › Zoekmachines;Alleen zichtbare bediening gecontroleerd;1021;619;32;32
+P073 · 40;Zoekbronnen en trefwoorden;A33.27;Knop;Klik om het dialoogvenster Zoekopdracht op site toevoegen te openen;Instellingen › searchEngines › Site Search;Alleen zichtbare bediening gecontroleerd;956;695;97;36
+P073 · 51;Zoekbronnen en trefwoorden;A33.27;Knop;Meer acties voor Bookmarks;Instellingen › searchEngines › Site Search;Alleen zichtbare bediening gecontroleerd;1021;804;32;32
+P073 · 56;Zoekbronnen en trefwoorden;A33.27;Knop;Meer acties voor assistent;Instellingen › searchEngines › Site Search;Alleen zichtbare bediening gecontroleerd;1021;853;32;32
+P073 · 61;Zoekbronnen en trefwoorden;A33.27;Knop;Meer acties voor Geschiedenis;Instellingen › searchEngines › Site Search;Alleen zichtbare bediening gecontroleerd;1021;902;32;32
+P073 · 66;Zoekbronnen en trefwoorden;A33.27;Knop;Meer acties voor Tabbladen;Instellingen › searchEngines › Site Search;Alleen zichtbare bediening gecontroleerd;1021;951;32;32
+P084 · 4;Lettertypen;A33.25;Schuifregelaar;Lettergrootte;Instellingen › fonts › Lettertypen aanpassen;Meetwaarde 16;853;136;200;32
+P084 · 5;Lettertypen;A33.25;Schuifregelaar;Minimum lettergrootte;Instellingen › fonts › Lettertypen aanpassen;Meetwaarde 0;853;201;200;32
+P084 · 6;Lettertypen;A33.25;Keuzelijst;Standaard lettertype;Instellingen › fonts › Lettertypen aanpassen;Variabele lijst · inhoud weggelaten;453;312;200;36
+P084 · 261;Lettertypen;A33.25;Keuzelijst;Serif-lettertype;Instellingen › fonts › Lettertypen aanpassen;Variabele lijst · inhoud weggelaten;453;457;200;36
+P084 · 516;Lettertypen;A33.25;Keuzelijst;Sans-Serif-lettertype;Instellingen › fonts › Lettertypen aanpassen;Variabele lijst · inhoud weggelaten;453;602;200;36
+P084 · 771;Lettertypen;A33.25;Keuzelijst;Lettertype met vaste breedte;Instellingen › fonts › Lettertypen aanpassen;Variabele lijst · inhoud weggelaten;453;747;200;36
+P084 · 1025;Lettertypen;A33.25;Keuzelijst;Wiskundig lettertype;Instellingen › fonts › Lettertypen aanpassen;Variabele lijst · inhoud weggelaten;453;892;200;36
+P085 · 5;Betaalgegevens;A33.28;Schakelaar;Betaalmethoden opslaan en invullen;Instellingen › payments › Betalingen;Geselecteerd in proef;1027;152;26;16
+P085 · 7;Betaalgegevens;A33.28;Schakelaar;Beveiligingscodes opslaan, op dit moment zijn er geen beveiligingscodes opgeslagen;Instellingen › payments › Betalingen;Geselecteerd in proef;1027;217;26;16
+P085 · 11;Betaalgegevens;A33.28;Schakelaar;Kaartvoordelen;Instellingen › payments › Betalingen;Geselecteerd in proef;1027;292;26;16
+P085 · 12;Betaalgegevens;A33.28;Schakelaar;Toestaan dat sites controleren of je betaalmethoden hebt opgeslagen;Instellingen › payments › Betalingen;Geselecteerd in proef;1027;359;26;16
+P085 · 14;Betaalgegevens;A33.28;Link;klantenkaarten;Instellingen › payments › Betalingen;Alleen zichtbare bediening gecontroleerd;566;408;86;15
+P085 · 17;Betaalgegevens;A33.28;Link;betaalmethoden;Instellingen › payments › Betalingen;Alleen zichtbare bediening gecontroleerd;740;408;94;15
+P085 · 21;Betaalgegevens;A33.28;Knop;Betaalmethoden toevoegen;Instellingen › payments › Betaalmethoden;Alleen zichtbare bediening gecontroleerd;932;473;120;36
+P086 · 5;Contactgegevens;A33.28;Schakelaar;Adressen opslaan en invullen;Instellingen › contactInfo › Contactgegevens;Geselecteerd in proef;1027;152;26;16
+P086 · 7;Contactgegevens;A33.28;Knop;Adres toevoegen;Instellingen › contactInfo › Adressen;Alleen zichtbare bediening gecontroleerd;956;225;97;36
+P086 · 10;Contactgegevens;A33.28;Knop;Je e-mailadres automatisch laten verifiëren;Instellingen › contactInfo › Geverifieerd e-mailadres;Alleen zichtbare bediening gecontroleerd;946;384;36;36
+P086 · 11;Contactgegevens;A33.28;Schakelaar;Je e-mailadres automatisch laten verifiëren;Instellingen › contactInfo › Geverifieerd e-mailadres;Geselecteerd in proef;1027;394;26;16
+P087 · 4;Identiteitsdocumenten;A33.28;Schakelaar;Identiteitsdocumenten opslaan en invullen;Instellingen › identityDocs › Identiteitsdocumenten;Niet geselecteerd in proef · niet actief;1027;152;26;16
+P087 · 6;Identiteitsdocumenten;A33.28;Knop;Toevoegen;Instellingen › identityDocs › Identiteitsdocumenten;· niet actief;932;225;120;36
+P088 · 4;Reisgegevens;A33.28;Schakelaar;Reisinformatie opslaan en invullen;Instellingen › travel › Reizen;Niet geselecteerd in proef · niet actief;1027;152;26;16
+P088 · 6;Reisgegevens;A33.28;Knop;Toevoegen;Instellingen › travel › Reizen;· niet actief;932;225;120;36
+P091 · 4;Eigen woordenboek;A33.37;Tekstveld;Een nieuw woord toevoegen;Instellingen › editDictionary › Spellingcontrole beheren;Alleen zichtbare bediening gecontroleerd;423;138;244;16
+P091 · 5;Eigen woordenboek;A33.37;Knop;Woord toevoegen;Instellingen › editDictionary › Spellingcontrole beheren;· niet actief;689;128;136;36
+P092 · 4;Ondertiteling;A33.37;Schakelaar;Live ondertiteling;Instellingen › captions › Ondertiteling;Niet geselecteerd in proef;1027;152;26;16
+P092 · 5;Ondertiteling;A33.37;Schakelaar;Live vertalen;Instellingen › captions › Ondertiteling;Niet geselecteerd in proef;1027;217;26;16
+P092 · 8;Ondertiteling;A33.37;Keuzelijst;Tekstgrootte;Instellingen › captions › Voorkeuren voor ondertiteling;Keuzes · Zeer klein / Klein / Gemiddeld (aanbevolen) / Groot / Zeer groot;853;545;200;36
+P092 · 14;Ondertiteling;A33.37;Keuzelijst;Lettertype;Instellingen › captions › Voorkeuren voor ondertiteling;Variabele lettertypenlijst · inhoud weggelaten;853;594;200;36
+P092 · 268;Ondertiteling;A33.37;Keuzelijst;Tekstkleur;Instellingen › captions › Voorkeuren voor ondertiteling;Keuzes · Standaard / Zwart / Wit / Rood / Groen / Blauw / Geel / Cyaan / Magenta;853;643;200;36
+P092 · 278;Ondertiteling;A33.37;Keuzelijst;Ondoorzichtigheid van tekst;Instellingen › captions › Voorkeuren voor ondertiteling;Keuzes · Ondoorzichtig / Semi-transparant / Transparant;853;692;200;36
+P092 · 282;Ondertiteling;A33.37;Keuzelijst;Tekstschaduw;Instellingen › captions › Voorkeuren voor ondertiteling;Keuzes · Geen / Verhoogd / Verlaagd / Uniform / Slagschaduw;853;741;200;36
+P092 · 288;Ondertiteling;A33.37;Keuzelijst;Achtergrondkleur;Instellingen › captions › Voorkeuren voor ondertiteling;Keuzes · Standaard / Zwart / Wit / Rood / Groen / Blauw / Geel / Cyaan / Magenta;853;790;200;36
+P092 · 298;Ondertiteling;A33.37;Keuzelijst;Ondoorzichtigheid van achtergrond;Instellingen › captions › Voorkeuren voor ondertiteling;Keuzes · Ondoorzichtig / Semi-transparant / Transparant;853;839;200;36
+P093 · 3;Bladwijzers;A33.17;Zoekveld;Zoeken in bookmarks;bookmarks › Bookmarks;Alleen zichtbare bediening gecontroleerd;544;17;652;22
+P093 · 4;Bladwijzers;A33.17;Knop;Organiseren;bookmarks › Bookmarks;Alleen zichtbare bediening gecontroleerd;1392;12;32;32
+P093 · 6;Bladwijzers;A33.17;Boomitem;Bookmarkbalk;bookmarks › Bookmarks;Alleen zichtbare bediening gecontroleerd;;;;
+P093 · 8;Bladwijzers;A33.17;Boomitem;Andere bookmarks;bookmarks › Bookmarks;Alleen zichtbare bediening gecontroleerd;;;;
+P094 · 2;Downloads;A33.20;Zoekveld;Zoeken in downloadgeschiedenis;downloads › Downloadgeschiedenis;Alleen zichtbare bediening gecontroleerd;453;17;652;22
+P095 · 2;Geschiedenis;A33.19;Zoekveld;Zoek in de geschiedenis;history › Geschiedenis;Alleen zichtbare bediening gecontroleerd;402;17;652;22
+P095 · 4;Geschiedenis;A33.19;Menuoptie;browser-geschiedenis;history › Geschiedenis;Alleen zichtbare bediening gecontroleerd;;;;
+P095 · 7;Geschiedenis;A33.19;Menuoptie;Tabbladen van andere apparaten;history › Geschiedenis;Alleen zichtbare bediening gecontroleerd;;;;
+P095 · 10;Geschiedenis;A33.19;Menuoptie;Browsegegevens verwijderen;history › Geschiedenis;Alleen zichtbare bediening gecontroleerd;;;;
+P095 · 14;Geschiedenis;A33.19;Tabblad;Op datum;history › Geschiedenis;Alleen zichtbare bediening gecontroleerd;368;56;125;48
+P095 · 15;Geschiedenis;A33.19;Tabblad;Op groep;history › Geschiedenis;Alleen zichtbare bediening gecontroleerd;493;56;121;48
+P096 · 3;Uitbreidingen;A33.23;Link;uitbreidingenwinkel;extensions;Alleen zichtbare bediening gecontroleerd;838;160;133;19
+P097 · 3;Sneltoetsen voor uitbreidingen;A33.23;Zoekveld;Extensies zoeken;extensions › shortcuts › Extensies;Alleen zichtbare bediening gecontroleerd;;;;
+P097 · 5;Sneltoetsen voor uitbreidingen;A33.23;Schakelaar;Ontwikkelaarsmodus;extensions › shortcuts › Extensies;Niet geselecteerd in proef;;;;
+P097 · 16;Sneltoetsen voor uitbreidingen;A33.23;Link;uitbreidingenwinkel;extensions › shortcuts › Extensies;Alleen zichtbare bediening gecontroleerd;;;;
+P098 · 3;Wachtwoordbeheer;A33.29;Zoekveld;Zoeken in wachtwoorden;password-manager › Instellingen › Wachtwoordmanager;Alleen zichtbare bediening gecontroleerd;450;17;652;22
+P098 · 4;Wachtwoordbeheer;A33.29;Knop;Hulp;password-manager › Instellingen › Wachtwoordmanager;Alleen zichtbare bediening gecontroleerd;1404;12;32;32
+P098 · 18;Wachtwoordbeheer;A33.29;Schakelaar;Aanbieden om wachtwoorden en toegangssleutels op te slaan;password-manager › Instellingen › Instellingen;Geselecteerd in proef;1056;124;26;16
+P098 · 19;Wachtwoordbeheer;A33.29;Schakelaar;Automatisch een toegangssleutel maken om sneller in te loggen. Sta toe dat sites en apps bestaande accounts upgraden om toegangssleutels te gebruiken;password-manager › Instellingen › Instellingen;Geselecteerd in proef;1056;180;26;16
+P098 · 22;Wachtwoordbeheer;A33.29;Knop;Bestand selecteren;password-manager › Instellingen › Instellingen;Alleen zichtbare bediening gecontroleerd;936;329;146;38
+P098 · 23;Wachtwoordbeheer;A33.29;Link;Voeg snelkoppeling toe Voeg een snelkoppeling toe naar aanbieder Wachtwoordmanager om hier sneller te komen;password-manager › Instellingen › Instellingen;Alleen zichtbare bediening gecontroleerd;1058;408;32;32
+P098 · 25;Wachtwoordbeheer;A33.29;Knop;Gegevens verwijderen;password-manager › Instellingen › Instellingen;Alleen zichtbare bediening gecontroleerd;920;480;162;38

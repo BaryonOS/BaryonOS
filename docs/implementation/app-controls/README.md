@@ -1,0 +1,100 @@
+# Application controls and recovery scenarios
+
+The [professional tasks](../SUITE-TASKS.md) and [product cases](../PRODUCT-TASKS.md)
+determine ownership, sequencing and acceptance. This study helps locate controls
+inside those applications. Each route combines a reference interaction, a proposed
+location, selectable options and a recovery check. Proposals remain subject to
+design review and native verification.
+
+## Finding a control
+
+Open the [Dutch reference](nl/Bedieningsatlas.html) locally in a recent browser.
+It is a standalone research document. Navigation, filtering and search use
+embedded data. An explicit source link opens the publisher’s site.
+The [reading guide](nl/Leeswijzer.md) links to the routes for each application.
+For a text-only review, follow these steps.
+
+1. Find the existing task ID in the [task index](nl/Taakkoppeling.csv).
+   The first 707 entries cover the original 32 applications. The 43 browser
+   scenarios and 113 research scenarios remain distinct from the release rows.
+2. Follow its route in the [choice table](nl/Keuzes-38.csv). The last two digits
+   identify a choice within the route. Read the source interaction and proposed
+   destination separately. The [additions](nl/Aanvullingen.csv) identify parent
+   routes so the same command can serve multiple entry points.
+3. Check keyboard access and conditional states in the [control index](nl/Verborgen-bediening.csv).
+   A hidden control, a dialog launcher, an initially disabled command and a setting
+   with unknown visibility describe different situations. Establish the activation
+   condition before adding a button. A schema value alone cannot establish one.
+4. Reuse the [shared scenarios](nl/Gedeelde-proeven.csv) for interruption, access
+   and recovery. Record results with the existing task. A second menu entry for
+   the same action does not need a separate implementation.
+
+## Five additional areas
+
+The [22 comparison profiles](nl/Vergelijkingen.csv) describe alternative interaction
+patterns for five areas. The 33 earlier areas also have three refinements each.
+
+| Area | Routes | Choices | Example of expected behaviour to investigate |
+|---|---:|---:|---|
+| Calculator | 25 | 248 | Changing a parameter updates the graph, table and accessible point reader. A discontinuity breaks the curve. |
+| Haven | 20 | 159 | Show provenance and required permissions before installation. Preserve the existing version on an interrupted update. |
+| Settings | 27 | 235 | Search and category navigation reach the same control. Identify its scope and allow recovery from an unusable display mode. |
+| Local assistance | 17 | 131 | Eight profiles inform one comparison. Distinguish temporary context, saved information, a proposed action and permission to execute it. |
+| Plain text editor | 24 | 193 | Separate profile, window and document preferences. Preserve line endings, offer a decoding preview and compare a recovery copy before overwriting. See the [editor study](nl/Kladblok.md). |
+
+Keep private documents out of history and persistent recovery. Local assistance
+operates on the device without network access. Software and model downloads have
+separate permissions. Installation does not grant file, device or network access.
+Retain existing grants within their bounds and seek permission at a new boundary.
+
+## Verification
+
+The second study on 20 December 2026 covers 441 routes and 3,685 choices.
+The 1,539 additional choices comprise 573 refinements and 966 choices across
+the five areas. The offline document includes 38 application registers and one
+shared register. Its 108,092 grouped entries include headings, repetitions,
+technical definitions and shortcut references. They cannot establish a count
+of distinct implemented features.
+
+The [browser pages](nl/Browserpaginas.csv) and [observations](nl/Browsermetingen.csv)
+retain the earlier clean-session sample. Of 372 observations, 359 have
+positions. The diagrams are schematic. Source codes in the document link to
+the reference materials. Of 934 further candidate addresses, 887 were readable
+by the collection method. Another 4,048 indexed addresses fell outside that
+selection. Coverage varies by edition, locale, hardware and configuration.
+
+The localized exports use UTF-8 with a byte order mark and semicolon separators.
+The offline document can be checked against the tables from the repository root
+with the standard library.
+
+```sh
+python3 -B - <<'PY'
+import csv, json
+from pathlib import Path
+
+root = Path("docs/implementation/app-controls/nl")
+def rows(name):
+    with (root / name).open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.DictReader(stream, delimiter=";"))
+
+page = (root / "Bedieningsatlas.html").read_text(encoding="utf-8")
+data = json.loads(page.split('id="data" type="application/json">')[1].split('</script>')[0])
+tasks = rows("Taakkoppeling.csv")
+choices = rows("Keuzes-38.csv")
+paths = {r[1]: r for r in data["routes"]}
+assert len(paths) == len(data["routes"]) == 441
+assert len(tasks) == len(data["tasks"]) == 863
+assert len(choices) == len({row["Route"] for row in choices}) == 3685
+for row, task in zip(tasks, data["tasks"]):
+    assert [row["ID"], row["App"]] == task[:2]
+    assert row["Routes"].split() == [k for k, r in paths.items() if row["ID"] in r[2]]
+for row in choices:
+    key, index = row["Route"].rsplit(".", 1)
+    route = paths[key]
+    assert row["App"] == route[0] and 1 <= int(index) <= len(route[6])
+    assert row["Keuze"] == route[6][int(index) - 1]
+    assert row["Oorspronkelijke route"] == data["more"].get(key, [""])[0]
+delta = [r for r in choices if r["Route"].rsplit(".", 1)[0] in data["more"]]
+assert len(delta) == 1539 and delta == rows("Aanvullingen.csv")
+PY
+```
