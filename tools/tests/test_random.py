@@ -12,14 +12,13 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_system import KEYSTATE_HEADER, KEYSTATE_NAME, KEYSTATE_OBJECT, SEALED_NAME, SEALED_OBJECT
 import run_random as r
 import run_system as system
 import run_fpu as guarded
 import volume_disk as disk
 
 SEALED_FIXTURE = bytes(range(1, 25)) + bytes((i * 29 + 5) & 0xFF for i in range(144))
-KEYSTATE_FIXTURE = KEYSTATE_HEADER + bytes((i * 31 + 7) & 0xFF for i in range(88))
+KEYSTATE_FIXTURE = system.KEYSTATE_HEADER + bytes((i * 31 + 7) & 0xFF for i in range(88))
 
 
 def transcript(case="raw", changes=None):
@@ -177,14 +176,14 @@ class ArtifactTests(unittest.TestCase):
         entries[0]=dict(disk.empty_entry(),revision=1,request_id=3,created=1,modified=1,present=True,
                         current=dict(revision=1,length=4096,name=b"systeemproef",content_sum=disk.fnv(content),
                                      chunks=[0],sums=[disk.fnv(content)]))
-        entries[SEALED_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=33,created=2,modified=2,present=True,
-                                   current=dict(revision=1,length=len(SEALED_FIXTURE),name=SEALED_NAME.encode(),
+        entries[system.SEALED_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=33,created=2,modified=2,present=True,
+                                   current=dict(revision=1,length=len(SEALED_FIXTURE),name=system.SEALED_NAME.encode(),
                                                 content_sum=disk.fnv(SEALED_FIXTURE),chunks=[1],
                                                 sums=[disk.fnv(SEALED_FIXTURE)]))
         for i,sector in enumerate(disk.encode_table(2,33,entries,clocks=[2,0])):
             start=(disk.FIRST+i)*disk.SECTOR;data[start:start+disk.SECTOR]=sector
-        entries[KEYSTATE_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=512,created=1,modified=1,present=True,
-                                     current=dict(revision=1,length=len(KEYSTATE_FIXTURE),name=KEYSTATE_NAME.encode(),
+        entries[system.KEYSTATE_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=512,created=1,modified=1,present=True,
+                                     current=dict(revision=1,length=len(KEYSTATE_FIXTURE),name=system.KEYSTATE_NAME.encode(),
                                                   content_sum=disk.fnv(KEYSTATE_FIXTURE),chunks=[2],
                                                   sums=[disk.fnv(KEYSTATE_FIXTURE)]))
         for i,sector in enumerate(disk.encode_table(3,512,entries,clocks=[2,1])):
