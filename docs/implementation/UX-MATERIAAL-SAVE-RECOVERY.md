@@ -609,3 +609,41 @@ the painter reverted to `status_label` each fail.
 **Open (#630).** At 320×240 the compact workspace panels still elide their own
 buttons, which is not covered by this rule. CollectionSavedAssignmentFailed
 uses the muted colour, not danger. Human trials have not been run.
+
+### English equivalents for the UX-SR11 status table
+
+The table below gives the English meaning of the recorded Dutch messages.
+It preserves the distinction between full and compact messages, including
+the details omitted at narrow widths. The English text does not establish
+a measured fit or a usability result.
+
+| Status | Full message | Compact message |
+|---|---|---|
+| Generic failure | Action failed. Your text stays open. | Failed. Your text stays open. |
+| Deny (`Service(Access)`, U03-T3 part 2) | No permission for this document. Nothing changed. | No permission. Nothing changed. |
+| InvalidUtf8 | This file is not valid UTF-8 text. | Not valid UTF-8 text. |
+| NoFreeObject | No space for a new document. | No space for new document. |
+| ReadOnly | Read-only. Changes are not allowed. | Read-only. Cannot change. |
+| ContentTooLarge | Text does not fit in available space. | Text does not fit in space. |
+| Conflict | There is a new version. Your text stays open. | New version. Your text stays open. |
+| Closed | Storage connection lost. Text stays open. | Storage disconnected. Text open. |
+| Full | Storage full. Not saved. Your text stays open. | Storage full. Text not saved. |
+| Quota | Your quota is full. Nothing saved. Your text stays open. | Quota reached. Text not saved. |
+| I/O | Read or save failed. Nothing confirmed. | I/O error. Nothing confirmed. |
+| Cancelled | Save cancelled. Your text stays open. | Save stopped. Text stays open. |
+| InputLost | Input lost. Your text stays open. | Input lost. Text open. |
+| Restored | Earlier content saved as a new revision. | Restored as a new revision. |
+| RestoreRefreshFailed | Restore saved, but reload failed. Do not edit this old view. | Restored. Reopen before editing. |
+| Renamed | Renamed. Save to keep the change. | Renamed. Save to keep it. |
+| NeedsSave | Save your changes first, or keep editing. | Save first, or keep editing. |
+| CollectionSavedAssignmentFailed | Collection saved. Document not moved. Reopen the document before organizing it again. | Not moved. Reopen and organize. |
+| PreviewUnavailable | No full text preview. Nothing was restored. | No preview. Nothing restored. |
+| ClipboardTooLong | This selection does not fit the clipboard yet. | Selection too large for clipboard. |
+| ClipboardUnavailable | Copy or paste interrupted. Try again. | Clipboard error. Try again. |
+
+The [native labels](../../ui/graphics/src/labels.rs) supply 41 of the 42
+English messages. The full `CollectionSavedAssignmentFailed` message above
+translates the historical wording. The current `assignment_failed` label
+uses “Project saved. Document unchanged. Reopen it before trying again.”
+The [renderer](../../ui/native/src/render.rs) selects that label for the full
+message and `fs_assignment_failed_compact` for the short message.
