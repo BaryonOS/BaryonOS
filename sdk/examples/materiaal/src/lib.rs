@@ -484,7 +484,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 }
             }
             Event::Cancel(_) | Event::PointerLeave => self.controller.deliver(envelope),
-            Event::Appearance { high_contrast } => self.controller.system_appearance(high_contrast),
+            Event::Appearance { high_contrast } => {
+                self.controller.system_theme(high_contrast, offer.light())
+            }
         };
         let accepted = result.is_ok();
         self.operation(result)?;

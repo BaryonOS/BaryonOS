@@ -1,5 +1,7 @@
 # Build and Run
 
+Check the [licensing terms](https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md) for the revision first. The [current toolchain](https://github.com/BaryonOS/BaryonOS/blob/main/rust-toolchain.toml) and [worked VM guide](https://github.com/BaryonOS/BaryonOS/wiki/Building-and-testing) identify the development route.
+
 Start with the [canonical development guide](https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md). It contains the supported host routes, pinned tools, firmware pairing, build commands and VM test profiles. Keeping commands there avoids a second set of instructions drifting out of date.
 
 1. Read [current project state](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md) to choose the intended experiment; historical milestone examples are not necessarily the latest session path.

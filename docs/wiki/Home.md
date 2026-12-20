@@ -1,41 +1,30 @@
 # Baryon OS
 
-**Baryon OS is an independent operating system in development, with its own kernel, a familiar desktop and explicit access permissions for apps and services.** This wiki provides an English introduction to the source code, design agreements and verifiable test results.
+Baryon OS is an independent operating system in development. It combines its own kernel with a familiar desktop, local control over documents and explicit permissions for apps and services. The initial development target runs on x86_64 in QEMU using UEFI. The [project introduction](https://github.com/BaryonOS/BaryonOS/blob/main/README.md) explains the scope.
 
-**Authority pointers reviewed:** 17 November 2026. Current contracts, progress and execution status are maintained in the [repository](https://github.com/BaryonOS/BaryonOS), not copied into this wiki. **Historical code and evidence baseline:** [`6e429de`](https://github.com/BaryonOS/BaryonOS/commit/6e429de98b5c692ccceaa12973818eecb1622062), reviewed on 8 November 2026 and translated into English on 9 November 2026. Historical evidence remains bound to that source; this wiki is not automatically updated.
+**Getting started** Start with [What is Baryon OS?](https://github.com/BaryonOS/BaryonOS/wiki/What-is-Baryon-OS), [Why Baryon?](https://github.com/BaryonOS/BaryonOS/wiki/Why-Baryon), the [FAQ](https://github.com/BaryonOS/BaryonOS/wiki/FAQ) or the [glossary](https://github.com/BaryonOS/BaryonOS/wiki/Glossary). For actual test results, see [project status and roadmap](https://github.com/BaryonOS/BaryonOS/wiki/Project-status-and-roadmap).
 
-## Where to start
+## Start with a task
 
-| Goal | Read |
+| Goal | Guide |
 |---|---|
-| Understand what already works and what remains open | [Project status and roadmap](https://github.com/BaryonOS/BaryonOS/wiki/Project-status-and-roadmap) |
-| Understand the kernel, services and main source directories | [Architecture and code map](https://github.com/BaryonOS/BaryonOS/wiki/Architecture-and-code-map) |
-| Build the project or reproduce an existing probe | [Building and testing](https://github.com/BaryonOS/BaryonOS/wiki/Building-and-testing) |
-| Understand the data, AI, NAS and security requirements | [Privacy and security](https://github.com/BaryonOS/BaryonOS/wiki/Privacy-and-security) |
-| Prepare a change and deliver a verifiable result | [Development workflow](https://github.com/BaryonOS/BaryonOS/wiki/Development-workflow) |
-| Check sources or update this wiki | [Sources and wiki maintenance](https://github.com/BaryonOS/BaryonOS/wiki/Sources-and-wiki-maintenance) |
+| Find and reopen a document | [Desktop and Files](https://github.com/BaryonOS/BaryonOS/wiki/Desktop-and-Files) · [Material](https://github.com/BaryonOS/BaryonOS/wiki/Material) · [BYUF](https://github.com/BaryonOS/BaryonOS/wiki/Baryon-Universal-Format) |
+| Compare the design and the research behind it | [Orbital v2 and accessibility](https://github.com/BaryonOS/BaryonOS/wiki/Orbital-and-accessibility) · [UI and UX research](https://github.com/BaryonOS/BaryonOS/wiki/UI-and-UX-research) · [Illustrated English report](https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/ui-ux-2026-2051.pdf) |
+| Open, edit, play or export a file | [Everyday applications](https://github.com/BaryonOS/BaryonOS/wiki/Everyday-applications) · [Format and fidelity](https://github.com/BaryonOS/BaryonOS/wiki/Baryon-Universal-Format) |
+| Understand what an app may do | [Apps and permissions](https://github.com/BaryonOS/BaryonOS/wiki/Apps-and-permissions) · [Professional applications](https://github.com/BaryonOS/BaryonOS/wiki/Professional-applications) |
+| Protect a file or recover from a failed save | [Storage and recovery](https://github.com/BaryonOS/BaryonOS/wiki/Storage-and-recovery) · [Personal storage and synchronisation](https://github.com/BaryonOS/BaryonOS/wiki/Personal-storage) |
+| Understand connected use | [Privacy and local-first](https://github.com/BaryonOS/BaryonOS/wiki/Privacy-and-Local-first) · [Networking and privacy](https://github.com/BaryonOS/BaryonOS/wiki/Networking-and-privacy) · [Privacy and security](https://github.com/BaryonOS/BaryonOS/wiki/Privacy-and-security) |
+| Understand system boundaries | [Security model](https://github.com/BaryonOS/BaryonOS/wiki/Security-Model) · [Updates and trust](https://github.com/BaryonOS/BaryonOS/wiki/Updates-and-trust) · [Hardware and power](https://github.com/BaryonOS/BaryonOS/wiki/Hardware-and-power) |
+| Explore experiments | [Research tracks](https://github.com/BaryonOS/BaryonOS/wiki/Research-Tracks) · [Local AI and quantum execution](https://github.com/BaryonOS/BaryonOS/wiki/Local-AI-and-quantum) |
+| Check release requirements | [Roadmap explained](https://github.com/BaryonOS/BaryonOS/wiki/Roadmap-Explained) · [Release and acceptance](https://github.com/BaryonOS/BaryonOS/wiki/Release-and-acceptance) · [Product tasks](https://github.com/BaryonOS/BaryonOS/wiki/Product-tasks) |
+| Follow the code | [Architecture overview](https://github.com/BaryonOS/BaryonOS/wiki/Architecture-Overview) · [Architecture and code map](https://github.com/BaryonOS/BaryonOS/wiki/Architecture-and-code-map) · [Repository guide](https://github.com/BaryonOS/BaryonOS/wiki/Repository-Guide) |
+| Reproduce an experiment | [Build and run](https://github.com/BaryonOS/BaryonOS/wiki/Build-and-Run) · [Building and testing](https://github.com/BaryonOS/BaryonOS/wiki/Building-and-testing) · [Testing and evidence](https://github.com/BaryonOS/BaryonOS/wiki/Testing-and-Evidence) |
+| Check terms, contribute or correct a page | [Licensing and contributions](https://github.com/BaryonOS/BaryonOS/wiki/Licensing-and-contributions) · [Development workflow](https://github.com/BaryonOS/BaryonOS/wiki/Development-workflow) · [Sources and wiki maintenance](https://github.com/BaryonOS/BaryonOS/wiki/Sources-and-wiki-maintenance) |
 
-## Concepts and terminology
+## What is available today?
 
-- Start here: [What is Baryon OS?](https://github.com/BaryonOS/BaryonOS/wiki/What-is-Baryon-OS) · [Why Baryon?](https://github.com/BaryonOS/BaryonOS/wiki/Why-Baryon) · [FAQ](https://github.com/BaryonOS/BaryonOS/wiki/FAQ)
-- Understand the design: [Architecture Overview](https://github.com/BaryonOS/BaryonOS/wiki/Architecture-Overview) · [Material](https://github.com/BaryonOS/BaryonOS/wiki/Material) · [Security Model](https://github.com/BaryonOS/BaryonOS/wiki/Security-Model)
-- Follow the direction: [Roadmap Explained](https://github.com/BaryonOS/BaryonOS/wiki/Roadmap-Explained) · [Privacy and Local-first](https://github.com/BaryonOS/BaryonOS/wiki/Privacy-and-Local-first) · [Research Tracks](https://github.com/BaryonOS/BaryonOS/wiki/Research-Tracks)
-- Try and contribute: [Build and Run](https://github.com/BaryonOS/BaryonOS/wiki/Build-and-Run) · [Testing and Evidence](https://github.com/BaryonOS/BaryonOS/wiki/Testing-and-Evidence) · [Repository Guide](https://github.com/BaryonOS/BaryonOS/wiki/Repository-Guide) · [Glossary](https://github.com/BaryonOS/BaryonOS/wiki/Glossary)
+A feature can have a design, a host prototype, a native test in a virtual machine or a result on real hardware. Look for the source revision, the tested profile and what the user actually did. For example, [opening a saved revision in Files](https://github.com/BaryonOS/BaryonOS/blob/main/docs/progress/assessments/2026-12-20-builder-horizon-files-details.json) and [creating every new document in BYUF](https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/BYUF.md) have different evidence.
 
-## Product objective
+The [current checkpoint](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md) records integration work. The [criterion register](https://github.com/BaryonOS/BaryonOS/blob/main/docs/progress.json) and [progress guide](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md) describe formal acceptance. The [full release requirements](https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md) describe the product still to be demonstrated. Read [licensing](https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md) and the [security policy](https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md) before using a build.
 
-The project builds an independent OS using its own code. Windows, macOS, Linux, BSD and seL4 do not supply its base kernel. The initial development environment is **x86_64 with UEFI in QEMU**. Rust with `no_std` forms the core; separate processes and bounded permissions isolate components. Development tools and reviewed libraries are permitted. [Project agreements](https://github.com/BaryonOS/BaryonOS/blob/main/AGENTS.md)
-
-Interaction should be familiar: setup, login, desktop, taskbar, search, windows and keyboard shortcuts. **Materiaal** is the data and permissions model underlying documents and tools. An original visual identity and recognisable interaction work together; merely restyling an existing desktop environment does not fulfil the project assignment. [Product direction](https://github.com/BaryonOS/BaryonOS/blob/main/AGENTS.md)
-
-Personal storage is local or, following an explicit choice, encrypted on a paired NAS or with an external storage provider. Built-in system AI must run exclusively on the user's own device. The [binding privacy contract](https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md) defines these requirements; [Privacy and security](Privacy-and-security) explains their evidence limits.
-
-## Project status
-
-The current score, accepted criteria and evidence are recorded in the [criterion register](https://github.com/BaryonOS/BaryonOS/blob/main/docs/progress.json), under the rules in [PROGRESS.md](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md). The score is a planning indicator, not elapsed development time or a security percentage. The [current checkpoint](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md) records execution status; the [release assignment](https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md) defines full acceptance. This wiki keeps no separate score or status register.
-
-Always read results alongside their source commit, test profile and limitations. Host tests, native QEMU probes, physical-hardware tests and human audits demonstrate different things. Creating or translating this wiki does not run new OS tests or change acceptance points.
-
-## Direct repository links
-
-[Source code](https://github.com/BaryonOS/BaryonOS) · [Current project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md) · [Licensing](https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md) · [Security reporting](https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md) · [Issues](https://github.com/BaryonOS/BaryonOS/issues) · [Pull requests](https://github.com/BaryonOS/BaryonOS/pulls) · [GitHub Actions](https://github.com/BaryonOS/BaryonOS/actions)
+[Source code](https://github.com/BaryonOS/BaryonOS/tree/main) · [Decisions](https://github.com/BaryonOS/BaryonOS/blob/main/docs/DECISIONS.md) · [Issues](https://github.com/BaryonOS/BaryonOS/issues) · [Pull requests](https://github.com/BaryonOS/BaryonOS/pulls) · [Actions](https://github.com/BaryonOS/BaryonOS/actions)

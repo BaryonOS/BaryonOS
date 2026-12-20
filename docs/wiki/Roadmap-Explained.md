@@ -19,6 +19,10 @@ The M-numbers name technical stages, not equal fractions of completion or promis
 
 The milestone links search GitHub's milestone list; an empty result does not imply a completed or missing product feature. Work can overlap across stages. Follow [PROJECT-STATE](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md) for current execution, [PROGRESS](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md) for the fixed weighted criteria and [FULL-TEST-RELEASE](https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md) for binding acceptance. Only those repository sources maintain status and evidence.
 
+## From milestones to user outcomes
+
+Use [release and acceptance](https://github.com/BaryonOS/BaryonOS/wiki/Release-and-acceptance) to interpret VM profiles and the seven cross-system checks. Find a proposed behaviour in [product tasks](https://github.com/BaryonOS/BaryonOS/wiki/Product-tasks) or [application tasks](https://github.com/BaryonOS/BaryonOS/wiki/Professional-applications), then follow its FR row and the appropriate evidence. A task may reuse existing work or cover an optional profile. The [milestone mapping](https://github.com/BaryonOS/BaryonOS/blob/main/docs/GITHUB-MILESTONES.md) and the [criterion register](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md) answer different questions.
+
 ---
 
 [Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Canonical project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)

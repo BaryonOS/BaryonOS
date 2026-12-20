@@ -1,11 +1,11 @@
 //! Bounded Orbital v2 calculator surface. The immutable proportional UI atlas is
 //! shared with the compositor; no parser, device, allocator or model mutation.
-use crate::model::{Model, Notice, LABELS};
+use crate::model::{Model, Notice, HISTORY_BUTTON, LABELS};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{
-    component::{button, field, horizon_calculator as calculator},
-    dark,
+    component::{button, field, horizon_calculator as calculator, row},
+    dark, light,
 };
 use nieuw_os_graphics::{blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Size, Weight};
 
@@ -15,8 +15,41 @@ pub(crate) const TAB_POSITION: [usize; 21] = [
     0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3,
 ];
 
+const EXPRESSION: &str = if cfg!(feature = "locale-nl") {
+    "Berekening"
+} else {
+    "Expression"
+};
+const EMPTY: &str = if cfg!(feature = "locale-nl") {
+    "Nog niets berekend"
+} else {
+    "No calculations yet"
+};
+const SESSION: &str = if cfg!(feature = "locale-nl") {
+    "Resultaten blijven in deze sessie."
+} else {
+    "Results stay in this session."
+};
+const CLEAR: &str = if cfg!(feature = "locale-nl") {
+    "Geschiedenis wissen"
+} else {
+    "Clear history"
+};
+
 fn mask(color: u32) -> u32 {
     color & 0x00ff_ffff
+}
+
+// Component roles outside the shared Palette use the same generated name
+// in both token sets, including the alpha channel used by the key material.
+macro_rules! token {
+    ($light:expr, $name:ident) => {
+        if $light {
+            light::$name
+        } else {
+            dark::$name
+        }
+    };
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
@@ -69,6 +102,7 @@ impl Viewport {
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
     pub expression: Rect,
+    pub history: Rect,
     pub title_y: u32,
     pub result_y: u32,
     pub status_y: u32,
@@ -87,24 +121,31 @@ impl Layout {
         let pad = if compact { 16 } else { 24 };
         let width = (w - 2 * pad).min(calculator::WIDTH);
         let x = (w - width) / 2;
-        // The small 2x surface still needs five rows and a separate,
-        // selectable result with room for notices above the keypad.
-        let (field_height, grid_y, gap, bottom) = match h {
-            ..264 => (26, 96, 2, 8),
-            264..360 => (field::HEIGHT, 108, 4, 8),
-            _ => (calculator::FIELD_HEIGHT, 158, calculator::GAP, 12),
+        // The narrow app stacks History below the grid. Even 320x240 keeps
+        // five 24px keys, a selectable result and a separate notice line.
+        let history = Rect {
+            x,
+            y: h - 24,
+            width,
+            height: 24,
+        };
+        let (y, field_height, grid_y, gap) = match h {
+            ..268 => (6, 26, 88, 2),
+            268..360 => (8, field::HEIGHT, 108, 4),
+            _ => (12, calculator::FIELD_HEIGHT, 158, calculator::GAP),
         };
         let expression = Rect {
             x,
-            y: if compact { 8 } else { 12 },
+            y,
             width,
             height: field_height,
         };
         let result_y = expression.y + field_height + if compact { 4 } else { 22 };
         let status_y = result_y + 34;
-        let button_height = ((h - bottom - grid_y - 4 * gap) / 5).min(calculator::KEY_HEIGHT);
+        let button_height = ((history.y - grid_y - 4 * gap) / 5).min(calculator::KEY_HEIGHT);
         Self {
             expression,
+            history,
             title_y: pad,
             result_y,
             status_y,
@@ -134,6 +175,28 @@ impl Layout {
     }
     pub fn hit(self, x: u32, y: u32) -> Option<usize> {
         (0..LABELS.len()).find(|i| self.button(*i).contains(x, y))
+    }
+    pub fn history_action(self, model: &Model, index: usize) -> Rect {
+        let count = model.recent_count();
+        if index >= model.history_actions() {
+            Rect::default()
+        } else if index < count {
+            let height = ((self.history.y - self.history.height) / count as u32).min(70);
+            Rect {
+                y: self.history.height + index as u32 * height,
+                height,
+                ..self.history
+            }
+        } else if index == count && count != 0 {
+            self.history
+        } else {
+            Rect {
+                x: self.x + self.width - 80,
+                y: 0,
+                width: 80,
+                height: self.history.height,
+            }
+        }
     }
     pub fn result_bounds(self, scale: u32) -> Rect {
         Rect {
@@ -261,6 +324,8 @@ pub fn render_tile(
     .map_err(|_| Error::Tile)?;
     let palette = if model.high_contrast() {
         theme::HIGH_CONTRAST
+    } else if model.light() {
+        theme::ORBITAAL_LIGHT
     } else {
         theme::ORBITAAL_DARK
     };
@@ -269,9 +334,20 @@ pub fn render_tile(
         canvas,
         scale: view.scale,
         palette,
+        light: model.light(),
         high_contrast: model.high_contrast(),
     };
     let layout = Layout::new(view);
+    if model.history_focus().is_some() {
+        paint.history(model, layout);
+        return Ok(());
+    }
+    if paint
+        .physical(layout.history)
+        .intersects(paint.canvas.bounds())
+    {
+        paint.history_summary(model, layout.history);
+    }
     let field = paint.physical(layout.expression);
     if field.intersects(paint.canvas.bounds()) {
         paint.formula(model, layout);
@@ -327,9 +403,10 @@ pub fn render_tile(
         Notice::ClipboardCopied => palette.accent,
         Notice::None => palette.muted,
         _ if model.high_contrast() => theme::HIGH_CONTRAST_DANGER,
-        _ => mask(dark::COLOR_DANGER),
+        _ => mask(token!(paint.light, COLOR_DANGER)),
     };
     paint.notice(layout, status, color);
+    let primary_text = mask(token!(paint.light, COLOR_BUTTON_PRIMARY_TEXT));
     for (index, original_label) in LABELS.iter().enumerate() {
         let rect = layout.button(index);
         let physical = paint.physical(rect);
@@ -363,7 +440,7 @@ pub fn render_tile(
         }
         if model.focus() == index + 1 && model.active() {
             let focus = if primary && !contrast {
-                mask(dark::COLOR_BUTTON_PRIMARY_TEXT)
+                primary_text
             } else {
                 palette.accent
             };
@@ -396,7 +473,7 @@ pub fn render_tile(
         let color = if model.high_contrast() && (primary || hover || pressed || operator) {
             0
         } else if primary {
-            mask(dark::COLOR_BUTTON_PRIMARY_TEXT)
+            primary_text
         } else {
             palette.text
         };
@@ -408,6 +485,7 @@ struct Paint<'a> {
     canvas: Canvas<'a>,
     scale: u32,
     palette: Palette,
+    light: bool,
     high_contrast: bool,
 }
 impl Paint<'_> {
@@ -421,29 +499,26 @@ impl Paint<'_> {
     }
     fn keycap(&mut self, r: GraphicRect, radius: u32, primary: bool, hover: bool, pressed: bool) {
         let tile = self.canvas.bounds();
+        let end = token!(self.light, COLOR_BUTTON_PRIMARY_BG_END);
         let (start, end) = if pressed {
-            (
-                dark::COLOR_BUTTON_PRIMARY_BG_END,
-                dark::COLOR_BUTTON_PRIMARY_BG_END,
-            )
+            (end, end)
         } else if hover {
             (
-                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_START,
-                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_END,
+                token!(self.light, COLOR_BUTTON_PRIMARY_BG_HOVER_START),
+                token!(self.light, COLOR_BUTTON_PRIMARY_BG_HOVER_END),
             )
         } else {
-            (
-                dark::COLOR_BUTTON_PRIMARY_BG_START,
-                dark::COLOR_BUTTON_PRIMARY_BG_END,
-            )
+            (token!(self.light, COLOR_BUTTON_PRIMARY_BG_START), end)
         };
         let base = if pressed {
-            dark::COLOR_SURFACE_INSET
+            token!(self.light, COLOR_SURFACE_INSET)
         } else if hover {
-            dark::COLOR_HOVER_STRONG
+            token!(self.light, COLOR_HOVER_STRONG)
         } else {
-            dark::COLOR_BUTTON_SECONDARY_BG
+            token!(self.light, COLOR_BUTTON_SECONDARY_BG)
         };
+        let rim = token!(self.light, COLOR_RIM_B);
+        let highlight = token!(self.light, COLOR_RIM_C);
         let secondary = blend(base, self.palette.surface, (base >> 24) as u8);
         // Horizon .btn.sec uses a 155° highlight fading at 36%. Project
         // along (7, 15) in key-local pixels so tile boundaries disappear.
@@ -458,10 +533,10 @@ impl Paint<'_> {
                     secondary
                 } else {
                     let distance = 7 * (x - r.x) as u32 + 15 * dy;
-                    let alpha = (dark::COLOR_RIM_C >> 24) * fade.saturating_sub(distance) / fade;
-                    let face = blend(dark::COLOR_RIM_C, secondary, alpha as u8);
+                    let alpha = (highlight >> 24) * fade.saturating_sub(distance) / fade;
+                    let face = blend(highlight, secondary, alpha as u8);
                     if dy < self.scale {
-                        blend(dark::COLOR_RIM_B, face, (dark::COLOR_RIM_B >> 24) as u8)
+                        blend(rim, face, (rim >> 24) as u8)
                     } else {
                         face
                     }
@@ -480,6 +555,136 @@ impl Paint<'_> {
             color,
         );
     }
+    fn small(&mut self, x: u32, y: u32, value: &str, color: u32) {
+        self.text(x, y, value, Size::Small, Weight::Regular, color);
+    }
+    fn heading(&mut self, x: u32, y: u32, value: &str) {
+        self.text(x, y, value, Size::Body, Weight::Semibold, self.palette.text);
+    }
+    fn history_row(&mut self, rect: Rect, model: &Model, id: usize) {
+        let r = self.physical(rect);
+        let focus = model.active() && model.history_focus() == Some(id);
+        let hot = model.hover() == Some(id) || model.pressed() == Some(id);
+        let radius = if self.high_contrast {
+            0
+        } else {
+            row::RADIUS * self.scale
+        };
+        let (bg, border) = if self.high_contrast {
+            (self.palette.surface, self.palette.border)
+        } else {
+            (
+                token!(self.light, COLOR_SURFACE_INSET),
+                token!(self.light, COLOR_LINE),
+            )
+        };
+        self.canvas.rounded_rect(r, radius, bg);
+        self.canvas.stroke_rounded_rect(
+            r,
+            radius,
+            if focus { 2 } else { 1 } * self.scale,
+            if focus || hot {
+                self.palette.accent
+            } else {
+                border
+            },
+        );
+    }
+
+    fn history_summary(&mut self, model: &Model, r: Rect) {
+        self.history_row(r, model, HISTORY_BUTTON);
+        let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let y = r.y + 3;
+        let mut x = r.x + 8;
+        let right = r.x + r.width - 8;
+        let answer = model.calculation(0).map(|(_, a)| a);
+        let value = answer.map(|a| a.value.format());
+        let label = value.as_ref().map_or(EMPTY, |v| v.as_str());
+        let prefix = if answer.is_some_and(|a| a.rounded) {
+            "~"
+        } else {
+            ""
+        };
+        let left = right - font.measure(label).div_ceil(self.scale);
+        self.small(x, y, UI.editor_history, self.palette.text);
+        x += font.measure(UI.editor_history).div_ceil(self.scale) + 8;
+        self.small(x, y, "(H)", self.palette.muted);
+        x += font.measure("(H)").div_ceil(self.scale) + 4;
+        let offset = font.measure(prefix).div_ceil(self.scale);
+        if x + offset <= left {
+            self.small(left - offset, y, prefix, self.palette.muted);
+            self.small(left, y, label, self.palette.muted);
+        }
+    }
+
+    fn history(&mut self, model: &Model, layout: Layout) {
+        let count = model.recent_count();
+        let p = self.palette;
+        self.heading(layout.x, 1, UI.editor_history);
+        if count == 0 {
+            self.heading(layout.x + 12, 44, EMPTY);
+            self.small(layout.x + 12, 70, SESSION, p.muted);
+        }
+        for id in 0..model.history_actions() {
+            let r = layout.history_action(model, id);
+            if !self.physical(r).intersects(self.canvas.bounds()) {
+                continue;
+            }
+            self.history_row(r, model, id);
+            let x = r.x + 12;
+            let Some((formula, answer)) = model.calculation(id) else {
+                let label = if count != 0 && id == count {
+                    CLEAR
+                } else {
+                    UI.close
+                };
+                self.small(x, r.y + 3, label, p.text);
+                continue;
+            };
+            let value = answer.value.format();
+            let stacked = r.height >= 48;
+            let y = r.y + (r.height - if stacked { 44 } else { 22 }) / 2;
+            let body = Font::new(Size::Body, Weight::Semibold, self.scale == 2);
+            let offset = if answer.rounded {
+                self.heading(x, y, "~");
+                body.measure("~").div_ceil(self.scale)
+            } else {
+                0
+            };
+            self.heading(x + offset, y, value.as_str());
+            let left = if stacked {
+                x
+            } else {
+                x + offset + body.measure(value.as_str()).div_ceil(self.scale) + 10
+            };
+            let top = if stacked { y + 24 } else { y + 2 };
+            let font = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+            let room = (r.x + r.width - 12).saturating_sub(left) * self.scale;
+            let mut end = formula.len();
+            if font.measure(formula) > room {
+                let dots = font.measure("...");
+                end = 0;
+                let mut advance = 0;
+                for ch in formula.chars() {
+                    advance += font.advance(ch);
+                    if advance.div_ceil(64) + dots > room {
+                        break;
+                    }
+                    end += ch.len_utf8();
+                }
+                if room >= dots {
+                    self.small(
+                        left + font.measure(&formula[..end]).div_ceil(self.scale),
+                        top,
+                        "...",
+                        p.muted,
+                    );
+                }
+            }
+            self.small(left, top, &formula[..end], p.muted);
+        }
+    }
+
     fn formula(&mut self, model: &Model, layout: Layout) {
         let font = formula_font(self.scale);
         let (start, end, origin) = formula_span(model, layout, self.scale);
@@ -491,14 +696,14 @@ impl Paint<'_> {
         };
         if !self.high_contrast {
             self.canvas
-                .rounded_rect(bounds, radius, dark::COLOR_SURFACE_INSET);
+                .rounded_rect(bounds, radius, token!(self.light, COLOR_SURFACE_INSET));
         }
         let border = if model.active() && model.focus() == 0 {
             self.palette.accent
         } else if self.high_contrast {
             self.palette.border
         } else {
-            dark::HORIZON_LINE_STRONG
+            token!(self.light, HORIZON_LINE_STRONG)
         };
         self.canvas
             .stroke_rounded_rect(bounds, radius, self.scale, border);
@@ -533,6 +738,24 @@ impl Paint<'_> {
         }
         let value = &model.expression()[start..end];
         let y = top + height.saturating_sub(font.height()) / 2;
+        let label = Font::new(Size::Small, Weight::Regular, self.scale == 2);
+        let label_x = layout.x + field::INSET;
+        if !layout.compact
+            || (label_x + 12) * self.scale + label.measure(EXPRESSION) + font.measure("0") <= origin
+        {
+            let label_y = if layout.compact {
+                top + (height - label.height()) / 2
+            } else {
+                top + self.scale * 2
+            };
+            self.canvas.text(
+                (label_x * self.scale) as i32,
+                label_y as i32,
+                EXPRESSION,
+                label,
+                self.palette.muted,
+            );
+        }
         if value.is_empty() {
             self.canvas.text(
                 (origin - font.measure("0")) as i32,

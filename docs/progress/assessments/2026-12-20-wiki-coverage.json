@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "6e951a5ce1d12f463589fe5712e768896a15f003",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/wiki-coverage-2051",
+  "task": "Expand the English Wiki and reconcile the existing reader guides with the main repository",
+  "previous_score": 49,
+  "summary": "The Wiki explains research, requirements, implementation and evidence separately. Documentation changes add no native results or acceptance points. The score remains 49."
+}

@@ -11,7 +11,7 @@ chacha20 = { version = "=0.10.2", default-features = false, features = ["cipher"
 # direct dependency's zeroize feature wipes the stream wrapper and buffered keystream.
 cipher = { version = "=0.5.2", default-features = false, features = ["zeroize"] }
 hkdf-protected = { package = "hkdf", path = "vendor/hkdf-0.13.0", default-features = false, features = ["zeroize"] }
-sha2-kdf = { package = "sha2", version = "=0.11.1", default-features = false, features = ["zeroize"] }
+sha2-kdf = { package = "sha2", version = "=0.11.3", default-features = false, features = ["zeroize"] }
 zeroize = { version = "1.8.1", default-features = false }
 rand-core-rng = { package = "rand_core", version = "=0.10.1", default-features = false }
 

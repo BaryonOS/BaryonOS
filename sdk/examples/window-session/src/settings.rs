@@ -106,14 +106,46 @@ macro_rules! colors {
 /// The app tile is identical in both themes (MF9); its radial gradient is not
 /// a token, so the dark raised surface stands in for it.
 pub fn colors(theme: Theme) -> Colors {
+    macro_rules! horizon {
+        ($t:ident) => {{
+            use tokens::$t as h;
+            Colors {
+                panel: rgb(h::HORIZON_BG),
+                pane: rgb(h::HORIZON_BG),
+                inset: rgb(h::HORIZON_PANEL),
+                text: rgb(h::HORIZON_INK),
+                muted: rgb(h::HORIZON_MUTED),
+                line: over(h::HORIZON_HAIR, h::HORIZON_BG),
+                // Keep the accessible field outline. The Horizon hairline alone
+                // measures only 2.83:1 on the raised dark panel.
+                selection: over(h::HORIZON_MIST, h::HORIZON_BG),
+                ..colors!($t, tokens::dark::COLOR_SURFACE_RAISED)
+            }
+        }};
+    }
     match theme {
-        Theme::Dark => colors!(dark, tokens::dark::COLOR_SURFACE_RAISED),
-        Theme::Light => colors!(light, tokens::dark::COLOR_SURFACE_RAISED),
+        Theme::Dark => horizon!(dark),
+        Theme::Light => horizon!(light),
         Theme::Contrast => colors!(contrast, tokens::contrast::MATERIAL_TILE_BG),
     }
 }
 
-/// Categories retain the approved ab5 order.
+// Stable category indices also identify SEM1 actions and search results.
+const NAVIGATION: [usize; 11] = [0, 3, 1, 2, 6, 4, 5, PRIVACY, ACCESSIBILITY, 7, 10];
+const GROUPS: [(usize, &str); 4] = [
+    (0, UI.settings_device),
+    (3, UI.settings_connections),
+    (8, UI.settings_workspace),
+    (9, UI.settings_maintenance),
+];
+
+pub(super) fn category_focus(category: usize) -> usize {
+    NAVIGATION
+        .iter()
+        .position(|&id| id == category)
+        .map_or(0, |row| row + 1)
+}
+
 pub const CATEGORIES: [(&str, Icon); 11] = categories(&UI);
 
 const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
@@ -295,26 +327,41 @@ struct Layout {
     height: u32,
     nav: u32,
     nav_step: u32,
+    group_height: u32,
 }
 impl Layout {
     fn new(area: Rect, scale: u32) -> Self {
         let width = area.width / scale;
         let height = area.height / scale;
+        // Reserve a full row for About and keep every target visible without scrolling.
+        let group_height = if height >= 96 + 12 * 32 + 4 * 32 + 12 {
+            32
+        } else {
+            0
+        };
         Self {
             width,
             height,
             nav: (width / 3).min(264),
-            nav_step: (height.saturating_sub(156) / CATEGORIES.len() as u32).clamp(24, 36),
+            nav_step: if group_height == 0 {
+                (height.saturating_sub(156) / CATEGORIES.len() as u32).clamp(24, 34)
+            } else {
+                ((height - 108 - 4 * group_height) / 12).min(34)
+            },
+            group_height,
         }
     }
     fn bounds(&self, target: Target, row: usize, rows: usize) -> Rect {
         let (x, y, width, height) = match target {
             Target::Search => (12, BAR + 8, self.nav - 24, 36),
             // Pin About below the full list. Filtered rows follow their tab order.
-            Target::About if row == CATEGORIES.len() => (12, self.height - 60, self.nav - 24, 28),
+            Target::About if self.group_height == 0 && row == CATEGORIES.len() => {
+                (12, self.height - 60, self.nav - 24, 28)
+            }
             Target::Category(_) | Target::About => (
                 12,
-                96 + row as u32 * self.nav_step,
+                96 + row as u32 * self.nav_step
+                    + self.group_height * GROUPS.partition_point(|&(start, _)| start <= row) as u32,
                 self.nav - 24,
                 self.nav_step,
             ),
@@ -380,10 +427,26 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         .into_iter()
         .any(|label| matches(label, query));
     (0..CATEGORIES.len())
+        .map(move |row| {
+            if query.is_empty() {
+                NAVIGATION[row]
+            } else {
+                row
+            }
+        })
         .filter(move |&i| category_matches(i, query))
         .chain(about_matches(query).then_some(CATEGORIES.len()))
         .chain(extra_privacy.then_some(PRIVACY))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
+}
+pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
+    navigation_matches(query).map(|index| {
+        if index == CATEGORIES.len() {
+            Target::About
+        } else {
+            Target::Category(index)
+        }
+    })
 }
 fn about_matches(query: &str) -> bool {
     [
@@ -531,7 +594,10 @@ impl Settings {
         scale: u32,
         view: View<'_>,
     ) -> [Option<Entry>; MAX_CONTROLS] {
-        let l = Layout::new(area, scale);
+        let mut l = Layout::new(area, scale);
+        if !view.query.is_empty() {
+            l.group_height = 0;
+        }
         let mut out = [None; MAX_CONTROLS];
         let mut at = 0;
         let mut add = |target: Target, row, rows| {
@@ -551,12 +617,7 @@ impl Settings {
             at += 1;
         };
         add(Target::Search, 0, 0);
-        for (row, index) in navigation_matches(view.query).enumerate() {
-            let target = if index == CATEGORIES.len() {
-                Target::About
-            } else {
-                Target::Category(index)
-            };
+        for (row, target) in navigation_targets(view.query).enumerate() {
             add(target, row, 0);
         }
         if view.query.is_empty() {
@@ -615,6 +676,18 @@ impl Settings {
                 k.muted,
             );
         }
+        if l.group_height > 0 && view.query.is_empty() {
+            for (row, label) in GROUPS {
+                let b = l.bounds(Target::Category(NAVIGATION[row]), row, 0);
+                c.text(
+                    area.x + 22 * s,
+                    area.y + (b.y - 24) * s,
+                    label,
+                    small,
+                    k.muted,
+                );
+            }
+        }
         let controls = self.controls(area, scale, view);
         if !view.query.is_empty() && controls.iter().flatten().count() == 2 {
             c.text(
@@ -633,6 +706,12 @@ impl Settings {
             let inset = !navigation;
             if inset || selected {
                 c.rounded_rect(b, 7 * scale, if selected { k.selection } else { k.inset });
+            }
+            if selected {
+                c.fill_rect(
+                    Rect::new(b.x, b.y + 6 * s, 3 * scale, b.height - 12 * scale),
+                    k.text,
+                );
             }
             if entry.target == Target::Search {
                 c.stroke_rounded_rect(b, 7 * scale, scale, k.line_strong);

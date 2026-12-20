@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "2b637b8b38f92ea66c00ee186208b5bdd1895615",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-settings-rail",
+  "task": "Align the native Settings navigation with the Horizon groups and preserve category actions",
+  "criteria": [
+    "U02",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "U02 and U05 remain open. The eleven implemented categories and About follow the four Horizon groups where they fit, using stable action identities and the existing search and persistence paths. The ordinary package on fdd7daa4e completed three QEMU boots with Dark, Light and high contrast and preserved the selected settings after restart. A later observer-only change rejects a stale Light control on Dark. All five saved Settings observations passed that stricter check. Missing categories, full display and interaction equivalence, hardware and human validation remain open."
+}

@@ -23,7 +23,7 @@ kdf = { version = "0.1", optional = true }
 
 [dev-dependencies]
 hex-literal = "=1.0.0"
-sha2 = { version = "=0.11.1", default-features = false }
+sha2 = { version = "=0.11.3", default-features = false }
 
 [lints.rust]
 unsafe_code = "forbid"

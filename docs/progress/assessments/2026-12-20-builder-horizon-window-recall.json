@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "4c7e7e254394734d156aa0ece72f1f2fb76d0bee",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-window-recall",
+  "task": "Restore project choice, recall open windows and reuse Calculator history on the native Horizon desktop",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04 and U05 remain open. The ordinary package on b9e168d56 completed three cold QEMU boots. Two additional KVM boots showed the same switcher by click and Super+Tab, exact unsaved editor restoration, project filter focus on reopening, and Calculator recall and clearing. After restart the two document names, contents, revisions and both settings slots were checked offline. Only the host glyph expectation changed after packaging. The 1x, 2x and leaf-loss QEMU session probes on 4c7e7e254 passed with raw exit 33. These are isolated probes. Full screen fidelity, accessibility on the combined product, physical input and independent human evidence remain open."
+}
