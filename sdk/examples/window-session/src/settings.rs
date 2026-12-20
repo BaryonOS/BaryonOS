@@ -146,6 +146,7 @@ pub enum Target {
     Motion,
     PointerSize,
     KeepPointer,
+    PrimaryButton,
     Reset,
     UndoReset,
     Access,
@@ -178,6 +179,7 @@ impl Target {
             Self::KeepPointer => 87,
             Self::Reset => 88,
             Self::UndoReset => 89,
+            Self::PrimaryButton => 90,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -199,6 +201,7 @@ impl Target {
             87 => Self::KeepPointer,
             88 => Self::Reset,
             89 => Self::UndoReset,
+            90 => Self::PrimaryButton,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -208,6 +211,7 @@ impl Target {
         theme: Theme,
         reduced_motion: bool,
         pointer: (PointerSize, bool),
+        right_primary: bool,
     ) -> &'static str {
         match self {
             Self::Search => UI.find_settings,
@@ -227,6 +231,8 @@ impl Target {
             },
             Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
             Self::KeepPointer => UI.keep_pointer,
+            Self::PrimaryButton if right_primary => UI.primary_right,
+            Self::PrimaryButton => UI.primary_left,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
             Self::Access => UI.permissions,
@@ -243,9 +249,12 @@ impl Target {
         match self {
             Self::Search => Icon::Search,
             Self::Category(i) => CATEGORIES[i].1,
-            Self::About | Self::Theme | Self::Motion | Self::KeepPointer | Self::PointerSize => {
-                Icon::Settings
-            }
+            Self::About
+            | Self::Theme
+            | Self::Motion
+            | Self::KeepPointer
+            | Self::PointerSize
+            | Self::PrimaryButton => Icon::Settings,
             Self::Reset | Self::UndoReset => Icon::Settings,
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
@@ -274,6 +283,7 @@ pub struct View<'a> {
     pub focus: usize,
     pub reduced_motion: bool,
     pub pointer: (PointerSize, bool),
+    pub right_primary: bool,
     pub app_count: usize,
     pub network_detail: &'a str,
     /// The settings service keeps these choices across a restart.
@@ -349,14 +359,19 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
                 .map(|label| label.split_once(" · ").map_or(label, |(_, name)| name))
                 .any(|name| matches(name, query));
             theme_matches
-                || [labels.reduce, labels.pointer_standard, labels.keep_pointer]
-                    .into_iter()
-                    .any(|label| {
-                        matches(
-                            label.split_once(" · ").map_or(label, |(name, _)| name),
-                            query,
-                        )
-                    })
+                || [
+                    labels.reduce,
+                    labels.pointer_standard,
+                    labels.keep_pointer,
+                    labels.primary_left,
+                ]
+                .into_iter()
+                .any(|label| {
+                    matches(
+                        label.split_once(" · ").map_or(label, |(name, _)| name),
+                        query,
+                    )
+                })
         });
     let extra_privacy = !category_matches(PRIVACY, query)
         && [
@@ -483,6 +498,7 @@ impl Settings {
                 Target::Motion,
                 Target::PointerSize,
                 Target::KeepPointer,
+                Target::PrimaryButton,
             ],
             PRIVACY => &[Target::Access, Target::Lock, Target::Recovery],
             _ => &[],
@@ -523,7 +539,12 @@ impl Settings {
             out[at] = Some(Entry {
                 target,
                 bounds: physical(area, scale, l.bounds(target, row, rows)),
-                label: target.label(self.theme, view.reduced_motion, view.pointer),
+                label: target.label(
+                    self.theme,
+                    view.reduced_motion,
+                    view.pointer,
+                    view.right_primary,
+                ),
                 icon: match target {
                     Target::Motion if view.reduced_motion => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
@@ -707,6 +728,7 @@ pub enum Outcome {
         reduced_motion: bool,
         /// Pointer size and keep-pointer-visible (CURSOR-SYSTEM.md section 3).
         pointer: (record::PointerSize, bool),
+        right_primary: bool,
         defaulted: bool,
     },
     /// Nothing was confirmed; the previous state stays and a notice is shown.
@@ -733,7 +755,7 @@ pub enum Kind {
 /// shell shows its unavailable notice and local defaults, never as saved.
 /// A timeout or refused send never sets it.
 /// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
-/// the schema-3 pointer fields.
+/// the pointer settings.
 pub const REPORT: u64 = 928;
 pub const SHOWN: u64 = 1 << 56;
 pub const SHOWN_DEFAULTED: u64 = 1 << 57;
@@ -807,6 +829,7 @@ impl Client {
         theme: Theme,
         reduced_motion: bool,
         pointer: (PointerSize, bool),
+        right_primary: bool,
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
@@ -823,7 +846,8 @@ impl Client {
         let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
             .ok()?
             .with_contrast(contrast)
-            .with_pointer(pointer.0, pointer.1);
+            .with_pointer(pointer.0, pointer.1)
+            .with_right_primary(right_primary);
         self.set_record(now, desired)
             .map(|frame| (Kind::Set, frame))
     }
@@ -877,6 +901,7 @@ impl Client {
             theme: Theme::from_record(settings.theme(), settings.contrast()),
             reduced_motion: settings.reduced_motion(),
             pointer: (settings.pointer_size(), settings.keep_pointer_visible()),
+            right_primary: settings.right_primary(),
             defaulted: status == proto::DEFAULTED,
         })
     }

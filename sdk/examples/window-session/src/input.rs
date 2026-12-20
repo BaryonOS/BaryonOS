@@ -5,7 +5,35 @@ use nieuw_os_input_core::{
     wire::{self, Operation, Request},
     CancelReason, Error, Event,
 };
-use ui_core::{KeyAction, PhysicalKey};
+use ui_core::{KeyAction, MouseButtons, PhysicalKey};
+
+/// A settings reply arriving mid-drag must not change the matching release.
+#[derive(Clone, Copy, Default)]
+pub struct PrimaryButton(Option<bool>);
+
+impl PrimaryButton {
+    pub fn map(&mut self, mut event: Event, right_primary: bool) -> Event {
+        match &mut event {
+            Event::Mouse { input, .. } => {
+                let swap = self.0.unwrap_or(right_primary);
+                self.0 = (input.buttons.bits() != 0).then_some(swap);
+                if swap {
+                    input.buttons = swapped(input.buttons);
+                    input.changed = swapped(input.changed);
+                }
+            }
+            Event::Cancel(_) => self.0 = None,
+            _ => {}
+        }
+        event
+    }
+}
+
+fn swapped(buttons: MouseButtons) -> MouseButtons {
+    let bits = buttons.bits();
+    MouseButtons::checked((bits & 4) | ((bits & 1) << 1) | ((bits & 2) >> 1))
+        .expect("swapping two valid buttons preserves the three-bit mask")
+}
 
 const CAPACITY: usize = 16;
 #[derive(Clone, Copy)]
@@ -218,6 +246,33 @@ impl Queue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn primary_button_changes_apply_between_chords_and_after_resync() {
+        let mouse = |down, changed| Event::Mouse {
+            input: ui_core::MouseEvent {
+                dx: -4,
+                dy: 0,
+                buttons: ui_core::MouseButtons::checked(down).unwrap(),
+                changed: ui_core::MouseButtons::checked(changed).unwrap(),
+                x_overflow: false,
+                y_overflow: true,
+            },
+            x: 37,
+            y: 120,
+        };
+        let mut map = PrimaryButton::default();
+        assert_eq!(map.map(mouse(2, 2), true), mouse(1, 1));
+        assert_eq!(map.map(mouse(2, 0), false), mouse(1, 0));
+        assert_eq!(map.map(mouse(7, 5), false), mouse(7, 6));
+        assert_eq!(map.map(mouse(1, 6), false), mouse(2, 5));
+        assert_eq!(map.map(mouse(0, 1), false), mouse(0, 2));
+        assert_eq!(map.map(mouse(2, 2), false), mouse(2, 2));
+        let cancel = Event::Cancel(CancelReason::Resync);
+        assert_eq!(map.map(cancel, true), cancel);
+        assert_eq!(map.map(mouse(1, 1), true), mouse(2, 2));
+        assert_eq!(map.map(mouse(0, 1), true), mouse(0, 2));
+    }
+
     fn req(operation: Operation, id: u64, arg0: u64) -> [u8; wire::SIZE] {
         Request {
             operation,

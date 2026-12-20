@@ -365,6 +365,8 @@ catalog! {
     pointer_extra_large: "Pointer size · Extra large", "Aanwijzergrootte · Extra groot";
     keep_pointer_on: "Keep pointer visible · On", "Aanwijzer altijd tonen · Aan";
     keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
+    primary_left: "Primary mouse button · Left", "Primaire muisknop · Links";
+    primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
     pointer_changed: "Pointer setting changed.", "Aanwijzerinstelling aangepast.";
     permissions: "View permissions", "Toegangsrechten bekijken";
     recovery: "Recovery settings", "Herstelinstellingen";
