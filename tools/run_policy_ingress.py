@@ -30,6 +30,7 @@ import sys
 import time
 import uuid
 from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
+from evidence_paths import build_reference, qemu_report_command, report_error
 import run_product_boot as rpb
 import run_update as ru
 import update_disk as disk
@@ -258,7 +259,8 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
         start = time.monotonic()
         rc, out, err, timed_out, _, _ = ru.execute(args, env, timeout=TIMEOUT)
         (run_dir / "serial.txt").write_text(out, encoding="utf-8")
-        report.update(command=args, raw_qemu_exit=rc, timed_out=timed_out, duration_s=time.monotonic() - start,
+        report.update(command=qemu_report_command(args), raw_qemu_exit=rc, timed_out=timed_out,
+                      duration_s=time.monotonic() - start,
                       run_directory=run_dir.relative_to(ROOT).as_posix(), stdout=out, stderr=err)
         after, vars_after = (state_dir / "store.img").read_bytes(), vars_path.read_bytes()
         report.update(store_sha256=disk.sha256(after), store_unchanged=after == store,
@@ -276,10 +278,11 @@ def run_case(name, env, qemu, vars_before: bytes, frozen) -> tuple[dict, bytes]:
                 raise ValueError("the anchored digest is not the accepted policy body")
         report["passed"] = source_hash() == frozen
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
-    save_json(OUT / f"{name}.json", report)
+        report["error"] = report_error(error)
+    path = OUT / f"{name}.json"
+    save_json(path, report)
     print(f"B04 policy-ingress {name}: passed={report['passed']} raw={report.get('raw_qemu_exit')} "
-          f"{OUT / f'{name}.json'}")
+          f"{build_reference(path, ROOT)}")
     if "error" in report:
         print(report["error"])
     return report, vars_after
@@ -290,7 +293,7 @@ def main() -> int:
     parser.parse_args()
     if not OUT.is_relative_to(ROOT):
         # shortcut: run_update.qemu_command passes repository-relative paths; extend it if external builds are needed
-        raise SystemExit(f"error: NOS_BUILD_DIR must lie inside the repository for this runner (got {BUILD})")
+        raise SystemExit("error: NOS_BUILD_DIR must lie inside the repository for this runner")
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
@@ -322,7 +325,7 @@ def main() -> int:
             build()  # restore the normal artifacts, as tools/test.py does
         except Exception as exc:
             restore_error = exc
-            print(f"error: restoring normal artifacts failed: {exc}", file=sys.stderr)
+            print(f"error: restoring normal artifacts failed: {report_error(exc)}", file=sys.stderr)
     summary = dict(schema_version=1, source_sha256=frozen, cases=[r["case"] for r in results],
                    passed=len(results) == len(CASES) and all(r["passed"] for r in results))
     save_json(OUT / "summary.json", summary)

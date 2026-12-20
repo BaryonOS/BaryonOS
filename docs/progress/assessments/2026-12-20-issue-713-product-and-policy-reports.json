@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "a71831a59afad3ac9f5c984397f1c31c3aa0f4c3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-product-and-policy-reports",
+  "task": "Issue #713 - product boot and policy ingress diagnostics",
+  "previous_score": 49,
+  "summary": "Both TEST runners use portable command references and path-safe diagnostics. No change to boot policy or acceptance credit."
+}
