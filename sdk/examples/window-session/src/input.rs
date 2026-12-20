@@ -5,7 +5,6 @@ use nieuw_os_input_core::{
     wire::{self, Operation, Request},
     CancelReason, Error, Event,
 };
-use ui_core::{KeyAction, PhysicalKey};
 
 const CAPACITY: usize = 16;
 #[derive(Clone, Copy)]
@@ -55,15 +54,7 @@ impl Queue {
         let Event::Key(key) = item.event else {
             return false;
         };
-        key.action == KeyAction::Press
-            && key.modifiers.control()
-            && !key.modifiers.alt()
-            && !key.modifiers.super_key()
-            && !key.modifiers.shift()
-            && match header.operation {
-                ClipboardOperation::Copy => key.key == PhysicalKey::C,
-                ClipboardOperation::Paste => key.key == PhysicalKey::V,
-            }
+        ClipboardOperation::from_gesture(key) == Some(header.operation)
     }
     /// An offered event or focus cancellation must reach its real app ACK.
     pub fn has_pending(&self) -> bool {

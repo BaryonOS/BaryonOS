@@ -21,6 +21,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import build_reference, qemu_report_command, report_error
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
 FAILURES = ("PANIC", "FAIL")
@@ -171,7 +172,7 @@ class SilentEgd:
                 if pending:
                     raise ValueError("truncated EGD request")
         except Exception as error:
-            self.error = f"{type(error).__name__}: {error}"
+            self.error = report_error(error)
 
     def __exit__(self, *_):
         self._stop.set()
@@ -306,13 +307,14 @@ def run_keyring(case: str, *, timeout=MAX_TIMEOUT):
     (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
     report = dict(schema_version=1, case=case, kernel_feature=FEATURE[case], started_utc=started,
                   duration_s=duration, timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
-                  command=args, qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
-                  source_fingerprint_version=3, source_sha256=frozen, run_directory=str(run_dir),
+                  command=qemu_report_command(args), qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
+                  source_fingerprint_version=3, source_sha256=frozen, run_directory=build_reference(run_dir, BUILD),
                   kernel_sha256=manifest["kernel"]["sha256"], keyring=manifest.get("keyring"),
                   esp_sha256={p.relative_to(run_dir).as_posix(): sha256(p) for p in (run_dir / "esp").rglob("*") if p.is_file()},
                   stdout=stdout, stderr=stderr, passed=False)
     if fixture is not None:
         report["fault_fixture"] = fixture.evidence()
+        report["command"] = [arg.replace(str(fixture.path), "<fixture>/egd.sock") for arg in report["command"]]
     try:
         report["evidence"] = evaluate(case, stdout, rc, timed_out)
         if fixture is not None:
@@ -321,7 +323,7 @@ def run_keyring(case: str, *, timeout=MAX_TIMEOUT):
         if not report["passed"]:
             raise ValueError("source changed during run")
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     save_json(run_dir / "result.json", report)
     print(f"B01 {case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
     if "error" in report:

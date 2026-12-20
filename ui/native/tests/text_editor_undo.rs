@@ -1,4 +1,4 @@
-//! FR-A02 undo over the real controller, document session and v7 volume host
+//! FR-A02 undo/redo over the real controller, document session and v7 volume host
 //! harness. Host evidence only; it does not demonstrate a native editor run.
 #[allow(dead_code)]
 mod common;
@@ -107,6 +107,19 @@ fn ctrl_z_reverts_typed_words_to_the_clean_loaded_revision() {
             keys.control(&mut ui, PhysicalKey::Z);
             assert_eq!(ui.view().contents, Some("Café"));
             assert_eq!(ui.view().status, Status::Opened);
+            for expected in ["Café ", "Café ok ", "Café ok hi"] {
+                keys.control(&mut ui, PhysicalKey::Y);
+                assert_eq!(ui.view().contents, Some(expected));
+                assert_eq!(
+                    (ui.view().anchor, ui.view().caret),
+                    (expected.len(), expected.len())
+                );
+                assert_eq!(ui.view().status, Status::Dirty);
+            }
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("Café ok hi"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("Café ok "));
         });
         assert_eq!(host.borrow_mut().bytes(0), "Café".as_bytes());
     });
@@ -141,8 +154,14 @@ fn utf8_selection_replace_and_backspace_undo_then_save_and_reopen() {
             // The replaced UTF-8 selection returns intact and selected.
             assert_eq!(ui.view().contents, Some("aé☕z"));
             assert_eq!((ui.view().anchor, ui.view().caret), (1, 6));
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("axz"));
+            assert_eq!((ui.view().anchor, ui.view().caret), (2, 2));
+            keys.control(&mut ui, PhysicalKey::Z);
             keys.press(&mut ui, PhysicalKey::Y);
             assert_eq!(ui.view().contents, Some("ayz"));
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("ayz"), "new edit drops redo");
             keys.control(&mut ui, PhysicalKey::S);
             while !ui.advance_save().unwrap() {}
             assert!(matches!(ui.view().status, Status::Saved { .. }));
@@ -151,6 +170,17 @@ fn utf8_selection_replace_and_backspace_undo_then_save_and_reopen() {
             assert_eq!(ui.view().contents, Some("ayz"));
             // Reopen starts a fresh journal: the pre-save edits are gone.
             keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("ayz"));
+            assert!(!ui.document().is_dirty());
+        });
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadOnly, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.control(&mut ui, PhysicalKey::A);
+            assert_eq!(ui.insert(""), Err(Error::Storage(StorageError::ReadOnly)));
+            keys.control(&mut ui, PhysicalKey::Z);
+            keys.control(&mut ui, PhysicalKey::Y);
             assert_eq!(ui.view().contents, Some("ayz"));
             assert!(!ui.document().is_dirty());
         });
@@ -211,6 +241,18 @@ fn large_utf8_document_oversize_removal_resets_history() {
             keys.control(&mut ui, PhysicalKey::Z);
             assert_eq!(ui.view().contents, Some(""), "no partial or stale undo");
             assert!(ui.document().is_dirty());
+            // At the exact byte limit both the removal and the preceding
+            // insertion still fit, even in a document with a larger buffer.
+            let exact = &large[..undo::BYTES];
+            ui.insert(exact).unwrap();
+            keys.control(&mut ui, PhysicalKey::A);
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            assert_eq!(ui.view().contents, Some(""));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(exact));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(""));
+            assert!(ui.document().is_dirty());
             keys.press(&mut ui, PhysicalKey::Escape);
             assert_eq!(ui.view().screen, Screen::ConfirmClose);
         });
@@ -261,7 +303,121 @@ fn read_tool_saving_and_discard_refuse_or_clear_undo() {
     });
 }
 
-/// Shift+Ctrl+Z is reserved (no redo yet) and must not undo.
+#[test]
+fn cut_redo_respects_read_tool_and_reopen() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, "Café".as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.control(&mut ui, PhysicalKey::A);
+            assert_eq!(ui.clipboard_selection(), Some("Café"));
+            // The native adapter calls insert("") after the copy and input ACK.
+            ui.insert("").unwrap();
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.clipboard_selection(), Some("Café"));
+            ui.switch_tool().unwrap();
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("Café"));
+            ui.switch_tool().unwrap();
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some(""));
+            assert_eq!((ui.view().anchor, ui.view().caret), (0, 0));
+            assert_eq!(host.borrow_mut().bytes(0), "Café".as_bytes());
+            keys.control(&mut ui, PhysicalKey::Z);
+            ui.request_back().unwrap();
+            ui.open(0).unwrap();
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("Café"));
+            assert!(!ui.document().is_dirty());
+        });
+    });
+}
+
+#[test]
+fn redo_waits_for_explicit_save_and_tracks_the_saved_revision() {
+    scenario(|| {
+        let host = Host::new();
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.create().unwrap();
+            ui.insert("one ").unwrap();
+            ui.insert("☕é").unwrap();
+            keys.control(&mut ui, PhysicalKey::Z);
+            ui.save().unwrap();
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("one "));
+            while !ui.advance_save().unwrap() {}
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("one ☕é"));
+            assert!(ui.document().is_dirty());
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert!(!ui.document().is_dirty());
+        });
+        assert_eq!(host.borrow_mut().bytes(0), b"one ");
+    });
+}
+
+#[test]
+fn oversized_insert_remains_undoable_and_breaks_the_redo_chain() {
+    scenario(|| {
+        let host = Host::new();
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.create().unwrap();
+            ui.insert("first").unwrap();
+            ui.insert(&"x".repeat(undo::BYTES + 1)).unwrap();
+            ui.insert("last").unwrap();
+            keys.control(&mut ui, PhysicalKey::Z);
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("first"));
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("first"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(""));
+        });
+    });
+}
+
+#[test]
+fn rejected_replacement_preserves_full_undo_and_pending_redo() {
+    scenario(|| {
+        let host = Host::new();
+        with_buffers(128, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.create().unwrap();
+            for _ in 0..undo::EDITS {
+                ui.insert("é!").unwrap();
+            }
+            for _ in 0..2 {
+                keys.control(&mut ui, PhysicalKey::A);
+                assert_eq!(
+                    ui.insert(&"x".repeat(129)),
+                    Err(Error::Storage(StorageError::ContentTooLarge))
+                );
+                keys.control(&mut ui, PhysicalKey::Z);
+            }
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(
+                ui.view().contents,
+                Some("é!".repeat(undo::EDITS - 1).as_str())
+            );
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.view().contents, Some("é!".repeat(undo::EDITS).as_str()));
+            for _ in 0..undo::EDITS {
+                keys.control(&mut ui, PhysicalKey::Z);
+            }
+            assert_eq!(ui.view().contents, Some(""));
+        });
+    });
+}
+
+/// Shift+Ctrl+Z is reserved and must neither undo nor redo.
 #[test]
 fn shifted_ctrl_z_does_not_undo() {
     scenario(|| {
@@ -278,6 +434,9 @@ fn shifted_ctrl_z_does_not_undo() {
             };
             keys.send(&mut ui, PhysicalKey::Z, modifiers).unwrap();
             assert_eq!(ui.view().contents, Some("b"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            keys.send(&mut ui, PhysicalKey::Z, modifiers).unwrap();
+            assert_eq!(ui.view().contents, Some(""));
         });
     });
 }

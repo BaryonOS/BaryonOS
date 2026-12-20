@@ -384,6 +384,45 @@ class SynchronisationTests(unittest.TestCase):
             run_quietly(fake, apply=True)
         self.assertEqual(fake.mutations, [])
 
+    def test_count_change_restarts_membership_before_writing(self):
+        fake = self.fixture()
+        fake.open["issues"].append(issue(number=5))
+        starts = 0
+
+        def changing(token, query, variables):
+            nonlocal starts
+            if query is pc.PROJECT_QUERY and variables["cursor"] is None:
+                starts += 1
+                self.assertEqual(fake.mutations, [])
+            if "issues(" in query and variables["cursor"] == "2" and starts == 1:
+                # The board also changed. Retrying just the last page would
+                # apply an obsolete update and add an existing item again.
+                fake.items[0] = item(issue(number=3), "In Review", "i3")
+                fake.open["issues"].append(issue(number=6))
+            return fake(token, query, variables)
+
+        run_quietly(changing, apply=True)
+        self.assertEqual(starts, 2)
+        self.assertEqual([m for m in fake.mutations if m[0] == "add"],
+                         [("add", "I5"), ("add", "I6"), ("add", "PR4")])
+        self.assertFalse(any(m[1] == "i1" for m in fake.mutations))
+
+    def test_invalid_count_is_not_retried(self):
+        fake = self.fixture()
+        calls = 0
+
+        def invalid(token, query, variables):
+            nonlocal calls
+            calls += 1
+            data = fake(token, query, variables)
+            data["organization"]["projectV2"]["items"]["totalCount"] = True
+            return data
+
+        with self.assertRaises(RuntimeError):
+            run_quietly(invalid, apply=True)
+        self.assertEqual(calls, 1)
+        self.assertEqual(fake.mutations, [])
+
     def test_incomplete_pages_never_add_items(self):
         for connection in ("items", "issues", "pullRequests"):
             for problem in ("short", "missing", "repeat", "null", "duplicate", "changed"):

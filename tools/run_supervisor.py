@@ -12,6 +12,7 @@ import subprocess
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import build_reference, qemu_report_command, report_error
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
 FAILURES = ("PANIC", "FAIL")
@@ -195,8 +196,8 @@ def run_supervisor(case: str, *, timeout=MAX_TIMEOUT, smp: bool = False):
     (run_dir / "stderr.txt").write_text(stderr, encoding="utf-8")
     report = dict(schema_version=1, case=case, kernel_feature=feature, smp=smp, started_utc=started,
                   duration_s=duration, timeout_s=timeout, timed_out=timed_out, raw_qemu_exit=rc,
-                  command=args, qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
-                  source_fingerprint_version=3, source_sha256=frozen, run_directory=str(run_dir),
+                  command=qemu_report_command(args), qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
+                  source_fingerprint_version=3, source_sha256=frozen, run_directory=build_reference(run_dir, BUILD),
                   kernel_sha256=manifest["kernel"]["sha256"], supervisor=manifest.get("supervisor"),
                   esp_sha256={p.relative_to(run_dir).as_posix(): sha256(p) for p in (run_dir / "esp").rglob("*") if p.is_file()},
                   stdout=stdout, stderr=stderr, passed=False)
@@ -206,7 +207,7 @@ def run_supervisor(case: str, *, timeout=MAX_TIMEOUT, smp: bool = False):
         if not report["passed"]:
             raise ValueError("source changed during run")
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     save_json(run_dir / "result.json", report)
     print(f"K05 {'SMP ' if smp else ''}{case}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
     if "error" in report:

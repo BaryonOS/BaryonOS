@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import sys
 from common import ROOT, BUILD, run_logged, save_json, sha256, source_hash
+from evidence_paths import build_reference
 from build import build, M6B_FAULT_CASES
 from run import run_guest
 from run_m6b import run_m6b
@@ -25,7 +26,7 @@ def test_m6b():
     save_json(path,suite)
 
     def record(name, passed, evidence, requirements, **details):
-        suite['results'].append(dict(name=name,passed=bool(passed),evidence=str(evidence),
+        suite['results'].append(dict(name=name,passed=bool(passed),evidence=build_reference(evidence, BUILD),
                                     requirements=requirements,**details))
         save_json(path,suite)
         if not passed: raise RuntimeError(f'M6b gate failed: {name}')

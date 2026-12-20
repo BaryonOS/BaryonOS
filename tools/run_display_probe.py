@@ -21,6 +21,7 @@ import uuid
 from common import (ROOT, BUILD, TARGET, environment, firmware, qemu_machine,
                     run_logged, sha256, source_hash, without_acpi_diagnostics)
 from build_users import inspect_user
+from evidence_paths import qemu_report_command, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_graphics import Qmp, QmpPipe, ppm
 
@@ -303,11 +304,12 @@ def run_display_probe(*, build_directory=BUILD, run_root=None, machine=None,
     run_root = private_path(build / "run" if run_root is None else Path(run_root))
     require(run_root.resolve().is_relative_to(build), "Run outputs must stay inside the selected build directory")
     run_root.mkdir(parents=True, exist_ok=True)
+    run_root = run_root.resolve(strict=True)
     report_path = private_path(build / "display-probe-report.json")
     # Retire a prior pass before reading any new manifest/source. Invalid or
     # incomplete preparation must leave an explicit failed current attempt.
     publish_json(report_path, {"schema_version": 1, "passed": False, "stage": "preflight",
-                               "build_directory": str(build)})
+                               "build_directory": "."})
     frozen = source_hash()
     bound = validate_build(build, frozen)
     env = environment()
@@ -359,8 +361,20 @@ def run_display_probe(*, build_directory=BUILD, run_root=None, machine=None,
               "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash, "qemu_version": qemu_version,
               "firmware_sources": {name: str(source) for source, name in firmware_sources},
               "frozen_artifacts": inputs, "raw_qemu_exit": None, "timed_out": False, "timeout_s": timeout}
-    publish_json(report_path, report)
-    publish_json(directory / "result.json", report)
+
+    def save_report():
+        # Validate the actual launch paths in memory. Persist only portable
+        # references to the run and the names of independently hashed inputs.
+        relative = directory.relative_to(build).as_posix()
+        saved = dict(report, build_directory=".", cwd=relative, run_directory=relative,
+                     command=qemu_report_command(arguments), qemu_entry_path=Path(qemu).name,
+                     firmware_sources={name: source.name for source, name in firmware_sources})
+        if "qemu_implementation_path" in saved:
+            saved["qemu_implementation_path"] = Path(saved["qemu_implementation_path"]).name
+        publish_json(directory / "result.json", saved)
+        publish_json(report_path, saved)
+
+    save_report()
     start = time.monotonic()
     deadline = start + timeout
     process = control = None
@@ -423,13 +437,13 @@ def run_display_probe(*, build_directory=BUILD, run_root=None, machine=None,
         checks["build_artifacts_unchanged"] = True
         report["passed"] = all(checks.values())
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, root=ROOT, build=build)
         report["timed_out"] = isinstance(error, (TimeoutError, subprocess.TimeoutExpired)) or time.monotonic() >= deadline
         if (directory / "serial.txt").is_file():
             try:
                 report["stdout"] = serial_bytes(directory).decode("utf-8", "replace")
             except (OSError, ValueError) as serial_error:
-                report["serial_error"] = f"{type(serial_error).__name__}: {serial_error}"
+                report["serial_error"] = report_error(serial_error, root=ROOT, build=build)
         publish_json(directory / "qmp-trace.json", trace)
     finally:
         if process is not None and process.poll() is None:
@@ -441,8 +455,7 @@ def run_display_probe(*, build_directory=BUILD, run_root=None, machine=None,
         report["duration_s"] = time.monotonic() - start
         report["artifact_sha256"] = {path.relative_to(directory).as_posix(): sha256(private_path(path, regular=True))
                                      for path in directory.rglob("*") if path.is_file() and path.name != "result.json"}
-        publish_json(directory / "result.json", report)
-        publish_json(report_path, report)
+        save_report()
     return report
 
 
@@ -458,7 +471,8 @@ if __name__ == "__main__":
     result = run_display_probe(build_directory=args.build_dir, run_root=args.run_root, machine=args.machine,
                                qmp_transport=args.qmp_transport, vga_rom=args.vga_rom, vga_rom_sha256=args.vga_rom_sha256)
     print(result.get("stdout", ""), end="")
-    print(f'Display/input raw={result["raw_qemu_exit"]}; passed={result["passed"]}; {result["run_directory"]}')
+    run = Path(result["run_directory"]).relative_to(result["build_directory"]).as_posix()
+    print(f'Display/input raw={result["raw_qemu_exit"]}; passed={result["passed"]}; {run}')
     if "error" in result:
         print(result["error"])
     raise SystemExit(0 if result["passed"] else 1)

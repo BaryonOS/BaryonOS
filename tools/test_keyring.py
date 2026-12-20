@@ -9,6 +9,7 @@ import hashlib
 import subprocess
 import sys
 from common import BUILD, ROOT, save_json, source_hash
+from evidence_paths import host_check_report
 from build import build
 from run_keyring import FEATURE, run_keyring
 
@@ -39,10 +40,7 @@ def main() -> int:
     save_json(path, summary)
     for command in HOST:
         result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
-        totals = [line for line in (result.stdout + result.stderr).splitlines()
-                  if line.startswith(("test result:", "Ran ", "OK", "FAILED"))]
-        summary["host"].append({"command": command, "exit": result.returncode, "totals": totals,
-                                "stdout": result.stdout, "stderr": result.stderr})
+        summary["host"].append(host_check_report(result))
         if result.returncode != 0:
             summary["status"] = "failed"
             save_json(path, summary)

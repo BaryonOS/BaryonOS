@@ -5,7 +5,60 @@ Implementation contract, 2 November 2026. Baseline
 codex/native-clipboard-20261102. This does not close U02: fully measured
 interaction budgets and everyday format/capacity coverage remain necessary.
 
-## Use and authority
+## Cutting text in the native session
+
+The [desktop shortcut](DESKTOP-SHELL.md#default-keyboard-shortcuts) Ctrl+X
+uses the existing CLP1 Copy operation. The input client and compositor
+check the same press rule against their own outstanding event. Ctrl+X
+grants no Paste operation. As for Ctrl+C, the compositor clears the old
+clipboard before forwarding the press, including when a cut is refused.
+
+Only an explicit, editable selection in the document or Calculator
+expression can be cut. Read mode, the result, the keypad, empty selections
+and selections over 192 UTF-8 bytes leave the source text intact.
+The app removes the selection as one undoable edit after both the Copy
+reply and acknowledgement of that original input event. Losing the ACK
+can leave a copy on the clipboard, but the app keeps the source text.
+Cut never saves to storage.
+
+Ctrl+Z and Ctrl+Y move a document edit between two bounded journals.
+Each direction holds up to 32 entries and 1,024 removed bytes for the open
+draft. A failed edit leaves both journals intact. A new accepted edit
+discards the redo branch. If the inverse would exceed the byte limit, the
+operation can still succeed, but its destination journal is cleared. No
+partial edit is recorded. Read mode cannot replay changes.
+
+### Ordinary desktop check at `96894925c`
+
+1. Boot the packaged network desktop without a NIC. Use the existing
+   three-boot product check to save a document, change settings, search,
+   reopen and edit. The confirmed second revision contains `baryon 2026x`.
+2. Continue from a private copy of that volume on the same read-only
+   boot image. Search for `baryon` and open the document. Press Ctrl+A,
+   Ctrl+X, Ctrl+Z, End, Ctrl+Y and Ctrl+V. Observe an empty editor after cut
+   and redo, and the original text after undo and paste.
+3. Move to the end and switch to Calculator. Enter `314`, select all and
+   cut. Undo and redo in Calculator. Switch back, paste and save. Check
+   the 15-byte save acknowledgement and the exact third revision
+   `baryon 2026x314` on disk. Cold-start, search and reopen it.
+4. Cold-start again. Delete the document, open Recently deleted with
+   Alt+R and cancel permanent deletion using the default Enter action.
+   On the next boot verify that searching for `314` returns no result.
+   Press Esc. The query stays visible. Press Alt+R and Enter to restore
+   the item. Cold-start again, search for `314` and reopen revision 5.
+   Verify the same name and bytes, unchanged other entries and an
+   unchanged volume after reopening.
+
+All eight QEMU TCG boots used boot image SHA-256
+`30ce3f5e59c835ee21d91213fc3b543877143ac3c9e67a370cf61eefc75036f6`.
+The final two volume digests agreed at
+`b68af5dc13eeca77a882435db18519f02cedc21ebcf9c3035c0faecf9fc46c83`.
+Boots 4–8 were a local QMP continuation outside hosted CI. Each stop
+used QMP quit. The separate window probes at scales 1 and 2 each
+passed with raw exit 33. These checks do not establish graceful shutdown, account isolation, physical
+interaction latency or full U02 acceptance.
+
+## Original copy and paste contract (2 November 2026)
 
 Ctrl+C copies only explicitly selected text from the active Materiaal or
 Calculator window. Ctrl+V replaces the selection or inserts at the cursor.
@@ -54,7 +107,7 @@ Pasting does not perform a calculation.
 Compositor crash/restart clears its clipboard and revokes all tickets; the
 app document and expression remain according to the existing recovery
 contract. This is not an account/authentication boundary. Other applications,
-password fields, media formats, cutting and clipboard history are not implied.
+password fields, media formats and clipboard history are not implied.
 
 ## Write scopes and acceptance
 
