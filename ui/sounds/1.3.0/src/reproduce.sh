@@ -2,6 +2,8 @@
 # Read-only inputs, no network, disposable output. The review checklist is optional.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+design="$PWD/../../design"
+if [[ ! -f "$design/system/tokens.css" ]]; then design="$PWD/reference/design"; fi
 review=()
 if [[ -n ${ECC_SKILL:-} ]]; then
     test -r "$ECC_SKILL/SKILL.md"
@@ -12,6 +14,9 @@ bwrap --clearenv --unshare-all --die-with-parent --new-session --ro-bind /usr /u
  --dev /dev --proc /proc --tmpfs /tmp --setenv PATH /usr/bin --setenv LC_ALL C.UTF-8 \
  --setenv OPENBLAS_NUM_THREADS 1 \
  --setenv LD_LIBRARY_PATH /usr/lib/x86_64-linux-gnu/blas:/usr/lib/x86_64-linux-gnu/lapack \
+ --ro-bind "$design/system/tokens.css" "/design/system/tokens.css" \
+ --ro-bind "$design/fonts/Inter[opsz,wght].ttf" "/design/fonts/Inter[opsz,wght].ttf" \
+ --ro-bind "$design/fonts/OFL-Inter.txt" "/design/fonts/OFL-Inter.txt" \
  --ro-bind "$PWD" /baseline --tmpfs /lab --chdir /lab /bin/bash -euo pipefail -c '
 test ! -e /home && test ! -e /run
 test ! -w /baseline

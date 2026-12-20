@@ -36,8 +36,13 @@ def package(work,name):
     print(name,len(listing(root)),'files checked from both archives')
     return [image,archive]
 def builder(out):
+    from page import DESIGN, CSS, FONT, NOTICE
     for folder in ('src','docs','native','masters','records','reference'):
         shutil.copytree(HOME/folder,out/folder,ignore=shutil.ignore_patterns('__pycache__','*.pyc'))
+    for path in (CSS, FONT, NOTICE):
+        dest=out/'reference/design'/path
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(DESIGN/path, dest)
     shutil.copyfile(HOME/'README.md',out/'README.md')
     return out
 

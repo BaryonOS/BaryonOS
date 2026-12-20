@@ -12,8 +12,21 @@ try {
 const p=await browser.newPage({offline:true,viewport:{width:1440,height:1000}});
 const errors=[];
 p.on('pageerror',err=>errors.push(err.message));
-p.on('request',req=>{if(req.url()!==file&&!req.url().startsWith('data:'))errors.push(req.url().slice(0,100))});
-await p.goto(file);await p.waitForTimeout(200);
+p.on('request',req=>{if(req.url()!==file&&!req.url().startsWith('data:'))errors.push(req.url().slice(0,100));});
+await p.goto(file);
+await p.evaluate(()=>document.fonts.ready);
+assert.ok(await p.evaluate(()=>[...document.fonts].some(f=>f.family==='Inter' && f.status==='loaded')));
+assert.match(await p.locator('#inter-license').textContent(),/SIL OPEN FONT LICENSE/i);
+assert.deepEqual(await p.evaluate(()=>{
+ const style=getComputedStyle(document.documentElement);
+ const value=k=>style.getPropertyValue('--'+k).trim();
+ return [
+   ['body','fontSize','type-body-size'],
+   ['h1','fontSize','type-display-size'],
+   ['.primary','fontWeight','font-weight-strong'],
+   ['.box','borderTopLeftRadius','radius-control'],
+ ].filter(([selector,key,role])=>getComputedStyle(document.querySelector(selector))[key]!==value(role));
+}),[]);
 const snap=async name=>p.screenshot({path:path.join(home,'logs/ui/'+name+'.png')});
 await snap('desktop');
 if(errors.length)throw Error(errors.join(','));
@@ -25,17 +38,22 @@ const playing=async()=>p.waitForFunction(()=>active&&ctx.state==='running',null,
 const choose=(s,x)=>p.selectOption(s,{label:x});
 await idle();assert.equal(await get('typeof ctx'),'undefined');
 assert.equal(await p.locator('#list .row').count(),59);
+assert.equal(await p.locator('#featured').getByRole('button',{name:/^Play .+ · [0-9.]+ s$/}).count(),8);
 assert.equal(await get('document.images[0].naturalWidth>0'),true);
 
 assert.equal(await get("current"),"family/startup");
 await p.emulateMedia({reducedMotion:'reduce'});assert.equal(await get('quiet()'),true);
+assert.equal(await get("token('motion-duration-selection')"),'0ms');
 await p.emulateMedia({reducedMotion:'no-preference'});
-await p.locator('#featured .take').first().focus();await p.keyboard.press('Enter');await playing();
+const first=p.locator('#featured .take').first();
+await first.focus();await p.keyboard.press('Enter');await playing();
 assert.equal(await get('active.source.buffer.length'),3820*48);
+assert.equal(await p.getByRole('button',{name:'Stop Startup Session · 3.82 s',exact:true}).count(),1);
 await p.keyboard.press('Escape');await idle();
 await p.reload();
 for(const width of [320,390,768,1024,1440]){
  await p.setViewportSize({width,height:width<450?844:980});
+ assert.equal(await get("getComputedStyle(document.querySelector('h1')).letterSpacing"),'normal');
  for(const view of ['round','library','voices','compare','context']){
   await click('[data-show='+view+']');
   assert.equal(await get('document.documentElement.scrollWidth<=innerWidth'),true,'overflow '+width+' '+view);
@@ -79,11 +97,11 @@ await click('[data-show=compare]');await click('#blind');await click('#blind');a
 await click('[data-show=context]');
 await p.evaluate(()=>{
  const original=ctx.decodeAudioData.bind(ctx);
- ctx.decodeAudioData=async b=>{await new Promise(r=>setTimeout(r,220));return original(b)};
+ ctx.decodeAudioData=async b=>{await new Promise(r=>setTimeout(r,220));return original(b);};
  simulate('battery.critical');simulate('device.connected');
 });
 await match('#scene',/Higher priority/);await playing();await click('#stop');
-await p.evaluate(()=>{simulate('device.connected');$('focus').click()});
+await p.evaluate(()=>{simulate('device.connected');$('focus').click();});
 await p.waitForTimeout(330);await idle();assert.equal(await get('pending===null'),true);
 await click('#focus');await p.evaluate(()=>delete ctx.decodeAudioData);
 await click('#begin');await idle();await match('#scene',/Awaiting/);
@@ -98,7 +116,7 @@ await click('[data-show=library]');await click('#list .round');await idle();awai
 await click('#list [data-key="family/timer"]');await playing();assert.equal(await get('active.gain.gain.value<.13'),true);
 await p.waitForTimeout(274);assert(await get('progress>0'));
 await click('#stop');await click('#settings');await choose('#mode','Full');await click('#close');
-await p.evaluate(()=>{window.scrollTo(0,0);$('play').focus()});await p.keyboard.press('Enter');await playing();await p.keyboard.press('Escape');await idle();
+await p.evaluate(()=>{window.scrollTo(0,0);$('play').focus();});await p.keyboard.press('Enter');await playing();await p.keyboard.press('Escape');await idle();
 console.log('Playback, keyboard, chart, mono, solos, blind reveal, dark, focus, reduced, silent, file gates, priority and debounce OK');
 await p.reload();
 await click('[data-show=context]');
@@ -116,7 +134,7 @@ for (const w of [1440,390,320]){
  assert.equal(await get('document.documentElement.scrollWidth<=innerWidth'),true);
  assert.ok(await get("$('alerts').nextElementSibling.getBoundingClientRect().top>$('alerts').getBoundingClientRect().bottom"));
  assert.ok(await p.isVisible('#urgentAlert')&&await p.isVisible('#powerAlert'));
- await snap('warnings'+w)
+ await snap('warnings'+w);
 }
 await click('#dismissAlerts');assert.equal(await p.isVisible('#alerts'),false);
 assert.equal(await get('document.activeElement.id'),'sceneTitle');
@@ -127,21 +145,21 @@ for (const slider of ['master','Notifications']){
   let release;
   const saved=ctx.decodeAudioData.bind(ctx);
   const held=new Promise(resolve=>{ctx.decodeAudioData=b=>{
-   resolve();return new Promise(done=>{release=()=>done(saved(b))})
-  }});
+   resolve();return new Promise(done=>{release=()=>done(saved(b));});
+  };});
   const request=preview('family/timer');await held;
   const original=$(id).value;
-  for(const v of [0,original]){$(id).value=v;$(id).dispatchEvent(new Event('input'))}
+  for(const v of [0,original]){$(id).value=v;$(id).dispatchEvent(new Event('input'));}
   release();await request;delete ctx.decodeAudioData;
-  return !pending&&!active
+  return !pending&&!active;
  },slider);
- assert.equal(cancelled,true,slider+' restored a cancelled sound')
+ assert.equal(cancelled,true,slider+' restored a cancelled sound');
 }
 await p.reload();await click('[data-show=context]');
 // Drive only the simulation clock, retaining real decoding and audio scheduling.
-await p.evaluate(()=>{window.simTime=1000;performance.now=()=>window.simTime});
+await p.evaluate(()=>{window.simTime=1000;performance.now=()=>window.simTime;});
 const at=async(ms,id)=>{
- await p.evaluate(t=>{window.simTime=1000+t},ms);await click('[data-sim="'+id+'"]')
+ await p.evaluate(t=>{window.simTime=1000+t;},ms);await click('[data-sim="'+id+'"]');
 };
 await at(0,'message');await playing();await click('#stop');
 await at(9999,'message');await match('#scene',/Repeat suppressed/);await idle();
@@ -171,7 +189,7 @@ const embedded=await p.evaluate(async()=>{
     const b=await off.decodeAudioData(Uint8Array.from(atob(s.pcm),x=>x.charCodeAt(0)).buffer);
     if(b.length!==48*s.ms||b.numberOfChannels!==2||b.sampleRate!==48000)throw Error(k);
  }
- return Object.keys(sounds).length
+ return Object.keys(sounds).length;
 });
 console.log('Offline decode',embedded);
 
@@ -188,5 +206,5 @@ await click('#stop');await click('#install');await click('[data-install="install
 assert.equal(await get('active.e.id'),'install.done');
 assert.deepEqual(errors,[]);
 console.log('PASS',browser.version(),'all 59 exact masters, new controls, assistance, installer decisions, no external requests');
-} finally {await browser.close()}
-})().catch(err=>{console.error(err);process.exitCode=1});
+} finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

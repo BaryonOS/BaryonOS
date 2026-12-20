@@ -1,9 +1,30 @@
-"""Compile a single local document. No runtime network, web fonts or file server."""
+"""Compile a single local document. No runtime network or file server."""
 import json,base64
+from html import escape
 from instrument import *
 
 def encoded(path):
     return base64.b64encode((HOME/path).read_bytes()).decode()
+
+# The archive carries these same three repository inputs for standalone use.
+DESIGN = HOME.parent.parent / 'design'
+if not (DESIGN / 'system/tokens.css').is_file():
+    DESIGN = HOME / 'reference/design'
+FONT = 'fonts/Inter[opsz,wght].ttf'
+NOTICE = 'fonts/OFL-Inter.txt'
+CSS = 'system/tokens.css'
+
+
+def orbital(template):
+    # Use the product generator's output verbatim except for the offline font URL.
+    css = (DESIGN / CSS).read_text()
+    url = '../fonts/Inter%5Bopsz,wght%5D.ttf'
+    if css.count(url) != 1:
+        raise ValueError('Check the canonical Inter URL before embedding the stylesheet')
+    css = css.replace(url, 'data:font/ttf;base64,' + encoded(DESIGN / FONT))
+    notice = '\n'.join(line.rstrip() for line in (DESIGN / NOTICE).read_text().splitlines())
+    return template.replace('ORBITAL_CSS', css).replace('INTER_NOTICE', escape(notice))
+
 
 def plot(x):
     peak=np.max(np.abs(x),axis=1)
@@ -61,7 +82,7 @@ def build():
     melody,lines=score()
     notes=[({'piano':0,'felt':0,'harp':1,'strings':3,'cello':3}[k],a,d,hz(n)) for k,a,n,d,*_ in lines]
     notes.extend((2,a,(melody[i+1][0] if i+1<len(melody) else BOW_END)-a,hz(n)) for i,(a,n,_) in enumerate(melody) if i>=2)
-    template=(HOME/'src/lab.html').read_text()
+    template=orbital((HOME/'src/lab.html').read_text())
     html=template.replace('MARK_DATA',encoded('reference/mark-primary.svg')).replace(
         'SOUND_DATA',json.dumps([events,data,notes],ensure_ascii=False,separators=(',',':')).replace('</','<\\/'))
     (HOME/'index.html').write_text(html)
