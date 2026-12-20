@@ -219,7 +219,10 @@ class ImageSbomTests(unittest.TestCase):
 
     def test_the_licence_constants_match_the_repository_sbom(self):
         import sbom
-        self.assertEqual((image_sbom.PROJECT_LICENCE, image_sbom.MPL_CUT_OFF), (sbom.PROJECT_LICENCE, sbom.MPL_CUT_OFF))
+        metadata = self.run_build()["metadata"]
+        self.assertEqual(metadata["component"]["licenses"], [{"expression": sbom.PROJECT_LICENCE}])
+        first_party = next(p["value"] for p in metadata["properties"] if p["name"] == "baryonos:first-party")
+        self.assertIn(f"cut-off {sbom.MPL_CUT_OFF} of files", first_party)
 
     def test_the_default_profile_scans_default_features(self):
         # tools/build.py records null features for the default image and builds without --features.

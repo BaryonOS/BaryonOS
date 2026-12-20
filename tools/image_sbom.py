@@ -35,7 +35,6 @@ import crate_notices  # noqa: E402
 import package_windows_qemu  # noqa: E402
 import sbom_sources as sbom  # noqa: E402
 from common import ROOT, sha256, source_hash  # noqa: E402
-from sbom_sources import MPL_CUT_OFF, PROJECT_LICENCE  # noqa: E402
 
 ESP_FILES = {"EFI/BOOT/BOOTX64.EFI": "loader", "kernel.elf": "kernel"}
 # Embedded ELFs tools/build.py records outside materiaal.apps, and the SDK package that builds each.
@@ -299,7 +298,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
         "metadata": {
             "component": {"type": "operating-system", "bom-ref": "baryonos", "name": "Baryon OS",
-                          "version": commit, "licenses": [{"expression": PROJECT_LICENCE}]},
+                          "version": commit, "licenses": [{"expression": sbom.PROJECT_LICENCE}]},
             "properties": [
                 {"name": "baryonos:scope", "value": "per-image link set of one built image"},
                 {"name": "baryonos:profile", "value": manifest["profile"]},
@@ -307,7 +306,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                 {"name": "baryonos:loader-feature", "value": manifest["loader_feature"] or "default"},
                 {"name": "baryonos:source-sha256", "value": manifest["source_sha256"]},
                 {"name": "baryonos:first-party", "value": "first-party code (not listed): the project licence; versions up to cut-off "
-                                                          f"{MPL_CUT_OFF} of files in the repository's MPL-2.0 file register keep their "
+                                                          f"{sbom.MPL_CUT_OFF} of files in the repository's MPL-2.0 file register keep their "
                                                           "earlier MPL-2.0 grant; that grant is not part of this expression"},
                 {"name": "baryonos:not-covered", "value": "firmware, model data (R03 item 2)"},
             ],
