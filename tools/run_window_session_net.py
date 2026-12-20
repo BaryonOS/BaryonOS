@@ -1084,6 +1084,12 @@ SCOPES = {"resolve": "C4 TEST profile: window session plus the N02 client-profil
                                  "failure; no hardware"}
 
 
+def final_read_error(previous: str | None, error: Exception) -> str:
+    """Keep the original control failure first if the post-stop serial read also fails."""
+    detail = report_error(error, build=BUILD)
+    return f"{previous}; {detail}" if previous and previous != detail else detail
+
+
 def stopped_boot(case: str, command: list[str], directory: Path, env: dict, timeout: int, check) -> dict:
     """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
     after which QEMU is stopped while the session still runs."""
@@ -1157,7 +1163,7 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
         text = TimedSerial()(path) if case in TIMED_LINK else serial_head(path)
     except (OSError, ValueError) as error:
         text = b""
-        control_error = report_error(error, build=BUILD)
+        control_error = final_read_error(control_error, error)
     return {"serial": text, "evidence": control.evidence() if control is not None else None, "alive": alive,
             "settle_completed": settle_completed, "returncode": process.returncode,
             "duration_s": round(time.monotonic() - start, 3), "control_error": control_error}
@@ -1239,7 +1245,7 @@ def run_case(case: str, command: list[str], directory: Path, env: dict, timeout:
         serial = serial_head(directory / "serial.txt")
     except (OSError, ValueError) as error:
         serial = b""
-        report["control_error"] = report_error(error, build=BUILD)
+        report["control_error"] = final_read_error(report.get("control_error"), error)
     passed, error = evaluate_case(case, serial, process.returncode, wire, evidence, link_control)
     if report.get("control_error"):
         passed, error = False, report["control_error"]

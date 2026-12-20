@@ -582,10 +582,10 @@ class ProductSettleLifecycle(unittest.TestCase):
                                                  lambda hook: control(toggles, hook.phase)))
 
             def serial(_):
-                if link_eol is not None:
-                    return CYCLE.replace(b"\n", link_eol)
                 if serial_error == "always" or serial_error == "after-stop" and process.returncode is not None:
                     raise ValueError(f"serial log exceeds size limit: {root / 'serial.txt'}")
+                if link_eol is not None:
+                    return CYCLE.replace(b"\n", link_eol)
                 result = MANIFESTS + STARTING
                 if clock[0] >= ready_at:
                     result += record() + SERVED
@@ -666,6 +666,14 @@ class ProductSettleLifecycle(unittest.TestCase):
                 self.assertFalse(report["passed"])
                 self.assertIn("serial log exceeds size limit", report["error"])
                 self.assertIn("serial.txt", report["error"])
+
+    def test_failed_final_read_preserves_the_handshake_error_first(self):
+        with patch.object(runner.ProductLinkHandshake, "__call__", side_effect=RuntimeError("QMP closed")):
+            report = self.run_clock_case(link_eol=b"\n", serial_error="after-stop")
+        self.assertFalse(report["passed"])
+        self.assertTrue(report["control_error"].startswith("RuntimeError: QMP closed"))
+        self.assertIn("serial log exceeds size limit", report["control_error"])
+        self.assertEqual(report["error"], report["control_error"])
 
 class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
