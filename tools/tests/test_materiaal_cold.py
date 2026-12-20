@@ -822,7 +822,7 @@ class ProductBundleTests(unittest.TestCase):
         notice_hashes = {stage: hashlib.sha256(mark * (160 * 22 * 3)).hexdigest()
                          for stage, mark in notices.items()}
 
-        def search_frame(matched):
+        def search_frame(matched, *, light=False):
             # Synthetic pixel states test only the host observer. These are
             # deliberately not native screenshots or drawing-correctness data.
             state = bytearray(pixels)
@@ -832,6 +832,12 @@ class ProductBundleTests(unittest.TestCase):
                     start = (row * width + x) * 3
                     state[start:start + w * 3] = color * w
 
+            if light:
+                fill(0, 0, 1280, 44, b"\xed\xf0\xf7")
+                fill(24, 76, 888, 38, b"\xff\xfd\xf9")
+                fill(928, 102, 328, 38, b"\xff\xfd\xf9")
+                if not settings.get("stale_orbit"):
+                    fill(0, 682, 1280, 38, b"\xff\xff\xff")
             for x in (60, 884):
                 fill(x, 615, 1, 1, b"\x11\x14\x1d")
             fill(58, 220, 429, 130, b"\x11\x14\x1d")
@@ -909,7 +915,7 @@ class ProductBundleTests(unittest.TestCase):
                             state[at:at + 480] = notices[stage] * 480
                         path.write_bytes(b"P6\n1280 720\n255\n" + state)
                     elif path.name.startswith("ready-"):
-                        path.write_bytes(search_frame(None))
+                        path.write_bytes(search_frame(None, light=settings is not None and number == 2))
                     elif path.name.startswith("search-empty-"):
                         path.write_bytes(search_frame(unfiltered_search))
                     elif path.name.startswith("search-match-"):
@@ -1061,6 +1067,7 @@ class ProductBundleTests(unittest.TestCase):
                                       *runner.SETTINGS_CLOSE_KEYS])
         self.assertEqual(first["settings_disk"]["value"], runner.SETTINGS_LIGHT)
         self.assertEqual(light["settings_shown"], list(runner.SETTINGS_BOOT_2))
+        self.assertTrue(light["stages"][0]["light_shell_observed"])
         for entry in (light, final):
             self.assertGreater(entry["settings_served_before_input"], 0)
             self.assertEqual(entry["stages"][0]["stage"], "ready")
@@ -1121,6 +1128,12 @@ class ProductBundleTests(unittest.TestCase):
     def test_light_read_back_without_a_service_reply_never_accepts_input(self):
         report, failure, _, controls, _ = self.product_lifecycle(settings={"served": 0})
         self.assertIsInstance(failure, TimeoutError)
+        self.assertFalse(report["passed"])
+        self.assertFalse(any(item["request"]["execute"] == "send-key" for item in controls[1].trace))
+
+    def test_light_readback_cannot_pass_with_an_unpainted_orbit(self):
+        report, failure, _, controls, _ = self.product_lifecycle(settings={"stale_orbit": True})
+        self.assertIn("did not paint", str(failure))
         self.assertFalse(report["passed"])
         self.assertFalse(any(item["request"]["execute"] == "send-key" for item in controls[1].trace))
 

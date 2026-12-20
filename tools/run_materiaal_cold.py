@@ -351,7 +351,8 @@ def verify_product_disk(raw: bytes, previous: dict, ack: dict, expected: bytes,
     return state
 
 
-def product_frame(raw: bytes, *, editor: bool = False, content: bool = False, contrast: bool = False) -> dict:
+def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
+                  contrast: bool = False, light_shell: bool = False) -> dict:
     result = preview.verify_frame(raw, (1280, 720))
     width, _, pixels = preview.ppm(raw)
     # INITMASK is bootstrap readiness, not app paint. The default product layout
@@ -370,6 +371,19 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False, co
     def pixel(x: int, y: int) -> bytes:
         at = (y * width + x) * 3
         return pixels[at:at + 3]
+
+    if light_shell:
+        # Boot 2 must repaint the trusted header, both title bars beyond the
+        # focus gradient and Orbit before input. App themes are independent.
+        for region, x0, y0, color in (
+            ("header", 160, 12, b"\xed\xf0\xf7"),
+            ("Files title", 680, 86, b"\xff\xfd\xf9"),
+            ("Calculator title", 1152, 112, b"\xff\xfd\xf9"),
+            ("Orbit", 700, 692, b"\xff\xff\xff"),
+        ):
+            if any(pixel(x, y) != color for y in range(y0, y0 + 16) for x in range(x0, x0 + 32)):
+                raise ValueError(f"Product {region} has not painted the restored light theme")
+        result["light_shell_observed"] = True
 
     # Orbitaal palette (or the app's high-contrast one) and Layout::new in ui/native/src/render.rs.
     # These are state/paint observations, not visual acceptance or ignored pixels.
@@ -665,7 +679,8 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                             record.update(product_search_frame(raw, matched=stage == "search-match", contrast=contrast))
                         else:
                             record.update(product_frame(raw, editor=stage not in ("ready", "desktop-contrast"),
-                                                        content=stage in ("reopened", "saved"), contrast=contrast))
+                                                        content=stage in ("reopened", "saved"), contrast=contrast,
+                                                        light_shell=light_restart and stage == "ready"))
                         if contrast and theme is None:
                             record.update(product_contrast_frame(raw))
                         return digest
