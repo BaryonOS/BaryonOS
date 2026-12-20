@@ -37,6 +37,7 @@ import json
 import os
 import re
 import stat
+import subprocess
 import sys
 import zlib
 from dataclasses import dataclass, field
@@ -325,6 +326,30 @@ def inside_run(path: str | Path, build_root: Path) -> Path:
     return path
 
 
+def stage_directory(path: Path, build: Path) -> Path:
+    """Accept report references and legacy CLI paths without choosing between two stages."""
+    def directory(candidate: Path) -> Path:
+        if not stat.S_ISDIR(candidate.stat().st_mode):
+            raise NotADirectoryError("expected a stage directory")
+        return candidate
+
+    if path.parts[:1] != ("run",):
+        return directory(inside_run(path.resolve(strict=True), build))
+    if ".." in path.parts or len(path.parts) == 1:
+        raise ValueError("unexpected evidence source path")
+    try:
+        legacy = directory(path.resolve(strict=True))
+    except (FileNotFoundError, NotADirectoryError):
+        return directory(inside_run(path, build))
+    if not legacy.is_relative_to(build / "run") or legacy == build / path:
+        return directory(inside_run(path, build))
+    try:
+        directory(inside_run(path, build))
+    except (FileNotFoundError, NotADirectoryError):
+        return inside_run(legacy, build)
+    raise ValueError("ambiguous stage directory: pass the absolute path of the intended stage")
+
+
 def report_error(error: Exception, *, root: Path = ROOT, build: Path = BUILD) -> str:
     """Keep diagnostic messages without embedding local checkout or account paths."""
     scrubber = Scrubber(root=str(root), build=str(build), home=str(Path.home()))
@@ -340,6 +365,16 @@ def qemu_report_command(args: list[str]) -> list[str]:
         elif args[index].startswith("-L") and len(args[index]) > 2:
             command[index] = "-L" + Path(args[index][2:]).name
     return command
+
+
+def host_check_report(result: subprocess.CompletedProcess[str]) -> dict:
+    """Keep the full host output and per-binary test totals with portable paths."""
+    scrubber = Scrubber.for_host()
+    stdout, stderr = scrubber.text(result.stdout), scrubber.text(result.stderr)
+    totals = [line for line in (stdout + stderr).splitlines()
+              if line.startswith(("test result:", "Ran ", "OK", "FAILED"))]
+    return {"command": [Path(result.args[0]).name, *result.args[1:]], "exit": result.returncode,
+            "totals": totals, "stdout": stdout, "stderr": stderr}
 
 
 def capture_source(path: Path, root: Path) -> Path:

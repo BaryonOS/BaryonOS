@@ -7,7 +7,7 @@ from pathlib import Path
 import shutil
 import tempfile
 from common import BUILD, ROOT
-from evidence_paths import publication_checksums, capture_source, report as scrub_report, scrub_tree
+from evidence_paths import inside_run, publication_checksums, capture_source, report as scrub_report, scrub_tree
 
 
 def main() -> int:
@@ -34,7 +34,7 @@ def main() -> int:
 def _stage(destination: Path, summary_bytes: bytes, summary: dict) -> None:
     (destination / "update-gate.json").write_bytes(summary_bytes)
     for index, stage in enumerate(summary["stages"]):
-        run = Path(stage["run_directory"])
+        run = inside_run(stage["run_directory"], BUILD)
         report_bytes = capture_source(run / "result.json", BUILD / "run").read_bytes()
         report = json.loads(report_bytes.decode("utf-8"))
         if report.get("passed") is not True or report["source_sha256"] != summary["source_sha256"]:

@@ -10,9 +10,11 @@ import contextlib
 import gzip
 import hashlib
 import io
+import itertools
 import json
 import lzma
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -409,21 +411,85 @@ class TreeAndCli(unittest.TestCase):
 
 
 class PrivateCapture(unittest.TestCase):
+    def test_stage_cli_ignores_non_directory_candidates_in_either_location(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp).resolve()
+            reference = Path("run/sample")
+            current = build / reference
+            current.mkdir(parents=True)
+            work = build / "run/older"
+            work.mkdir()
+            with contextlib.chdir(work):
+                for other in (reference.parent, reference):
+                    with self.subTest(other=other):
+                        other.touch()
+                        self.assertEqual(ep.stage_directory(reference, build), current)
+                    other.unlink()
+                    other.mkdir()
+                current.rmdir()
+                current.touch()
+                self.assertEqual(ep.stage_directory(reference, build), work / reference)
+
+    def test_stage_cli_refuses_two_eligible_targets_for_one_argument(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp).resolve()
+            reference = Path("run/sample")
+            work = build / "run/older"
+            previous = work / reference
+            previous.mkdir(parents=True)
+            current = build / reference
+            with contextlib.chdir(work):
+                self.assertEqual(ep.stage_directory(reference, build), previous)
+                current.mkdir()
+                with self.assertRaisesRegex(ValueError, "ambiguous"):
+                    ep.stage_directory(reference, build)
+                for path in (current, previous):
+                    self.assertEqual(ep.stage_directory(path, build), path)
+            with contextlib.chdir(build):
+                self.assertEqual(ep.stage_directory(reference, build), current)
+
+    def test_stage_cli_accepts_report_and_legacy_paths_only_within_the_selected_run_tree(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            root = Path.cwd()
+            build = root / "custom"
+            image = build / "run/sample"
+            image.mkdir(parents=True)
+            (root / "run/sample").mkdir(parents=True)
+            emitted = Path(ep.build_reference(image, build))
+            for value in (emitted, image, image.relative_to(root)):
+                self.assertEqual(ep.stage_directory(value, build), image)
+            for value in (root / emitted, Path("run/../run/sample"), build / "run"):
+                with self.assertRaises(ValueError):
+                    ep.stage_directory(value, build)
+
+    def test_gate_records_portable_commands_without_changing_the_host_result(self):
+        argv = [str(Path(LINUX_HOME) / "bin/python3"), "-B", "check.py"]
+        result = subprocess.CompletedProcess(argv, 1, "Ran 2 tests\n", f"{LINUX_ROOT}/file\nFAILED\n")
+        with unittest.mock.patch.object(ep.Scrubber, "for_host", return_value=ep.Scrubber(root=LINUX_ROOT)):
+            report = ep.host_check_report(result)
+        self.assertEqual(report["command"], ["python3", "-B", "check.py"])
+        self.assertEqual(report["totals"], ["Ran 2 tests", "FAILED"])
+        self.assertEqual(report["exit"], 1)
+        self.assertNotIn(USER, json.dumps(report))
+        self.assertTrue(result.stderr.startswith(LINUX_ROOT))
+        self.assertTrue(result.args[0].startswith(LINUX_HOME))
+
     def test_validation_failure_never_publishes_raw_gate_files(self):
         import capture_keyring
         import capture_supervisor
         import capture_update
         import capture_volume
 
-        for tool in (capture_keyring, capture_supervisor, capture_update, capture_volume):
-            with self.subTest(tool=tool.__name__), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
+        tools = (capture_keyring, capture_supervisor, capture_update, capture_volume)
+        for tool, legacy in itertools.product(tools, (False, True)):
+            with self.subTest(tool=tool.__name__, legacy=legacy), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
                 build = root / "build"
                 run = build / "run" / "sample"
                 run.mkdir(parents=True)
                 name = tool.__name__.removeprefix("capture_")
                 dest = root / "docs" / "verification" / "nested" / name
-                stage = dict(run_directory=str(run), case="normal", stage="normal")
+                stage = dict(run_directory=str(run) if legacy else "run/sample", case="normal", stage="normal")
                 summary = dict(passed=True, status="completed", source_sha256="fixture", stages=[stage])
                 (build / f"{name}-gate.json").write_text(json.dumps(summary))
                 (run / "volume.after.img").write_bytes(b"fixture")
