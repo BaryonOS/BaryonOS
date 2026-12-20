@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "32c476ec732dcf00f7bf6eb379ff3ad2d0afce26",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-search-keyboard",
+  "task": "Connect the Horizon on-screen keyboard to trusted Search",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04 and U05 remain open. Three ordinary packaged boots passed. In one additional ordinary QEMU boot, a cancelled drag left Search unchanged. Virtual, physical-key and combined input produced matching Calculator search results. The screen control activated Calculator and the guest rendered 7 * 6 as 42. The host checks cover UTF-8 edits, lock cancellation, damage and semantic labels. Physical touch, field delivery to applications, persistent invocation preferences and personal authentication remain unverified."
+}

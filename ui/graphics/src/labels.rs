@@ -103,6 +103,7 @@ catalog! {
     fs_foreign_device_compact: "Disk not empty. Nothing changed.", "Schijf niet leeg. Niets gewijzigd.";
     fs_failed_compact: "Failed. Your text stays open.", "Mislukt. Je tekst blijft open.";
     desktop: "Desktop", "Bureaublad";
+    windows: "Windows", "Vensters";
     sign_out: "Sign out", "Afmelden";
     files: "Files", "Bestanden";
     projects: "Projects", "Projecten";
@@ -229,6 +230,8 @@ catalog! {
     switch_selected: "Selected", "Geselecteerd";
     switch_open: "Open window", "Open venster";
     switch_hint: "Tab to select · Release Alt or press Enter · Esc to cancel", "Tab kiezen · Alt los / Enter openen · Esc terug";
+    windows_hint: "Tab to select · Enter to open · Esc to cancel", "Tab kiezen · Enter openen · Esc terug";
+    no_windows: "No windows open.", "Geen vensters open.";
     dismiss_notice: "Dismiss", "Verwijderen";
     no_notifications: "No notifications", "Geen meldingen";
     notice_hint: "Tab to select · Delete to dismiss · Esc to close", "Tab kiezen · Delete verwijderen · Esc terug";
@@ -251,7 +254,9 @@ catalog! {
     lock_welcome: "Welcome", "Welkom";
     clock_utc: "System time · UTC", "Systeemtijd · UTC";
     clock_missing: "Date and time not available yet", "Datum en tijd nog niet beschikbaar";
-    lock_caption: "A place for your work.", "Je werk heeft een eigen plek.";
+    locked: "Locked", "Vergrendeld";
+    long_weekdays: "Monday Tuesday Wednesday Thursday Friday Saturday Sunday", "maandag dinsdag woensdag donderdag vrijdag zaterdag zondag";
+    long_months: "January February March April May June July August September October November December", "januari februari maart april mei juni juli augustus september oktober november december";
     select_user: "Who is signing in?", "Wie meldt zich aan?";
     sign_in: "Sign in", "Aanmelden";
     session: "Session", "Sessie";
@@ -356,6 +361,10 @@ catalog! {
     system_notifications: "System notifications", "Systeemmeldingen";
     clipboard_title: "Clipboard · This device", "Klembord · Op dit apparaat";
     system: "System", "Systeem";
+    settings_device: "Device", "Apparaat";
+    settings_connections: "Connections and data", "Verbindingen en gegevens";
+    settings_workspace: "Workspace", "Werkruimte";
+    settings_maintenance: "Maintenance", "Onderhoud";
     devices: "Devices", "Apparaten";
     internet: "Network and internet", "Netwerk en internet";
     display: "Display", "Weergave";
@@ -392,7 +401,7 @@ catalog! {
     close: "Close", "Sluiten";
     choose_category: "Choose a category or change the search.", "Kies een gevonden categorie of pas je zoekopdracht aan.";
     session_controls: "Controls for this session.", "Bediening van de huidige sessie.";
-    display_scope: "High contrast applies to the desktop and apps that support it. Light applies only to Settings.", "Hoog contrast geldt voor het bureaublad en apps die het ondersteunen. Licht geldt alleen voor Instellingen.";
+    display_scope: "Light and high contrast apply to the desktop and supported apps.", "Licht en hoog contrast gelden voor het bureaublad en ondersteunde apps.";
     apps_scope: "Apps included in this boot image.", "Apps in de huidige opstartimage.";
     profile_scope: "Only the account service can open profiles.", "Een profiel wordt alleen via de accountdienst geopend.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
@@ -407,6 +416,32 @@ catalog! {
     language: "Language · English", "Taal · Nederlands";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
+}
+
+// Keep additional controls source compatible with public Labels literals.
+macro_rules! keyboard_labels {
+    ($($key:ident: $en:literal, $nl:literal;)*) => {
+        impl Labels {
+            $(pub fn $key(&self) -> &'static str {
+                match self.language_tag { "nl" => $nl, _ => $en }
+            })*
+        }
+    }
+}
+
+keyboard_labels! {
+    search_actions: "Search & actions", "Zoeken en acties";
+    on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
+    system_keyboard: "System keyboard", "Systeemtoetsenbord";
+    space: "Space", "Spatie";
+    hide_keyboard: "Hide keyboard", "Toetsenbord verbergen";
+    move_left: "Move left", "Naar links";
+    move_right: "Move right", "Naar rechts";
+    shift: "Shift", "Shift";
+    backspace: "Backspace", "Backspace";
+    keyboard_letters: "Letters", "Letters";
+    keyboard_numbers: "Numbers", "Cijfers";
+    keyboard_symbols: "Symbols", "Symbolen";
 }
 
 #[cfg(feature = "locale-nl")]

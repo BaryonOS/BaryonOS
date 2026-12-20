@@ -504,9 +504,7 @@ fn selected_result_high_contrast_uses_legible_black_text_on_cyan_fill() {
     }
 }
 
-#[test]
-fn high_contrast_role_pairs_exceed_text_and_focus_thresholds() {
-    use nieuw_os_graphics::theme::{HIGH_CONTRAST as p, HIGH_CONTRAST_DANGER};
+fn contrast_ratio(foreground: u32, background: u32) -> f64 {
     let luminance = |color: u32| {
         let channel = |shift: u32| {
             let value = f64::from((color >> shift) & 255u32) / 255.0;
@@ -518,6 +516,14 @@ fn high_contrast_role_pairs_exceed_text_and_focus_thresholds() {
         };
         0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
     };
+    let a = luminance(foreground);
+    let b = luminance(background);
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+#[test]
+fn high_contrast_role_pairs_exceed_text_and_focus_thresholds() {
+    use nieuw_os_graphics::theme::{HIGH_CONTRAST as p, HIGH_CONTRAST_DANGER};
     for (foreground, background, minimum) in [
         (p.text, p.background, 7.0),
         (p.muted, p.background, 7.0),
@@ -527,9 +533,7 @@ fn high_contrast_role_pairs_exceed_text_and_focus_thresholds() {
         (p.border, p.background, 3.0),
         (p.accent, p.background, 3.0),
     ] {
-        let a = luminance(foreground);
-        let b = luminance(background);
-        let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+        let ratio = contrast_ratio(foreground, background);
         assert!(
             ratio >= minimum,
             "Contrast {foreground:x}/{background:x}: {ratio}"
@@ -1022,4 +1026,196 @@ fn system_contrast_wins_on_change_and_keeps_the_hotkey_choice_on_repeats() {
     model.system_appearance(true);
     model.system_appearance(false);
     assert!(!model.high_contrast());
+}
+
+#[test]
+fn base_changes_preserve_local_contrast_and_repaint_once_without_editing() {
+    let view = Viewport::new(320, 484, 1).unwrap();
+    let mut model = Model::new();
+    type_text(&mut model, "12+5");
+    model.command(Command::Evaluate);
+    model.command(Command::SelectResult);
+    model.system_theme(false, false);
+    let dark = image(&model, view);
+    model.set_high_contrast(true);
+    let contrast = image(&model, view);
+    model.system_theme(false, true);
+    assert!(model.high_contrast());
+    assert_eq!(image(&model, view), contrast);
+    model.set_high_contrast(false);
+    let light = image(&model, view);
+    assert_ne!(light, dark);
+    assert!(model.presented(model.generation()));
+    let generation = model.generation();
+    model.system_theme(false, true);
+    assert_eq!(model.generation(), generation);
+    assert!(!model.paint_damage(view).intersects(0, 0, 320, 484));
+    model.system_theme(true, false);
+    assert_eq!(model.generation(), generation + 1);
+    assert!(model.paint_damage(view).intersects(0, 0, 1, 1));
+    assert!(model.paint_damage(view).intersects(319, 483, 1, 1));
+    assert_eq!(image(&model, view), contrast);
+    model.set_high_contrast(false);
+    assert_eq!(image(&model, view), dark);
+    model.system_theme(true, true);
+    assert_eq!(image(&model, view), light);
+    model.system_appearance(true);
+    assert!(!model.high_contrast());
+    model.system_appearance(false);
+    assert_eq!(image(&model, view), light);
+    assert_eq!(model.expression(), "12+5");
+    assert!(model.result_selected());
+    assert_eq!(model.clipboard_selection(), "17");
+    assert_eq!(model.evaluations(), 1);
+}
+
+#[test]
+fn light_field_selection_key_states_and_error_use_the_generated_roles() {
+    use nieuw_os_calculator::model::PasteError;
+    use nieuw_os_graphics::{
+        blend,
+        theme::{rgb, ORBITAAL_LIGHT as p},
+        tokens::light,
+    };
+    for (width, height, scale) in [
+        (320, 240, 1),
+        (320, 484, 1),
+        (640, 608, 2),
+        (640, 968, 2),
+        (768, 536, 1),
+    ] {
+        let view = Viewport::new(width, height, scale).unwrap();
+        let layout = Layout::new(view);
+        let field = layout.expression;
+        let digit = layout.button(0);
+        let primary = layout.button(17);
+        let at = |x: u32, y: u32| ((y * width + x) * scale) as usize;
+        let top = |r: Rect| at(r.x + r.width / 2, r.y);
+        let face = at(digit.x + digit.width - 12, digit.y + digit.height - 4);
+        let mut model = Model::new();
+        model.cancel_focus();
+        model.system_theme(false, true);
+        let idle = image(&model, view);
+        assert_eq!(idle[0], p.surface);
+        assert_eq!(idle[top(field)], rgb(light::HORIZON_LINE_STRONG));
+        assert_eq!(
+            idle[at(field.x + 12, field.y + 5)],
+            rgb(light::COLOR_SURFACE_INSET)
+        );
+        assert_eq!(
+            idle[top(primary)],
+            rgb(light::COLOR_BUTTON_PRIMARY_BG_START)
+        );
+        assert_eq!(idle[face], rgb(light::COLOR_BUTTON_SECONDARY_BG));
+        assert_eq!(model.paste_clipboard("9"), Err(PasteError::Inactive));
+        assert!(!model.active());
+        model.pointer(Some(0), false, false);
+        let hover = light::COLOR_HOVER_STRONG;
+        let hover_face = image(&model, view)[face];
+        assert_eq!(hover_face, blend(hover, p.surface, (hover >> 24) as u8));
+        assert!(contrast_ratio(p.text, hover_face) >= 4.5);
+        model.pointer(Some(0), true, false);
+        let pressed = image(&model, view);
+        assert_eq!(pressed[face], rgb(light::COLOR_SURFACE_INSET));
+        assert_eq!(pressed[top(digit)], p.accent);
+        model.pointer(Some(0), false, true);
+        assert_eq!(model.expression(), "7");
+        model.pointer(Some(17), false, false);
+        let hover_equals = image(&model, view)[top(primary)];
+        assert_eq!(
+            hover_equals,
+            rgb(light::COLOR_BUTTON_PRIMARY_BG_HOVER_START)
+        );
+        assert!(contrast_ratio(rgb(light::COLOR_BUTTON_PRIMARY_TEXT), hover_equals) >= 4.5);
+        type_text(&mut model, "/0");
+        model.command(Command::Evaluate);
+        assert!(matches!(model.notice(),Notice::Arithmetic(e) if e.kind == Kind::DivideByZero));
+        let error = image(&model, view);
+        assert!(
+            error[at(0, layout.status_y)..at(0, layout.grid_y)].contains(&rgb(light::COLOR_DANGER))
+        );
+        model.command(Command::SelectAll);
+        let selected = image(&model, view);
+        let expression = &selected[at(0, field.y)..at(0, field.y + field.height)];
+        assert!(expression.contains(&p.accent_soft));
+        assert!(expression.contains(&p.text));
+        assert!(contrast_ratio(p.text, p.accent_soft) >= 4.5);
+        assert_eq!(model.selection(), 0..3);
+    }
+}
+
+#[test]
+fn history_tiles_show_successful_results_and_cover_focus_changes_at_both_scales() {
+    use nieuw_os_graphics::{
+        theme::rgb,
+        tokens::{dark, light},
+        Canvas, Rect as GraphicRect,
+    };
+    for (width, height, scale, light, contrast) in [
+        (320, 240, 1, false, false),
+        (328, 484, 1, true, false),
+        (640, 608, 2, false, true),
+    ] {
+        let view = Viewport::new(width, height, scale).unwrap();
+        let layout = Layout::new(view);
+        let mut model = Model::new();
+        model.system_theme(contrast, light);
+        let last = layout.button(18);
+        assert!(last.y + last.height <= layout.history.y);
+        assert!(layout.history.y + layout.history.height <= height / scale);
+        let empty = image(&model, view);
+        for n in 1..=7 {
+            model.command(Command::Reset);
+            type_text(&mut model, &format!("{n}/3"));
+            model.command(Command::Evaluate);
+        }
+        model.command(Command::Reset);
+        type_text(&mut model, &format!("{}6*7", "0+".repeat(125)));
+        model.command(Command::Evaluate);
+        assert_eq!(model.recent_count(), 8);
+        let filled = image(&model, view);
+        let start = (layout.history.y * scale * width) as usize;
+        assert_ne!(&filled[start..], &empty[start..]);
+        model.command(Command::Reset);
+        type_text(&mut model, "1/0");
+        model.command(Command::Evaluate);
+        assert_eq!(&image(&model, view)[start..], &filled[start..]);
+        key(&mut model, PhysicalKey::H, false);
+        assert_eq!(model.history_focus(), Some(0));
+        let row = layout.history_action(&model, 0);
+        let oldest = layout.history_action(&model, 7);
+        assert!(oldest.y + oldest.height <= layout.history.y);
+        assert!(oldest.height >= 24);
+
+        // Compare the actual result glyphs in the first row with the atlas.
+        let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let x = (row.x + 12) * scale;
+        let y = (row.y + (row.height - if row.height >= 48 { 44 } else { 22 }) / 2) * scale;
+        let region = GraphicRect::new(x as i32, y as i32, font.measure("42"), font.height());
+        let (surface, ink) = if contrast {
+            (0, dark::contrast_increased::COLOR_TEXT)
+        } else if light {
+            (light::COLOR_SURFACE_INSET, light::COLOR_TEXT)
+        } else {
+            (dark::COLOR_SURFACE_INSET, dark::COLOR_TEXT)
+        };
+        let mut expected = vec![0; (region.width * region.height) as usize];
+        let mut canvas = Canvas::new(region, &mut expected).unwrap();
+        let pixels = image(&model, view);
+        canvas.clear(rgb(surface));
+        canvas.text(region.x, region.y, "42", font, rgb(ink));
+        for dy in 3..region.height - 3 {
+            let at = ((y + dy) * width + x) as usize;
+            let from = (dy * region.width) as usize;
+            assert_eq!(
+                &pixels[at..at + region.width as usize],
+                &expected[from..from + region.width as usize]
+            );
+        }
+        assert!(model.presented(model.generation()));
+        let before = model.clone();
+        key(&mut model, PhysicalKey::Down, false);
+        assert_damage_covers_changes(&before, &model, view);
+        assert!(!model.paint_damage(view).intersects(0, 0, 1, 1));
+    }
 }

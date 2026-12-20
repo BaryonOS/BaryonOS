@@ -6,6 +6,10 @@ The design separates storage administration from reading content. A NAS administ
 
 Encryption does not guarantee availability, backup or anonymity: size, timing and connection metadata may remain visible. System AI inference is required to remain on the device, without cloud or NAS inference fallback. These are requirements with explicit implementation limits, recorded in [the privacy contract](https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md) and [current project state](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md).
 
+## A privacy check has two viewpoints
+
+A person can deny access to a file while a remote service can still observe connection timing or a persistent identifier. The [observability decision](https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-EXTERNAL-OBSERVABILITY-20261219.md) requires checking both. See [networking](https://github.com/BaryonOS/BaryonOS/wiki/Networking-and-privacy), [storage roles](https://github.com/BaryonOS/BaryonOS/wiki/Personal-storage), [application grants](https://github.com/BaryonOS/BaryonOS/wiki/Apps-and-permissions) and [on-device inference](https://github.com/BaryonOS/BaryonOS/wiki/Local-AI-and-quantum) for worked examples.
+
 ---
 
 [Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Canonical project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)

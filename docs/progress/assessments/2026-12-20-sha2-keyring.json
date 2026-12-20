@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "2f5d86f7197735d6f982d89c238b4a072ab5580c",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sha2-keyring-0113",
+  "task": "Maintain the shared SHA-2 pin across the key service, SDK, BYUF consumers and signature verification",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The dependency update preserves the existing B01 interfaces and independent compatibility checks. It adds no user capability or new native application acceptance."
+}

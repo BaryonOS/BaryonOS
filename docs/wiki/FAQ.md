@@ -24,6 +24,22 @@ No. Read [Why Baryon?](https://github.com/BaryonOS/BaryonOS/wiki/Why-Baryon), [S
 
 Follow [LICENSING](https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md) and [SECURITY](https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md). Public source visibility does not itself settle licensing, supported releases or a disclosure channel.
 
+## Does every new file have to be converted?
+
+No. The [BYUF release default](https://github.com/BaryonOS/BaryonOS/wiki/Baryon-Universal-Format) applies to new native documents and projects. Opening an existing file must preserve it. Check the original format, available editor support and conversion warnings before creating a copy.
+
+## Does a name in the application list mean the app ships?
+
+An entry in the [professional tasks](https://github.com/BaryonOS/BaryonOS/wiki/Professional-applications) identifies work to verify. Use the [release profiles](https://github.com/BaryonOS/BaryonOS/wiki/Release-and-acceptance) and [recorded results](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md) to check delivery.
+
+## Can a storage administrator read or recover a document?
+
+The [storage design](https://github.com/BaryonOS/BaryonOS/wiki/Personal-storage) separates space administration from access to content keys. An administrator can remove a stored copy. Recovery needs an independent copy and appropriate access to the data.
+
+## Where is the UI and UX study?
+
+The [illustrated English report](https://github.com/BaryonOS/BaryonOS/blob/main/docs/research/ui-ux-2026-2051.pdf) and [reading guide](https://github.com/BaryonOS/BaryonOS/wiki/UI-and-UX-research) describe three forecasts and how to test the ideas behind them.
+
 ---
 
 [Home](https://github.com/BaryonOS/BaryonOS/wiki/Home) · [Canonical project status](https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md)

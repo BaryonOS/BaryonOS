@@ -233,7 +233,12 @@ fn accessibility_actions_are_searchable_in_both_languages() {
 fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() {
     for d in DISPLAYS {
         let mut shell = enter(d);
-        let before = shell.control_id(4); // Weergave retains category id after filtering.
+        assert_eq!(
+            controls(&shell, d)[2].label,
+            expected("Display", "Weergave")
+        );
+        let before = shell.control_id(2);
+        assert_eq!(before, 84); // Display keeps its SEM1 identity across the layout change.
         for k in [
             PhysicalKey::W,
             PhysicalKey::E,
@@ -251,6 +256,7 @@ fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() 
         key(&mut shell, d, PhysicalKey::Enter);
         assert_eq!(shell.heading(), expected("Display", "Weergave"));
         assert_eq!(shell.query(), "");
+        assert_eq!(shell.control_id(shell.focus()), before);
         focus(
             &mut shell,
             d,

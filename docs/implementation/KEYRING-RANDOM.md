@@ -208,7 +208,7 @@ and several HMAC buffers unerased.
 
 Therefore **all production KDF paths** use the targeted, reviewable
 [HKDF 0.13/HMAC 0.13 hygiene variant](../../services/keyring/vendor/README.md)
-with SHA2 0.11.1/zeroize. No custom KDF, combiner, hash or MAC; the patch changes
+with SHA2 0.11.3/zeroize. The local variant changes
 only buffer lifetime, erasure and feature/trait connections. This covers
 existing startup and reseed derivation of the legacy DRBG,
 `derive_key(master,domain,index)` for legacy/record encryption,
@@ -218,14 +218,12 @@ All labels, outputs, key handles and snapshot/wire versions remain the same.
 HKDF 0.12/SHA2 0.10 remain solely development oracles for byte comparison;
 the native production tree contains none of those old KDF/hash paths.
 
-Exact new registry pins alongside the two local source variants are SHA2
-0.11.1, digest 0.11.3, hybrid-array 0.4.15 and zeroize 1.9.1. New active registry
-versions match the previously reviewed TLS graph; HKDF .13 and the optional
-KDF .1 trait received additional primary-source checking. There are no new
-build scripts, std/libc/getrandom or native host fallback. The highest new
-MSRV is 1.88; kernel/toolchain 1.90 remains.
+The [current dependency record](KEYRING-CRYPTO-DEPENDENCIES.md) identifies the
+SHA2 release, feature selection and affected lockfiles. The update from
+0.11.1 to 0.11.3 introduces no new build script or native host fallback.
 
-Current source/test/none-build records appear in
+The original hygiene change used SHA2 0.11.1. Its historical test and
+freestanding build records appear in
 [`hkdf-hygiene/host-none.json`](../../services/keyring/verification/hkdf-hygiene/host-none.json).
 The earlier RANDOM report remains historical evidence for the source before
 this correction. Additional trials check the actual Drop-marker chain,

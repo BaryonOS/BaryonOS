@@ -96,13 +96,13 @@ fn glow(x: i64, y: i64, cx: i64, cy: i64, radius2: i64, max: i64) -> u8 {
     let d = (x - cx).pow(2) + (y - cy).pow(2);
     ((radius2 - d).max(0) * max / radius2) as u8
 }
-/// Draw Binding for Orbital dark. Other palettes retain the original horizon.
+/// Draw Binding for Orbital dark and Dageraad for light.
 pub fn wallpaper(canvas: &mut Canvas<'_>, screen: Rect, p: Palette) {
     if screen.width == 0 || screen.height == 0 {
         return;
     }
-    if p == ORBITAAL_DARK {
-        binding::wallpaper(canvas, screen);
+    if p == ORBITAAL_DARK || p == ORBITAAL_LIGHT {
+        binding::wallpaper(canvas, screen, p == ORBITAAL_LIGHT);
         return;
     }
     // High contrast has no decorative backdrop: one opaque background colour.
@@ -245,6 +245,38 @@ mod tests {
         let p = ORBITAAL_CONTRAST;
         for bg in [p.surface, p.background, p.accent_soft] {
             assert!(ratio(p.text, bg) >= 7.0 && ratio(p.muted, bg) >= 7.0);
+        }
+    }
+
+    #[test]
+    fn dawn_centres_and_crops_the_board_without_stretching_its_charges() {
+        for (w, h, dx, dy) in [(1440, 900, 0, 0), (1440, 720, 0, 90), (960, 900, 240, 0)] {
+            let screen = Rect::new(-20, 33, w, h);
+            for (x, y) in [(878, 198), (605, 630), (1296, 477)] {
+                let x = x - dx + screen.x;
+                let y = y - dy + screen.y;
+                if !screen.contains(x, y) {
+                    continue;
+                }
+                let mut tile = [0; 32 * 8];
+                wallpaper(
+                    &mut Canvas::new(Rect::new(x - 16, y - 4, 32, 8), &mut tile).unwrap(),
+                    screen,
+                    ORBITAAL_LIGHT,
+                );
+                assert_eq!(tile[4 * 32 + 16], rgb(u32::MAX));
+                assert_ne!(tile[4 * 32], rgb(u32::MAX));
+                for (i, pixel) in tile.iter().enumerate() {
+                    let one = Rect::new(x - 16 + i as i32 % 32, y - 4 + i as i32 / 32, 1, 1);
+                    let mut sample = [0];
+                    wallpaper(
+                        &mut Canvas::new(one, &mut sample).unwrap(),
+                        screen,
+                        ORBITAAL_LIGHT,
+                    );
+                    assert_eq!(*pixel, sample[0]);
+                }
+            }
         }
     }
 

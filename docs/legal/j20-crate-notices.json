@@ -332,7 +332,7 @@
     },
     {
       "name": "sha2",
-      "version": "0.11.1",
+      "version": "0.11.3",
       "profile": "A",
       "upstream_licence": "MIT OR Apache-2.0",
       "elected": "Apache-2.0",

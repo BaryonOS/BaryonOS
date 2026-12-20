@@ -102,6 +102,10 @@ const ARCHIVE_LATCH: u64 = 31;
 /// Its successor receives [5, 40), including both WRITE fault ranges.
 #[cfg(feature = "archive-portal")]
 const ARCHIVE_LATCH_0X44: u64 = 32;
+#[cfg(feature = "archive-portal")]
+const O13_OFFLINE: u64 = 44;
+#[cfg(feature = "archive-portal")]
+const O13_KILL: u64 = 45;
 /// S09 K5 per-disk admission (F1, F2): kernel holds on disk 0 and disk 1,
 /// ordered by kernel gates 3 (disk 0 held), 4 (disk 1 held) and 5 (disk-1
 /// timeout). The portal only reads disk 1; slot 2 drives disk 0.
@@ -1499,6 +1503,36 @@ fn portal(app: &mut App, case: u64) {
             // (e) A device-0 WRITE (one service commit) is admitted.
             app.write(0, 0, b"Na", 1, 892);
         }
+        O13_OFFLINE => {
+            use nieuw_os_sdk_runtime::Error::Kernel;
+            let _ticket = native::block_read(device, 1, 0, 128).unwrap_or_else(|_| fail(1200));
+            app.wait_gate(4);
+            check(
+                native::block_write(device, 1, &[0x5a; SECTOR]) == Err(Kernel(-13)),
+                1201,
+            );
+            // The sectorless FLUSH refusal must fence the other open range.
+            check(native::block_flush(device) == Err(Kernel(-13)), 1202);
+            app.phase(2);
+            loop {
+                tick();
+                let _ = native::yield_now();
+            }
+        }
+        O13_KILL => {
+            use nieuw_os_sdk_runtime::Error::Kernel;
+            check(
+                native::block_write(device, 1, &[0x5a; SECTOR]) == Err(Kernel(-15)),
+                1210,
+            );
+            let _ticket =
+                native::block_write(device, 6, &[0xa5; SECTOR]).unwrap_or_else(|_| fail(1211));
+            app.phase(2);
+            loop {
+                tick();
+                let _ = native::yield_now();
+            }
+        }
         ARCHIVE_LATCH_0X44 => {
             use nieuw_os_sdk_runtime::Error::Kernel;
             let handle = |offset| {
@@ -1895,7 +1929,11 @@ fn run() {
         #[cfg(feature = "archive-portal")]
         ARCHIVE_EXPORT | ARCHIVE_RESTORE | ARCHIVE_CORRUPT | ARCHIVE_CONFLICT | ARCHIVE_FULL
         | ARCHIVE_USTAR | ARCHIVE_ABSENT | ARCHIVE_CUT | ARCHIVE_LATCH | ARCHIVE_LATCH_0X44
-        | K5 if domain == 0 => portal(&mut app, case),
+        | O13_OFFLINE | O13_KILL | K5
+            if domain == 0 =>
+        {
+            portal(&mut app, case)
+        }
         // K5: slot 2 drives disk 0 while the portal's disk-1 READs are held
         // (F1: this first WRITE is held itself; F2: progress during the hold).
         #[cfg(feature = "archive-portal")]
@@ -1905,6 +1943,43 @@ fn run() {
             app.write(0, 0, b"K5a", 1, 975);
             app.wait_gate(4);
             app.write(1, 0, b"K5b", 1, 980);
+            app.report(760)
+        }
+        // After the forced-offline holder exits, use a new partly overlapping object.
+        #[cfg(feature = "archive-portal")]
+        O13_OFFLINE => {
+            use nieuw_os_sdk_runtime::Error::Kernel;
+            app.phase(1);
+            app.wait_gate(2);
+            let device = BlockDevice::from_handle(
+                Handle::from_raw(support::word(504)).unwrap_or_else(|_| fail(1203)),
+            );
+            check(
+                native::block_write(device, 0, &[0x5a; SECTOR]) == Err(Kernel(-5)),
+                1204,
+            );
+            check(
+                native::block_write(device, 3, &[0x5a; SECTOR]) == Err(Kernel(-5)),
+                1205,
+            );
+            app.report(760)
+        }
+        #[cfg(feature = "archive-portal")]
+        O13_KILL => {
+            use nieuw_os_sdk_runtime::Error::Kernel;
+            app.phase(1);
+            app.wait_gate(2);
+            let device = BlockDevice::from_handle(
+                Handle::from_raw(support::word(504)).unwrap_or_else(|_| fail(1212)),
+            );
+            check(
+                native::block_write(device, 0, &[0x5a; SECTOR]) == Err(Kernel(-5)),
+                1213,
+            );
+            check(
+                native::block_write(device, 3, &[0x5a; SECTOR]) == Err(Kernel(-5)),
+                1214,
+            );
             app.report(760)
         }
         // N38(d/g/l) only. Gate 2 follows the portal's exit and a fresh
@@ -1959,7 +2034,7 @@ fn run() {
         // only after the portal finished its archive I/O (kernel gate 2).
         #[cfg(feature = "archive-portal")]
         ARCHIVE_EXPORT | ARCHIVE_RESTORE | ARCHIVE_CORRUPT | ARCHIVE_CONFLICT | ARCHIVE_FULL
-        | ARCHIVE_USTAR | ARCHIVE_ABSENT | ARCHIVE_CUT | ARCHIVE_LATCH => {
+        | ARCHIVE_USTAR | ARCHIVE_ABSENT | ARCHIVE_CUT | ARCHIVE_LATCH | O13_OFFLINE | O13_KILL => {
             app.phase(1);
             app.wait_gate(2);
             app.report(760)

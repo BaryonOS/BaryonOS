@@ -759,3 +759,69 @@ fn verified_shortened_history_preview_can_restore_the_complete_large_document() 
         assert_eq!(host.borrow_mut().bytes(0), previous.as_bytes());
     });
 }
+
+#[test]
+fn projects_navigation_tracks_the_active_filter_and_returns_focus() {
+    run(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        saved(&mut ui, "In the project");
+        ui.begin_organize().unwrap();
+        ui.set_form_value("Reis").unwrap();
+        ui.confirm_form().unwrap();
+        ui.request_back().unwrap();
+        saved(&mut ui, "Separate");
+        ui.request_back().unwrap();
+        let before = mutations(&host.borrow());
+        let mut seq = 0;
+        for (generation, width, scale) in [
+            (2, 888, Scale::Percent100),
+            (3, 800, Scale::Percent200),
+            (4, 600, Scale::Percent100),
+        ] {
+            let factor = scale.factor();
+            ui.resize(Viewport::new(width * factor, 520 * factor, scale, generation).unwrap())
+                .unwrap();
+            for (slot, expected) in [(2, 0), (1, 1)] {
+                ui.activate_semantic(SemanticId::CollectionFilter, ui.view().generation)
+                    .unwrap();
+                ui.activate_semantic(SemanticId::FilterSlot(slot), ui.view().generation)
+                    .unwrap();
+                assert_eq!(ui.view().objects.len(), 1);
+                assert_eq!(ui.view().objects[0].object, expected);
+                ui.activate_semantic(SemanticId::CollectionFilter, ui.view().generation)
+                    .unwrap();
+                assert_eq!(ui.view().focus, Focus::FilterSlot(slot));
+                let frame = Frame::new(ui.view());
+                let layout = frame.layout();
+                assert!(layout.filter_slot(0).y >= layout.workspace_panel.y + 76);
+                let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+                let count = frame.semantics(&mut nodes).unwrap();
+                assert!(nodes[..count]
+                    .iter()
+                    .any(|node| node.id == SemanticId::Heading && node.label == UI.projects));
+                assert!(nodes[..count]
+                    .iter()
+                    .any(|node| node.id == SemanticId::FilterSlot(slot) && node.focused));
+                key(&mut ui, &mut seq, PhysicalKey::Escape);
+                assert_eq!(ui.view().focus, Focus::Filter);
+                assert_eq!(ui.view().objects[0].object, expected);
+            }
+            ui.activate_semantic(SemanticId::CollectionFilter, ui.view().generation)
+                .unwrap();
+            ui.activate_semantic(SemanticId::FilterSlot(0), ui.view().generation)
+                .unwrap();
+            assert_eq!(ui.view().objects.len(), 2);
+        }
+        assert_eq!(mutations(&host.borrow()), before);
+    });
+}
