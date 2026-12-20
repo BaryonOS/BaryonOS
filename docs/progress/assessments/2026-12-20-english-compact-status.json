@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "f190a70ee2f7426b9e8d3146e07e21bd0dc5930b",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-status",
+  "task": "Provide an English reading of the UX-SR11 full and compact status messages (#274).",
+  "criteria": [
+    "U03"
+  ],
+  "previous_score": 49,
+  "summary": "English equivalents accompany the recorded Dutch text. The historical collection message and the current project message are distinguished. No runtime, layout, user study or score change is claimed."
+}
