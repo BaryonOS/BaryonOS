@@ -1774,6 +1774,45 @@ impl Scene {
         }
     }
 
+    /// Entering Session or Settings can cancel the focused app's input
+    /// before the power control itself is used. Never delay the lock chord.
+    pub fn session_action(&self, event: nieuw_os_input_core::Event) -> bool {
+        use nieuw_os_input_core::Event;
+        match event {
+            Event::Key(key) if key.action != KeyAction::Release => {
+                key.key == PhysicalKey::Menu
+                    || (key.key == PhysicalKey::F10 && !key.modifiers.shift())
+                    || (key.key == PhysicalKey::I && desktop_shortcut(key))
+            }
+            Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
+                (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
+                    || self.orbit().settings.contains(x as i32, y as i32)
+            }
+            _ => false,
+        }
+    }
+
+    /// Files (slot zero) is the first STOP recipient. Its unsaved-work
+    /// decision must be reachable even when requested from another window.
+    pub fn prepare_session_stop(&mut self) -> Result<bool, Invalid> {
+        use crate::shell::Page;
+        if !matches!(
+            self.shell.page(),
+            Page::Desktop | Page::Session | Page::Settings
+        ) || self.overlay_is_open()
+            || self.switcher_is_open()
+        {
+            return Ok(false);
+        }
+        if !self.is_retired(0) && !self.shell.closed[0] {
+            self.select(0)?;
+            if self.shell.blocks_apps() {
+                self.shell.open(Page::Desktop);
+            }
+        }
+        Ok(true)
+    }
+
     /// Focus a valid window and cancel any drag; reject invalid indices.
     pub fn select(&mut self, index: usize) -> Result<(), Invalid> {
         if index >= self.active_count || self.keyboard_move_is_active() {

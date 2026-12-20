@@ -35,12 +35,42 @@ pub fn close_request(
         .then_some(index)
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Delivery {
+    Deliver,
+    Wait,
+    Refuse,
+}
+
 /// Preserve input ordering across the separate app-input and init-control paths.
 #[derive(Default)]
 pub struct CloseRequests {
     pending: u8,
+    waiting_since: Option<u64>,
 }
 impl CloseRequests {
+    /// Keep the original compositor offer unacknowledged until the last
+    /// edit is delivered. A stalled client cannot hold later input forever.
+    pub fn before_session_action(
+        &mut self,
+        now: u64,
+        input: &Queue,
+        reply_pending: bool,
+    ) -> Delivery {
+        if self
+            .waiting_since
+            .is_some_and(|start| now.saturating_sub(start) >= 20)
+        {
+            self.waiting_since = None;
+            return Delivery::Refuse;
+        }
+        if input.has_pending() || reply_pending {
+            self.waiting_since.get_or_insert(now);
+            return Delivery::Wait;
+        }
+        self.waiting_since = None;
+        Delivery::Deliver
+    }
     pub fn request(&mut self, slot: usize) -> Result<(), Invalid> {
         if slot >= MAX_APPS {
             return Err(Invalid);
