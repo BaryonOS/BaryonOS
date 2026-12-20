@@ -170,12 +170,12 @@ class Fixture(unittest.TestCase):
     def test_vendored_path_package_is_not_first_party(self):
         root = self.repo({
             "Cargo.lock": lock('name = "app"\nversion = "0.1.0"\n', 'name = "hmac"\nversion = "0.13.0"\n'),
-            "v/net-stack-vendor/hmac-0.13.0/Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
-            "v/net-stack-vendor/upstream/hmac-0.13.0.crate": "x\n",
+            "services/net-stack-vendor/hmac-0.13.0/Cargo.toml": '[package]\nname = "hmac"\nversion = "0.13.0"\nlicense = "MIT"\n',
+            "services/net-stack-vendor/upstream/hmac-0.13.0.crate": "x\n",
             "app/Cargo.toml": '[package]\nname = "app"\nversion = "0.1.0"\n',
         })
         result = build(root)
-        self.assertIn("vendored:v/net-stack-vendor/hmac-0.13.0",
+        self.assertIn("vendored:services/net-stack-vendor/hmac-0.13.0",
                       [component["bom-ref"] for component in result["components"]])
         props = {p["name"]: p["value"] for p in result["metadata"]["properties"]}
         self.assertEqual(props["baryon:first-party-crates"], "1")
@@ -184,6 +184,7 @@ class Fixture(unittest.TestCase):
         self.assertTrue(sbom.in_vendor("services/net-stack-vendor/smoltcp/Cargo.toml"))
         self.assertTrue(sbom.in_vendor("services/keyring/vendor/chacha/Cargo.toml"))
         self.assertFalse(sbom.in_vendor("services/build-vendor/helper/Cargo.toml"))
+        self.assertFalse(sbom.in_vendor("app/net-stack-vendor/helper/Cargo.toml"))
 
     def test_rejects_unfaithful_records(self):
         cases = {

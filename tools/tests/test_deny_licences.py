@@ -66,6 +66,7 @@ class SelectionTests(unittest.TestCase):
         self.assertTrue(deny_licences.excluded(PurePosixPath("services/x/vendor/y/Cargo.lock")))
         self.assertTrue(deny_licences.excluded(PurePosixPath("services/net-stack-vendor/y/Cargo.lock")))
         self.assertFalse(deny_licences.excluded(PurePosixPath("services/payments-vendor/y/Cargo.lock")))
+        self.assertFalse(deny_licences.excluded(PurePosixPath("app/net-stack-vendor/y/Cargo.lock")))
 
 
 class GitRepositoryTests(unittest.TestCase):
