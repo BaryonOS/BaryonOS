@@ -503,7 +503,7 @@ fn run() -> ! {
                     },
                 };
                 let mut next_primary = primary;
-                let event = next_primary.map(offer.event(), scene.shell.right_primary);
+                let event = next_primary.map(offer.event(), scene.shell.settings().right_primary);
                 let mut refuse = false;
                 if !scene.shell.blocks_apps() && scene.session_action(event) {
                     match close_requests.before_session_action(

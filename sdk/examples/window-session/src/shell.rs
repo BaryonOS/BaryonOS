@@ -342,7 +342,6 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// Stored pointer size and keep-pointer-visible; defaults until the
     /// settings service answers.
     pub pointer: (settings::PointerSize, bool),
-    pub right_primary: bool,
     /// Present only when the boot manifest names a settings service.
     service: Option<settings::Client>,
     service_out: Option<[u8; proto::SIZE]>,
@@ -404,7 +403,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             network_detail: TextBuf::new(),
             reduced_motion: true,
             pointer: (settings::PointerSize::Standard, false),
-            right_primary: false,
             service: None,
             service_out: None,
             service_now: 0,
@@ -563,13 +561,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 theme,
                 reduced_motion,
                 pointer,
-                right_primary,
                 defaulted,
             } => {
+                let right_primary = self
+                    .service
+                    .as_ref()
+                    .is_some_and(settings::Client::right_primary);
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
-                self.right_primary = right_primary;
+                self.settings.right_primary = right_primary;
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
                     Some(Choice::Restore { desired, previous })
@@ -647,7 +648,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.settings.set_theme(theme);
             self.reduced_motion = reduced_motion;
             self.pointer = pointer;
-            self.right_primary = right_primary;
+            self.settings.right_primary = right_primary;
             self.set_settings_notice(notice);
             return;
         };
@@ -658,7 +659,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.declined = false;
         let choice = Some(Choice::Edit(theme, reduced_motion, pointer, right_primary));
         self.settings.undo = None;
-        match client.set(
+        match client.set_with_primary(
             self.service_now,
             theme,
             reduced_motion,
@@ -721,7 +722,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             focus: self.focus,
             reduced_motion: self.reduced_motion,
             pointer: self.pointer,
-            right_primary: self.right_primary,
             app_count: self.app_count,
             network_detail: self.network_detail(),
             persistent: self
@@ -1691,7 +1691,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme(),
                     on,
                     self.pointer,
-                    self.right_primary,
+                    self.settings.right_primary,
                     notice,
                 );
             }
@@ -1789,7 +1789,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.settings.theme().next(),
                     self.reduced_motion,
                     self.pointer,
-                    self.right_primary,
+                    self.settings.right_primary,
                     UI.theme_changed,
                 );
             }
@@ -1807,7 +1807,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     theme,
                     motion,
                     (size, keep),
-                    self.right_primary,
+                    self.settings.right_primary,
                     UI.pointer_changed,
                 );
             }
@@ -1815,7 +1815,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.theme(),
                 self.reduced_motion,
                 self.pointer,
-                !self.right_primary,
+                !self.settings.right_primary,
                 UI.pointer_changed,
             ),
             SettingTarget::KeepPointer => {
@@ -1825,7 +1825,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     theme,
                     motion,
                     (pointer.0, !pointer.1),
-                    self.right_primary,
+                    self.settings.right_primary,
                     UI.pointer_changed,
                 );
             }

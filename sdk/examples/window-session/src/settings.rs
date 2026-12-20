@@ -211,7 +211,6 @@ impl Target {
         theme: Theme,
         reduced_motion: bool,
         pointer: (PointerSize, bool),
-        right_primary: bool,
     ) -> &'static str {
         match self {
             Self::Search => UI.find_settings,
@@ -231,7 +230,6 @@ impl Target {
             },
             Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
             Self::KeepPointer => UI.keep_pointer,
-            Self::PrimaryButton if right_primary => UI.primary_right,
             Self::PrimaryButton => UI.primary_left,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
@@ -283,7 +281,6 @@ pub struct View<'a> {
     pub focus: usize,
     pub reduced_motion: bool,
     pub pointer: (PointerSize, bool),
-    pub right_primary: bool,
     pub app_count: usize,
     pub network_detail: &'a str,
     /// The settings service keeps these choices across a restart.
@@ -408,6 +405,7 @@ fn matches(text: &str, query: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    pub right_primary: bool,
     category: usize,
     theme: Theme,
     focus_visible: bool,
@@ -421,6 +419,7 @@ impl Default for Settings {
 impl Settings {
     pub const fn new() -> Self {
         Self {
+            right_primary: false,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -539,12 +538,10 @@ impl Settings {
             out[at] = Some(Entry {
                 target,
                 bounds: physical(area, scale, l.bounds(target, row, rows)),
-                label: target.label(
-                    self.theme,
-                    view.reduced_motion,
-                    view.pointer,
-                    view.right_primary,
-                ),
+                label: match target {
+                    Target::PrimaryButton if self.right_primary => UI.primary_right,
+                    _ => target.label(self.theme, view.reduced_motion, view.pointer),
+                },
                 icon: match target {
                     Target::Motion if view.reduced_motion => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
@@ -728,7 +725,6 @@ pub enum Outcome {
         reduced_motion: bool,
         /// Pointer size and keep-pointer-visible (CURSOR-SYSTEM.md section 3).
         pointer: (record::PointerSize, bool),
-        right_primary: bool,
         defaulted: bool,
     },
     /// Nothing was confirmed; the previous state stays and a notice is shown.
@@ -821,9 +817,22 @@ impl Client {
     pub(super) fn stored(&self) -> Option<record::Settings> {
         self.committed.filter(|_| self.persistent())
     }
+    pub fn right_primary(&self) -> bool {
+        self.committed.is_some_and(record::Settings::right_primary)
+    }
+    /// Editing the original settings leaves the confirmed primary button unchanged.
+    pub fn set(
+        &mut self,
+        now: u64,
+        theme: Theme,
+        reduced_motion: bool,
+        pointer: (PointerSize, bool),
+    ) -> Option<(Kind, [u8; proto::SIZE])> {
+        self.set_with_primary(now, theme, reduced_motion, pointer, self.right_primary())
+    }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.
-    pub fn set(
+    pub(super) fn set_with_primary(
         &mut self,
         now: u64,
         theme: Theme,
@@ -901,7 +910,6 @@ impl Client {
             theme: Theme::from_record(settings.theme(), settings.contrast()),
             reduced_motion: settings.reduced_motion(),
             pointer: (settings.pointer_size(), settings.keep_pointer_visible()),
-            right_primary: settings.right_primary(),
             defaulted: status == proto::DEFAULTED,
         })
     }
