@@ -328,19 +328,24 @@ def inside_run(path: str | Path, build_root: Path) -> Path:
 
 def stage_directory(path: Path, build: Path) -> Path:
     """Accept report references and legacy CLI paths without choosing between two stages."""
+    def directory(candidate: Path) -> Path:
+        if not stat.S_ISDIR(candidate.stat().st_mode):
+            raise NotADirectoryError("expected a stage directory")
+        return candidate
+
     if path.parts[:1] != ("run",):
-        return inside_run(path.resolve(strict=True), build)
+        return directory(inside_run(path.resolve(strict=True), build))
     if ".." in path.parts or len(path.parts) == 1:
         raise ValueError("unexpected evidence source path")
     try:
-        legacy = path.resolve(strict=True)
-    except FileNotFoundError:
-        return inside_run(path, build)
+        legacy = directory(path.resolve(strict=True))
+    except (FileNotFoundError, NotADirectoryError):
+        return directory(inside_run(path, build))
     if not legacy.is_relative_to(build / "run") or legacy == build / path:
-        return inside_run(path, build)
+        return directory(inside_run(path, build))
     try:
-        inside_run(path, build)
-    except FileNotFoundError:
+        directory(inside_run(path, build))
+    except (FileNotFoundError, NotADirectoryError):
         return inside_run(legacy, build)
     raise ValueError("ambiguous stage directory: pass the absolute path of the intended stage")
 

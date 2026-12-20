@@ -411,6 +411,25 @@ class TreeAndCli(unittest.TestCase):
 
 
 class PrivateCapture(unittest.TestCase):
+    def test_stage_cli_ignores_non_directory_candidates_in_either_location(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp).resolve()
+            reference = Path("run/sample")
+            current = build / reference
+            current.mkdir(parents=True)
+            work = build / "run/older"
+            work.mkdir()
+            with contextlib.chdir(work):
+                for other in (reference.parent, reference):
+                    with self.subTest(other=other):
+                        other.touch()
+                        self.assertEqual(ep.stage_directory(reference, build), current)
+                    other.unlink()
+                    other.mkdir()
+                current.rmdir()
+                current.touch()
+                self.assertEqual(ep.stage_directory(reference, build), work / reference)
+
     def test_stage_cli_refuses_two_eligible_targets_for_one_argument(self):
         with tempfile.TemporaryDirectory() as tmp:
             build = Path(tmp).resolve()
