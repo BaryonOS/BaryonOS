@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "632e1b98e48f46b42a6d3be0a32fa5b23383248d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/apps-notice",
+  "task": "Classify the required image codec notice in the five-app package inventory",
+  "criteria": [
+    "R03"
+  ],
+  "previous_score": 49,
+  "summary": "R03 remains open. On the host, the private inventory accepted all 24 declared payloads in the five-app package and preserved the two-app inventory digest for 23 payloads. Ten negative inventory cases were refused. This neither qualifies the extended profile for the ordinary two-app CI gate nor demonstrates physical installation, distribution rights or release acceptance."
+}
