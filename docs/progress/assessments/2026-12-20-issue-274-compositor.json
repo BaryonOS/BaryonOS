@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "2a3d2ea7f9bc70736ab68db2939ce86db0b00266",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-compositor",
+  "task": "Issue #274 - trusted compositor status labels",
+  "previous_score": 49,
+  "summary": "Focus labels follow the graphics language. Native frame comparison and host tests do not establish human recognition or full runtime language coverage. No score change."
+}
