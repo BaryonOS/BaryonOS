@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "8dbc9c7fca1da9e5e369d2977fbc9e2fef6b8076",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-locked-entry",
+  "task": "Integrate the native Horizon guest lock, profile chooser and entry controls",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04 and U05 remain open. The ordinary packaged virtual desktop completed three cold boots. A separate boot exercised the locked guest editor, unavailable account and FIDO refusal, guest return, unsaved-work cancellation, confirmed save and orderly shutdown. Host tests cover glyph clipping and retained control labels. The five-minute idle observation used the earlier f29c884f9 source. Personal authentication, assistive hardware, end-to-end account isolation and complete visual equivalence remain unverified."
+}

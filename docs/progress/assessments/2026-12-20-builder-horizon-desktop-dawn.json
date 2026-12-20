@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "919598d7e12257027c04bcd6ee545da4d5646201",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-dawn",
+  "task": "Show and restore the Horizon desktop from Orbit and match the confirmed Light wallpaper",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04 and U05 remain open. The ordinary packaged system completed three QEMU cold boots. Two additional boots alternated the Desktop button and keyboard shortcut while preserving the unsaved editor, switched to Light, saved and renamed two documents, and reopened both after restart. The two valid settings slots, exact document bytes, names and revision numbers were checked offline. Separate 1x, 2x and leaf-loss session probes cover the Desktop action change before the wallpaper addition. Host raster checks cover the Light palette and clipping. A stable intermediate frame could still contain the prior theme during a full repaint. Complete screen fidelity, interaction latency targets, hardware, human validation and release acceptance remain open."
+}

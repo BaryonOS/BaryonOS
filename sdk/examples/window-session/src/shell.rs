@@ -4,6 +4,7 @@
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
+use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
 use crate::session::{
@@ -358,6 +359,11 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     focus: usize,
     query: [u8; 64],
     query_len: usize,
+    caret: usize,
+    keyboard: Option<Layout>,
+    upper: bool,
+    pressed_key: Option<Key>,
+    repeat_at: Option<u64>,
     notice: TextBuf<96>,
     quantum: Option<TextBuf<96>>,
     quantum_pending: bool,
@@ -395,6 +401,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     clock_valid: bool,
     date: [u8; 10],
     orbit_date: TextBuf<16>,
+    lock_date: TextBuf<40>,
     super_chord: bool,
     // Onboarding input; held only in memory until the single create call.
     name: TextBuf<32>,
@@ -428,6 +435,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             focus: 0,
             query: [0; 64],
             query_len: 0,
+            caret: 0,
+            keyboard: None,
+            upper: false,
+            pressed_key: None,
+            repeat_at: None,
             notice: TextBuf::new(),
             quantum: None,
             quantum_pending: false,
@@ -455,6 +467,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             clock_valid: false,
             date: *b"----------",
             orbit_date: TextBuf::new(),
+            lock_date: TextBuf::new(),
             super_chord: false,
             name: TextBuf::new(),
             secret: TextBuf::new(),
@@ -980,7 +993,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Users => UI.select_user,
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
-            Page::Search => UI.search,
+            Page::Search => UI.search_actions(),
             Page::Settings => self.settings.heading(self.query()),
             Page::Session => UI.session,
             Page::Capability => UI.files_access,
@@ -1129,8 +1142,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     day,
                     word_at(UI.short_months, (month - 1) as usize)
                 );
+                self.lock_date.clear();
+                let _ = write!(
+                    self.lock_date,
+                    "{}, {} {}",
+                    word_at(UI.long_weekdays, weekday),
+                    day,
+                    word_at(UI.long_months, (month - 1) as usize)
+                );
             }
         } else {
+            self.lock_date.clear();
             self.orbit_date.clear();
         }
         let changed = self.clock != text || self.date != date || self.clock_valid != unix.is_some();
@@ -1170,15 +1192,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
-        self.pressed = None;
+        self.cancel_pointer();
+        self.keyboard = None;
+        self.upper = false;
         if refused {
             self.notice.set(UI.setup_unavailable);
         } else {
             self.notice.clear();
         }
         self.countdown = false;
+        self.clear_query();
+    }
+
+    fn clear_query(&mut self) {
         self.query.fill(0);
         self.query_len = 0;
+        self.caret = 0;
     }
     pub(crate) fn app_stop_refused(&mut self) {
         self.open(Page::Session);
@@ -1370,11 +1399,71 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.accounts.len().min(MAX_LISTED_PROFILES)
         }
     }
-    /// Users rows are 56 apart from the guest row at 112; back sits 16 lower.
     fn users_back_y(&self) -> i32 {
-        128 + 56 * (self.user_rows() as i32 + 1)
+        // Leave an extra gap before Back when fewer than three profiles are present.
+        (128 + 56 * (self.user_rows() as i32 + 1)).min(336)
     }
+    fn entry_page(&self) -> bool {
+        matches!(self.page, Page::Lock | Page::Users | Page::Auth)
+    }
+    fn lock_font(width: u32, height: u32, scale: u32) -> Font {
+        let w = width / scale;
+        let em = if height / scale <= 540 {
+            64 * scale
+        } else if w <= 850 {
+            (width * 16 / 100).clamp(80 * scale, 128 * scale)
+        } else {
+            ((width * 116 + 500) / 1000)
+                .min(height / 5)
+                .clamp(72 * scale, 192 * scale)
+        };
+        Font::clock(em)
+    }
+
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        if self.entry_page() {
+            let (w, h) = (width / scale, height / scale);
+            let inset = (38 * w).clamp(20_000, 72_000)
+                + if w <= 850 {
+                    30 * w
+                } else {
+                    (70 * w).min(144_000)
+                };
+            let left = (inset + 500) / 1000;
+            let x = ((left - 12) * scale) as i32;
+            // Bound minute and focus damage to the widest clock plus its insets.
+            // A distinct width forces a new background on leaving the entry pages.
+            let entry_width = 544 * scale;
+            if self.page != Page::Lock {
+                // Keep the entire decision and the refusal text inside the cover
+                // even at the minimum 500 logical pixels of height.
+                let panel_height = match self.page {
+                    Page::Users => self.users_back_y() as u32 + 72,
+                    Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 304,
+                    _ => 408,
+                } * scale;
+                return Rect::new(
+                    x,
+                    ((height - panel_height) / 2) as i32,
+                    entry_width,
+                    panel_height,
+                );
+            }
+            let block = Self::lock_font(width, height, scale).height()
+                + if h <= 540 { 147 } else { 185 } * scale;
+            let lift = if w >= 1000 && h >= 640 {
+                height * 15 / 1000
+            } else {
+                0
+            };
+            // Include the clock overhang and focus outline in minute damage.
+            return Rect::new(
+                x,
+                ((height - block) / 2 - lift - 8 * scale) as i32,
+                entry_width,
+                block + 32 * scale,
+            );
+        }
         if self.page == Page::Settings {
             let w = (width / scale).min(settings::WIDTH);
             let available = (height / scale).saturating_sub(44);
@@ -1386,17 +1475,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 h * scale,
             );
         }
-        let limit = if matches!(self.page, Page::Launcher | Page::Search) {
-            860
-        } else {
-            568
+        let limit = match self.page {
+            Page::Launcher => 860,
+            Page::Search => 480,
+            _ => 568,
         };
         let w = (width / scale).saturating_sub(48).min(limit);
         let preferred_height = match self.page {
-            // The back row ends 44 below its top, then 28 for the notice.
-            Page::Users => self.users_back_y() as u32 + 72,
-            Page::Auth if self.flow.selected_account() == Some(Account::VmGuest) => 320,
-            Page::Auth => 424,
             Page::Settings => 368,
             Page::Unlocking | Page::Welcome => 320,
             Page::ProfileName => 352,
@@ -1405,7 +1490,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Summary => 416,
             Page::Session => 400,
             Page::Capability => 432,
-            Page::Search => 448,
+            Page::Search => 158 + 5 * 44 + 32,
             // Back row at 112 + 56 per slot + 16, 44 high, then the notice.
             Page::Launcher => {
                 112 + 56 * (self.app_count + usize::from(self.quantum.is_some())) as u32
@@ -1415,7 +1500,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             _ => 476,
         };
-        let h = (height / scale).saturating_sub(112).min(preferred_height);
+        let height = self
+            .keyboard(width, height, scale)
+            .map_or(height, |board| board.bounds().y as u32);
+        let margin = if self.keyboard.is_some() { 96 } else { 112 };
+        let h = (height / scale)
+            .saturating_sub(margin)
+            .min(preferred_height);
         Rect::new(
             ((width / scale - w) / 2 * scale) as i32,
             ((height / scale - h) / 2 * scale) as i32,
@@ -1437,6 +1528,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             column.saturating_sub(48 * scale),
             Font::new(Size::Body, Weight::Regular, scale == 2).height(),
         )
+    }
+
+    fn window_status(&self, index: usize) -> &'static str {
+        if self.closed[index] {
+            UI.closed
+        } else if self.hidden[index] {
+            UI.minimized
+        } else {
+            UI.switch_open
+        }
     }
 
     pub fn controls(
@@ -1463,14 +1564,31 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let mut out = [None; settings::MAX_CONTROLS];
         let mut add = |index: usize, y: i32, label, icon, action| {
             out[index] = Some(Control {
-                bounds: Rect::new(p.x + 28 * s, p.y + y * s, p.width - 56 * scale, 44 * scale),
+                bounds: if self.entry_page() {
+                    Rect::new(p.x + 12 * s, p.y + y * s, 384 * scale, 44 * scale)
+                } else {
+                    Rect::new(p.x + 28 * s, p.y + y * s, p.width - 56 * scale, 44 * scale)
+                },
                 label,
                 icon,
                 action,
             });
         };
         match self.page {
-            Page::Lock => add(0, (p.height / scale) as i32 - 68, UI.sign_in, Icon::User, 1),
+            Page::Lock => {
+                let font = Font::new(Size::Body, Weight::Semibold, scale == 2);
+                out[0] = Some(Control {
+                    bounds: Rect::new(
+                        p.x + 12 * s,
+                        p.y + p.height as i32 - 68 * s,
+                        (font.measure(UI.sign_in) + 65 * scale).max(112 * scale),
+                        44 * scale,
+                    ),
+                    label: UI.sign_in,
+                    icon: Icon::ChevronRight,
+                    action: 1,
+                });
+            }
             Page::Users => {
                 add(0, 112, UI.guest_entry, Icon::User, 2);
                 if self.accounts.is_empty() {
@@ -1507,7 +1625,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     add(1, 168, UI.sign_in, Icon::ChevronRight, 22);
                     add(2, 224, UI.fingerprint_missing, Icon::Fingerprint, 7);
                     add(3, 280, UI.fido_missing, Icon::Key, 8);
-                    add(4, 352, UI.switch_user, Icon::ChevronLeft, 1);
+                    add(4, 336, UI.switch_user, Icon::ChevronLeft, 1);
                 }
             }
             Page::Welcome => {
@@ -1539,29 +1657,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(2, 344, UI.editor_cancel, Icon::Close, 18);
             }
             Page::Search => {
-                let column = Self::menu_divider(p, scale).unwrap_or(p.width);
-                // The field spans the header. Each result owns its whole row,
-                // without extending the hit target into the preview.
+                // Keep the first action and feedback above even the shortest keyboard tray.
+                let (field, first) = if p.height >= 404 * scale {
+                    (93, 158)
+                } else {
+                    (56, 110)
+                };
+                let inset = if p.width < 480 * scale { 12 } else { 32 } * scale;
+                let row = |top: u32, h: u32| {
+                    Rect::new(
+                        p.x + inset as i32,
+                        p.y + top as i32 * s,
+                        p.width.saturating_sub(2 * inset),
+                        h * scale,
+                    )
+                };
                 out[0] = Some(Control {
-                    bounds: Rect::new(
-                        p.x + 12 * s,
-                        p.y + 12 * s,
-                        p.width.saturating_sub(24 * scale),
-                        44 * scale,
-                    ),
+                    bounds: row(field, 48),
                     label: UI.search_apps,
                     icon: Icon::Search,
                     action: 14,
                 });
-                let gap = ((p.height / scale).saturating_sub(144) / 5).clamp(44, 56);
                 for (i, (label, icon, action)) in self.results().into_iter().flatten().enumerate() {
+                    let top = first + 44 * i as u32;
+                    if top + 44 + 26 > p.height / scale {
+                        break;
+                    }
                     out[i + 1] = Some(Control {
-                        bounds: Rect::new(
-                            p.x + 12 * s,
-                            p.y + (112 + gap * i as u32) as i32 * s,
-                            column.saturating_sub(24 * scale),
-                            44 * scale,
-                        ),
+                        bounds: row(top, 44),
                         label,
                         icon,
                         action,
@@ -1703,6 +1826,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     at += 1;
                 }
             }
+            // Search opens the matching page. Only Settings can apply a change.
+            for (row, target) in out[at..]
+                .iter_mut()
+                .zip(settings::navigation_targets(self.query()))
+            {
+                *row = Some((
+                    target.label(self.settings.theme(), self.reduced_motion, self.pointer),
+                    target.icon(),
+                    target.action(),
+                ));
+            }
         }
         out
     }
@@ -1821,19 +1955,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(target) = SettingTarget::from_action(action) else {
             return Command::None;
         };
+        if self.page == Page::Search {
+            if !target.is_navigation() {
+                return Command::None;
+            }
+            self.open(Page::Settings);
+        }
         match target {
             SettingTarget::Search => {} // A pointer click focuses; Enter is handled by key().
             SettingTarget::Category(index) => {
                 self.settings.select(index);
-                self.query.fill(0);
-                self.query_len = 0;
-                self.focus = index + 1;
+                self.clear_query();
+                self.focus = settings::category_focus(index);
                 self.set_settings_notice("");
             }
             SettingTarget::About => {
                 self.settings.select(settings::CATEGORIES.len());
-                self.query.fill(0);
-                self.query_len = 0;
+                self.clear_query();
                 self.focus = settings::CATEGORIES.len() + 1;
                 self.set_settings_notice("");
             }
@@ -1967,6 +2105,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return Effect::pass();
         }
+        if self.page == Page::Search {
+            if key.key == PhysicalKey::L && key.modifiers.super_key() {
+                self.lock();
+                return Effect::take(true, Command::None);
+            }
+            // Physical input takes over even when Close was pressed without a tray.
+            self.cancel_pointer();
+            if self.keyboard.take().is_some() && key.key == PhysicalKey::Escape {
+                return Effect::take(true, Command::None);
+            }
+        }
         if self.page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
@@ -2052,23 +2201,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.open(Page::Search);
         }
         if self.page == Page::Search || self.page == Page::Settings && self.focus == 0 {
-            if key.key == PhysicalKey::Backspace && self.query_len > 0 {
-                self.query_len -= 1;
-                self.query[self.query_len] = 0;
-            } else if let Some(byte) = character(key.key) {
-                if self.query_len < self.query.len() {
-                    self.query[self.query_len] = byte;
-                    self.query_len += 1;
+            match key.key {
+                PhysicalKey::Backspace => self.edit_query(Key::Backspace),
+                PhysicalKey::Left if self.page == Page::Search => self.edit_query(Key::Left),
+                PhysicalKey::Right if self.page == Page::Search => self.edit_query(Key::Right),
+                _ => {
+                    if let Some(byte) = character(key.key) {
+                        self.edit_query(Key::Text(char::from(byte)));
+                    }
                 }
             }
-            self.focus = 0;
-            self.set_settings_notice(
-                if self.page == Page::Search && self.results()[0].is_none() {
-                    UI.search_empty
-                } else {
-                    ""
-                },
-            );
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
@@ -2132,6 +2274,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.open(Page::Launcher);
                 } else if hit(orbit.search) {
                     self.open(Page::Search);
+                } else if hit(orbit.keyboard) {
+                    self.open(Page::Search);
+                    self.keyboard = Some(Layout::Abc);
+                } else if hit(orbit.desktop) {
+                    self.toggle_desktop();
                 } else if hit(orbit.power) {
                     self.open(Page::Session);
                 } else if hit(orbit.settings) {
@@ -2150,6 +2297,29 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return Effect::pass();
         }
+        if let Some(board) = self.keyboard(width, height, scale) {
+            let at = board.key_at(x as i32, y as i32);
+            if down {
+                self.cancel_pointer();
+                if board.bounds().contains(x as i32, y as i32) {
+                    self.pressed_key = at;
+                    return Effect::take(at.is_some(), Command::None);
+                }
+            } else if let Some(key) = self.pressed_key {
+                if held && at == Some(key) {
+                    return Effect::take(false, Command::None);
+                }
+                self.cancel_pointer();
+                let command = if !held && at == Some(key) {
+                    self.type_key(key)
+                } else {
+                    Command::None
+                };
+                return Effect::take(true, command);
+            } else if !held && self.pressed.is_none() {
+                return Effect::take(false, Command::None);
+            }
+        }
         let controls = self.controls(width, height, scale);
         let hit = controls
             .iter()
@@ -2157,7 +2327,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .position(|c| c.bounds.contains(x as i32, y as i32));
         let action = hit
             .and_then(|i| controls.into_iter().flatten().nth(i))
-            .map(|c| c.action);
+            .map(|c| c.action)
+            .or_else(|| {
+                (self.page == Page::Search
+                    && search_close(self.panel(width, height, scale), scale)
+                        .contains(x as i32, y as i32))
+                .then_some(0)
+            });
         if down {
             self.pressed = action;
             if self.page == Page::Settings {
@@ -2180,6 +2356,106 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn cancel_pointer(&mut self) {
         self.pressed = None;
+        self.pressed_key = None;
+        self.repeat_at = None;
+    }
+
+    /// Drive held Backspace from the compositor clock, never from repaint count.
+    pub fn repeat_backspace(&mut self, now: u64) -> bool {
+        use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        if self.pressed_key != Some(Key::Backspace) || self.caret == 0 {
+            return false;
+        }
+        let next = self
+            .repeat_at
+            .get_or_insert_with(|| now.saturating_add((450 * MONOTONIC_HZ).div_ceil(1000)));
+        if now < *next {
+            return false;
+        }
+        *next = now.saturating_add((88 * MONOTONIC_HZ).div_ceil(1000));
+        self.edit_query(Key::Backspace);
+        true
+    }
+
+    pub fn pressed_key_bounds(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        if self.page == Page::Search && self.pressed == Some(0) {
+            return Some(search_close(self.panel(width, height, scale), scale));
+        }
+        let pressed = self.pressed_key?;
+        self.keyboard(width, height, scale)?
+            .keys()
+            .find_map(|(key, area)| (key == pressed).then_some(area))
+    }
+
+    pub fn keyboard(&self, width: u32, height: u32, scale: u32) -> Option<Keyboard> {
+        self.keyboard
+            .map(|layout| Keyboard::new(width, height, scale, layout, self.upper))
+    }
+
+    // Only the compositor's Search field consumes these keys. No input is
+    // synthesised for a client, a profile, or an authentication provider.
+    fn type_key(&mut self, key: Key) -> Command {
+        self.focus = 0;
+        match key {
+            Key::Hide | Key::Device => self.keyboard = None,
+            Key::Shift => self.upper = !self.upper,
+            Key::Abc | Key::Numbers | Key::Symbols => {
+                self.upper = false;
+                self.keyboard = Some(match key {
+                    Key::Abc => Layout::Abc,
+                    Key::Numbers => Layout::Numbers,
+                    _ => Layout::Symbols,
+                });
+            }
+            Key::Search => {
+                self.keyboard = None;
+                if let Some((_, _, action)) = self.results()[0] {
+                    return self.activate(action);
+                }
+            }
+            _ => self.edit_query(key),
+        }
+        Command::None
+    }
+
+    fn edit_query(&mut self, key: Key) {
+        let at = self.caret;
+        match key {
+            Key::Backspace | Key::Left => {
+                self.caret = self.query()[..at]
+                    .char_indices()
+                    .next_back()
+                    .map_or(0, |(i, _)| i);
+                if key == Key::Backspace {
+                    self.query.copy_within(at..self.query_len, self.caret);
+                    let old_len = self.query_len;
+                    self.query_len -= at - self.caret;
+                    self.query[self.query_len..old_len].fill(0);
+                }
+            }
+            Key::Right => {
+                self.caret += self.query()[at..].chars().next().map_or(0, char::len_utf8);
+            }
+            Key::Text(ch) => {
+                let end = at + ch.len_utf8();
+                if self.query_len + ch.len_utf8() <= self.query.len() {
+                    self.query.copy_within(at..self.query_len, end);
+                    ch.encode_utf8(&mut self.query[at..end]);
+                    self.query_len += ch.len_utf8();
+                    self.caret = end;
+                }
+                self.upper = false;
+            }
+            _ => return,
+        }
+        self.focus = 0;
+        self.set_settings_notice(
+            if self.page == Page::Search && self.results()[0].is_none() {
+                UI.search_empty
+            } else {
+                ""
+            },
+        );
     }
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
         self.render_with_hover(c, width, height, scale, focused, None, None);
@@ -2204,6 +2480,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
+        let entry = self
+            .entry_page()
+            .then(|| self.draw_entry(c, width, height, scale, pal));
         c.fill_rect(Rect::new(0, 0, width, 44 * scale), pal.background);
         c.text(24 * s, 12 * s, UI.product, bold, pal.text);
         c.text(
@@ -2258,10 +2537,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         // Opaque trusted layer is painted after all app pixels; apps never
         // receive its hit targets, labels, badge or input queue.
-        c.fill_rect(
-            Rect::new(0, 44 * s, width, height - 44 * scale),
-            pal.desktop_start,
-        );
+        if self.page == Page::Lock {
+            self.draw_footer(c, self.panel(width, height, scale), height, scale, k);
+            return;
+        }
+        let pal = entry.unwrap_or_else(|| {
+            c.fill_rect(
+                Rect::new(0, 44 * s, width, height - 44 * scale),
+                pal.desktop_start,
+            );
+            pal
+        });
         let p = self.panel(width, height, scale);
         if self.page == Page::Settings {
             self.settings.draw(c, p, scale, self.settings_view());
@@ -2276,50 +2562,50 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return;
         }
-        if self.page == Page::Lock {
-            let clock = Font::display(scale == 2);
-            let text = if self.clock_valid {
-                self.clock()
-            } else {
-                UI.lock_welcome
-            };
-            let clock_y = p.y + 40 * s;
-            let date_y = clock_y + clock.height() as i32 + 16 * s;
-            c.text(p.x + 28 * s, clock_y, text, clock, pal.text);
-            c.text(
-                p.x + 28 * s,
-                date_y + 30 * s,
-                if self.clock_valid {
-                    UI.clock_utc
-                } else {
-                    UI.clock_missing
-                },
-                body,
-                pal.muted,
+        if self.page == Page::Search {
+            let close = search_close(p, scale);
+            let x = p.x + 32 * s;
+            c.rounded_rect(p, 26 * scale, k.dock_bar);
+            c.stroke_rounded_rect(
+                p,
+                26 * scale,
+                scale,
+                nieuw_os_graphics::blend(
+                    opaque(k.dock_line),
+                    k.dock_bar,
+                    (k.dock_line >> 24) as u8,
+                ),
             );
-            if self.clock_valid {
-                c.text(p.x + 28 * s, date_y, self.date(), body, pal.muted);
-            }
+            c.rounded_rect(
+                Rect::new(x, close.y + 12 * s, 3 * scale, 21 * scale),
+                scale,
+                k.dock_accent,
+            );
             c.text(
-                p.x + 28 * s,
-                date_y + 74 * s,
-                UI.lock_caption,
+                x + 14 * s,
+                close.y + 9 * s,
+                self.heading(),
                 title,
-                pal.text,
+                k.dock_text,
             );
-        } else if matches!(self.page, Page::Launcher | Page::Search) {
-            // Opaque Orbital material keeps the app framebuffer out of the
-            // trusted layer. The preview uses manifest metadata only.
+            if self.pressed == Some(0) {
+                c.rounded_rect(close, 12 * scale, k.dock_hover);
+            }
+            c.symbol(
+                Rect::new(close.x + 12 * s, close.y + 12 * s, 20 * scale, 20 * scale),
+                Icon::Close.symbol(),
+                k.dock_text,
+            );
+        } else if self.page == Page::Launcher {
+            // The preview uses manifest metadata only.
             c.rounded_rect(p, 24 * scale, pal.surface);
             c.stroke_rounded_rect(p, 24 * scale, scale, pal.border);
-            if self.page == Page::Launcher {
-                c.symbol(
-                    Rect::new(p.x + 24 * s, p.y + 22 * s, 24 * scale, 24 * scale),
-                    Symbol::Apps,
-                    pal.text,
-                );
-                c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, pal.text);
-            }
+            c.symbol(
+                Rect::new(p.x + 24 * s, p.y + 22 * s, 24 * scale, 24 * scale),
+                Symbol::Apps,
+                pal.text,
+            );
+            c.text(p.x + 62 * s, p.y + 18 * s, UI.menu, title, pal.text);
             c.fill_rect(Rect::new(p.x, p.y + 68 * s, p.width, scale), pal.border);
             let detail = self.menu_detail_bounds(p, scale);
             c.text(detail.x, detail.y, self.detail(), body, pal.muted);
@@ -2329,34 +2615,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Rect::new(x, p.y + 68 * s, scale, p.height.saturating_sub(92 * scale)),
                     pal.border,
                 );
-                // Enter on the field activates the first filtered result. Map its
-                // action back to the manifest slot, never the filtered row index.
-                let selected = if self.page == Page::Search {
-                    self.results()
-                        .get(self.focus.saturating_sub(1))
-                        .copied()
-                        .flatten()
-                        .and_then(|(_, _, action)| match action {
-                            20 | 21 => Some(usize::from(action - 20)),
-                            128..=135 => Some(usize::from(action - 128)),
-                            _ => None,
-                        })
-                } else {
-                    Some(self.focus)
-                };
-                if let Some((index, slot)) = selected
-                    .filter(|i| *i < self.app_count)
-                    .and_then(|i| window_slot(i).map(|slot| (i, slot)))
-                {
+                let index = self.focus;
+                if let Some(slot) = window_slot(index).filter(|_| index < self.app_count) {
                     let center = x + ((p.width - column) / 2) as i32;
                     let top = p.y + (p.height as i32 - 60 * s) / 2;
-                    let label = if self.closed[index] {
-                        UI.closed
-                    } else if self.hidden[index] {
-                        UI.minimized
-                    } else {
-                        UI.switch_open
-                    };
+                    let label = self.window_status(index);
                     c.app_tile(
                         Rect::new(center - 20 * s, top + 4 * s, 40 * scale, 40 * scale),
                         scale,
@@ -2384,6 +2647,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     );
                 }
             }
+        } else if entry.is_some() {
+            c.text(p.x + 12 * s, p.y + 16 * s, self.heading(), title, pal.text);
+            entry_label(
+                c,
+                p.x + 12 * s,
+                p.y + 62 * s,
+                self.detail(),
+                body,
+                pal.muted,
+                p.width - 24 * scale,
+            );
         } else {
             c.rounded_rect(p, 12 * scale, pal.surface);
             c.text(p.x + 28 * s, p.y + 24 * s, self.heading(), title, pal.text);
@@ -2410,8 +2684,62 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 8
             } * scale;
-            if self.selected_result(i) {
+            let primary = entry.is_some()
+                && (control.action == 5 || (control.action == 22 && self.password_available()));
+            if entry.is_some() {
+                if primary {
+                    c.rounded_rect(b, radius, pal.accent);
+                } else if control.action == 23 || i == self.focus {
+                    c.rounded_rect(b, radius, pal.surface);
+                    c.stroke_rounded_rect(b, radius, scale, pal.muted);
+                }
+                if i == self.focus {
+                    let ring = Rect::new(
+                        b.x - 5 * s,
+                        b.y - 5 * s,
+                        b.width + 10 * scale,
+                        b.height + 10 * scale,
+                    );
+                    c.stroke_rounded_rect(
+                        ring,
+                        radius + 5 * scale,
+                        2 * scale,
+                        if primary { pal.text } else { pal.accent },
+                    );
+                }
+            } else if self.page == Page::Search && i == 0 {
+                c.rounded_rect(b, 16 * scale, k.dock_hover);
+                c.stroke_rounded_rect(b, 16 * scale, scale, k.line_strong);
+                if self.focus == 0 {
+                    let ring = Rect::new(
+                        b.x - 4 * s,
+                        b.y - 4 * s,
+                        b.width + 8 * scale,
+                        b.height + 8 * scale,
+                    );
+                    c.stroke_rounded_rect(ring, 20 * scale, 2 * scale, pal.accent);
+                }
+            } else if self.selected_result(i) {
                 draw_selected_result(c, b, scale, pal);
+                // A filtered row number is not the app slot.
+                let slot = match control.action {
+                    20 | 21 => Some(usize::from(control.action - 20)),
+                    128..=135 => Some(usize::from(control.action - 128)),
+                    _ => None,
+                };
+                if let Some(index) = slot.filter(|&i| i < self.app_count) {
+                    let status = self.window_status(index);
+                    let end = small.measure(UI.enter_key) + small.measure(status) + 44 * scale;
+                    if body.measure(control.label) + 56 * scale + end <= b.width {
+                        c.text(
+                            b.x + (b.width - end) as i32,
+                            b.y + 13 * s,
+                            status,
+                            small,
+                            pal.muted,
+                        );
+                    }
+                }
             } else {
                 c.rounded_rect(
                     b,
@@ -2458,10 +2786,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 c.symbol(
                     glyph,
                     app.unwrap_or_else(|| control.icon.symbol()),
-                    pal.muted,
+                    if primary { pal.accent_soft } else { pal.muted },
                 );
             }
             let available = b.width.saturating_sub(72 * scale);
+            if self.page == Page::Users {
+                entry_label(
+                    c,
+                    b.x + 44 * s,
+                    b.y + 12 * s,
+                    control.label,
+                    body,
+                    pal.text,
+                    available,
+                );
+                continue;
+            }
             let secret = self.secret_len(control.action);
             if secret > 0 {
                 // Masked entry: one dot per byte, clipped to the field.
@@ -2487,12 +2827,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 typed
             };
-            // Typed input is bounded; keep the caret and newest text visible
-            // instead of spilling beyond the trusted input box.
+            // Keep a UTF-8 insertion point visible inside the trusted field.
+            let mut cursor = if control.action == 14 && !typed.is_empty() {
+                self.caret
+            } else {
+                label.len()
+            };
             if self.field_action(i).is_some() {
-                while !label.is_empty() && body.measure(label) > available {
+                while cursor > 0 && body.measure(&label[..cursor]) > available {
                     let first = label.chars().next().unwrap().len_utf8();
+                    cursor -= first;
                     label = &label[first..];
+                }
+                while label.len() > cursor && body.measure(label) > available {
+                    label = &label[..label.char_indices().next_back().unwrap().0];
                 }
             }
             let placeholder = self.field_action(i).is_some() && typed.is_empty();
@@ -2501,13 +2849,189 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 b.y + 12 * s,
                 label,
                 body,
-                if placeholder { pal.muted } else { pal.text },
+                if primary {
+                    pal.accent_soft
+                } else if placeholder {
+                    pal.muted
+                } else {
+                    pal.text
+                },
             );
             if !typed.is_empty() && i == self.focus {
-                let caret = b.x + 46 * s + body.measure(label) as i32;
+                let caret = b.x + 46 * s + body.measure(&label[..cursor]) as i32;
                 c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
             }
         }
+        if let Some(board) = self.keyboard(width, height, scale) {
+            self.draw_footer(c, p, board.bounds().y as u32, scale, k);
+            board.draw(c, self.settings.theme(), self.pressed_key);
+        } else {
+            self.draw_footer(c, p, height, scale, k);
+        }
+    }
+
+    fn draw_entry(
+        &self,
+        c: &mut Canvas<'_>,
+        width: u32,
+        height: u32,
+        scale: u32,
+        pal: Palette,
+    ) -> Palette {
+        use nieuw_os_graphics::{blend, theme::wallpaper};
+        let (wash, bright, tone, signal, on, edge) = match self.settings.theme() {
+            settings::Theme::Dark => {
+                use dark::*;
+                (
+                    HORIZON_ENTRY_WASH,
+                    HORIZON_ENTRY_BRIGHT,
+                    HORIZON_ENTRY_TONE,
+                    HORIZON_ENTRY_SIGNAL,
+                    HORIZON_ENTRY_ON,
+                    HORIZON_ENTRY_EDGE,
+                )
+            }
+            settings::Theme::Light => {
+                use light::*;
+                (
+                    HORIZON_ENTRY_WASH,
+                    HORIZON_ENTRY_BRIGHT,
+                    HORIZON_ENTRY_TONE,
+                    HORIZON_ENTRY_SIGNAL,
+                    HORIZON_ENTRY_ON,
+                    HORIZON_ENTRY_EDGE,
+                )
+            }
+            settings::Theme::Contrast => {
+                use contrast::*;
+                (
+                    HORIZON_ENTRY_WASH,
+                    HORIZON_ENTRY_BRIGHT,
+                    HORIZON_ENTRY_TONE,
+                    HORIZON_ENTRY_SIGNAL,
+                    HORIZON_ENTRY_ON,
+                    HORIZON_ENTRY_EDGE,
+                )
+            }
+        };
+        // Rebuild only from compositor-owned pixels. Never sample the scene or Frost.
+        wallpaper(c, Rect::new(0, 0, width, height), pal);
+        let clip = c.bounds();
+        let end = (width * 66 / 100) as i32;
+        for x in clip.x.max(0)..(clip.x + clip.width as i32).min(end) {
+            let alpha = (135 * (end - x) / end) as u8;
+            for y in clip.y..clip.y + clip.height as i32 {
+                c.blend_pixel(x, y, wash, alpha);
+            }
+        }
+        if self.page != Page::Lock {
+            return Palette {
+                text: bright,
+                muted: tone,
+                accent: signal,
+                accent_soft: on,
+                surface: wash,
+                ..pal
+            };
+        }
+        let p = self.panel(width, height, scale);
+        if !p.intersects(clip) {
+            return pal;
+        }
+        let s = scale as i32;
+        let x = p.x + 12 * s;
+        let y = p.y + 8 * s;
+        let body = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let clock = Self::lock_font(width, height, scale);
+        c.icon(
+            Rect::new(x, y + 2 * s, 17 * scale, 17 * scale),
+            Icon::Lock,
+            tone,
+            scale,
+        );
+        c.text(x + 25 * s, y, UI.locked, body, tone);
+        let top = y + 34 * s;
+        if self.clock_valid {
+            c.text(
+                x - (clock.em() * 43 / 1000) as i32,
+                top,
+                self.clock(),
+                clock,
+                bright,
+            );
+        } else {
+            c.text(x, top, UI.lock_welcome, Font::display(scale == 2), bright);
+        }
+        let date_y = top + clock.height() as i32 + 11 * s;
+        let date = Font::new(Size::Title, Weight::Regular, scale == 2);
+        if self.clock_valid {
+            c.text(x, date_y, self.lock_date.as_str(), date, bright);
+            c.text(
+                x + (date.measure(self.lock_date.as_str()) + 16 * scale) as i32,
+                date_y + 5 * s,
+                UI.clock_utc,
+                Font::new(Size::Small, Weight::Regular, scale == 2),
+                tone,
+            );
+        } else {
+            c.text(x, date_y, UI.clock_missing, body, tone);
+        }
+        if clip.y + clip.height as i32 <= p.y + p.height as i32 - 92 * s {
+            return pal;
+        }
+        let Some(control) = self.controls(width, height, scale)[0] else {
+            return pal;
+        };
+        let b = control.bounds;
+        let line_y = b.y
+            - if height / scale <= 540 {
+                13 * s
+            } else {
+                24 * s
+            };
+        if clip.y <= line_y + s && clip.y + clip.height as i32 > line_y {
+            for dx in (clip.x - x).max(0)..(clip.x + clip.width as i32 - x).min(352 * s) {
+                let t = dx * 1000 / (352 * s);
+                let a = (t * 255 / 520).min(255) as u8;
+                let coverage = if t < 520 {
+                    255 - a as u32 + (edge >> 24) * a as u32 / 255
+                } else {
+                    (edge >> 24) * (1000 - t) as u32 / 480
+                };
+                let ink = blend(edge, signal, a);
+                for dy in 0..s {
+                    c.blend_pixel(x + dx, line_y + dy, ink, coverage as u8);
+                }
+            }
+        }
+        c.rounded_rect(b, 12 * scale, signal);
+        let focus = Rect::new(
+            b.x - 5 * s,
+            b.y - 5 * s,
+            b.width + 10 * scale,
+            b.height + 10 * scale,
+        );
+        c.stroke_rounded_rect(focus, 17 * scale, 2 * scale, bright);
+        let start = x + ((b.width - body.measure(control.label) - 27 * scale) / 2) as i32;
+        c.text(start, b.y + 12 * s, control.label, body, on);
+        c.icon(
+            Rect::new(
+                start + body.measure(control.label) as i32 + 9 * s,
+                b.y + 13 * s,
+                18 * scale,
+                18 * scale,
+            ),
+            control.icon,
+            on,
+            scale,
+        );
+        pal
+    }
+
+    fn draw_footer(&self, c: &mut Canvas<'_>, p: Rect, height: u32, scale: u32, k: Chrome) {
+        let s = scale as i32;
+        let pal = k.palette;
+        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         if !self.notice().is_empty() {
             c.text(
                 p.x + 28 * s,
@@ -2532,6 +3056,42 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         );
     }
 }
+
+pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
+    let s = scale as i32;
+    let inset = if p.height >= 404 * scale { 32 } else { 8 };
+    Rect::new(
+        p.x + p.width as i32 - 76 * s,
+        p.y + inset * s,
+        44 * scale,
+        44 * scale,
+    )
+}
+
+/// Elide only the painted name. Selection and SEM1 retain the complete profile.
+fn entry_label(c: &mut Canvas<'_>, x: i32, y: i32, label: &str, font: Font, ink: u32, width: u32) {
+    if !c.bounds().intersects(Rect::new(x, y, width, font.height())) {
+        return;
+    }
+    let limit = width * 64;
+    let suffix = font.advance_64('…');
+    let mut advance = 0;
+    let mut end = 0;
+    for (offset, ch) in label.char_indices() {
+        advance += font.advance_64(ch);
+        if advance > limit {
+            let prefix = &label[..end];
+            c.text(x, y, prefix, font, ink);
+            c.text(x + font.measure(prefix) as i32, y, "…", font, ink);
+            return;
+        }
+        if advance + suffix <= limit {
+            end = offset + ch.len_utf8();
+        }
+    }
+    c.text(x, y, label, font, ink);
+}
+
 /// Orbital G7. The keycap is an action hint within the row's single hit target.
 pub(crate) fn draw_selected_result(c: &mut Canvas<'_>, row: Rect, scale: u32, pal: Palette) {
     c.rounded_rect(row, 12 * scale, pal.accent_soft);
@@ -2658,6 +3218,38 @@ mod visual_interaction_tests {
                 for control in controls.into_iter().flatten() {
                     assert_eq!(control.bounds.width, width.saturating_sub(72) * scale);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn compact_search_keeps_the_first_action_and_notice_clear_of_the_keyboard() {
+        for s in [1, 2] {
+            for h in [500, 520, 521, 540, 720, 900] {
+                let (w, h) = (800 * s, h * s);
+                let mut shell = Shell::new(false);
+                shell.open(Page::Search);
+                shell.keyboard = Some(Layout::Abc);
+                let p = shell.panel(w, h, s);
+                let close = search_close(p, s);
+                let rows = shell.controls(w, h, s);
+                assert!(rows[1].is_some());
+                let mut bottom = close.y as u32 + close.height;
+                for row in rows.into_iter().flatten() {
+                    let r = row.bounds;
+                    assert!(r.y as u32 >= bottom);
+                    bottom = r.y as u32 + r.height;
+                }
+                assert!(bottom + 26 * s <= p.y as u32 + p.height);
+                assert!(
+                    p.y as u32 + p.height + 44 * s
+                        <= shell.keyboard(w, h, s).unwrap().bounds().y as u32
+                );
+                let xy = (close.x as u32 + 22 * s, close.y as u32 + 22 * s);
+                shell.mouse(xy, true, true, w, h, s);
+                shell.mouse(xy, false, false, w, h, s);
+                assert_eq!(shell.page(), Page::Desktop);
+                assert!(shell.keyboard(w, h, s).is_none());
             }
         }
     }

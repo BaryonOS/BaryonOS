@@ -9,6 +9,7 @@ pub mod boot;
 pub mod clipboard;
 pub mod idle;
 pub mod input;
+pub mod keyboard;
 pub mod network;
 pub mod orbit;
 #[cfg(any(test, feature = "test-window-session-issue"))]

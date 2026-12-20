@@ -16,6 +16,8 @@ PINNED_SHA256 = "72f8f4b4beabae44b3454355349f37d6513984348e950f1fdb8d69ddbf4843d
 
 
 HORIZON_SHA256 = "0e3b2a1f28e3000661fe365ab980e42a2272f5edc07f9f50db6167b3008b8d85"
+ENTRY_SHA256 = "7661955d9ca6c4db12627ef8c7d950dec99eef375bd20fd04758fbdae4a6ec3a"
+KEYBOARD_SHA256 = "f3b94ab6376b84ab1f513c1ccbeed9d88ec001d64cec1311edf34c80503deecc"
 
 
 class DesignTokenGenerator(unittest.TestCase):
@@ -39,7 +41,14 @@ class DesignTokenGenerator(unittest.TestCase):
     def test_generated_output_is_byte_identical_to_pinned_tokens_css(self):
         text = gen.render(self.source)
         self.assertEqual(text, gen.OUTPUT.read_text(encoding="utf-8"))
-        self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), HORIZON_SHA256)
+        # Check the complete sheet before projecting each earlier release.
+        self.assertEqual(hashlib.sha256(text.encode("utf-8")).hexdigest(), KEYBOARD_SHA256)
+        entry = "".join(line for line in text.splitlines(keepends=True)
+                        if not line.startswith("  --horizon-keys-"))
+        self.assertEqual(hashlib.sha256(entry.encode("utf-8")).hexdigest(), ENTRY_SHA256)
+        horizon = "".join(line for line in entry.splitlines(keepends=True)
+                          if not line.startswith("  --horizon-entry-"))
+        self.assertEqual(hashlib.sha256(horizon.encode("utf-8")).hexdigest(), HORIZON_SHA256)
         # Horizon adds roles. Every pre-existing declaration stays byte-identical.
         previous = "".join(line for line in text.splitlines(keepends=True)
                            if not line.startswith(("  --horizon-", "  /* Orbital v2 Horizon 1.2 ·")))
@@ -228,6 +237,42 @@ class DesignTokenGenerator(unittest.TestCase):
             gen.shadows("--elev-window", "var(--elev-neutral-window)")
         text = gen.render_rust(self.source)
         self.assertIn("    pub const ELEV_PLATE: &[super::Shadow] = &[super::Shadow {", text)
+
+    def test_dawn_board_colours_are_native_only_and_keep_their_alpha(self):
+        rust = gen.render_rust(self.source)
+        dawn = rust.split("    pub mod dawn {", 1)[1].split("    }", 1)[0]
+        self.assertEqual(dict(re.findall(r"pub const (\w+): u32 = (\w+);", dawn)), {
+            "WIDTH": "1440", "HEIGHT": "900",
+            "SKY_TOP": "0xFFAFC4EC", "SKY_HIGH": "0xFFCEDBF3",
+            "SKY_LOW": "0xFFE7EDF8", "SKY_BOTTOM": "0xFFF5F7FB",
+            "HAZE": "0xE6FFFFFF", "WARM": "0x4DFF9E70", "BLUE": "0x3D408CFF",
+            "GREEN": "0x2638C878", "AIR": "0x7378A0EB", "WHITE": "0xFFFFFFFF",
+            "RED_BOND": "0x8CE0523F", "BLUE_BOND": "0x8C2D77E6", "GREEN_BOND": "0x801E9A57",
+            "RED_GLOW": "0xB3FF8A70", "BLUE_GLOW": "0x994C93FF", "GREEN_GLOW": "0x8C3CC47D",
+        })
+        source = copy.deepcopy(self.source)
+        self.component(source, "dawn")["colours"]["warm"] = "#abc"
+        self.assertIn("pub const WARM: u32 = 0xFFAABBCC;", gen.render_rust(source))
+        self.assertEqual(gen.render(source), gen.render(self.source))
+
+    def test_dawn_rejects_missing_extra_colliding_or_invalid_colours(self):
+        colours = self.component(self.source, "dawn")["colours"]
+        missing = dict(colours)
+        del missing["haze"]
+        for value in (None, [], {}, missing, {**colours, "extra": "#fff"}):
+            source = copy.deepcopy(self.source)
+            self.component(source, "dawn")["colours"] = value
+            self.assert_rejected(source, "colours")
+        for value in (42, "1px", "var(--color-bg)", "rgba(0, 0, 0, 2)"):
+            source = copy.deepcopy(self.source)
+            self.component(source, "dawn")["colours"]["blue"] = value
+            self.assert_rejected(source, "colour")
+        source = copy.deepcopy(self.source)
+        self.component(source, "dawn")["geometry"]["blue"] = 1
+        self.assert_rejected(source, "colour")
+        source = copy.deepcopy(self.source)
+        self.component(source, "button")["colours"] = colours
+        self.assert_rejected(source, "colours")
 
     def test_component_geometry_is_emitted_and_validated(self):
         text = gen.render_rust(self.source)

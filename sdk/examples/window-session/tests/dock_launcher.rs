@@ -310,21 +310,60 @@ fn typing_in_menu_keeps_the_first_letter_and_follows_filtered_activation() {
     let rows = scene.shell.controls(1280, 720, 1);
     assert_eq!(rows.iter().flatten().count(), 2);
     assert_eq!(rows[1].unwrap().label, expected_apps()[1]);
-    let panel = scene.shell.panel(1280, 720, 1);
-    let divider = panel.x as usize + 520;
+    let selection = rows[1].unwrap().bounds;
     let backing = vec![0; MAX_PIXELS];
     let first = render(&scene, &backing);
     assert_eq!(press(&mut scene.shell, PhysicalKey::Tab), Command::None);
     let second = render(&scene, &backing);
-    for y in panel.y as usize + 68..panel.y as usize + panel.height as usize {
-        let start = y * 1280 + divider;
-        let end = start + 340;
+    // Tab focuses the already selected result. Its status and hint stay put.
+    for y in selection.y as usize..selection.y as usize + selection.height as usize {
+        let start = y * 1280 + selection.x as usize;
+        let end = start + selection.width as usize;
         assert!(first[start..end] == second[start..end]);
     }
     assert_eq!(
         press(&mut scene.shell, PhysicalKey::Enter),
         Command::Activate(1)
     );
+}
+
+#[test]
+fn search_sheet_close_only_acts_on_a_matching_release() {
+    for s in [1, 2] {
+        let (w, h) = (1280 * s, 720 * s);
+        let mut shell = Shell::new(false);
+        shell.open(Page::Search);
+        let p = shell.panel(w, h, s);
+        assert_eq!((p.width, p.x), (480 * s, (400 * s) as i32));
+        let controls = shell.controls(w, h, s);
+        let field = controls[0].unwrap().bounds;
+        assert_eq!(
+            field,
+            Rect::new(
+                p.x + (32 * s) as i32,
+                p.y + (93 * s) as i32,
+                416 * s,
+                48 * s
+            )
+        );
+        assert_eq!(controls.iter().flatten().count(), 6);
+        let close = (p.x as u32 + 426 * s, p.y as u32 + 54 * s);
+        let first = (p.x as u32 + 60 * s, p.y as u32 + 180 * s);
+        for (start, end) in [(close, first), (first, close), (close, close)] {
+            shell.mouse(start, true, true, w, h, s);
+            let e = shell.mouse(end, false, false, w, h, s);
+            assert!(e.consumed);
+            assert_eq!(e.command, Command::None);
+            assert_eq!(
+                shell.page(),
+                if start == end {
+                    Page::Desktop
+                } else {
+                    Page::Search
+                }
+            );
+        }
+    }
 }
 
 #[test]

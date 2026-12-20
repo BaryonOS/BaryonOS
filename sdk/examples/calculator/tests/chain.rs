@@ -1833,3 +1833,42 @@ fn idle_requires_current_frame_and_empty_batch_and_rechecks_late_input() {
         .close(APP, endpoint.handle().raw())
         .unwrap();
 }
+
+#[test]
+fn history_requires_a_complete_click_and_reuses_the_answer_without_recalculating() {
+    use nieuw_os_calculator::render::{Layout, Rect};
+    for scale in [1, 2] {
+        let h = Host::new();
+        let mut a = app(&h, scale);
+        finish(&mut a);
+        // 8 / 2, Enter.
+        keys(
+            &h,
+            &mut a,
+            &[0x09, 0x89, 0x35, 0xb5, 0x03, 0x83, 0x1c, 0x9c],
+        );
+        finish(&mut a);
+        let layout = Layout::new(a.viewport());
+        let click = |a: &mut App<Port, Port>, r: Rect, buttons: &[u8]| {
+            let x = geometry().assigned.x + (r.x + r.width / 2) * scale;
+            let y = geometry().assigned.y + (r.y + r.height / 2) * scale;
+            for &button in buttons {
+                h.borrow_mut().mouse(x, y, button);
+                finish(a);
+            }
+        };
+        click(&mut a, layout.history, &[0, 1, 0]);
+        assert_eq!(a.model().history_focus(), Some(0));
+        let result = layout.history_action(a.model(), 0);
+        let clear = layout.history_action(a.model(), 1);
+        click(&mut a, result, &[0, 1]);
+        click(&mut a, clear, &[1, 0]);
+        assert_eq!(a.model().recent_count(), 1);
+        assert_eq!(a.model().expression(), "8/2");
+        click(&mut a, result, &[0, 1, 0]);
+        assert_eq!(a.model().history_focus(), None);
+        assert_eq!(a.model().expression(), "4");
+        assert_eq!(a.model().evaluations(), 1);
+        assert!(h.borrow().engine.check_invariants());
+    }
+}

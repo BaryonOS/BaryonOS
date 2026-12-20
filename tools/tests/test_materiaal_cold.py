@@ -88,28 +88,34 @@ def settings_panel_frame(contrast, *, ink=True, light=False, motion=False):
     """Synthetic Settings panel palettes for the host observer, never native screenshots."""
     width, height = 1280, 720
     left, top, right, bottom = runner.SETTINGS_PANEL
-    surface = b"\xfb\xfc\xfe" if light else b"\0\0\0" if contrast else b"\x12\x16\x2a"
+    surface = b"\xff\xfd\xf9" if light else b"\0\0\0" if contrast else b"\x11\x14\x1d"
     # The desktop around the panel varies, like a native scene.
     pixels = bytearray(b"".join(bytes((x % 256, 90, 50)) for x in range(width)) * height)
     for y in range(top, bottom):
         pixels[(y * width + left) * 3:(y * width + right) * 3] = surface * (right - left)
+    if not contrast:
+        inset = b"\xff\xff\xff" if light else b"\x20\x24\x33"
+        for i in range(4):
+            for y in range(188 + i * 56, 232 + i * 56):
+                start = (y * width + 448) * 3
+                pixels[start:start + 648 * 3] = inset * 648
     if light:
         for i in range(4):
             start = ((201 + i * 56) * width + 458) * 3
             checked = i == 3 or (i == 1 and motion)
             size = 5 if checked else 10
-            pixels[start:start + 3 * size] = b"\x42\x4b\x62" * size
+            pixels[start:start + 3 * size] = b"\x50\x5b\x72" * size
         if ink:
             start = (260 * width + 484) * 3
-            pixels[start:start + 60 * 3] = b"\x11\x17\x26" * 60
+            pixels[start:start + 60 * 3] = b"\x15\x1d\x31" * 60
             for y in range(261, 271):
                 for x in (616, 621):
                     start = (y * width + x) * 3
-                    pixels[start:start + 3] = b"\x11\x17\x26"
+                    pixels[start:start + 3] = b"\x15\x1d\x31"
     elif ink:
         for y in range(top + 10, top + 30):
             start = (y * width + left + 48) * 3
-            pixels[start:start + 60 * 3] = (b"\xff\xff\xff" if contrast else b"\xee\xf1\xf8") * 60
+            pixels[start:start + 60 * 3] = (b"\xff\xff\xff" if contrast else b"\xf7\xf8\xff") * 60
     return b"P6\n1280 720\n255\n" + pixels
 
 
@@ -843,8 +849,33 @@ class ProductBundleTests(unittest.TestCase):
                 fill(928, 102, 328, 38, b"\xff\xfd\xf9")
                 if not settings.get("stale_orbit"):
                     fill(0, 682, 1280, 38, b"\xff\xff\xff")
+                if not settings.get("stale_files"):
+                    fill(620, 550, 64, 8, b"\xff\xfd\xf9")
+                    fill(58, 174, 50, 25, b"\xff\xfd\xf9")
+                    fill(58, 174, 28, 12, b"\x15\x1d\x31")
+                    if settings.get("stale_heading"):
+                        fill(87, 174, 16, 12, b"\x11\x14\x1d")
+                if not settings.get("stale_calculator"):
+                    fill(984, 250, 64, 8, b"\xfb\xfc\xfe")
+                    fill(932, 604, 320, 16, b"\xfb\xfc\xfe")
+                    fill(956, 604, 272, 16, b"\xff\xff\xff")
+                    if not settings.get("blank_history"):
+                        fill(966, 608, 10, 8, b"\x11\x17\x26")
+                    if settings.get("stale_history"):
+                        fill(1180, 610, 16, 8, b"\x22\x26\x3a")
+                    if settings.get("dark_history_inset"):
+                        fill(1180, 610, 16, 8, b"\x08\x0a\x16")
+                    if settings.get("stale_gutter"):
+                        fill(932, 610, 16, 8, b"\x22\x26\x3a")
+                    fill(955, 380, 260, 145, b"\xfb\xfc\xfe")
+                    if not settings.get("blank_keys"):
+                        fill(975, 396, 12, 12, b"\x11\x17\x26")
+                    if settings.get("black_keys"):
+                        fill(955, 380, 260, 145, b"\0\0\0")
+                    if settings.get("stale_key_tile"):
+                        fill(1100, 400, 16, 16, b"\x22\x26\x3a")
             for x in (60, 884):
-                fill(x, 615, 1, 1, b"\x11\x14\x1d")
+                fill(x, 615, 1, 1, b"\xff\xfd\xf9" if light else b"\x11\x14\x1d")
             fill(58, 220, 429, 130, b"\x11\x14\x1d")
             if matched:
                 fill(58, 220, 429, 62, b"\x20\x24\x33")
@@ -1073,6 +1104,7 @@ class ProductBundleTests(unittest.TestCase):
         self.assertEqual(first["settings_disk"]["value"], runner.SETTINGS_LIGHT)
         self.assertEqual(light["settings_shown"], list(runner.SETTINGS_BOOT_2))
         self.assertTrue(light["stages"][0]["light_shell_observed"])
+        self.assertTrue(light["stages"][0]["light_apps_observed"])
         for entry in (light, final):
             self.assertGreater(entry["settings_served_before_input"], 0)
             self.assertEqual(entry["stages"][0]["stage"], "ready")
@@ -1136,8 +1168,41 @@ class ProductBundleTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         self.assertFalse(any(item["request"]["execute"] == "send-key" for item in controls[1].trace))
 
+    def test_light_chrome_cannot_substitute_for_files(self):
+        self.assert_light_refused("stale_files")
+
+    def test_light_chrome_cannot_substitute_for_calculator(self):
+        self.assert_light_refused("stale_calculator")
+
+    def test_blank_history_control_is_refused(self):
+        self.assert_light_refused("blank_history")
+
+    def test_stale_dark_tile_in_history_is_refused(self):
+        self.assert_light_refused("stale_history")
+
+    def test_dark_calculator_inset_in_light_history_is_refused(self):
+        self.assert_light_refused("dark_history_inset")
+
+    def test_unrestored_canvas_beside_history_is_refused(self):
+        self.assert_light_refused("stale_gutter")
+
+    def test_light_calculator_background_without_keys_is_refused(self):
+        self.assert_light_refused("blank_keys")
+
+    def test_dark_tile_in_light_files_heading_is_refused(self):
+        self.assert_light_refused("stale_heading")
+
+    def test_unpainted_calculator_keys_cannot_supply_dark_ink(self):
+        self.assert_light_refused("black_keys")
+
+    def test_stale_dark_calculator_tile_beside_light_keys_is_refused(self):
+        self.assert_light_refused("stale_key_tile")
+
     def test_light_readback_cannot_pass_with_an_unpainted_orbit(self):
-        report, failure, _, controls, _ = self.product_lifecycle(settings={"stale_orbit": True})
+        self.assert_light_refused("stale_orbit")
+
+    def assert_light_refused(self, fault):
+        report, failure, _, controls, _ = self.product_lifecycle(settings={fault: True})
         self.assertIn("did not paint", str(failure))
         self.assertFalse(report["passed"])
         self.assertFalse(any(item["request"]["execute"] == "send-key" for item in controls[1].trace))
@@ -1298,6 +1363,41 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
                 runner.product_settings_frame(frame, theme="contrast" if contrast else "dark")
 
+    def test_settings_rejects_legacy_surfaces_wrong_theme_and_incomplete_repaint(self):
+        for theme, pane, inset, previous, other in (
+            ("light", b"\xff\xfd\xf9", b"\xff\xff\xff", b"\xfb\xfc\xfe", b"\x11\x14\x1d"),
+            ("dark", b"\x11\x14\x1d", b"\x20\x24\x33", b"\x12\x16\x2a", b"\xff\xfd\xf9"),
+        ):
+            frame = settings_panel_frame(False, light=theme == "light")
+            for bad in (frame.replace(pane, previous), frame.replace(inset, pane),
+                        settings_panel_frame(False, light=theme != "light"),
+                        settings_panel_frame(False, light=theme == "light", ink=False)):
+                with self.subTest(theme=theme), self.assertRaisesRegex(ValueError, "Settings"):
+                    runner.product_settings_frame(bad, theme=theme)
+            # A single stale pixel can miss the sampled column. Conversely a
+            # neutral colour on the column must fail even with ample coverage.
+            for x, stale in ((640, previous), (640, other), (1110, b"\x55\x55\x55")):
+                partial = bytearray(frame)
+                start = len(frame) - 1280 * 720 * 3 + (360 * 1280 + x) * 3
+                partial[start:start + 3] = stale
+                with self.subTest(theme=theme, stale=stale), self.assertRaisesRegex(ValueError, "Settings"):
+                    runner.product_settings_frame(bytes(partial), theme=theme)
+
+    def test_dark_settings_rejects_light_control_away_from_the_pane_column(self):
+        frame = bytearray(settings_panel_frame(False))
+        centre = len(frame) - 1280 * 720 * 3 + (360 * 1280 + 640) * 3
+        frame[centre:centre + 3] = b"\xff\xff\xff"
+        with self.assertRaisesRegex(ValueError, "Settings panel"):
+            runner.product_settings_frame(bytes(frame), theme="dark")
+
+    def test_light_settings_rejects_dark_surfaces_away_from_the_pane_column(self):
+        frame = bytearray(settings_panel_frame(False, light=True))
+        centre = len(frame) - 1280 * 720 * 3 + (360 * 1280 + 640) * 3
+        for stale in (b"\x0d\x10\x20", b"\x12\x16\x2a", b"\x08\x0a\x16", b"\x20\x24\x33"):
+            frame[centre:centre + 3] = stale
+            with self.subTest(stale=stale), self.assertRaisesRegex(ValueError, "Settings panel"):
+                runner.product_settings_frame(bytes(frame), theme="light")
+
     def test_contrast_panel_rejects_stale_dark_surface_at_screen_centre(self):
         frame = bytearray(settings_panel_frame(True))
         offset = len(frame) - 1280 * 720 * 3
@@ -1318,7 +1418,8 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             for row in range(y, y + height):
                 start = offset + (row * 1280 + x) * 3
                 image[start:start + width * 3] = b"\xff" * (width * 3)
-        for frame in (settings_panel_frame(False, light=True, motion=True),
+        old_ink = frame.replace(b"\x15\x1d\x31", b"\x11\x17\x26")
+        for frame in (settings_panel_frame(False, light=True, motion=True), old_ink,
                       settings_panel_frame(False, light=True, ink=False),
                       bytes(missing_state), bytes(missing_icon),
                       settings_panel_frame(True), settings_panel_frame(False)):
