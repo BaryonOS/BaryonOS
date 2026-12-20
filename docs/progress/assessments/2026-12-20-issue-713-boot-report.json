@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "3ad69957f6fd24bf1a529b8a40964e6c38ec67a4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-boot-report",
+  "task": "Issue #713 - Portable Secure Boot TEST reports",
+  "previous_score": 49,
+  "summary": "Use build-relative run references and portable firmware and executable names in the Secure Boot TEST reports. Pinning, refusal proof and native verdicts are unchanged. No acceptance score change."
+}

@@ -1924,6 +1924,7 @@ impl Scene {
                 let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
                     || orbit.settings.contains(x as i32, y as i32)
+                    || orbit.power.contains(x as i32, y as i32)
                     || orbit.keyboard.contains(x as i32, y as i32)
             }
             _ => false,

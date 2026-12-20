@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from common import BUILD, ROOT, TARGET, save_json, source_hash
+from evidence_paths import report_location
 
 def run(command: list[str], *, env: dict[str, str]) -> None:
     result = subprocess.run(command, cwd=ROOT, env=env, text=True, timeout=300)
@@ -126,7 +127,7 @@ def main() -> int:
         report["error"] = f"{type(error).__name__}: {error}"
     finally:
         save_json(root / "result.json", report)
-    print(f"K07 resource-pressure accepted={report['passed']}; {root / 'result.json'}")
+    print(f"K07 resource-pressure accepted={report['passed']}; {report_location(root / 'result.json')}")
     if "error" in report:
         print(report["error"])
     return 0 if report["passed"] else 1

@@ -1,0 +1,6 @@
+# Keep dithered audio and the original CSV record terminators byte-exact.
+*.s16le binary
+*.wav binary
+*.mp3 binary
+*.flac binary
+*.csv -text whitespace=cr-at-eol

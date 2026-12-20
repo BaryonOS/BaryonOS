@@ -1,0 +1,142 @@
+# Lock. One folding gesture, a quiet hinge below a felt touch.
+lock|.17|0/VF#4/295/-5 8/FC#5/247/-4 122/ZB3/196/-1
+lock|.20|0/FD5/236/-4 21/VB3/314/-4 143/XF#4/150/-2
+lock|.15|0/KF#3/236/-2 9/XC#5/114/-6 54/VE4/290/-2
+lock|.16|0/VE4/341/-3 52/KB4/174/-3 187/ZA3/180/-2
+# Unlock. The inside of the chord moves. No rising three-step arpeggio.
+unlock|.32|0/FB3/552/-3 21/VC#5/583/-6 181/HD5/424/-1 399/PF#4/385/-3
+unlock|.29|0/ZB3/416/-3 34/HF#4/547/-4 216/VE4/553/-3 232/PD5/462/-1
+unlock|.29|0/FE4/420/-2 167/KB3/279/-3 357/VA4/400/-5 375/HC#5/381/-2
+unlock|.32|0/KF#3/361/-3 47/VD4/598/-5 189/PB4/513/-2 365/HE4/410/-3
+# Drop. A single unbalanced touch with simultaneous attack and body.
+drop|.09|0/XC#5/98/-5 11/KA3/159/-2 25/VE4/152/-5
+drop|.12|0/ZE4/172/-2 17/KF#3/132/-2 25/KB4/100/-7
+drop|.10|0/ZB3/164/-2 9/FD5/145/-5 18/XF#4/99/-6
+drop|.12|0/KA3/162/-3 11/XE5/112/-5 31/KC#4/159/-2
+# Important. A suspended high voice and a lower reply with a short inward turn.
+important|.29|0/PD5/398/-1 10/VA4/718/-4 221/ZF#3/361/-3 421/HB4/533/-2 443/FE4/503/-5
+important|.29|0/XF#4/194/-2 159/PE5/580/-2 182/VA4/711/-4 485/HC#5/423/-3 503/CB3/439/-6
+important|.31|0/HC#5/506/-2 27/VA3/858/-5 252/PF#4/450/-1 546/FB4/434/-2 551/HE4/361/-5
+important|.30|0/VF#4/724/-3 14/HD5/465/-1 245/PE4/376/-3 468/KB4/381/-2 497/CA3/473/-5
+# A connection builds around a common note, a separation exposes it.
+device.connected|.25|0/FE4/562/-2 122/ZB3/341/-4 254/HF#4/377/-2 271/VD5/356/-6
+device.connected|.24|0/KB4/266/-3 108/VE4/537/-3 212/HD5/392/-1 228/FF#3/351/-6
+device.connected|.26|0/VE4/561/-3 42/HC#5/403/-4 222/FB3/353/-2 245/HA4/353/-3
+device.connected|.23|0/FB4/315/-2 143/XD4/275/-4 231/VF#4/371/-2 239/HE5/307/-6
+device.disconnected|.18|0/KF#4/223/-1 12/XD5/168/-4 147/ZB3/242/-3 304/FE4/235/-3
+device.disconnected|.16|0/HD5/281/-3 14/KF#3/198/-4 106/VE4/302/-4 236/KB4/250/-2
+device.disconnected|.18|0/FB3/246/-3 6/XA4/173/-3 154/HC#5/210/-3 247/KE4/257/-1
+device.disconnected|.17|0/XE5/173/-5 8/FF#4/235/-2 90/VD4/333/-5 263/KB4/262/-2
+# Network. Span one sustained inner note with a soft countervoice.
+network.connected|.25|0/VB3/555/-4 12/HD5/303/-3 196/FE4/356/-1 222/HB4/303/-5
+network.connected|.25|0/HC#5/375/-2 15/VA3/511/-4 215/FF#4/382/-2 224/KE4/239/-6
+network.connected|.23|0/VE4/557/-4 20/KB3/238/-2 215/HC#5/384/-2 246/FF#4/269/-6
+network.connected|.26|0/FD5/388/-3 156/VF#4/408/-3 290/XA4/226/-3
+# Power. Low bowed centre changes colour with a short inner note.
+charge.started|.28|0/CA3/630/-4 19/KE4/260/-3 183/VB4/418/-4 194/FD4/427/-2
+charge.started|.25|0/VB3/582/-4 65/HD5/327/-4 203/FE4/433/-1
+charge.started|.25|0/CE3/606/-4 13/FB4/375/-3 164/VD4/437/-2
+charge.started|.28|0/VA3/621/-4 15/KC#5/319/-5 192/FE4/456/-1 209/HB4/292/-6
+charge.stopped|.17|0/FD4/261/-2 15/XB4/114/-6 96/CA3/319/-3 201/KE4/190/-4
+charge.stopped|.18|0/FE4/260/-2 68/VD5/246/-6 129/KB3/241/-2
+charge.stopped|.18|0/KD4/227/-3 25/XB4/141/-5 117/CE3/321/-3
+charge.stopped|.16|0/KE4/272/-2 8/XB4/177/-6 71/VC#5/265/-6 182/ZA3/222/-3
+# Recovery options. A question breaks inward on an open suspension.
+recovery.ready|.31|0/FB4/328/-2 163/KA4/253/-3 369/VE4/561/-4 395/HC#5/471/-2 421/CB3/566/-6
+recovery.ready|.29|0/HD5/426/-2 27/VB3/659/-5 224/PF#4/397/-3 499/FE4/437/-1
+recovery.ready|.29|0/KB4/295/-2 147/VA4/600/-4 321/HE5/329/-4 548/FF#4/363/-2
+recovery.ready|.30|0/FE4/463/-2 180/HD5/430/-1 427/KB4/313/-3 446/VF#4/466/-4
+# Locate, enable, disable. Three voicings around C sharp, A and E, no octave sweep.
+access.anchor|.17|0/FC#5/296/-3 19/VA3/293/-4 40/KE4/193/-3
+access.anchor|.16|0/XE5/143/-5 17/FC#4/276/-2 28/VA4/273/-5
+access.anchor|.16|0/VE4/318/-3 14/FA3/263/-4 51/HB4/196/-3
+access.anchor|.18|0/KC#4/226/-2 32/HE4/280/-4 45/VB4/263/-5
+access.on|.25|0/FE4/334/-3 22/VA3/453/-4 197/HF#4/357/-1 215/KC#5/222/-4
+access.on|.23|0/FC#5/370/-2 161/VE4/430/-4 218/HB4/329/-3
+access.on|.22|0/KC#4/302/-3 108/HA4/400/-3 234/VF#4/362/-3
+access.on|.24|0/VA3/479/-4 44/XB4/214/-4 187/FE4/342/-1 212/HC#5/284/-4
+access.off|.15|0/KC#5/141/-4 11/XF#4/169/-3 107/VA3/230/-5 142/FE4/248/-2
+access.off|.16|0/HB4/232/-3 15/VE4/263/-3 155/KC#5/179/-3
+access.off|.17|0/XF#4/161/-2 96/KA4/151/-5 185/FC#4/203/-2
+access.off|.15|0/FC#5/205/-3 24/KE4/241/-2 103/XB4/119/-6 149/VA3/258/-4
+# Second performances. Softer hinges and answering inner lines.
+lock|.16|0/VE4/359/-5 46/KC#5/141/-2 163/ZB3/207/-2
+lock|.18|0/FD5/236/-5 30/VF#4/339/-4 138/ZB3/196/-2
+lock|.17|0/XC#5/170/-4 14/VE4/288/-3 116/FA3/241/-2
+unlock|.31|0/FE4/443/-2 146/KB3/265/-2 361/VD5/401/-4 378/HF#4/351/-2
+unlock|.31|0/FE4/410/-2 127/XB3/215/-4 328/VC#5/402/-5 345/HA4/368/-1 372/CF#3/377/-7
+unlock|.29|0/ZB3/412/-3 31/VD4/553/-5 207/HF#4/333/-3 388/PE4/394/-2
+drop|.13|0/ZB3/164/-2 29/FD5/117/-5 41/XF#4/108/-5
+drop|.12|0/FA3/172/-3 19/XC#5/97/-5 42/KE4/124/-2
+drop|.12|0/XD5/117/-5 9/VA3/170/-3 36/KB3/134/-3
+important|.30|0/PD5/385/-1 18/VA4/691/-5 185/XF#4/231/-3 403/HB4/513/-2 431/FE4/478/-5
+important|.32|0/HC#5/416/-1 14/VA3/807/-5 233/PE4/424/-2 495/FB4/472/-1 526/HF#4/297/-6
+important|.30|0/PD5/385/-1 13/VA4/659/-4 169/ZF#3/297/-3 449/HE5/385/-3 472/FB4/441/-2
+device.connected|.25|0/FE4/527/-2 131/ZB3/335/-4 230/HA4/366/-2 258/VC#5/361/-6
+device.connected|.24|0/VE4/562/-4 20/KB4/259/-3 165/FD4/463/-2 205/HF#4/331/-5
+device.connected|.23|0/FB4/365/-3 81/VD4/511/-5 226/HA4/333/-2 237/FF#3/365/-4
+device.disconnected|.18|0/KA4/229/-2 9/XC#5/162/-5 120/ZB3/206/-3 316/FE4/212/-3
+device.disconnected|.18|0/FD4/266/-3 15/XF#4/188/-4 202/VE4/283/-4 216/KB4/174/-3
+device.disconnected|.16|0/XA4/173/-3 17/KF#3/236/-3 156/VD4/233/-6 269/KB4/203/-2
+network.connected|.24|0/FD5/283/-3 145/VF#4/407/-3 193/XB4/259/-1
+network.connected|.25|0/HC#5/406/-3 23/VA3/521/-4 204/FE4/359/-1 227/KB3/196/-5
+network.connected|.24|0/HB4/317/-2 166/VE4/377/-4 207/FD5/342/-2
+charge.started|.26|0/VA3/608/-5 11/KC#5/284/-4 197/FE4/416/-2 213/HD5/302/-6
+charge.started|.28|0/VB3/602/-5 5/KF#4/321/-4 195/FE4/404/-2 213/HC#5/285/-5
+charge.started|.26|0/VE4/598/-4 24/FD5/391/-4 171/FA3/410/-2
+charge.stopped|.17|0/KE4/231/-2 12/XD5/146/-6 36/VC#5/275/-7 169/ZA3/236/-3
+charge.stopped|.15|0/KE4/247/-2 17/XC#5/165/-5 36/VF#4/262/-5 161/ZB3/243/-3
+charge.stopped|.16|0/FA3/251/-3 109/VE4/263/-5 132/KD5/177/-4
+access.anchor|.17|0/FC#5/275/-4 20/VA3/281/-7 49/KE4/186/-2
+access.anchor|.18|0/FA3/292/-4 26/HD5/181/-6 44/KE4/190/-2
+access.anchor|.16|0/FE4/295/-2 19/ZA3/193/-5 46/KB4/168/-4
+access.on|.25|0/FC#5/388/-3 138/VE4/397/-5 217/HB4/313/-1
+access.on|.23|0/KB4/249/-3 96/VE4/457/-4 236/HC#5/293/-2
+access.on|.22|0/FE4/321/-2 148/HB4/321/-3 292/VA4/281/-4
+access.off|.16|0/HB4/192/-4 86/KE4/176/-2 191/FA3/222/-3
+access.off|.17|0/KB4/185/-3 29/VE4/248/-5 170/FC#4/238/-2
+access.off|.17|0/FA4/214/-3 81/KB4/141/-4 155/XE4/233/-3
+# Last comparisons. Keep a weighted contact in the same hand.
+drop|.12|0/XC#5/97/-5 37/KA3/141/-2 49/VE4/121/-6
+drop|.11|0/KB4/127/-3 16/VD4/163/-6 51/ZA3/112/-2
+drop|.10|0/XB4/101/-5 35/ZF#3/144/-2 48/FE4/119/-5
+drop|.12|0/XE5/96/-5 23/KF#3/138/-2 46/FB3/122/-6
+drop|.09|0/XB4/102/-4 32/ZF#3/142/-2 55/KD5/98/-5
+drop|.10|0/FD5/101/-6 39/ZA3/142/-1 52/VF#4/108/-5
+drop|.11|0/KC#5/110/-5 19/XB3/134/-6 49/ZA3/133/-2
+drop|.12|0/XB4/94/-3 18/CF#3/154/-5 56/KE4/119/-3
+# One voice holds while the others change places. The centre moves last.
+device.connected|.25|0/KB4/303/-3 30/VE4/586/-4 216/HD5/378/-2 238/FF#3/363/-5
+device.connected|.25|0/KB4/280/-3 46/VE4/515/-4 226/PD5/385/-1 249/FA3/345/-5
+device.connected|.25|0/FB4/359/-3 15/VD4/524/-4 209/HE5/296/-3 231/KF#4/277/-2
+device.connected|.23|0/VE4/524/-5 23/KB4/298/-3 203/PD5/411/-2 239/HA3/361/-4
+device.connected|.23|0/FB4/307/-4 48/VA3/506/-5 193/HD5/383/-2 224/FE4/357/-3
+device.connected|.26|0/KB4/277/-3 54/VE4/532/-4 214/HD5/366/-1 241/KB3/307/-5
+device.connected|.24|0/FB4/353/-3 43/VE4/514/-4 231/HD5/360/-2 248/FA3/323/-4
+device.connected|.25|0/KB4/349/-4 50/VE4/536/-4 204/HD5/411/-1 231/FF#4/353/-5
+device.disconnected|.18|0/KD5/231/-2 12/FF#3/254/-4 173/VE4/300/-4 212/XB4/201/-3
+device.disconnected|.17|0/XD5/192/-3 46/FA3/236/-4 215/VE4/291/-4 247/KB4/221/-3
+device.disconnected|.17|0/KE5/196/-4 31/FF#4/200/-2 196/VD4/264/-4 229/KB4/208/-3
+device.disconnected|.16|0/KA4/189/-2 19/XC#5/166/-4 192/ZB3/232/-3 232/FE4/225/-5
+device.disconnected|.18|0/FD5/231/-3 38/XE4/171/-4 202/VA3/277/-5 234/KB4/217/-2
+device.disconnected|.18|0/XD5/199/-3 31/KB3/213/-4 201/VE4/301/-5 224/KB4/217/-2
+device.disconnected|.16|0/KD5/219/-3 6/FA3/264/-4 172/VE4/331/-4 207/XB4/186/-3
+device.disconnected|.18|0/XD5/174/-3 19/KF#4/217/-3 175/VE4/291/-4 213/KB4/233/-2
+# Connection as an interval opening inward.
+network.connected|.26|0/HC#5/354/-2 31/VA3/505/-5 235/FF#4/332/-3 255/KB3/238/-6
+network.connected|.25|0/FC#5/324/-2 27/VA3/482/-5 241/HE4/346/-2 253/KB3/222/-4
+network.connected|.25|0/HD5/313/-3 31/VA3/503/-5 232/FE4/335/-2 265/KB4/211/-6
+network.connected|.24|0/FB4/349/-1 27/VE4/515/-5 234/HA4/244/-3 272/FC#4/268/-5
+network.connected|.23|0/HC#5/317/-2 16/VB3/491/-4 239/FE4/317/-3 271/KA4/201/-5
+network.connected|.22|0/FE4/363/-3 26/VC#5/415/-5 201/HA3/304/-2 228/KB4/219/-4
+network.connected|.25|0/FC#5/356/-2 19/VA3/475/-4 186/HF#4/393/-3 219/KE4/264/-6
+network.connected|.23|0/HB4/302/-2 29/VE4/507/-4 205/FC#4/328/-2 239/KA4/238/-6
+# The last voice falls into the lower register.
+access.off|.15|0/KB4/161/-3 26/VE4/239/-4 213/FA3/206/-3
+access.off|.17|0/KB4/187/-2 17/VE4/285/-5 182/ZF#3/219/-2
+access.off|.16|0/FB4/203/-3 45/VA3/245/-5 209/KE4/182/-2
+access.off|.14|0/XB4/161/-2 19/VE4/242/-4 177/FC#4/236/-2
+access.off|.15|0/KB4/182/-3 32/VE4/252/-5 183/FF#3/233/-2 210/XC#5/102/-6
+access.off|.16|0/KB4/173/-3 32/VA3/242/-5 148/FE4/200/-2 177/XC#5/120/-6
+access.off|.17|0/KB4/180/-3 33/VE4/263/-5 155/FA3/231/-2 193/XC#4/127/-6
+access.off|.16|0/KB4/180/-3 36/VE4/235/-5 169/FD4/221/-2 195/XA3/161/-4

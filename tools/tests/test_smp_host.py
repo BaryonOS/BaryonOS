@@ -538,7 +538,13 @@ class RunnerTimeoutTests(unittest.TestCase):
             self.assertEqual(version.call_args.kwargs["timeout"], 10)
             self.assertFalse(report["passed"])
             self.assertIn("TimeoutExpired", report["error"])
-            self.assertEqual(json.loads((Path(report["run_directory"]) / "result.json").read_text()), report)
+            self.assertNotIn(str(root), json.dumps(report))
+            self.assertEqual(report["command"][0], "qemu")
+            self.assertEqual(report["firmware_source"], ["code.fd", "vars.fd"])
+            self.assertEqual(report["firmware_sha256"], [run_smp.sha256(code), run_smp.sha256(variables)])
+            run = root / report["run_directory"]
+            self.assertEqual(run.parent, build / "run")
+            self.assertEqual(json.loads((run / "result.json").read_text()), report)
 
     def test_host_results_control_receipt_and_stage_execution(self):
         spec = importlib.util.spec_from_file_location(
@@ -568,7 +574,9 @@ class RunnerTimeoutTests(unittest.TestCase):
                 if host_exit is None:
                     host.side_effect = subprocess.TimeoutExpired("unittest", 600)
                 build = stack.enter_context(patch.object(runner, "build"))
-                report = {"passed": stage_passed, "raw_qemu_exit": 33}
+                report = {"passed": stage_passed, "raw_qemu_exit": 33,
+                          "run_directory": str(root / "build/run/attempt"),
+                          "error": None if stage_passed else f"Failure in {root}/build/run/attempt"}
                 stack.enter_context(patch.object(runner, "run_guest", return_value=report))
                 gate_runner = stack.enter_context(
                     patch.object(runner, "run_gate_case", return_value=report))
@@ -581,6 +589,8 @@ class RunnerTimeoutTests(unittest.TestCase):
                 invocation = json.dumps(summary["invocation"])
                 self.assertNotIn("/", invocation.replace("tools/test_smp.py", ""))
                 self.assertNotIn(str(root), receipt.read_text())
+                for stage in summary["stages"]:
+                    self.assertEqual(stage["run_directory"], "build/run/attempt")
                 self.assertNotIn("/", summary["host"]["command"][0])
                 self.assertTrue(all(isinstance(value, bool) for value in
                                     [*summary["invocation"]["environment_set"].values(),

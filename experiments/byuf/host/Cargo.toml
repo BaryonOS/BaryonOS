@@ -1,0 +1,18 @@
+[package]
+name = "byuf"
+version = "1.1.0-rc.1"
+edition = "2021"
+publish = false
+
+[dependencies]
+baryon-format = {path="../../../sdk/baryon-format"}
+volume-core = {path="../../../services/volume",default-features=false,features=["seal"]}
+keyring-core = {path="../../../services/keyring"}
+zeroize = {version="=1.9.2",features=["alloc"]}
+blake3 = {version="=1.8.9",default-features=false,features=["pure","std"]}
+tar = {optional=true,version="=0.4.46",default-features=false}
+zstd = {optional=true,version="=0.13.6",default-features=false}
+[features]
+scalar=["blake3/no_avx2","blake3/no_avx512","blake3/no_sse2","blake3/no_sse41","blake3/no_neon"]
+comparison=["dep:tar","dep:zstd"]
+[workspace]

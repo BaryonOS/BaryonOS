@@ -303,7 +303,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.power,
+                label: UI.power(),
                 description: Some(UI.session),
                 bounds: rect(orbit.power)?,
                 ..Node::default()

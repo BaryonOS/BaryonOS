@@ -2,10 +2,15 @@
 emulator evidence; they pin that the two floor variables are told apart and
 that each envelope mutation changes what it claims to change."""
 from __future__ import annotations
+import io
+import json
 import struct
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -25,6 +30,39 @@ def anchor_bytes(version: int, digest: bytes) -> bytes:
 
 
 class PolicyIngressRunner(unittest.TestCase):
+    def test_nested_boot_reports_keep_launch_and_diagnostic_paths_private(self):
+        # A failed run still writes a report. No guest acceptance is simulated.
+        with tempfile.TemporaryDirectory(dir=ROOT) as temp:
+            out = Path(temp)
+            (out / "esp").mkdir()
+            (out / "esp-product").mkdir()
+            code = out / "code.fd"
+            code.write_bytes(b"fixture")
+            executable = str(out / "bin" / "qemu-system-x86_64")
+
+            def pack(path):
+                Path(path).write_bytes(b"store")
+
+            for runner, name in ((rpb, "absent"), (rpi, "missing")):
+                console = io.StringIO()
+                with self.subTest(case=name), redirect_stdout(console), \
+                        patch.object(runner, "OUT", out), patch.object(runner, "firmware", return_value=(code,)), \
+                        patch.object(rpb, "pack", side_effect=lambda env, path, *_: pack(path)), \
+                        patch.object(rpi.ru, "update_tool", side_effect=lambda *args: pack(args[3])), \
+                        patch.object(rpi.ru, "execute", return_value=(1, "raw", "", False, None, False)) as launch, \
+                        patch.object(rpb, "evaluate", side_effect=ValueError(f"unreadable {code}")):
+                    if runner is rpb:
+                        rpb.run_case(name, {}, executable, code, b"", "fixture")
+                    else:
+                        rpi.run_case(name, {}, executable, b"", "fixture")
+                    report = json.loads((out / f"{name}.json").read_text())
+                    self.assertFalse(report["passed"])
+                    self.assertIn("unreadable", report["error"])
+                    self.assertEqual(launch.call_args.args[0][0], executable)
+                    self.assertEqual(report["command"], [Path(executable).name, *launch.call_args.args[0][1:]])
+                    self.assertEqual((ROOT / report["run_directory"] / "serial.txt").read_text(), "raw")
+                    self.assertNotIn(str(ROOT), json.dumps(report) + console.getvalue())
+
     def test_image_floor_and_policy_anchor_are_separate_variables(self):
         digest = bytes(range(32))
         anchor = anchor_bytes(2, digest)

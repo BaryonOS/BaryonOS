@@ -215,7 +215,7 @@ def main() -> int:
     except Exception as error:  # recorded in the result, then fail closed
         report["error"] = f"{type(error).__name__}: {error}"
     save_json(run_dir / "result.json", report)
-    print(f"U05-T3 search: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}", flush=True)
+    print(f"U05-T3 search: passed={report['passed']} raw={rc} duration={duration:.1f}s {report['run_directory']}", flush=True)
     if "error" in report:
         print(report["error"], flush=True)
     return 0 if report["passed"] else 1

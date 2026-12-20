@@ -1,0 +1,878 @@
+diff --git a/BYUF.md b/BYUF.md
+index caca6d0..9a550e3 100644
+--- a/BYUF.md
++++ b/BYUF.md
+@@ -1,43 +1,6 @@
+-# Baryon Universal Format 1.1.0-rc.1
++# Baryon Universal Format · PRV1 research profile
+
+-## Transfer profile BYUF1.1S
+-
+-A transfer snapshot is a separate immutable representation of an encrypted PRV1 project. Select a transfer file by length and the authenticated transfer checkpoint. Both formats start with the same project header. Never fall back to another parser on authentication failure. Unknown critical types retain the same fail-closed rules. The reader uses Project::open on the bounded original prefix and its normal per-record authenticated decryption. New snapshots use one recipient key and revision 1. The mutable profile remains available with the same on-disk semantics as before.
+-
+-### Authenticated header and checkpoint
+-
+-The caller supplies a uniformly random 32-byte pre-shared key through a trusted channel independent of the file. Do not pass password bytes. Use fresh operating-system entropy for every project ID, master seed and nonce. The profile uses [RustCrypto XChaCha20-Poly1305](https://docs.rs/chacha20poly1305/latest/chacha20poly1305/) for the key envelope and [ChaCha20-Poly1305](https://www.rfc-editor.org/rfc/rfc8439.html) for the other records. The derived keys below use [BLAKE3 derive_key](https://docs.rs/blake3/latest/blake3/fn.derive_key.html) with the indicated literal context strings.
+-
+-| Field | Exact interpretation |
+-|---|---|
+-| Bytes 0..512 | PRV1 header, local parity flag 0, one recipient. Project ID is the random 16-byte value at 16..32. |
+-| Bytes 32..104 | 72-byte key envelope. 24-byte nonce, 32 encrypted seed bytes, 16-byte authenticator. Key context `BYUF snapshot v1.1 wrap`. Associated data is the project ID. |
+-| First E bytes | PRV1 prefix, ending with one committed footer at E−512. Standard project keys come from the unwrapped seed. |
+-| E..8W−512 | Zero padding checked in full verification. |
+-| 8W−512..8W | Authenticated checkpoint page. ASCII `BYUF1.1S` followed by 12-byte nonce, 48 encrypted bytes, 16-byte authenticator and 428 zero bytes. Key context `BYUF snapshot v1.1 checkpoint`. Associated data is the 8-byte marker. Decrypted data is revision u64, E u64 and BLAKE3-256 of the commit footer. |
+-| 8W..10W | Two interleaved recovery lanes, each W bytes. |
+-
+-W = 512 × ceil((E + 512) / 4096). Total file length must be at least 5,120 and divisible by 5,120. Readers determine W from file length before trusting metadata. Check the checkpoint, canonical bounds, header, directory and requested block before returning bytes. Search reads the directory and the index. Full verification additionally checks all records, zero filling and parity. The storage contract requires exclusive access or an immutable view for the whole operation.
+-
+-Snapshot::open accepts an optional externally trusted root. Without a trusted comparison point, a complete previous copy can be replayed. Keep the latest accepted root separately for freshness. Rotation verifies the source, decrypts and reseals all live records under a fresh seed and a different 32-byte PSK into a new destination. An already distributed previous copy and its old key remain usable. This is a new project identity. Raw ciphertext changes intentionally on rotation. Unrelated edits within the mutable profile preserve optional record bytes exactly.
+-
+-The transfer envelope can be passed as a payload to the existing host KEY1 service. Its own authenticated context differs from a native KEY1 sealed record. The interoperability test seals and unseals a synthetic 72-byte payload through the pinned service dispatcher, observes a 112-byte output and compares the returned bytes. There is no password KDF, asymmetric handshake, key escrow, remote revocation or persistent production vault in this reference.
+-
+-### Burst correction
+-
+-The code is a shortened systematic Reed–Solomon code with ten symbols and eight data symbols, defined here by its parity-check columns. The general code family is explained in [RFC 5510](https://www.rfc-editor.org/rfc/rfc5510.html). The BYUF layout and parity-check representation are specific to this profile. Use GF(256), polynomial 0x11d, generator x = 2. At every byte index j between 0 and W−1, data bytes D_i occupy iW+j for i = 0..7. The parity bytes at offsets 8W+j and 9W+j are respectively the XOR of all D_i and the XOR of x^i times D_i. The encoder streams one 512-byte page from each lane at a time.
+-
+-A contiguous interval of at most W bytes meets any one column at most once, even when it crosses a lane boundary. Recompute both parities and XOR with the stored symbols. Zero residuals need no correction. A single nonzero residual identifies the corresponding parity symbol. With both nonzero, find exactly one data position i where the second residual equals x^i times the first, then correct by XOR with the first. Reject an unknown position. Always write to a new scratch destination and verify the reconstructed checkpoint, metadata, complete active data and parity before accepting. A failed operation must never replace a source or publish a repair.
+-
+-This bound assumes unchanged file length, readable sectors and one burst of byte substitutions. Erased bytes must remain present as placeholders. A shorter file, shifted addresses, multiple independent bursts or an unreadable drive are outside the guarantee. The two parity lanes add 25% to padded data. Full-file redundancy is optional and applied when creating a transfer copy. The mutable append path keeps inexpensive partial writes.
+-
+-### Implementation and evidence
+-
+-The standalone core uses no_std + alloc. The host command uses the standard library. The C-backed reference compressor only enters the optional comparison executable. The portable and regular configurations share the same source. The scalar build selects software crypto and disables BLAKE3 SIMD dispatch and automatic loop and SLP vectorisation. Linux x86-64 ABI requirements and third-party host libraries preclude a blanket claim of zero vector instructions. A separate Core 2 guest-CPU simulation and a Baryon OS ring-3 run cover the stated test inputs. See [measurements](REPORT.md).
+-
+-## Mutable PRV1 profile
+-
+-Original profile retained from 1.0.0-rc.1. Open data layout. Distribution clearance and compatibility with earlier experimental BYUF encodings are outside this result. Readers must select the exact profile by bytes. The entire object is passive data. The OS must never execute extracted bytes simply because a record type is allowed. The profile does not validate the contents of arbitrary embedded media.
++Version 1.0.0-rc.1. Open data layout. Distribution clearance and compatibility with earlier experimental BYUF encodings are outside this result. Readers must select the exact profile by bytes. The entire object is passive data. The OS must never execute extracted bytes simply because a record type is allowed. The profile does not validate the contents of arbitrary embedded media.
+
+ ## Encoding
+
+@@ -104,4 +67,4 @@ A missing location is inferred by trying sector-aligned contiguous windows of wi
+
+ ## Limits
+
+-Up to 4,096 live records, roughly 256 MiB at full block size. Bounded working memory includes the active directory, buffers and codec workspace. This version offers no guarantee of deterministic latency, universal compression, a particular SIMD speedup or absolute data erasure. The [bare target](https://doc.rust-lang.org/rustc/platform-support/x86_64-unknown-none.html) uses software settings. Native key custody, full device recovery, a durable monotonic anchor, user authorisation boundaries, physical old-CPU testing and distribution review remain external.
++Up to 4,096 live records, roughly 256 MiB at full block size. Bounded working memory includes the active directory, buffers and codec workspace. This version offers no guarantee of deterministic latency, universal compression, a particular SIMD speedup or absolute data erasure. The [bare target](https://doc.rust-lang.org/rustc/platform-support/x86_64-unknown-none.html) uses software settings. Native key custody, full device recovery, a durable monotonic anchor, user authorisation boundaries, old CPU testing and distribution review remain external.
+diff --git b/baryon-format/Cargo.lock b/baryon-format/Cargo.lock
+new file mode 100644
+index 0000000..81e7c15
+--- /dev/null
++++ b/baryon-format/Cargo.lock
+@@ -0,0 +1,238 @@
++# This file is automatically @generated by Cargo.
++# It is not intended for manual editing.
++version = 4
++
++[[package]]
++name = "adler2"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
++
++[[package]]
++name = "aead"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
++dependencies = [
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "arrayvec"
++version = "0.7.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
++dependencies = [
++ "zeroize",
++]
++
++[[package]]
++name = "baryon-format"
++version = "1.0.0-rc.1"
++dependencies = [
++ "blake3",
++ "chacha20poly1305",
++ "miniz_oxide",
++ "zeroize",
++]
++
++[[package]]
++name = "blake3"
++version = "1.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "68fe79e887dd9b3d00ffb29973ff39df3d99b81e6fefbde49636989bd56264d6"
++dependencies = [
++ "arrayvec",
++ "cc",
++ "cfg-if",
++ "constant_time_eq",
++ "cpufeatures",
++ "zeroize",
++]
++
++[[package]]
++name = "block-buffer"
++version = "0.12.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "cc"
++version = "1.15.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
++dependencies = [
++ "find-msvc-tools",
++ "shlex",
++]
++
++[[package]]
++name = "cfg-if"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
++
++[[package]]
++name = "chacha20"
++version = "0.10.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
++dependencies = [
++ "cfg-if",
++ "cipher",
++ "cpufeatures",
++ "zeroize",
++]
++
++[[package]]
++name = "chacha20poly1305"
++version = "0.11.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b89e1c441e926b9c82a8d023f6e1b7ae0adcfaa7d621814e4d60789bac751cb"
++dependencies = [
++ "aead",
++ "chacha20",
++ "cipher",
++ "poly1305",
++ "zeroize",
++]
++
++[[package]]
++name = "cipher"
++version = "0.5.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
++dependencies = [
++ "block-buffer",
++ "crypto-common",
++ "inout",
++]
++
++[[package]]
++name = "cmov"
++version = "0.5.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
++
++[[package]]
++name = "constant_time_eq"
++version = "0.6.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "144e7f1de087984240b7816d47f698b414979faa6f40839c5b86d6bd47db57b7"
++dependencies = [
++ "rustversion",
++]
++
++[[package]]
++name = "cpufeatures"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
++dependencies = [
++ "libc",
++]
++
++[[package]]
++name = "crypto-common"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "ctutils"
++version = "0.4.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
++dependencies = [
++ "cmov",
++]
++
++[[package]]
++name = "find-msvc-tools"
++version = "0.1.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
++
++[[package]]
++name = "hybrid-array"
++version = "0.4.16"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
++dependencies = [
++ "typenum",
++]
++
++[[package]]
++name = "inout"
++version = "0.2.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
++dependencies = [
++ "hybrid-array",
++]
++
++[[package]]
++name = "libc"
++version = "0.2.192"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
++
++[[package]]
++name = "miniz_oxide"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1fa76a2c86f704bdb222d66965fb3d63269ce38518b83cb0575fca855ebb6316"
++dependencies = [
++ "adler2",
++]
++
++[[package]]
++name = "poly1305"
++version = "0.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
++dependencies = [
++ "cpufeatures",
++ "universal-hash",
++]
++
++[[package]]
++name = "rustversion"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
++
++[[package]]
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
++
++[[package]]
++name = "typenum"
++version = "1.20.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
++
++[[package]]
++name = "universal-hash"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
++dependencies = [
++ "crypto-common",
++ "ctutils",
++]
++
++[[package]]
++name = "zeroize"
++version = "1.9.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+diff --git a/baryon-format/Cargo.toml b/baryon-format/Cargo.toml
+index c7fbe5e..e036db1 100644
+--- a/baryon-format/Cargo.toml
++++ b/baryon-format/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "baryon-format"
+-version = "1.1.0-rc.1"
++version = "1.0.0-rc.1"
+ edition = "2021"
+ publish = false
+
+@@ -11,3 +11,4 @@ chacha20poly1305 = { version = "=0.11.0", default-features = false, features = [
+ miniz_oxide = { version = "=0.8.9", default-features = false, features = ["with-alloc"] }
+ [target.'cfg(target_os = "none")'.dependencies]
+ blake3 = { version = "=1.8.9", default-features = false, features = ["pure","no_sse2","no_sse41","no_avx2","no_avx512","no_neon","zeroize"] }
++[workspace]
+diff --git a/baryon-format/src/lib.rs b/baryon-format/src/lib.rs
+index be563f3..346cc2d 100644
+--- a/baryon-format/src/lib.rs
++++ b/baryon-format/src/lib.rs
+@@ -167,20 +167,13 @@ fn repair(d: &mut [u8], digest: Hash, n: usize) -> Result<()> {
+     }
+     Err(Error::Integrity)
+ }
+-fn encrypt(
+-    key: &Secret,
+-    k: &mut impl Keyring,
+-    aad: &[u8],
+-    plain: &[u8],
+-    rs: bool,
+-) -> Result<Vec<u8>> {
++fn encrypt(key: &Secret, nonce: [u8; 12], aad: &[u8], plain: &[u8], rs: bool) -> Result<Vec<u8>> {
+     let n = plain.len() + 28;
+     let mut d = vec![0; span(n, rs)];
+-    k.random(&mut d[..12])?;
+-    let nonce = Nonce::from(bytes::<12>(&d, 0));
++    d[..12].copy_from_slice(&nonce);
+     d[12..n - 16].copy_from_slice(plain);
+     let tag = ChaCha20Poly1305::new((&**key).into())
+-        .encrypt_inout_detached(&nonce, aad, (&mut d[12..n - 16]).into())
++        .encrypt_inout_detached(&Nonce::from(nonce), aad, (&mut d[12..n - 16]).into())
+         .map_err(|_| Error::Integrity)?;
+     d[n - 16..n].copy_from_slice(&tag);
+     if rs {
+@@ -312,10 +305,6 @@ impl Project {
+     pub fn has_parity(&self) -> bool {
+         self.rs
+     }
+-    /// Count all validated records, including unrecognised optional extensions.
+-    pub fn record_count(&self) -> usize {
+-        self.rows.len()
+-    }
+     pub fn blocks(&self, kind: u16) -> usize {
+         self.rows.iter().filter(|r| r.kind() == kind).count()
+     }
+@@ -635,7 +624,7 @@ fn footer(s: &mut impl Storage, h: Head) -> Result<[u8; PAGE]> {
+     }
+     Ok(f)
+ }
+-pub(crate) struct Prefix<'a, S>(&'a mut S, u64);
++struct Prefix<'a, S>(&'a mut S, u64);
+ impl<S: Storage> Storage for Prefix<'_, S> {
+     fn extent(&self) -> Result<u64> {
+         Ok(self.1)
+@@ -701,7 +690,15 @@ impl Tx {
+         let mut aad = [0; 64];
+         aad[..32].copy_from_slice(&p.header);
+         aad[32..].copy_from_slice(&r.0[..32]);
+-        let d = encrypt(&k.key(&p.id, &p.env, domain(kind))?, k, &aad, payload, p.rs)?;
++        let mut nonce = [0; 12];
++        k.random(&mut nonce)?;
++        let d = encrypt(
++            &k.key(&p.id, &p.env, domain(kind))?,
++            nonce,
++            &aad,
++            payload,
++            p.rs,
++        )?;
+         r.0[32..].copy_from_slice(&hash(&d));
+         s.write(self.pos, &d)?;
+         self.digest.update(&d);
+@@ -726,9 +723,11 @@ impl Tx {
+         f[56..88].copy_from_slice(&p.head.root);
+         f[88..96].copy_from_slice(&self.pos.to_le_bytes());
+         f[96..100].copy_from_slice(&((m.len() + 28) as u32).to_le_bytes());
++        let mut nonce = [0; 12];
++        k.random(&mut nonce)?;
+         let d = encrypt(
+             &k.key(&p.id, &p.env, Domain::Metadata)?,
+-            k,
++            nonce,
+             &f[..104],
+             &m,
+             p.rs,
+@@ -753,5 +752,3 @@ impl Tx {
+
+ #[cfg(test)]
+ mod tests;
+-
+-pub mod snapshot;
+diff --git a/baryon-format/src/tests.rs b/baryon-format/src/tests.rs
+index c9d360c..e67eecc 100644
+--- a/baryon-format/src/tests.rs
++++ b/baryon-format/src/tests.rs
+@@ -39,7 +39,7 @@ struct Ring {
+ }
+ impl Keyring for Ring {
+     fn random(&mut self, out: &mut [u8]) -> Result<()> {
+-        self.serial = self.serial.checked_add(1).ok_or(Error::Locked)?;
++        self.serial += 1;
+         out.fill(self.serial);
+         Ok(())
+     }
+@@ -81,26 +81,6 @@ fn sample() -> (Ram, Ring, Project) {
+     (s, k, p)
+ }
+ #[test]
+-fn failed_nonce_generation_preserves_the_committed_project() {
+-    let (mut s, mut k, p) = sample();
+-    let before = s.0.clone();
+-    let head = k.head;
+-    k.serial = u8::MAX;
+-    let update = p.replace(
+-        &mut s,
+-        &mut k,
+-        Input {
+-            kind: TABLE,
+-            data: b"edit",
+-        },
+-    );
+-    assert_eq!(update.err(), Some(Error::Locked));
+-    assert_eq!(s.0, before);
+-    assert_eq!(k.head, head);
+-    let reopened = Project::open(&mut s, &mut k).unwrap();
+-    assert_eq!(&*reopened.read(&mut s, &mut k, TABLE, 0).unwrap(), b"a");
+-}
+-#[test]
+ fn unknown_optional_block_stays_byte_exact_and_old_handle_expires() {
+     let (mut s, mut k, p) = sample();
+     let stale = Project::open(&mut s, &mut k).unwrap();
+@@ -145,9 +125,11 @@ fn authenticated_last_row_must_be_data_before_any_content_key_request() {
+         p.rows[2].0[..2].copy_from_slice(&kind.to_le_bytes());
+         let mut f = footer(&mut s, p.head).unwrap();
+         let at = u64at(&f, 88);
++        let mut nonce = [0; 12];
++        k.random(&mut nonce).unwrap();
+         let d = encrypt(
+             &k.key(&p.id, &p.env, Domain::Metadata).unwrap(),
+-            &mut k,
++            nonce,
+             &f[..104],
+             &manifest(&p.rows),
+             true,
+@@ -233,70 +215,3 @@ fn damaged_confirmed_prefix_is_never_trimmed() {
+     );
+     assert_eq!(s.0, before);
+ }
+-
+-fn portable() -> (Ram, Secret) {
+-    let mut store = Ram::default();
+-    let mut rng = Ring::default();
+-    let mut parts = [
+-        (INDEX, &b"dune\tfield notes\n"[..]),
+-        (TABLE, b"1234"),
+-        (0x1004, b"other"),
+-    ]
+-    .into_iter();
+-    let key = Secret::new(hash(b"public fixture for the isolated transport tests"));
+-    snapshot::Snapshot::create(&mut store, &key, &mut |b| rng.random(b), |b| {
+-        Ok(parts.next().map(|(t, d)| {
+-            b[..d.len()].copy_from_slice(d);
+-            (t, d.len())
+-        }))
+-    })
+-    .unwrap();
+-    (store, key)
+-}
+-#[test]
+-fn burst_covers_header_checkpoint_padding_and_both_parity_lanes() {
+-    use snapshot::Snapshot;
+-    let (source, key) = portable();
+-    let n = source.0.len() / 10;
+-    for start in (0..=9 * n)
+-        .step_by(101)
+-        .chain([0, 1, n - 1, 8 * n - 1, 9 * n])
+-    {
+-        let mut bad = Ram(source.0.clone());
+-        for b in &mut bad.0[start..start + n] {
+-            *b ^= 0x5a;
+-        }
+-        let mut corrected = Ram::default();
+-        Snapshot::repair(&mut bad, &mut corrected, &key, None).unwrap();
+-        assert_eq!(corrected.0, source.0);
+-    }
+-}
+-#[test]
+-fn rotation_reencrypts_all_parts_and_pinned_history_rejects_replay() {
+-    use snapshot::Snapshot;
+-    let (mut original, key) = portable();
+-    let old = Snapshot::open(&mut original, &key, None).unwrap();
+-    let next = Secret::new(hash(b"distinct public test input"));
+-    let mut rotated = Ram::default();
+-    let mut rng = Ring {
+-        serial: 51,
+-        ..Default::default()
+-    };
+-    old.rotate(&mut original, &mut rotated, &next, &mut |buf| {
+-        rng.random(buf)
+-    })
+-    .unwrap();
+-    let fresh = Snapshot::open(&mut rotated, &next, None).unwrap();
+-    assert_ne!(old.root(), fresh.root());
+-    assert_eq!(
+-        Snapshot::open(&mut original, &key, Some(fresh.root())).err(),
+-        Some(Error::Rollback)
+-    );
+-    assert_eq!(
+-        Snapshot::open(&mut rotated, &key, None).err(),
+-        Some(Error::Integrity)
+-    );
+-    assert_ne!(original.0[PAGE..2 * PAGE], rotated.0[PAGE..2 * PAGE]);
+-    assert!(fresh.search(&mut rotated, "dune").unwrap());
+-    assert_eq!(&**fresh.read(&mut rotated, 0x1004, 0).unwrap(), b"other");
+-}
+diff --git a/bench.py b/bench.py
+index 3dcb82d..3062433 100644
+--- a/bench.py
++++ b/bench.py
+@@ -1,13 +1,11 @@
+ """Local comparison. One fresh process per operation. Synthetic fixture only."""
+-import os,subprocess as sp,statistics as st,csv,tempfile,sys,time
++import os,subprocess as sp,statistics as st,csv,shutil,tempfile,sys,resource,time
+ from pathlib import Path as P
+-B=P(os.getenv('BYUF_TOOL','work/compare'))
+-LIMIT=int(os.getenv('BYUF_LIMIT_MIB','0'))*1024**2
+-PREFIX=['prlimit','--as='+str(LIMIT)+':'+str(LIMIT),'--'] if LIMIT else []
++B=P('work/compare')
+ names=['report.md','table.cbor','image.png','index.tsv']
+ def call(*args,err=False):
+     started=time.perf_counter_ns()
+-    r=sp.run([*PREFIX,B,*map(str,args)],capture_output=True,text=True)
++    r=sp.run([B,*map(str,args)],capture_output=True,text=True)
+     wall=time.perf_counter_ns()-started
+     if r.returncode!=(2 if err else 0):
+         raise AssertionError((args[0],r.returncode,r.stdout,r.stderr))
+@@ -72,8 +70,8 @@ def run():
+                         print('Byte-exact export OK')
+                 if f.is_file():f.unlink()
+             print('round',rep,'ok',flush=True)
+-    with open(os.getenv('BYUF_RESULTS','evidence/measurements.csv'),'w') as stream:
+-        w=csv.DictWriter(stream,fieldnames='mode trial op size ns wall rss answer read written image_reads content_keys metadata_keys index_keys'.split())
++    with open('evidence/measurements.csv','w') as stream:
++        w=csv.DictWriter(stream,fieldnames='mode trial op size ns wall rss answer rev read written image_reads content_keys metadata_keys index_keys'.split())
+         w.writeheader();w.writerows(rows)
+     print('mode op median-operation-ms median-process-ms peak-KiB bytes')
+     for mode in modes:
+diff --git a/check.py b/check.py
+index 779db97..0afc747 100644
+--- a/check.py
++++ b/check.py
+@@ -13,10 +13,6 @@ def damage(path,offset,n):
+         f.flush();os.fsync(f.fileno())
+ def digest(path):
+     return sp.check_output(['b3sum',path]).split()[0]
+-def committed_revision(directory):
+-    raw=(directory/'head').read_bytes()
+-    assert len(raw)==48
+-    return int.from_bytes(raw[:8],'little')
+ def small(t,v):
+     a,b,c=[v/x for x in ('sender','recipient','other')]
+     f=t/'project.byuf'; original=t/'old.byuf';copy=t/'copy.byuf'
+@@ -26,7 +22,7 @@ def small(t,v):
+     shutil.copyfile(f,original)
+     early=call('locations',f,a)
+     m=call('update',f,a,'inputs/small-edit.cbor')
+-    assert m['image_reads']==0 and committed_revision(a)==2 and m['size']<=64896
++    assert m['image_reads']==0 and m['rev']==2 and m['size']<=64896
+     late=call('locations',f,a)
+     assert early['index.tsv'][0]==512
+     for part in names:
+@@ -54,8 +50,7 @@ def small(t,v):
+     for n in cuts:
+         r=call('interrupt',f,a,old,n)
+         assert r['answer']=='interrupted' and r['written']==n
+-        call('recover',f,a)
+-        assert committed_revision(a)==2
++        assert call('recover',f,a)['rev']==2
+         need(f,copy)
+     print('cuts',len(cuts),'of',total,'bytes, plus unpublished head. Confirmed bytes lost: 0')
+     print('offsets',cuts)
+@@ -124,3 +119,4 @@ if __name__=='__main__':
+     with tempfile.TemporaryDirectory(dir='/dev/shm') as v, tempfile.TemporaryDirectory(dir='work') as t:
+         small(P(t),P(v))
+         sectors(P(t),P(v))
++
+diff --git a/host/Cargo.lock b/host/Cargo.lock
+index 18ade36..b7a5297 100644
+--- a/host/Cargo.lock
++++ b/host/Cargo.lock
+@@ -29,7 +29,7 @@ dependencies = [
+
+ [[package]]
+ name = "baryon-format"
+-version = "1.1.0-rc.1"
++version = "1.0.0-rc.1"
+ dependencies = [
+  "blake3",
+  "chacha20poly1305",
+@@ -63,7 +63,7 @@ dependencies = [
+
+ [[package]]
+ name = "byuf"
+-version = "1.1.0-rc.1"
++version = "1.0.0-rc.1"
+ dependencies = [
+  "baryon-format",
+  "blake3",
+@@ -383,27 +383,27 @@ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
+
+ [[package]]
+ name = "zstd"
+-version = "0.13.6"
++version = "0.13.3"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "b04655dc7bf4abd8ebe23dac6bef20fceea52a29ad19e37a4101b3951d7e8b45"
++checksum = "e91ee311a569c327171651566e07972200e76fcfe2242a4fa446149a3881c08a"
+ dependencies = [
+  "zstd-safe",
+ ]
+
+ [[package]]
+ name = "zstd-safe"
+-version = "7.4.2"
++version = "7.3.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "df2575690b2a3eccad509fe7898cdde32a5afca06a06449ff4dcfb318c7b7281"
++checksum = "64d80649ab6db9d9f6f9c80a40becd948eda4714a0a5ac8c4d157a32231c7882"
+ dependencies = [
+  "zstd-sys",
+ ]
+
+ [[package]]
+ name = "zstd-sys"
+-version = "2.2.0+zstd.1.6.0"
++version = "2.1.2+zstd.1.5.7"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
++checksum = "481ada9c543b2323cbb7bbdbb5249177fbf0188ed959ed2c15e4b22421c84ed3"
+ dependencies = [
+  "cc",
+  "pkg-config",
+diff --git a/host/Cargo.toml b/host/Cargo.toml
+index a65c079..c3aac3e 100644
+--- a/host/Cargo.toml
++++ b/host/Cargo.toml
+@@ -1,18 +1,17 @@
+ [package]
+ name = "byuf"
+-version = "1.1.0-rc.1"
++version = "1.0.0-rc.1"
+ edition = "2021"
+ publish = false
+
+ [dependencies]
+-baryon-format = {path="../../../sdk/baryon-format"}
+-volume-core = {path="../../../services/volume",default-features=false,features=["seal"]}
+-keyring-core = {path="../../../services/keyring"}
++baryon-format = {path="../baryon-format"}
++volume-core = {path="../.build/services/volume",default-features=false,features=["seal"]}
++keyring-core = {path="../.build/services/keyring"}
+ zeroize = {version="=1.9.2",features=["alloc"]}
+ blake3 = {version="=1.8.9",default-features=false,features=["pure","std"]}
+ tar = {optional=true,version="=0.4.46",default-features=false}
+-zstd = {optional=true,version="=0.13.6",default-features=false}
++zstd = {optional=true,version="=0.13.3",default-features=false}
+ [features]
+-scalar=["blake3/no_avx2","blake3/no_avx512","blake3/no_sse2","blake3/no_sse41","blake3/no_neon"]
+ comparison=["dep:tar","dep:zstd"]
+ [workspace]
+diff --git a/host/src/adapter.rs b/host/src/adapter.rs
+index f73ab64..d3c3052 100644
+--- a/host/src/adapter.rs
++++ b/host/src/adapter.rs
+@@ -312,43 +312,3 @@ impl Keyring for Keys {
+         io(self._guard.sync_all())
+     }
+ }
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-    #[test]
+-    fn envelope_round_trips_as_one_key1_record() {
+-        let mut rng = OsRandom(File::open("/dev/urandom").unwrap());
+-        let mut service = Service::new();
+-        service.start(&mut rng).unwrap();
+-        service.generate(0, &mut rng).unwrap();
+-        let data = [0x55; baryon_format::snapshot::KEY_ENVELOPE];
+-        let ctx = RecordContext {
+-            volume: [5; 16],
+-            domain: 0,
+-            object: 1,
+-            revision: 1,
+-            chunk: 0,
+-            length: data.len() as u16,
+-            kind: RecordKind::ObjectMetadata,
+-            schema: 0x4259,
+-        };
+-        let mut submit = |op, seq, input: &[u8]| {
+-            let request = wire::record_request(op, 0, seq, ctx, input).unwrap();
+-            let h = wire::Header::decode(&request).unwrap();
+-            let response = wire::dispatch_domain(
+-                &mut service,
+-                &mut rng,
+-                0,
+-                &h,
+-                &request[wire::HEADER..wire::HEADER + usize::from(h.length)],
+-            );
+-            let reply = wire::Header::decode(&response).unwrap();
+-            assert_eq!(reply.status, 0);
+-            response[wire::HEADER..wire::HEADER + usize::from(reply.length)].to_vec()
+-        };
+-        let sealed = submit(wire::SEAL_RECORD, 1, &data);
+-        assert_eq!(sealed.len(), 112);
+-        assert_eq!(submit(wire::UNSEAL_RECORD, 2, &sealed), data);
+-    }
+-}
+diff --git a/host/src/main.rs b/host/src/main.rs
+index 84ba29f..dddecd5 100644
+--- a/host/src/main.rs
++++ b/host/src/main.rs
+@@ -2,7 +2,6 @@
+ mod adapter;
+ #[cfg(feature = "comparison")]
+ mod baseline;
+-mod portable;
+ use adapter::{io, new_file, sync_parent, Keys, Store};
+ use baryon_format::*;
+ use std::{
+@@ -36,12 +35,9 @@ fn table(file: &Path) -> Result<Vec<u8>> {
+     Ok(v)
+ }
+ fn pack(s: &mut Store, k: &mut Keys, src: &Path, parity: bool) -> Result<Project> {
+-    Project::create(s, k, parity, parts(src))
+-}
+-fn parts(src: &Path) -> impl FnMut(&mut [u8]) -> Result<Option<(u16, usize)>> + '_ {
+     let mut files = ITEMS.into_iter();
+     let mut file = None;
+-    move |buf| loop {
++    Project::create(s, k, parity, |buf| loop {
+         if let Some((kind, ref mut f)) = file {
+             let mut count = 0;
+             while count < buf.len() {
+@@ -59,7 +55,7 @@ fn parts(src: &Path) -> impl FnMut(&mut [u8]) -> Result<Option<(u16, usize)>> +
+             return Ok(None);
+         };
+         file = Some((kind, io(File::open(src.join(name)))?));
+-    }
++    })
+ }
+ // Only ever remove a new, incomplete repair copy. The input is immutable.
+ struct PendingCopy<'a>(Option<&'a Path>);
+@@ -77,9 +73,6 @@ fn run() -> Result<()> {
+     let path = Path::new(get(1)?);
+     let dir = Path::new(get(2)?);
+     let start = Instant::now();
+-    if let Some(op) = action.strip_prefix("snapshot-") {
+-        return portable::run(op, path, dir, start);
+-    }
+     #[cfg(feature = "comparison")]
+     if action.starts_with("tar-") || action.starts_with("folder-") {
+         let answer = baseline::run(action, path, dir)?;
+@@ -146,6 +139,7 @@ fn run() -> Result<()> {
+         let (a, n) = p.location(IMAGE, seq as u32)?;
+         s.images.push((a, a + n as u64));
+     }
++    let mut revision = p.head().revision;
+     let mut answer = String::from("ok");
+     match action {
+         "pack" | "parity" | "recover" => {}
+@@ -175,7 +169,7 @@ fn run() -> Result<()> {
+                     }
+                     answer = "interrupted".to_owned();
+                 } else {
+-                    result?;
++                    revision = result?.head().revision;
+                 }
+             }
+         }
+@@ -216,7 +210,7 @@ fn run() -> Result<()> {
+         return Err(Error::Integrity);
+     }
+     let nanos = start.elapsed().as_nanos();
+-    println!("{} {} {} {} size={} read={} written={} image_reads={} content_keys={} metadata_keys={} index_keys={}",action,nanos,rss(),answer,s.extent()?,s.reads,s.writes,s.image_reads,keys.counts[0],keys.counts[1],keys.counts[2]);
++    println!("{} {} {} {} rev={} size={} read={} written={} image_reads={} content_keys={} metadata_keys={} index_keys={}",action,nanos,rss(),answer,revision,s.extent()?,s.reads,s.writes,s.image_reads,keys.counts[0],keys.counts[1],keys.counts[2]);
+     Ok(())
+ }
+ fn main() {
+diff --git a/independent.py b/independent.py
+index ebc046c..1cbf967 100644
+--- a/independent.py
++++ b/independent.py
+@@ -32,3 +32,4 @@ if __name__=='__main__':
+     try:check(m)
+     except AssertionError:print('independent history check rejected earlier mutation')
+     else:raise AssertionError('history mutation accepted')
++
+diff --git a/restart.py b/restart.py
+index 46ec43d..cee8b12 100644
+--- a/restart.py
++++ b/restart.py
+@@ -57,3 +57,4 @@ if __name__=='__main__':
+     if not __debug__:raise SystemExit("use Python without optimization")
+     os.umask(0o077)
+     with tempfile.TemporaryDirectory(dir='work') as tmp:simulate(Path(tmp))
++
+diff --git a/verify.sh b/verify.sh
+index d248f66..f5f5488 100644
+--- a/verify.sh
++++ b/verify.sh
+@@ -1,30 +1,21 @@
+ #!/usr/bin/env bash
+-# Run in a fresh disposable source tree with the locked dependencies already cached.
++# Run in a new private extraction with a local, read-only OS source checkout.
+ set -euo pipefail
+ umask 077
+ cd "$(dirname "$0")"
+ export CARGO_NET_OFFLINE=true
+ test "$(rustc --version | cut -d' ' -f2)" = 1.100.0
+-root=$(cd ../.. && pwd)
+-unset CARGO_TARGET_DIR
+-test ! -e work || { echo 'Use a fresh extraction' >&2; exit 1; }
+-mkdir work
+-cp evidence/inputs.b3 work/
+-# Preserve the original benchmark evidence. Write only to an empty staging directory.
+-mkdir -p work/host
+-cp -R host/src host/Cargo.toml host/Cargo.lock work/host/
+-sed -i 's|path="../../../|path="../../../../|g' work/host/Cargo.toml
+-cp ./*.py scalar.sh work/
+-mkdir work/evidence
+-mv work/inputs.b3 work/evidence/
+-cd work
+-mkdir work inputs
++test ! -e work && test ! -e inputs && test ! -e .build || { echo 'Use a fresh extraction' >&2; exit 1; }
++mkdir work inputs .build
++mkdir -p evidence
++ref=db5f0760f83e9e21bdf3a63bd55387d4d0291983
++git -C "$1" archive "$ref" services/volume services/catalog services/keyring | tar -xf - -C .build
+ (
+- cd "$root/sdk"
++ cd baryon-format
+  cargo fmt --check
+- cargo test --locked -p baryon-format
+- cargo clippy --locked -p baryon-format --all-targets -- -D warnings
+- RUSTFLAGS='--cfg chacha20_backend="soft" --cfg poly1305_backend="soft" --cfg sha2_backend="soft"' cargo build --locked -p baryon-format --lib --release --target x86_64-unknown-none
++ cargo test --locked
++ cargo clippy --locked --all-targets -- -D warnings
++ RUSTFLAGS='--cfg chacha20_backend="soft" --cfg poly1305_backend="soft" --cfg sha2_backend="soft"' cargo build --locked --lib --release --target x86_64-unknown-none
+ )
+ (
+  cd host
+@@ -39,14 +30,6 @@ mkdir work inputs
+ python3 -B fixtures.py
+ b3sum --check evidence/inputs.b3
+ python3 -B check.py
+-if command -v baryon-formats >/dev/null; then
+-    baryon-formats -B independent.py work/small.byuf
+-else
+-    python3 -B independent.py work/small.byuf
+-fi
+-python3 -B restart.py
+-python3 -B transfer.py
++baryon-formats -B independent.py work/small.byuf
+ python3 -B bench.py
+-python3 -B snapshot_bench.py
+-bash scalar.sh
+ b3sum --check evidence/inputs.b3

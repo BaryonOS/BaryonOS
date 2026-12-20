@@ -489,6 +489,11 @@ fn session_entry_orders_keyboard_and_pointer_input_but_never_delays_lock() {
         y,
     };
     assert!(scene.session_action(click(1275, 10)));
+    let dock = nieuw_os_window_session::orbit::Orbit::new(scene.width, scene.height, scene.scale);
+    for button in [dock.settings, dock.power] {
+        assert!(scene.session_action(click(button.x as u32 + 1, button.y as u32 + 1)));
+    }
+    assert!(!scene.session_action(click(dock.status.x as u32, dock.status.y as u32)));
     assert!(!scene.session_action(click(500, 300)));
 }
 

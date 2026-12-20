@@ -470,7 +470,7 @@ def run_update(stage: str, state_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     save_json(run_dir / "result.json", report)
     save_json(state_dir / "last-stage.json", dict(stage=stage, passed=report["passed"],
               run_directory=build_reference(run_dir, BUILD), store_sha256=disk.sha256(after), source_sha256=frozen))
-    print(f"B03 {stage}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+    print(f"B03 {stage}: passed={report['passed']} raw={rc} duration={duration:.1f}s {report['run_directory']}")
     if "error" in report:
         print(report["error"])
     return report, state_dir

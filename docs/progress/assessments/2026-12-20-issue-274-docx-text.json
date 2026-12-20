@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "db5f0760f83e9e21bdf3a63bd55387d4d0291983",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-docx-text",
+  "task": "Issue #274 - DOCX import command diagnostics",
+  "previous_score": 49,
+  "summary": "English by default with the Dutch host CLI option. Keeps explicit plain text selection and refusal checks. No parser change, native evidence or score increase."
+}

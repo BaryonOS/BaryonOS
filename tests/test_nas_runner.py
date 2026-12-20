@@ -620,7 +620,7 @@ class NasLifecycleTests(unittest.TestCase):
         self.assertIs(report["passed"], False)
         for label in labels:
             self.assertIn(label, report.get("error", ""))
-        run = Path(report["run_directory"])
+        run = runner.ROOT / report["run_directory"]
         for name, original in zip(("serial", "stderr"), self.outputs[case]):
             archived = (run / f"{name}.txt").read_text()
             self.assertTrue(archived.startswith("REDACTED"), name)
@@ -638,6 +638,26 @@ class NasLifecycleTests(unittest.TestCase):
                     self.assertNotIn(window, data, path)
                     self.assertNotIn(window.hex().encode(), data.lower(), path)
 
+    def test_published_pair_omits_host_paths_and_keeps_cold_binding(self):
+        cases = {case: runner.FEATURES[case] for case in ("normal", "recover")}
+        with patch.object(runner, "FEATURES", cases), patch.object(
+            runner, "private_handoff_dir", return_value=self.handoff
+        ), contextlib.redirect_stdout(io.StringIO()) as console:
+            self.assertEqual(runner.main(), 0)
+        summary = (self.build / "nas-system-gate.json").read_text(encoding="utf-8")
+        for path in (runner.ROOT, self.handoff):
+            self.assertTrue(str(path) not in summary + console.getvalue(), "host path in published NAS evidence")
+        normal, cold = runner.json.loads(summary)["stages"]
+        for stage in (normal, cold):
+            run = runner.ROOT / stage["run_directory"]
+            self.assertEqual(runner.json.loads((run / "result.json").read_text(encoding="utf-8")), stage)
+            self.assertEqual(stage["platform"]["qemu_path"], self.qemu.name)
+            self.assertEqual(stage["command"][0], self.qemu.name)
+        self.assertIn("<handoff>/normal-capture.bin", " ".join(normal["command"]))
+        self.assertIn("<handoff>/cold-input.bin", " ".join(cold["command"]))
+        self.assertEqual(cold["replay_input"]["payload_sha256"], normal["replay_handoff"]["payload_sha256"])
+        self.assertFalse(self.handoff.exists())
+
     def test_exact_pair_reaches_the_cold_vm_only_through_the_private_handoff(self):
         parent = self.run_silently()
         self.assertIs(parent["passed"], True, parent.get("error"))
@@ -649,7 +669,7 @@ class NasLifecycleTests(unittest.TestCase):
         self.assertIs(cold["passed"], True, cold.get("error"))
         self.assertEqual(self.cold_input_seen, PAYLOAD)
         for report in (parent, cold):
-            run = Path(report["run_directory"])
+            run = runner.ROOT / report["run_directory"]
             self.assertEqual((run / "serial.txt").read_text(), transcript(report["case"]))
             self.assertEqual((run / "stderr.txt").read_text(), "")
         self.assertEqual(cold["replay_input"]["payload_sha256"], binding["payload_sha256"])
@@ -728,7 +748,7 @@ class NasLifecycleTests(unittest.TestCase):
         self.serial_extra["normal"] = b"unlisted debug output\n"
         report = self.run_silently()
         self.assertIs(report["passed"], True, report.get("error"))
-        archived = (Path(report["run_directory"]) / "serial.txt").read_text()
+        archived = (runner.ROOT / report["run_directory"] / "serial.txt").read_text()
         self.assertNotIn("unlisted debug output", archived)
         self.assertEqual(archived, transcript("normal") + "NAS:OUTPUT:REDACTED\n")
 
@@ -783,7 +803,7 @@ class NasLifecycleTests(unittest.TestCase):
         self.capture = b""
         report = self.run_silently()
         self.assertIs(report["passed"], False)
-        archived = (Path(report["run_directory"]) / "serial.txt").read_text()
+        archived = (runner.ROOT / report["run_directory"] / "serial.txt").read_text()
         self.assertFalse(archived.startswith("REDACTED"))
 
     def test_token_bytes_in_archived_serial_fail_the_run(self):
@@ -882,6 +902,18 @@ class NasLifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside the checkout"):
                 runner.private_handoff_dir()
         self.assertFalse(inside.exists())
+
+    def test_setup_failure_keeps_private_paths_out_of_summary_and_console(self):
+        error = OSError(f"Cannot copy {self.build / 'image'} to {self.handoff / 'payload.bin'}")
+        with patch.object(runner, "private_handoff_dir", return_value=self.handoff), patch.object(
+            runner, "run_case", side_effect=error
+        ), contextlib.redirect_stdout(io.StringIO()) as console:
+            self.assertEqual(runner.main(), 1)
+        summary = (self.build / "nas-system-gate.json").read_text(encoding="utf-8")
+        self.assertIn("OSError: Cannot copy", summary)
+        self.assertIn("<handoff>/payload.bin", summary)
+        for path in (runner.ROOT, self.handoff):
+            self.assertTrue(str(path) not in summary + console.getvalue(), "host path in NAS failure")
 
     def test_gate_removes_the_handoff_directory_on_leak_and_unexpected_error(self):
         made, original = [], runner.private_handoff_dir

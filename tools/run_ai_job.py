@@ -10,7 +10,8 @@ import uuid
 
 from common import ROOT, BUILD, environment, qemu_machine, regular_files_below, save_json, sha256, source_hash, without_acpi_diagnostics
 from build_users import inspect_user
-from run import run_guest
+from evidence_paths import build_reference, report_error
+from run import guest_record, run_guest
 from run_fpu import check_guest_run, load_json, private_path, publish_json
 
 FEATURE = "native-ai-job"
@@ -223,14 +224,14 @@ def run_ai_job() -> dict:
     report = {"schema_version": 1, "scope": SCOPE, "passed": False, "checks": checks,
               "pit_hz": PIT_HZ, "source_fingerprint_version": 3, "source_sha256": frozen,
               "job_source_tree_sha256": job_tree, "job_binary_sha256": bound["job"]["binary_sha256"], "oracle": bound["job"]["expected"],
-              "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash, "inputs_directory": str(inputs)}
+              "qemu_entry_path": Path(qemu).name, "qemu_entry_sha256": qemu_hash, "inputs_directory": build_reference(inputs, ROOT)}
     try:
         if not all(checks.values()):
             raise ValueError("Source changed while freezing build inputs")
-        guest = run_guest(FEATURE, timeout=90, required_markers=REQUIRED, expected_exit=33,
+        guest = run_guest(FEATURE, timeout=90, required_markers=REQUIRED, expected_exit=33, live_paths=True,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"])
-        report["guest"] = guest
+        report["guest"] = guest_record(guest)
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
         check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, REQUIRED)
         checks["guest_exit_command_and_artifacts"] = True
@@ -255,7 +256,7 @@ def run_ai_job() -> dict:
         checks["build_artifacts_unchanged"] = True
         report["passed"] = all(checks.values())
     except Exception as error:  # Any failure still publishes a failing report (e.g. TimeoutExpired).
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     publish_json(result_path, report)
     return report
 
@@ -263,5 +264,5 @@ def run_ai_job() -> dict:
 if __name__ == "__main__":
     result = run_ai_job()
     print(f"native-ai-job passed={result['passed']} raw_qemu_exit={result.get('raw_qemu_exit')} "
-          f"result={BUILD / 'native-ai-job-result.json'}" + (f" error={result['error']}" if "error" in result else ""))
+          f"result={build_reference(BUILD / 'native-ai-job-result.json', ROOT)}" + (f" error={result['error']}" if "error" in result else ""))
     raise SystemExit(0 if result["passed"] else 1)

@@ -1,0 +1,144 @@
+{
+  "Symphony-of-Matter": {
+    "cues_ms": [
+      [
+        0,
+        "startup"
+      ],
+      [
+        4425,
+        "notice"
+      ],
+      [
+        5799,
+        "message"
+      ],
+      [
+        7053,
+        "device.connected"
+      ],
+      [
+        8442,
+        "device.disconnected"
+      ],
+      [
+        9729,
+        "error"
+      ],
+      [
+        11140,
+        "recovered"
+      ],
+      [
+        13615,
+        "timer"
+      ],
+      [
+        16170,
+        "shutdown"
+      ]
+    ],
+    "frames": 892320,
+    "sha256": "6c41a9443c265541b81a45566d528c4650fd5f90e97d38405416a2e3bac9ada7"
+  },
+  "desk": {
+    "cues_ms": [
+      [
+        0,
+        "device.connected"
+      ],
+      [
+        1430,
+        "message"
+      ],
+      [
+        3350,
+        "device.disconnected"
+      ],
+      [
+        5040,
+        "file.failed"
+      ],
+      [
+        7400,
+        "recovered"
+      ]
+    ],
+    "frames": 450720,
+    "sha256": "a3021a7a2805419bf332bf8bdd798830d6992ec0cac53b98f5b8573e25fad943"
+  },
+  "interrupt": {
+    "cues_ms": [
+      [
+        0,
+        "timer"
+      ],
+      [
+        780,
+        "battery.critical"
+      ],
+      [
+        3750,
+        "security"
+      ]
+    ],
+    "frames": 268800,
+    "sha256": "438c4d973d068d933df70fa8d061e8271d3056c425e18eec2f4bdeb80b2537ea"
+  },
+  "setup": {
+    "cues_ms": [
+      [
+        0,
+        "install.ready"
+      ],
+      [
+        1600,
+        "install.failed"
+      ],
+      [
+        3730,
+        "recovery.ready"
+      ],
+      [
+        6200,
+        "recovered"
+      ]
+    ],
+    "frames": 393120,
+    "sha256": "6ca5feeb5196ec5e2177f4a657023c14d87b5e7767429e173e3ea105ba365e3f"
+  },
+  "hands": {
+    "cues_ms": [
+      [
+        0,
+        "select"
+      ],
+      [
+        552,
+        "toggle.on"
+      ],
+      [
+        1360,
+        "drop"
+      ],
+      [
+        2320,
+        "confirm"
+      ],
+      [
+        3570,
+        "toggle.off"
+      ],
+      [
+        4800,
+        "lock"
+      ],
+      [
+        6430,
+        "unlock"
+      ]
+    ],
+    "frames": 359040,
+    "sha256": "83ef9ed67ffcea6f722bde34651055e4a833e40f6fd9520308989d9c9dc5af39"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "eae08fa54f5f4cf80b99fea1973ff7c809174086",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/sonic-identity-1-3-0",
+  "task": "Publish the Baryon OS Sound 1.3.0 assets, sources and design documentation",
+  "previous_score": 49,
+  "summary": "The package supplies 59 verified master and PCM pairs, Orbital FLAC previews, source scores and an offline listening lab. Reproduction, decoding and browser checks provide host evidence. Native playback and end-user acceptance remain open under FR-H02. No score change."
+}

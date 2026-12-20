@@ -29,6 +29,7 @@ import sys
 import time
 import uuid
 from common import BUILD, ROOT, TARGET, environment, firmware, save_json, sha256, source_hash
+from evidence_paths import qemu_report_command, report_location
 import run_update as ru
 import update_disk as disk
 
@@ -148,7 +149,7 @@ def boot_once(name: str, state_dir, qemu: str, env, files: dict[str, bytes], fro
     after, vars_after = store_path.read_bytes(), (state_dir / "OVMF_VARS.fd").read_bytes()
     report = dict(schema_version=1, characterization=LABEL, boot=name, state=plan["state"],
                   header_active=plan["active"], started_utc=started, duration_s=duration, timeout_s=TIMEOUT,
-                  timed_out=timed_out, raw_qemu_exit=rc, command=args,
+                  timed_out=timed_out, raw_qemu_exit=rc, command=qemu_report_command(args),
                   qemu_version=subprocess.check_output([qemu, "--version"], text=True).strip(),
                   source_fingerprint_version=3, source_sha256=frozen,
                   run_directory=display_path(run_dir),
@@ -167,7 +168,7 @@ def boot_once(name: str, state_dir, qemu: str, env, files: dict[str, bytes], fro
     except Exception as error:
         report["error"] = f"{type(error).__name__}: {error}"
     save_json(run_dir / "result.json", report)
-    print(f"REL-05 {name}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+    print(f"REL-05 {name}: passed={report['passed']} raw={rc} duration={duration:.1f}s {report['run_directory']}")
     if "error" in report:
         print(report["error"])
     return report
@@ -178,7 +179,7 @@ def main() -> int:
     print(LABEL)
     if not OUT.is_relative_to(ROOT):
         # shortcut: run_update.qemu_command passes repository-relative paths; extend it if external builds are needed
-        raise SystemExit(f"error: NOS_BUILD_DIR must lie inside the repository for this runner (got {BUILD})")
+        raise SystemExit("error: NOS_BUILD_DIR must lie inside the repository for this runner")
     frozen = source_hash()
     env = environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
@@ -227,7 +228,8 @@ def main() -> int:
             except Exception as exc:  # keep the original error visible; never report success afterwards
                 restore_error = exc
                 print(f"error: restoring normal artifacts failed: {exc}", file=sys.stderr)
-    print(f"REL-05 hazard observed={summary['observed']} boots={len(summary['boots'])} {OUT / 'summary.json'}")
+    print(f"REL-05 hazard observed={summary['observed']} boots={len(summary['boots'])} "
+          f"{report_location(OUT / 'summary.json')}")
     if restore_error is not None:
         return 2  # the shared ESP may still hold the signed TEST loader
     return 0 if summary["observed"] else 1

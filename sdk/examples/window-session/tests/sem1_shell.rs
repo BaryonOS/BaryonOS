@@ -253,7 +253,14 @@ fn orbit_power_opens_only_the_trusted_session_and_respects_lock() {
         let power = find(&tree, sem1::POWER).unwrap();
         assert_eq!(power.parent, sem1::DOCK);
         assert_eq!(power.role, Role::Button);
-        assert_eq!(power.label, nieuw_os_graphics::text::labels::UI.power);
+        assert_eq!(
+            power.label,
+            match nieuw_os_graphics::text::labels::UI.language_tag {
+                "nl" => "Aan/uit",
+                "en" => "Power",
+                _ => panic!("missing power label"),
+            }
+        );
         assert_eq!(
             power.bounds,
             sem::Rect {
