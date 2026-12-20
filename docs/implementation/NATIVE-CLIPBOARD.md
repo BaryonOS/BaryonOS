@@ -35,7 +35,7 @@ partial edit is recorded. Read mode cannot replay changes.
    reopen and edit. The confirmed second revision contains `baryon 2026x`.
 2. Continue from a private copy of that volume on the same read-only
    boot image. Search for `baryon` and open the document. Press Ctrl+A,
-   Ctrl+X, Ctrl+Z, Ctrl+Y and Ctrl+V. Observe an empty editor after cut
+   Ctrl+X, Ctrl+Z, End, Ctrl+Y and Ctrl+V. Observe an empty editor after cut
    and redo, and the original text after undo and paste.
 3. Move to the end and switch to Calculator. Enter `314`, select all and
    cut. Undo and redo in Calculator. Switch back, paste and save. Check
@@ -44,17 +44,18 @@ partial edit is recorded. Read mode cannot replay changes.
 4. Cold-start again. Delete the document, open Recently deleted with
    Alt+R and cancel permanent deletion using the default Enter action.
    On the next boot verify that searching for `314` returns no result.
-   Clear the search, restore the item from Recently deleted and cold-start
-   again. Search for `314` and reopen revision 5. Verify the same name and
-   bytes, unchanged other entries and an unchanged volume after reopening.
+   Press Esc. The query stays visible. Press Alt+R and Enter to restore
+   the item. Cold-start again, search for `314` and reopen revision 5.
+   Verify the same name and bytes, unchanged other entries and an
+   unchanged volume after reopening.
 
 All eight QEMU TCG boots used boot image SHA-256
 `30ce3f5e59c835ee21d91213fc3b543877143ac3c9e67a370cf61eefc75036f6`.
 The final two volume digests agreed at
 `b68af5dc13eeca77a882435db18519f02cedc21ebcf9c3035c0faecf9fc46c83`.
 Boots 4–8 were a local QMP continuation outside hosted CI. Each stop
-used QMP quit. The separate scale-1 window probe passed with raw exit 33.
-Neither check establishes graceful shutdown, account isolation, physical
+used QMP quit. The separate window probes at scales 1 and 2 each
+passed with raw exit 33. These checks do not establish graceful shutdown, account isolation, physical
 interaction latency or full U02 acceptance.
 
 ## Original copy and paste contract (2 November 2026)
