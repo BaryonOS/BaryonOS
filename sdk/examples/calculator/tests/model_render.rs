@@ -1146,7 +1146,11 @@ fn light_field_selection_key_states_and_error_use_the_generated_roles() {
 
 #[test]
 fn history_tiles_show_successful_results_and_cover_focus_changes_at_both_scales() {
-    use nieuw_os_graphics::{theme, Canvas, Rect as GraphicRect};
+    use nieuw_os_graphics::{
+        theme::rgb,
+        tokens::{dark, light},
+        Canvas, Rect as GraphicRect,
+    };
     for (width, height, scale, light, contrast) in [
         (320, 240, 1, false, false),
         (328, 484, 1, true, false),
@@ -1188,25 +1192,18 @@ fn history_tiles_show_successful_results_and_cover_focus_changes_at_both_scales(
         let x = (row.x + 12) * scale;
         let y = (row.y + (row.height - if row.height >= 48 { 44 } else { 22 }) / 2) * scale;
         let region = GraphicRect::new(x as i32, y as i32, font.measure("42"), font.height());
-        let palette = if contrast {
-            theme::HIGH_CONTRAST
+        let (surface, ink) = if contrast {
+            (0, dark::contrast_increased::COLOR_TEXT)
         } else if light {
-            theme::ORBITAAL_LIGHT
+            (light::COLOR_SURFACE_INSET, light::COLOR_TEXT)
         } else {
-            theme::ORBITAAL_DARK
+            (dark::COLOR_SURFACE_INSET, dark::COLOR_TEXT)
         };
         let mut expected = vec![0; (region.width * region.height) as usize];
         let mut canvas = Canvas::new(region, &mut expected).unwrap();
         let pixels = image(&model, view);
-        use nieuw_os_graphics::tokens;
-        canvas.clear(if contrast {
-            palette.surface
-        } else if light {
-            tokens::light::COLOR_SURFACE_INSET & 0x00ff_ffff
-        } else {
-            tokens::dark::COLOR_SURFACE_INSET & 0x00ff_ffff
-        });
-        canvas.text(region.x, region.y, "42", font, palette.text);
+        canvas.clear(rgb(surface));
+        canvas.text(region.x, region.y, "42", font, rgb(ink));
         for dy in 3..region.height - 3 {
             let at = ((y + dy) * width + x) as usize;
             let from = (dy * region.width) as usize;
