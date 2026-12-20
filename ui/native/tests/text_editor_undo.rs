@@ -241,6 +241,18 @@ fn large_utf8_document_oversize_removal_resets_history() {
             keys.control(&mut ui, PhysicalKey::Z);
             assert_eq!(ui.view().contents, Some(""), "no partial or stale undo");
             assert!(ui.document().is_dirty());
+            // At the exact byte limit both the removal and the preceding
+            // insertion still fit, even in a document with a larger buffer.
+            let exact = &large[..undo::BYTES];
+            ui.insert(exact).unwrap();
+            keys.control(&mut ui, PhysicalKey::A);
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            assert_eq!(ui.view().contents, Some(""));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(exact));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(""));
+            assert!(ui.document().is_dirty());
             keys.press(&mut ui, PhysicalKey::Escape);
             assert_eq!(ui.view().screen, Screen::ConfirmClose);
         });

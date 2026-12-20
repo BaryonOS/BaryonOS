@@ -2061,7 +2061,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             .ok_or(StorageError::InvalidRange)?;
         let mut saved = zeroize::Zeroizing::new([0; BYTES]);
         let Some(bytes) = saved.get_mut(..removed.len()) else {
-            // An oversized insertion can still be undone, but not redone.
+            // The inverse cannot fit. A direct removal resets undo, and
+            // replace_text drops redo. Undoing a large insertion resets
+            // only redo, leaving earlier undo steps available.
             document.replace_range(range, replacement)?;
             journal.clear();
             return Ok(());
