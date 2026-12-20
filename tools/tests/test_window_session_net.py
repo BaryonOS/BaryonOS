@@ -585,7 +585,7 @@ class ProductSettleLifecycle(unittest.TestCase):
                 if link_eol is not None:
                     return CYCLE.replace(b"\n", link_eol)
                 if serial_error == "always" or serial_error == "after-stop" and process.returncode is not None:
-                    raise ValueError("serial log exceeds size limit")
+                    raise ValueError(f"serial log exceeds size limit: {root / 'serial.txt'}")
                 result = MANIFESTS + STARTING
                 if clock[0] >= ready_at:
                     result += record() + SERVED
@@ -618,6 +618,7 @@ class ProductSettleLifecycle(unittest.TestCase):
             import json
             suffix = "" if case == "default" else "-product-link"
             self.assertEqual(json.loads((root / f"window-session-net{suffix}-report.json").read_text()), report)
+            self.assertNotIn(str(root), json.dumps(report))
             return report
 
     def test_link_report_retains_all_records_for_every_line_ending(self):
@@ -664,6 +665,7 @@ class ProductSettleLifecycle(unittest.TestCase):
                 report = self.run_clock_case(serial_error=moment)
                 self.assertFalse(report["passed"])
                 self.assertIn("serial log exceeds size limit", report["error"])
+                self.assertIn("serial.txt", report["error"])
 
 class SmokeLifecycle(unittest.TestCase):
     def run_smoke(self, timeout, *, shutdown_delay=0, exit_at=None, shutdown_suffix=b"",
@@ -1222,7 +1224,13 @@ class SettingsFailurePaths(unittest.TestCase):
                 stack.enter_context(patch.object(owner, name, value))
             with redirect_stdout(io.StringIO()):
                 report = runner.run(60, root / "bios", root / "vga", [], case)
-            directory = Path(report["run_directory"])
+            self.assertNotIn(str(root), json.dumps(report))
+            self.assertEqual(Path(report["run_directory"]).parent, Path("run"))
+            self.assertEqual(report["command"], ["qemu", *commands[0][1:]])
+            self.assertEqual(commands[0][0], str(root / "qemu"))
+            if "reopen" in report:
+                self.assertEqual(report["reopen"]["command"], ["qemu", *commands[1][1:]])
+            directory = root / report["run_directory"]
             return report, commands, directory.joinpath("boot-1").is_dir()
 
     def test_two_boots_pass_and_the_reopen_has_no_qmp(self):
@@ -1293,7 +1301,10 @@ class NamespaceWrapper(unittest.TestCase):
                     self.assertEqual(report["records"], [])
                     self.assertEqual(report["error"], "namespace wrapper timed out after 61s")
                     command = child.call_args.args[0]
-                    self.assertEqual(report["command"], command)
+                    self.assertNotIn(str(build), json.dumps(report))
+                    self.assertEqual(report["command"], [Path(arg).name if Path(arg).is_absolute() else arg
+                                                         for arg in command])
+                    self.assertEqual(command[command.index("--bios-rom") + 1], str((build / "bios.bin").resolve()))
                     self.assertEqual(command[-5:], ["--inside", "user", "net", "mount", "pid"])
                     self.assertIn("--kill-child", command)
                     self.assertEqual(child.call_args.kwargs["timeout"], 61)
@@ -1354,15 +1365,22 @@ class MachineShape(unittest.TestCase):
             with self.subTest(failure=type(failure).__name__, guest_error=guest_error):
                 @contextmanager
                 def failing_backend(record, tpm2, failure=failure):
+                    state = runner.BUILD / "tpm" / "example"
+                    record["backend"] = dict(directory=str(state), log=str(state / "backend.log"),
+                                             command=["/usr/bin/swtpm", "socket", "--tpm2"])
                     yield Path("ctrl.sock")
+                    record["backend"]["exit_status"] = 1
                     raise failure
 
                 guest = {"passed": guest_error is None, "error": guest_error}
                 with mock.patch.object(run_tpm, "backend", failing_backend), \
                         mock.patch.object(runner, "require_isolation"), \
                         mock.patch.object(runner, "publish_json") as published, \
-                        mock.patch.object(runner, "run_shaped", return_value=guest):
+                        mock.patch.object(runner, "run_shaped", side_effect=lambda *a: dict(guest, tpm=a[6][1])):
                     report = runner.run(1, Path("b"), Path("v"), [], tpm="swtpm-crb")
+                self.assertEqual(published.call_args.args[1]["tpm"]["backend"],
+                                 dict(directory="tpm/example", log="tpm/example/backend.log",
+                                      command=["swtpm", "socket", "--tpm2"], exit_status=1))
                 self.assertFalse(report["passed"])
                 self.assertIn(f"swtpm teardown: {type(failure).__name__}", report["error"])
                 if guest_error:
