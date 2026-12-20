@@ -61,7 +61,9 @@ class KeyringCryptoContractTests(unittest.TestCase):
         self.assertFalse(legacy["default-features"])
 
     def test_production_kdf_pin_requires_zeroize(self):
-        manifest = tomllib.loads((ROOT / "services/keyring/Cargo.toml").read_text())
+        manifest = tomllib.loads(
+            (ROOT / "services/keyring/Cargo.toml").read_text(encoding="utf-8")
+        )
         sha2 = manifest["dependencies"]["sha2-kdf"]
         self.assertEqual(sha2["package"], "sha2")
         self.assertEqual(sha2["version"], "=0.11.3")
