@@ -14,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from run_system import KEYSTATE_HEADER, KEYSTATE_NAME, KEYSTATE_OBJECT, SEALED_NAME, SEALED_OBJECT
 import run_random as r
+import run_system as system
 import run_fpu as guarded
 import volume_disk as disk
 
@@ -228,6 +229,8 @@ class ArtifactTests(unittest.TestCase):
             self.validate(dict(portable, qemu_sha256="b"*64))
         self.validate(dict(portable, qemu_sha256="e"*64))
         with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="e"*64, random_qemu_sha256="b"*64))
+        with self.assertRaises(ValueError):
             self.validate(dict(portable, qemu_sha256="e"*64, command=["other/" + executable, *self.command[1:]]))
 
     def test_complete_synthetic_artifacts_bind_serial_elf_and_disk(self):
@@ -283,6 +286,32 @@ class ArtifactTests(unittest.TestCase):
             else:os.link(outside,path)
             with self.subTest(kind=kind),self.assertRaises(ValueError):self.validate()
             self.assertEqual(outside.read_bytes(),original);path.unlink();path.write_bytes(original);outside.unlink()
+
+    def test_emulator_drift_during_setup_or_run_refuses_the_stage(self):
+        executable = self.root / "qemu-system-x86_64"
+
+        def firmware():
+            if phase == "setup":
+                executable.write_bytes(b"changed")
+            return self.run / "OVMF_CODE.fd", self.run / "OVMF_VARS.fd"
+
+        def execute(*args, **kwargs):
+            executable.write_bytes(b"changed")
+            return 33, "", "", False, None, None
+
+        for phase in ("setup", "run"):
+            executable.write_bytes(b"host fixture")
+            with self.subTest(phase=phase), patch.object(system, "ROOT", self.root), \
+                    patch.object(system, "BUILD", self.build), patch.object(system, "source_hash", return_value="a"*64), \
+                    patch.object(system, "environment", return_value={"PATH": ""}), \
+                    patch.object(system.shutil, "which", return_value=str(executable)), \
+                    patch.object(system, "firmware", side_effect=firmware), \
+                    patch.object(system, "execute", side_effect=execute) as launch, \
+                    patch.object(system.subprocess, "check_output", side_effect=AssertionError("unverified tool")) as version:
+                with self.assertRaisesRegex(ValueError, "QEMU executable changed"):
+                    system.run_system("normal", kernel_feature=r.FEATURE["raw"], expected_qemu=str(executable))
+                self.assertEqual(launch.call_count, int(phase == "run"))
+                version.assert_not_called()
 
     def test_bad_existing_report_is_rejected_before_vm_or_external_write(self):
         destination=self.build/"random-report.json";outside=self.root.parent/"outside";outside.write_bytes(b"preserve")

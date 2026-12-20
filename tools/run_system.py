@@ -867,6 +867,11 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     if expected_qemu is not None and qemu != expected_qemu:
         raise ValueError("QEMU executable changed after profile validation")
     emulator_digest = sha256(Path(qemu)) if expected_qemu is not None else None
+
+    def check_emulator() -> None:
+        if emulator_digest is not None and sha256(Path(qemu)) != emulator_digest:
+            raise ValueError("QEMU executable changed since profile setup")
+
     code, variables = firmware()
     # Reject unknown files/links in the source before copytree can follow them.
     # Checking only the copied known files would expose extra host data to FAT.
@@ -939,6 +944,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     begin = time.monotonic()
     on_line = None if qmp_hook is None else (lambda line, process: qmp_hook(line, process, run_dir))
     try:
+        check_emulator()
         rc, stdout, stderr, timed_out, _, _ = execute(command, env, timeout=timeout, on_line=on_line)
     except Exception as error:
         # A failed link-control hook killed QEMU: keep the partial serial log.
@@ -956,6 +962,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     duration = time.monotonic() - begin
     (run_dir / "serial.txt").write_text(stdout)
     (run_dir / "stderr.txt").write_text(stderr)
+    check_emulator()
     after = sha256(image)
     parent_after = sha256(parent_dir / "volume.img") if cold_case is not None else None
     report = dict(schema_version=1, case=case, source_commit=subprocess.check_output(
