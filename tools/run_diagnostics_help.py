@@ -20,6 +20,7 @@ import subprocess
 import time
 import uuid
 
+from evidence_paths import build_reference, report_error
 from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
 from run_fpu import private_path, publish, publish_json, load_json
@@ -91,7 +92,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             raise ValueError("Timeout must be bounded 30..1800 seconds")
         directory = private_path(BUILD / "run" / ("diagnostics-help-" + report["attempt_id"]))
         directory.mkdir(parents=True)
-        report["run_directory"] = str(directory)
+        report["run_directory"] = build_reference(directory, BUILD)
         publish_json(directory / "result.json", report)
         publish_json(report_path, report)
         frozen = source_hash()
@@ -127,8 +128,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         report.update(app=app["name"], app_sha256=app["sha256"],
                       readonly_bytes=readonly_bytes(app["elf"]), readonly_budget=READONLY_BUDGET,
                       body=list(CALCULATOR_BODY), host_frames={k: v[1] for k, v in frames.items()},
-                      run_directory=str(directory),
-                      command=command, qemu_sha256=sha256(qemu),
+                      command=[qemu.name, *command[1:]], qemu_sha256=sha256(qemu),
                       scope="Help list, the no-source diagnostics frame and the System frame drawn by the ring-3 app in the "
                             "calculator slot after real Tab keys; host frames come from the same library. No journal grant, "
                             "storage, recovery or accessibility claim.")
@@ -149,7 +149,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                     comp = snapshots(raw, "COMPOSITOR")
                     if views and comp and views[-1]["FRAMES"] >= 1 and comp[-1]["CALCULATOR"] == views[-1]["GEN"]:
                         path = directory / f"{phase}-native.ppm"
-                        control.command("screendump", {"filename": str(path)})
+                        control.command("screendump", {"filename": path.name})
                         if crop(private_path(path, regular=True).read_bytes(), CALCULATOR_BODY) == frames[phase][0]:
                             report[phase] = dict(app_snapshot=views[-1], compositor_snapshot=comp[-1],
                                                  frame_sha256=sha256(path), seconds=time.monotonic() - guest_start)
@@ -185,7 +185,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             report.update(passed=True, markers=[m.decode() for m in END.split()],
                           serial_sha256=sha256(directory / "serial.txt"))
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, build=BUILD)
     finally:
         cleanup_errors = []
         if process is not None:
@@ -197,14 +197,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                         process.kill()
                         process.wait(timeout=5)
             except Exception as error:
-                cleanup_errors.append(f"process: {type(error).__name__}: {error}")
+                cleanup_errors.append("process: " + report_error(error, build=BUILD))
             report["raw_qemu_exit"] = process.returncode
         if control is not None:
             report["qmp_trace"] = control.trace
             try:
                 control.close()
             except Exception as error:
-                cleanup_errors.append(f"QMP: {type(error).__name__}: {error}")
+                cleanup_errors.append("QMP: " + report_error(error, build=BUILD))
         if cleanup_errors:
             report.update(passed=False, cleanup_errors=cleanup_errors)
         report.update(state="complete", duration_s=time.monotonic() - start)
@@ -216,7 +216,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             if directory is not None:
                 publish_json(directory / "result.json", report)
         except Exception as error:
-            report.update(passed=False, publication_error=f"{type(error).__name__}: {error}")
+            report.update(passed=False, publication_error=report_error(error, build=BUILD))
             raise
         finally:
             publish_json(report_path, report)

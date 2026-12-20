@@ -156,7 +156,12 @@ class AttemptReports(unittest.TestCase):
                 self.assertNotIn("old_success", report)
                 self.assertIn("error", report)
                 self.assertEqual(json.loads(report_path.read_text()), report)
-                self.assertEqual(json.loads((Path(report["run_directory"]) / "result.json").read_text()), report)
+                self.assertEqual(Path(report["run_directory"]).parent, Path("run"))
+                self.assertNotIn(str(build_dir), json.dumps(report))
+                self.assertEqual(json.loads((build_dir / report["run_directory"] / "result.json").read_text()), report)
+                if "command" in report:
+                    self.assertEqual(spawn.call_args.args[0][0], str(inputs["qemu"]))
+                    self.assertEqual(report["command"], ["qemu", *spawn.call_args.args[0][1:]])
                 self.assertEqual(spawn.call_count, int(stage == "spawn" or stage in guest_stages))
                 if stage in guest_stages:
                     self.assertEqual(report["raw_qemu_exit"], 2)

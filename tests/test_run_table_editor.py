@@ -195,7 +195,7 @@ class FailedSetupReport(unittest.TestCase):
                   patch.object(table, "generate_oracle", return_value=oracle),
                   patch.object(table, "check_esp"), patch.object(table, "check_image"),
                   patch.object(table.volume_disk, "create_image"),
-                  patch.object(table.subprocess, "Popen", return_value=process),
+                  patch.object(table.subprocess, "Popen", return_value=process) as launch,
                   patch.object(table, "InputTimedQmp", return_value=control),
                   patch.object(table, "serial", side_effect=ValueError("initial frame failed"))):
                 result = table.run(timeout=30, bios_rom=rom, vga_rom=rom)
@@ -207,7 +207,11 @@ class FailedSetupReport(unittest.TestCase):
             self.assertEqual(result["error"], "ValueError: initial frame failed")
             self.assertEqual(result["cleanup_errors"], ["process: TimeoutExpired", "QMP: OSError"])
             self.assertEqual(json.loads(summary.read_text()), result)
-            self.assertEqual(json.loads((Path(result["run_directory"]) / "result.json").read_text()), result)
+            self.assertEqual(Path(result["run_directory"]).parent, Path("run"))
+            self.assertEqual(launch.call_args.args[0][0], str(rom))
+            self.assertEqual(result["command"], [rom.name, *launch.call_args.args[0][1:]])
+            self.assertNotIn(str(directory), json.dumps(result))
+            self.assertEqual(json.loads((directory / result["run_directory"] / "result.json").read_text()), result)
 
     def test_setup_cannot_restart_the_deadline(self):
         parent = Path(table.ROOT) / "build"
