@@ -171,6 +171,10 @@ pub enum EnrolFailure {
 /// must not retain `secret`. A returned id is not a sign-in: the session is
 /// still opened only through [`AuthBroker`].
 pub trait ProfileEnrolment {
+    /// Whether this adapter can accept a new profile in this build.
+    fn available(&self) -> bool {
+        false
+    }
     fn create(&mut self, name: &str, secret: &[u8]) -> Result<AccountId, EnrolFailure>;
 }
 /// Fail-closed native default until the enrolment service exists.
@@ -314,6 +318,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     flow: SessionFlow,
     broker: B,
     enrolment: E,
+    setup_preview: bool,
     accounts: &'static [LocalProfile],
     now_ms: u64,
     page: Page,
@@ -381,6 +386,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             flow: SessionFlow::new(),
             broker,
             enrolment,
+            // Preview may exercise the form, but never bypasses create().
+            setup_preview: preview || cfg!(feature = "session-preview"),
             accounts,
             now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
@@ -1084,6 +1091,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
+        let page = if refused { Page::Users } else { page };
         // Onboarding secrets survive only the forward steps that need them;
         // any other page change zeroizes them, and leaving onboarding also
         // drops the name, so nothing partial remains.
@@ -1101,13 +1110,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 *previous = None;
             }
         }
+        // A second Enter after refusal must not activate the guest row.
+        if !refused || self.page != Page::Users {
+            self.focus = 0;
+        }
         self.page = page;
-        self.focus = 0;
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
         self.pressed = None;
-        self.notice.clear();
+        if refused {
+            self.notice.set(UI.setup_unavailable);
+        } else {
+            self.notice.clear();
+        }
         self.countdown = false;
         self.query.fill(0);
         self.query_len = 0;

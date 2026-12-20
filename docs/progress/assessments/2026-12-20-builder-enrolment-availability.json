@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "fdae19fe92b5644dc65c2446bd8f4336a34a1e61",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/enrolment-availability",
+  "task": "Refuse unavailable profile creation before personal input in the public guest",
+  "criteria": [
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S01 and U05 remain open. On the ordinary desktop the New profile action stays on Users with the existing unavailable notice before name or password entry. The explicit preview retains its form. Keyboard and pointer regressions cover both routes. In the packaged QEMU guest, locking, requesting setup, cancelling and returning as the public guest allowed reopening the existing document without a volume change. The separate session-route diagnostic exited 33. No personal account, durable enrolment or new authority is provided."
+}
