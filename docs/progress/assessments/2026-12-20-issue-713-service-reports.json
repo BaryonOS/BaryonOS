@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "a9888ca95bbc80a53565f838cf25fa57878ec36d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-service-reports",
+  "task": "Issue #713 - portable native network service reports",
+  "previous_score": 49,
+  "summary": "Keep the run and peer capture references relative to the checkout while retaining the exact binding to the original file for validation. Preserve raw output and the original launch command. Evidence maintenance, no change to the product score."
+}
