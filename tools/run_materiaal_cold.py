@@ -85,12 +85,16 @@ SETTINGS_REOPEN_KEYS = (*SETTINGS_OPEN, *("tab",) * 9, "ret")
 SETTINGS_KEYS = (*SETTINGS_OPEN, *"motion", "ret", *("tab",) * 5, "ret")
 SETTINGS_CHANGE_KEYS = (("down", "ret"), ("down", "ret"), ("up", "up", "up", "ret"))
 SETTINGS_CONTRAST_KEYS = (*("tab",) * 4, "ret")
-# Shell::panel at 1280x720, scale 1, and the surfaces Settings fills there (ui/graphics/src/tokens.rs:
-# dark COLOR_SURFACE_PANEL/COLOR_SURFACE; contrast surfaces black, text and lines white).
+# Shell::panel at 1280x720, scale 1. Settings uses the same Horizon background
+# for panel and pane. Controls use HORIZON_PANEL and text uses HORIZON_INK.
 # The stationary input cursor starts outside the panel. Check the entire pane.
 SETTINGS_PANEL = (160, 44, 1120, 720)
 # A pane column right of every control: a partial repaint leaves app pixels in it.
 SETTINGS_PANE_COLUMN, SETTINGS_PANE_ROWS = 1110, (100, 710)
+SETTINGS_PANE = {"contrast": b"\0\0\0", "dark": b"\x11\x14\x1d", "light": b"\xff\xfd\xf9"}
+SETTINGS_INSET = {"dark": b"\x20\x24\x33", "light": b"\xff\xff\xff"}
+SETTINGS_INK = {"dark": b"\xf7\xf8\xff", "light": b"\x15\x1d\x31"}
+# Legacy surfaces remain negative evidence even after the Settings migration.
 DARK_SURFACES = frozenset((b"\x0d\x10\x20", b"\x12\x16\x2a"))
 LIGHT_SURFACES = frozenset((b"\xed\xf0\xf7", b"\xfb\xfc\xfe"))
 SETTINGS_LINE = re.compile(r"WINDOW:SETTINGS:(SHOWN|SERVED):([0-9]{1,20})")
@@ -434,12 +438,21 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
         row = pixels[(y * width + left) * 3:(y * width + right) * 3]
         colors.update(zip(row[0::3], row[1::3], row[2::3]))
     counts = {"black": colors[(0, 0, 0)], "white": colors[(255, 255, 255)],
-              "light": sum(colors[tuple(color)] for color in LIGHT_SURFACES),
-              "dark": sum(colors[tuple(color)] for color in DARK_SURFACES), "total": colors.total()}
-    pane = {"contrast": b"\0\0\0", "dark": b"\x12\x16\x2a", "light": b"\xfb\xfc\xfe"}[theme]
+              "light": colors[tuple(SETTINGS_PANE["light"])],
+              "dark": colors[tuple(SETTINGS_PANE["dark"])], "total": colors.total()}
+    pane = SETTINGS_PANE[theme]
     at = SETTINGS_PANE_COLUMN * 3
     if any(pixels[y * width * 3 + at:y * width * 3 + at + 3] != pane for y in range(*SETTINGS_PANE_ROWS)):
         raise ValueError("Product Settings panel is not painted completely")
+    stale = DARK_SURFACES | LIGHT_SURFACES | {b"\x08\x0a\x16"}
+    if theme != "dark":
+        stale |= {SETTINGS_INSET["dark"]}
+    if theme != "light":
+        stale |= {SETTINGS_PANE["light"]}
+    if any(colors[tuple(color)] for color in stale):
+        raise ValueError("Product Settings panel contains stale surfaces")
+    if theme != "contrast" and (not colors[tuple(SETTINGS_INSET[theme])] or not colors[tuple(SETTINGS_INK[theme])]):
+        raise ValueError("Product Settings panel lacks controls or text in the selected theme")
     if theme == "contrast":
         if counts["black"] * 10 < counts["total"] * 6 or counts["white"] < 300 or counts["dark"]:
             raise ValueError("Product Settings panel is not painted in the contrast theme")
@@ -455,8 +468,8 @@ def product_settings_frame(raw: bytes, *, theme: str) -> dict:
 
         motion, checked = icon(1), icon(3)
         # At scale 1 both f stems in the English "Off" label rise above
-        # the lowercase n in "On". The text token is light::COLOR_TEXT.
-        ink = b"\x11\x17\x26"
+        # the lowercase n in "On". The text token is light::HORIZON_INK.
+        ink = SETTINGS_INK["light"]
         stems = all(pixels[(y * width + x) * 3:(y * width + x + 1) * 3] == ink
                     for x in (616, 621) for y in range(261, 271))
         label = sum(pixels[(y * width + 484) * 3:(y * width + 590) * 3].count(ink)

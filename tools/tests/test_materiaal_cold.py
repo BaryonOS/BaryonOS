@@ -88,28 +88,34 @@ def settings_panel_frame(contrast, *, ink=True, light=False, motion=False):
     """Synthetic Settings panel palettes for the host observer, never native screenshots."""
     width, height = 1280, 720
     left, top, right, bottom = runner.SETTINGS_PANEL
-    surface = b"\xfb\xfc\xfe" if light else b"\0\0\0" if contrast else b"\x12\x16\x2a"
+    surface = b"\xff\xfd\xf9" if light else b"\0\0\0" if contrast else b"\x11\x14\x1d"
     # The desktop around the panel varies, like a native scene.
     pixels = bytearray(b"".join(bytes((x % 256, 90, 50)) for x in range(width)) * height)
     for y in range(top, bottom):
         pixels[(y * width + left) * 3:(y * width + right) * 3] = surface * (right - left)
+    if not contrast:
+        inset = b"\xff\xff\xff" if light else b"\x20\x24\x33"
+        for i in range(4):
+            for y in range(188 + i * 56, 232 + i * 56):
+                start = (y * width + 448) * 3
+                pixels[start:start + 648 * 3] = inset * 648
     if light:
         for i in range(4):
             start = ((201 + i * 56) * width + 458) * 3
             checked = i == 3 or (i == 1 and motion)
             size = 5 if checked else 10
-            pixels[start:start + 3 * size] = b"\x42\x4b\x62" * size
+            pixels[start:start + 3 * size] = b"\x50\x5b\x72" * size
         if ink:
             start = (260 * width + 484) * 3
-            pixels[start:start + 60 * 3] = b"\x11\x17\x26" * 60
+            pixels[start:start + 60 * 3] = b"\x15\x1d\x31" * 60
             for y in range(261, 271):
                 for x in (616, 621):
                     start = (y * width + x) * 3
-                    pixels[start:start + 3] = b"\x11\x17\x26"
+                    pixels[start:start + 3] = b"\x15\x1d\x31"
     elif ink:
         for y in range(top + 10, top + 30):
             start = (y * width + left + 48) * 3
-            pixels[start:start + 60 * 3] = (b"\xff\xff\xff" if contrast else b"\xee\xf1\xf8") * 60
+            pixels[start:start + 60 * 3] = (b"\xff\xff\xff" if contrast else b"\xf7\xf8\xff") * 60
     return b"P6\n1280 720\n255\n" + pixels
 
 
@@ -1357,6 +1363,34 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
                 runner.product_settings_frame(frame, theme="contrast" if contrast else "dark")
 
+    def test_settings_rejects_legacy_surfaces_wrong_theme_and_incomplete_repaint(self):
+        for theme, pane, inset, previous, other in (
+            ("light", b"\xff\xfd\xf9", b"\xff\xff\xff", b"\xfb\xfc\xfe", b"\x11\x14\x1d"),
+            ("dark", b"\x11\x14\x1d", b"\x20\x24\x33", b"\x12\x16\x2a", b"\xff\xfd\xf9"),
+        ):
+            frame = settings_panel_frame(False, light=theme == "light")
+            for bad in (frame.replace(pane, previous), frame.replace(inset, pane),
+                        settings_panel_frame(False, light=theme != "light"),
+                        settings_panel_frame(False, light=theme == "light", ink=False)):
+                with self.subTest(theme=theme), self.assertRaisesRegex(ValueError, "Settings"):
+                    runner.product_settings_frame(bad, theme=theme)
+            # A single stale pixel can miss the sampled column. Conversely a
+            # neutral colour on the column must fail even with ample coverage.
+            for x, stale in ((640, previous), (640, other), (1110, b"\x55\x55\x55")):
+                partial = bytearray(frame)
+                start = len(frame) - 1280 * 720 * 3 + (360 * 1280 + x) * 3
+                partial[start:start + 3] = stale
+                with self.subTest(theme=theme, stale=stale), self.assertRaisesRegex(ValueError, "Settings"):
+                    runner.product_settings_frame(bytes(partial), theme=theme)
+
+    def test_light_settings_rejects_dark_surfaces_away_from_the_pane_column(self):
+        frame = bytearray(settings_panel_frame(False, light=True))
+        centre = len(frame) - 1280 * 720 * 3 + (360 * 1280 + 640) * 3
+        for stale in (b"\x0d\x10\x20", b"\x12\x16\x2a", b"\x08\x0a\x16", b"\x20\x24\x33"):
+            frame[centre:centre + 3] = stale
+            with self.subTest(stale=stale), self.assertRaisesRegex(ValueError, "Settings panel"):
+                runner.product_settings_frame(bytes(frame), theme="light")
+
     def test_contrast_panel_rejects_stale_dark_surface_at_screen_centre(self):
         frame = bytearray(settings_panel_frame(True))
         offset = len(frame) - 1280 * 720 * 3
@@ -1377,7 +1411,8 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             for row in range(y, y + height):
                 start = offset + (row * 1280 + x) * 3
                 image[start:start + width * 3] = b"\xff" * (width * 3)
-        for frame in (settings_panel_frame(False, light=True, motion=True),
+        old_ink = frame.replace(b"\x15\x1d\x31", b"\x11\x17\x26")
+        for frame in (settings_panel_frame(False, light=True, motion=True), old_ink,
                       settings_panel_frame(False, light=True, ink=False),
                       bytes(missing_state), bytes(missing_icon),
                       settings_panel_frame(True), settings_panel_frame(False)):
