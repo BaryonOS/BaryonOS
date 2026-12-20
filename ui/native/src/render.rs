@@ -552,6 +552,16 @@ impl Layout {
         let (height, gap) = self.row_metrics();
         ((self.list_bottom.saturating_sub(self.list_top) + gap) / (height + gap)).max(1) as usize
     }
+    pub(crate) fn detail_index(self, focus: Focus, scroll: usize) -> Option<usize> {
+        self.detail_x?;
+        let index = match focus {
+            Focus::Object(i) => i,
+            _ => scroll,
+        };
+        (scroll..scroll.saturating_add(self.list_rows()))
+            .contains(&index)
+            .then_some(index)
+    }
     pub const fn content_left(self) -> u32 {
         self.content_left
     }
@@ -1586,9 +1596,10 @@ impl<'a> Frame<'a> {
                             && role == Role::TextEditor
                             && (self.view.editable || id == SemanticId::LibrarySearch),
                     },
-                    read_only: role == Role::TextEditor
+                    read_only: (role == Role::TextEditor
                         && !self.view.editable
-                        && id != SemanticId::LibrarySearch,
+                        && id != SemanticId::LibrarySearch)
+                        || (role == Role::ListItem && value.is_some()),
                     selection: if id == SemanticId::Document {
                         Some((self.view.anchor, self.view.caret))
                     } else {
@@ -1722,6 +1733,7 @@ impl<'a> Frame<'a> {
                     None,
                     true,
                 );
+                let detail = l.detail_index(self.view.focus, self.view.list_scroll);
                 for (index, entry) in self
                     .view
                     .objects
@@ -1744,7 +1756,15 @@ impl<'a> Frame<'a> {
                         Some(SemanticId::MaterialList),
                         Role::ListItem,
                         label,
-                        None,
+                        self.view.workspace.file_detail.as_ref().and_then(
+                            |(object, revision, text)| {
+                                (self.view.list_loaded
+                                    && detail == Some(index)
+                                    && *object == entry.object
+                                    && *revision == entry.revision)
+                                    .then(|| text.as_str())
+                            },
+                        ),
                         bounds,
                         Some(Focus::Object(index)),
                         true,
@@ -2460,6 +2480,16 @@ pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) 
     let _ = write!(label, "#{} · {}", entry.object, name);
     label
 }
+pub(crate) fn file_metadata(revision: u64) -> Label {
+    use core::fmt::Write;
+    let mut label = Label::new();
+    let _ = write!(
+        label,
+        "{}  ·  {} {}",
+        UI.device, UI.editor_revision, revision
+    );
+    label
+}
 struct Paint<'a> {
     palette: Palette,
     high_contrast: bool,
@@ -2973,7 +3003,6 @@ impl Paint<'_> {
         }
     }
     fn file_details(&mut self, view: View<'_>, layout: Layout, divider: u32) {
-        use core::fmt::Write;
         let p = self.palette;
         let left = layout.content_left - files::LIST_PAD;
         let nav = Rect {
@@ -3018,15 +3047,11 @@ impl Paint<'_> {
         let x = divider + 1 + layout.width * 24 / 1000;
         let y = top + files::DETAIL_PAD;
         let width = layout.width - left - x;
-        let index = match view.focus {
-            Focus::Object(i) => i,
-            _ => view.list_scroll,
-        };
         // Only the current authorised page may contribute metadata. Do not
         // read object contents for a preview or keep a stale selection.
-        if view.list_loaded
-            && (view.list_scroll..view.list_scroll.saturating_add(layout.list_rows()))
-                .contains(&index)
+        if let Some(index) = layout
+            .detail_index(view.focus, view.list_scroll)
+            .filter(|_| view.list_loaded)
         {
             if let Some(item) = view.objects.get(index) {
                 let name = item
@@ -3035,12 +3060,7 @@ impl Paint<'_> {
                     .and_then(|b| core::str::from_utf8(b).ok())
                     .unwrap_or(UI.fs_unreadable_name);
                 self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
-                let mut metadata = Label::new();
-                let _ = write!(
-                    &mut metadata,
-                    "{}  ·  {} {}",
-                    UI.device, UI.editor_revision, item.revision
-                );
+                let metadata = file_metadata(item.revision);
                 self.fill(
                     Rect {
                         x,
