@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "4fca5786ec35ac0acb1b05dfd090e7267016f311",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/settings-retry-after-abort",
+  "task": "Recover a saved setting after a confirmed volume abort without restarting",
+  "criteria": [
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S03 and U05 remain open. After a validated COMMIT Io the previous settings remain confirmed. The first SET fails. An explicit second attempt can now succeed in-session. In the packaged guest an injected first FLUSH failure left generation 5 intact. A deliberate retry persisted generation 6 through a cold start without changing the saved document. The display settled after a partial redraw. Power remained inhibited for the affected boot. Uncertain publication, malformed replies and transport failures retain the write block. No physical or account-specific evidence."
+}

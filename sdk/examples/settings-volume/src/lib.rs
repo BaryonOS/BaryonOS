@@ -79,8 +79,8 @@ pub fn second(domain: usize) -> Settings {
 pub struct VolumeMedia<T: Transport> {
     pub client: Client<T>,
     domain: usize,
-    /// Set by any write that did not end in an acknowledged COMMIT, including
-    /// an `Unknown` exchange; never cleared, so `flush` cannot claim durability.
+    /// Block further writes and flushes unless COMMIT confirms publication
+    /// or the service reports a definite I/O abort before publication.
     poisoned: bool,
 }
 
@@ -139,8 +139,7 @@ impl<T: Transport> SettingsMedia for VolumeMedia<T> {
         Ok(())
     }
 
-    /// BEGIN, one APPEND and COMMIT against the revision STAT reported. Any
-    /// failure before an acknowledged COMMIT aborts the staged upload.
+    /// BEGIN, one APPEND and COMMIT against the revision STAT reported.
     fn write(&mut self, slot: usize, data: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
         Self::slot(slot)?;
         if self.poisoned {
@@ -156,29 +155,38 @@ impl<T: Transport> SettingsMedia for VolumeMedia<T> {
         let begin = self.client.next_request_id();
         let result =
             self.client
-                .write(object, expected, NAMES[slot], SLOT_LEN, |offset, buffer| {
-                    buffer.copy_from_slice(&data[offset..offset + buffer.len()]);
+                .write_reply(object, expected, NAMES[slot], SLOT_LEN, |offset, buffer| {
+                    buffer.copy_from_slice(&data[offset..offset + buffer.len()])
                 });
-        match result {
-            Ok((revision, _)) if Some(revision) == expected.checked_add(1) => {
-                self.poisoned = false;
-                Ok(())
-            }
-            Ok(_) | Err(Status::Unknown) => Err(MediaError::Io),
-            Err(status) => {
-                // Best effort; after a failed COMMIT the session is already gone.
-                let _ = self.client.abort(object, expected, begin);
-                Err(if matches!(status, Status::Full | Status::Quota) {
-                    MediaError::Full
-                } else {
-                    MediaError::Io
-                })
-            }
-        }
+        let status = match result {
+            Ok(reply) => match Status::from_code(i64::from(reply.status)) {
+                Status::Ok if Some(reply.revision) == expected.checked_add(1) => {
+                    self.poisoned = false;
+                    return Ok(());
+                }
+                // Only a correlated COMMIT reply proves the service discarded
+                // the staged write. Transport Io is not such a reply.
+                Status::Io => {
+                    self.poisoned = false;
+                    return Err(MediaError::Io);
+                }
+                Status::Ok | Status::Unknown => return Err(MediaError::Io),
+                other => other,
+            },
+            Err(Status::Unknown) => return Err(MediaError::Io),
+            Err(status) => status,
+        };
+        // Best effort when an upload might still be staged.
+        let _ = self.client.abort(object, expected, begin);
+        Err(if matches!(status, Status::Full | Status::Quota) {
+            MediaError::Full
+        } else {
+            MediaError::Io
+        })
     }
 
-    /// Each acknowledged COMMIT is already flushed by the service, so flush
-    /// succeeds exactly when no write since start failed or stayed uncertain.
+    /// Acknowledged commits are already flushed. After a definite abort,
+    /// recovery can therefore read the previous record without resending.
     fn flush(&mut self) -> Result<(), MediaError> {
         if self.poisoned {
             Err(MediaError::Io)

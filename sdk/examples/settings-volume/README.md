@@ -22,13 +22,16 @@ words, never from the app.
   endpoint, so this is not a cross-domain path, but this adapter does not
   detect it.
 - **write:** STAT for the expected revision, then BEGIN, one 96-byte APPEND
-  and COMMIT against that revision. Any failure before an acknowledged COMMIT
-  sends a best-effort ABORT and poisons the adapter. A reply whose outcome is
-  `Unknown` is never resent.
-- **flush:** Ok exactly when no write has failed or stayed uncertain. The
-  service flushes before it acknowledges a COMMIT. A poisoned adapter refuses
-  every later write and flush. `settings-core` therefore retires its state and
-  never claims a commit that is not acknowledged.
+  and COMMIT against that revision. Only a validated COMMIT reply with
+  `Io` confirms that the volume service aborted before publishing the table.
+  The SET still fails. Recovery rereads the committed record and the user
+  may explicitly try again. No automatic resend occurs.
+- **flush:** The service flushes before acknowledging COMMIT. After a
+  confirmed abort the previous record remains recoverable. Other failures
+  block later writes and flushes for this instance, including transport
+  `Io`, malformed replies and `Unknown` after an uncertain table write.
+  Cleanup of a possibly staged upload is best effort. A later successful
+  save does not clear the kernel's failed-I/O accounting for power actions.
 
 Report words written by the app: 480 = generation, 488 = canonical 8-byte
 settings encoding as a little-endian `u64` (bit 32 = high contrast), 496 = status, then 40 = 1 and exit 0.

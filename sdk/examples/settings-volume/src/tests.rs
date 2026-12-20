@@ -9,18 +9,27 @@ use volume_core::{service::Service, table::Table, wire, Disk, SECTOR, VOLUME_SEC
 
 const EPOCH: u64 = 7;
 
-struct Memory(Vec<[u8; SECTOR]>);
+struct Memory {
+    sectors: Vec<[u8; SECTOR]>,
+    fail_flush_in: u8,
+}
 
 impl Disk for Memory {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
-        *buffer = *self.0.get(sector as usize).ok_or(Status::Range)?;
+        *buffer = *self.sectors.get(sector as usize).ok_or(Status::Range)?;
         Ok(())
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
-        *self.0.get_mut(sector as usize).ok_or(Status::Range)? = *buffer;
+        *self.sectors.get_mut(sector as usize).ok_or(Status::Range)? = *buffer;
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
+        if self.fail_flush_in > 0 {
+            self.fail_flush_in -= 1;
+            if self.fail_flush_in == 0 {
+                return Err(Status::Io);
+            }
+        }
         Ok(())
     }
 }
@@ -50,7 +59,10 @@ fn media(domain: usize) -> VolumeMedia<Local> {
     let local = Local {
         service: Service::new(EPOCH, Table::EMPTY, false),
         // Large enough for the v4 system-domain extension.
-        disk: Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize]),
+        disk: Memory {
+            sectors: vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize],
+            fail_flush_in: 0,
+        },
         domain,
         fail_commit: false,
         fail_read: false,
@@ -165,13 +177,13 @@ fn read_only_service_recovers_without_writing() {
     let mut disk = local.disk;
     local.service = Service::recover(EPOCH, true, &mut disk).unwrap();
     local.disk = disk;
-    let before = local.disk.0.clone();
+    let before = local.disk.sectors.clone();
     let mut media = VolumeMedia::new(Client::new(local, EPOCH, 9), 0);
     let mut cold = SettingsStore::new();
     assert_eq!(cold.recover(&mut media), Ok(2));
     assert_eq!(cold.get(), Ok(second(0)));
     assert!(cold.set(&mut media, first(0)).is_err());
-    assert_eq!(media.client.transport.disk.0, before);
+    assert_eq!(media.client.transport.disk.sectors, before);
 }
 
 #[test]
@@ -354,6 +366,34 @@ mod service {
             call(&mut service, OP_GET, 3, 0),
             (COMMITTED, encode(first(0)))
         );
+    }
+
+    #[test]
+    fn only_a_confirmed_data_flush_abort_allows_an_explicit_retry() {
+        let old = encode(first(0));
+        let new = encode(second(0));
+        for fail_flush in [1, 2] {
+            let mut service = ready();
+            service.media_mut().client.transport.disk.fail_flush_in = fail_flush;
+            assert_eq!(call(&mut service, OP_SET, 2, new), (FAILED, old));
+            assert_eq!(call(&mut service, OP_GET, 3, 0), (COMMITTED, old));
+            let media = service.media_mut();
+            assert_eq!(media.client.transport.disk.fail_flush_in, 0);
+            assert_eq!(
+                media.client.transport.service.table().entries[1].revision,
+                0
+            );
+            assert_eq!(media.poisoned, fail_flush == 2);
+            let retry = call(&mut service, OP_SET, 4, new);
+            if fail_flush == 1 {
+                assert_eq!(retry, (COMMITTED, new));
+                let mut recovered = super::SettingsStore::new();
+                assert_eq!(recovered.recover(service.media_mut()), Ok(2));
+                assert_eq!(recovered.get(), Ok(second(0)));
+            } else {
+                assert_eq!(retry, (FAILED, old));
+            }
+        }
     }
 
     #[test]
