@@ -368,7 +368,7 @@ catalog! {
     unavailable: "App unavailable", "App niet beschikbaar";
     shutdown: "Shut down", "Afsluiten";
     restart: "Restart", "Opnieuw opstarten";
-    storage_not_ready: "Storage not ready. Esc to return.", "Opslag niet gereed. Esc voor terug.";
+    storage_not_ready: "Storage not ready. Esc to return.", "Opslag niet gereed. Esc om terug te gaan.";
     app_stop_timeout: "App did not close. Esc to return.", "App bleef open. Esc voor terug.";
     close: "Close", "Sluiten";
     choose_category: "Choose a category or change the search.", "Kies een gevonden categorie of pas je zoekopdracht aan.";
