@@ -75,18 +75,27 @@ impl Orbit {
         let mut x = search_x + search_width + RAIL_GAP + GROUP_INSET;
         let mut apps = [Rect::default(); APP_SLOTS.len()];
         let desktop_width = LABEL_X + font.measure(UI.desktop) + PAD;
-        let mut end = x + desktop_width + GAP + settings_width + GROUP_INSET + RAIL_GAP;
+        let tail = settings_width + GROUP_INSET + RAIL_GAP;
+        let mut end = x + desktop_width + GAP + tail;
+        let mut compact_end = x + COMPACT + GAP + tail;
         for (index, &closed) in closed.iter().enumerate() {
             if !closed {
                 let w = LABEL_X + font.measure(APP_SLOTS[index].label) + PAD;
                 apps[index].width = w;
                 end += w + GAP;
+                compact_end += COMPACT + GAP;
             }
         }
-        // Keep Menu, Search, Settings and the clock readable on narrow screens.
+        // Keep Windows wherever the original rail offered it. Reserve the
+        // keyboard first and compact only the desktop and application buttons.
+        let windows_width = 120.max(LABEL_X + font.measure(UI.windows) + PAD + COUNT_INSET);
+        let windows = end + windows_width + RAIL_GAP <= status_x;
+        let keyboard_x = status_x - GAP - TARGET;
+        let limit = keyboard_x - if windows { windows_width + RAIL_GAP } else { 0 };
+        let compact = if compact_end > limit { TARGET } else { COMPACT };
         // Compact targets keep their full accessible names and manifest indices.
         let mut next = |width| {
-            let w = if end > status_x { COMPACT } else { width };
+            let w = if end > limit { compact } else { width };
             let r = button(x, w);
             x += w + GAP;
             r
@@ -97,34 +106,18 @@ impl Orbit {
                 *r = next(r.width);
             }
         }
-        // Horizon centres a single digit in the count field. Never compact a launch
-        // target or move the clock just to fit the additional Windows button.
-        let windows_width = 120.max(LABEL_X + font.measure(UI.windows) + PAD + COUNT_INSET);
-        let windows = if end + windows_width + RAIL_GAP <= status_x {
-            button(end, windows_width)
-        } else {
-            Rect::default()
-        };
-        // Keep all existing hit regions, including the clock. In compact mode
-        // x tracks the actual end of the app buttons, unlike the full-width end.
-        let occupied = if windows.width != 0 {
-            end + windows_width + RAIL_GAP
-        } else {
-            x + settings_width + GROUP_INSET + RAIL_GAP
-        };
-        let keyboard_x = status_x - GAP - TARGET;
         Self {
             bar,
             menu,
             search,
             desktop,
             settings: button(x, settings_width),
-            windows,
-            keyboard: if occupied <= keyboard_x {
-                button(keyboard_x, TARGET)
+            windows: if windows {
+                button(x + tail, windows_width)
             } else {
                 Rect::default()
             },
+            keyboard: button(keyboard_x, TARGET),
             status,
             power: button(power_x, TARGET),
             files: apps[0],
@@ -568,26 +561,46 @@ fn unsupported_scales_have_no_dock_targets_or_pixels() {
 }
 
 #[test]
-fn keyboard_fits_only_in_spare_space_left_of_status() {
+fn keyboard_always_fits_without_displacing_a_required_target() {
     for scale in [1, 2] {
         for mask in 0..1 << APP_SLOTS.len() {
             let closed: [bool; APP_SLOTS.len()] = core::array::from_fn(|i| mask & (1 << i) != 0);
-            for width in [
-                800, 817, 818, 842, 843, 882, 916, 917, 960, 1024, 1200, 1280, 1440, 1499,
-            ] {
+            let wide = Orbit::with_apps(1600 * scale, 500 * scale, scale, &closed);
+            assert_ne!(wide.windows.width, 0);
+            let windows_end = wide.windows.x + (wide.windows.width + RAIL_GAP * scale) as i32;
+            for width in 800..=1600 {
                 let o = Orbit::with_apps(width * scale, 500 * scale, scale, &closed);
-                let last = if o.windows.width != 0 {
-                    o.windows.x + o.windows.width as i32
-                } else {
-                    o.settings.x + o.settings.width as i32 + (GROUP_INSET * scale) as i32
-                };
                 let left = o.status.x - ((TARGET + GAP) * scale) as i32;
-                let expected = if last + (RAIL_GAP * scale) as i32 <= left {
+                assert_eq!(
+                    o.keyboard,
                     Rect::new(left, o.status.y, TARGET * scale, TARGET * scale)
-                } else {
-                    Rect::default()
-                };
-                assert_eq!(o.keyboard, expected);
+                );
+                assert_eq!(o.windows.width != 0, windows_end <= o.status.x);
+                assert_eq!(o.menu, wide.menu);
+                assert_eq!(o.search, wide.search);
+                assert_eq!(o.settings.width, wide.settings.width);
+                assert_eq!(
+                    o.power.x + ((TARGET + INSET) * scale) as i32,
+                    (width * scale) as i32
+                );
+                let mut last = o.desktop;
+                assert!(last.width >= TARGET * scale);
+                for (i, &hidden) in closed.iter().enumerate() {
+                    if hidden {
+                        assert_eq!(o.app(i), Rect::default());
+                    } else {
+                        assert!(o.app(i).width >= TARGET * scale);
+                        assert!(last.x + (last.width as i32) < o.app(i).x);
+                        last = o.app(i);
+                    }
+                }
+                assert!(last.x + (last.width as i32) < o.settings.x);
+                let mut right = o.settings.x + (o.settings.width + GROUP_INSET * scale) as i32;
+                if o.windows.width != 0 {
+                    assert!(right < o.windows.x);
+                    right = o.windows.x + o.windows.width as i32;
+                }
+                assert!(right + (RAIL_GAP * scale) as i32 <= left);
             }
         }
     }
