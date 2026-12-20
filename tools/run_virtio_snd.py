@@ -49,6 +49,7 @@ import time
 import uuid
 
 from common import BUILD, ROOT, environment, firmware, qemu_machine, save_json, sha256, source_hash
+from evidence_paths import qemu_report_command, report_error
 
 FEATURE = {
     "normal": "native-virtio-snd-probe",
@@ -505,10 +506,10 @@ def run_fixture(case: str, timeout: int, *, broker_case=None, check_broker=None)
     wav = run_dir / "out.wav"
     report = dict(schema_version=2, task=task, case=label, kernel_feature=feature,
                   started_utc=started, duration_s=round(duration, 3), timeout_s=timeout,
-                  timed_out=timed_out, raw_qemu_exit=rc, command=args, qemu_version=version,
+                  timed_out=timed_out, raw_qemu_exit=rc, command=qemu_report_command(args), qemu_version=version,
                   qemu_machine=machine, source_fingerprint_version=3, source_sha256=frozen,
                   manifest_sha256=manifest_hash, kernel_sha256=manifest["kernel"]["sha256"],
-                  loader_sha256=manifest["loader"]["sha256"], run_directory=str(run_dir),
+                  loader_sha256=manifest["loader"]["sha256"], run_directory=rel,
                   **firmware_hashes,
                   # Post-run NVRAM state OVMF wrote during the boot; not an input identity.
                   ovmf_vars_final_sha256=sha256(run_dir / "OVMF_VARS.fd"),
@@ -543,10 +544,10 @@ def run_fixture(case: str, timeout: int, *, broker_case=None, check_broker=None)
             raise ValueError("source or manifest changed during the run")
         report["passed"] = True
     except Exception as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error, root=ROOT, build=BUILD)
     save_json(run_dir / "result.json", report)
     save_json(BUILD / (f"virtio-snd-{case}-report.json" if broker_case is None else f"h03-audio-{label}.json"), report)
-    print(f"{task} {label}: passed={report['passed']} raw={rc} duration={duration:.1f}s {run_dir}")
+    print(f"{task} {label}: passed={report['passed']} raw={rc} duration={duration:.1f}s {rel}")
     if "error" in report:
         print(report["error"])
     return report
