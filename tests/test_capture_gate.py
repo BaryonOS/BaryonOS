@@ -121,6 +121,9 @@ class CaptureGateArchive(unittest.TestCase):
         result.write_text(json.dumps(record), encoding="utf-8")
         write_stream_hashes(guest)
         capture_gate.capture("m2")
+        installed = json.loads((self.destination / "guest-runs.json").read_bytes())
+        self.assertEqual([run["artifact_sha256"] for run in installed], [record["artifact_sha256"]])
+        self.assertFalse((self.destination / "preserved.txt").exists())
 
     def test_valid_capture_replaces_archive_only_after_validation(self):
         self._write_suite(valid_hash=True)

@@ -114,6 +114,8 @@ class SnapshotArtifactBinding(unittest.TestCase):
         self.assertEqual(self.root/saved['run_directory'], directory)
         self.assertNotIn(str(self.root), json.dumps(saved))
         self.assertEqual(saved['firmware_source'], [self.code.name, self.variables.name])
+        self.assertEqual(saved['artifact_sha256']['OVMF_CODE.fd'], digest(self.code.read_bytes()))
+        self.assertEqual(saved['artifact_sha256']['OVMF_VARS.template.fd'], digest(self.variables.read_bytes()))
         self.assertEqual(saved['command'][0], Path(self.qemu).name)
         self.assertEqual(saved['command'][saved['command'].index('-L')+1], 'share')
         self.assertEqual(report['command'], child.call_args_list[0].args[0])
