@@ -887,6 +887,15 @@ fn files_distinguishes_the_final_suffix_before_and_after_opening() {
                 }
                 image(&frame, width, height)
             };
+            // The dot in a title is punctuation, not a file type.
+            for space in [' ', '\u{a0}'] {
+                let one = render(&format!("Notes Dr.{space}WWWWWWWWWWWWWWWWWWWW"));
+                let two = render(&format!("Plans Dr.{space}WWWWWWWWWWWWWWWWWWWW"));
+                assert!(
+                    one != two,
+                    "{screen:?} hides the beginning of a title at {width}"
+                );
+            }
             for stem in ["WWWWWWWWWWWWWWWWWWWWé.pdf.ex", "a.pdf.WWWWWWWWWWWWWWWWWWWé"] {
                 let first = render(&format!("{stem}e"));
                 let second = render(&format!("{stem}t"));
