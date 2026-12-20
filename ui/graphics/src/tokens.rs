@@ -15,8 +15,8 @@
 //! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
 //! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
 //! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
-//! geometry of each component in CSS px. Every other value (`var()`, other gradients) is
-//! skipped and listed.
+//! geometry in CSS px and Dageraad wallpaper colours. Every other value (`var()`, other
+//! gradients) is skipped and listed.
 
 /// One `box-shadow` layer: offsets, blur and spread in CSS px, colour `0xAARRGGBB`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,7 +116,7 @@ pub mod motion_reduce {
     pub const MOTION_DURATION_STAGGER_MS: u32 = 0;
 }
 
-/// Orbital v2 component geometry in CSS px (`ui/design/concepts/orbitaal-v2/index.html`).
+/// Orbital v2 board geometry in CSS px and colours (`ui/design/concepts/orbitaal-v2/index.html`).
 pub mod component {
     /// Board `.btn, .btn .ic`.
     pub mod button {
@@ -229,6 +229,28 @@ pub mod component {
         pub const KEY_HEIGHT: u32 = 54;
         pub const GAP: u32 = 7;
         pub const WIDTH: u32 = 458;
+    }
+
+    /// Board `.wall-lt, #wp-lt (Dageraad)`.
+    pub mod dawn {
+        pub const WIDTH: u32 = 1440;
+        pub const HEIGHT: u32 = 900;
+        pub const SKY_TOP: u32 = 0xFFAFC4EC;
+        pub const SKY_HIGH: u32 = 0xFFCEDBF3;
+        pub const SKY_LOW: u32 = 0xFFE7EDF8;
+        pub const SKY_BOTTOM: u32 = 0xFFF5F7FB;
+        pub const HAZE: u32 = 0xE6FFFFFF; // rgba(255, 255, 255, 0.9)
+        pub const WARM: u32 = 0x4DFF9E70; // rgba(255, 158, 112, 0.30)
+        pub const BLUE: u32 = 0x3D408CFF; // rgba(64, 140, 255, 0.24)
+        pub const GREEN: u32 = 0x2638C878; // rgba(56, 200, 120, 0.15)
+        pub const AIR: u32 = 0x7378A0EB; // rgba(120, 160, 235, 0.45)
+        pub const WHITE: u32 = 0xFFFFFFFF;
+        pub const RED_BOND: u32 = 0x8CE0523F; // rgba(224, 82, 63, 0.55)
+        pub const BLUE_BOND: u32 = 0x8C2D77E6; // rgba(45, 119, 230, 0.55)
+        pub const GREEN_BOND: u32 = 0x801E9A57; // rgba(30, 154, 87, 0.5)
+        pub const RED_GLOW: u32 = 0xB3FF8A70; // rgba(255, 138, 112, 0.7)
+        pub const BLUE_GLOW: u32 = 0x994C93FF; // rgba(76, 147, 255, 0.6)
+        pub const GREEN_GLOW: u32 = 0x8C3CC47D; // rgba(60, 196, 125, 0.55)
     }
 }
 

@@ -229,6 +229,42 @@ class DesignTokenGenerator(unittest.TestCase):
         text = gen.render_rust(self.source)
         self.assertIn("    pub const ELEV_PLATE: &[super::Shadow] = &[super::Shadow {", text)
 
+    def test_dawn_board_colours_are_native_only_and_keep_their_alpha(self):
+        rust = gen.render_rust(self.source)
+        dawn = rust.split("    pub mod dawn {", 1)[1].split("    }", 1)[0]
+        self.assertEqual(dict(re.findall(r"pub const (\w+): u32 = (\w+);", dawn)), {
+            "WIDTH": "1440", "HEIGHT": "900",
+            "SKY_TOP": "0xFFAFC4EC", "SKY_HIGH": "0xFFCEDBF3",
+            "SKY_LOW": "0xFFE7EDF8", "SKY_BOTTOM": "0xFFF5F7FB",
+            "HAZE": "0xE6FFFFFF", "WARM": "0x4DFF9E70", "BLUE": "0x3D408CFF",
+            "GREEN": "0x2638C878", "AIR": "0x7378A0EB", "WHITE": "0xFFFFFFFF",
+            "RED_BOND": "0x8CE0523F", "BLUE_BOND": "0x8C2D77E6", "GREEN_BOND": "0x801E9A57",
+            "RED_GLOW": "0xB3FF8A70", "BLUE_GLOW": "0x994C93FF", "GREEN_GLOW": "0x8C3CC47D",
+        })
+        source = copy.deepcopy(self.source)
+        self.component(source, "dawn")["colours"]["warm"] = "#abc"
+        self.assertIn("pub const WARM: u32 = 0xFFAABBCC;", gen.render_rust(source))
+        self.assertEqual(gen.render(source), gen.render(self.source))
+
+    def test_dawn_rejects_missing_extra_colliding_or_invalid_colours(self):
+        colours = self.component(self.source, "dawn")["colours"]
+        missing = dict(colours)
+        del missing["haze"]
+        for value in (None, [], {}, missing, {**colours, "extra": "#fff"}):
+            source = copy.deepcopy(self.source)
+            self.component(source, "dawn")["colours"] = value
+            self.assert_rejected(source, "colours")
+        for value in (42, "1px", "var(--color-bg)", "rgba(0, 0, 0, 2)"):
+            source = copy.deepcopy(self.source)
+            self.component(source, "dawn")["colours"]["blue"] = value
+            self.assert_rejected(source, "colour")
+        source = copy.deepcopy(self.source)
+        self.component(source, "dawn")["geometry"]["blue"] = 1
+        self.assert_rejected(source, "colour")
+        source = copy.deepcopy(self.source)
+        self.component(source, "button")["colours"] = colours
+        self.assert_rejected(source, "colours")
+
     def test_component_geometry_is_emitted_and_validated(self):
         text = gen.render_rust(self.source)
         self.assertIn("    pub mod button {\n        pub const HEIGHT: u32 = 36;", text)

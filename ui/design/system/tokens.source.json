@@ -1388,7 +1388,7 @@
   "full_comment": "/* data-motion=\"full\": the user's deliberate choice over a device reduced-motion preference; same values as :root (check.mjs) */"
  },
  "components": {
-  "comment": "Orbital v2 component geometry in CSS px, transcribed from ui/design/concepts/orbitaal-v2/index.html (board selectors per item). Emitted to ui/graphics/src/tokens.rs as `component::<name>`; a {px, token} radius must equal that :root token. Native only: tokens.css carries no component tokens.",
+  "comment": "Orbital v2 component geometry in CSS px and Dageraad wallpaper colours, transcribed from ui/design/concepts/orbitaal-v2/index.html (board selectors per item). Emitted to ui/graphics/src/tokens.rs as `component::<name>`; a {px, token} radius must equal that :root token. Native only: tokens.css carries no component tokens.",
   "items": [
    {
     "name": "button",
@@ -1550,6 +1550,32 @@
      "key_height": 54,
      "gap": 7,
      "width": 458
+    }
+   },
+   {
+    "name": "dawn",
+    "board": ".wall-lt, #wp-lt (Dageraad)",
+    "geometry": {
+     "width": 1440,
+     "height": 900
+    },
+    "colours": {
+     "sky_top": "#AFC4EC",
+     "sky_high": "#CEDBF3",
+     "sky_low": "#E7EDF8",
+     "sky_bottom": "#F5F7FB",
+     "haze": "rgba(255, 255, 255, 0.9)",
+     "warm": "rgba(255, 158, 112, 0.30)",
+     "blue": "rgba(64, 140, 255, 0.24)",
+     "green": "rgba(56, 200, 120, 0.15)",
+     "air": "rgba(120, 160, 235, 0.45)",
+     "white": "#FFFFFF",
+     "red_bond": "rgba(224, 82, 63, 0.55)",
+     "blue_bond": "rgba(45, 119, 230, 0.55)",
+     "green_bond": "rgba(30, 154, 87, 0.5)",
+     "red_glow": "rgba(255, 138, 112, 0.7)",
+     "blue_glow": "rgba(76, 147, 255, 0.6)",
+     "green_glow": "rgba(60, 196, 125, 0.55)"
     }
    }
   ]
