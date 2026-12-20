@@ -309,8 +309,7 @@ class InteractiveInputTests(unittest.TestCase):
                              list(preview.probe.PHASES["normal"]))
             self.assertEqual(result["pixel_masks"], [])
             self.assertEqual(control.trace[0]["request"]["execute"], "screendump")
-            # Structured checks: the random temporary directory in screendump
-            # filenames can contain "f12" or "quit" as substrings.
+            self.assertNotIn(str(directory), json.dumps(control.trace))
             self.assertNotIn("f12", sent_qcodes(control.trace))
             self.assertNotIn("quit", [item["request"]["execute"] for item in control.trace])
 
@@ -356,7 +355,7 @@ class InteractiveInputTests(unittest.TestCase):
                         control, process, directory, {"frames": frames}, 1
                     )
             control.command.assert_called_once_with(
-                "screendump", {"filename": str(directory / "ready.ppm")}
+                "screendump", {"filename": "ready.ppm"}
             )
 
     def test_live_or_nonzero_qemu_never_reaches_disk_oracle(self):
@@ -425,6 +424,7 @@ class PreviewLifecycleTests(unittest.TestCase):
         self.addCleanup(stack.close)
         for target, name, value in (
             (run_fpu, "ROOT", self.root),
+            (preview, "ROOT", self.root),
             (preview, "validate_build", Mock(return_value=(self.build, self.manifest))),
             (preview, "source_hash", Mock(return_value="a" * 64)),
             (preview, "environment", Mock(return_value={"PATH": ""})),
@@ -441,6 +441,8 @@ class PreviewLifecycleTests(unittest.TestCase):
         stack.enter_context(patch("sys.stdout", new=io.StringIO()))
 
     def start(self, command, **kwargs):
+        self.assertEqual(command[0], str(self.files["qemu"]))
+        self.cwd = kwargs["cwd"]
         (kwargs["cwd"] / "serial.txt").write_bytes("\n".join((*preview.BOOT, *preview.READY)).encode())
         return self.process
 
@@ -455,7 +457,7 @@ class PreviewLifecycleTests(unittest.TestCase):
     def command(self, execute, arguments=None):
         self.control.trace.append({"request": {"execute": execute, "arguments": arguments}})
         if execute == "screendump":
-            path = Path(arguments["filename"])
+            path = self.cwd / arguments["filename"]
             path.write_bytes(self.frames.get(path.stem, self.frames["ready"]))
         if execute == "quit":
             self.quit = True
@@ -478,6 +480,10 @@ class PreviewLifecycleTests(unittest.TestCase):
         self.assertTrue(result["passed"])
         self.assertEqual(result["raw_qemu_exit"], 0)
         self.assertNotIn("interactive", result)
+        self.assertEqual(result["command"][:3], ["qemu", "-L", "."])
+        self.assertEqual(self.build / result["run_directory"], self.cwd)
+        self.assertEqual(result, json.loads((self.cwd / "result.json").read_text()))
+        self.assertNotIn(str(self.root), json.dumps(result))
         preview.load_reference.assert_not_called()
         oracle.assert_not_called()
         self.assertEqual([item["request"]["execute"] for item in self.control.trace],
@@ -493,6 +499,8 @@ class PreviewLifecycleTests(unittest.TestCase):
             result = self.run_preview(interactive=True)
         self.assertTrue(result["passed"])
         decode.assert_called_once()
+        self.assertEqual(result["interactive_reference"]["run_directory"], "reference")
+        self.assertNotIn(str(self.root), json.dumps(result))
         self.assertEqual(preview.load_reference.call_count, 2)
         self.assertEqual([stage["phase"] for stage in result["interactive"]["stages"]],
                          list(preview.probe.PHASES["normal"]))
@@ -510,13 +518,14 @@ class PreviewLifecycleTests(unittest.TestCase):
         self.assertEqual(report["raw_qemu_exit"], 33)
 
     def test_invalid_reference_is_recorded_without_starting_vm(self):
-        preview.load_reference.side_effect = ValueError("Invalid reference")
+        preview.load_reference.side_effect = ValueError(f"Invalid reference {self.root}/reference")
         with self.assertRaisesRegex(ValueError, "Invalid reference"):
             self.run_preview(interactive=True)
         preview.subprocess.Popen.assert_not_called()
         report = json.loads((self.build / "preview-result.json").read_text())
         self.assertFalse(report["passed"])
         self.assertIn("Invalid reference", report["error"])
+        self.assertNotIn(str(self.root), json.dumps(report))
 
     def test_two_walkthroughs_are_rejected_before_vm_start(self):
         with self.assertRaisesRegex(ValueError, "one native walkthrough"):
@@ -529,7 +538,8 @@ class PreviewLifecycleTests(unittest.TestCase):
 
     def test_session_hook_revalidates_host_oracle_after_native_exit(self):
         fixture = {
-            "directory": self.root / "session", "metadata": {"kind": session_preview.ORACLE_KIND},
+            "directory": self.root / "session", "metadata": {"kind": session_preview.ORACLE_KIND,
+                "generator_command": ["cargo", str(self.root / "ui/native/Cargo.toml")]},
             "metadata_sha256": "c" * 64, "frames": {"host-only": b"host-oracle"},
         }
 
@@ -550,6 +560,8 @@ class PreviewLifecycleTests(unittest.TestCase):
             )
         self.assertTrue(report["passed"])
         self.assertEqual(load.call_count, 2)
+        self.assertEqual(report["session_oracle"]["directory"], "session")
+        self.assertNotIn(str(self.root), json.dumps(report))
         walk.assert_called_once()
         preview.load_reference.assert_not_called()
         disk.assert_not_called()
@@ -624,7 +636,7 @@ class SessionWalkthroughTests(unittest.TestCase):
             def command(execute, arguments):
                 control.trace.append({"execute": execute, "arguments": arguments})
                 if execute == "screendump":
-                    path = Path(arguments["filename"])
+                    path = directory / arguments["filename"]
                     path.write_bytes(full[path.stem.removeprefix("session-")])
 
             control.command.side_effect = command
@@ -639,6 +651,7 @@ class SessionWalkthroughTests(unittest.TestCase):
             self.assertEqual(report["pixel_masks_inside_app"], [])
             self.assertFalse(report["host_oracle_is_native_evidence"])
             self.assertEqual(control.trace[0]["execute"], "screendump")
+            self.assertNotIn(str(directory), json.dumps(control.trace))
 
     def test_unmatched_accounts_frame_blocks_all_hardware_input(self):
         cropped, full = session_frames()
@@ -651,7 +664,7 @@ class SessionWalkthroughTests(unittest.TestCase):
 
             def command(execute, arguments):
                 self.assertEqual(execute, "screendump")
-                Path(arguments["filename"]).write_bytes(full["personal-login"])
+                (directory / arguments["filename"]).write_bytes(full["personal-login"])
 
             control.command.side_effect = command
             with (

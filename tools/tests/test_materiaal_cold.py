@@ -278,6 +278,15 @@ class ColdParentTests(unittest.TestCase):
                     )
 
                 self.assertEqual(replay()["disk"], after)
+                relative, _ = parent_trace(Path("."))
+                portable = {**report, "run_directory": f"preview-run/{root.name}", "qmp_trace": relative}
+                path.write_text(json.dumps(portable))
+                self.assertEqual(replay()["disk"], after)
+                relative[1]["request"]["arguments"]["filename"] = "../ready.ppm"
+                path.write_text(json.dumps(portable))
+                with self.assertRaisesRegex(ValueError, "Altered hardware input"):
+                    replay()
+                path.write_text(json.dumps(report))
                 for file in ("OVMF_CODE.fd", "OVMF_VARS.template.fd", "bios-256k.bin", "VGA.rom"):
                     original = (root / file).read_bytes()
                     (root / file).write_bytes(original + b"tampered")

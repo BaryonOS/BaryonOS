@@ -15,6 +15,7 @@ import time
 import uuid
 
 from common import BUILD, ROOT, environment, firmware, qemu_machine, sha256, source_hash
+from evidence_paths import build_reference, report_error
 from package_windows_qemu import APP_NAMES, load_json, validate_build
 from run_graphics import QmpPipe, ppm
 from run_system import check_image
@@ -156,7 +157,7 @@ def run_interactive(control, process, directory: Path, reference: dict, deadline
     probe.validate_frames(reference["frames"], "normal")
     frames = {}
     stages = []
-    for name, group in interactive_groups(directory):
+    for name, group in interactive_groups(Path(".")):
         for request in group:
             if request["execute"] == "screendump":
                 while True:
@@ -305,8 +306,8 @@ def run_preview(
             "seabios_bios_sha256": sha256(directory / "bios-256k.bin"),
             "seabios_vga_sha256": sha256(directory / "VGA.rom"),
         },
-        "command": command,
-        "run_directory": str(directory),
+        "command": [Path(qemu).name, *command[1:]],
+        "run_directory": build_reference(directory, build),
         "started_utc": started,
     }
     reference = None
@@ -333,11 +334,15 @@ def run_preview(
             session_fixture = session_preview.load_fixture(
                 session_fixture_directory, manifest, frozen,
             )
+            # Only publish validated fields. Older fixtures include the host manifest path.
+            metadata = session_fixture["metadata"]
             report["session_oracle"] = {
-                "directory": str(session_fixture["directory"]),
+                "directory": session_fixture["directory"].relative_to(ROOT).as_posix(),
                 "metadata_sha256": session_fixture["metadata_sha256"],
-                **session_fixture["metadata"],
+                **{key: metadata[key] for key in session_preview.ORACLE_FIELDS if key in metadata},
             }
+            if metadata.get("generator_command") == session_preview.GENERATOR_COMMAND:
+                report["session_oracle"]["generator_command"] = metadata["generator_command"]
             publish_json(report_path, report)
         if interactive_reference_run is not None:
             reference = load_reference(
@@ -345,7 +350,7 @@ def run_preview(
                 report["firmware"], report["qemu_sha256"],
             )
             report["interactive_reference"] = {
-                "run_directory": str(reference["directory"]),
+                "run_directory": reference["directory"].relative_to(ROOT).as_posix(),
                 "report_sha256": reference["report_sha256"],
                 "source_sha256": reference["source_sha256"],
                 "apps": reference["apps"],
@@ -396,7 +401,7 @@ def run_preview(
                 screenshot = directory / "reopened.ppm"
             else:
                 screenshot = directory / "preview.ppm"
-                control.command("screendump", {"filename": str(screenshot)})
+                control.command("screendump", {"filename": screenshot.name})
             frame = verify_frame(screenshot.read_bytes())
             serial = read_serial(directory / "serial.txt")
             observed = verify_ready_transcript(serial)
@@ -448,7 +453,7 @@ def run_preview(
         )
     except Exception as error:
         report.update(
-            error=f"{type(error).__name__}: {error}",
+            error=report_error(error, root=ROOT, build=build),
             raw_qemu_exit=process.returncode if process is not None else None,
             duration_s=time.monotonic() - start,
             qmp_trace=control.trace if control is not None else [],
