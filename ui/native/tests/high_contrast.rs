@@ -327,6 +327,15 @@ fn pair(image: &[u32], viewport: Viewport, bounds: Rect, fg: u32, bg: u32, minim
 }
 
 fn label_bounds(r: Rect) -> Rect {
+    if r.width == r.height {
+        // Square icon controls have no text inset. Sample the glyph, clear of the border.
+        return Rect {
+            x: r.x + 5,
+            y: r.y + 5,
+            width: r.width - 10,
+            height: r.height - 10,
+        };
+    }
     Rect {
         x: r.x + 16,
         y: r.y + 8,
