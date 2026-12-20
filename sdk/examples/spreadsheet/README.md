@@ -11,8 +11,11 @@ cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/spreadsheet/Ca
 # stdout: 6, then 12 (each on its own line)
 ```
 
-`--set ADRES INVOER` and `--get ADRES` are executed in order.
+`--set ADDRESS INPUT` and `--get ADDRESS` are executed in order.
 An empty input `--set A1 ''` clears that cell. A `--get` is required.
+Diagnostics default to English. Build with `--features host-cli,locale-nl`
+for Dutch, including arithmetic errors from the calculator.
+
 Errors give exit 1/stderr; stdout is only written after **all**
 actions succeed. No partial success values on a later formula error.
 A stdout I/O error can still produce a partial write.
@@ -31,6 +34,7 @@ No storage, CSV import or coupling to a not-yet-integrated branch.
   `9999999999,999999999`. No IEEE/Excel/XLSX parity claim.
 - Rounding remains explicit in `Evaluation::rounded`, even if it took place in an
   earlier dependency. The CLI shows `[afgerond]` (rounded).
+  This marker and the decimal comma are part of the existing stdout format in both languages.
 - A missing/cleared cell is an error, **not** implicitly zero.
   A cycle, division by zero, range overflow, invalid literal or
   reference yields no stored/fabricated result.

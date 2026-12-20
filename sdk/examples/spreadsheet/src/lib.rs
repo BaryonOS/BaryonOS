@@ -4,6 +4,9 @@
 #![forbid(unsafe_code)]
 extern crate alloc;
 
+mod locale;
+use locale::localized;
+
 use alloc::string::String;
 use core::fmt;
 use nieuw_os_calculator::decimal::{self, Evaluation};
@@ -78,17 +81,34 @@ impl fmt::Display for Address {
 impl fmt::Display for CellError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Cycle => f.write_str("circulaire celverwijzing"),
-            Self::DependencyDepth => f.write_str("maximale afhankelijkheidsdiepte bereikt"),
-            Self::MissingReference => f.write_str("verwezen cel ontbreekt"),
-            Self::InvalidReference => f.write_str("ongeldige celverwijzing"),
-            Self::InvalidNumber => f.write_str("ongeldig getal"),
-            Self::ExpandedLimit => f.write_str("uitgebreide formule is te lang"),
+            Self::Cycle => f.write_str(localized(
+                "circular cell reference",
+                "circulaire celverwijzing",
+            )),
+            Self::DependencyDepth => f.write_str(localized(
+                "maximum dependency depth reached",
+                "maximale afhankelijkheidsdiepte bereikt",
+            )),
+            Self::MissingReference => f.write_str(localized(
+                "referenced cell is missing",
+                "verwezen cel ontbreekt",
+            )),
+            Self::InvalidReference => f.write_str(localized(
+                "invalid cell reference",
+                "ongeldige celverwijzing",
+            )),
+            Self::InvalidNumber => f.write_str(localized("invalid number", "ongeldig getal")),
+            Self::ExpandedLimit => f.write_str(localized(
+                "expanded formula is too long",
+                "uitgebreide formule is te lang",
+            )),
             Self::Arithmetic(error) => write!(
                 f,
-                "{} (positie {} in de geëvalueerde formule)",
+                "{} ({} {} {})",
                 error.label(),
-                error.position
+                localized("position", "positie"),
+                error.position,
+                localized("in the evaluated formula", "in de geëvalueerde formule")
             ),
         }
     }
@@ -97,11 +117,22 @@ impl fmt::Display for CellError {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidAddress => f.write_str("ongeldig celadres (gebruik A1 t/m Z64)"),
-            Self::InputLimit => f.write_str("celinvoer is ongeldig of te lang"),
-            Self::CellLimit => f.write_str("maximaal 64 gevulde cellen"),
-            Self::OutOfMemory => f.write_str("onvoldoende geheugen"),
-            Self::Cell { address, kind } => write!(f, "Cel {address}: {kind}"),
+            Self::InvalidAddress => f.write_str(localized(
+                "invalid cell address (use A1 through Z64)",
+                "ongeldig celadres (gebruik A1 t/m Z64)",
+            )),
+            Self::InputLimit => f.write_str(localized(
+                "cell input is invalid or too long",
+                "celinvoer is ongeldig of te lang",
+            )),
+            Self::CellLimit => f.write_str(localized(
+                "at most 64 populated cells",
+                "maximaal 64 gevulde cellen",
+            )),
+            Self::OutOfMemory => f.write_str(localized("out of memory", "onvoldoende geheugen")),
+            Self::Cell { address, kind } => {
+                write!(f, "{} {address}: {kind}", localized("Cell", "Cel"))
+            }
         }
     }
 }

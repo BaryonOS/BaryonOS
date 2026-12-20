@@ -10,6 +10,7 @@ resolver = "2"
 
 [features]
 host-cli = []
+locale-nl = ["nieuw-os-calculator/locale-nl"]
 
 [dependencies]
 nieuw-os-calculator = { path = "../calculator" }
