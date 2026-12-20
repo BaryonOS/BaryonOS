@@ -171,11 +171,18 @@ pub enum EnrolFailure {
 /// must not retain `secret`. A returned id is not a sign-in: the session is
 /// still opened only through [`AuthBroker`].
 pub trait ProfileEnrolment {
+    /// Whether this adapter can accept a new profile in this build.
+    fn available(&self) -> bool {
+        true
+    }
     fn create(&mut self, name: &str, secret: &[u8]) -> Result<AccountId, EnrolFailure>;
 }
 /// Fail-closed native default until the enrolment service exists.
 pub struct UnavailableEnrolment;
 impl ProfileEnrolment for UnavailableEnrolment {
+    fn available(&self) -> bool {
+        false
+    }
     fn create(&mut self, _: &str, _: &[u8]) -> Result<AccountId, EnrolFailure> {
         Err(EnrolFailure::Unavailable)
     }
@@ -314,6 +321,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     flow: SessionFlow,
     broker: B,
     enrolment: E,
+    setup_preview: bool,
     accounts: &'static [LocalProfile],
     now_ms: u64,
     page: Page,
@@ -381,6 +389,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             flow: SessionFlow::new(),
             broker,
             enrolment,
+            // Preview may exercise the form, but never bypasses create().
+            setup_preview: preview || cfg!(feature = "session-preview"),
             accounts,
             now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
@@ -1678,6 +1688,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             11 => self.open(Page::Settings),
             12 => return Command::Shutdown,
             13 => return Command::Restart,
+            15 if !self.setup_preview && !self.enrolment.available() => {
+                self.notice.set(UI.setup_unavailable)
+            }
             15 => self.open(Page::Welcome),
             16 => self.next(),
             17 => self.back(),

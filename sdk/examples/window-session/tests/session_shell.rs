@@ -233,3 +233,47 @@ fn rtc_is_display_only_bounded_and_handles_leap_dates() {
     }
     assert!(s.blocks_apps());
 }
+
+#[test]
+fn unavailable_setup_only_opens_the_form_in_preview() {
+    use nieuw_os_graphics::text::labels::UI;
+    use PhysicalKey::{Enter, Escape, Tab};
+
+    for pointer in [false, true] {
+        let mut shell = Shell::new(false);
+        shell.lock();
+        key(&mut shell, Enter);
+        if pointer {
+            let bounds = shell.controls(1280, 720, 1)[2].unwrap().bounds;
+            let position = (bounds.x as u32 + 4, bounds.y as u32 + 4);
+            shell.mouse(position, true, true, 1280, 720, 1);
+            shell.mouse(position, false, false, 1280, 720, 1);
+        } else {
+            for k in [Tab, Tab, Enter] {
+                key(&mut shell, k);
+            }
+        }
+        if cfg!(feature = "session-preview") {
+            assert_eq!(shell.page(), Page::Welcome);
+            assert!(shell.blocks_apps());
+            assert!(!shell.finish_unlock());
+            continue;
+        }
+        assert_eq!(shell.page(), Page::Users);
+        assert_eq!(shell.notice(), UI.setup_unavailable);
+        assert!(shell.blocks_apps());
+        assert!(shell.field(shell.focus()).is_none());
+        assert_eq!(shell.held_secret_bytes(), 0);
+        assert!(shell.auth_request().is_none());
+        assert!(!shell.finish_unlock());
+
+        key(&mut shell, Escape);
+        assert_eq!(shell.page(), Page::Lock);
+        assert!(shell.notice().is_empty());
+        for k in [Enter, Enter, Enter] {
+            key(&mut shell, k);
+        }
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
+    }
+}
