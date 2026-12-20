@@ -15,7 +15,7 @@ class HostLogRouting(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.build = self.root / 'build'
         self.logs = self.build / 'logs'
         self.logs.mkdir(parents=True)
@@ -147,6 +147,9 @@ class HostLogRouting(unittest.TestCase):
                 (stage / "result.json").write_text(json.dumps(report))
                 with self.assertRaises(ValueError):
                     runner.previous_stage(volume)
+                report["volume_path"] = "run/volume/volume.img"
+                (stage / "result.json").write_text(json.dumps(report))
+                self.assertEqual(runner.previous_stage(volume), stage)
                 for wrong in ("run/../run/stage", "../build/run/stage", str(self.root)):
                     pointer.write_text(json.dumps({"run_directory": wrong}))
                     with self.assertRaises(ValueError):

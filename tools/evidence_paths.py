@@ -327,10 +327,22 @@ def inside_run(path: str | Path, build_root: Path) -> Path:
 
 
 def stage_directory(path: Path, build: Path) -> Path:
-    """Resolve emitted run/... references under BUILD and other CLI paths from cwd."""
+    """Accept report references and legacy CLI paths without choosing between two stages."""
     if path.parts[:1] != ("run",):
-        path = path.resolve(strict=True)
-    return inside_run(path, build)
+        return inside_run(path.resolve(strict=True), build)
+    if ".." in path.parts or len(path.parts) == 1:
+        raise ValueError("unexpected evidence source path")
+    try:
+        legacy = path.resolve(strict=True)
+    except FileNotFoundError:
+        return inside_run(path, build)
+    if not legacy.is_relative_to(build / "run") or legacy == build / path:
+        return inside_run(path, build)
+    try:
+        inside_run(path, build)
+    except FileNotFoundError:
+        return inside_run(legacy, build)
+    raise ValueError("ambiguous stage directory: pass the absolute path of the intended stage")
 
 
 def report_error(error: Exception, *, root: Path = ROOT, build: Path = BUILD) -> str:

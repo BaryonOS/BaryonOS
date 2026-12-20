@@ -411,6 +411,24 @@ class TreeAndCli(unittest.TestCase):
 
 
 class PrivateCapture(unittest.TestCase):
+    def test_stage_cli_refuses_two_eligible_targets_for_one_argument(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp).resolve()
+            reference = Path("run/sample")
+            work = build / "run/older"
+            previous = work / reference
+            previous.mkdir(parents=True)
+            current = build / reference
+            with contextlib.chdir(work):
+                self.assertEqual(ep.stage_directory(reference, build), previous)
+                current.mkdir()
+                with self.assertRaisesRegex(ValueError, "ambiguous"):
+                    ep.stage_directory(reference, build)
+                for path in (current, previous):
+                    self.assertEqual(ep.stage_directory(path, build), path)
+            with contextlib.chdir(build):
+                self.assertEqual(ep.stage_directory(reference, build), current)
+
     def test_stage_cli_accepts_report_and_legacy_paths_only_within_the_selected_run_tree(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
             root = Path.cwd()
@@ -446,7 +464,7 @@ class PrivateCapture(unittest.TestCase):
         tools = (capture_keyring, capture_supervisor, capture_update, capture_volume)
         for tool, legacy in itertools.product(tools, (False, True)):
             with self.subTest(tool=tool.__name__, legacy=legacy), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
+                root = Path(tmp).resolve()
                 build = root / "build"
                 run = build / "run" / "sample"
                 run.mkdir(parents=True)
