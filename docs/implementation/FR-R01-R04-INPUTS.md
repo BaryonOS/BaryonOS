@@ -23,7 +23,7 @@ product path is absent. Failed requires an observed failure. Unverified means
 the evidence does not settle the outcome. Keep candidates separate until
 protected integration and recheck on the merged image.
 
-The [19 December baseline](https://github.com/BaryonOS/BaryonOS/blob/3da3a363a/docs/FULL-TEST-RELEASE.md#L733-L751)
+The [19 December baseline](https://github.com/BaryonOS/BaryonOS/blob/d748fbfa59954eaacf942bfddb5cccc989b706b8/docs/implementation/FR-R01-R04-INPUTS.md#L31-L46)
 had five partial routes, seven missing and two unverified. Rechecking the
 packaged desktop after [#1433](https://github.com/BaryonOS/BaryonOS/pull/1433)
 and [#1428](https://github.com/BaryonOS/BaryonOS/pull/1428) gives six partial,
