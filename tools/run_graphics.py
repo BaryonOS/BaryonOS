@@ -17,7 +17,7 @@ import subprocess
 import time
 import uuid
 from common import (ROOT, BUILD, QEMU_MACHINES, environment, firmware, qemu_machine, save_json,
-                    sha256, source_hash, with_acpi_markers)
+                    sha256, source_hash, with_acpi_markers, without_acpi_diagnostics)
 from evidence_paths import build_reference, qemu_report_command, report_error
 
 MACHINES = QEMU_MACHINES
@@ -67,7 +67,13 @@ def frame_checks(initial, first, second, erased, final):
 
 
 def valid_sequence(stdout, screenshot_width, screenshot_height):
-    lines = stdout.splitlines()
+    try:
+        normalized = without_acpi_diagnostics(stdout)
+    except ValueError:
+        return False
+    if 'ACPI:' in normalized or 'DEVICE-EXECUTION:' in normalized:
+        return False
+    lines = normalized.splitlines()
     dimensions = [line for line in lines if line.startswith('G0:FRAMEBUFFER:')]
     if len(dimensions) != 1:
         return False
