@@ -1293,6 +1293,14 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
                 runner.product_settings_frame(frame, theme="contrast" if contrast else "dark")
 
+    def test_contrast_panel_rejects_stale_dark_surface_at_screen_centre(self):
+        frame = bytearray(settings_panel_frame(True))
+        offset = len(frame) - 1280 * 720 * 3
+        centre = offset + (360 * 1280 + 640) * 3
+        frame[centre:centre + 3] = b"\x12\x16\x2a"
+        with self.assertRaisesRegex(ValueError, "Settings panel"):
+            runner.product_settings_frame(bytes(frame), theme="contrast")
+
     def test_light_settings_must_show_motion_off_and_its_label(self):
         frame = settings_panel_frame(False, light=True)
         light = runner.product_settings_frame(frame, theme="light")

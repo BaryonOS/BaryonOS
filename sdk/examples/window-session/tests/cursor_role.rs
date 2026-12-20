@@ -34,6 +34,21 @@ fn keys(scene: &mut Scene, damage: &mut Damage, bytes: &[u8]) {
 }
 
 #[test]
+fn first_stationary_press_hits_the_displayed_hotspot() {
+    for (w, h, scale) in [(W, H, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, scale, [1, 2]).unwrap();
+        let mut damage = Damage::new(w, h).unwrap();
+        let (x, y) = ui_core::Cursor::new(w, h).unwrap().position();
+        let displayed = scene.pointer;
+        scene
+            .mouse_with_damage(x, y, true, true, &mut damage)
+            .unwrap();
+        assert_eq!(scene.pointer, displayed);
+        scene.cancel_pointer();
+    }
+}
+
+#[test]
 fn only_the_pointer_recipient_may_show_its_role_even_with_a_stationary_pointer() {
     let (scene, _) = fresh();
     assert_eq!(scene.pointer_recipient(), Some(scene.focused));

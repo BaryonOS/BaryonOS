@@ -16,7 +16,7 @@ const POINTER_STYLE: cursor::Style = cursor::Style {
     halo: 0xffffff,
 };
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
-use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
 use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
@@ -355,7 +355,7 @@ impl Scene {
             }),
             focused: 0,
             retired: [false; WINDOWS],
-            pointer: (width / 2, height / 2),
+            pointer: Cursor::new(width, height).ok_or(Invalid)?.position(),
             pointer_role: cursor::Role::Default,
             pointer_drawn_scale: scale * cursor::SCALE_ONE,
             pointer_owner: 0,
