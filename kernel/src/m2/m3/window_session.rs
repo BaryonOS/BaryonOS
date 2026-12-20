@@ -1393,6 +1393,14 @@ pub(super) fn poll(s: &mut State) {
         ))]
         snapshots(s);
         save_ack(s);
+        // WINCOMP1 requires a zero tail until the compositor signals readiness.
+        // This advisory can prevent a premature stop, never authorize power.
+        if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
+            && word(s, COMP, 472) == 1
+        {
+            let (submitted, completed, idle) = m5::broker_summary();
+            put(s, COMP, 936, u64::from(idle && submitted == completed));
+        }
         // #1209: once the volume serves, report the probe outcome once and
         // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.

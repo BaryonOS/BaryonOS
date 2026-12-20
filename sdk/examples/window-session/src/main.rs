@@ -626,7 +626,10 @@ fn run() -> ! {
                     _ => None,
                 };
                 if let Some(op) = power {
-                    if scene.prepare_session_stop().unwrap_or_else(|_| fail(17)) {
+                    if scene
+                        .prepare_session_stop(support::word(936))
+                        .unwrap_or_else(|_| fail(17))
+                    {
                         send(
                             boot.registry,
                             &Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(18)),
