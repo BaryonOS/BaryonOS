@@ -21,7 +21,8 @@ import time
 import uuid
 
 from common import BUILD, ROOT, environment, qemu_machine, save_json, sha256, source_hash
-from evidence_paths import capture_source, report as scrub_report, scrub_tree
+from evidence_paths import (build_reference, capture_source, qemu_report_command,
+                            report as scrub_report, report_error, scrub_tree)
 import run_update
 
 # Capture tools write only to a NEW direct child of this directory.
@@ -251,18 +252,18 @@ def run_case(case: str, images: dict, loader: Path, frozen: str) -> dict:
     pin_problems = firmware_pin_problems(sha256(run_dir / "OVMF_CODE.fd"), vars_before)
     report = dict(schema_version=1, case=case, expected=expected, store_stage=stage,
                   started_utc=started, duration_s=round(duration, 3), timeout_s=timeout,
-                  timed_out=timed_out, raw_qemu_exit=rc, command=args,
+                  timed_out=timed_out, raw_qemu_exit=rc, command=qemu_report_command(args),
                   qemu_version=subprocess.check_output([qemu, "--version"], text=True).splitlines()[0],
                   machine=f"{machine},smm=on", source_fingerprint_version=3, source_sha256=frozen,
-                  firmware={"code": str(SECBOOT_CODE), "code_sha256": sha256(run_dir / "OVMF_CODE.fd"),
-                            "vars_template": str(SNAKEOIL_VARS), "vars_template_sha256": sha256(SNAKEOIL_VARS),
-                            "db_cert": str(SNAKEOIL_CERT), "db_cert_sha256": sha256(SNAKEOIL_CERT),
+                  firmware={"code": SECBOOT_CODE.name, "code_sha256": sha256(run_dir / "OVMF_CODE.fd"),
+                            "vars_template": SNAKEOIL_VARS.name, "vars_template_sha256": sha256(SNAKEOIL_VARS),
+                            "db_cert": SNAKEOIL_CERT.name, "db_cert_sha256": sha256(SNAKEOIL_CERT),
                             "vars_run_before_sha256": vars_before, "vars_run_after_sha256": sha256(variables)},
                   unsigned_loader_sha256=sha256(loader), loader=loader_info,
                   kernels=images["kernels"], manifests=images["manifests"],
                   store_before_sha256=run_update.disk.sha256(before),
                   store_after_sha256=run_update.disk.sha256(after),
-                  run_directory=str(run_dir), passed=False, problems=list(pin_problems))
+                  run_directory=build_reference(run_dir, BUILD), passed=False, problems=list(pin_problems))
     judge(report, out, rc, timed_out, before, after, images, frozen)
     # No result.json here: only save_local_report() writes it, after require_refusal_proof.
     return report
@@ -282,7 +283,7 @@ def judge(report: dict, out: str, rc, timed_out: bool, before: bytes, after: byt
                 report["problems"].append("store changed although the loader never ran")
         report["passed"] = not report["problems"] and source_hash() == frozen
     except Exception as error:
-        report["problems"].append(f"{type(error).__name__}: {error}")
+        report["problems"].append(report_error(error))
     report["passed"] = report["passed"] and not report["problems"]
 
 
@@ -297,10 +298,10 @@ def reserve_evidence(path: Path) -> Path:
 
 
 def save_local_report(report: dict) -> None:
-    run_dir = Path(report["run_directory"])
+    run_dir = BUILD / report["run_directory"]
     save_json(run_dir / "result.json", report)
     print(f"B04 secure-boot {report['case']}: expected={report['expected']} passed={report['passed']} "
-          f"raw={report['raw_qemu_exit']} timeout={report['timed_out']} duration={report['duration_s']:.1f}s {run_dir}")
+          f"raw={report['raw_qemu_exit']} timeout={report['timed_out']} duration={report['duration_s']:.1f}s {report['run_directory']}")
     for problem in report["problems"]:
         print(f"  {problem}")
 
@@ -320,7 +321,7 @@ def main(argv=None) -> int:
         try:
             evidence = reserve_evidence(args.evidence)
         except (ValueError, FileExistsError, FileNotFoundError) as error:
-            print(f"refusing --evidence: {error}")
+            print(f"refusing --evidence: {report_error(error)}")
             return 1
     try:
         images, loader, frozen = prepare()
@@ -331,7 +332,7 @@ def main(argv=None) -> int:
                 reports.append(run_case(case, images, loader, frozen))
             except Exception as error:  # one broken case must not discard the other cases' reports
                 crashed.append(dict(schema_version=1, case=case, expected=CASES[case][3], passed=False,
-                                    problems=[f"case did not complete: {type(error).__name__}: {error}"]))
+                                    problems=[f"case did not complete: {report_error(error)}"]))
         require_refusal_proof(reports)
         # A staging failure must not discard any completed local verdict.
         for report in reports:
@@ -342,7 +343,7 @@ def main(argv=None) -> int:
             staged = Path(temporary) if temporary is not None else None
             if staged is not None:
                 for report in reports:
-                    run_dir = Path(report["run_directory"])
+                    run_dir = BUILD / report["run_directory"]
                     target = staged / report["case"]
                     target.mkdir()
                     save_json(target / "result.json", report)
