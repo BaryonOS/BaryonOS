@@ -55,6 +55,24 @@ class Latch0x44Oracle(unittest.TestCase):
         self.assertEqual(oracle["events"], EVENTS)
         self.assertEqual(oracle["latch"]["VOLUME:LATCH:LATCHED_MASK:"], 1)
 
+    def test_reset_requires_a_new_latch_before_ack_and_refusal_after_recovery(self):
+        reset = [
+            "VOLUME:LATCH_RESET:READ_TIMEOUT:MASK=0",
+            "VOLUME:LATCH_CALL:DEVICE=1:FIRST=0:COUNT=15:WRITE=1:RET=0:MASK=1",
+            "VOLUME:LATCH_RESET:IN_RESET",
+            "VOLUME:LATCH_RESET:ACK",
+            "VOLUME:LATCH_WRITE:SECTOR=3:REFUSED",
+        ]
+        self.assertEqual(EVENTS[5:10], reset)
+        for invalid in (
+                [], reset[1:], reset[:2] + reset[3:],
+                [reset[0], reset[3], *reset[1:3], reset[4]],
+                [reset[0].replace("MASK=0", "MASK=1"), *reset[1:]],
+                [reset[0], reset[1].replace("MASK=1", "MASK=0"), *reset[2:]],
+                [*reset[:-1], reset[-1].replace("REFUSED", "PUBLISHED")]):
+            with self.subTest(events=invalid), self.assertRaises(ValueError):
+                check(transcript(EVENTS[:5] + invalid + EVENTS[10:]))
+
     def test_each_sub_case_mutation_is_refused(self):
         call = "VOLUME:LATCH_CALL:DEVICE=1:"
         mutations = {
@@ -66,10 +84,10 @@ class Latch0x44Oracle(unittest.TestCase):
             # f3: a refused call that latched something after all.
             "f3 nothing latched": (3, "VOLUME:LATCH_WRITE:SECTOR=3:REFUSED"),
             # f4: -5 for a mixed overlap, or the partly overlapped entry latched.
-            "f1/f4 latch call": (5, call + "FIRST=0:COUNT=15:WRITE=1:RET=-5:MASK=0"),
+            "f1/f4 latch call": (6, call + "FIRST=0:COUNT=15:WRITE=1:RET=-5:MASK=0"),
             # f1: a 0x44 that returns 0 but does not latch.
-            "f1 WRITE refused": (6, "VOLUME:LATCH_WRITE:SECTOR=3:PUBLISHED"),
-            "f4 WRITE admitted": (7, "VOLUME:LATCH_WRITE:SECTOR=12:REFUSED"),
+            "f1 WRITE refused": (11, "VOLUME:LATCH_WRITE:SECTOR=3:PUBLISHED"),
+            "f4 WRITE admitted": (12, "VOLUME:LATCH_WRITE:SECTOR=12:REFUSED"),
         }
         for label, (index, line) in mutations.items():
             with self.subTest(label), self.assertRaisesRegex(ValueError, label):
@@ -77,7 +95,7 @@ class Latch0x44Oracle(unittest.TestCase):
         with self.subTest("f2 WRITE right"), self.assertRaisesRegex(ValueError, "f2"):
             check(transcript(replaced(2, call + "FIRST=0:COUNT=15:WRITE=1:RET=-5:MASK=0")))
         with self.subTest("f4 partial entry latched"), self.assertRaisesRegex(ValueError, "f1/f4"):
-            check(transcript(replaced(5, call + "FIRST=0:COUNT=15:WRITE=1:RET=0:MASK=3")))
+            check(transcript(replaced(6, call + "FIRST=0:COUNT=15:WRITE=1:RET=0:MASK=3")))
 
     def test_missing_extra_or_late_events_are_refused(self):
         with self.assertRaisesRegex(ValueError, "f4 WRITE admitted"):
@@ -90,7 +108,8 @@ class Latch0x44Oracle(unittest.TestCase):
     def test_final_evidence_is_exact(self):
         for label, value in (("VOLUME:LATCH:LATCHED_MASK:", 3), ("VOLUME:LATCH:ENTRIES:", 1),
                              ("VOLUME:BROKER:ARCHIVE_DISK_WRITES:", 4),
-                             ("VOLUME:BROKER:ARCHIVE_DISK_READS:", 1)):
+                             ("VOLUME:BROKER:ARCHIVE_DISK_READS:", 0),
+                             ("VOLUME:BROKER:TIMEOUTS:", 0)):
             with self.subTest(label), self.assertRaisesRegex(ValueError, label):
                 check(transcript(values={label: value}))
 

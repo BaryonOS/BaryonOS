@@ -285,9 +285,9 @@ LATCH_EVIDENCE = {
     "VOLUME:ARCHIVE:DEVICE:": 1, "VOLUME:ARCHIVE:DISK_FOUND:": 1, "VOLUME:ARCHIVE:DISK_OFFLINE:": 0,
 }
 # S09 O13 N38 slice 2, case (f) (M6e PLAN stage o13-latch-0x44): syscall 0x44 on the
-# test-scripted disk-1 entries [0, 10) and [10, 20), no injected fault. The
+# test-scripted disk-1 entries [0, 10) and [10, 20). The
 # portal's archive handle is [0, 15); the kernel adds READ|WRITE handles on
-# [15, 25) and [25, 35) and a READ-only node of [0, 15) (ARCHIVE_LATCH_0X44).
+# [15, 25) and [25, 35) and a READ-only node of [0, 15).
 # The kernel prints one line per 0x44 call (scope and WRITE right as the
 # engine sees them, raw return, latch mask after it; bit i = entry i) and per
 # disk-1 WRITE; the whole sequence must match exactly, in this order.
@@ -319,16 +319,21 @@ LATCH44_EVENTS = (
     ("f2 READ-only holder", "VOLUME:LATCH_CALL:DEVICE=1:FIRST=0:COUNT=15:WRITE=0:RET=-5:MASK=0"),
     ("f3 nothing latched", "VOLUME:LATCH_WRITE:SECTOR=3:PUBLISHED"),
     ("f3 nothing latched", "VOLUME:LATCH_WRITE:SECTOR=12:PUBLISHED"),
+    ("reset starts with both entries open", "VOLUME:LATCH_RESET:READ_TIMEOUT:MASK=0"),
     ("f1/f4 latch call", "VOLUME:LATCH_CALL:DEVICE=1:FIRST=0:COUNT=15:WRITE=1:RET=0:MASK=1"),
+    ("reset in progress", "VOLUME:LATCH_RESET:IN_RESET"),
+    ("reset acknowledged", "VOLUME:LATCH_RESET:ACK"),
+    ("reset WRITE refused", "VOLUME:LATCH_WRITE:SECTOR=3:REFUSED"),
+    ("idempotent latch call", "VOLUME:LATCH_CALL:DEVICE=1:FIRST=0:COUNT=15:WRITE=1:RET=0:MASK=1"),
     ("f1 WRITE refused", "VOLUME:LATCH_WRITE:SECTOR=3:REFUSED"),
     ("f4 WRITE admitted", "VOLUME:LATCH_WRITE:SECTOR=12:PUBLISHED"),
 )
 LATCH44_EVIDENCE = {
     "VOLUME:LATCH:ENTRIES:": 2, "VOLUME:LATCH:LATCHED_MASK:": 1,
-    # Three WRITEs reached device 1, all through the archive object; no READ
-    # or FLUSH, and the 0x44 calls touched no device.
+    # Three WRITEs and one timed-out READ, all through the archive object.
+    "VOLUME:BROKER:TIMEOUTS:": 1, "VOLUME:ARCHIVE:READS:": 1,
     "VOLUME:BROKER:ARCHIVE_DISK_WRITES:": 3, "VOLUME:ARCHIVE:WRITES:": 3,
-    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 0, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 0,
+    "VOLUME:BROKER:ARCHIVE_DISK_READS:": 1, "VOLUME:BROKER:ARCHIVE_DISK_FLUSHES:": 0,
     "VOLUME:ARCHIVE:DEVICE:": 1, "VOLUME:ARCHIVE:DISK_FOUND:": 1, "VOLUME:ARCHIVE:DISK_OFFLINE:": 0,
 }
 
@@ -754,12 +759,12 @@ def check_latch(stdout: str, evidence: dict[str, int], disk1_before: bytes, disk
 def check_latch_0x44(stdout: str, evidence: dict[str, int], disk1_before: bytes,
                      disk1_after: bytes) -> dict:
     """N38 slice 2 oracle, case (f) (S09 O13 syscall 0x44; test-scripted
-    entries and handle shapes, no fault). The kernel's 0x44 and disk-1 WRITE
+    entries and handle shapes, one READ timeout). The reset, 0x44 and disk-1 WRITE
     event lines must be exactly LATCH44_EVENTS, before VOLUME:READY; device 1
     holds the admitted WRITEs only."""
     lines = stdout.splitlines()
     at = [index for index, line in enumerate(lines)
-          if line.startswith(("VOLUME:LATCH_CALL:", "VOLUME:LATCH_WRITE:"))]
+          if line.startswith(("VOLUME:LATCH_CALL:", "VOLUME:LATCH_WRITE:", "VOLUME:LATCH_RESET:"))]
     events = [lines[index] for index in at]
     expected = [line for _, line in LATCH44_EVENTS]
     for index, (label, line) in enumerate(LATCH44_EVENTS):
