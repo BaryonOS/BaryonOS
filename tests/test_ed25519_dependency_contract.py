@@ -38,9 +38,9 @@ class Ed25519DependencyContractTests(unittest.TestCase):
                 dalek = [item for item in packages if item["name"] == "ed25519-dalek"]
                 self.assertEqual(len(dalek), 1)
                 self.assertEqual(dalek[0]["version"], "3.0.0")
-                self.assertIn("sha2 0.11.1", dalek[0]["dependencies"])
+                self.assertIn("sha2 0.11.3", dalek[0]["dependencies"])
                 self.assertTrue(
-                    any(item["name"] == "sha2" and item["version"] == "0.11.1"
+                    any(item["name"] == "sha2" and item["version"] == "0.11.3"
                         for item in packages)
                 )
 

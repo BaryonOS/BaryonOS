@@ -28,7 +28,7 @@ The wrappers erase in normal return/drop paths:
 - The internal HMAC hash, also in both reset variants.
 - Retained SimpleHmac ipad/opad via `Zeroizing`.
 
-For retained HMAC hash states, `sha2=0.11.1/zeroize` is **also** required.
+For retained HMAC hash states, `sha2=0.11.3/zeroize` is **also** required.
 The upstream SHA2 Drop erases state/block_len; digest/block-buffer erases the
 pending buffers. `ZeroizeOnDrop` markers are only available when
 the hash/core actually selected has the same marker. The production library
