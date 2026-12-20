@@ -91,6 +91,116 @@ fn scenario(run: fn()) {
         .unwrap();
 }
 
+#[test]
+fn us_accents_cancel_correct_and_save_as_utf8_without_changing_plain_quotes() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"Caf");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            for cancel in [PhysicalKey::Backspace, PhysicalKey::Escape] {
+                keys.accent(&mut ui, false);
+                keys.press(&mut ui, cancel);
+                assert_eq!(ui.view().contents, Some("Caf"));
+                assert_eq!(ui.view().focus, Focus::Document);
+                assert!(!ui.view().document_dirty);
+            }
+            keys.accent(&mut ui, true);
+            keys.press(&mut ui, PhysicalKey::E);
+            assert_eq!(ui.view().contents, Some("Cafë"));
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            keys.accent(&mut ui, false);
+            keys.press(&mut ui, PhysicalKey::E);
+            keys.press(&mut ui, PhysicalKey::Quote);
+            keys.accent(&mut ui, true);
+            keys.shift(&mut ui, PhysicalKey::I);
+            assert_eq!(ui.view().contents, Some("Café'Ï"));
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+        });
+        assert_eq!(host.borrow_mut().bytes(0), "Café'Ï".as_bytes());
+    });
+}
+
+#[test]
+fn incomplete_accent_never_follows_focus_or_an_input_rebind() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"a");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            keys.accent(&mut ui, false);
+            keys.press(&mut ui, PhysicalKey::Tab);
+            keys.shift(&mut ui, PhysicalKey::Tab);
+            keys.press(&mut ui, PhysicalKey::E);
+            keys.accent(&mut ui, true);
+            let mut plain_e = keys.event(
+                PhysicalKey::E,
+                KeyboardModifiers::default(),
+                KeyAction::Press,
+            );
+            plain_e.generation = 2;
+            ui.deliver(plain_e).unwrap();
+            let mut prefix = keys.event(
+                PhysicalKey::Quote,
+                KeyboardModifiers {
+                    right_alt: true,
+                    ..Default::default()
+                },
+                KeyAction::Press,
+            );
+            prefix.generation = 2;
+            ui.deliver(prefix).unwrap();
+            ui.rebind_input(INPUT_EPOCH + 1).unwrap();
+            plain_e.epoch = INPUT_EPOCH + 1;
+            plain_e.generation = 1;
+            plain_e.sequence = 1;
+            ui.deliver(plain_e).unwrap();
+            assert_eq!(ui.view().contents, Some("aeee"));
+        });
+    });
+}
+
+#[test]
+fn accent_commands_consume_repeats_and_unsupported_pairs_stay_literal() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"z");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            keys.accent(&mut ui, false);
+            ui.deliver(keys.event(
+                PhysicalKey::Quote,
+                KeyboardModifiers::default(),
+                KeyAction::Repeat,
+            ))
+            .unwrap();
+            keys.press(&mut ui, PhysicalKey::Backspace);
+            ui.deliver(keys.event(
+                PhysicalKey::Backspace,
+                KeyboardModifiers::default(),
+                KeyAction::Repeat,
+            ))
+            .unwrap();
+            assert_eq!(ui.view().contents, Some("z"));
+            keys.accent(&mut ui, true);
+            keys.press(&mut ui, PhysicalKey::Space);
+            keys.accent(&mut ui, false);
+            keys.press(&mut ui, PhysicalKey::Q);
+            assert_eq!(ui.view().contents, Some("z\"'q"));
+        });
+    });
+}
+
 /// Typed runs, a whole-word unit per Ctrl+Z, and undo back to the loaded
 /// bytes returns a clean editor that has nothing to save.
 #[test]
@@ -457,116 +567,6 @@ fn shifted_ctrl_z_does_not_undo() {
             keys.control(&mut ui, PhysicalKey::Z);
             keys.send(&mut ui, PhysicalKey::Z, modifiers).unwrap();
             assert_eq!(ui.view().contents, Some(""));
-        });
-    });
-}
-
-#[test]
-fn us_accents_cancel_correct_and_save_as_utf8_without_changing_plain_quotes() {
-    scenario(|| {
-        let host = Host::new();
-        host.borrow_mut().seed(0, b"Caf");
-        with_buffers(4096, |buffers| {
-            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
-            let mut keys = Keys(0);
-            ui.open(0).unwrap();
-            keys.press(&mut ui, PhysicalKey::End);
-            for cancel in [PhysicalKey::Backspace, PhysicalKey::Escape] {
-                keys.accent(&mut ui, false);
-                keys.press(&mut ui, cancel);
-                assert_eq!(ui.view().contents, Some("Caf"));
-                assert_eq!(ui.view().focus, Focus::Document);
-                assert!(!ui.view().document_dirty);
-            }
-            keys.accent(&mut ui, true);
-            keys.press(&mut ui, PhysicalKey::E);
-            assert_eq!(ui.view().contents, Some("Cafë"));
-            keys.press(&mut ui, PhysicalKey::Backspace);
-            keys.accent(&mut ui, false);
-            keys.press(&mut ui, PhysicalKey::E);
-            keys.press(&mut ui, PhysicalKey::Quote);
-            keys.accent(&mut ui, true);
-            keys.shift(&mut ui, PhysicalKey::I);
-            assert_eq!(ui.view().contents, Some("Café'Ï"));
-            ui.save().unwrap();
-            while !ui.advance_save().unwrap() {}
-        });
-        assert_eq!(host.borrow_mut().bytes(0), "Café'Ï".as_bytes());
-    });
-}
-
-#[test]
-fn incomplete_accent_never_follows_focus_or_an_input_rebind() {
-    scenario(|| {
-        let host = Host::new();
-        host.borrow_mut().seed(0, b"a");
-        with_buffers(4096, |buffers| {
-            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
-            let mut keys = Keys(0);
-            ui.open(0).unwrap();
-            keys.press(&mut ui, PhysicalKey::End);
-            keys.accent(&mut ui, false);
-            keys.press(&mut ui, PhysicalKey::Tab);
-            keys.shift(&mut ui, PhysicalKey::Tab);
-            keys.press(&mut ui, PhysicalKey::E);
-            keys.accent(&mut ui, true);
-            let mut plain_e = keys.event(
-                PhysicalKey::E,
-                KeyboardModifiers::default(),
-                KeyAction::Press,
-            );
-            plain_e.generation = 2;
-            ui.deliver(plain_e).unwrap();
-            let mut prefix = keys.event(
-                PhysicalKey::Quote,
-                KeyboardModifiers {
-                    right_alt: true,
-                    ..Default::default()
-                },
-                KeyAction::Press,
-            );
-            prefix.generation = 2;
-            ui.deliver(prefix).unwrap();
-            ui.rebind_input(INPUT_EPOCH + 1).unwrap();
-            plain_e.epoch = INPUT_EPOCH + 1;
-            plain_e.generation = 1;
-            plain_e.sequence = 1;
-            ui.deliver(plain_e).unwrap();
-            assert_eq!(ui.view().contents, Some("aeee"));
-        });
-    });
-}
-
-#[test]
-fn accent_commands_consume_repeats_and_unsupported_pairs_stay_literal() {
-    scenario(|| {
-        let host = Host::new();
-        host.borrow_mut().seed(0, b"z");
-        with_buffers(4096, |buffers| {
-            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
-            let mut keys = Keys(0);
-            ui.open(0).unwrap();
-            keys.press(&mut ui, PhysicalKey::End);
-            keys.accent(&mut ui, false);
-            ui.deliver(keys.event(
-                PhysicalKey::Quote,
-                KeyboardModifiers::default(),
-                KeyAction::Repeat,
-            ))
-            .unwrap();
-            keys.press(&mut ui, PhysicalKey::Backspace);
-            ui.deliver(keys.event(
-                PhysicalKey::Backspace,
-                KeyboardModifiers::default(),
-                KeyAction::Repeat,
-            ))
-            .unwrap();
-            assert_eq!(ui.view().contents, Some("z"));
-            keys.accent(&mut ui, true);
-            keys.press(&mut ui, PhysicalKey::Space);
-            keys.accent(&mut ui, false);
-            keys.press(&mut ui, PhysicalKey::Q);
-            assert_eq!(ui.view().contents, Some("z\"'q"));
         });
     });
 }
