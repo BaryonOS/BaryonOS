@@ -1015,9 +1015,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.query.fill(0);
         self.query_len = 0;
     }
-    pub(crate) fn storage_stop_refused(&mut self) {
-        self.open(Page::Session);
-        self.notice.set(UI.storage_not_ready);
+    pub(crate) fn storage_allows_stop(&mut self, ready: u64) -> bool {
+        if ready != 1 {
+            self.open(Page::Session);
+            self.notice.set(UI.storage_not_ready);
+            return false;
+        }
+        if self.page == Page::Session && self.notice.as_str() == UI.storage_not_ready {
+            self.notice.clear();
+        }
+        true
     }
     pub fn lock(&mut self) {
         let _ = self.flow.lock();

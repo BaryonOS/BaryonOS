@@ -348,7 +348,10 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
     let (mut scene, mut damage) = fresh();
     scene.close_leaf(0, &mut damage).unwrap();
     scene.shell.open(Page::Session);
+    assert!(!scene.prepare_session_stop(0).unwrap());
+    assert!(!scene.shell.notice().is_empty());
     assert!(scene.prepare_session_stop(1).unwrap());
+    assert!(scene.shell.notice().is_empty());
     assert!(scene.shell.closed[0]);
     assert_eq!(scene.focused, 1);
 }

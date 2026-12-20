@@ -1804,8 +1804,7 @@ impl Scene {
         {
             return Ok(false);
         }
-        if storage_ready != 1 {
-            self.shell.storage_stop_refused();
+        if !self.shell.storage_allows_stop(storage_ready) {
             return Ok(false);
         }
         if !self.is_retired(0) && !self.shell.closed[0] {
