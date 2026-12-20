@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "e5c1ab01a11a6e7f154b9f9d8d12920769341d49",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-hw-inventory",
+  "task": "Issue #713 – portable HW-INV run references",
+  "previous_score": 49,
+  "summary": "Record portable QEMU and firmware names, preserve actual launch arguments and validate both receipt copies. QEMU coverage is not physical hardware evidence. No score change."
+}
