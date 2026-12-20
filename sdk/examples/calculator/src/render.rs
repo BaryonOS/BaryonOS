@@ -5,7 +5,7 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
 use nieuw_os_graphics::tokens::{
     component::{button, field, horizon_calculator as calculator},
-    dark,
+    dark, light,
 };
 use nieuw_os_graphics::{blend, rounded_coverage, Canvas, Font, Rect as GraphicRect, Size, Weight};
 
@@ -17,6 +17,18 @@ pub(crate) const TAB_POSITION: [usize; 21] = [
 
 fn mask(color: u32) -> u32 {
     color & 0x00ff_ffff
+}
+
+// Component roles outside the shared Palette use the same generated name
+// in both token sets, including the alpha channel used by the key material.
+macro_rules! token {
+    ($light:expr, $name:ident) => {
+        if $light {
+            light::$name
+        } else {
+            dark::$name
+        }
+    };
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
@@ -261,6 +273,8 @@ pub fn render_tile(
     .map_err(|_| Error::Tile)?;
     let palette = if model.high_contrast() {
         theme::HIGH_CONTRAST
+    } else if model.light() {
+        theme::ORBITAAL_LIGHT
     } else {
         theme::ORBITAAL_DARK
     };
@@ -269,6 +283,7 @@ pub fn render_tile(
         canvas,
         scale: view.scale,
         palette,
+        light: model.light(),
         high_contrast: model.high_contrast(),
     };
     let layout = Layout::new(view);
@@ -327,9 +342,10 @@ pub fn render_tile(
         Notice::ClipboardCopied => palette.accent,
         Notice::None => palette.muted,
         _ if model.high_contrast() => theme::HIGH_CONTRAST_DANGER,
-        _ => mask(dark::COLOR_DANGER),
+        _ => mask(token!(paint.light, COLOR_DANGER)),
     };
     paint.notice(layout, status, color);
+    let primary_text = mask(token!(paint.light, COLOR_BUTTON_PRIMARY_TEXT));
     for (index, original_label) in LABELS.iter().enumerate() {
         let rect = layout.button(index);
         let physical = paint.physical(rect);
@@ -363,7 +379,7 @@ pub fn render_tile(
         }
         if model.focus() == index + 1 && model.active() {
             let focus = if primary && !contrast {
-                mask(dark::COLOR_BUTTON_PRIMARY_TEXT)
+                primary_text
             } else {
                 palette.accent
             };
@@ -396,7 +412,7 @@ pub fn render_tile(
         let color = if model.high_contrast() && (primary || hover || pressed || operator) {
             0
         } else if primary {
-            mask(dark::COLOR_BUTTON_PRIMARY_TEXT)
+            primary_text
         } else {
             palette.text
         };
@@ -408,6 +424,7 @@ struct Paint<'a> {
     canvas: Canvas<'a>,
     scale: u32,
     palette: Palette,
+    light: bool,
     high_contrast: bool,
 }
 impl Paint<'_> {
@@ -421,29 +438,26 @@ impl Paint<'_> {
     }
     fn keycap(&mut self, r: GraphicRect, radius: u32, primary: bool, hover: bool, pressed: bool) {
         let tile = self.canvas.bounds();
+        let end = token!(self.light, COLOR_BUTTON_PRIMARY_BG_END);
         let (start, end) = if pressed {
-            (
-                dark::COLOR_BUTTON_PRIMARY_BG_END,
-                dark::COLOR_BUTTON_PRIMARY_BG_END,
-            )
+            (end, end)
         } else if hover {
             (
-                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_START,
-                dark::COLOR_BUTTON_PRIMARY_BG_HOVER_END,
+                token!(self.light, COLOR_BUTTON_PRIMARY_BG_HOVER_START),
+                token!(self.light, COLOR_BUTTON_PRIMARY_BG_HOVER_END),
             )
         } else {
-            (
-                dark::COLOR_BUTTON_PRIMARY_BG_START,
-                dark::COLOR_BUTTON_PRIMARY_BG_END,
-            )
+            (token!(self.light, COLOR_BUTTON_PRIMARY_BG_START), end)
         };
         let base = if pressed {
-            dark::COLOR_SURFACE_INSET
+            token!(self.light, COLOR_SURFACE_INSET)
         } else if hover {
-            dark::COLOR_HOVER_STRONG
+            token!(self.light, COLOR_HOVER_STRONG)
         } else {
-            dark::COLOR_BUTTON_SECONDARY_BG
+            token!(self.light, COLOR_BUTTON_SECONDARY_BG)
         };
+        let rim = token!(self.light, COLOR_RIM_B);
+        let highlight = token!(self.light, COLOR_RIM_C);
         let secondary = blend(base, self.palette.surface, (base >> 24) as u8);
         // Horizon .btn.sec uses a 155° highlight fading at 36%. Project
         // along (7, 15) in key-local pixels so tile boundaries disappear.
@@ -458,10 +472,10 @@ impl Paint<'_> {
                     secondary
                 } else {
                     let distance = 7 * (x - r.x) as u32 + 15 * dy;
-                    let alpha = (dark::COLOR_RIM_C >> 24) * fade.saturating_sub(distance) / fade;
-                    let face = blend(dark::COLOR_RIM_C, secondary, alpha as u8);
+                    let alpha = (highlight >> 24) * fade.saturating_sub(distance) / fade;
+                    let face = blend(highlight, secondary, alpha as u8);
                     if dy < self.scale {
-                        blend(dark::COLOR_RIM_B, face, (dark::COLOR_RIM_B >> 24) as u8)
+                        blend(rim, face, (rim >> 24) as u8)
                     } else {
                         face
                     }
@@ -491,14 +505,14 @@ impl Paint<'_> {
         };
         if !self.high_contrast {
             self.canvas
-                .rounded_rect(bounds, radius, dark::COLOR_SURFACE_INSET);
+                .rounded_rect(bounds, radius, token!(self.light, COLOR_SURFACE_INSET));
         }
         let border = if model.active() && model.focus() == 0 {
             self.palette.accent
         } else if self.high_contrast {
             self.palette.border
         } else {
-            dark::HORIZON_LINE_STRONG
+            token!(self.light, HORIZON_LINE_STRONG)
         };
         self.canvas
             .stroke_rounded_rect(bounds, radius, self.scale, border);

@@ -92,6 +92,7 @@ impl Notice {
 }
 #[derive(Clone, Debug)]
 pub struct Model {
+    light: bool,
     high_contrast: bool,
     /// Last system high-contrast value from the compositor, if any.
     system_contrast: Option<bool>,
@@ -319,6 +320,7 @@ impl Model {
     }
     pub(crate) const fn with_focus(active: bool) -> Self {
         Self {
+            light: false,
             high_contrast: false,
             system_contrast: None,
             bytes: [0; MAX_INPUT],
@@ -471,9 +473,16 @@ impl Model {
     pub const fn high_contrast(&self) -> bool {
         self.high_contrast
     }
+    pub(crate) const fn light(&self) -> bool {
+        self.light
+    }
     pub fn set_high_contrast(&mut self, enabled: bool) {
-        if !self.exhausted && self.high_contrast != enabled {
-            self.high_contrast = enabled;
+        self.set_theme(enabled, self.light);
+    }
+    fn set_theme(&mut self, high_contrast: bool, light: bool) {
+        if !self.exhausted && (self.high_contrast != high_contrast || self.light != light) {
+            self.high_contrast = high_contrast;
+            self.light = light;
             self.force_full_repaint();
         }
     }
@@ -481,10 +490,17 @@ impl Model {
     /// only this window until the system value changes: a repeated identical
     /// value keeps the local choice, a different value replaces it.
     pub fn system_appearance(&mut self, high_contrast: bool) {
-        if self.system_contrast != Some(high_contrast) {
-            self.system_contrast = Some(high_contrast);
-            self.set_high_contrast(high_contrast);
-        }
+        self.system_theme(high_contrast, self.light);
+    }
+    /// Keep the base theme beneath high contrast. Changing only that base
+    /// must not override a local Ctrl+Alt+H choice.
+    pub fn system_theme(&mut self, high_contrast: bool, light: bool) {
+        let effective = if self.system_contrast.replace(high_contrast) == Some(high_contrast) {
+            self.high_contrast
+        } else {
+            high_contrast
+        };
+        self.set_theme(effective, light);
     }
     pub const fn recent_count(&self) -> usize {
         self.recent.length
