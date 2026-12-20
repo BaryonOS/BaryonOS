@@ -88,6 +88,24 @@ class ProbeFailureTests(unittest.TestCase):
 
         self.assertIn("disk full", error.getvalue())
 
+    def test_failed_result_does_not_replace_successful_transcript(self):
+        evidence = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        previous = Path.cwd()
+        self.addCleanup(os.chdir, previous)
+        os.chdir(evidence)
+        (evidence / "transcript-pcr4.txt").write_text("successful run\n")
+
+        def fail_checks(*_):
+            PCR4.log("failed checks")
+            return 1
+
+        with unittest.mock.patch.object(PCR4, "main", side_effect=fail_checks), \
+                unittest.mock.patch.object(PCR4, "OUT", []):
+            self.assertEqual(PCR4.run_probe(("work", "repo", "loader")), 1)
+
+        self.assertEqual((evidence / "transcript-pcr4.txt").read_text(), "successful run\n")
+        self.assertEqual((evidence / "transcript-pcr4-failed.txt").read_text(), "failed checks\n")
+
     def test_second_probe_starts_a_fresh_transcript(self):
         evidence = Path(self.enterContext(tempfile.TemporaryDirectory()))
         previous = Path.cwd()

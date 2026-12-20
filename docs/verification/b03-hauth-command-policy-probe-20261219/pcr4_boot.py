@@ -370,16 +370,23 @@ def main(work, repo, loader_a):
 def run_probe(args):
     OUT.clear()
     evidence = os.getcwd()
-    try:
-        result = main(*args)
-    except BaseException:
+
+    def write_failed():
         try:
             os.chdir(evidence)
             with open("transcript-pcr4-failed.txt", "w") as f:
                 f.write("\n".join(OUT) + "\n")
         except OSError as error:
             print(f"failed to write probe failure transcript: {error}", file=sys.stderr)
+
+    try:
+        result = main(*args)
+    except BaseException:
+        write_failed()
         raise
+    if result:
+        write_failed()
+        return result
     os.chdir(evidence)
     with open("transcript-pcr4.txt", "w") as f:
         f.write("\n".join(OUT) + "\n")
