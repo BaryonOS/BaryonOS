@@ -21,6 +21,14 @@ import run_materiaal_preview as preview
 
 FEATURE = "native-system-session-preview"
 ORACLE_KIND = "host-rendered Controller/Frame oracle; not native execution"
+ORACLE_FIELDS = (
+    "schema_version", "kind", "source_fingerprint_version", "source_sha256", "kernel_feature",
+    "app_rectangle", "phases", "frames_sha256", "generator_exit",
+)
+GENERATOR_COMMAND = [
+    "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
+    "ui/native/Cargo.toml", "--test", "desktop_native_fixture", "--", "--nocapture",
+]
 PHASES = (
     "accounts", "personal-login", "denied", "accounts-return",
     "guest-login", "desktop", "search", "material",
@@ -34,16 +42,11 @@ def generate_fixture(build: Path) -> Path:
     directory = private_path(build / ("session-fixture-" + uuid.uuid4().hex[:10]))
     directory.mkdir(parents=True)
     frozen = source_hash()
-    command = [
-        "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-        str(ROOT / "ui/native/Cargo.toml"), "--test", "desktop_native_fixture",
-        "--", "--nocapture",
-    ]
     env = environment()
     env["CARGO_TARGET_DIR"] = str(private_path(TARGET / "session-fixture"))
     env["OS_SESSION_FIXTURE_DIRECTORY"] = str(directory)
     with (directory / "generator.log").open("xb") as log:
-        result = subprocess.run(command, cwd=ROOT, env=env, stdout=log,
+        result = subprocess.run(GENERATOR_COMMAND, cwd=ROOT, env=env, stdout=log,
                                 stderr=subprocess.STDOUT, timeout=180, check=False)
     if result.returncode != 0:
         raise RuntimeError(f"Host session oracle failed: {directory / 'generator.log'}")
@@ -69,7 +72,7 @@ def generate_fixture(build: Path) -> Path:
         "app_rectangle": list(APP_RECT),
         "phases": list(PHASES),
         "frames_sha256": frames,
-        "generator_command": command,
+        "generator_command": GENERATOR_COMMAND,
         "generator_exit": result.returncode,
     })
     return directory
@@ -175,7 +178,7 @@ def run_walkthrough(control, process, directory: Path, fixture: dict, deadline: 
             if process.poll() is not None or time.monotonic() >= deadline:
                 raise TimeoutError(f"Native session frame did not match host oracle: {name}")
             preview.verify_ready_transcript(preview.read_serial(directory / "serial.txt"))
-            control.command("screendump", {"filename": str(path)})
+            control.command("screendump", {"filename": path.name})
             screenshot = private_path(path, regular=True)
             if screenshot.stat().st_size > preview.WIDTH * preview.HEIGHT * 3 + 128:
                 raise ValueError("Oversized native session screenshot")

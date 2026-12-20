@@ -129,7 +129,13 @@ def replay_parent(directory: Path, manifest: dict, reference: dict, frozen: str,
     interactive = report.get("interactive", {})
     if interactive.get("pixel_masks") != []:
         raise ValueError("Parent used a pixel mask")
-    replay_input_trace(report.get("qmp_trace"), interactive.get("stages"), directory)
+    # New previews issue QMP requests in the guest process working directory.
+    # Legacy traces must still match the exact original path.
+    run = report.get("run_directory", str(directory))
+    if run not in (str(directory), f"preview-run/{directory.name}"):
+        raise ValueError("Parent run directory differs")
+    trace_dir = directory if run == str(directory) else Path(".")
+    replay_input_trace(report.get("qmp_trace"), interactive.get("stages"), trace_dir)
     for stage in interactive["stages"]:
         phase = stage["phase"]
         frame = preview.probe.frame_bytes(directory, phase)

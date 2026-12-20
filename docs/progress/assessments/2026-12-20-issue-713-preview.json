@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "e73bae002cea1a9905ea300fdd39628213a07317",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-preview-paths",
+  "task": "Issue #713 preview and cold replay paths",
+  "previous_score": 49,
+  "summary": "The ordinary preview, six interactive phases and two cold reopen frames matched on Linux QEMU. Session fixture generation passed on the host. The opt-in session guest exceeds the fixed link budget on the base commit and remains unverified. These evidence changes award no release credit."
+}
