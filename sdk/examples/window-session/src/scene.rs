@@ -172,6 +172,9 @@ impl ProgramPalette {
 }
 pub struct Scene {
     pub shell: Shell,
+    last_activity: Option<u64>,
+    drain_after_lock: bool,
+    discard_button_tail: bool,
     pub width: u32,
     pub height: u32,
     pub scale: u32,
@@ -346,6 +349,9 @@ impl Scene {
         }
         Ok(Self {
             shell,
+            last_activity: None,
+            drain_after_lock: false,
+            discard_button_tail: false,
             width,
             height,
             scale,
@@ -1897,6 +1903,78 @@ impl Scene {
             Page::Desktop | Page::Session | Page::Settings
         ) && !self.overlay_is_open()
             && !self.switcher_is_open()
+    }
+
+    fn idle_due(&self, now: u64) -> bool {
+        const FIVE_MINUTES: u64 = 300 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        self.shell.page() != crate::shell::Page::Lock
+            && self.last_activity.is_some_and(|last| {
+                now.checked_sub(last)
+                    .is_none_or(|elapsed| elapsed >= FIVE_MINUTES)
+            })
+    }
+
+    /// Begin counting at compositor readiness. A backwards tick covers the
+    /// session too. This uses the same VM guest boundary as manual locking.
+    pub fn lock_if_idle(
+        &mut self,
+        now: u64,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<bool, Invalid> {
+        self.last_activity.get_or_insert(now);
+        if !self.idle_due(now) {
+            return Ok(false);
+        }
+        self.shell.lock();
+        self.drain_after_lock = true;
+        self.revoke_cover_input(damage, owners, queues, clipboard)?;
+        // A held gesture can outlast the queue and even the guest sign-in.
+        // Each fresh press clears its own cancellation in palette_key.
+        self.cancelled_keys.fill(true);
+        self.discard_button_tail = true;
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+        Ok(true)
+    }
+
+    /// Called only on a successful input ACK. An ACK can arrive past the
+    /// deadline even if its turn began on time. Never forward that offer.
+    pub fn accept_acknowledged_input(
+        &mut self,
+        now: u64,
+        event: nieuw_os_input_core::Event,
+    ) -> bool {
+        use nieuw_os_input_core::Event;
+        if self.drain_after_lock || self.idle_due(now) {
+            return false;
+        }
+        let activity = match event {
+            Event::Key(key) => key.action == KeyAction::Press,
+            Event::Mouse { input, .. } => {
+                if self.discard_button_tail {
+                    // Buttons XOR changed is the mask before this event.
+                    let held = input.buttons != input.changed;
+                    self.discard_button_tail = held && input.buttons.bits() != 0;
+                    if held {
+                        return false;
+                    }
+                }
+                input.dx != 0 || input.dy != 0 || input.changed.bits() != 0
+            }
+            Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => false,
+        };
+        if activity {
+            self.last_activity = Some(now);
+        }
+        true
+    }
+
+    /// Old input has no timestamp. Wait for the service to report an empty
+    /// queue before admitting fresh input on the lock screen.
+    pub fn input_drained(&mut self) {
+        self.drain_after_lock = false;
     }
 
     /// Both local input and init messages can change the trusted cover.

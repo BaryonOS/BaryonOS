@@ -1,7 +1,12 @@
 //! Veld overlays and shortcuts stay below main's trusted shell. Host model of
 //! the compositor routing order: Scene::palette_key, then Shell::key.
+use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_window_session::scene::{trusted_shell_key, Damage, Scene, WorkspaceMode};
 use nieuw_os_window_session::shell::Page;
+use nieuw_os_window_session::{
+    clipboard::{Broker, Notice},
+    input::Queue,
+};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 const DISPLAYS: [(u32, u32, u32); 2] = [(1280, 720, 1), (1920, 1080, 2)];
@@ -64,6 +69,191 @@ fn center(r: nieuw_os_graphics::Rect) -> (u32, u32) {
         (r.x + r.width as i32 / 2) as u32,
         (r.y + r.height as i32 / 2) as u32,
     )
+}
+const FIVE_MINUTES: u64 = 300 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+
+#[test]
+fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut queues = [
+        Queue::new(42, 1, 17).unwrap(),
+        Queue::new(43, 2, 17).unwrap(),
+    ];
+    let mut clipboard = Broker::new();
+    let (mut capture, mut hover) = (Some(1), Some(0));
+    let before = queues.each_ref().map(Queue::generation);
+    let start = 10 * FIVE_MINUTES;
+    let enter = Event::Key(plain(PhysicalKey::Enter));
+    macro_rules! due {
+        ($now:expr) => {
+            scene
+                .lock_if_idle(
+                    $now,
+                    &mut damage,
+                    [&mut capture, &mut hover],
+                    &mut queues,
+                    &mut clipboard,
+                )
+                .unwrap()
+        };
+    }
+    assert!(!due!(start));
+    scene.select(1).unwrap();
+    let layout = scene.windows.map(|w| w.body);
+    open_overlay(&mut scene, &mut damage, 3);
+    assert!(tap(&mut scene, &mut damage, plain(PhysicalKey::Left)));
+    assert!(scene.accept_acknowledged_input(start + 100, Event::Key(plain(PhysicalKey::Left))));
+    let deadline = start + 100 + FIVE_MINUTES;
+    assert!(!due!(deadline - 1));
+    // The input service completed this ACK after the turn crossed the deadline.
+    assert!(!scene.accept_acknowledged_input(deadline, enter));
+    assert!(due!(deadline));
+    assert_eq!(scene.shell.page(), Page::Lock);
+    assert_eq!(scene.windows.map(|w| w.body), layout);
+    assert_eq!(scene.focused, 1);
+    assert_eq!((capture, hover), (None, None));
+    assert!(!scene.overlay_is_open());
+    assert_eq!(clipboard.notice(), Notice::Cleared);
+    assert_eq!(
+        queues.each_ref().map(Queue::generation),
+        before.map(|n| n + 1)
+    );
+    assert!(!scene.accept_acknowledged_input(deadline + 1, enter));
+    assert!(!due!(deadline + FIVE_MINUTES));
+    assert_eq!(
+        queues.each_ref().map(Queue::generation),
+        before.map(|n| n + 1)
+    );
+    let mut area = 0;
+    while let Some(tile) = damage.next_tile() {
+        area += tile.width * tile.height;
+    }
+    assert_eq!(area, 1280 * 720);
+    scene.input_drained();
+    assert!(!scene.finish_unlock(false, [Some(1), Some(1)]));
+    let wake = deadline + FIVE_MINUTES + 10;
+    for (i, page) in [Page::Users, Page::Auth, Page::Unlocking]
+        .into_iter()
+        .enumerate()
+    {
+        for action in [KeyAction::Press, KeyAction::Release] {
+            let key = KeyboardEvent {
+                action,
+                ..plain(PhysicalKey::Enter)
+            };
+            assert!(scene.accept_acknowledged_input(wake + i as u64, Event::Key(key)));
+            scene.shell.key(key, 1280, 720, 1);
+        }
+        assert_eq!(scene.shell.page(), page);
+    }
+    assert!(!scene.finish_unlock(true, [Some(1), Some(1)]));
+    assert!(scene.finish_unlock(false, [Some(1), Some(1)]));
+    assert_eq!(scene.focused, 1);
+    // A held key or mouse chord from the old session may outlive guest re-entry.
+    for action in [KeyAction::Repeat, KeyAction::Release] {
+        let held = KeyboardEvent {
+            action,
+            ..plain(PhysicalKey::B)
+        };
+        assert!(dispatch_key(&mut scene, &mut damage, held));
+    }
+    assert!(!dispatch_key(
+        &mut scene,
+        &mut damage,
+        plain(PhysicalKey::B)
+    ));
+    assert!(due!(wake + 2 + FIVE_MINUTES));
+}
+
+#[test]
+fn idle_lock_tracks_real_motion_and_button_changes_but_ignores_repeats_and_resync() {
+    use ui_core::{MouseButtons, MouseEvent};
+    let event = |dx, bits| Event::Mouse {
+        input: MouseEvent {
+            dx,
+            dy: 0,
+            buttons: MouseButtons::checked(bits).unwrap(),
+            changed: MouseButtons::checked(bits).unwrap(),
+            x_overflow: false,
+            y_overflow: false,
+        },
+        x: 10,
+        y: 10,
+    };
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut check = |scene: &mut Scene, now| {
+        scene
+            .lock_if_idle(
+                now,
+                &mut damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut Broker::new(),
+            )
+            .unwrap()
+    };
+    assert!(!check(&mut scene, 0));
+    assert!(scene.accept_acknowledged_input(10, event(3, 0)));
+    assert!(!check(&mut scene, FIVE_MINUTES));
+    assert!(scene.accept_acknowledged_input(FIVE_MINUTES, event(0, 1)));
+    assert!(!check(&mut scene, FIVE_MINUTES + 10));
+    for ev in [
+        event(0, 0),
+        Event::Cancel(CancelReason::Resync),
+        Event::PointerLeave,
+        Event::Appearance {
+            high_contrast: true,
+        },
+        Event::Key(KeyboardEvent {
+            action: KeyAction::Repeat,
+            ..plain(PhysicalKey::Enter)
+        }),
+    ] {
+        assert!(scene.accept_acknowledged_input(2 * FIVE_MINUTES - 1, ev));
+    }
+    assert!(check(&mut scene, 2 * FIVE_MINUTES));
+    assert_eq!(scene.shell.page(), Page::Lock);
+    scene.input_drained();
+    let mut held = event(2, 1);
+    if let Event::Mouse { input, .. } = &mut held {
+        input.changed = MouseButtons::default();
+    }
+    assert!(!scene.accept_acknowledged_input(2 * FIVE_MINUTES + 1, held));
+    let mut release = event(0, 0);
+    if let Event::Mouse { input, .. } = &mut release {
+        input.changed = MouseButtons::checked(1).unwrap();
+    }
+    assert!(!scene.accept_acknowledged_input(2 * FIVE_MINUTES + 2, release));
+    assert!(scene.accept_acknowledged_input(2 * FIVE_MINUTES + 3, event(0, 1)));
+}
+
+#[test]
+fn idle_lock_survives_time_jumps_and_rejects_stale_clicks_under_a_cover() {
+    for (start, now) in [(0, u64::MAX), (u64::MAX - 10, 1)] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut check = |scene: &mut Scene, now| {
+            scene
+                .lock_if_idle(
+                    now,
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut [],
+                    &mut Broker::new(),
+                )
+                .unwrap()
+        };
+        scene.shell.open(Page::Session);
+        assert!(!check(&mut scene, start));
+        let p = center(scene.shell.controls(1280, 720, 1)[0].unwrap().bounds);
+        scene.shell.mouse(p, true, true, 1280, 720, 1);
+        assert!(check(&mut scene, now));
+        let lock = center(scene.shell.controls(1280, 720, 1)[0].unwrap().bounds);
+        scene.shell.mouse(lock, false, false, 1280, 720, 1);
+        assert_eq!(scene.shell.page(), Page::Lock);
+    }
 }
 /// Every Veld overlay, opened through its real shortcut or pointer route.
 fn open_overlay(scene: &mut Scene, damage: &mut Damage, overlay: usize) {

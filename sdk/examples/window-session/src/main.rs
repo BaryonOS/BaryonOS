@@ -463,6 +463,19 @@ fn run() -> ! {
         // second one below covers SUR1 expiry and the ingress batch. Every
         // monotonic_ticks call is a scheduler switch point on the single-CPU path.
         let turn_now = tick();
+        if scene
+            .lock_if_idle(
+                turn_now,
+                &mut damage,
+                [&mut app_pointer_capture, &mut app_pointer_hover],
+                queues,
+                &mut clipboard,
+            )
+            .unwrap_or_else(|_| fail(23))
+        {
+            clear_chord = ClearChord::default();
+            last_buttons = 0;
+        }
         if let Some(status) = network::read(support::word) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
@@ -495,6 +508,7 @@ fn run() -> ! {
                     Some(offer) => offer,
                     None => match input.peek() {
                         Ok(Peek::Empty) => {
+                            scene.input_drained();
                             input_backlog = false;
                             break;
                         }
@@ -534,7 +548,7 @@ fn run() -> ! {
                     continue;
                 }
                 primary = next_primary;
-                if refuse {
+                if refuse || !scene.accept_acknowledged_input(tick(), event) {
                     continue;
                 }
                 let previous = scene.focused;
