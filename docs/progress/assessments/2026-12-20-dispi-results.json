@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "6e14864d15f0c5b398a7197e6a99271a18cb8bcc",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-dispi",
+  "task": "Make DISPI runner reports portable for default and short socket paths (#713)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The positive QEMU case matched all pixels in four modes and returned 33. The negative case refused mode setting and returned 35. All 16 artifact digests were checked. No physical display claim."
+}
