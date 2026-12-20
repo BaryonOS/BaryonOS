@@ -99,6 +99,9 @@ catalog! {
     projects: "Projects", "Projecten";
     menu: "Menu", "Menu";
     search: "Search", "Zoeken";
+    on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
+    system_keyboard: "System keyboard", "Systeemtoetsenbord";
+    space: "Space", "Spatie";
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
