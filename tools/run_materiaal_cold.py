@@ -31,6 +31,12 @@ import volume_disk
 PRODUCT_FEATURES = ("native-window-session", "native-window-session-net", "native-window-session-release",
                     "native-window-session-apps")
 PRODUCT_TEXT = b"baryon 2026"
+# SHA-256 of the trusted header at (300, 10), 160 x 22 RGB pixels. English
+# "Text copied" and "Paste offered" on the default 1280 x 720 first boot.
+CLIPBOARD_LABELS = {
+    "copied": "e003ee6de4c14f4f1d491c5245db82e4b56b7984756ecdc99c4aaea0930f3af7",
+    "offered": "eebc4ccdbd58ceadec25dbf06fbb22adbb0b67e88bf29244eff441211ce61e1c",
+}
 PRODUCT_QUERY = "baryon"  # Body-only: absent from the default "Nieuw document" name.
 PRODUCT_NEGATIVE_QUERY = "quasar"  # Absent from both the saved title and body.
 PRODUCT_BASE = (
@@ -651,6 +657,12 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                     try:
                         if theme is not None:
                             record.update(product_settings_frame(raw, theme=theme))
+                        elif stage in CLIPBOARD_LABELS:
+                            width, height, pixels = preview.ppm(raw)
+                            label = b"".join(pixels[(y * width + 300) * 3:(y * width + 460) * 3]
+                                             for y in range(10, 32))
+                            if (width, height) != (1280, 720) or hashlib.sha256(label).hexdigest() != CLIPBOARD_LABELS[stage]:
+                                raise ValueError(f"Clipboard notice {stage} has not painted")
                         elif stage in ("search-empty", "search-match"):
                             record.update(product_search_frame(raw, matched=stage == "search-match", contrast=contrast))
                         else:
@@ -706,8 +718,11 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                                 keys(code)
                             keys("ctrl", "r")
                             keys("ctrl", "c")
+                            # Changing focus revokes an outstanding clipboard gesture.
+                            screenshot("copied")
                             keys("alt", "tab")
                             keys("ctrl", "v")
+                            screenshot("offered")
                     elif final_boot:
                         keys("ctrl", "f")
                         for char in PRODUCT_NEGATIVE_QUERY:

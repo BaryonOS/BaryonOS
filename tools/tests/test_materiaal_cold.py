@@ -799,6 +799,11 @@ class ProductBundleTests(unittest.TestCase):
             pixels[at:at + 160 * 3] = b"\xee\xf1\xf8" * 160
         frame = b"P6\n1280 720\n255\n" + pixels
 
+        # Distinct synthetic header crops. Each notification lags one frame.
+        notices = {"copied": b"C", "offered": b"P"}
+        notice_hashes = {stage: hashlib.sha256(mark * (160 * 22 * 3)).hexdigest()
+                         for stage, mark in notices.items()}
+
         def search_frame(matched):
             # Synthetic pixel states test only the host observer. These are
             # deliberately not native screenshots or drawing-correctness data.
@@ -872,6 +877,17 @@ class ProductBundleTests(unittest.TestCase):
                         search = (path.name.startswith("search-match-") if path.name.startswith("search-")
                                   else None)
                         path.write_bytes(contrast_scene(dark=dark, search=search))
+                    elif path.name.split("-")[0] in notices and path.stem.endswith("-0001"):
+                        stage = path.name.split("-")[0]
+                        if settings.get("missing_notice") == stage:
+                            tick[0] += 901
+                            path.write_bytes(frame)
+                            return {}
+                        state = bytearray(pixels)
+                        for y in range(10, 32):
+                            at = (y * width + 300) * 3
+                            state[at:at + 480] = notices[stage] * 480
+                        path.write_bytes(b"P6\n1280 720\n255\n" + state)
                     elif path.name.startswith("search-empty-"):
                         path.write_bytes(search_frame(unfiltered_search))
                     elif path.name.startswith("search-match-"):
@@ -940,6 +956,7 @@ class ProductBundleTests(unittest.TestCase):
                 (runner.time, "sleep", lambda _: None),
             ):
                 stack.enter_context(patch.object(target, name, value))
+            stack.enter_context(patch.object(runner, "CLIPBOARD_LABELS", notice_hashes))
             oracle = stack.enter_context(patch.object(runner, "verify_product_disk", wraps=runner.verify_product_disk))
             failure = None
             try:
@@ -1003,6 +1020,12 @@ class ProductBundleTests(unittest.TestCase):
             ["ret"], *[[c] for c in "baryon"], ["spc"], ["alt", "tab"],
             ["4"], ["0"], ["5"], ["2"], ["slash"], ["2"], ["ret"],
             ["ctrl", "r"], ["ctrl", "c"], ["alt", "tab"], ["ctrl", "v"]])
+        for stage, following in (("copied", ["alt", "tab"]), ("offered", ["ctrl", "s"])):
+            pending, shown = [r for r in first["stages"] if r["stage"] == stage]
+            self.assertIn("unready", pending)
+            self.assertNotIn("unready", shown)
+            request = controls[0].trace[shown["qmp_index"]]["request"]
+            self.assertEqual([k["data"] for k in request["arguments"]["keys"]], following)
         light_keys = [item["request"]["arguments"]["keys"][0]["data"]
                       for item in controls[1].trace if item["request"]["execute"] == "send-key"]
         self.assertEqual(light_keys, [*runner.SETTINGS_REOPEN_KEYS, *runner.SETTINGS_CONTRAST_KEYS,
@@ -1034,6 +1057,19 @@ class ProductBundleTests(unittest.TestCase):
                   if "system_contrast_regions" in stage]
         self.assertEqual(system, [(2, "desktop-contrast"), (3, "ready"), (3, "search-empty"),
                                   (3, "search-match"), (3, "reopened"), (3, "saved")])
+
+    def test_missing_clipboard_confirmation_stops_before_save(self):
+        for stage in ("copied", "offered"):
+            with self.subTest(stage=stage):
+                shutil.rmtree(self.root / "build", ignore_errors=True)
+                shutil.rmtree(self.root / "tools", ignore_errors=True)
+                report, failure, oracle, controls, _ = self.product_lifecycle(settings={"missing_notice": stage})
+                self.assertIsInstance(failure, TimeoutError)
+                self.assertFalse(report["passed"])
+                oracle.assert_not_called()
+                self.assertEqual(report["boots"][0]["stages"][-1]["stage"], stage)
+                self.assertFalse(any([k["data"] for k in r["request"]["arguments"]["keys"]] == ["ctrl", "s"]
+                                     for r in controls[0].trace if r["request"]["execute"] == "send-key"))
 
     def test_a_region_left_dark_after_the_contrast_change_never_passes(self):
         for boot, region in ((2, "files-body"), (2, "header"), (3, "calculator-body"), (3, "desktop-left")):
