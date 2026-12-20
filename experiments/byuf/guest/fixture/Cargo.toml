@@ -1,0 +1,20 @@
+[package]
+name="byuf-disk-fixture"
+version="0.0.0"
+edition="2021"
+[dependencies]
+byuf-project={path="../../../../sdk/byuf-project"}
+baryon-format = {path="../../../../sdk/baryon-format"}
+nieuw-os-catalog-client = {path="../../../../sdk/catalog-client"}
+nieuw-os-document-session = {path="../../../../sdk/document-session"}
+nieuw-os-keyring-client = {path="../../../../sdk/keyring-client"}
+nieuw-os-keyring-random-client = {path="../../../../sdk/keyring-random-client"}
+nieuw-os-sdk-runtime = {path="../../../../sdk/runtime"}
+blake3 = {version="=1.8.9",default-features=false,features=["pure","zeroize"]}
+
+
+capability-core = {path="../../../../crates/capability-core"}
+volume-core = {path="../../../../services/volume"}
+keyring-core = {path="../../../../services/keyring"}
+
+[workspace]

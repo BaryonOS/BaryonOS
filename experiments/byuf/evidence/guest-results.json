@@ -1,0 +1,62 @@
+[
+  {
+    "kernel_feature": "native-system-images",
+    "started_utc": "2026-12-20T16:34:37.295631+00:00",
+    "duration_s": 2.6552598630005377,
+    "source_commit": "6c0f679c1b970838760097e8569f1c004f148e73",
+    "source_fingerprint_version": 3,
+    "source_sha256": "4f0ea7e39b51903d67406dfdd587033275db235bd00e79087f15cb229f643e2a",
+    "esp_sha256": {
+      "esp/kernel.elf": "11521bd833098c6b30123b1ffcc5999da06415822bd0f22540d5b087e97e3244",
+      "esp/EFI/BOOT/BOOTX64.EFI": "64434e9e512fcd426fc4f5fdd5a00e99e362ca52ba30b7a0ffa9e18773cd976a"
+    },
+    "firmware_sha256": {
+      "code": "0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730",
+      "vars_template": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+    },
+    "raw_qemu_exit": 33,
+    "passed": true,
+    "timed_out": false,
+    "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)"
+  },
+  {
+    "label": "native-sdk-app-denied",
+    "started_utc": "2026-12-20T18:53:49.045122+00:00",
+    "duration_s": 1.327686717006145,
+    "profile": "development-package; pc-q35-10.0/qemu64/TCG/1CPU/256MiB",
+    "base_commit": "223a0d202a7d3cc04eede612b0a4ae31ae211ddb",
+    "source_fingerprint_version": 3,
+    "source_sha256": "91f83661032ec68d9dd6404989456227e6920c8286e77a10463dae23ed26240b",
+    "artifact_sha256": {
+      "esp/kernel.elf": "f974bc2f2cee08a86dc45a704daf762c5b527f53847a99d91c3e56330131ffdc",
+      "esp/EFI/BOOT/BOOTX64.EFI": "64434e9e512fcd426fc4f5fdd5a00e99e362ca52ba30b7a0ffa9e18773cd976a",
+      "OVMF_CODE.fd": "0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730",
+      "OVMF_VARS.template.fd": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+    },
+    "raw_qemu_exit": 33,
+    "passed": true,
+    "artifact_binding_passed": true,
+    "timed_out": false,
+    "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)"
+  },
+  {
+    "label": "native-sdk-app-normal",
+    "started_utc": "2026-12-20T18:53:44.829250+00:00",
+    "duration_s": 1.2930569509990164,
+    "profile": "development-package; pc-q35-10.0/qemu64/TCG/1CPU/256MiB",
+    "base_commit": "223a0d202a7d3cc04eede612b0a4ae31ae211ddb",
+    "source_fingerprint_version": 3,
+    "source_sha256": "91f83661032ec68d9dd6404989456227e6920c8286e77a10463dae23ed26240b",
+    "artifact_sha256": {
+      "esp/kernel.elf": "a92661ac485d1930e1efd97b3c6c74b9cec18aa3b8d39b285aeea534fb7ef836",
+      "esp/EFI/BOOT/BOOTX64.EFI": "64434e9e512fcd426fc4f5fdd5a00e99e362ca52ba30b7a0ffa9e18773cd976a",
+      "OVMF_CODE.fd": "0d362a7daf354c9b16cf6b257f6853a3e4e10b274de414060652b33d4e8f3730",
+      "OVMF_VARS.template.fd": "5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e"
+    },
+    "raw_qemu_exit": 33,
+    "passed": true,
+    "artifact_binding_passed": true,
+    "timed_out": false,
+    "qemu_version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)"
+  }
+]

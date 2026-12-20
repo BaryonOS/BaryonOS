@@ -299,6 +299,14 @@ remains open, not that a service already exists.
 <a id="basisprogrammas-en-appbeheer"></a>
 ### Basic applications and app management
 
+**Release requirement for FR-A01 and FR-A02 (20 December 2026).** New native documents
+and projects must default to [Baryon Universal Format (`.byuf`)](implementation/BYUF.md)
+on first save, including text-only work. Opening an existing file must preserve its
+format and original bytes until an explicit edit or conversion. Export is a separate
+action. A failed protected save must keep the draft available for recovery and must
+never fall back to plaintext. Native acceptance remains open pending the end-to-end
+Files and editor tests in the linked contract.
+
 | ID / user action | Native components / interfaces | Normal + failure scenarios | Profile | Evidence | Dependencies / blockers | Owner | Status | Rubric |
 |---|---|---|---|---|---|---|---|---|
 | FR-A01 — create, find and organize material/files | Native Materiaal app, catalog/volume client, search/metadata service | Create/open/search/organize/rename/move; no results, name conflict, revoked permission, stale revision and full storage | VM-FR; HW-FR | N,D,V,H | FR-O01–O07, native search index and usable capacity | apps/storage | open | U03,U05,A04,S06 |

@@ -1,0 +1,124 @@
+# Baryon Universal Format
+
+## Release contract
+
+On 20 December 2026 the project owner selected **Baryon Universal Format
+(`.byuf`) as the release default for new native documents and projects**.
+This requirement belongs to [FR-A01 and FR-A02](../FULL-TEST-RELEASE.md#basisprogrammas-en-appbeheer).
+The default applies to the first ordinary Save, even for a short note.
+A user creating “Orchard” gets `Orchard.byuf` without choosing a codec,
+configuring keys or creating a placeholder image. Files must remember the
+choice across sessions. A native release must pass the acceptance cases below.
+
+Existing files retain their type. Ordinary Save preserves the current source
+format if the editor can do so faithfully. Otherwise offer **Save a copy**
+and explain the limitations before writing. Conversion requires a separate
+destination and retains the original. Never migrate a disk or change a file
+when opening it. Import opaque source bytes if necessary for fidelity, or
+refuse the conversion. Explicit exports can remain ordinary Markdown, PNG or
+another supported exchange format. Source code, system files, raw media,
+executables and third-party formats keep their own contracts.
+
+**Implementation status.** The [SDK project API](../../sdk/byuf-project/src/lib.rs)
+implements the default for callers of `Broker::create`. The current desktop
+still needs the confined project service and application connection. A
+successful SDK test or the ability to identify the format cannot satisfy the
+release requirement. See the [measurements and limitations](../../experiments/byuf/REPORT.md).
+
+## User operations and acceptance
+
+| Case | Required result in Files and the editor |
+|---|---|
+| FirstSave | Create a text document and a mixed project by keyboard. Save without selecting a type. Show one suffix, the confirmed revision and a meaningful name in Files. Close and reopen both. |
+| UpdatePart | Edit one part. Preserve all remaining parts, including the original image, comments, revision semantics and unknown optional data. Deny a stale write. Compare untouched payloads byte for byte. |
+| DetectType | Recognise a valid project renamed to `.bin`. Reject unsupported or invalid framing even under a familiar suffix. A suffix alone never authorises parsing or execution. |
+| SeparateSearch | Grant search only. Find an indexed term. Observe no content-key request or content read. Reject reading or exporting the matching part. Show when the index is missing, stale or inaccessible. |
+| LockAndResume | Lock during read, edit and export. End the session. Deny stale handles, wrong keys and another object. Clear views, previews and scratch state. Reauthorise and reopen the confirmed revision after a cold restart. |
+| RecoverSave | Interrupt before and after commit, including a partial upload. Recover the last acknowledged revision or a fully confirmed newer one. Keep unsaved input recoverable under the same protection. Give an explicit choice on conflict. |
+| SaveFailure | Exercise full storage, bad name, collision, oversize, cancelled consent, failed randomness and denied key access. Retain the original, explain the error and offer retry. Never publish plaintext or silently drop a part. |
+| ExportCopy | Display destination, permissions and the exact omissions before creating a new file. Warn when encryption or history will be absent. Verify exported Markdown and PNG against source bytes with an independent reader. Cancellation leaves no partial public output. |
+| AccessibleWorkflow | Verify keyboard focus, screen-reader names and status, zoom, high contrast, reduced motion and understandable recovery in supported locales. Validate with users in addition to recording guest frames and serial markers. |
+
+The native demonstration must exercise a single connected user workflow on a
+disposable volume, including reboot and export. Preserve the relevant build,
+profile, revision and serial/UI evidence. Hardware, accessibility trials and
+release acceptance retain their separate evidence requirements.
+
+## Current interfaces and limits
+
+- [Format core](../../sdk/baryon-format/src/lib.rs) uses Rust `no_std + alloc`,
+  bounded `Storage` and `Keyring` interfaces and data-only records. The
+  [wire specification](../../experiments/byuf/BYUF.md) describes the PRV1
+  mutable project and BYUF1.1S immutable transfer profiles. A compact
+  directory enables selected reads. Only profitable eligible blocks use
+  DEFLATE before authenticated encryption. Small parts and images bypass
+  compression. Each reader needs an immutable source during validation.
+- [Routing](../../sdk/document-session/src/byuf.rs) checks the full magic,
+  profile, length, envelope count, padding and trailer for the small SDK
+  profile. Treat this result as an untrusted hint. Authenticate the manifest
+  and validate all entries, lengths, order, bounds, critical types and
+  overlaps before returning any payload. Reject `0x1001–0x1003` and
+  `0x8000–0xffff`. Treat optional `0x1004–0x7fff` records as inert.
+  Never run macros, embedded code or a file-supplied decoder. Authenticate
+  each requested part before disclosure. Full verification covers the entire
+  committed project. A partial read cannot attest to untouched media.
+- The [KEY1 binding](../../sdk/byuf-project/src/keys.rs) uses three independent
+  32-byte secrets, one each for content, metadata and search. Three separate
+  72-byte envelopes occupy the PRV1 slots in that order. KEY1
+  `SealRecord` and `UnsealRecord` bind the project ID, domain, object,
+  volume revision, kind and schema. The 128-byte bound applies to record
+  plaintext. IPC framing and context carry additional bytes. The SDK profile
+  and the host participant model use distinct key custody. A matching
+  signature alone cannot select a key policy.
+- [DocumentSession](../../sdk/document-session/src/lib.rs) uses the existing
+  v7 token-checked volume path. The current broker replaces a bounded
+  snapshot on save. The inner project starts at revision 1 each time.
+  The volume advances its own revision. The **64,896-byte encrypted limit**
+  includes all framing. This adapter buffers the small project and requires
+  one Markdown part, one tab-separated index and at most one PNG. It
+  refuses wider layouts and loss of an existing image. General streaming
+  and table updates are demonstrated by the separate host reader.
+- The trusted caller must restrict the broker to one authorised principal,
+  object, session and operation. Keep KEY1 and entropy endpoints out of
+  Files and the editor. Recheck grants before release of results. Bind
+  shutdown and lock to session invalidation. The approved experiment for
+  that process boundary remains confined to the integration branch.
+  The SDK library alone supplies no process separation. Preserve the
+  existing kernel ABI and volume service.
+- Preserve external freshness state independently of the untrusted file.
+  A valid previous copy can otherwise be replayed. Keep temporary data,
+  thumbnails, search caches and recovery material within the same access
+  boundary. Prevent secret output in diagnostics. Report visible lengths,
+  names and access patterns as potential disclosures. Memory clearing is
+  bounded to buffers under explicit control.
+
+## Product direction beyond the first profile
+
+These are design targets. A capability requires a documented compatible
+profile, migration path and measured benefit before deployment.
+
+| User need | Intended behaviour and proof |
+|---|---|
+| One project across tools | Combine structured text, formulas, tables, slides, layered images, vectors, colour profiles, annotations, layout, timelines, audio, video and 3D parts. Validate editing semantics with synthetic projects per domain. An opaque original alone does not establish editability. |
+| Recognisable files | Show a primary kind and additional authenticated labels such as Document, Image, Dataset, Presentation or Hybrid. In Orbital v2, keep familiar shortcuts and expose tools for the selected part. Show a generic locked item until authorised. Do not expose private titles in public headers. |
+| Durable reading | Supply a versioned schema, required features, reading order, units, alternative text and a simple protected rendition. Support reflow, fixed print presentation, speech and braille. Preserve unsupported optional parts exactly on save or open read-only. Maintain old/new reader fixtures and standalone public-format exports. |
+| Local search and AI | Keep a minimal searchable index under separate consent. Optional summaries and embeddings need a model identifier, source revision, rebuild and removal controls. Enforce object permissions before matching. Measure bytes read, input tokens with the actual tokenizer, latency, memory and recall. The current exact-term test makes no AI claim. |
+| Versions and collaboration | Retain confirmed snapshots with bounded history and explicit pruning. Evaluate content-defined chunking only within a permitted local scope. Support offline proposals between explicitly paired devices, visible conflicts, reviewer decisions, undo and replay-safe duplicate handling. Test concurrent edits and deletions before adopting a merge algorithm. |
+| Linked work | Allow a table or graphic to refer to an authorised object, part and pinned revision with an integrity digest. Require permission independently of the digest. Preview changes and require acceptance. Show missing sources, handle cycles and preserve a permitted offline copy on export. |
+| Portable protection | Support individually authorised recipients, recovery, rotation and removal for future versions. Keep recipient metadata private where feasible. Evaluate a reviewed hybrid ML-KEM-768 and X25519 profile separately from the small KEY1 records. Existing transfer tests use one pre-shared key. They give no post-quantum claim or remote revocation of old copies. |
+| Reliable recovery | Retain a protected original and write repaired data to a new file. Offer optional interleaved redundancy for external copies, with explicit storage cost and limits. Verify after repair. Keep independent backup, power-loss and key-loss tests. |
+| Responsive work | Compare selective access, progressive previews, reversible edits and bounded buffers on older and newer hardware. Evaluate compact framing below 4 KiB, acceleration or parallel workers only with reproducible gains, a scalar fallback and identical results. Restrict mapped views to immutable authorised pages. Decoding still consumes memory. |
+
+All operations are local by default. AI inference stays on-device. There is
+no telemetry, implicit sharing, central collaboration service or automatic
+cloud fallback. Avoid cross-user deduplication, access profiling, hidden
+payload channels, self-modifying documents and hardware-dependent archives.
+System executables stay in their existing loader and signed package path.
+Do not promise universal speedups, zero RAM, automatic anonymisation,
+permanent offline expiry or recovery from arbitrary damage.
+
+For the prospective key-establishment component see NIST,
+[Module-Lattice-Based Key-Encapsulation Mechanism Standard, FIPS 203
+(2024)](https://csrc.nist.gov/pubs/fips/203/final). Its inclusion here is
+a research reference. Distribution still requires component, licence,
+patent, interoperability and name review against the final implementation.

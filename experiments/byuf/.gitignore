@@ -1,0 +1,6 @@
+/work/
+/inputs/
+**/target/
+/guest/evidence/
+/guest/fixture/sectors
+/guest/fixture/report.bin

@@ -1,0 +1,19 @@
+# Locked reading sessions • host acceptance protocol
+
+Independent local exercise. Build the unchanged privacy example from the locked Rust sources in a temporary directory. Reuse the earlier synthetic storage and authenticated encryption routines. No personal data, durable secrets, account, network, OS change or production loader. Linux x86-64, Python 3.14 and the existing offline Rust 1.100.0 toolchain. Store no measurements of real user activity.
+
+The trusted test operator retains temporary wrapping keys and supplies the expected current revision independently of the files. A separate reader process receives only authorised working keys. Treat content (text and blocks) and search as independent grants. Calls on the host supervisor are serialised. A lock request must first cut off replies and prevent new work. A lock completes only after closing the old communication channel and confirming exit of the old reader. Failed shutdown must not silently reopen access. A later authorised open creates a fresh session. No hidden persistent search result.
+
+|Test|Method and required outcome|Reason|
+|---|---|---|
+|ClosedByDefault|Supply a genuine closed summary and try absent and unrelated authority. Reject both without granting read access. Verify a correct opening as positive control.|Absence of a key must never enable fallback.|
+|ExactEdition|Generate two editions with the earlier generator, 32 × 65,536 bytes each. Verify the complete approved edition byte by byte, including changed block 17 and digest in the locked summary. Reject the old revision even with its own matching key when the current trusted revision is newer. Reject a mixed summary and store.|The version on disk cannot be its own authority.|
+|SeparateScopes|Allow only requested operations. Require correct local search data with its grant. Deny cross-scope reads in both directions.|Opening text must not grant searches.|
+|InFlightLock|Pause after decrypting a block but before transferring its bytes. Lock. Require no pending result, no subsequent block or summary, and confirmed reader exit.|Revocation also covers work already started.|
+|QueuedSearchLock|Wait for a complete search reply in the private channel before lock, discard that channel and require no result through the session. Previously delivered bytes are outside the claim.|A queued reply is not a new grant.|
+|FreshSession|Repeated lock is safe. Open through a fresh authorised session. Old handles remain unusable. Check at least ten alternating sessions, verify all child exits and compare input files before and after.|No stale access or mutation by the reader.|
+|UnexpectedExit|End the worker independently and require the next request to fail closed. No automatic restart.|Failure cannot imply authority.|
+
+Hard requirements have zero tolerance. Use explicit checkpoints rather than sleeps. Bound all waits, reap every child and report failures. No timing target. The observer retains privileged test material, so success does not demonstrate a secure master-key store, physical erasure, durable freshness or OS-wide locking.
+- **JointLock.** Hold both grants in the same authorised interval. Pause the reader after block authentication and queue one complete search response. A single close must prevent both deliveries, stop both workers, reject another request for authority and make the previous interval unusable after reopening. Bind grants to the same sealed edition observed by the read-only transaction. Deny a search request in a content-only interval and vice versa. A new approved interval must remain possible.
+- **ChangedStore.** Replace only a disposable copy of the database with the other valid edition after approval but before opening the reader. Expect explicit refusal from the read-only transaction before working keys are sent. A repeated request must remain denied within that interval.

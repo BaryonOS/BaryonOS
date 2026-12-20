@@ -1,0 +1,305 @@
+#![no_std]
+#![forbid(unsafe_code)]
+//! BYUF document operations for a broker with already granted KEY1 and v7 endpoints.
+//! No global handles, key caching, automatic format conversion or fallback.
+extern crate alloc;
+mod keys;
+use alloc::vec::Vec;
+use baryon_format::{Bytes, Domain, Error as Format, Head, Project, Storage, IMAGE, INDEX, TEXT};
+use keys::Bound;
+pub use keys::{fill, Broker};
+use nieuw_os_catalog_client::Transport as Volume;
+use nieuw_os_document_session::{
+    byuf::{identify, Kind, MAX_BYTES},
+    volume::{DocumentSession, Error as StorageError},
+    SaveOutcome,
+};
+use nieuw_os_keyring_client::Transport;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    Format(Format),
+    Volume(StorageError),
+    Unsupported,
+    InvalidPart,
+}
+impl From<StorageError> for Error {
+    fn from(e: StorageError) -> Self {
+        Self::Volume(e)
+    }
+}
+impl From<Format> for Error {
+    fn from(e: Format) -> Self {
+        Self::Format(e)
+    }
+}
+type Result<T> = core::result::Result<T, Error>;
+type Core<T> = core::result::Result<T, Format>;
+
+pub struct Parts<'a> {
+    pub markdown: &'a [u8],
+    /// Empty for a text-only document. An existing image cannot be omitted on save.
+    pub png: &'a [u8],
+    pub index: &'a [u8],
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    Markdown,
+    Png,
+}
+impl Part {
+    fn kind(self) -> u16 {
+        match self {
+            Self::Markdown => TEXT,
+            Self::Png => IMAGE,
+        }
+    }
+    fn suffix(self) -> &'static [u8] {
+        match self {
+            Self::Markdown => b".md",
+            Self::Png => b".png",
+        }
+    }
+    fn check(self, d: &[u8]) -> Result<()> {
+        match self {
+            Self::Markdown if core::str::from_utf8(d).is_ok() => Ok(()),
+            Self::Png if d.starts_with(b"\x89PNG\r\n\x1a\n") => Ok(()),
+            _ => Err(Error::InvalidPart),
+        }
+    }
+}
+
+struct Buffer<'a> {
+    source: &'a [u8],
+    encoded: Vec<u8>,
+}
+impl Storage for Buffer<'_> {
+    fn extent(&self) -> Core<u64> {
+        Ok((self.source.len() + self.encoded.len()) as u64)
+    }
+    fn read(&mut self, at: u64, out: &mut [u8]) -> Core<()> {
+        let at = usize::try_from(at).map_err(|_| Format::Bounds)?;
+        out.copy_from_slice(
+            self.source
+                .get(at..)
+                .and_then(|b| b.get(..out.len()))
+                .ok_or(Format::Bounds)?,
+        );
+        Ok(())
+    }
+    fn write(&mut self, at: u64, b: &[u8]) -> Core<()> {
+        if !self.source.is_empty() || at != self.encoded.len() as u64 {
+            return Err(Format::Bounds);
+        }
+        if b.len() > MAX_BYTES - self.encoded.len() {
+            return Err(Format::TooLarge);
+        }
+        self.encoded.extend_from_slice(b);
+        Ok(())
+    }
+    fn trim(&mut self, _: u64) -> Core<()> {
+        Err(Format::Unsupported)
+    }
+    fn flush(&mut self) -> Core<()> {
+        Ok(())
+    }
+}
+impl<T: Transport> Broker<T> {
+    /// Create a new native document in the granted slot. No implicit export.
+    /// On a failed write the caller must keep the original input for retry.
+    pub fn create<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        title: &str,
+        parts: Parts<'_>,
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
+        self.permit(Domain::Content)?;
+        self.permit(Domain::Search)?;
+        let stem = title.strip_suffix(".byuf").unwrap_or(title);
+        if stem.trim().is_empty() {
+            return Err(Error::InvalidPart);
+        }
+        let mut name = [0; 32]; // v7 object name, including the native suffix
+        let n = stem.len();
+        if n > name.len() - b".byuf".len() {
+            return Err(Error::InvalidPart);
+        }
+        name[..n].copy_from_slice(stem.as_bytes());
+        name[n..n + 5].copy_from_slice(b".byuf");
+        doc.create_available(self.object, &name[..n + 5])?;
+        self.save(doc, parts, rng)
+    }
+
+    pub fn open<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>, object: u64) -> Result<()> {
+        self.check_object(object)?;
+        self.ready()?;
+        if doc.volume().is_closed() {
+            return Err(StorageError::Closed.into());
+        }
+        doc.open(object)?;
+        let verified = self.access(doc, |_, _, _| Ok(()));
+        if verified.is_err() {
+            doc.release()?;
+        }
+        verified
+    }
+    fn access<V: Volume, R>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        f: impl FnOnce(&Project, &mut Buffer<'_>, &mut Bound<'_, T>) -> Core<R>,
+    ) -> Result<R> {
+        self.ready()?;
+        if doc.is_dirty() {
+            return Err(StorageError::UnsavedChanges.into());
+        }
+        self.check_object(doc.draft().ok_or(StorageError::NotLoaded)?.object)?;
+        let stat = doc.metadata()?;
+        let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
+        if draft.loaded_revision != stat.revision {
+            return Err(StorageError::Conflict.into());
+        }
+        let b = draft.contents;
+        if identify(b) != Some(Kind::Project) || b[13] != 3 {
+            return Err(Error::Unsupported);
+        }
+        // The v7 object and content revision are bound by every KEY1 record.
+        // This footer locator is only trusted after KEY1 and directory authentication.
+        let head = Head {
+            revision: 1,
+            end: b.len() as u64,
+            root: *blake3::hash(&b[b.len() - 512..]).as_bytes(),
+        };
+        let mut keys = Bound {
+            broker: self,
+            version: stat.version_revision,
+            head: Some(head),
+            rng: None,
+        };
+        let mut s = Buffer {
+            source: b,
+            encoded: Vec::new(),
+        };
+        let p = Project::open(&mut s, &mut keys)?;
+        let images = p.blocks(IMAGE);
+        if images > 1
+            || p.record_count() != 2 + images
+            || p.blocks(TEXT) != 1
+            || p.blocks(INDEX) != 1
+        {
+            return Err(Error::Unsupported);
+        }
+        let result = f(&p, &mut s, &mut keys)?;
+        self.ready()?;
+        Ok(result)
+    }
+    pub fn search<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        word: &str,
+    ) -> Result<bool> {
+        self.permit(Domain::Search)?;
+        self.access(doc, |p, s, k| p.search(s, k, word))
+    }
+    pub fn with_part<V: Volume, R>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        part: Part,
+        render: impl FnOnce(&[u8]) -> R,
+    ) -> Result<R> {
+        self.permit(Domain::Content)?;
+        let bytes: Bytes = self.access(doc, |p, s, k| p.read(s, k, part.kind(), 0))?;
+        part.check(&bytes)?;
+        Ok(render(&bytes))
+    }
+    /// Export only after an explicit destination choice. Never overwrite another object.
+    pub fn export<V: Volume, W: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        part: Part,
+        dest: &mut DocumentSession<'_, W>,
+        object: u64,
+        name: &[u8],
+    ) -> Result<SaveOutcome> {
+        if !name.ends_with(part.suffix()) {
+            return Err(Error::InvalidPart);
+        }
+        self.with_part(doc, part, |bytes| -> Result<SaveOutcome> {
+            dest.create_available(object, name)?;
+            dest.replace_contents(bytes)?;
+            Ok(dest.save()?)
+        })?
+    }
+
+    /// The caller stages a new object via create_available or opens a confirmed
+    /// project. Reject unknown records rather than dropping them during edits.
+    pub fn save<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        parts: Parts<'_>,
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
+        self.permit(Domain::Content)?;
+        self.permit(Domain::Search)?;
+        if doc.is_closed() {
+            return Err(StorageError::Closed.into());
+        }
+        let parity = if doc.has_saved_document() {
+            self.access(doc, |p, s, k| {
+                if p.blocks(IMAGE) != 0 && parts.png.is_empty() {
+                    return Err(Format::Missing);
+                }
+                p.verify(s, k)?;
+                Ok(p.has_parity())
+            })?
+        } else {
+            false
+        };
+        let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
+        self.check_object(draft.object)?;
+        if !doc.has_saved_document() && !draft.contents.is_empty() {
+            return Err(StorageError::UnsavedChanges.into());
+        }
+        Part::Markdown.check(parts.markdown)?;
+        if !parts.png.is_empty() {
+            Part::Png.check(parts.png)?;
+        }
+        let index = core::str::from_utf8(parts.index).map_err(|_| Error::InvalidPart)?;
+        if index.is_empty()
+            || index
+                .lines()
+                .any(|l| !l.split_once('\t').is_some_and(|(key, _)| !key.is_empty()))
+        {
+            return Err(Error::InvalidPart);
+        }
+        let mut keys = Bound {
+            broker: self,
+            version: draft.loaded_revision.checked_add(1).ok_or(Format::Bounds)?,
+            head: None,
+            rng: Some(rng),
+        };
+        let mut s = Buffer {
+            source: &[],
+            encoded: Vec::new(),
+        };
+        let mut items = [
+            (INDEX, parts.index),
+            (TEXT, parts.markdown),
+            (IMAGE, parts.png),
+        ]
+        .into_iter()
+        .filter(|(kind, data)| *kind != IMAGE || !data.is_empty());
+        Project::create(&mut s, &mut keys, parity, |buf| {
+            let Some((kind, bytes)) = items.next() else {
+                return Ok(None);
+            };
+            buf.get_mut(..bytes.len())
+                .ok_or(Format::TooLarge)?
+                .copy_from_slice(bytes);
+            Ok(Some((kind, bytes.len())))
+        })?;
+        self.ready()?;
+        doc.replace_contents(&s.encoded)?;
+        Ok(doc.save()?)
+    }
+}
