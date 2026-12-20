@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "db5f0760f83e9e21bdf3a63bd55387d4d0291983",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-nas-demo",
+  "task": "Issue #274 - N01 host demonstration language",
+  "previous_score": 49,
+  "summary": "Localise the displayed limitation in the host demo. No change to native NAS, permissions, stored fixtures, protocol or product score."
+}

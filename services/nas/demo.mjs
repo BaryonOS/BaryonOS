@@ -33,7 +33,9 @@ try {
   process.stdout.write(JSON.stringify({ prototype: 'N01 Node-hostprototype', result: 'passed',
     checks: ['authenticated-encryption-roundtrip', 'real-ciphertext-storage', 'explicit-peer-internet-policy',
       'administrator-eviction-without-user-key', 'stale-upload-denied'],
-    boundary: 'Geen TLS, sockets, echte NAS of native OS-integratie; uitsluitend synthetische data.' }, null, 2) + '\n');
+    boundary: process.argv.slice(2).includes('--locale=nl')
+      ? 'Geen TLS, sockets, echte NAS of native OS-integratie; uitsluitend synthetische data.'
+      : 'Synthetic data only. No TLS, sockets, real NAS or native OS integration.' }, null, 2) + '\n');
 } finally {
   store.close();
   fs.rmSync(store.directory, { recursive: true, force: true });

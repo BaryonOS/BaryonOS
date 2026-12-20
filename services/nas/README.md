@@ -27,7 +27,11 @@ P01–P04 **0/5 → 0/5**, no new rubric points.
 
 ## Running
 
-From the project root, with Node.js 24:
+The N01 demo describes its limits in English by default. Run
+`node services/nas/demo.mjs --locale=nl` for the Dutch notice. Only the
+`boundary` text changes. The prototype and check identifiers stay the same.
+
+Run the following commands from the project root with the Node.js version pinned in [CI](../../.github/workflows/ci.yml).
 
 ```sh
 node services/nas/demo.mjs
