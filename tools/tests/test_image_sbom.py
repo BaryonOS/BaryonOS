@@ -53,7 +53,8 @@ class ImageSbomTests(unittest.TestCase):
             f'[[package]]\nname = "{c["name"]}"\nversion = "{c["version"]}"\n'
             f'source = "{image_sbom.sbom.CRATES_IO}"\nchecksum = "{checksum}"\n'
             for c in NOTICES if c["source"] == "crates.io")
-        self.files = {"Cargo.lock": ("version = 4\n" + registry).encode()}
+        self.files = {"Cargo.lock": ("version = 4\n" + registry).encode(),
+                      "sdk/Cargo.lock": b"version = 4\n"}
         tree.files = self.files
         tree.named.side_effect = lambda name: [p for p in self.files if Path(p).name == name]
         tree.read.side_effect = self.files.__getitem__
@@ -103,6 +104,20 @@ class ImageSbomTests(unittest.TestCase):
         self.assertEqual(ancestor["hashes"][0]["content"], hashlib.sha256(b"original archive").hexdigest())
         self.files[directory + "/src/lib.rs"] = b"changed local source"
         self.assertNotEqual(before["hashes"], linked_hmac()["hashes"])
+
+    def test_only_linked_workspaces_can_supply_registry_sources(self):
+        # The Photos app links a patched decoder. Its separate diagnostics tool
+        # resolves the same name and version from crates.io.
+        registry = self.files["Cargo.lock"]
+        self.files["Cargo.lock"] = b"version = 4\n"
+        self.files["services/image-codec/diagnostics/Cargo.lock"] = registry
+        with self.assertRaisesRegex(image_sbom.ImageSbomError, "found 0"):
+            self.run_build()
+        self.files["sdk/examples/calculator/Cargo.lock"] = registry
+        self.assertTrue(self.run_build()["components"])
+        del self.files["sdk/examples/calculator/Cargo.lock"]
+        self.files["sdk/Cargo.lock"] = registry
+        self.assertTrue(self.run_build()["components"])
 
     def test_missing_or_ambiguous_linked_source_refuses_the_inventory(self):
         lock = self.files["Cargo.lock"]

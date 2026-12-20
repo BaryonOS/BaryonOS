@@ -33,9 +33,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import crate_notices  # noqa: E402
 import package_windows_qemu  # noqa: E402
-import sbom  # noqa: E402
+import sbom_sources as sbom  # noqa: E402
 from common import ROOT, sha256, source_hash  # noqa: E402
-from sbom import MPL_CUT_OFF, PROJECT_LICENCE  # noqa: E402
+from sbom_sources import MPL_CUT_OFF, PROJECT_LICENCE  # noqa: E402
 
 ESP_FILES = {"EFI/BOOT/BOOTX64.EFI": "loader", "kernel.elf": "kernel"}
 # Embedded ELFs tools/build.py records outside materiaal.apps, and the SDK package that builds each.
@@ -235,10 +235,15 @@ def third_party(manifest: dict, elves: list[tuple[str, str, str]], blobs: dict[s
     return components
 
 
-def bind_sources(components: list[dict], root: Path, commit: str) -> None:
-    # Read only this commit. The repository-wide first-party register requires full Git history.
+def bind_sources(components: list[dict], root: Path, commit: str, packages: set[str]) -> None:
+    # Resolve only the workspaces in link_set. Diagnostics can use an upstream
+    # release whose patched counterpart is the only one linked into the image.
     tree = sbom.Tree(root, commit)
-    registry, _ = sbom.crates(tree, [p for p in tree.named("Cargo.lock") if not sbom.in_vendor(p)])
+    locks = {"Cargo.lock"}
+    for package in packages:
+        lock = f"sdk/examples/{package}/Cargo.lock"
+        locks.add(lock if lock in tree.files else "sdk/Cargo.lock")
+    registry, _ = sbom.crates(tree, sorted(locks))
     sources = registry + sbom.vendored(tree)
     for component in components:
         if component["type"] != "library":
@@ -289,7 +294,7 @@ def build(manifest_path: Path, esp: Path, root: Path = ROOT) -> dict:
                    for name, value, package in elves]
     blobs = {path: read(esp / path) for path in sorted(ESP_FILES)}
     components += third_party(manifest, elves, blobs, root)
-    bind_sources(components, root, commit)
+    bind_sources(components, root, commit, {package for _, _, package in elves})
     return {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
         "metadata": {
