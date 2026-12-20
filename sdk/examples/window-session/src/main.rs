@@ -20,7 +20,7 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, SessionStop, APP_CLOSE_REQUEST},
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -490,19 +490,33 @@ fn run() -> ! {
                 .unwrap_or_else(|| fail(37));
             input_backlog = true;
             for _ in 0..4 {
-                let offer = match input.peek() {
-                    Ok(Peek::Empty) => {
-                        input_backlog = false;
-                        break;
-                    }
-                    Ok(Peek::Offer(o)) => o,
-                    Err(_) => fail(15),
+                let offer = match input.outstanding() {
+                    Some(offer) => offer,
+                    None => match input.peek() {
+                        Ok(Peek::Empty) => {
+                            input_backlog = false;
+                            break;
+                        }
+                        Ok(Peek::Offer(o)) => o,
+                        Err(_) => fail(15),
+                    },
                 };
+                let mut refuse = false;
+                if !scene.shell.blocks_apps() && scene.session_action(offer.event()) {
+                    match close_requests.before_session_action(
+                        turn_now,
+                        &queues[scene.focused],
+                        pending[scene.focused].is_some(),
+                    ) {
+                        Delivery::Wait => break,
+                        Delivery::Refuse => refuse = true,
+                        Delivery::Deliver => {}
+                    }
+                }
                 input_events = input_events.checked_add(1).unwrap_or_else(|| fail(16));
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
                 if input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded {
-                    close_requests.cancel_stop();
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_palette_input(&mut damage);
@@ -515,6 +529,9 @@ fn run() -> ! {
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                     continue;
                 }
+                if refuse {
+                    continue;
+                }
                 let previous = scene.focused;
                 let previous_mode = scene.workspace_mode();
                 let previous_bodies = scene.windows.map(|window| window.body);
@@ -524,19 +541,6 @@ fn run() -> ! {
                     queues.get(i).map_or(0, Queue::generation)
                 });
                 let event = offer.event();
-                // Never carry a delayed power request into the next user action.
-                match event {
-                    Event::Key(key) if key.action == KeyAction::Press => {
-                        close_requests.cancel_stop()
-                    }
-                    Event::Mouse { input, .. }
-                        if input.changed.bits() & input.buttons.bits() != 0 =>
-                    {
-                        close_requests.cancel_stop()
-                    }
-                    Event::Cancel(_) => close_requests.cancel_stop(),
-                    _ => {}
-                }
                 let was_blocked = scene.shell.blocks_apps();
                 let was_hidden = scene.shell.hidden;
                 let overlay_was_open = scene.overlay_is_open();
@@ -610,7 +614,26 @@ fn run() -> ! {
                         command: ShellCommand::None,
                     },
                 };
-                if effect.changed {
+                let power = match effect.command {
+                    ShellCommand::Shutdown => Some(9),
+                    ShellCommand::Restart => Some(10),
+                    _ if !effect.consumed
+                        && matches!(event, Event::Key(key)
+                        if key.key == PhysicalKey::F10 && !key.modifiers.shift() && key.action == KeyAction::Press) =>
+                    {
+                        Some(9)
+                    }
+                    _ => None,
+                };
+                if let Some(op) = power {
+                    if scene.prepare_session_stop().unwrap_or_else(|_| fail(17)) {
+                        send(
+                            boot.registry,
+                            &Outgoing::new(CONTROL, &[op]).unwrap_or_else(|_| fail(18)),
+                        );
+                    }
+                }
+                if effect.changed || power.is_some() {
                     scene.cancel_pointer();
                     damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
                 }
@@ -641,17 +664,6 @@ fn run() -> ! {
                             .is_err()
                         {
                             scene.shell.quantum_update(&[quantum::FAILED]);
-                        }
-                    }
-                    ShellCommand::Shutdown | ShellCommand::Restart => {
-                        if scene.prepare_session_stop().unwrap_or_else(|_| fail(17)) {
-                            close_requests.request_stop(
-                                if effect.command == ShellCommand::Restart {
-                                    SessionStop::Restart
-                                } else {
-                                    SessionStop::Shutdown
-                                },
-                            );
                         }
                     }
                     _ => {}
@@ -690,16 +702,9 @@ fn run() -> ! {
                                 }
                             }
                         }
-                        // Shift+F10 is the app context-menu chord, not shutdown.
+                        // Shift+F10 remains the app context-menu chord.
                         Event::Key(key)
-                            if key.key == PhysicalKey::F10 && !key.modifiers.shift() =>
-                        {
-                            if key.action == KeyAction::Press
-                                && scene.prepare_session_stop().unwrap_or_else(|_| fail(17))
-                            {
-                                close_requests.request_stop(SessionStop::Shutdown);
-                            }
-                        }
+                            if key.key == PhysicalKey::F10 && !key.modifiers.shift() => {}
                         Event::Key(key) => {
                             if scene.focused_visible() {
                                 if copy_gesture(key) {
@@ -1205,14 +1210,6 @@ fn run() -> ! {
                         .unwrap_or_else(|_| fail(18)),
                 );
             }
-        }
-        if let Some(stop) =
-            close_requests.take_stop_ready(queues, pending.iter().any(Option::is_some))
-        {
-            send(
-                boot.registry,
-                &Outgoing::new(CONTROL, &[stop as u8]).unwrap_or_else(|_| fail(18)),
-            );
         }
         // ADR-CURSOR-APP-ROLE-20261217 item 7: the pointer recipient's own role,
         // otherwise the compositor's; damage only on change.

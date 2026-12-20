@@ -205,44 +205,51 @@ fn keyring_lock_does_not_retry_late_or_after_a_terminal_error() {
 }
 
 #[test]
-fn session_stop_preserves_the_last_edit_and_expires_on_new_input() {
-    use nieuw_os_window_session::app_exit::SessionStop;
+fn session_action_waits_for_the_last_letter_before_focus_cancellation() {
+    use nieuw_os_window_session::app_exit::Delivery;
+    use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
     let mut queue = Queue::new(42, 1, 7).unwrap();
-    queue.push(Event::Cancel(CancelReason::Resync)).unwrap();
+    queue
+        .push(Event::Key(KeyboardEvent {
+            key: PhysicalKey::J,
+            modifiers: Default::default(),
+            action: KeyAction::Press,
+        }))
+        .unwrap();
     let mut closing = CloseRequests::default();
-    closing.request_stop(SessionStop::Restart);
-    assert!(closing.has_pending());
     assert_eq!(
-        closing.take_stop_ready(core::slice::from_ref(&queue), false),
-        None
+        closing.before_session_action(10, &queue, false),
+        Delivery::Wait
     );
     let offer = queue.handle(42, &request(Operation::Peek, 1, 0)).unwrap();
     assert_eq!(
-        closing.take_stop_ready(core::slice::from_ref(&queue), false),
-        None
+        closing.before_session_action(11, &queue, false),
+        Delivery::Wait
     );
     queue
         .handle(42, &request(Operation::Ack, 2, sequence(&offer)))
         .unwrap();
     assert_eq!(
-        closing.take_stop_ready(core::slice::from_ref(&queue), true),
-        None
+        closing.before_session_action(12, &queue, true),
+        Delivery::Wait
     );
     assert_eq!(
-        closing.take_stop_ready(core::slice::from_ref(&queue), false),
-        Some(SessionStop::Restart)
+        closing.before_session_action(13, &queue, false),
+        Delivery::Deliver
+    );
+    queue.cancel(CancelReason::FocusLost).unwrap();
+    // A non-polling client cannot arm a delayed stop or strand the next offer.
+    assert_eq!(
+        closing.before_session_action(500, &queue, false),
+        Delivery::Wait
     );
     assert_eq!(
-        closing.take_stop_ready(core::slice::from_ref(&queue), false),
-        None
+        closing.before_session_action(520, &queue, false),
+        Delivery::Refuse
     );
-    closing.request_stop(SessionStop::Shutdown);
-    closing.request(0).unwrap();
-    closing.cancel_stop();
+    queue.retire();
     assert_eq!(
-        closing.take_stop_ready(core::slice::from_ref(&queue), false),
-        None
+        closing.before_session_action(521, &queue, false),
+        Delivery::Deliver
     );
-    assert!(closing.take_ready(0, &queue, false, true));
-    assert!(!closing.has_pending());
 }

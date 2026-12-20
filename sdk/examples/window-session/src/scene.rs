@@ -1774,6 +1774,24 @@ impl Scene {
         }
     }
 
+    /// Entering Session or Settings can cancel the focused app's input
+    /// before the power control itself is used. Never delay the lock chord.
+    pub fn session_action(&self, event: nieuw_os_input_core::Event) -> bool {
+        use nieuw_os_input_core::Event;
+        match event {
+            Event::Key(key) if key.action != KeyAction::Release => {
+                key.key == PhysicalKey::Menu
+                    || (key.key == PhysicalKey::F10 && !key.modifiers.shift())
+                    || (key.key == PhysicalKey::I && desktop_shortcut(key))
+            }
+            Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
+                (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
+                    || self.orbit().settings.contains(x as i32, y as i32)
+            }
+            _ => false,
+        }
+    }
+
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work
     /// decision must be reachable even when requested from another window.
     pub fn prepare_session_stop(&mut self) -> Result<bool, Invalid> {

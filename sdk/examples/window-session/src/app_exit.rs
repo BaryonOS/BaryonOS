@@ -35,20 +35,42 @@ pub fn close_request(
         .then_some(index)
 }
 
-/// Existing compositor-to-init CONTROL requests.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SessionStop {
-    Shutdown = 9,
-    Restart = 10,
+pub enum Delivery {
+    Deliver,
+    Wait,
+    Refuse,
 }
 
 /// Preserve input ordering across the separate app-input and init-control paths.
 #[derive(Default)]
 pub struct CloseRequests {
     pending: u8,
-    stop: Option<SessionStop>,
+    waiting_since: Option<u64>,
 }
 impl CloseRequests {
+    /// Keep the original compositor offer unacknowledged until the last
+    /// edit is delivered. A stalled client cannot hold later input forever.
+    pub fn before_session_action(
+        &mut self,
+        now: u64,
+        input: &Queue,
+        reply_pending: bool,
+    ) -> Delivery {
+        if self
+            .waiting_since
+            .is_some_and(|start| now.saturating_sub(start) >= 20)
+        {
+            self.waiting_since = None;
+            return Delivery::Refuse;
+        }
+        if input.has_pending() || reply_pending {
+            self.waiting_since.get_or_insert(now);
+            return Delivery::Wait;
+        }
+        self.waiting_since = None;
+        Delivery::Deliver
+    }
     pub fn request(&mut self, slot: usize) -> Result<(), Invalid> {
         if slot >= MAX_APPS {
             return Err(Invalid);
@@ -57,23 +79,7 @@ impl CloseRequests {
         Ok(())
     }
     pub fn has_pending(&self) -> bool {
-        self.pending != 0 || self.stop.is_some()
-    }
-    pub fn request_stop(&mut self, stop: SessionStop) {
-        self.stop = Some(stop);
-    }
-    pub fn cancel_stop(&mut self) {
-        self.stop = None;
-    }
-    pub fn take_stop_ready(
-        &mut self,
-        queues: &[Queue],
-        reply_pending: bool,
-    ) -> Option<SessionStop> {
-        if self.stop.is_none() || reply_pending || queues.iter().any(Queue::has_pending) {
-            return None;
-        }
-        self.stop.take()
+        self.pending != 0
     }
     pub fn take_ready(
         &mut self,
