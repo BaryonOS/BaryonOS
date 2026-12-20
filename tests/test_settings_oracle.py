@@ -17,8 +17,8 @@ import run_settings as rs  # noqa: E402
 import volume_disk as vd  # noqa: E402
 
 
-def settings(theme: int, motion: int, scale: int, contrast: int = 0, size: int = 0, keep: int = 0) -> bytes:
-    return bytes([theme, motion]) + scale.to_bytes(2, "little") + bytes([contrast, size, keep, 0])
+def settings(theme: int, motion: int, scale: int, contrast: int = 0, size: int = 0, flags: int = 0) -> bytes:
+    return bytes([theme, motion]) + scale.to_bytes(2, "little") + bytes([contrast, size, flags, 0])
 
 
 def record(generation: int, current: bytes, previous: bytes | None, *, schema: int = 3,
@@ -128,10 +128,10 @@ class RecordOracle(unittest.TestCase):
             rs.decode_record(bytes(95))
 
     def test_unknown_schema_with_valid_digest(self):
-        self.assertEqual(rs.decode_record(record(1, A1, None, schema=4)), ("unsupported",))
+        self.assertEqual(rs.decode_record(record(1, A1, None, schema=5)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))
 
-    def test_pointer_bytes_exist_only_in_schema_3(self):
+    def test_pointer_bytes_start_in_schema_3(self):
         pointer = settings(1, 0, 100, 1, 2, 1)
         self.assertEqual(rs.decode_record(record(1, pointer, None)), ("good", 1, value(pointer), None))
         for bad in (settings(1, 0, 100, 0, 3), settings(1, 0, 100, 0, 0, 2), A1[:7] + b"\x01"):
@@ -140,6 +140,20 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.decode_record(record(1, A2, None, schema=2)), ("good", 1, value(A2), None))
         for bad in (settings(1, 0, 100, 0, 1), settings(1, 0, 100, 0, 0, 1)):
             self.assertEqual(rs.decode_record(record(1, bad, None, schema=2)), ("bad",))
+
+    def test_primary_button_is_independent_of_visibility_in_both_values(self):
+        right = settings(1, 0, 100, 1, 2, flags=0b10)
+        visible_right = settings(2, 1, 125, 0, 1, flags=0b11)
+        for current, previous in ((right, A1), (A1, visible_right), (visible_right, right)):
+            raw = record(2, current, previous, schema=4)
+            self.assertEqual(rs.decode_record(raw), ("good", 2, value(current), value(previous)))
+            self.assertEqual(rs.encode_record(2, value(current), value(previous)), raw)
+            self.assertEqual(rs.expected_recovery([record(1, A1, None), raw]), (2, value(current), 0))
+        for schema in (1, 2, 3, 4):
+            for offset in (30, 38):
+                bad = record(2, A1, A1, schema=schema, patch={offset: 4 if schema == 4 else 2})
+                self.assertEqual(rs.decode_record(bad), ("bad",))
+                self.assertEqual(rs.expected_recovery([record(1, A1, None), bad]), (1, value(A1), 0))
 
     def test_previous_schema_decodes_with_standard_contrast_only(self):
         old, older = settings(1, 0, 100), settings(0, 0, 125)
@@ -155,7 +169,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.expected_recovery([good1, bad]), (1, value(A1), 0))
         self.assertEqual(rs.expected_recovery([bad, rs.damaged(good1)]), (0, 0, rs.CORRUPT))
         self.assertEqual(rs.expected_recovery([good2, record(2, A1, A2)]), (0, 0, rs.CORRUPT))
-        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=4)]), (0, 0, rs.UNSUPPORTED))
+        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=5)]), (0, 0, rs.UNSUPPORTED))
         self.assertEqual(rs.expected_recovery([bytes(96), bytes(96)]), (0, 0, 3))
 
     def test_fixture_values_match_the_app_encoding(self):

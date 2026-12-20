@@ -146,6 +146,7 @@ pub enum Target {
     Motion,
     PointerSize,
     KeepPointer,
+    PrimaryButton,
     Reset,
     UndoReset,
     Access,
@@ -178,6 +179,7 @@ impl Target {
             Self::KeepPointer => 87,
             Self::Reset => 88,
             Self::UndoReset => 89,
+            Self::PrimaryButton => 90,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -199,6 +201,7 @@ impl Target {
             87 => Self::KeepPointer,
             88 => Self::Reset,
             89 => Self::UndoReset,
+            90 => Self::PrimaryButton,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -227,6 +230,7 @@ impl Target {
             },
             Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
             Self::KeepPointer => UI.keep_pointer,
+            Self::PrimaryButton => UI.primary_left,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
             Self::Access => UI.permissions,
@@ -243,9 +247,12 @@ impl Target {
         match self {
             Self::Search => Icon::Search,
             Self::Category(i) => CATEGORIES[i].1,
-            Self::About | Self::Theme | Self::Motion | Self::KeepPointer | Self::PointerSize => {
-                Icon::Settings
-            }
+            Self::About
+            | Self::Theme
+            | Self::Motion
+            | Self::KeepPointer
+            | Self::PointerSize
+            | Self::PrimaryButton => Icon::Settings,
             Self::Reset | Self::UndoReset => Icon::Settings,
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
@@ -349,14 +356,19 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
                 .map(|label| label.split_once(" · ").map_or(label, |(_, name)| name))
                 .any(|name| matches(name, query));
             theme_matches
-                || [labels.reduce, labels.pointer_standard, labels.keep_pointer]
-                    .into_iter()
-                    .any(|label| {
-                        matches(
-                            label.split_once(" · ").map_or(label, |(name, _)| name),
-                            query,
-                        )
-                    })
+                || [
+                    labels.reduce,
+                    labels.pointer_standard,
+                    labels.keep_pointer,
+                    labels.primary_left,
+                ]
+                .into_iter()
+                .any(|label| {
+                    matches(
+                        label.split_once(" · ").map_or(label, |(name, _)| name),
+                        query,
+                    )
+                })
         });
     let extra_privacy = !category_matches(PRIVACY, query)
         && [
@@ -393,6 +405,7 @@ fn matches(text: &str, query: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
+    pub right_primary: bool,
     category: usize,
     theme: Theme,
     focus_visible: bool,
@@ -406,6 +419,7 @@ impl Default for Settings {
 impl Settings {
     pub const fn new() -> Self {
         Self {
+            right_primary: false,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -483,6 +497,7 @@ impl Settings {
                 Target::Motion,
                 Target::PointerSize,
                 Target::KeepPointer,
+                Target::PrimaryButton,
             ],
             PRIVACY => &[Target::Access, Target::Lock, Target::Recovery],
             _ => &[],
@@ -523,7 +538,10 @@ impl Settings {
             out[at] = Some(Entry {
                 target,
                 bounds: physical(area, scale, l.bounds(target, row, rows)),
-                label: target.label(self.theme, view.reduced_motion, view.pointer),
+                label: match target {
+                    Target::PrimaryButton if self.right_primary => UI.primary_right,
+                    _ => target.label(self.theme, view.reduced_motion, view.pointer),
+                },
                 icon: match target {
                     Target::Motion if view.reduced_motion => Icon::Check,
                     Target::KeepPointer if view.pointer.1 => Icon::Check,
@@ -733,7 +751,7 @@ pub enum Kind {
 /// shell shows its unavailable notice and local defaults, never as saved.
 /// A timeout or refused send never sets it.
 /// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
-/// the schema-3 pointer fields.
+/// the pointer settings.
 pub const REPORT: u64 = 928;
 pub const SHOWN: u64 = 1 << 56;
 pub const SHOWN_DEFAULTED: u64 = 1 << 57;
@@ -799,14 +817,28 @@ impl Client {
     pub(super) fn stored(&self) -> Option<record::Settings> {
         self.committed.filter(|_| self.persistent())
     }
-    /// SET with the full desired record. Without a confirmed record the text
-    /// scale is unknown, so a GET refreshes instead and the change is dropped.
+    pub fn right_primary(&self) -> bool {
+        self.committed.is_some_and(record::Settings::right_primary)
+    }
+    /// Editing the original settings leaves the confirmed primary button unchanged.
     pub fn set(
         &mut self,
         now: u64,
         theme: Theme,
         reduced_motion: bool,
         pointer: (PointerSize, bool),
+    ) -> Option<(Kind, [u8; proto::SIZE])> {
+        self.set_with_primary(now, theme, reduced_motion, pointer, self.right_primary())
+    }
+    /// SET with the full desired record. Without a confirmed record the text
+    /// scale is unknown, so a GET refreshes instead and the change is dropped.
+    pub(super) fn set_with_primary(
+        &mut self,
+        now: u64,
+        theme: Theme,
+        reduced_motion: bool,
+        pointer: (PointerSize, bool),
+        right_primary: bool,
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
@@ -823,7 +855,8 @@ impl Client {
         let desired = record::Settings::new(base, committed.text_scale_percent(), reduced_motion)
             .ok()?
             .with_contrast(contrast)
-            .with_pointer(pointer.0, pointer.1);
+            .with_pointer(pointer.0, pointer.1)
+            .with_right_primary(right_primary);
         self.set_record(now, desired)
             .map(|frame| (Kind::Set, frame))
     }

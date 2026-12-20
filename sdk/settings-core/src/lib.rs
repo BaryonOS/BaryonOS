@@ -6,11 +6,14 @@
 
 use sha2::{Digest, Sha256};
 
-pub const SCHEMA_VERSION: u32 = 3;
+/// Newest supported schema. Records without a right primary button still use schema 3.
+pub const SCHEMA_VERSION: u32 = 4;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
 const SCHEMA_V2: u32 = 2;
+/// Schema 3 defines only the keep-visible bit in the pointer flags.
+const SCHEMA_V3: u32 = 3;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -49,6 +52,7 @@ pub struct Settings {
     contrast: Contrast,
     pointer_size: PointerSize,
     keep_pointer_visible: bool,
+    right_primary: bool,
 }
 
 impl Settings {
@@ -70,6 +74,7 @@ impl Settings {
             contrast: Contrast::Standard,
             pointer_size: PointerSize::Standard,
             keep_pointer_visible: false,
+            right_primary: false,
         })
     }
 
@@ -89,6 +94,17 @@ impl Settings {
 
     pub const fn keep_pointer_visible(self) -> bool {
         self.keep_pointer_visible
+    }
+
+    pub const fn with_right_primary(self, right_primary: bool) -> Self {
+        Self {
+            right_primary,
+            ..self
+        }
+    }
+
+    pub const fn right_primary(self) -> bool {
+        self.right_primary
     }
 
     pub const fn with_contrast(self, contrast: Contrast) -> Self {
@@ -313,7 +329,7 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
         PointerSize::Large => 1,
         PointerSize::ExtraLarge => 2,
     };
-    bytes[6] = u8::from(settings.keep_pointer_visible);
+    bytes[6] = u8::from(settings.keep_pointer_visible) | u8::from(settings.right_primary) << 1;
     bytes
 }
 
@@ -328,17 +344,21 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     // mean the defaults.
     let contrast = match (version, bytes[4]) {
         (_, 0) => Contrast::Standard,
-        (SCHEMA_V2 | SCHEMA_VERSION, 1) => Contrast::High,
+        (SCHEMA_V2 | SCHEMA_V3 | SCHEMA_VERSION, 1) => Contrast::High,
         _ => return None,
     };
     let pointer_size = match (version, bytes[5]) {
         (_, 0) => PointerSize::Standard,
-        (SCHEMA_VERSION, 1) => PointerSize::Large,
-        (SCHEMA_VERSION, 2) => PointerSize::ExtraLarge,
+        (SCHEMA_V3 | SCHEMA_VERSION, 1) => PointerSize::Large,
+        (SCHEMA_V3 | SCHEMA_VERSION, 2) => PointerSize::ExtraLarge,
         _ => return None,
     };
-    let keep_max = u8::from(version == SCHEMA_VERSION);
-    if bytes[1] > 1 || bytes[6] > keep_max || bytes[7] != 0 {
+    let allowed_flags = match version {
+        SCHEMA_VERSION => 0b11,
+        SCHEMA_V3 => 0b01,
+        _ => 0,
+    };
+    if bytes[1] > 1 || bytes[6] & !allowed_flags != 0 || bytes[7] != 0 {
         return None;
     }
     Settings::new(
@@ -350,14 +370,22 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     .map(|settings| {
         settings
             .with_contrast(contrast)
-            .with_pointer(pointer_size, bytes[6] != 0)
+            .with_pointer(pointer_size, bytes[6] & 1 != 0)
+            .with_right_primary(bytes[6] & 2 != 0)
     })
 }
 
 fn encode(record: Record) -> [u8; SLOT_LEN] {
     let mut bytes = [0; SLOT_LEN];
     bytes[..8].copy_from_slice(MAGIC);
-    bytes[8..12].copy_from_slice(&SCHEMA_VERSION.to_le_bytes());
+    // Older readers reject either slot with an unknown schema, even the inactive one.
+    let version =
+        if record.current.right_primary || record.previous.is_some_and(Settings::right_primary) {
+            SCHEMA_VERSION
+        } else {
+            SCHEMA_V3
+        };
+    bytes[8..12].copy_from_slice(&version.to_le_bytes());
     bytes[12] = u8::from(record.previous.is_some());
     bytes[16..24].copy_from_slice(&record.generation.to_le_bytes());
     bytes[24..32].copy_from_slice(&encode_settings(record.current));
@@ -377,7 +405,7 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
         return Ok(Probe::Bad);
     }
     let version = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| Error::Corrupt)?);
-    if !matches!(version, SCHEMA_V1 | SCHEMA_V2 | SCHEMA_VERSION) {
+    if !matches!(version, SCHEMA_V1 | SCHEMA_V2 | SCHEMA_V3 | SCHEMA_VERSION) {
         return Err(Error::UnsupportedVersion);
     }
     let generation = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| Error::Corrupt)?);

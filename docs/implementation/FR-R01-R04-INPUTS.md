@@ -10,7 +10,7 @@ The owning track keeps its own row current; this page only routes the inputs.
 
 ## FR-R01 daily use on 20 December 2026
 
-At [83ce4914a](https://github.com/BaryonOS/BaryonOS/commit/83ce4914adcc086ab6e213e57b966fdcb511db07)
+At [44f8518d4](https://github.com/BaryonOS/BaryonOS/commit/44f8518d4519d59d56da65bbbc91170b98e0a860)
 the [rubric](../progress.json) records 24/51 accepted and 49/100 points,
 unchanged since `356fb9e30`. All 62 [release rows](../FULL-TEST-RELEASE.md#acceptance-matrix)
 remain open. Their individual failure cases, evidence levels and dependencies still apply.
@@ -23,31 +23,61 @@ product path is absent. Failed requires an observed failure. Unverified means
 the evidence does not settle the outcome. Keep candidates separate until
 protected integration and recheck on the merged image.
 
-The [19 December baseline](https://github.com/BaryonOS/BaryonOS/blob/d748fbfa59954eaacf942bfddb5cccc989b706b8/docs/implementation/FR-R01-R04-INPUTS.md#L31-L46)
-had five partial routes, seven missing and two unverified. Rechecking the
-packaged desktop after [#1433](https://github.com/BaryonOS/BaryonOS/pull/1433)
-and [#1428](https://github.com/BaryonOS/BaryonOS/pull/1428) gives six partial,
-seven missing and one failed. App switching now has direct evidence. A
-storage fault exposed a failure during shutdown. The earlier
-[three-boot run](https://github.com/BaryonOS/BaryonOS/actions/runs/50547964942)
-does not cover these additional cases.
+[PR #1434](https://github.com/BaryonOS/BaryonOS/pull/1434) changed the
+shutdown failure on 83ce4914a to a refusal before teardown. The editor
+remains usable. This brings the same-image evidence from six partial,
+seven missing and one failed to seven partial and seven missing.
+No complete route or additional rubric point follows from this change.
 
 | Daily action | State | Observed capability and first missing step |
 |---|---|---|
 | First start and setup | Partial | Desktop boots. No durable onboarding and profile creation (FR-S01). |
 | Start, lock, unlock, shut down | Partial | A guest cover preserved a draft and cleared the clipboard. S5 and guest reset worked on clean storage. Personal authentication and recovery remain open (FR-S02/S04). |
 | Use and switch apps | Partial | Alt+Tab returned to the draft after Calculator input. Cut, undo and redo worked in both apps. The wider app set and input budgets remain open (FR-K02/U02). |
-| Create, edit, find, delete and restore | Partial | Deletion, cancellation of permanent removal, restore and cold reopening worked after editing. Account isolation and recovery from interrupted writes remain open (FR-A01/O03). |
-| Save and retrieve after cold restart | Partial | The disk and reopened content agreed. Interrupted commits need the same image and recovery oracle (FR-O01/O04). |
+| Create, edit, find, delete and restore | Partial | Deletion, cancellation of permanent removal, restore and cold reopening worked after editing. Account isolation and full recovery remain open (FR-A01/O03). |
+| Save and retrieve after cold restart | Partial | The disk and reopened content agreed. Process cuts preserved confirmed data. Device power loss remains open (FR-O01/O04). |
 | Browse and download | Missing | The desktop lacks an integrated browser and authorised download path (FR-A05/N03/N04). |
 | Open and play media | Missing | Playback and the device path are absent from this package (FR-A06/A07/H02). |
 | Install, update and remove apps | Missing | The authorised persistent package lifecycle is absent (FR-A11/A12). |
-| Change and recover settings | Partial | Light and then Contrast persisted. Reapplying Reduce motion after a failed write required a cold start. In-session recovery and account isolation remain open (FR-S03). |
+| Change and recover settings | Partial | Light and then Contrast persisted. On the earlier 83ce4914a build a failed write required a cold start. In-session recovery and account isolation remain open (FR-S03). |
 | Pair, use and reconnect NAS | Missing | No authenticated desktop pairing and resume path (FR-P01–P03). |
 | Use and cancel contextual local AI | Missing | No model and authorised context lifecycle in this image (FR-L01–L03). |
 | Deny and revoke access | Missing | No integrated session-bound grant and durable revocation path (FR-K03/N04). |
 | Update, failed update and recovery | Missing | The product lacks a complete authenticated update and recovery path (FR-B03/R03). |
-| Resource, storage and network faults | Failed | On 83ce4914a, shutdown after retrying a failed flush stopped at `WINDOW:FAIL:BROKERS_NOT_IDLE`. [Full storage](https://github.com/BaryonOS/BaryonOS/pull/1386) and [link recovery](https://github.com/BaryonOS/BaryonOS/pull/1393) remain separate evidence (FR-R02/S04). |
+| Resource, storage and network faults | Partial | Retry saved the document. Shutdown and restart were refused safely. Resource and network scenarios still need the same package. [Full storage](https://github.com/BaryonOS/BaryonOS/pull/1386) and [link recovery](https://github.com/BaryonOS/BaryonOS/pull/1393) remain separate evidence (FR-R02/S04). |
+
+### Protected build at 44f8518d4 (FR-O01 and FR-S04)
+
+The scale-one `native-window-session-net` QEMU TCG package used the same
+read-only GPT disk throughout, SHA-256
+`61882ecbe1a06680e318024a0479797f197f571b2c0c255efc784a256e3e94b0`.
+The two-app guest had no NIC. Repeat the three cold starts and the sequences
+below on disposable copies of boot three. The Calculator transfer, delete
+and restore, save decisions and guest reset again reached revision 7.
+A separate lock test cleared the clipboard and retained the draft. The
+failed flush, manual retry and both power actions now left the editor
+available with revision 3 saved. Normal shutdown remained unavailable in
+that guest. Host quit and a cold start recovered revision 3 and reached S5.
+
+For FR-O01, append one character to revision 2. Kill the QEMU process
+at the points below and reopen by search in a fresh VM. Use QEMU blkdebug
+on the data disk only. Keep QMP on a separate socket from the debugger's
+output and confirm suspension before the kill. For the second barrier arm
+the next breakpoint before resuming the first. Each forced exit was −9.
+The independent volume decoder and cold UI agreed. All four cold starts
+left the volume byte-identical to the corresponding cut and exited 0 at S5.
+
+| Process cut | Save confirmations | Recovered generation | Revision |
+|---|---:|---:|---:|
+| Before Ctrl+S | 0 | 7 | 2 |
+| First `flush_to_disk` suspended | 0 | 7 | 2 |
+| Second `flush_to_disk` suspended | 0 | 8 | 3 |
+| After the save confirmation | 1 | 8 | 3 |
+
+The last two disks matched byte for byte, including the previous revisions.
+A missing confirmation does not establish rollback. Read the actual state
+before a deliberate retry. These process cuts do not model physical loss
+of a device write cache.
 
 ### Integrated guest evidence at 83ce4914a
 
@@ -71,7 +101,7 @@ On the other copy, the [single failed flush](NATIVE-MATERIAAL.md#storage-refusal
 left revision 2 active. A manual retry committed revision 3. F10 then
 failed after both apps and init exited. Host quit and cold reopening recovered
 revision 3. The next guest reached S5. These findings concern the named
-commit. Later mitigations require a protected build and recheck.
+commit. The protected recheck above covers the shutdown mitigation.
 
 A separate copy from boot three exercised Settings. With QEMU blkdebug
 configured to fail one volume flush, turning on Reduce motion and trying
@@ -85,6 +115,34 @@ motion on and reached S5. Both successful exits returned 0, the last two
 volumes matched byte for byte and all 16 user objects retained their
 contents and history. In-session retry failed. Personal profiles were outside this
 check.
+
+### Candidate primary mouse button (FR-S03, case 085)
+
+[9af28f3a8](https://github.com/BaryonOS/BaryonOS/commit/9af28f3a842293d6e862a96dec80b97972a5cf5d)
+used a new ordinary boot disk with SHA-256
+`5107e6ee55c557926f822f5cb0bff3e19037f55237609daf2529ab95ccb5613a`.
+The guest, display and offline profile matched the protected run. Use
+separate copies of the third cold boot for these checks.
+
+1. Open Settings, search for `mouse`, press Enter and tab eight times.
+   Click the primary button row with the left button. After confirmation,
+   left no longer closes Settings or reopens it from Orbit. Right does
+   both. In Files, right opens the document and left opens its menu.
+   After S5 and a cold start the right button still opens Settings.
+   Focus the same row and press Enter. Left works again after a second
+   cold start. Only SET1 bit 49 changed in the value (generations 5–7).
+2. Reject the first volume flush. The unsaved notice and left primary
+   remain. Exit Settings, request shutdown, dismiss the refusal and use
+   host quit. A cold start retained generation 5.
+3. Repeat the reset and undo sequence below with nine tabs. The extra
+   tab passes the primary button control. Cold reopening found generation 8.
+
+The data checks preserved all sixteen user objects and their history.
+The mapping belongs to the compositor. It changes no cursor art or app
+authority. No network, pairing, inference or sharing was needed. Guest
+evidence does not establish profile isolation, physical input support
+or human accessibility. Older readers reject a valid schema 4 slot,
+including an inactive slot. Keep the compatible reader during rollback.
 
 ### Candidate settings reset and undo (FR-S03)
 

@@ -1062,7 +1062,8 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
         Record::new(RecordTheme::Light, 150, false)
             .unwrap()
             .with_contrast(Contrast::High)
-            .with_pointer(PointerSize::ExtraLarge, true),
+            .with_pointer(PointerSize::ExtraLarge, true)
+            .with_right_primary(true),
     );
     let defaults = encode(proto::defaults());
     let mut shell = connected(COMMITTED, before);
@@ -1073,11 +1074,13 @@ fn reset_then_keyboard_undo_restores_the_entire_confirmed_record() {
     assert!(deliver(&mut shell, &frame, COMMITTED, defaults));
     assert_eq!(shell.settings_report(), defaults | settings::SHOWN);
     assert_eq!(shell.notice(), UI.settings_reset);
+    assert!(!shell.settings().right_primary);
     key(&mut shell, PhysicalKey::Enter);
     let (undo, frame) = request(&mut shell);
     assert_eq!((undo.op, undo.value), (proto::OP_SET, before));
     assert!(deliver(&mut shell, &frame, COMMITTED, before));
     assert_eq!(shell.notice(), UI.settings_restored);
+    assert!(shell.settings().right_primary);
     assert_eq!(shell.settings_report(), before | settings::SHOWN);
     key(&mut shell, PhysicalKey::Space);
     assert_eq!(request(&mut shell).0.value, defaults);
@@ -1227,4 +1230,62 @@ fn delayed_initial_get_never_moves_close_focus_to_reset() {
     key(&mut shell, PhysicalKey::Enter);
     assert_eq!(shell.page(), Page::Desktop);
     assert!(shell.take_settings_request().is_none());
+}
+
+#[test]
+fn right_primary_requires_confirmation_and_survives_other_edits() {
+    let light = committed_light();
+    let right = light | (1 << 49);
+    let mut shell = connected(COMMITTED, light);
+    click(&mut shell, UI.primary_left);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, right));
+    assert!(!shell.settings().right_primary);
+    assert!(deliver(&mut shell, &frame, FAILED, light));
+    assert!(!shell.settings().right_primary);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, light));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+    click(&mut shell, UI.primary_left);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, right));
+    assert!(shell.settings().right_primary);
+    click_motion(&mut shell);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.value, right | (1 << 8));
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    click(&mut shell, UI.primary_right);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.value, light | (1 << 8));
+    assert!(shell.settings().right_primary);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert!(!shell.settings().right_primary);
+}
+
+#[test]
+fn existing_settings_calls_keep_the_confirmed_primary_button() {
+    let mut client = settings::Client::new(PID, EPOCH, TIMEOUT);
+    let get = client.get(0).unwrap();
+    let right = committed_light() | (1 << 49);
+    let frame = reply(&get, COMMITTED, right);
+    let Some(settings::Outcome::Applied {
+        theme,
+        reduced_motion,
+        pointer,
+        defaulted,
+    }) = client.accept(PID, 0, proto::TAG, &frame)
+    else {
+        panic!("expected a confirmed record");
+    };
+    assert!(!defaulted);
+    assert_eq!(
+        settings::Target::Motion.label(theme, reduced_motion, pointer),
+        UI.reduce
+    );
+    let (kind, frame) = client.set(1, theme, true, pointer).unwrap();
+    assert_eq!(kind, settings::Kind::Set);
+    let desired = proto::decode(proto::parse_request(&frame).unwrap().value).unwrap();
+    assert!(desired.right_primary());
+    assert!(desired.reduced_motion());
+    assert_eq!(desired.text_scale_percent(), 125);
 }

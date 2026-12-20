@@ -27,7 +27,7 @@ use nieuw_os_window_session::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
     idle::{CompositorState, Idle, NativeIdle},
-    input::Queue,
+    input::{PrimaryButton, Queue},
     network, quantum, retirement,
     scene::{Damage, Scene, MAX_PIXELS},
     settings,
@@ -444,6 +444,7 @@ fn run() -> ! {
     let mut close_requests = CloseRequests::default();
     let mut clipboard = Clipboard::new();
     let mut clear_chord = ClearChord::default();
+    let mut primary = PrimaryButton::default();
     let mut received = 0u64;
     let mut commits = 0u64;
     let mut rejected = 0u64;
@@ -501,8 +502,10 @@ fn run() -> ! {
                         Err(_) => fail(15),
                     },
                 };
+                let mut next_primary = primary;
+                let event = next_primary.map(offer.event(), scene.shell.settings().right_primary);
                 let mut refuse = false;
-                if !scene.shell.blocks_apps() && scene.session_action(offer.event()) {
+                if !scene.shell.blocks_apps() && scene.session_action(event) {
                     match close_requests.before_session_action(
                         turn_now,
                         &queues[scene.focused],
@@ -517,6 +520,7 @@ fn run() -> ! {
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
                 if input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded {
+                    primary = PrimaryButton::default();
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_palette_input(&mut damage);
@@ -529,6 +533,7 @@ fn run() -> ! {
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                     continue;
                 }
+                primary = next_primary;
                 if refuse {
                     continue;
                 }
@@ -540,7 +545,6 @@ fn run() -> ! {
                 let queue_generations = core::array::from_fn::<_, MAX_APPS, _>(|i| {
                     queues.get(i).map_or(0, Queue::generation)
                 });
-                let event = offer.event();
                 let was_blocked = scene.shell.blocks_apps();
                 let was_hidden = scene.shell.hidden;
                 let overlay_was_open = scene.overlay_is_open();

@@ -1,24 +1,17 @@
-# Settings core (standalone host model)
+# Settings core
 
 This allocator-free `no_std` crate forbids unsafe code. It provides typed,
 versioned appearance/accessibility settings and A/B storage through a media
 trait. It has no UI, native service, account/language settings, permission or
 security-policy fields. It does not grant access to files, users or devices.
 
-The standalone `[workspace]` and lockfile permit useful independent checks while
-shared SDK workspace membership is pending the integration owner's changes.
-This is a complete core slice, not completion of U05-T1 or native U05 acceptance.
-No shared SDK manifest, lockfile or UI code is modified.
-
 ## Typed values and acknowledgement
 
-Schema 2 contains `Theme::{System, Light, Dark}`, integer text scale from 75 to
-300 percent inclusive, a reduced-motion boolean and a separate
-`Contrast::{Standard, High}` setting (not a theme). `Settings::new` validates
-the scale and yields `Standard` contrast; `with_contrast` sets it. Schema 1
-records still decode, with `Standard` contrast, and the next commit writes
-schema 2; all fields are private. No implicit/default settings are loaded.
-This is a bounded storage profile, not a UI/accessibility acceptance decision.
+`Settings::new` accepts a theme (System, Light or Dark), text scale from 75
+to 300 percent inclusive and a reduced-motion flag. Contrast defaults to
+Standard, pointer size to Standard, keep-visible to off and the primary
+mouse button to left. `with_right_primary` changes the primary button
+independently of `with_pointer` and `with_contrast`.
 
 `SettingsStore::new` has no usable current state. Explicit `initialize(media,
 settings)` first reads both complete slots and permits initialization only when
@@ -73,7 +66,7 @@ Each slot has the following fixed little-endian encoding:
 | Bytes | Meaning |
 |---|---|
 | 0–7 | Magic `NOSSET01` |
-| 8–11 | Schema version 1 (`u32`) |
+| 8–11 | Schema version 1–4 (`u32`) |
 | 12 | Previous-value-present flag, bit 0 only |
 | 13–15 | Zero reserved bytes |
 | 16–23 | Nonzero generation (`u64`) |
@@ -82,12 +75,18 @@ Each slot has the following fixed little-endian encoding:
 | 40–63 | Zero reserved bytes |
 | 64–95 | SHA-256 of bytes 0–63 |
 
-An eight-byte settings encoding is: theme byte (0/1/2), reduced-motion byte
-(0/1 only), `u16` text scale, a contrast byte (0 = Standard, 1 = High; schema 1
-requires zero) and three zero reserved bytes. Unknown flags,
-invalid values, zero generation and nonzero reserved bytes are invalid even
-with a matching checksum. Each operation uses bounded fixed buffers; no allocator,
-parsing of arbitrary collections, network or real-disk action is involved.
+Each eight-byte value contains the theme (0/1/2), reduced motion (0/1) and
+`u16` text scale in bytes 0–3. Schema 2 adds contrast (0 Standard, 1 High)
+in byte 4. Schema 3 adds pointer size (0 Standard, 1 Large, 2 ExtraLarge)
+in byte 5 and keep-visible in bit 0 of byte 6. Schema 4 adds right primary
+in bit 1 of byte 6. Byte 7 and all bits undefined by the selected schema
+must be zero. Absent fields decode to their defaults.
+Invalid values and zero generations are rejected even with a matching checksum.
+
+Writes use schema 4 only when the current or previous value selects right
+as primary. Other writes retain schema 3 for compatibility. Switching back
+to left does not guarantee a safe downgrade. Older readers reject recovery
+while either slot contains a checksum-valid schema 4 record.
 
 SHA-256 detects ordinary corruption and incomplete writes; it is **not a MAC,
 authentication, encryption or rollback protection**. An attacker can replace or
@@ -99,7 +98,7 @@ separate work. The dependency reuses the existing app journal's maintained pin:
 
 ## Verification
 
-Use Rust 1.90.0 with `sdk/settings-core/Cargo.toml`: `test --locked`,
+Use Rust 1.100.0 with `sdk/settings-core/Cargo.toml` for `test --locked`,
 `clippy --locked --all-targets -- -D warnings`, `fmt -- --check`, and
 `build --locked --release --lib --target x86_64-unknown-none`.
 
@@ -109,4 +108,4 @@ full/flush/read errors, readback mismatch, both-corrupt copies, unknown valid
 versions, strict padding/value checks, fallback versus I/O failure, and generation
 exhaustion. The media is host memory; tests establish no native service, per-user
 encryption, real flush durability, physical power-loss resilience or human UI
-acceptance. SDK membership is pending separately; no unchanged SDK matrix is run.
+acceptance.

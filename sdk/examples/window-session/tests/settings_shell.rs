@@ -185,6 +185,8 @@ fn accessibility_actions_are_searchable_in_both_languages() {
         &[M, O, T, I, O, N][..],
         &[B, E, W, E, G, I, N, G],
         &[P, O, I, N, T, E, R],
+        &[M, O, U, S, E],
+        &[M, U, I, S, K, N, O, P],
         &[A, A, N, W, I, J, Z, E, R],
         &[C, O, N, T, R, A, S, T],
         &[D, A, R, K],
@@ -599,5 +601,34 @@ fn network_observations_update_the_real_header_and_settings_without_internet_cla
             .find(|n| n.role == Role::Dialog)
             .unwrap();
         assert_eq!(panel.description, Some(scene.shell.detail()));
+    }
+}
+
+#[test]
+fn keyboard_can_recover_the_primary_button_with_stable_semantics() {
+    for d in DISPLAYS {
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell = enter(d);
+        focus(
+            &mut scene.shell,
+            d,
+            expected("Accessibility", "Toegankelijkheid"),
+        );
+        key(&mut scene.shell, d, PhysicalKey::Enter);
+        let left = expected("Primary mouse button · Left", "Primaire muisknop · Links");
+        let right = expected("Primary mouse button · Right", "Primaire muisknop · Rechts");
+        focus(&mut scene.shell, d, left);
+        let id = scene.shell.control_id(scene.shell.focus());
+        for (button, label) in [(PhysicalKey::Enter, right), (PhysicalKey::Space, left)] {
+            key(&mut scene.shell, d, button);
+            let mut nodes = [Node::default(); MAX_SHELL_NODES];
+            let count = scene.sem1_nodes(&mut nodes).unwrap();
+            let node = nodes[..count]
+                .iter()
+                .find(|n| n.states.contains(States::FOCUSED))
+                .unwrap();
+            assert_eq!((node.id, node.label), (id, label));
+            assert_eq!(scene.shell.settings().right_primary, label == right);
+        }
     }
 }
