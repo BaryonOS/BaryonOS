@@ -673,3 +673,46 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     assert_eq!(lock[sample], 0xffe097);
     assert_eq!(lock[(h / 2 * w + w * 3 / 4) as usize], 0);
 }
+
+#[test]
+fn keyboard_press_cancel_edit_and_hide_repaint_the_complete_frame() {
+    use nieuw_os_window_session::{
+        keyboard::{Key, Keyboard, Layout},
+        orbit::Orbit,
+    };
+    let pixels = backing();
+    for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell.open(Page::Desktop);
+        let point = |r: Rect| (r.x as u32 + r.width / 2, r.y as u32 + r.height / 2);
+        let open = point(Orbit::new(w, h, s).keyboard);
+        scene.shell.mouse(open, true, true, w, h, s);
+        scene.shell.mouse(open, false, false, w, h, s);
+        let board = Keyboard::new(w, h, s, Layout::Abc, false);
+        let key = |target| board.keys().find(|(k, _)| *k == target).unwrap().1;
+        let mut screen = reference(&scene, &pixels);
+        let mut damage = Damage::new(w, h).unwrap();
+        let a = key(Key::Text('a'));
+        for &target in &[a, a, key(Key::Hide)] {
+            let at = point(target);
+            assert!(scene.shell.mouse(at, true, true, w, h, s).changed);
+            assert_eq!(scene.shell.pressed_key_bounds(w, h, s), Some(target));
+            damage.mark(target);
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(&screen, &reference(&scene, &pixels), "key press");
+            if target == a && scene.shell.query().is_empty() {
+                scene.cancel_shell_pointer(&mut damage);
+                repaint(&scene, &pixels, &mut damage, &mut screen);
+                assert_screen(&screen, &reference(&scene, &pixels), "lost pointer");
+                scene.shell.mouse(at, true, true, w, h, s);
+            }
+            let before = scene.shell_bounds();
+            assert!(scene.shell.mouse(at, false, false, w, h, s).changed);
+            damage.mark(scene.shell_damage(true, scene.shell.hidden, before));
+            repaint(&scene, &pixels, &mut damage, &mut screen);
+            assert_screen(&screen, &reference(&scene, &pixels), "release or hide");
+        }
+        assert_eq!(scene.shell.query(), "aa");
+        assert!(scene.shell.keyboard(w, h, s).is_none());
+    }
+}

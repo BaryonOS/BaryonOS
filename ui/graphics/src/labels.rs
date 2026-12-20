@@ -99,9 +99,6 @@ catalog! {
     projects: "Projects", "Projecten";
     menu: "Menu", "Menu";
     search: "Search", "Zoeken";
-    on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
-    system_keyboard: "System keyboard", "Systeemtoetsenbord";
-    space: "Space", "Spatie";
     documents: "Documents", "Documenten";
     new: "New", "Nieuw";
     new_document: "New document", "Nieuw document";
@@ -410,6 +407,31 @@ catalog! {
     language: "Language · English", "Taal · Nederlands";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
+}
+
+// Keep additional controls source compatible with public Labels literals.
+macro_rules! keyboard_labels {
+    ($($key:ident: $en:literal, $nl:literal;)*) => {
+        impl Labels {
+            $(pub fn $key(&self) -> &'static str {
+                match self.language_tag { "nl" => $nl, _ => $en }
+            })*
+        }
+    }
+}
+
+keyboard_labels! {
+    on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
+    system_keyboard: "System keyboard", "Systeemtoetsenbord";
+    space: "Space", "Spatie";
+    hide_keyboard: "Hide keyboard", "Toetsenbord verbergen";
+    move_left: "Move left", "Naar links";
+    move_right: "Move right", "Naar rechts";
+    shift: "Shift", "Shift";
+    backspace: "Backspace", "Backspace";
+    keyboard_letters: "Letters", "Letters";
+    keyboard_numbers: "Numbers", "Cijfers";
+    keyboard_symbols: "Symbols", "Symbolen";
 }
 
 #[cfg(feature = "locale-nl")]

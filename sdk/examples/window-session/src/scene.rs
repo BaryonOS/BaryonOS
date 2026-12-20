@@ -1723,7 +1723,7 @@ impl Scene {
             && N >= self.active_count
             && was_hidden[..self.active_count] == self.shell.hidden[..self.active_count]
         {
-            let panel = self.shell.panel(self.width, self.height, self.scale);
+            let panel = self.shell_bounds();
             // Settings owns a wider cover and omits the legacy footer outside
             // its panel. Entering or leaving it must also erase that surround.
             if previous_panel.width != panel.width {
@@ -1767,6 +1767,29 @@ impl Scene {
         damage.mark(Rect::new(0, 0, self.width, self.height));
         Some(theme)
     }
+    pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {
+        if let Some(key) = self
+            .shell
+            .pressed_key_bounds(self.width, self.height, self.scale)
+        {
+            damage.mark(key);
+        }
+        self.shell.cancel_pointer();
+    }
+
+    /// The keyboard moves the trusted footer and spans the whole viewport width.
+    pub fn shell_bounds(&self) -> Rect {
+        if self
+            .shell
+            .keyboard(self.width, self.height, self.scale)
+            .is_some()
+        {
+            Rect::new(0, 0, self.width, self.height)
+        } else {
+            self.shell.panel(self.width, self.height, self.scale)
+        }
+    }
+
     /// UTC is also visible in the lock panel, independently of page changes.
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
@@ -1898,8 +1921,10 @@ impl Scene {
                     || (key.key == PhysicalKey::I && desktop_shortcut(key))
             }
             Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
+                let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
-                    || self.orbit().settings.contains(x as i32, y as i32)
+                    || orbit.settings.contains(x as i32, y as i32)
+                    || orbit.keyboard.contains(x as i32, y as i32)
             }
             _ => false,
         }

@@ -568,7 +568,7 @@ fn run() -> ! {
                     app_pointer_hover = None;
                     scene.cancel_palette_input(&mut damage);
                     scene.cancel_pointer();
-                    scene.shell.cancel_pointer();
+                    scene.cancel_shell_pointer(&mut damage);
                     clear_chord = ClearChord::default();
                     for q in queues.iter_mut() {
                         q.cancel(CancelReason::Resync).unwrap_or_else(|_| fail(20));
@@ -604,7 +604,7 @@ fn run() -> ! {
                 };
                 if !palette_was_open && (scene.palette_is_open() || scene.switcher_is_open()) {
                     app_pointer_capture = None;
-                    scene.shell.cancel_pointer();
+                    scene.cancel_shell_pointer(&mut damage);
                     clear_chord = ClearChord::default();
                     for queue in queues.iter_mut() {
                         queue
@@ -612,9 +612,7 @@ fn run() -> ! {
                             .unwrap_or_else(|_| fail(20));
                     }
                 }
-                let was_panel = scene
-                    .shell
-                    .panel(geometry.width, geometry.height, scene.scale);
+                let was_panel = scene.shell_bounds();
                 let pass = nieuw_os_window_session::shell::Effect {
                     consumed: false,
                     changed: false,
@@ -650,7 +648,7 @@ fn run() -> ! {
                         scene.scale,
                     ),
                     Event::Cancel(_) | Event::PointerLeave => {
-                        scene.shell.cancel_pointer();
+                        scene.cancel_shell_pointer(&mut damage);
                         pass
                     }
                     // Appearance is compositor-owned: one from the input service is dropped.
@@ -684,7 +682,17 @@ fn run() -> ! {
                 }
                 if effect.changed || power.is_some() {
                     scene.cancel_pointer();
-                    damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
+                    // A key press changes one cap. Only its release can edit the
+                    // field, switch layouts or activate the selected result.
+                    if let Some(key) =
+                        scene
+                            .shell
+                            .pressed_key_bounds(scene.width, scene.height, scene.scale)
+                    {
+                        damage.mark(key);
+                    } else {
+                        damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
+                    }
                 }
                 if effect.consumed {
                     if let Event::Mouse { input: mouse, x, y } = event {
@@ -869,7 +877,7 @@ fn run() -> ! {
                 if (!overlay_was_open && scene.overlay_is_open()) || pointer_opened_switcher {
                     app_pointer_capture = None;
                     app_pointer_hover = None;
-                    scene.shell.cancel_pointer();
+                    scene.cancel_shell_pointer(&mut damage);
                     clear_chord = ClearChord::default();
                     for queue in queues.iter_mut() {
                         queue
@@ -935,6 +943,9 @@ fn run() -> ! {
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                 }
             }
+        }
+        if scene.shell.repeat_backspace(turn_now) {
+            damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
         }
         if let Some(link) = boot.settings {
             let mut changed = scene.shell.settings_tick(turn_now);

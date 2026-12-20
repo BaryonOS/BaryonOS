@@ -4,6 +4,7 @@
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
+use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
 use crate::session::{
@@ -358,6 +359,11 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     focus: usize,
     query: [u8; 64],
     query_len: usize,
+    caret: usize,
+    keyboard: Option<Layout>,
+    upper: bool,
+    pressed_key: Option<Key>,
+    repeat_at: Option<u64>,
     notice: TextBuf<96>,
     quantum: Option<TextBuf<96>>,
     quantum_pending: bool,
@@ -429,6 +435,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             focus: 0,
             query: [0; 64],
             query_len: 0,
+            caret: 0,
+            keyboard: None,
+            upper: false,
+            pressed_key: None,
+            repeat_at: None,
             notice: TextBuf::new(),
             quantum: None,
             quantum_pending: false,
@@ -1181,15 +1192,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
-        self.pressed = None;
+        self.cancel_pointer();
+        self.keyboard = None;
+        self.upper = false;
         if refused {
             self.notice.set(UI.setup_unavailable);
         } else {
             self.notice.clear();
         }
         self.countdown = false;
+        self.clear_query();
+    }
+
+    fn clear_query(&mut self) {
         self.query.fill(0);
         self.query_len = 0;
+        self.caret = 0;
     }
     pub(crate) fn app_stop_refused(&mut self) {
         self.open(Page::Session);
@@ -1482,7 +1500,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             _ => 476,
         };
-        let h = (height / scale).saturating_sub(112).min(preferred_height);
+        let height = self
+            .keyboard(width, height, scale)
+            .map_or(height, |board| board.bounds().y as u32);
+        let margin = if self.keyboard.is_some() { 96 } else { 112 };
+        let h = (height / scale)
+            .saturating_sub(margin)
+            .min(preferred_height);
         Rect::new(
             ((width / scale - w) / 2 * scale) as i32,
             ((height / scale - h) / 2 * scale) as i32,
@@ -1639,10 +1663,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 });
                 let gap = ((p.height / scale).saturating_sub(144) / 5).clamp(44, 56);
                 for (i, (label, icon, action)) in self.results().into_iter().flatten().enumerate() {
+                    let top = 112 + gap * i as u32;
+                    if top + 44 > p.height / scale {
+                        break;
+                    }
                     out[i + 1] = Some(Control {
                         bounds: Rect::new(
                             p.x + 12 * s,
-                            p.y + (112 + gap * i as u32) as i32 * s,
+                            p.y + top as i32 * s,
                             column.saturating_sub(24 * scale),
                             44 * scale,
                         ),
@@ -1909,15 +1937,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             SettingTarget::Search => {} // A pointer click focuses; Enter is handled by key().
             SettingTarget::Category(index) => {
                 self.settings.select(index);
-                self.query.fill(0);
-                self.query_len = 0;
+                self.clear_query();
                 self.focus = settings::category_focus(index);
                 self.set_settings_notice("");
             }
             SettingTarget::About => {
                 self.settings.select(settings::CATEGORIES.len());
-                self.query.fill(0);
-                self.query_len = 0;
+                self.clear_query();
                 self.focus = settings::CATEGORIES.len() + 1;
                 self.set_settings_notice("");
             }
@@ -2051,6 +2077,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return Effect::pass();
         }
+        if self.page == Page::Search {
+            if key.key == PhysicalKey::L && key.modifiers.super_key() {
+                self.lock();
+                return Effect::take(true, Command::None);
+            }
+            if self.keyboard.take().is_some() {
+                self.cancel_pointer();
+                if key.key == PhysicalKey::Escape {
+                    return Effect::take(true, Command::None);
+                }
+            }
+        }
         if self.page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
@@ -2136,23 +2174,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.open(Page::Search);
         }
         if self.page == Page::Search || self.page == Page::Settings && self.focus == 0 {
-            if key.key == PhysicalKey::Backspace && self.query_len > 0 {
-                self.query_len -= 1;
-                self.query[self.query_len] = 0;
-            } else if let Some(byte) = character(key.key) {
-                if self.query_len < self.query.len() {
-                    self.query[self.query_len] = byte;
-                    self.query_len += 1;
+            match key.key {
+                PhysicalKey::Backspace => self.edit_query(Key::Backspace),
+                PhysicalKey::Left if self.page == Page::Search => self.edit_query(Key::Left),
+                PhysicalKey::Right if self.page == Page::Search => self.edit_query(Key::Right),
+                _ => {
+                    if let Some(byte) = character(key.key) {
+                        self.edit_query(Key::Text(char::from(byte)));
+                    }
                 }
             }
-            self.focus = 0;
-            self.set_settings_notice(
-                if self.page == Page::Search && self.results()[0].is_none() {
-                    UI.search_empty
-                } else {
-                    ""
-                },
-            );
             return Effect::take(true, Command::None);
         }
         if let Some(action) = field {
@@ -2216,6 +2247,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.open(Page::Launcher);
                 } else if hit(orbit.search) {
                     self.open(Page::Search);
+                } else if hit(orbit.keyboard) {
+                    self.open(Page::Search);
+                    self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
                     self.toggle_desktop();
                 } else if hit(orbit.power) {
@@ -2235,6 +2269,29 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return Effect::take(true, Command::None);
             }
             return Effect::pass();
+        }
+        if let Some(board) = self.keyboard(width, height, scale) {
+            let at = board.key_at(x as i32, y as i32);
+            if down {
+                self.cancel_pointer();
+                if board.bounds().contains(x as i32, y as i32) {
+                    self.pressed_key = at;
+                    return Effect::take(at.is_some(), Command::None);
+                }
+            } else if let Some(key) = self.pressed_key {
+                if held && at == Some(key) {
+                    return Effect::take(false, Command::None);
+                }
+                self.cancel_pointer();
+                let command = if !held && at == Some(key) {
+                    self.type_key(key)
+                } else {
+                    Command::None
+                };
+                return Effect::take(true, command);
+            } else if !held && self.pressed.is_none() {
+                return Effect::take(false, Command::None);
+            }
         }
         let controls = self.controls(width, height, scale);
         let hit = controls
@@ -2266,6 +2323,103 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn cancel_pointer(&mut self) {
         self.pressed = None;
+        self.pressed_key = None;
+        self.repeat_at = None;
+    }
+
+    /// Drive held Backspace from the compositor clock, never from repaint count.
+    pub fn repeat_backspace(&mut self, now: u64) -> bool {
+        use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        if self.pressed_key != Some(Key::Backspace) || self.caret == 0 {
+            return false;
+        }
+        let next = self
+            .repeat_at
+            .get_or_insert_with(|| now.saturating_add((450 * MONOTONIC_HZ).div_ceil(1000)));
+        if now < *next {
+            return false;
+        }
+        *next = now.saturating_add((88 * MONOTONIC_HZ).div_ceil(1000));
+        self.edit_query(Key::Backspace);
+        true
+    }
+
+    pub fn pressed_key_bounds(&self, width: u32, height: u32, scale: u32) -> Option<Rect> {
+        let pressed = self.pressed_key?;
+        self.keyboard(width, height, scale)?
+            .keys()
+            .find_map(|(key, area)| (key == pressed).then_some(area))
+    }
+
+    pub fn keyboard(&self, width: u32, height: u32, scale: u32) -> Option<Keyboard> {
+        self.keyboard
+            .map(|layout| Keyboard::new(width, height, scale, layout, self.upper))
+    }
+
+    // Only the compositor's Search field consumes these keys. No input is
+    // synthesised for a client, a profile, or an authentication provider.
+    fn type_key(&mut self, key: Key) -> Command {
+        self.focus = 0;
+        match key {
+            Key::Hide | Key::Device => self.keyboard = None,
+            Key::Shift => self.upper = !self.upper,
+            Key::Abc | Key::Numbers | Key::Symbols => {
+                self.upper = false;
+                self.keyboard = Some(match key {
+                    Key::Abc => Layout::Abc,
+                    Key::Numbers => Layout::Numbers,
+                    _ => Layout::Symbols,
+                });
+            }
+            Key::Search => {
+                self.keyboard = None;
+                if let Some((_, _, action)) = self.results()[0] {
+                    return self.activate(action);
+                }
+            }
+            _ => self.edit_query(key),
+        }
+        Command::None
+    }
+
+    fn edit_query(&mut self, key: Key) {
+        let at = self.caret;
+        match key {
+            Key::Backspace | Key::Left => {
+                self.caret = self.query()[..at]
+                    .char_indices()
+                    .next_back()
+                    .map_or(0, |(i, _)| i);
+                if key == Key::Backspace {
+                    self.query.copy_within(at..self.query_len, self.caret);
+                    let old_len = self.query_len;
+                    self.query_len -= at - self.caret;
+                    self.query[self.query_len..old_len].fill(0);
+                }
+            }
+            Key::Right => {
+                self.caret += self.query()[at..].chars().next().map_or(0, char::len_utf8);
+            }
+            Key::Text(ch) => {
+                let end = at + ch.len_utf8();
+                if self.query_len + ch.len_utf8() <= self.query.len() {
+                    self.query.copy_within(at..self.query_len, end);
+                    ch.encode_utf8(&mut self.query[at..end]);
+                    self.query_len += ch.len_utf8();
+                    self.caret = end;
+                }
+                self.upper = false;
+            }
+            _ => return,
+        }
+        self.focus = 0;
+        self.set_settings_notice(
+            if self.page == Page::Search && self.results()[0].is_none() {
+                UI.search_empty
+            } else {
+                ""
+            },
+        );
     }
     pub fn render(&self, c: &mut Canvas<'_>, width: u32, height: u32, scale: u32, focused: usize) {
         self.render_with_hover(c, width, height, scale, focused, None, None);
@@ -2598,12 +2752,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else {
                 typed
             };
-            // Typed input is bounded; keep the caret and newest text visible
-            // instead of spilling beyond the trusted input box.
+            // Keep a UTF-8 insertion point visible inside the trusted field.
+            let mut cursor = if control.action == 14 && !typed.is_empty() {
+                self.caret
+            } else {
+                label.len()
+            };
             if self.field_action(i).is_some() {
-                while !label.is_empty() && body.measure(label) > available {
+                while cursor > 0 && body.measure(&label[..cursor]) > available {
                     let first = label.chars().next().unwrap().len_utf8();
+                    cursor -= first;
                     label = &label[first..];
+                }
+                while label.len() > cursor && body.measure(label) > available {
+                    label = &label[..label.char_indices().next_back().unwrap().0];
                 }
             }
             let placeholder = self.field_action(i).is_some() && typed.is_empty();
@@ -2621,11 +2783,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 },
             );
             if !typed.is_empty() && i == self.focus {
-                let caret = b.x + 46 * s + body.measure(label) as i32;
+                let caret = b.x + 46 * s + body.measure(&label[..cursor]) as i32;
                 c.line(caret, b.y + 12 * s, caret, b.y + 32 * s, scale, pal.text);
             }
         }
-        self.draw_footer(c, p, height, scale, k);
+        if let Some(board) = self.keyboard(width, height, scale) {
+            self.draw_footer(c, p, board.bounds().y as u32, scale, k);
+            board.draw(c, self.settings.theme(), self.pressed_key);
+        } else {
+            self.draw_footer(c, p, height, scale, k);
+        }
     }
 
     fn draw_entry(

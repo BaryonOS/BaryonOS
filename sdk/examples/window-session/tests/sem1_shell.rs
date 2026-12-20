@@ -409,3 +409,114 @@ fn small_outputs_are_refused() {
         Err(Error::Semantics(sem::Error::Buffer))
     );
 }
+
+// Use the published hit areas, not a second set of keyboard coordinates.
+#[test]
+fn search_keyboard_edits_only_its_field_and_never_crosses_the_lock() {
+    use nieuw_os_window_session::{
+        keyboard::{Key::*, Keyboard, Layout},
+        orbit::Orbit,
+        shell::Command,
+    };
+    for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell.open(Page::Desktop);
+        let button = Orbit::new(w, h, s).keyboard;
+        let open = |scene: &mut Scene| {
+            assert_ne!(button.width, 0);
+            let xy = (button.x as u32 + 1, button.y as u32 + 1);
+            scene.shell.mouse(xy, true, true, w, h, s);
+            scene.shell.mouse(xy, false, false, w, h, s);
+            assert_eq!(scene.shell.page(), Page::Search);
+        };
+        let pos = |layout, key| {
+            let r = Keyboard::new(w, h, s, layout, false)
+                .keys()
+                .find(|(k, _)| *k == key)
+                .unwrap()
+                .1;
+            (r.x as u32 + r.width / 2, r.y as u32 + r.height / 2)
+        };
+        let tap = |scene: &mut Scene, layout, key| {
+            let xy = pos(layout, key);
+            assert!(scene.shell.mouse(xy, true, true, w, h, s).consumed);
+            scene.shell.mouse(xy, false, false, w, h, s).command
+        };
+        let abc = Layout::Abc;
+        open(&mut scene);
+        let tree = nodes(&scene);
+        for (_, r) in Keyboard::new(w, h, s, abc, false).keys() {
+            assert!(tree.iter().any(|n| n.role == Role::Button
+                && !n.label.is_empty()
+                && n.bounds.x == r.x as u32
+                && n.bounds.y == r.y as u32
+                && n.bounds.width == r.width
+                && n.bounds.height == r.height));
+        }
+        round_trip(&scene);
+        let a = pos(abc, Text('a'));
+        scene.shell.mouse(a, true, true, w, h, s);
+        scene
+            .shell
+            .mouse(pos(abc, Text('z')), false, false, w, h, s);
+        scene.shell.mouse(a, true, true, w, h, s);
+        scene.shell.cancel_pointer();
+        scene.shell.mouse(a, false, false, w, h, s);
+        assert!(scene.shell.query().is_empty());
+        // The 64-byte limit must never split or partially insert a scalar.
+        for _ in 0..63 {
+            tap(&mut scene, abc, Text('a'));
+        }
+        tap(&mut scene, abc, Numbers);
+        tap(&mut scene, Layout::Numbers, Symbols);
+        tap(&mut scene, Layout::Symbols, Text('€'));
+        assert_eq!(scene.shell.query().len(), 63);
+        tap(&mut scene, Layout::Symbols, Abc);
+        let erase = pos(abc, Backspace);
+        scene.shell.mouse(erase, true, true, w, h, s);
+        assert!(!scene.shell.repeat_backspace(10));
+        assert!(!scene.shell.repeat_backspace(54));
+        assert!(scene.shell.repeat_backspace(55));
+        assert!(!scene.shell.repeat_backspace(63));
+        assert!(scene.shell.repeat_backspace(64));
+        scene.shell.cancel_pointer();
+        assert!(!scene.shell.repeat_backspace(110));
+        assert_eq!(scene.shell.query().len(), 61);
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        assert_eq!(scene.shell.page(), Page::Search);
+        assert_eq!(scene.shell.query().len(), 61);
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        open(&mut scene);
+        tap(&mut scene, abc, Shift);
+        tap(&mut scene, abc, Text('a'));
+        tap(&mut scene, abc, Numbers);
+        tap(&mut scene, Layout::Numbers, Symbols);
+        tap(&mut scene, Layout::Symbols, Text('é'));
+        tap(&mut scene, Layout::Symbols, Text('€'));
+        tap(&mut scene, Layout::Symbols, Left);
+        tap(&mut scene, Layout::Symbols, Backspace);
+        assert_eq!(scene.shell.query(), "A€");
+        round_trip(&scene);
+        scene.shell.key(press(PhysicalKey::B), w, h, s);
+        assert_eq!(scene.shell.query(), "Ab€");
+        assert!(nodes(&scene).len() < 20);
+        scene.shell.key(press(PhysicalKey::Right), w, h, s);
+        scene.shell.key(press(PhysicalKey::Backspace), w, h, s);
+        assert_eq!(scene.shell.query(), "Ab");
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        open(&mut scene);
+        for ch in "calc".chars() {
+            tap(&mut scene, abc, Text(ch));
+        }
+        assert_eq!(tap(&mut scene, abc, Search), Command::Activate(1));
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        open(&mut scene);
+        tap(&mut scene, abc, Text('a'));
+        scene.shell.mouse(a, true, true, w, h, s);
+        scene.shell.lock();
+        scene.shell.mouse(a, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Lock);
+        assert_eq!(scene.shell.query(), "");
+        assert!(nodes(&scene).len() < 20);
+    }
+}
