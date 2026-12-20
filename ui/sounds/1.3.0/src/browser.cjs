@@ -42,12 +42,12 @@ for(const width of [320,390,768,1024,1440]){
   if(width===390||width===1440)await snap(view+width);
   if(width===390&&view==='round'){
 
-    await p.locator('#featured').scrollIntoViewIfNeeded();await snap('overview390');await p.evaluate(()=>scrollTo(0,0))
+    await p.locator('#featured').scrollIntoViewIfNeeded();await snap('overview390');await p.evaluate(()=>scrollTo(0,0));
   }
   if(width===320&&view==='library'){
     await click('#settings');await choose('#mode','Reduced');await click('#close');
     await p.evaluate(()=>scrollTo(0,900));await snap('scroll320');await match('#compactMode',/Reduced/);
-    await click('#settings');await choose('#mode','Full');await click('#close');await p.evaluate(()=>scrollTo(0,0))
+    await click('#settings');await choose('#mode','Full');await click('#close');await p.evaluate(()=>scrollTo(0,0));
   }
  }
 }
