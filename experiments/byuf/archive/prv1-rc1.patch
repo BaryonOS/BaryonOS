@@ -595,7 +595,7 @@ index 779db97..0afc747 100644
          sectors(P(t),P(v))
 +
 diff --git a/host/Cargo.lock b/host/Cargo.lock
-index 18ade36..b7a5297 100644
+index 850b45c..b7a5297 100644
 --- a/host/Cargo.lock
 +++ b/host/Cargo.lock
 @@ -29,7 +29,7 @@ dependencies = [
@@ -616,6 +616,18 @@ index 18ade36..b7a5297 100644
  dependencies = [
   "baryon-format",
   "blake3",
+@@ -326,9 +326,9 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+ [[package]]
+ name = "sha2"
+-version = "0.11.3"
++version = "0.11.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
++checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+ dependencies = [
+  "cfg-if",
+  "cpufeatures",
 @@ -383,27 +383,27 @@ checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
  [[package]]

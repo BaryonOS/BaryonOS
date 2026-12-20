@@ -5,6 +5,19 @@ locks it.
 
 ## Pinned components and provenance
 
+- The KDF uses [RustCrypto sha2 0.11.3](https://crates.io/crates/sha2/0.11.3)
+  (stable, 30 November 2026, reviewed 20 December 2026 UTC). The
+  [upstream source](https://github.com/RustCrypto/hashes/tree/9efc7ca3478f4618751e7ad3391f86e774d753f1/sha2)
+  declares Rust 1.88, `MIT OR Apache-2.0` and no build script. The registry
+  archive SHA-256 is
+  `820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c`.
+  The service disables default features and selects `zeroize`, which
+  enables `digest/zeroize`. The two local HKDF and HMAC test manifests
+  pin the same release. The independent SHA-2 0.10.9 oracle remains in place.
+  Update the root, SDK, keyring client, random probe and both BYUF host
+  and guest fixture locks together. The app management lock shares the
+  Ed25519 dependency contract. The 0.11.3 update changes no other locked
+  package version. Preserve the earlier BYUF lock in the archival delta.
 - `chacha20poly1305 = 0.11.0` provides XChaCha20-Poly1305. The manifest disables
   default features and enables `zeroize`; the crate tag is
   [`chacha20poly1305-v0.11.0`](https://github.com/RustCrypto/AEADs/tree/chacha20poly1305-v0.11.0).
