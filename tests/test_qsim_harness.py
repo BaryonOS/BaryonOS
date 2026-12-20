@@ -182,10 +182,15 @@ class BoundArtifacts(unittest.TestCase):
         executable = self.build / "host-only-qemu-entry"
         executable.write_bytes(b"not executable; mock fixture only")
         guest["command"][0] = str(executable)
+        guest["firmware_source"] = [str(self.build / "code.fd"), str(self.build / "vars.fd")]
         with patch.object(qsim, "BUILD", self.build), patch.object(common, "qemu_machine", return_value="pc-q35-7.2", create=True), patch.object(qsim, "environment", return_value={"PATH": "/host-only"}), patch.object(qsim.shutil, "which", return_value=str(executable)), patch.object(qsim, "run_guest", return_value=guest), patch.object(qsim, "source_hash", side_effect=[FROZEN, FROZEN, "e" * 64]):
             result = qsim.run_qsim()
         self.assertFalse(result["passed"])
         self.assertFalse(result["checks"]["after_run_source_unchanged"])
+        self.assertNotIn(str(ROOT), json.dumps(result))
+        self.assertEqual(result["guest"]["command"][0], executable.name)
+        self.assertEqual(guest["command"][0], str(executable))
+        self.assertEqual(ROOT / result["guest"]["run_directory"], Path(guest["run_directory"]))
 
 
 if __name__ == "__main__":

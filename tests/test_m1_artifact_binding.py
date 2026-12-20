@@ -106,7 +106,7 @@ class SnapshotArtifactBinding(unittest.TestCase):
         with patch.object(runner.subprocess, 'run', side_effect=self.fake_process) as child, \
                 patch.object(runner.subprocess, 'check_output', return_value='synthetic version'), \
                 redirect_stdout(io.StringIO()):
-            report = runner.run_guest('matching-snapshot', **self.expected)
+            report = runner.run_guest('matching-snapshot', live_paths=True, **self.expected)
         self.assertEqual(child.call_count, 2)
         self.assertEqual(child.call_args_list[0].args[0][0], self.qemu)
         directory = Path(report['run_directory'])
@@ -161,7 +161,10 @@ class SnapshotArtifactBinding(unittest.TestCase):
                 patch.object(runner.subprocess, 'check_output', return_value='synthetic version'), \
                 redirect_stdout(io.StringIO()):
             report = runner.run_guest('private-candidate', esp=private, **self.expected)
-        copied = Path(report['run_directory'])/'esp'
+        directory = self.root / report['run_directory']
+        self.assertNotIn(str(self.root), json.dumps(report))
+        self.assertEqual(report, json.loads((directory / 'result.json').read_bytes()))
+        copied = directory / 'esp'
         self.assertEqual((copied/'kernel.elf').read_bytes(), self.kernel)
         self.assertEqual((copied/'EFI/BOOT/BOOTX64.EFI').read_bytes(), self.loader)
         self.assertTrue(report['artifact_binding_passed'])
