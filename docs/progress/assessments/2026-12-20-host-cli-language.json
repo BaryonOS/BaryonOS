@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "bc6d3038baf9d65eac7859d041c0dd6a4d53b3a1",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-274-host-cli",
+  "task": "Provide English and Dutch diagnostics in four host conversion examples (#274)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The text, image, audio and presentation host commands retained stdout bytes and exit status in 17 comparisons. Dutch stderr matched the previous binaries. These host checks do not establish native OS or accessibility acceptance."
+}

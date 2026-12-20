@@ -10,6 +10,9 @@ The exporter is `no_std+alloc`; the actual CLI is host-only.
 cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/document-export/Cargo.toml --features host-cli --bin text-docx < tekst.txt > document.docx
 ```
 
+The host command prints diagnostics in English by default. Use
+`--features host-cli,locale-nl` for Dutch. The output format is unchanged.
+
 ## Concrete export profile
 
 - Text remains Unicode, including accents, non-Latin characters and emoji.

@@ -10,6 +10,7 @@ resolver = "2"
 
 [features]
 host-cli = []
+locale-nl = []
 
 [dependencies]
 nieuw-os-image-codec = { path = "../../../services/image-codec" }

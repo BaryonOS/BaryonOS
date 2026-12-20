@@ -8,6 +8,9 @@ extra rendering engine, app installer or resource broker.
 cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/image-export/Cargo.toml --features host-cli --bin image-bmp -- --background ffffff < foto.png > foto.bmp
 ```
 
+The host command prints diagnostics in English by default. Use
+`--features host-cli,locale-nl` for Dutch. The output format is unchanged.
+
 The background is **required** and consists of six hexadecimal RGB digits.
 This avoids silently flattening transparency against a hidden default colour.
 No stdout until all decoding/export checks succeed; errors return exit 1 and

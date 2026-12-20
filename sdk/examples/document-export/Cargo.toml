@@ -10,6 +10,7 @@ resolver = "2"
 
 [features]
 host-cli = []
+locale-nl = []
 
 [[bin]]
 name = "text-docx"

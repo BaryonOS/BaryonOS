@@ -10,9 +10,19 @@ fn number(value: Option<std::ffi::OsString>) -> Option<usize> {
     text.parse().ok()
 }
 
+fn localized(english: &'static str, dutch: &'static str) -> &'static str {
+    if cfg!(feature = "locale-nl") {
+        dutch
+    } else {
+        english
+    }
+}
+
 fn run() -> Result<(), String> {
-    let usage =
-        "Gebruik: wav-clip --start-frame N --frames N [--drop-metadata] < bron.wav > fragment.wav";
+    let usage = localized(
+        "Usage: wav-clip --start-frame N --frames N [--drop-metadata] < source.wav > clip.wav",
+        "Gebruik: wav-clip --start-frame N --frames N [--drop-metadata] < bron.wav > fragment.wav",
+    );
     let mut args = std::env::args_os().skip(1);
     if args.next().as_deref() != Some(std::ffi::OsStr::new("--start-frame")) {
         return Err(usage.into());
@@ -22,9 +32,10 @@ fn run() -> Result<(), String> {
         return Err(usage.into());
     }
     let frames = number(args.next()).filter(|n| *n != 0).ok_or(usage)?;
-    let end = start
-        .checked_add(frames)
-        .ok_or("Framebereik buiten bereik.")?;
+    let end = start.checked_add(frames).ok_or(localized(
+        "The end frame is out of range.",
+        "Framebereik buiten bereik.",
+    ))?;
     let drop_metadata = match args.next() {
         None => false,
         Some(flag) if flag == "--drop-metadata" => true,
@@ -36,21 +47,41 @@ fn run() -> Result<(), String> {
     let mut input = Vec::new();
     input
         .try_reserve_exact(MAX_INPUT_BYTES + 1)
-        .map_err(|_| "Onvoldoende geheugen.")?;
+        .map_err(|_| localized("Not enough memory.", "Onvoldoende geheugen."))?;
     io::stdin()
         .lock()
         .take((MAX_INPUT_BYTES + 1) as u64)
         .read_to_end(&mut input)
-        .map_err(|error| format!("WAV lezen mislukt: {error}"))?;
-    let wave = Wave::parse(&input).map_err(|error| format!("WAV ongeldig: {error:?}"))?;
+        .map_err(|error| {
+            format!(
+                "{}: {error}",
+                localized("Could not read the WAV file", "WAV lezen mislukt")
+            )
+        })?;
+    let wave = Wave::parse(&input).map_err(|error| {
+        format!(
+            "{}: {error:?}",
+            localized("Invalid WAV file", "WAV ongeldig")
+        )
+    })?;
     let output = wave
         .clip(start..end, drop_metadata, MAX_INPUT_BYTES)
-        .map_err(|error| format!("Fragment maken mislukt: {error:?}"))?;
+        .map_err(|error| {
+            format!(
+                "{}: {error:?}",
+                localized("Could not create the clip", "Fragment maken mislukt")
+            )
+        })?;
     let mut out = io::stdout().lock();
     // Explicit flush: the exit-time flush of the line buffer ignores errors.
     out.write_all(&output)
         .and_then(|()| out.flush())
-        .map_err(|error| format!("Fragment schrijven mislukt: {error}"))
+        .map_err(|error| {
+            format!(
+                "{}: {error}",
+                localized("Could not write the clip", "Fragment schrijven mislukt")
+            )
+        })
 }
 
 fn main() -> std::process::ExitCode {
