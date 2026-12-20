@@ -8,6 +8,16 @@ macro_rules! catalog {
     }
 }
 
+// Keep the public catalogue constructible with its existing fields.
+impl Labels {
+    pub fn power(&self) -> &'static str {
+        match self.language_tag {
+            "nl" => "Aan/uit",
+            _ => "Power",
+        }
+    }
+}
+
 catalog! {
     calc_empty: "Enter a calculation.", "Voer een berekening in.";
     calc_syntax: "Check the calculation.", "Controleer de berekening.";

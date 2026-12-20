@@ -26,6 +26,7 @@ pub struct Orbit {
     pub calculator: Rect,
     pub settings: Rect,
     pub status: Rect,
+    pub power: Rect,
     apps: [Rect; APP_SLOTS.len()],
 }
 
@@ -63,7 +64,8 @@ impl Orbit {
         let search_x = INSET + MENU_WIDTH + RAIL_GAP;
         let search = button(search_x, search_width);
         let status_width = ((width / scale).saturating_mul(12) / 100).clamp(148, 190);
-        let status_x = width / scale - INSET - status_width;
+        let power_x = width / scale - INSET - TARGET;
+        let status_x = power_x - GAP - status_width;
         let status = button(status_x, status_width);
         let settings_width = LABEL_X + font.measure(UI.settings) + PAD;
         let mut x = search_x + search_width + RAIL_GAP + GROUP_INSET;
@@ -91,6 +93,7 @@ impl Orbit {
             search,
             settings: button(x, settings_width),
             status,
+            power: button(power_x, TARGET),
             files: apps[0],
             calculator: apps[1],
             apps,
@@ -182,8 +185,12 @@ impl Orbit {
                 );
                 c.stroke_rounded_rect(marker, scale, scale, k.dock_marker);
             }
-            let compact = r.width == COMPACT * scale;
-            let x = if compact { (COMPACT - ICON) / 2 } else { PAD };
+            let compact = r.width <= COMPACT * scale;
+            let x = if compact {
+                (r.width / scale - ICON) / 2
+            } else {
+                PAD
+            };
             let glyph = Rect::new(
                 r.x + (x * scale) as i32,
                 r.y + 7 * s,
@@ -220,6 +227,7 @@ impl Orbit {
             UI.settings,
             State::Idle,
         );
+        button(self.power, Some(Symbol::Power), "", State::Idle);
         let status = self.status;
         if status.intersects(c.bounds()) {
             let right = status.x + status.width as i32 - (PAD * scale) as i32;
@@ -263,7 +271,16 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
         let y = ((height - 38) * scale) as i32;
         assert_eq!(o.bar, Rect::new(0, y, width * scale, 38 * scale));
         assert_eq!(o.menu.x, (9 * scale) as i32);
-        assert_eq!(o.status.x as u32 + o.status.width, (width - 9) * scale);
+        assert_eq!(
+            o.power,
+            Rect::new(
+                ((width - 41) * scale) as i32,
+                y + (3 * scale) as i32,
+                32 * scale,
+                32 * scale
+            )
+        );
+        assert_eq!(o.status.x as u32 + o.status.width, (width - 44) * scale);
         if UI.language_tag == "en" {
             assert_eq!(o.menu.width, 77 * scale);
             assert_eq!(o.search.x, (90 * scale) as i32);
@@ -279,6 +296,7 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
             o.calculator,
             o.settings,
             o.status,
+            o.power,
         ];
         for cell in cells {
             assert_eq!(cell.y, y + (3 * scale) as i32);
@@ -312,6 +330,7 @@ fn narrow_rail_retains_every_manifest_target_and_clock_without_overlap() {
             }
             assert!(last.x + (last.width as i32) < dock.settings.x);
             assert!(dock.settings.x + (dock.settings.width as i32) < dock.status.x);
+            assert!(dock.status.x + (dock.status.width as i32) < dock.power.x);
         }
     }
 }

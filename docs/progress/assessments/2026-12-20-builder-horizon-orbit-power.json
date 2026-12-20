@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "2a2bad4207158ed64a647f34075ca51ccd01b4b4",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-orbit-power",
+  "task": "Open existing session controls from the native Horizon Orbit and keep notification activation separate",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04 and U05 remain open. Three ordinary packaged QEMU cold boots covered shell preferences and persistence. Two more boots on a disposable disk verified that the Power target opened the same session controls as the keyboard, Escape preserved unsaved text, and the clock opened the same notifications as Alt+N. Both saved documents survived restart at revision two. Separate native window-session probes passed at both scales and with leaf loss. No direct shutdown permission, hardware verification, human accessibility result or full visual parity is claimed."
+}

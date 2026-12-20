@@ -1838,8 +1838,10 @@ impl Scene {
                     || (key.key == PhysicalKey::I && desktop_shortcut(key))
             }
             Event::Mouse { input, x, y } if input.buttons.left() && input.changed.left() => {
+                let orbit = self.orbit();
                 (self.header().contains(x as i32, y as i32) && x > self.width - 60 * self.scale)
-                    || self.orbit().settings.contains(x as i32, y as i32)
+                    || orbit.settings.contains(x as i32, y as i32)
+                    || orbit.power.contains(x as i32, y as i32)
             }
             _ => false,
         }
