@@ -67,6 +67,7 @@ import uuid
 from common import (ROOT, BUILD, environment, firmware, qemu_machine, sha256,
                     source_hash, without_acpi_diagnostics)
 from build_users import inspect_user
+from evidence_paths import build_reference, qemu_report_command, report_error
 from run_fpu import private_path, publish_json, load_json
 from run_system import check_esp, network_arguments
 from run_network_service import BOOT, FORBIDDEN, REQUIRED, execute_native, integer, record_streams
@@ -324,7 +325,7 @@ def evaluate(report, peer, case="dhcp", control=None):
     if case == "link":
         command = report.get("command", [])
         qmp = [command[i + 1] for i, item in enumerate(command[:-1]) if item == "-qmp"]
-        private = f"unix:{Path(report['run_directory']).relative_to(ROOT).as_posix()}/qmp.sock,server=on,wait=off"
+        private = f"unix:{build_reference(report['run_directory'], ROOT)}/qmp.sock,server=on,wait=off"
         if qmp != [private] or command.count("-monitor") != 1:
             raise ValueError("unexpected QEMU monitor: only one private QMP socket is allowed")
         check_qmp("link", control, {"toggles": [False, True]})
@@ -344,7 +345,7 @@ def evaluate_slirp(report, oracle, observed, *, case="slirp"):
     """Bind the native evidence to the libslirp wire capture and the oracle."""
     command = report.get("command", [])
     netdevs = [command[i + 1] for i, item in enumerate(command[:-1]) if item in ("-netdev", "-nic", "-net")]
-    pcap = Path(report["run_directory"]).relative_to(ROOT).as_posix() + "/slirp.pcap"
+    pcap = build_reference(report["run_directory"], ROOT) + "/slirp.pcap"
     if (netdevs != ["none", slirp.arguments(pcap)[7]] or command.count("-object") != 2
             or slirp.arguments(pcap)[9] not in command or any("fwd" in str(item) for item in command)):
         raise ValueError("unexpected QEMU network: only the pinned libslirp netdev and its dump are allowed")
@@ -444,7 +445,7 @@ def check_link_control(report, observed):
     """Mode 12: one private QMP socket, exactly one gated down/up."""
     command = report.get("command", [])
     qmp = [command[i + 1] for i, item in enumerate(command[:-1]) if item == "-qmp"]
-    private = f"unix:{Path(report['run_directory']).relative_to(ROOT).as_posix()}/qmp.sock,server=on,wait=off"
+    private = f"unix:{build_reference(report['run_directory'], ROOT)}/qmp.sock,server=on,wait=off"
     if qmp != [private] or command.count("-monitor") != 1:
         raise ValueError("unexpected QEMU monitor: only one private QMP socket is allowed")
     check_qmp("link", report.get("link_control"), {"toggles": [False, True]})
@@ -588,7 +589,7 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
                   scope=scopes[case],
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   source_fingerprint_version=3, source_sha256=frozen, manifest=manifest,
-                  run_directory=str(directory), timeout_s=timeout, started_utc=datetime.now(timezone.utc).isoformat(),
+                  run_directory=rel, timeout_s=timeout, started_utc=datetime.now(timezone.utc).isoformat(),
                   qemu_sha256=qemu_hash, firmware_sha256=original_firmware, snapshot_sha256=snapshots,
                   qemu_version=subprocess.check_output([qemu, "--version"], env=env, text=True, timeout=10).strip())
     control = None
@@ -616,7 +617,7 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
         finally:
             if control is not None:
                 control.close()
-        report.update(command=command, duration_s=time.monotonic() - begin, raw_qemu_exit=rc,
+        report.update(command=qemu_report_command(command), duration_s=time.monotonic() - begin, raw_qemu_exit=rc,
                       timed_out=timed_out, output_overflow=output_overflow,
                       stdout_sha256=hashlib.sha256(stdout_raw).hexdigest(), stderr_sha256=hashlib.sha256(stderr_raw).hexdigest(),
                       stdout_bytes=len(stdout_raw), stderr_bytes=len(stderr_raw))
@@ -637,7 +638,7 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
             capture = private_path(directory / "slirp.pcap", regular=True)
             report.update(wire=slirp.parse_pcap(capture), pcap_sha256=sha256(capture))
         except (ValueError, OSError) as error:
-            report["wire"] = dict(error=f"{type(error).__name__}: {error}")
+            report["wire"] = dict(error=report_error(error, build=BUILD))
     if control is not None:
         report["link_control"] = control.evidence()
     try:
@@ -657,10 +658,10 @@ def run_network_dhcp(*, timeout=90, frozen=None, case="dhcp", parent_namespaces=
             raise ValueError("Source/build/user artifacts changed during run")
         report.update(passed=True, network_dhcp_gate=True)
     except (ValueError, KeyError, TypeError, OSError) as error:
-        report.update(error=f"{type(error).__name__}: {error}", network_dhcp_gate=False)
+        report.update(error=report_error(error, build=BUILD), network_dhcp_gate=False)
     publish_json(directory / "result.json", report)
     publish_json(BUILD / SUMMARIES[case], report)
-    print(f"N02 native DHCP ({case}) passed={report['passed']} raw={rc} duration={report['duration_s']:.3f}s {directory}")
+    print(f"N02 native DHCP ({case}) passed={report['passed']} raw={rc} duration={report['duration_s']:.3f}s {rel}")
     if "error" in report:
         print(report["error"])
     return report
@@ -724,7 +725,7 @@ def main(argv=None):
         extra = {"case": args.case} if args.case != "dhcp" else {}
         return 0 if run_network_dhcp(timeout=args.timeout, frozen=frozen, **extra)["passed"] else 1
     except BaseException as error:
-        failure["error"] = f"{type(error).__name__}: {error}"
+        failure["error"] = report_error(error, build=BUILD)
         publish_json(summary, failure)
         raise
 

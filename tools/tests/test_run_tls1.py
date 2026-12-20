@@ -183,7 +183,13 @@ class FailedRun(unittest.TestCase):
             self.assertNotIn("private-path", result["error"])
             self.assertNotIn("private-path", json.dumps(result))
             self.assertEqual(json.loads(summary.read_text()), result)
-            run = Path(result["run_directory"])
+            self.assertNotIn(str(ROOT), json.dumps(result))
+            self.assertNotIn(sys.executable, json.dumps(result))
+            if "command" in result:
+                self.assertEqual(vm.call_args.args[0][0], sys.executable)
+                self.assertEqual(result["command"][0], Path(sys.executable).name)
+            run = ROOT / result["run_directory"]
+            self.assertEqual(run.parent, root / "run")
             self.assertEqual(json.loads((run / "result.json").read_text()), result)
             if stage == "cleanup":
                 self.assertEqual(result["error"], "guest execution: OSError")
