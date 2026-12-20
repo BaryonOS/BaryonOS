@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "ff4c18ebb1a766cabcde263a8ebf5e618ac695eb",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/horizon-native-desktop",
+  "task": "Integrate Horizon window frames, Orbit, Files details and Calculator in the ordinary native desktop",
+  "criteria": [
+    "U02",
+    "U04",
+    "U05",
+    "A04"
+  ],
+  "previous_score": 49,
+  "summary": "U02, U04, U05 and A04 remain open. FR-U01, FR-U04, FR-U05 and FR-A01 have partial VM evidence. The packaged native-window-session-net desktop preserved a document and the confirmed Light shell and Contrast settings across three boots. Two additional boots on a disposable volume verified two names, exact contents and revision numbers, search, editor history and Calculator. The ordinary app appearance bit still conveys high contrast only. Separate scaled and leaf-loss runs are probes. Human validation, full visual equivalence and release readiness remain unproven."
+}
