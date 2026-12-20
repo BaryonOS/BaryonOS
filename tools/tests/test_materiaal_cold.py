@@ -46,8 +46,10 @@ def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
             start = (row * width + x) * 3
             pixels[start:start + w * 3] = color * w
 
-    for (left, top, right, bottom), _, need in runner.CONTRAST_REGIONS.values():
+    for name, ((left, top, right, bottom), _, need) in runner.CONTRAST_REGIONS.items():
         if ink and need:
+            if name == "header":
+                left = 128
             span = min(100, right - left - 4)
             fill(left + 2, (top + bottom) // 2, span, need // span + 1, b"\xff\xff\xff")
     # A native scene has more than a few colors: 16 outside every observed region.
@@ -1293,6 +1295,14 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
             with self.subTest(contrast=contrast), self.assertRaisesRegex(ValueError, "Settings panel"):
                 runner.product_settings_frame(frame, theme="contrast" if contrast else "dark")
 
+    def test_contrast_panel_rejects_stale_dark_surface_at_screen_centre(self):
+        frame = bytearray(settings_panel_frame(True))
+        offset = len(frame) - 1280 * 720 * 3
+        centre = offset + (360 * 1280 + 640) * 3
+        frame[centre:centre + 3] = b"\x12\x16\x2a"
+        with self.assertRaisesRegex(ValueError, "Settings panel"):
+            runner.product_settings_frame(bytes(frame), theme="contrast")
+
     def test_light_settings_must_show_motion_off_and_its_label(self):
         frame = settings_panel_frame(False, light=True)
         light = runner.product_settings_frame(frame, theme="light")
@@ -1346,6 +1356,15 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                 frame[at:at + 3] = color
                 with self.assertRaisesRegex(ValueError, "Product search"):
                     runner.product_search_frame(bytes(frame), matched=matched, contrast=True)
+
+    def test_large_pointer_alone_cannot_supply_header_ink(self):
+        frame = bytearray(contrast_scene())
+        offset = len(frame) - 1280 * 720 * 3
+        for y in range(44):
+            row = offset + y * 1280 * 3
+            frame[row:row + 1280 * 3] = b"\xff" * (8 * 3) + bytes(1272 * 3)
+        with self.assertRaisesRegex(ValueError, "header"):
+            runner.product_contrast_frame(bytes(frame))
 
     def test_the_system_contrast_frame_is_observed_per_region(self):
         result = runner.product_contrast_frame(contrast_scene())
