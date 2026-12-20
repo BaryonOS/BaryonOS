@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 from common import BUILD, ROOT, TARGET, environment, save_json, sha256, source_hash
-from evidence_paths import host_check_report
+from evidence_paths import Scrubber, host_check_report, report_error
 from build import build
 import run_update
 
@@ -56,6 +56,7 @@ def check_policy_guards(frozen: str) -> dict:
     path = BUILD / "update-policy-guards.json"
     save_json(path, report)
     env = environment()
+    scrubber = Scrubber.for_host()
     for name, target, arguments, positive, negative, diagnostic in POLICY_GUARDS:
         for mode, features in [("positive", positive), ("negative", negative)]:
             command = ["cargo", "+1.100.0", "check", "--locked", "--no-default-features",
@@ -65,7 +66,7 @@ def check_policy_guards(frozen: str) -> dict:
                                         timeout=300)
             except (OSError, subprocess.TimeoutExpired) as error:
                 report["checks"].append({"name": f"{name}-{mode}", "command": command,
-                                         "exit": None, "passed": False, "error": str(error)})
+                                         "exit": None, "passed": False, "error": report_error(error)})
                 save_json(path, report)
                 return report
             errors = []
@@ -83,7 +84,7 @@ def check_policy_guards(frozen: str) -> dict:
             report["checks"].append({"name": f"{name}-{mode}", "command": command,
                                      "exit": result.returncode, "passed": passed,
                                      "expected_diagnostic": None if mode == "positive" else diagnostic,
-                                     "stdout": result.stdout, "stderr": result.stderr})
+                                     "stdout": scrubber.text(result.stdout), "stderr": scrubber.text(result.stderr)})
             save_json(path, report)
             print(f"B03 policy guard {name}-{mode} passed={passed} exit={result.returncode}")
             if not passed:
