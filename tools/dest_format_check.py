@@ -27,7 +27,8 @@ SCOPE_FIRST, SCOPE_SECTORS, DISK_SECTORS = 4, 2040, 2048
 EXPECTED = {"DEST:CATALOG:SEQ=": 1, "DEST:ENTRIES=": 0, "DEST:NEXT_FREE=": dd.DATA_START, "DEST:DENIALS=": 0}
 FLAGS = ("DEST:ID:TEST-ONLY", "DEST:CASE:dest-format:PASS", "DEST:CASE:dest-grant-once:PASS",
          "DEST:CASE:dest-export:PASS", "DEST:CASE:dest-export-tail:PASS", "DEST:CASE:dest-export-2:PASS",
-         "DEST:CASE:dest-restore:PASS", "DEST:CASE:dest-verify:PASS")
+         "DEST:CASE:dest-restore:PASS", "DEST:CASE:dest-verify:PASS",
+         "DEST:CASE:dest-full:PASS", "DEST:CASE:dest-full-verify:PASS")
 # Kernel-counted evidence (note section 5). READS: the blank check reads all
 # 2040 scope sectors and the mount check the 16-sector catalog area, each
 # sector as four 128-byte broker reads: (2040 + 16) * 4. ORDER, one nibble per
@@ -321,20 +322,84 @@ def check_export(stdout: str, exit_code: int, before: bytes, after: bytes, refer
     return problems
 
 
-def restore_catalog(path: Path) -> dict:
-    """Require the two sealed entries left by dest-export-2."""
+FULL_ENTRIES = 11  # The two native exports plus nine copies leave 44 sectors free.
+
+
+def restore_catalog(path: Path, count: int = 2) -> dict:
+    """Require every sealed entry and both catalog copies at the expected sequence."""
     result = dd.analyse(path, SCOPE_SECTORS, SCOPE_FIRST)
     catalog = result["catalog"]
     if (result["state"] != "mounted" or catalog["destination_id"] != TEST_ID.hex()
-            or any(copy["sequence"] != 3 for copy in result["copies"])
-            or [entry["id"] for entry in catalog["entries"]] != [1, 2]
+            or any(copy["sequence"] != count + 1 for copy in result["copies"])
+            or [entry["id"] for entry in catalog["entries"]] != list(range(1, count + 1))
             or any(not (entry["trailer_ok"] and entry["padding_zero"]) for entry in catalog["entries"])):
-        raise ValueError("destination does not hold the two sealed exports")
+        raise ValueError(f"destination does not hold {count} sealed exports")
     return catalog
 
 
+def full_image(parent: Path, reference: bytes) -> bytes:
+    """N15 fixture: extend the native pair with distinct contiguous copies, without FORMAT."""
+    catalog = restore_catalog(parent)
+    records = catalog["entries"]
+    if any(dd.extent_bytes(parent, entry, SCOPE_FIRST) != reference for entry in records):
+        raise ValueError("the sealed exports differ from the source archive")
+    disk = bytearray(parent.read_bytes())
+    first = catalog["next_free"]
+    sectors = records[0]["sectors"]
+    end = first + (FULL_ENTRIES - len(records)) * sectors
+    if not 0 < SCOPE_SECTORS - end < sectors:
+        raise ValueError("N15 requires room for CREATE but not the complete archive")
+    lo = SCOPE_FIRST * dd.SECTOR
+    for entry in range(3, FULL_ENTRIES + 1):
+        records.append(dict(records[0], id=entry, first=first, sealed_sequence=entry + 1))
+        at = lo + first * dd.SECTOR
+        disk[at:at + len(reference)] = reference
+        first += sectors
+    copy = dd.encode_copy(TEST_ID, FULL_ENTRIES + 1, FULL_ENTRIES + 1, end, SCOPE_SECTORS, records)
+    disk[lo:lo + 2 * dd.COPY] = copy * 2
+    return bytes(disk)
+
+
+def check_full(stdout: str, exit_code: int, before: bytes, after: Path, reference: bytes) -> dict[str, int]:
+    """N15: only complete sectors of the accepted APPEND prefix may have changed."""
+    numbers, flags = markers(stdout)
+    if exit_code != 33 or flags != {FLAGS[0], "DEST:CASE:dest-full:PASS"}:
+        raise ValueError(f"unexpected dest-full exit {exit_code} or flags {flags}")
+    volume_archive.parse(reference)
+    catalog = restore_catalog(after, FULL_ENTRIES)
+    if any(dd.extent_bytes(after, entry, SCOPE_FIRST) != reference for entry in catalog["entries"]):
+        raise ValueError("an earlier export differs from the original archive")
+    first = catalog["next_free"]
+    accepted = (SCOPE_SECTORS - first) * dd.SECTOR // WIRE_DATA
+    writes = accepted * WIRE_DATA // dd.SECTOR
+    if not writes or (accepted + 1) * WIRE_DATA > len(reference):
+        raise ValueError("expected an APPEND refusal during export")
+    at = (SCOPE_FIRST + first) * dd.SECTOR
+    size = writes * dd.SECTOR
+    expected = before[:at] + reference[:size] + before[at + size:]
+    if len(before) != DISK_SECTORS * dd.SECTOR or after.read_bytes() != expected:
+        raise ValueError("destination changed outside the exact unsealed prefix")
+    # CREATE, accepted full-size APPENDs and the one refused APPEND. No SEAL.
+    want = {**EXPORT_HANDLES, **VOLUME_REFUSALS,
+            "DEST:CATALOG:SEQ=": FULL_ENTRIES + 1, "DEST:ENTRIES=": FULL_ENTRIES,
+            "DEST:NEXT_FREE=": first, "DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DENIALS=": 0,
+            "DEST:DIALOG:FORMATTED=": 0, "DEST:DIALOG:ENTRIES=": FULL_ENTRIES, "DEST:DIALOG:NEXT_FREE=": first,
+            "DEST:HANDLES:ESCAPE_PROBES=": EXPORT_PROBES, "DEST:PORTAL:APPEND_STATUS=": (1 << 64) - 17,
+            "DEST:IO:APPEND_FULL_REPLIES=": 1, "DEST:IO:PORTAL_REPLIES=": accepted + 2,
+            "DEST:IO:PORTAL_LANE_SENDS=": accepted + 2, "DEST:IO:SERVICE_REPLIES=": 3,
+            "DEST:IO:DIALOG_SENDS=": 3, "DEST:IO:HANDOVERS=": 1, "DEST:IO:READS=": dd.AREA_SECTORS * 4,
+            "DEST:IO:WRITES=": writes, "DEST:IO:FLUSHES=": 1, "DEST:IO:DATA_SECTORS=": writes,
+            "DEST:IO:DATA_FIRST=": first, "DEST:IO:ORDER=": 0xFD, "DEST:IO:ORDER2=": 0}
+    if not numbers.get("DEST:IO:PORTAL_VOLUME_SENDS=") or any(k.startswith("DEST:EXPORT:") for k in numbers):
+        raise ValueError("missing volume traffic or unexpected SEAL report")
+    problems = _compare(stdout, want)
+    if problems:
+        raise ValueError("; ".join(problems))
+    return numbers
+
+
 def _sealed_reader(case: str, stdout: str, exit_code: int, before: bytes, after: Path):
-    """Cold readers share a two-entry, immutable destination and one mount FLUSH."""
+    """Cold readers share an immutable destination and one mount FLUSH."""
     if exit_code != 33:
         raise ValueError(f"raw exit {exit_code}, not 33")
     numbers, flags = markers(stdout)
@@ -342,21 +407,22 @@ def _sealed_reader(case: str, stdout: str, exit_code: int, before: bytes, after:
         raise ValueError(f"unexpected {case} flags {flags}")
     if len(before) != DISK_SECTORS * dd.SECTOR or after.read_bytes() != before:
         raise ValueError(f"wrong size or changed destination during {case}")
-    catalog = restore_catalog(after)
+    count = FULL_ENTRIES if case == "dest-full-verify" else 2
+    catalog = restore_catalog(after, count)
     data = dd.extent_bytes(after, catalog["entries"][1], SCOPE_FIRST)
     want = {**EXPORT_HANDLES, "DEST:HANDLES:SERVICE:BLOCK=": 65,
-            "DEST:CATALOG:SEQ=": 3, "DEST:ENTRIES=": 2, "DEST:NEXT_FREE=": catalog["next_free"],
+            "DEST:CATALOG:SEQ=": count + 1, "DEST:ENTRIES=": count, "DEST:NEXT_FREE=": catalog["next_free"],
             "DEST:FORMATTED=": SCOPE_SECTORS, "DEST:DIALOG:FORMATTED=": 0,
-            "DEST:DIALOG:ENTRIES=": 2, "DEST:DIALOG:NEXT_FREE=": catalog["next_free"],
+            "DEST:DIALOG:ENTRIES=": count, "DEST:DIALOG:NEXT_FREE=": catalog["next_free"],
             "DEST:IO:WRITES=": 0, "DEST:IO:DATA_SECTORS=": 0, "DEST:IO:FLUSHES=": 1,
             "DEST:IO:ORDER=": 0xF, "DEST:IO:ORDER2=": 0, "DEST:IO:SERVICE_REPLIES=": 3,
             "DEST:IO:DIALOG_SENDS=": 3, "DEST:IO:HANDOVERS=": 1}
     return numbers, data, want
 
 
-def check_verify(stdout: str, exit_code: int, before: bytes, after: Path) -> dict[str, int]:
+def check_verify(stdout: str, exit_code: int, before: bytes, after: Path, case: str = "dest-verify") -> dict[str, int]:
     """N3/N7. No volume endpoints. Two denied operations followed by VERIFY on entry 2."""
-    numbers, data, want = _sealed_reader("dest-verify", stdout, exit_code, before, after)
+    numbers, data, want = _sealed_reader(case, stdout, exit_code, before, after)
     archive = volume_archive.parse(data)
     # Four processes probe 20 handle values. With no volume pair, 36 lookups miss.
     sectors = -(-len(data) // dd.SECTOR)

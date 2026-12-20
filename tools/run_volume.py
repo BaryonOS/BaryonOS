@@ -62,14 +62,14 @@ FEATURE = {"normal": "native-volume", "recover": "test-volume-recover",
                "o13-latch", "o13-latch-0x44", "k5", "dest-format", "dest-format-red",
                "dest-format-revoke", "dest-format-closed", "dest-grant-once", "dest-grant-once-red",
                "dest-export", "dest-export-red", "dest-export-tail", "dest-export-badseal", "dest-export-2",
-               "dest-restore", "dest-verify")}}
+               "dest-restore", "dest-verify", "dest-full", "dest-full-verify")}}
 # S09 R5 precondition (spec 2.7 "Time source"): a profile case that runs another
 # case's flow and checks under its own kernel feature; not part of the gate PLAN.
 FLOW = {"archive-disk-clock": "archive-disk-export"}
 # N7 reboots the identical restore binary against a damaged copy of entry 2.
 FEATURE["dest-corrupt"] = FEATURE["dest-restore"]
 FEATURE["dest-verify-corrupt"] = FEATURE["dest-verify"]
-VERIFY_CASES = ("dest-verify", "dest-verify-corrupt")
+VERIFY_CASES = ("dest-verify", "dest-verify-corrupt", "dest-full-verify")
 FEATURE["archive-disk-clock"] = "test-volume-archive-disk-clock"
 CUT_MARKER = {"cut-data": "VOLUME:CUT:DATA", "cut-table": "VOLUME:CUT:TABLE", "cut-txn": "VOLUME:CUT:TXN",
               "archive-disk-cut": "VOLUME:CUT:ARCHIVE", "install-cut": "VOLUME:CUT:INSTALL",
@@ -89,7 +89,7 @@ CASE_MARKER = {"normal": "NORMAL", "recover": "RECOVER", "recover-cut": "RECOVER
                "dest-format-closed": "DEST_FORMAT_CLOSED", "dest-grant-once": "DEST_GRANT_ONCE",
                "dest-export": "DEST_EXPORT", "dest-export-tail": "DEST_EXPORT_TAIL",
                "dest-export-2": "DEST_EXPORT_2", "dest-restore": "DEST_RESTORE",
-               "dest-verify": "DEST_VERIFY"}
+               "dest-verify": "DEST_VERIFY", "dest-full": "DEST_FULL", "dest-full-verify": "DEST_FULL_VERIFY"}
 READ_ONLY = ("recover", "recover-cut", "corrupt", "foreign", "install-recover", "l2-used", "recover-l2-cut",
              *VERIFY_CASES)
 # Cases that always start from a fresh image; every other case needs the image
@@ -140,6 +140,7 @@ ALLOWED_PARENTS = frozenset({
     ("dest-export-2", "dest-export"), ("dest-restore", "dest-export-2"),
     ("dest-corrupt", "dest-export-2"), ("dest-verify", "dest-export-2"),
     ("dest-verify-corrupt", "dest-export-2"),
+    ("dest-full", "dest-export-2"), ("dest-full-verify", "dest-full"),
     ("archive-disk-restore", "archive-disk-export"),
     ("archive-disk-wrong", "archive-disk-export"),
     ("archive-disk-cut", "archive-disk-export"),
@@ -184,7 +185,7 @@ L2_SOURCE_LOSS = ("l2-restore", "l2-corrupt", "l2-restore-cut")
 SOURCE_LOSS = (*L2_SOURCE_LOSS, "dest-restore", "dest-corrupt")
 DISK_CASES = ("archive-disk-export", "archive-disk-restore", "archive-disk-absent", "archive-disk-small",
               "archive-disk-wrong", "archive-disk-cut", "archive-disk-verify", *L2_CASES,
-              "dest-restore", "dest-corrupt", *VERIFY_CASES)
+              "dest-restore", "dest-corrupt", "dest-full", *VERIFY_CASES)
 DISK1_READ_ONLY = ("archive-disk-restore", "archive-disk-wrong", "archive-disk-verify",
                    "l2-restore", "l2-corrupt", "l2-used", "l2-restore-cut", "recover-l2-cut", "k5")
 DISK1_SECTORS, SMALL_DISK_SECTORS = 2048, FULL_SECTORS + 8
@@ -561,8 +562,8 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
             original[archive_flip] ^= 1
             if hashlib.sha256(original).hexdigest() != last.get("archive_after_sha256"):
                 raise ValueError("damage differs from the single recorded flip")
-        if case in ("dest-restore", "dest-verify") and archive_before != last.get("archive_after_sha256"):
-            raise ValueError("the destination differs from the verified second export")
+        if case in ("dest-restore", "dest-verify", "dest-full-verify") and archive_before != last.get("archive_after_sha256"):
+            raise ValueError("the destination differs from its verified parent")
     started = datetime.now(timezone.utc).isoformat()
     start = time.monotonic()
     rc, out, err, timed_out, killed, running = execute(
@@ -613,8 +614,13 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
                 restore, data = dest_format_check.check_restore(out, rc, disk1, archive_image)
                 oracle = {"restore": restore, "archive_sha256": hashlib.sha256(data).hexdigest(),
                           "volume": check_restored(case, data, image.read_bytes(), restore)}
-            elif case == "dest-verify":
-                oracle = {"verify": dest_format_check.check_verify(out, rc, disk1, archive_image)}
+            elif case in ("dest-verify", "dest-full-verify"):
+                oracle = {"verify": dest_format_check.check_verify(out, rc, disk1, archive_image, case)}
+            elif case == "dest-full":
+                if after != before:
+                    raise ValueError("disk 0 changed during dest-full")
+                oracle = {"full": dest_format_check.check_full(out, rc, disk1, archive_image, archive_reference),
+                          "archive_sha256": hashlib.sha256(archive_reference).hexdigest()}
             elif case in DISK_CASES:
                 oracle = check_disk(case, before_bytes, image.read_bytes(),
                                     disk1, archive_image.read_bytes() if archive_image else None,
@@ -860,6 +866,13 @@ def prepare_disks(case: str, parent_dir: Path, volume_dir: Path, info: dict):
         info = dict(info, variant=case, sha256=hashlib.sha256(fresh).hexdigest())
         if case != "archive-disk-absent":
             disk1 = disk1_image(SMALL_DISK_SECTORS if case == "archive-disk-small" else DISK1_SECTORS)
+    elif case == "dest-full":
+        # Keep both native entries. Only the disposable child's catalog and free area are extended.
+        exported = (parent_dir / "volume.img").read_bytes()
+        archive_reference = stored_archive(exported)
+        disk1 = dest_format_check.full_image(parent_dir / "archive.img", archive_reference)
+        (volume_dir / "volume.img").write_bytes(exported)
+        info = dict(info, variant=case)
     elif case in ("archive-disk-cut", "l2-used", "recover-l2-cut"):
         # Both disks of the parent stage: the cut exports over the older archive;
         # l2-used keeps the restored volume and its archive (both read-only), and

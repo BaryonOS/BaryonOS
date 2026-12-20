@@ -24,6 +24,7 @@
 //! adds its own refusal probes (see `tail`); report word 656 is their count.
 //! `export-badseal` (red control) flips the first archive byte before APPEND,
 //! so only the SEAL verifier can refuse the entry (code 318, Corrupt).
+//! N15 reports APPEND Full in word 600. Finishing the export instead fails with 911.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("dest-portal is only for the Baryon OS x86_64-unknown-none target");
@@ -333,10 +334,19 @@ pub extern "C" fn _start() -> ! {
         };
         if let Err(status) = archive::export(&mut client, 0, &mut entry) {
             match entry.error {
+                // N15 succeeds only on a real APPEND refusal, before SEAL.
+                #[cfg(feature = "export-full")]
+                Some(DestStatus::Full) if status == Status::Io => {
+                    support::put(600, DestStatus::Full as i32 as u64);
+                    pass()
+                }
                 Some(refused) => fail(code(200, refused)),
                 // No append was refused: the volume side failed, so report it as such.
                 None => fail(400 + (-(status as i32)) as u64),
             }
+        }
+        if cfg!(feature = "export-full") {
+            fail(911);
         }
         let sealed = entry
             .upload
@@ -360,6 +370,10 @@ pub extern "C" fn _start() -> ! {
             support::put(656, probes);
         }
     }
+    pass()
+}
+
+fn pass() -> ! {
     support::put(648, 0);
     support::put(40, 1);
     native::exit(0)

@@ -49,6 +49,8 @@ class DestServiceFeatureGate(unittest.TestCase):
         for profile, stage in (("test-volume-dest-export-tail", "tail"),
                                ("test-volume-dest-export-badseal", "badseal"),
                                ("test-volume-dest-export-2", "second"),
+                               ("test-volume-dest-full", "full"),
+                               ("test-volume-dest-full-verify", "full-verify"),
                                ("test-volume-dest-restore", "restore"),
                                ("test-volume-dest-verify", "verify")):
             self.assertEqual(build.dest_example_features(profile), base + ",export-test,export-" + stage)
