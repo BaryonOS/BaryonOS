@@ -499,12 +499,15 @@ def product_contrast_frame(raw: bytes) -> dict:
     observed = {}
     for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
         black = white = dark = 0
+        # Large starts at (0, 0). Only ink clear of the pointer can prove
+        # header text. Black coverage and stale colours still use the full row.
+        ink_start = 64 * 3 if name == "header" else 0
         for y in range(top, bottom):
             row = pixels[(y * width + left) * 3:(y * width + right) * 3]
             for at in range(0, len(row), 3):
                 color = row[at:at + 3]
                 black += color == b"\0\0\0"
-                white += color == b"\xff\xff\xff"
+                white += color == b"\xff\xff\xff" and at >= ink_start
                 dark += color in SYSTEM_DARK_SURFACES
         total = (right - left) * (bottom - top)
         if black < total * share or white < ink or dark:
