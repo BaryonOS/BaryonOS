@@ -118,6 +118,7 @@ catalog! {
     editor_open_actions: "Open document actions", "Documentacties openen";
     editor_document: "Document", "Document";
     editor_name: "Document name", "Documentnaam";
+    editor_name_taken: "Name in use. Choose another", "Naam in gebruik. Kies een andere";
     editor_select_all: "Select all", "Alles selecteren";
     editor_on_device: "On this device", "Op dit apparaat";
     editor_read_mode: "Reading mode", "Lezen, zonder bewerken";

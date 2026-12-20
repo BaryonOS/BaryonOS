@@ -1816,7 +1816,9 @@ impl<'a> Frame<'a> {
                         SemanticId::FormInput,
                         parent,
                         Role::TextEditor,
-                        if self.view.screen == Screen::Rename {
+                        if self.view.screen == Screen::Rename && workspace.name_replay.is_some() {
+                            UI.editor_name_taken
+                        } else if self.view.screen == Screen::Rename {
                             UI.editor_name
                         } else {
                             UI.project_name
@@ -2454,6 +2456,9 @@ impl Paint<'_> {
         let panel = l.workspace_panel;
         self.surface(panel, palette.surface, 12);
         let (heading, explanation) = match view.screen {
+            Screen::Rename if view.workspace.name_replay.is_some() => {
+                (UI.editor_name_taken, UI.editor_rename_help)
+            }
             Screen::Rename => (UI.editor_rename_title, UI.editor_rename_help),
             Screen::Organize => (UI.save_project, UI.pick_project),
             Screen::History => (UI.editor_versions, UI.editor_restore_help),

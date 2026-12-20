@@ -11,6 +11,7 @@ pub struct Workspace {
     pub(crate) form: [u8; NAME],
     pub(crate) form_len: usize,
     pub(crate) form_selected: bool,
+    pub(crate) name_replay: Option<crate::undo::Direction>,
     pub(crate) collections: [CollectionInfo; COLLECTIONS],
     pub(crate) metadata: Option<Stat>,
     pub(crate) filter: ListFilter,
@@ -41,6 +42,7 @@ impl Workspace {
             form: [0; NAME],
             form_len: 0,
             form_selected: false,
+            name_replay: None,
             collections: [CollectionInfo {
                 revision: 0,
                 request_id: 0,

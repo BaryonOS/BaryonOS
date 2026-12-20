@@ -650,3 +650,149 @@ fn paging_read_only_text_clamps_to_the_document_without_scrolling_past_it() {
         });
     });
 }
+
+#[test]
+fn rename_replays_in_order_with_text_and_only_persists_on_save() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Old", b"body");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            ui.insert("!").unwrap();
+            keys.press(&mut ui, PhysicalKey::F2);
+            ui.set_form_value("New").unwrap();
+            keys.press(&mut ui, PhysicalKey::Enter);
+            ui.insert("?").unwrap();
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("body!"));
+            assert_eq!(ui.document().draft().unwrap().name, b"New");
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.document().draft().unwrap().name, b"Old");
+            assert_eq!(ui.view().contents, Some("body!"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert!(!ui.document().is_dirty());
+            keys.control(&mut ui, PhysicalKey::Y);
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.document().draft().unwrap().name, b"New");
+            assert_eq!(ui.view().contents, Some("body!"));
+            assert_eq!(ui.view().revision, 1);
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.document().draft().unwrap().name, b"Old");
+            assert_eq!(ui.view().revision, 2);
+            assert!(ui.document().is_dirty());
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert!(!ui.document().is_dirty());
+        });
+    });
+}
+
+#[test]
+fn rename_collision_rechecks_the_live_domain_and_never_switches_target() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Old", b"mine");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.refresh().unwrap();
+            ui.open(0).unwrap();
+            keys.press(&mut ui, PhysicalKey::End);
+            ui.insert("!").unwrap();
+            ui.begin_rename().unwrap();
+            ui.set_form_value("New").unwrap();
+            ui.confirm_form().unwrap();
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+            host.borrow_mut().seed_named(1, b"Old", b"theirs");
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().screen, Screen::Rename);
+            assert_eq!(ui.view().focus, Focus::FormInput);
+            assert!(ui.view().workspace.form_selected());
+            keys.press(&mut ui, PhysicalKey::Escape);
+            assert_eq!(ui.view().screen, Screen::Editor);
+            assert_eq!(ui.document().draft().unwrap().name, b"New");
+            assert!(!ui.document().is_dirty());
+            keys.control(&mut ui, PhysicalKey::Z);
+            ui.set_form_value("Old").unwrap();
+            ui.confirm_form().unwrap();
+            assert_eq!(ui.view().screen, Screen::Rename);
+            assert!(!ui.document().is_dirty());
+            ui.set_form_value("Other").unwrap();
+            ui.confirm_form().unwrap();
+            assert_eq!(ui.document().draft().unwrap().object, 0);
+            assert_eq!(ui.document().draft().unwrap().name, b"Other");
+            keys.control(&mut ui, PhysicalKey::Y);
+            assert_eq!(ui.document().draft().unwrap().name, b"New");
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.document().draft().unwrap().name, b"Other");
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some("mine"));
+            ui.save().unwrap();
+            while !ui.advance_save().unwrap() {}
+            ui.open(1).unwrap();
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.document().draft().unwrap().name, b"Old");
+            assert_eq!(ui.view().revision, 1);
+            assert_eq!(ui.view().contents, Some("theirs"));
+            ui.open(0).unwrap();
+            assert_eq!(ui.document().draft().unwrap().name, b"Other");
+            assert_eq!(ui.view().revision, 3);
+            assert_eq!(ui.view().contents, Some("mine"));
+        });
+    });
+}
+
+#[test]
+fn rename_undo_refuses_without_a_current_listing() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Old", b"body");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            ui.open(0).unwrap();
+            ui.begin_rename().unwrap();
+            ui.set_form_value("New").unwrap();
+            ui.confirm_form().unwrap();
+            host.borrow_mut().deny_list = true;
+            assert_eq!(
+                ui.undo(),
+                Err(Error::Storage(StorageError::Service(
+                    volume_core::Status::Access
+                )))
+            );
+            assert!(!host
+                .borrow()
+                .requests
+                .iter()
+                .any(|r| r.operation == volume_core::wire::BEGIN));
+        });
+    });
+}
+
+#[test]
+fn rename_replay_preserves_the_save_conflict() {
+    scenario(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Original", b"mine");
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            ui.open(0).unwrap();
+            ui.insert("!").unwrap();
+            ui.begin_rename().unwrap();
+            ui.set_form_value("New").unwrap();
+            ui.confirm_form().unwrap();
+            host.borrow_mut().seed_named(0, b"Outside", b"other");
+            let conflict = Error::Storage(StorageError::Conflict);
+            assert_eq!(ui.save(), Err(conflict));
+            ui.undo().unwrap();
+            assert_eq!(ui.view().status, Status::Failed(conflict));
+            assert!(!ui.view().can_save);
+            assert_eq!(host.borrow_mut().bytes(0), b"other");
+        });
+    });
+}
