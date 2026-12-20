@@ -642,12 +642,7 @@ impl App {
         });
         let count = match self.phase {
             Phase::Fetched { bytes } | Phase::Saving { bytes } | Phase::Saved { bytes } => {
-                let unit = if bytes == 1 {
-                    localized(" byte", " bytes")
-                } else {
-                    " bytes"
-                };
-                Some((bytes, unit))
+                Some((bytes, byte_unit(bytes)))
             }
             Phase::Failed(Failure::Redirect(code) | Failure::Status(code)) => Some((
                 u64::from(code),
@@ -746,6 +741,21 @@ fn wrap(line: &'static str, font: Font, width: u32, emit: &mut impl FnMut(&'stat
         emit(&rest[..cut]);
         rest = rest[cut..].trim_start_matches(' ');
     }
+}
+
+fn byte_unit(bytes: u64) -> &'static str {
+    if bytes == 1 {
+        " byte"
+    } else {
+        " bytes"
+    }
+}
+
+#[test]
+fn only_one_byte_is_singular_in_both_languages() {
+    assert_eq!(byte_unit(0), " bytes");
+    assert_eq!(byte_unit(1), " byte");
+    assert_eq!(byte_unit(2), " bytes");
 }
 
 fn decimal(mut value: u64, digits: &mut [u8; 20]) -> &[u8] {
