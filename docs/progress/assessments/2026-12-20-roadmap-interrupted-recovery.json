@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "8e0c8577036319b3bd83e8ecd6a3b2067c9555f3",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-416-recovery",
+  "task": "Check ignored files during interrupted lease recovery and apply the controller Git environment policy to manual operations (#416)",
+  "criteria": ["R03"],
+  "previous_score": 49,
+  "summary": "The host controller tests cover unverified ignored files, controller state exclusion, changes against a saved baseline, and refusal of inherited overrides before manual dispatch. The existing execution hold and disabled controller policy remain in effect. These tests do not establish native release behaviour or authorise execution. No score change."
+}

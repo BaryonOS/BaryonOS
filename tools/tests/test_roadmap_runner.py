@@ -626,6 +626,55 @@ class Session(unittest.TestCase):
                 controller.release()
             git.assert_not_called()
 
+    def test_interrupted_lease_accounts_for_ignored_files_without_listing_private_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            rr.subprocess.run(["git", "init", "-q", str(root)], check=True, env=rr.git_env())
+            (root / ".git/info/exclude").write_text("/build/\n")
+            state = root / "build/roadmap-pipeline"
+            state.mkdir(parents=True)
+            controller = rr.Controller(rr.Config(), state, baseline=state / "trusted")
+            lease = state / "lease.json"
+            with unittest.mock.patch.object(rr, "ROOT", root), \
+                    unittest.mock.patch.object(rr, "load_ledger", return_value={"tasks": [task("A")]}), \
+                    unittest.mock.patch.object(rr, "update_task") as update:
+                lease.write_text("{}")
+                controller.recover()  # the controller's own ignored state is not a user change
+                self.assertFalse(lease.exists())
+                artifact = root / "build/local-output"
+                artifact.write_text("untouched")
+                lease.write_text(json.dumps({"task": "A"}))
+                with self.assertRaisesRegex(rr.Stop, "ignored files"):
+                    controller.recover()
+                history = update.call_args.kwargs["history"]
+                self.assertEqual(update.call_args.kwargs["status"], "blocked")
+                self.assertEqual(history["unverified_ignored_count"], 1)
+                self.assertNotIn(artifact.name, json.dumps(history))
+                self.assertEqual(artifact.read_text(), "untouched")
+                self.assertTrue((state / "STOP").is_file())
+                with self.assertRaisesRegex(rr.Stop, "stop file"):
+                    controller.acquire()
+
+    def test_interrupted_lease_accepts_unchanged_ignored_baseline_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            controller = rr.Controller(rr.Config(), state, baseline=state / "trusted")
+            controller.marker().parent.mkdir()
+            prior = {"build/result": [1]}
+            controller.marker().write_text(json.dumps({"ignored": prior, "baseline": "unchanged"}))
+            lease = state / "lease.json"
+            with unittest.mock.patch.object(rr, "git_callbacks", return_value="unchanged"), \
+                    unittest.mock.patch.object(controller, "ignored_files", side_effect=[prior, {}]), \
+                    unittest.mock.patch.object(rr, "git", return_value=""):
+                lease.write_text("{}")
+                controller.recover()
+                self.assertFalse(lease.exists())
+                lease.write_text("{}")
+                with self.assertRaisesRegex(rr.Stop, "ignored files changed"):
+                    controller.recover()
+                self.assertTrue(lease.exists())
+                self.assertTrue((state / "STOP").is_file())
+
     def test_brief_honours_stop_before_any_git_call(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "STOP").write_text("x\n")
@@ -799,8 +848,30 @@ class Session(unittest.TestCase):
             with unittest.mock.patch.object(rr, "ROOT", repos[0]), \
                     unittest.mock.patch.dict("os.environ", inherited, clear=True):
                 self.assertIn("only-in-root.txt", rr.git("status", "--porcelain", "--untracked-files=all"))
-                self.assertEqual(rr.git_env().get("GIT_SSL_CAINFO"), "/ca.pem")
+                self.assertNotIn("GIT_SSL_CAINFO", rr.git_env())
                 self.assertNotIn("GIT_DIR", rr.git_env())
+
+    def test_manual_commands_refuse_git_overrides_before_state_or_dispatch(self):
+        for command in ("brief", "manual-run", "resume"):
+            with self.subTest(command=command), \
+                    unittest.mock.patch.dict(os.environ, {"GIT_EDITOR": "vi"}), \
+                    unittest.mock.patch.object(rr.sys, "argv", ["roadmap_runner.py", command]), \
+                    unittest.mock.patch.object(rr, "isolate_imports"), \
+                    unittest.mock.patch.object(rr, "pin_state") as pin, \
+                    unittest.mock.patch.object(rr, "Controller") as controller, \
+                    contextlib.redirect_stdout(io.StringIO()) as out, contextlib.redirect_stderr(out):
+                self.assertEqual(rr.main(), 2)
+                self.assertIn("controller environment refused", out.getvalue())
+                pin.assert_not_called()
+                controller.assert_not_called()
+
+    def test_bootstrap_git_uses_fixed_prompt_and_pager(self):
+        with unittest.mock.patch.dict(os.environ, {"GIT_PAGER": "unexpected", "GIT_TERMINAL_PROMPT": "1",
+                                                   "GIT_EDITOR": "vi"}):
+            env = rr.git_env()
+        self.assertNotIn("GIT_EDITOR", env)
+        self.assertEqual(env["GIT_PAGER"], "/usr/bin/cat")
+        self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
 
     def test_gates_resolve_before_the_worker_session(self):
         with tempfile.TemporaryDirectory() as tmp:

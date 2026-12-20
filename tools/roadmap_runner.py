@@ -48,12 +48,6 @@ from pathlib import Path
 # ignored __pycache__/ paths that its scope check does not see.
 sys.pycache_prefix = tempfile.mkdtemp(prefix="roadmap-pycache-")
 
-# Repository-location overrides inherited from a shell or hook would point Git at another
-# repository. Other GIT_* variables are kept here, but an automated run refuses them before its
-# first session (common.controller_environment), because the isolated gate refuses them too.
-GIT_LOCATION_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
-                     "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE", "GIT_PREFIX",
-                     "GIT_CEILING_DIRECTORIES", "GIT_DISCOVERY_ACROSS_FILESYSTEM")
 # Controller Git runs with credentials over a tree the worker wrote: no fsmonitor and no hooks.
 CONTROLLER_GIT_CONFIG = ("-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null")
 DIFF_HEAD = ("diff", "--no-ext-diff", "--no-textconv", "HEAD")
@@ -98,7 +92,10 @@ def nested_git_cleanup(nested: list[str]) -> str:
 
 
 def git_env() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_VARS}
+    # The initial module check runs before it is safe to import common.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_PAGER="/usr/bin/cat", GIT_NO_LAZY_FETCH="1")
+    return env
 
 
 def planted_modules(tools: str = TOOLS_DIR) -> list[str]:
@@ -750,7 +747,6 @@ class Controller:
         self.lock_file.flush()
         self.refuse_live_workers()  # a live worker could still change the callbacks
         self.refuse_live_manual()  # so could a manual session: no baseline verdict (or STOP) while it runs
-        self.check_saved_baseline()  # recover() runs git status, which can run a filter
         self.recover()
 
     def release(self) -> None:
@@ -769,19 +765,30 @@ class Controller:
 
     def recover(self) -> None:
         """A lease without a live owner means an interrupted task: never auto-clean it."""
+        # Check callbacks before git status can run a filter, even without a lease.
+        has_baseline = self.check_saved_baseline()
         if (lease := self.read_lease()) is None:
             return
         for pid in (lease.get("worker_pid"), lease.get("controller_pid")):
             if pid and pid != os.getpid() and pid_alive(pid):
                 raise Stop(f"lease owner pid {pid} still alive; refusing to start a second writer")
         dirty = git("status", "--porcelain", "--untracked-files=all")
+        # A saved baseline already checked additions, changes and removals. Without
+        # one, status alone cannot distinguish prior build outputs from new files.
+        unverified = 0 if has_baseline else len(self.ignored_files())
         task_id = lease.get("task")
         # 'active' lives only in the lease; a dead owner blocks the leased task.
         if task_id and any(t["id"] == task_id and t["status"] in ("ready", "active")
                            for t in load_ledger()["tasks"]):
             update_task(task_id, status="blocked", history={
-                "at": now(), "event": "interrupted", "lease": lease, "dirty_paths": parse_porcelain(dirty)})
+                "at": now(), "event": "interrupted", "lease": lease, "dirty_paths": parse_porcelain(dirty),
+                "unverified_ignored_count": unverified})
+        if unverified:
+            atomic_write(self.state / "STOP", "review ignored files from interrupted lease\n")
         self.unlink_in_state("lease.json")
+        if unverified:
+            raise Stop(f"recovered an interrupted lease without a baseline for {unverified} ignored files; "
+                       "review the checkout, including ignored files, before resume")
         if dirty.strip():
             raise Stop("recovered an interrupted lease and the checkout has a partial diff; "
                        "review it before restarting (see ledger history)")
@@ -1062,12 +1069,13 @@ class Controller:
         if hidden := hidden_tracked():
             raise Stop(f"tracked paths hide worktree edits (assume-unchanged or skip-worktree): {brief(hidden)}")
 
-    def check_saved_baseline(self) -> None:
+    def check_saved_baseline(self) -> bool:
         """Before any Git command that can run a hook or filter. A session that never reached its
         own check (interrupt, crash, kill, Stop) left its baseline behind: compare with it, never
         adopt a change. Retire it only once no worker can still change the callbacks."""
         marker, legacy = self.marker(), self.legacy_marker()
-        if marker.exists():
+        present = marker.exists()
+        if present:
             saved = self.saved_baseline(marker)
             self.callbacks, ignored = saved.get("baseline"), saved.get("ignored")
             self.check_callbacks("an interrupted session")
@@ -1083,6 +1091,7 @@ class Controller:
             atomic_write(self.state / "STOP", "a session baseline inside the checkout cannot be trusted\n")
             raise Stop(f"{legacy} lies inside the checkout, where a session could forge it; review the "
                        "ignored files and Git callbacks, then run `resume`")
+        return present
 
     @staticmethod
     def saved_baseline(path: Path) -> dict:
@@ -1804,10 +1813,7 @@ Return the structured result.
             print(json.dumps({"at": now(), **fields}), flush=True)
 
         self.check_controls()  # a STOP from an earlier run must hold before any Git call
-        try:  # the isolated gate refuses this environment: fail before any session is spent
-            controller_environment()
-        except ValueError as error:
-            raise Stop(f"controller environment refused: {error}") from error
+        check_controller_environment()
         if init:
             record = self.init_check()
             event(event="init-check", session=record["session_id"], exit=record["exit_code"],
@@ -1863,6 +1869,13 @@ def isolate_imports() -> None:
         import yaml  # noqa: F401  (agent_gate imports it only after a worker session)
 
 
+def check_controller_environment() -> None:
+    try:
+        controller_environment()
+    except ValueError as error:
+        raise Stop(f"controller environment refused: {error}") from error
+
+
 def main() -> int:
     isolate_imports()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -1886,6 +1899,8 @@ def main() -> int:
                         "session whose launcher left no completion record, acknowledge that claim")
     args = parser.parse_args()
     try:
+        if args.cmd in ("brief", "manual-run", "resume"):
+            check_controller_environment()
         if args.cmd in ("brief", "manual-run"):
             require_manual_host()  # before creating state or acquiring a task that cannot run here
         # Before this mkdir or the stop/pause write could follow a planted link. The brake writes only
