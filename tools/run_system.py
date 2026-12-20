@@ -807,7 +807,7 @@ def check_cold_binding(cold_case: str, env_value: str | None, parent_before: str
 def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_TIMEOUT,
                kernel_feature: str | None = None, network_port: int | None = None,
                rtc_base: str | None = None, cold_case: str | None = None,
-               nic_status: bool = True, qmp_hook=None):
+               nic_status: bool = True, qmp_hook=None, expected_qemu: str | None = None):
     cases = {**FEATURE, **POWER_FEATURE, **RELAY_FEATURE, **RELAY_RED,
              **{name: feature for name, (feature, _, _) in LOCK_RED.items()}}
     if case not in cases or not 0 < timeout <= MAX_TIMEOUT:
@@ -856,6 +856,8 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
+    if expected_qemu is not None and qemu != expected_qemu:
+        raise ValueError("QEMU executable changed after profile validation")
     code, variables = firmware()
     # Reject unknown files/links in the source before copytree can follow them.
     # Checking only the copied known files would expose extra host data to FAT.

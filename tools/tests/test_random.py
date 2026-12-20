@@ -219,6 +219,12 @@ class ArtifactTests(unittest.TestCase):
         return r.validate_artifacts(report or self.report,"a"*64,"raw",qemu=self.command[0],
                                     qemu_sha256="e"*64,firmware_hashes=self.firmware)
 
+    def test_portable_emulator_name_but_no_substituted_path(self):
+        executable = Path(self.command[0]).name
+        self.validate(dict(self.report, command=[executable, *self.command[1:]]))
+        with self.assertRaises(ValueError):
+            self.validate(dict(self.report, command=["other/" + executable, *self.command[1:]]))
+
     def test_complete_synthetic_artifacts_bind_serial_elf_and_disk(self):
         self.validate()
 
@@ -295,7 +301,7 @@ class ArtifactTests(unittest.TestCase):
                 result,_=r.run_random("raw")
                 self.assertIs(result["passed"],False)
                 self.assertIs(result["random_gate"],False)
-                guest.assert_called_once_with("normal",timeout=180,kernel_feature=r.FEATURE["raw"])
+                guest.assert_called_once_with("normal",timeout=180,kernel_feature=r.FEATURE["raw"],expected_qemu=str(qemu))
                 self.assertEqual(sources.call_count,1 if mode=="bad-capture"else 2)
                 stored=json.loads((self.build/"random-report.json").read_text())
                 self.assertIs(stored["random_gate"],False)

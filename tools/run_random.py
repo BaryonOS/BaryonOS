@@ -191,7 +191,8 @@ def validate_artifacts(report: dict, frozen: str, case: str, *, qemu: str,
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
-    if report.get("command") != command or not report.get("qemu_version", "").startswith("QEMU emulator version "):
+    if (report.get("command") not in (command, [Path(qemu).name, *command[1:]])
+            or not report.get("qemu_version", "").startswith("QEMU emulator version ")):
         raise ValueError("different QEMU/firmware/disk/entropy profile or reused snapshot")
     if report.get("firmware_sha256") != firmware_hashes or digest(read(run / "OVMF_CODE.fd")) != firmware_hashes["code"]:
         raise ValueError("firmware differs from the selected pre-boot inputs")
@@ -258,7 +259,7 @@ def _run_random(case: str, *, timeout: int = MAX_TIMEOUT) -> tuple[dict, Path]:
         raise ValueError("firmware must be regular selected input files")
     firmware_hashes = {"code": sha256(code), "vars_template": sha256(variables)}
     # Shared runner admits these four profiles ONLY as normal, each with a new disk.
-    report, volume = run_system("normal", timeout=timeout, kernel_feature=FEATURE[case])
+    report, volume = run_system("normal", timeout=timeout, kernel_feature=FEATURE[case], expected_qemu=qemu)
     report.update(random_case=case, random_gate=False, random_qemu_sha256=qemu_hash)
     try:
         validate_artifacts(report, frozen, case, qemu=qemu, qemu_sha256=qemu_hash,

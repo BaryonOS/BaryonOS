@@ -171,7 +171,8 @@ def validate_artifacts(report: dict, frozen: str, *, qemu: str, qemu_sha256: str
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
-    if report.get("command") != command or not report.get("qemu_version", "").startswith("QEMU emulator version "):
+    if (report.get("command") not in (command, [Path(qemu).name, *command[1:]])
+            or not report.get("qemu_version", "").startswith("QEMU emulator version ")):
         raise ValueError("changed image VM command, firmware, network or snapshot profile")
     if report.get("firmware_sha256") != firmware_hashes or digest(read(run / "OVMF_CODE.fd")) != firmware_hashes["code"]:
         raise ValueError("image firmware differs from selected preboot inputs")
@@ -242,7 +243,7 @@ def _run_images(case: str = CASE, *, timeout: int = MAX_TIMEOUT) -> tuple[dict, 
     if not code.is_file() or not variables.is_file():
         raise ValueError("firmware must be regular selected input files")
     firmware_hashes = {"code": sha256(code), "vars_template": sha256(variables)}
-    report, volume = run_system(CASE, timeout=timeout, kernel_feature=FEATURE)
+    report, volume = run_system(CASE, timeout=timeout, kernel_feature=FEATURE, expected_qemu=qemu)
     report.update(image_case=CASE, image_gate=False, image_qemu_sha256=qemu_hash)
     try:
         report["image_evidence"] = validate_artifacts(report, frozen, qemu=qemu,
