@@ -16,7 +16,7 @@ from common import (ROOT, BUILD, TARGET, environment, firmware, qemu_machine, re
                     require_sha256 as hash_value, sha256, sha256_bytes as digest, source_hash)
 from build_users import inspect_user
 from run_fpu import private_path, publish_json, load_json
-from run_system import MAX_TIMEOUT, OPAQUE_OBJECTS, check_disk, check_image, evaluate, run_system
+from run_system import MAX_TIMEOUT, OPAQUE_OBJECTS, check_disk, check_image, evaluate, matches_qemu_command, run_system
 import volume_disk
 
 FEATURE = "native-system-images"
@@ -171,7 +171,7 @@ def validate_artifacts(report: dict, frozen: str, *, qemu: str, qemu_sha256: str
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
-    if (report.get("command") not in (command, [Path(qemu).name, *command[1:]])
+    if (not matches_qemu_command(report, command, qemu_sha256)
             or not report.get("qemu_version", "").startswith("QEMU emulator version ")):
         raise ValueError("changed image VM command, firmware, network or snapshot profile")
     if report.get("firmware_sha256") != firmware_hashes or digest(read(run / "OVMF_CODE.fd")) != firmware_hashes["code"]:

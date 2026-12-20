@@ -221,9 +221,14 @@ class ArtifactTests(unittest.TestCase):
 
     def test_portable_emulator_name_but_no_substituted_path(self):
         executable = Path(self.command[0]).name
-        self.validate(dict(self.report, command=[executable, *self.command[1:]]))
+        portable = dict(self.report, command=[executable, *self.command[1:]])
         with self.assertRaises(ValueError):
-            self.validate(dict(self.report, command=["other/" + executable, *self.command[1:]]))
+            self.validate(portable)
+        with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="b"*64))
+        self.validate(dict(portable, qemu_sha256="e"*64))
+        with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="e"*64, command=["other/" + executable, *self.command[1:]]))
 
     def test_complete_synthetic_artifacts_bind_serial_elf_and_disk(self):
         self.validate()

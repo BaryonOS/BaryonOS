@@ -804,6 +804,14 @@ def check_cold_binding(cold_case: str, env_value: str | None, parent_before: str
         raise ValueError("cold run changed or lost the parent normal image")
 
 
+def matches_qemu_command(report: dict, expected: list[str], executable_sha256: str) -> bool:
+    """Portable receipts bind the launched executable by content. Preserve exact legacy commands."""
+    if report.get("command") == expected and "qemu_sha256" not in report:
+        return Path(expected[0]).is_absolute()
+    return (report.get("command") == [Path(expected[0]).name, *expected[1:]]
+            and report.get("qemu_sha256") == executable_sha256)
+
+
 def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_TIMEOUT,
                kernel_feature: str | None = None, network_port: int | None = None,
                rtc_base: str | None = None, cold_case: str | None = None,
@@ -858,6 +866,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
         raise RuntimeError("qemu-system-x86_64 not found")
     if expected_qemu is not None and qemu != expected_qemu:
         raise ValueError("QEMU executable changed after profile validation")
+    emulator_digest = sha256(Path(qemu)) if expected_qemu is not None else None
     code, variables = firmware()
     # Reject unknown files/links in the source before copytree can follow them.
     # Checking only the copied known files would expose extra host data to FAT.
@@ -960,6 +969,8 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
         firmware_sha256={"code": sha256(code), "vars_template": sha256(variables)},
         esp_sha256={p.relative_to(run_dir).as_posix(): sha256(p)
                     for p in (run_dir / "esp").rglob("*") if p.is_file()}, passed=False)
+    if emulator_digest is not None:
+        report["qemu_sha256"] = emulator_digest
     if wake is not None:
         # Recorded before any verdict so a failed run keeps its QMP evidence.
         report["s3_control"] = wake.evidence()

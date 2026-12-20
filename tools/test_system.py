@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 from build import build
-from common import ROOT, BUILD, environment, save_json, source_hash
+from common import ROOT, BUILD, environment, save_json, sha256, source_hash
 from run_system import (FEATURE, RELAY, RELAY_EXACT, RELAY_FEATURE, RELAY_RED, evaluate, expected_markers,
                         run_system)
 
@@ -20,9 +20,12 @@ from run_system import (FEATURE, RELAY, RELAY_EXACT, RELAY_FEATURE, RELAY_RED, e
 def host_record(command: list[str], exit_code: int, logs: Path) -> dict:
     """Keep the original invocation local and save checkout-relative log references."""
     relative = logs.relative_to(ROOT)
-    return dict(command=[Path(command[0]).name, *command[1:]], exit=exit_code,
-                stdout=relative.with_suffix(".stdout.txt").as_posix(),
-                stderr=relative.with_suffix(".stderr.txt").as_posix())
+    record = dict(command=[Path(command[0]).name, *command[1:]], exit=exit_code,
+                  stdout=relative.with_suffix(".stdout.txt").as_posix(),
+                  stderr=relative.with_suffix(".stderr.txt").as_posix())
+    if command[0] == sys.executable:
+        record["interpreter_sha256"] = sha256(Path(sys.executable))
+    return record
 
 
 def inputs() -> dict[str, str]:

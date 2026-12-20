@@ -172,11 +172,24 @@ class SystemCaptureTests(unittest.TestCase):
         for host in self.gate["host"]:
             for stream in ("stdout", "stderr"):
                 host[stream] = Path(host[stream]).relative_to(self.root).as_posix()
-        command = self.gate["host"][0]["command"]
+        python = self.gate["host"][0]
+        command = python["command"]
+        python["interpreter_sha256"] = hashlib.sha256(Path(sys.executable).read_bytes()).hexdigest()
         command[0] = "other/" + Path(sys.executable).name
         self.save_gate()
-        self.rejected()
+        with self.assertRaisesRegex(ValueError, "failed or incomplete host check"):
+            capture.capture(self.destination)
+        self.assertFalse(self.destination.exists())
         command[0] = Path(sys.executable).name
+        expected = python.pop("interpreter_sha256")
+        for digest in (None, "0" * 64):
+            if digest is not None:
+                python["interpreter_sha256"] = digest
+            self.save_gate()
+            with self.assertRaisesRegex(ValueError, "failed or incomplete host check"):
+                capture.capture(self.destination)
+            self.assertFalse(self.destination.exists())
+        python["interpreter_sha256"] = expected
         self.save_gate()
         archive = capture.capture(self.destination)
         self.assertEqual((archive / "1-recover/stderr.txt").read_bytes(), b"host-only fixture\r\n")

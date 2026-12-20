@@ -537,12 +537,15 @@ def run_net_link(case: str, *, timeout: int = MAX_TIMEOUT):
     report["network_peer"] = evidence
     report["link_control"] = qmp
     report["link_gate"] = False
-    stdout = (ROOT / report["run_directory"] / "serial.txt").read_text()
     try:
+        stdout = (ROOT / report["run_directory"] / "serial.txt").read_text()
         report["link_markers"] = evaluate_link(case, report, stdout, evidence, qmp)
         if source_hash() != report["source_sha256"]:
             raise ValueError("source changed during link evidence collection")
         report["link_gate"] = True
+    except OSError as error:
+        report["passed"] = False
+        report["link_error"] = f"{type(error).__name__}: {error.strerror}"
     except Exception as error:
         report["passed"] = False
         report["link_error"] = f"{type(error).__name__}: {error}"
