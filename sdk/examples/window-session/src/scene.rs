@@ -2422,13 +2422,7 @@ impl Scene {
                     <= i64::from(dock.y) + i64::from(dock.height)
         });
         if !under_frost {
-            // Binding stays behind both normal shell themes.
-            let wallpaper = if self.shell.high_contrast() {
-                palette
-            } else {
-                theme::ORBITAAL_DARK
-            };
-            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), wallpaper);
+            theme::wallpaper(&mut c, Rect::new(0, 0, self.width, self.height), palette);
         }
         let s = self.scale;
         let font = Font::new(Size::Body, Weight::Semibold, s == 2);

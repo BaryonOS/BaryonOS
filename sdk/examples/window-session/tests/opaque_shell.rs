@@ -451,6 +451,12 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         let at = |screen: &[u32], x: i32, y: i32| screen[(y * w as i32 + x) as usize];
         let dock = scene.dock();
         assert_eq!(at(&screen, 4, dock.y + 4), rgb(light::HORIZON_PANEL));
+        // Visible between the trusted top bar and the first window at both scales.
+        let sky = at(&screen, 4, 48 * s as i32);
+        assert!(
+            sky >> 16 > 128 && (sky & 255) > 200,
+            "Light must not retain dark Binding"
+        );
         for i in [1, 0] {
             let body = scene.windows[i].body;
             assert_eq!(at(&screen, body.x, body.y), pixels[scene.windows[i].offset]);
