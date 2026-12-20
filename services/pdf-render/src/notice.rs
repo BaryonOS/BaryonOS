@@ -22,8 +22,16 @@ pub enum Notice {
     Nothing,
 }
 
-const PARTIAL: &str = "Een deel van deze pagina kan niet worden weergegeven.";
-const NOTHING: &str = "Deze pagina kan niet worden weergegeven.";
+const PARTIAL: &str = if cfg!(feature = "locale-nl") {
+    "Een deel van deze pagina kan niet worden weergegeven."
+} else {
+    "Part of this page cannot be displayed."
+};
+const NOTHING: &str = if cfg!(feature = "locale-nl") {
+    "Deze pagina kan niet worden weergegeven."
+} else {
+    "This page cannot be displayed."
+};
 
 impl Notice {
     /// The notice for one rendered page. `drawn` is the renderer's own signal

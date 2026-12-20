@@ -233,6 +233,11 @@ requires no rendering or coverage scan. Give each visible page slot
 its own `Announcer` and discard it when the slot leaves the view. Host
 testing does not establish native screen-reader delivery.
 
+The status line and the announcement use the same text. Notices are in
+English by default. Build with `--features locale-nl` for the original
+Dutch wording. The choice does not affect rendering or when a page
+change triggers an announcement.
+
 ## Tests without `std`
 
 Each fork crate's own unit tests also run without `std` (J's FR-A04
