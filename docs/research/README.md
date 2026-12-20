@@ -4,6 +4,14 @@
 
 Status: **research and strategic rationale, no native implementation evidence**.
 
+## User interfaces and user experience
+
+[From the first PCs to 2051](ui-ux-2026-2051.pdf) (English, 36 pages, PDF)
+traces changes in personal computing from 1975 to 2026. Eleven patterns
+inform forecasts for 2031, 2036 and 2051. The report proposes ways to test
+how people preview changes, resume work across applications and control
+what others can see. These proposals carry no implementation commitment.
+
 <a id="actuele-aanvulling--fase-24-2-november-2026"></a>
 
 ## Current supplement — phases 2–4, 2 November 2026
