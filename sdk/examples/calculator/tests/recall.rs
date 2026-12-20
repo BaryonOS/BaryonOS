@@ -281,3 +281,57 @@ fn history_isolates_the_underlying_selection_and_cancels_pointer_capture() {
     assert_eq!(model.expression(), "2+3");
     assert_eq!(model.history_focus(), None);
 }
+
+fn held_history_activation(reuse: bool) {
+    for activation in [
+        PhysicalKey::Space,
+        PhysicalKey::Enter,
+        PhysicalKey::KeypadEnter,
+    ] {
+        let mut model = Model::new();
+        if reuse {
+            calculate(&mut model, "2+3");
+        }
+        text(&mut model, "12+3");
+        model.keyboard(KeyboardEvent {
+            key: PhysicalKey::A,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_control: true,
+                ..Default::default()
+            },
+        });
+        key(&mut model, PhysicalKey::H);
+        key(&mut model, activation);
+        assert!(model.history_focus().is_none());
+        let event = |action| KeyboardEvent {
+            key: activation,
+            action,
+            modifiers: Default::default(),
+        };
+        for action in [KeyAction::Repeat, KeyAction::Release] {
+            model.keyboard(event(action));
+            assert_eq!(model.expression(), if reuse { "5" } else { "12+3" });
+            assert_eq!(model.selection(), if reuse { 1..1 } else { 0..4 });
+            assert_eq!(model.evaluations(), u64::from(reuse));
+        }
+        model.keyboard(event(KeyAction::Press));
+        model.keyboard(event(KeyAction::Repeat));
+        if activation == PhysicalKey::Space {
+            assert_eq!(model.expression(), if reuse { "5  " } else { "  " });
+        } else {
+            assert_eq!(model.evaluations(), u64::from(reuse) + 1);
+            assert!(model.current());
+        }
+    }
+}
+
+#[test]
+fn held_history_close_preserves_the_selected_expression_until_release() {
+    held_history_activation(false);
+}
+
+#[test]
+fn held_history_reuse_preserves_the_answer_until_release() {
+    held_history_activation(true);
+}

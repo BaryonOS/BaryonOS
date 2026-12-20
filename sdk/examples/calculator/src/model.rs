@@ -116,6 +116,7 @@ pub struct Model {
     failures: u64,
     exhausted: bool,
     selecting: bool,
+    space_activated: bool,
     recent: Recent,
     history_focus: Option<usize>,
     history: History,
@@ -341,6 +342,7 @@ impl Model {
             failures: 0,
             exhausted: false,
             selecting: false,
+            space_activated: false,
             recent: Recent::new(),
             history_focus: None,
             history: History::new(),
@@ -1165,6 +1167,16 @@ impl Model {
         self.changed();
     }
     pub fn keyboard(&mut self, event: KeyboardEvent) {
+        let space_activates = self.focus != 0 || self.history_focus.is_some();
+        if event.key == PhysicalKey::Space {
+            // Closing History returns focus to text before the held key is released.
+            match event.action {
+                KeyAction::Press => self.space_activated = space_activates,
+                KeyAction::Release => self.space_activated = false,
+                KeyAction::Repeat if self.space_activated => return,
+                _ => {}
+            }
+        }
         let m = event.modifiers;
         if event.key == PhysicalKey::H && m.control() && m.alt() && !m.shift() && !m.super_key() {
             if event.action == KeyAction::Press {
@@ -1206,7 +1218,7 @@ impl Model {
             C => Command::Reset,
             Tab => Command::Tab(m.shift()),
             Enter | KeypadEnter => Command::Activate,
-            Space if self.focus != 0 || self.history_focus.is_some() => Command::Activate,
+            Space if space_activates => Command::Activate,
             Backspace => Command::Backspace,
             Delete => Command::Delete,
             Equal if !m.shift() => Command::Evaluate,
