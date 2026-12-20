@@ -499,7 +499,7 @@ def product_contrast_frame(raw: bytes) -> dict:
     width, _, pixels = preview.ppm(raw)
     observed = {}
     for name, ((left, top, right, bottom), share, ink) in CONTRAST_REGIONS.items():
-        black = white = dark = 0
+        black = white = dark = icon_ink = 0
         # Large starts at (0, 0). Only ink clear of the pointer can prove
         # header text. Black coverage and stale colours still use the full row.
         ink_start = 64 * 3 if name == "header" else 0
@@ -510,8 +510,12 @@ def product_contrast_frame(raw: bytes) -> dict:
                 black += color == b"\0\0\0"
                 white += color == b"\xff\xff\xff" and at >= ink_start
                 dark += color in SYSTEM_DARK_SURFACES
+                # The 18px antialiased Power mark has little solid white.
+                # Count bright coverage only inside its centred glyph.
+                if name == "dock-power" and 7 <= y - top < 25 and 7 * 3 <= at < 25 * 3:
+                    icon_ink += min(color) >= 192
         total = (right - left) * (bottom - top)
-        if black < total * share or white < ink or dark:
+        if black < total * share or (icon_ink if name == "dock-power" else white) < ink or dark:
             raise ValueError(f"Product {name} is not painted in the system contrast theme")
         observed[name] = {"pixels": total, "black": black, "white": white}
     return {**result, "system_contrast_regions": observed}

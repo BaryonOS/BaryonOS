@@ -50,6 +50,9 @@ def contrast_scene(*, dark=None, ink=True, editor=True, search=None):
         if ink and need:
             if name == "header":
                 left = 128
+            elif name == "dock-power":
+                left += 7
+                right -= 7
             span = min(100, right - left - 4)
             fill(left + 2, (top + bottom) // 2, span, need // span + 1, b"\xff\xff\xff")
     # A native scene has more than a few colors: 16 outside every observed region.
@@ -1343,6 +1346,26 @@ class ProductSettingsEvidenceTests(unittest.TestCase):
                     runner.product_contrast_frame(bytes(frame))
                 fill(1192, 695, 1, 1, b"\xff\xff\xff")
                 runner.product_contrast_frame(bytes(frame))
+
+    def test_power_needs_bright_ink_inside_the_icon(self):
+        frame = bytearray(contrast_scene())
+        start = len(frame) - 1280 * 720 * 3
+
+        def line(x, y, length, value):
+            at = start + (y * 1280 + x) * 3
+            frame[at:at + length * 3] = bytes([value]) * (length * 3)
+
+        for y in range(685, 717):
+            line(1239, y, 32, 0)
+        line(1239, 685, 32, 255)  # Power target, outside the actual icon.
+        line(1246, 692, 18, 192)
+        line(1246, 693, 5, 192)
+        line(1251, 693, 1, 191)
+        with self.assertRaisesRegex(ValueError, "dock-power"):
+            runner.product_contrast_frame(bytes(frame))
+        line(1251, 693, 1, 192)
+        result = runner.product_contrast_frame(bytes(frame))
+        self.assertEqual(result["system_contrast_regions"]["dock-power"]["white"], 32)
 
     def test_search_requires_the_files_row_and_excludes_the_details_pane(self):
         for matched, x, y, color in ((False, 437, 249, b"\xff\xff\xff"), (True, 468, 282, bytes(3))):
