@@ -508,6 +508,9 @@ impl Model {
     /// Keep the base theme beneath high contrast. Changing only that base
     /// must not override a local Ctrl+Alt+H choice.
     pub fn system_theme(&mut self, high_contrast: bool, light: bool) {
+        if self.exhausted {
+            return;
+        }
         let effective = if self.system_contrast.replace(high_contrast) == Some(high_contrast) {
             self.high_contrast
         } else {
@@ -1309,4 +1312,20 @@ impl Model {
         }
         self.command(command);
     }
+}
+
+#[test]
+fn exhausted_model_rejects_both_system_theme_and_contrast_cache_changes() {
+    let mut model = Model::new();
+    model.system_theme(false, true);
+    model.generation = u64::MAX;
+    model.force_full_repaint();
+    assert!(model.exhausted());
+
+    model.system_theme(true, false);
+    assert_eq!(model.system_contrast, Some(false));
+    assert!(!model.high_contrast());
+    assert!(model.light());
+    assert_eq!(model.generation(), u64::MAX);
+    assert!(!model.presented(u64::MAX));
 }
