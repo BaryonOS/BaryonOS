@@ -222,7 +222,8 @@ def run_case(case: str, images: dict, loader: Path, frozen: str) -> dict:
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
     if not qemu:
         raise RuntimeError("qemu-system-x86_64 not found")
-    run_dir = writable_destination(BUILD / "run" / f"secure-boot-{case}-{uuid.uuid4().hex[:10]}")
+    run_path = BUILD / "run" / f"secure-boot-{case}-{uuid.uuid4().hex[:10]}"
+    run_dir = writable_destination(run_path)
     run_dir.mkdir(parents=True)
     shutil.copytree(BUILD / "esp", run_dir / "esp")
     loader_info = make_loader(case, loader, run_dir, env)
@@ -263,7 +264,7 @@ def run_case(case: str, images: dict, loader: Path, frozen: str) -> dict:
                   kernels=images["kernels"], manifests=images["manifests"],
                   store_before_sha256=run_update.disk.sha256(before),
                   store_after_sha256=run_update.disk.sha256(after),
-                  run_directory=build_reference(run_dir, BUILD), passed=False, problems=list(pin_problems))
+                  run_directory=build_reference(run_path, BUILD), passed=False, problems=list(pin_problems))
     judge(report, out, rc, timed_out, before, after, images, frozen)
     # No result.json here: only save_local_report() writes it, after require_refusal_proof.
     return report

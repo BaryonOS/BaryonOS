@@ -271,10 +271,21 @@ class SecureBootProofTests(unittest.TestCase):
 
 class RunCaseVerdictTests(unittest.TestCase):
     def test_verdict_written_only_after_refusal_proof(self):
+        self.check_verdict(linked=False)
+
+    @unittest.skipIf(sys.platform == "win32", "Directory symlinks may require privileges")
+    def test_verdict_with_linked_run_root(self):
+        self.check_verdict(linked=True)
+
+    def check_verdict(self, *, linked):
         # An interrupted run must not leave an unchecked passed:true in build/run.
         with tempfile.TemporaryDirectory() as temp:
-            build = Path(temp)
+            build = Path(temp) / "build"
             (build / "esp" / "EFI" / "BOOT").mkdir(parents=True)
+            if linked:
+                target = Path(temp) / "runs"
+                target.mkdir()
+                (build / "run").symlink_to(target, target_is_directory=True)
             firmware = build / "firmware.fd"
             firmware.write_bytes(b"fw")
 
