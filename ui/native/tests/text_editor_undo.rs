@@ -440,3 +440,83 @@ fn shifted_ctrl_z_does_not_undo() {
         });
     });
 }
+
+#[test]
+fn page_selection_and_document_bounds_preserve_utf8_and_undo() {
+    scenario(|| {
+        let host = Host::new();
+        let row = "école\n";
+        let text = row.repeat(80) + "fin";
+        host.borrow_mut().seed(0, text.as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadWrite, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            let rows =
+                nieuw_os_materiaal::render::Layout::for_screen(ui.view().viewport, Screen::Editor)
+                    .rows();
+            let page = rows - 1;
+            keys.press(&mut ui, PhysicalKey::Right);
+            keys.shift(&mut ui, PhysicalKey::PageDown);
+            assert_eq!(ui.view().anchor, 2);
+            assert_eq!(ui.view().caret, page * row.len() + 2);
+            assert_eq!(ui.view().scroll, page);
+            keys.shift(&mut ui, PhysicalKey::PageUp);
+            assert_eq!(
+                (ui.view().anchor, ui.view().caret, ui.view().scroll),
+                (2, 2, 0)
+            );
+            keys.press(&mut ui, PhysicalKey::End);
+            assert_eq!(ui.view().caret, row.len() - 1);
+            let extend = KeyboardModifiers {
+                left_control: true,
+                left_shift: true,
+                ..KeyboardModifiers::default()
+            };
+            keys.send(&mut ui, PhysicalKey::End, extend).unwrap();
+            assert_eq!(
+                (ui.view().anchor, ui.view().caret),
+                (row.len() - 1, text.len())
+            );
+            assert!(!ui.document().is_dirty());
+            keys.press(&mut ui, PhysicalKey::X);
+            assert_eq!(ui.view().contents, Some("écolex"));
+            keys.control(&mut ui, PhysicalKey::Z);
+            assert_eq!(ui.view().contents, Some(text.as_str()));
+            keys.control(&mut ui, PhysicalKey::Home);
+            assert_eq!((ui.view().caret, ui.view().scroll), (0, 0));
+            keys.control(&mut ui, PhysicalKey::End);
+            keys.send(&mut ui, PhysicalKey::Home, extend).unwrap();
+            assert_eq!((ui.view().anchor, ui.view().caret), (text.len(), 0));
+            assert!(!ui.document().is_dirty());
+        });
+    });
+}
+
+#[test]
+fn paging_read_only_text_clamps_to_the_document_without_scrolling_past_it() {
+    scenario(|| {
+        let host = Host::new();
+        let text = "é\n".repeat(12) + "end";
+        host.borrow_mut().seed(0, text.as_bytes());
+        with_buffers(4096, |buffers| {
+            let mut ui = controller(&host, EditMode::ReadOnly, buffers);
+            let mut keys = Keys(0);
+            ui.open(0).unwrap();
+            for _ in 0..4 {
+                keys.press(&mut ui, PhysicalKey::PageDown);
+            }
+            assert_eq!(ui.view().caret, text.len());
+            let rows =
+                nieuw_os_materiaal::render::Layout::for_screen(ui.view().viewport, Screen::Editor)
+                    .rows();
+            assert_eq!(ui.view().scroll, 13usize.saturating_sub(rows));
+            for _ in 0..4 {
+                keys.press(&mut ui, PhysicalKey::PageUp);
+            }
+            assert_eq!((ui.view().caret, ui.view().scroll), (0, 0));
+            assert_eq!(ui.view().contents, Some(text.as_str()));
+            assert!(!ui.document().is_dirty());
+        });
+    });
+}

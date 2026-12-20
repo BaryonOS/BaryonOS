@@ -2642,9 +2642,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(self.failed(Error::InvalidUtf8));
         };
         let selected = text::selection(self.anchor, self.caret);
-        let metrics = Layout::for_screen(self.viewport, self.screen).text_metrics();
+        let layout = Layout::for_screen(self.viewport, self.screen);
+        let metrics = layout.text_metrics();
         let current = metrics.position_with_affinity(contents, self.caret, self.caret_trailing);
-        let mut target_row = current.row;
+        let mut trailing = event.key == PhysicalKey::End;
+        let mut scroll = self.scroll;
         let next = match event.key {
             PhysicalKey::Left => Some(if !event.modifiers.shift() && !selected.is_empty() {
                 selected.start
@@ -2656,6 +2658,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             } else {
                 text::next(contents, self.caret)
             }),
+            PhysicalKey::Home if event.modifiers.control() => Some(0),
+            PhysicalKey::End if event.modifiers.control() => Some(contents.len()),
             PhysicalKey::Home => Some(metrics.byte_at(
                 contents,
                 VisualPosition {
@@ -2670,26 +2674,41 @@ impl<'a, T: Transport> Controller<'a, T> {
                     x_64: u64::MAX,
                 },
             )),
-            PhysicalKey::Up | PhysicalKey::Down => {
-                target_row = if event.key == PhysicalKey::Up {
-                    current.row.saturating_sub(1)
-                } else {
-                    current.row + 1
+            PhysicalKey::Up | PhysicalKey::Down | PhysicalKey::PageUp | PhysicalKey::PageDown => {
+                // Leave one visual row in common between pages, even with wrapping.
+                let page = layout.rows().saturating_sub(1).max(1);
+                let target_row = match event.key {
+                    PhysicalKey::PageUp => {
+                        scroll = scroll.saturating_sub(page);
+                        if current.row < page {
+                            self.caret_trailing = false;
+                            return self.move_caret(0, event.modifiers.shift());
+                        }
+                        current.row - page
+                    }
+                    PhysicalKey::PageDown => {
+                        let last = metrics.position(contents, contents.len()).row;
+                        scroll = (scroll + page).min((last + 1).saturating_sub(layout.rows()));
+                        current.row + page
+                    }
+                    PhysicalKey::Up => current.row.saturating_sub(1),
+                    _ => current.row + 1,
                 };
-                Some(metrics.byte_at(
+                let next = metrics.byte_at(
                     contents,
                     VisualPosition {
                         row: target_row,
                         x_64: current.x_64,
                     },
-                ))
+                );
+                trailing = metrics.position(contents, next).row > target_row;
+                Some(next)
             }
             _ => None,
         };
         if let Some(next) = next {
-            self.caret_trailing = event.key == PhysicalKey::End
-                || (matches!(event.key, PhysicalKey::Up | PhysicalKey::Down)
-                    && metrics.position(contents, next).row > target_row);
+            self.scroll = scroll;
+            self.caret_trailing = trailing;
             return self.move_caret(next, event.modifiers.shift());
         }
         if matches!(event.key, PhysicalKey::Z | PhysicalKey::Y)
