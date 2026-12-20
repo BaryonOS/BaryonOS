@@ -15,6 +15,7 @@ const POINTER_STYLE: cursor::Style = cursor::Style {
     ink: 0x172a3a,
     halo: 0xffffff,
 };
+use nieuw_os_input_core::Event;
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{Cursor, KeyAction, KeyboardEvent, PhysicalKey};
 
@@ -119,6 +120,13 @@ pub fn trusted_shell_key(key: KeyboardEvent) -> bool {
         )
         || (key.key == PhysicalKey::F10 && !key.modifiers.shift())
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AckDecision {
+    Locked,
+    Ignored,
+    Forward(Event),
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WorkspaceMode {
     #[default]
@@ -173,6 +181,7 @@ impl ProgramPalette {
 pub struct Scene {
     pub shell: Shell,
     last_activity: Option<u64>,
+    revoked_keys: u128,
     drain_after_lock: bool,
     discard_button_tail: bool,
     pub width: u32,
@@ -350,6 +359,7 @@ impl Scene {
         Ok(Self {
             shell,
             last_activity: None,
+            revoked_keys: 0,
             drain_after_lock: false,
             discard_button_tail: false,
             width,
@@ -1880,8 +1890,7 @@ impl Scene {
 
     /// Entering Session or Settings can cancel the focused app's input
     /// before the power control itself is used. Never delay the lock chord.
-    pub fn session_action(&self, event: nieuw_os_input_core::Event) -> bool {
-        use nieuw_os_input_core::Event;
+    pub fn session_action(&self, event: Event) -> bool {
         match event {
             Event::Key(key) if key.action != KeyAction::Release => {
                 key.key == PhysicalKey::Menu
@@ -1932,43 +1941,88 @@ impl Scene {
         self.drain_after_lock = true;
         self.revoke_cover_input(damage, owners, queues, clipboard)?;
         // A held gesture can outlast the queue and even the guest sign-in.
-        // Each fresh press clears its own cancellation in palette_key.
-        self.cancelled_keys.fill(true);
+        self.revoked_keys = u128::MAX;
         self.discard_button_tail = true;
         damage.mark(Rect::new(0, 0, self.width, self.height));
         Ok(true)
     }
 
-    /// Called only on a successful input ACK. An ACK can arrive past the
-    /// deadline even if its turn began on time. Never forward that offer.
+    /// Apply the lock boundary before even the session gate sees the offer.
+    /// The input service still owns its physical keys across a desktop lock.
+    /// A preview cannot acquire a key, since its ACK may be superseded.
+    pub fn prepare_input(&self, mut event: Event) -> Option<Event> {
+        if self.drain_after_lock {
+            return None;
+        }
+        if let Event::Key(key) = &mut event {
+            use PhysicalKey::*;
+            const _: () = assert!((Menu as u32) < u128::BITS);
+            let fresh = |k: PhysicalKey| {
+                self.revoked_keys & (1u128 << k as u8) == 0
+                    || (key.key == k && key.action == KeyAction::Press)
+            };
+            if matches!(key.action, KeyAction::Repeat | KeyAction::Release) && !fresh(key.key) {
+                return None;
+            }
+            let m = &mut key.modifiers;
+            let shifted = m.shift();
+            m.left_alt &= fresh(LeftAlt);
+            m.right_alt &= fresh(RightAlt);
+            m.left_control &= fresh(LeftControl);
+            m.right_control &= fresh(RightControl);
+            m.left_super &= fresh(LeftSuper);
+            m.right_super &= fresh(RightSuper);
+            m.left_shift &= fresh(LeftShift);
+            m.right_shift &= fresh(RightShift);
+            // Stripping a held Shift must not turn a context menu into shutdown.
+            if key.key == F10 && shifted && !m.shift() {
+                return None;
+            }
+        }
+        Some(event)
+    }
+
+    /// Sample the deadline immediately after every ACK, including refused
+    /// and superseded offers (None), before any pending app reply can flush.
     pub fn accept_acknowledged_input(
         &mut self,
         now: u64,
-        event: nieuw_os_input_core::Event,
-    ) -> bool {
-        use nieuw_os_input_core::Event;
-        if self.drain_after_lock || self.idle_due(now) {
-            return false;
+        event: Option<Event>,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<AckDecision, Invalid> {
+        if self.lock_if_idle(now, damage, owners, queues, clipboard)? {
+            return Ok(AckDecision::Locked);
         }
+        let Some(event) = event else {
+            return Ok(AckDecision::Ignored);
+        };
         let activity = match event {
-            Event::Key(key) => key.action == KeyAction::Press,
+            Event::Key(key) if key.action == KeyAction::Press => {
+                self.revoked_keys &= !(1u128 << key.key as u8);
+                true
+            }
             Event::Mouse { input, .. } => {
                 if self.discard_button_tail {
                     // Buttons XOR changed is the mask before this event.
                     let held = input.buttons != input.changed;
                     self.discard_button_tail = held && input.buttons.bits() != 0;
                     if held {
-                        return false;
+                        return Ok(AckDecision::Ignored);
                     }
                 }
                 input.dx != 0 || input.dy != 0 || input.changed.bits() != 0
             }
-            Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => false,
+            Event::Key(_) | Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => {
+                false
+            }
         };
         if activity {
             self.last_activity = Some(now);
         }
-        true
+        Ok(AckDecision::Forward(event))
     }
 
     /// Old input has no timestamp. Wait for the service to report an empty

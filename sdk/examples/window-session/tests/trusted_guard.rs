@@ -1,7 +1,10 @@
 //! Veld overlays and shortcuts stay below main's trusted shell. Host model of
-//! the compositor routing order: Scene::palette_key, then Shell::key.
-use nieuw_os_input_core::{CancelReason, Event};
-use nieuw_os_window_session::scene::{trusted_shell_key, Damage, Scene, WorkspaceMode};
+//! the compositor routing order, including switcher, palette and shell.
+use nieuw_os_input_client::clipboard::{Header, Operation};
+use nieuw_os_input_core::{wire, CancelReason, Event};
+use nieuw_os_window_session::scene::{
+    trusted_shell_key, AckDecision, Damage, Scene, WorkspaceMode,
+};
 use nieuw_os_window_session::shell::Page;
 use nieuw_os_window_session::{
     clipboard::{Broker, Notice},
@@ -72,6 +75,25 @@ fn center(r: nieuw_os_graphics::Rect) -> (u32, u32) {
 }
 const FIVE_MINUTES: u64 = 300 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 
+fn ack(scene: &mut Scene, now: u64, event: Event) -> Option<Event> {
+    let prepared = scene.prepare_input(event);
+    match scene
+        .accept_acknowledged_input(
+            now,
+            prepared,
+            &mut Damage::new(1280, 720).unwrap(),
+            [&mut None, &mut None],
+            &mut [],
+            &mut Broker::new(),
+        )
+        .unwrap()
+    {
+        AckDecision::Forward(event) => Some(event),
+        AckDecision::Ignored => None,
+        AckDecision::Locked => panic!("unexpected timeout"),
+    }
+}
+
 #[test]
 fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return() {
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
@@ -103,12 +125,49 @@ fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return()
     let layout = scene.windows.map(|w| w.body);
     open_overlay(&mut scene, &mut damage, 3);
     assert!(tap(&mut scene, &mut damage, plain(PhysicalKey::Left)));
-    assert!(scene.accept_acknowledged_input(start + 100, Event::Key(plain(PhysicalKey::Left))));
+    assert!(ack(
+        &mut scene,
+        start + 100,
+        Event::Key(plain(PhysicalKey::Left))
+    )
+    .is_some());
     let deadline = start + 100 + FIVE_MINUTES;
     assert!(!due!(deadline - 1));
+    let q = &mut queues[1];
+    q.push(Event::Key(ctrl(PhysicalKey::C))).unwrap();
+    let peek = wire::Request {
+        operation: wire::Operation::Peek,
+        id: 1,
+        epoch: 17,
+        arg0: 0,
+        arg1: 0,
+    }
+    .encode();
+    let offer = q.handle(43, &peek).unwrap();
+    let copy = Header {
+        operation: Operation::Copy,
+        request: 2,
+        epoch: 17,
+        sequence: u64::from_le_bytes(offer[48..56].try_into().unwrap()),
+        generation: u64::from_le_bytes(offer[56..64].try_into().unwrap()),
+    };
+    assert!(q.authorizes_clipboard(43, copy));
     // The input service completed this ACK after the turn crossed the deadline.
-    assert!(!scene.accept_acknowledged_input(deadline, enter));
-    assert!(due!(deadline));
+    let offered = scene.prepare_input(enter);
+    assert_eq!(offered, Some(enter));
+    let decision = scene
+        .accept_acknowledged_input(
+            deadline,
+            offered,
+            &mut damage,
+            [&mut capture, &mut hover],
+            &mut queues,
+            &mut clipboard,
+        )
+        .unwrap();
+    assert!(!queues[1].authorizes_clipboard(43, copy));
+    assert_ne!(queues[1].refresh(&offer).unwrap(), offer);
+    assert_eq!(decision, AckDecision::Locked);
     assert_eq!(scene.shell.page(), Page::Lock);
     assert_eq!(scene.windows.map(|w| w.body), layout);
     assert_eq!(scene.focused, 1);
@@ -119,7 +178,7 @@ fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return()
         queues.each_ref().map(Queue::generation),
         before.map(|n| n + 1)
     );
-    assert!(!scene.accept_acknowledged_input(deadline + 1, enter));
+    assert!(ack(&mut scene, deadline + 1, enter).is_none());
     assert!(!due!(deadline + FIVE_MINUTES));
     assert_eq!(
         queues.each_ref().map(Queue::generation),
@@ -142,7 +201,10 @@ fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return()
                 action,
                 ..plain(PhysicalKey::Enter)
             };
-            assert!(scene.accept_acknowledged_input(wake + i as u64, Event::Key(key)));
+            assert_eq!(
+                ack(&mut scene, wake + i as u64, Event::Key(key)),
+                Some(Event::Key(key))
+            );
             scene.shell.key(key, 1280, 720, 1);
         }
         assert_eq!(scene.shell.page(), page);
@@ -156,13 +218,12 @@ fn idle_lock_revokes_cover_input_once_and_drains_old_activations_before_return()
             action,
             ..plain(PhysicalKey::B)
         };
-        assert!(dispatch_key(&mut scene, &mut damage, held));
+        assert_eq!(idle_key(&mut scene, &mut damage, wake + 2, held), None);
     }
-    assert!(!dispatch_key(
-        &mut scene,
-        &mut damage,
-        plain(PhysicalKey::B)
-    ));
+    assert_eq!(
+        idle_key(&mut scene, &mut damage, wake + 2, plain(PhysicalKey::B)),
+        Some(plain(PhysicalKey::B))
+    );
     assert!(due!(wake + 2 + FIVE_MINUTES));
 }
 
@@ -195,9 +256,9 @@ fn idle_lock_tracks_real_motion_and_button_changes_but_ignores_repeats_and_resyn
             .unwrap()
     };
     assert!(!check(&mut scene, 0));
-    assert!(scene.accept_acknowledged_input(10, event(3, 0)));
+    assert!(ack(&mut scene, 10, event(3, 0)).is_some());
     assert!(!check(&mut scene, FIVE_MINUTES));
-    assert!(scene.accept_acknowledged_input(FIVE_MINUTES, event(0, 1)));
+    assert!(ack(&mut scene, FIVE_MINUTES, event(0, 1)).is_some());
     assert!(!check(&mut scene, FIVE_MINUTES + 10));
     for ev in [
         event(0, 0),
@@ -211,7 +272,7 @@ fn idle_lock_tracks_real_motion_and_button_changes_but_ignores_repeats_and_resyn
             ..plain(PhysicalKey::Enter)
         }),
     ] {
-        assert!(scene.accept_acknowledged_input(2 * FIVE_MINUTES - 1, ev));
+        assert_eq!(ack(&mut scene, 2 * FIVE_MINUTES - 1, ev), Some(ev));
     }
     assert!(check(&mut scene, 2 * FIVE_MINUTES));
     assert_eq!(scene.shell.page(), Page::Lock);
@@ -220,13 +281,41 @@ fn idle_lock_tracks_real_motion_and_button_changes_but_ignores_repeats_and_resyn
     if let Event::Mouse { input, .. } = &mut held {
         input.changed = MouseButtons::default();
     }
-    assert!(!scene.accept_acknowledged_input(2 * FIVE_MINUTES + 1, held));
+    assert!(ack(&mut scene, 2 * FIVE_MINUTES + 1, held).is_none());
     let mut release = event(0, 0);
     if let Event::Mouse { input, .. } = &mut release {
         input.changed = MouseButtons::checked(1).unwrap();
     }
-    assert!(!scene.accept_acknowledged_input(2 * FIVE_MINUTES + 2, release));
-    assert!(scene.accept_acknowledged_input(2 * FIVE_MINUTES + 3, event(0, 1)));
+    assert!(ack(&mut scene, 2 * FIVE_MINUTES + 2, release).is_none());
+    assert!(ack(&mut scene, 2 * FIVE_MINUTES + 3, event(0, 1)).is_some());
+}
+
+#[test]
+fn idle_lock_checks_the_deadline_even_without_a_dispatchable_offer() {
+    // Both refused and superseded ACKs commit no event.
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut queues = [Queue::new(42, 1, 17).unwrap()];
+    let mut broker = Broker::new();
+    let before = queues[0].generation();
+    let mut reject = |now| {
+        scene
+            .accept_acknowledged_input(
+                now,
+                None,
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap()
+    };
+    assert_eq!(reject(0), AckDecision::Ignored);
+    assert_eq!(reject(FIVE_MINUTES - 1), AckDecision::Ignored);
+    assert_eq!(reject(FIVE_MINUTES), AckDecision::Locked);
+    assert_eq!(scene.shell.page(), Page::Lock);
+    assert_eq!(queues[0].generation(), before + 1);
+    assert_eq!(broker.notice(), Notice::Cleared);
 }
 
 #[test]
@@ -256,6 +345,269 @@ fn idle_lock_survives_time_jumps_and_rejects_stale_clicks_under_a_cover() {
     }
 }
 /// Every Veld overlay, opened through its real shortcut or pointer route.
+fn idle_key(
+    scene: &mut Scene,
+    damage: &mut Damage,
+    now: u64,
+    key: KeyboardEvent,
+) -> Option<KeyboardEvent> {
+    let event = Event::Key(key);
+    if !scene.shell.blocks_apps() {
+        assert!(!scene
+            .prepare_input(event)
+            .is_some_and(|e| scene.session_action(e)));
+    }
+    let Event::Key(key) = ack(scene, now, event)? else {
+        unreachable!()
+    };
+    if dispatch_key(scene, damage, key) {
+        return None;
+    }
+    (!scene.shell.key(key, 1280, 720, 1).consumed).then_some(key)
+}
+
+fn mouse_return(held: KeyboardEvent) -> (Scene, Damage) {
+    use ui_core::{MouseButtons, MouseEvent};
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    idle_key(&mut scene, &mut damage, 0, held);
+    assert!(scene
+        .lock_if_idle(
+            FIVE_MINUTES,
+            &mut damage,
+            [&mut None, &mut None],
+            &mut [],
+            &mut Broker::new()
+        )
+        .unwrap());
+    scene.input_drained();
+    for next in [Page::Users, Page::Auth, Page::Unlocking] {
+        let p = center(scene.shell.controls(1280, 720, 1)[0].unwrap().bounds);
+        for down in [true, false] {
+            let event = Event::Mouse {
+                x: p.0,
+                y: p.1,
+                input: MouseEvent {
+                    dx: 0,
+                    dy: 0,
+                    buttons: MouseButtons::checked(u8::from(down)).unwrap(),
+                    changed: MouseButtons::checked(1).unwrap(),
+                    x_overflow: false,
+                    y_overflow: false,
+                },
+            };
+            assert_eq!(ack(&mut scene, FIVE_MINUTES + 1, event), Some(event));
+            dispatch_mouse(&mut scene, &mut damage, p, down, down);
+        }
+        assert_eq!(scene.shell.page(), next);
+    }
+    assert!(scene.finish_unlock(false, [Some(1), Some(1)]));
+    (scene, damage)
+}
+
+#[test]
+fn idle_lock_drops_old_trusted_repeats_before_shell_dispatch() {
+    let key = plain(PhysicalKey::F3);
+    let (mut scene, mut damage) = mouse_return(key);
+    for action in [KeyAction::Repeat, KeyAction::Release] {
+        assert_eq!(
+            idle_key(
+                &mut scene,
+                &mut damage,
+                FIVE_MINUTES + 2,
+                KeyboardEvent { action, ..key }
+            ),
+            None
+        );
+        assert_eq!(scene.shell.page(), Page::Desktop);
+    }
+    idle_key(&mut scene, &mut damage, FIVE_MINUTES + 3, key);
+    assert_eq!(scene.shell.page(), Page::Search);
+}
+
+#[test]
+fn idle_lock_does_not_close_a_window_with_old_alt_and_fresh_f4() {
+    let alt_key = alt(PhysicalKey::LeftAlt);
+    let (mut scene, mut damage) = mouse_return(alt_key);
+    let now = FIVE_MINUTES + 2;
+    let old = idle_key(&mut scene, &mut damage, now, alt(PhysicalKey::F4));
+    assert_eq!(scene.take_close_request(), None);
+    assert_eq!(old, Some(plain(PhysicalKey::F4)));
+    for key in [PhysicalKey::F4, PhysicalKey::LeftAlt] {
+        idle_key(
+            &mut scene,
+            &mut damage,
+            now,
+            KeyboardEvent {
+                action: KeyAction::Release,
+                ..plain(key)
+            },
+        );
+    }
+    idle_key(&mut scene, &mut damage, now, alt_key);
+    idle_key(&mut scene, &mut damage, now, alt(PhysicalKey::F4));
+    assert_eq!(scene.take_close_request(), Some(scene.focused));
+}
+
+#[test]
+fn idle_lock_strips_held_modifiers_before_session_gate_and_app_forwarding() {
+    use PhysicalKey::*;
+    for (held, chord) in [
+        (with_super(LeftSuper), with_super(I)),
+        (ctrl(LeftControl), ctrl(V)),
+        (shift(LeftShift), shift(B)),
+    ] {
+        let (mut scene, mut damage) = mouse_return(held);
+        let now = FIVE_MINUTES + 2;
+        let app = idle_key(&mut scene, &mut damage, now, chord);
+        assert_eq!(app, Some(plain(chord.key)));
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        if held.key == LeftShift {
+            assert!(scene.prepare_input(Event::Key(shift(F10))).is_none());
+        }
+        idle_key(
+            &mut scene,
+            &mut damage,
+            now,
+            KeyboardEvent {
+                action: KeyAction::Release,
+                ..chord
+            },
+        );
+        assert_eq!(
+            idle_key(
+                &mut scene,
+                &mut damage,
+                now,
+                KeyboardEvent {
+                    action: KeyAction::Release,
+                    ..plain(held.key)
+                }
+            ),
+            None
+        );
+        // A superseded modifier preview cannot give ownership to the next key.
+        assert_eq!(
+            scene.prepare_input(Event::Key(held)),
+            Some(Event::Key(held))
+        );
+        assert_eq!(
+            scene.prepare_input(Event::Key(chord)),
+            Some(Event::Key(plain(chord.key)))
+        );
+        idle_key(&mut scene, &mut damage, now, held);
+        if held.key == LeftSuper {
+            let event = scene.prepare_input(Event::Key(chord)).unwrap();
+            assert!(scene.session_action(event));
+            assert_eq!(ack(&mut scene, now, event), Some(event));
+            assert!(!dispatch_key(&mut scene, &mut damage, chord));
+            scene.shell.key(chord, 1280, 720, 1);
+            assert_eq!(scene.shell.page(), Page::Settings);
+        } else {
+            assert_eq!(idle_key(&mut scene, &mut damage, now, chord), Some(chord));
+        }
+    }
+}
+
+#[test]
+fn idle_lock_preserves_device_locks_and_each_fresh_right_modifier() {
+    use PhysicalKey::*;
+    for (key, modifiers) in [
+        (
+            RightControl,
+            KeyboardModifiers {
+                right_control: true,
+                ..Default::default()
+            },
+        ),
+        (
+            RightShift,
+            KeyboardModifiers {
+                right_shift: true,
+                ..Default::default()
+            },
+        ),
+        (
+            RightSuper,
+            KeyboardModifiers {
+                right_super: true,
+                ..Default::default()
+            },
+        ),
+        (
+            RightAlt,
+            KeyboardModifiers {
+                right_alt: true,
+                ..Default::default()
+            },
+        ),
+    ] {
+        let held = chord(key, modifiers);
+        let (mut scene, mut damage) = mouse_return(held);
+        let locks = KeyboardModifiers {
+            caps_lock: true,
+            num_lock: true,
+            scroll_lock: true,
+            ..Default::default()
+        };
+        let probe = chord(
+            B,
+            KeyboardModifiers {
+                caps_lock: true,
+                num_lock: true,
+                scroll_lock: true,
+                ..modifiers
+            },
+        );
+        assert_eq!(
+            scene.prepare_input(Event::Key(probe)),
+            Some(Event::Key(chord(B, locks)))
+        );
+        idle_key(
+            &mut scene,
+            &mut damage,
+            FIVE_MINUTES + 2,
+            KeyboardEvent {
+                action: KeyAction::Release,
+                ..plain(key)
+            },
+        );
+        idle_key(&mut scene, &mut damage, FIVE_MINUTES + 2, held);
+        assert_eq!(
+            scene.prepare_input(Event::Key(probe)),
+            Some(Event::Key(probe))
+        );
+    }
+}
+
+#[test]
+fn idle_lock_allows_a_fresh_title_drag_after_mouse_sign_in() {
+    use ui_core::{MouseButtons, MouseEvent};
+    let (mut scene, mut damage) = mouse_return(alt(PhysicalKey::LeftAlt));
+    for (x, held, changed) in [
+        (100, true, true),
+        (116, true, false),
+        (116, false, true),
+        (132, false, false),
+    ] {
+        let event = Event::Mouse {
+            x,
+            y: 90,
+            input: MouseEvent {
+                dx: if changed { 0 } else { 16 },
+                dy: 0,
+                buttons: MouseButtons::checked(u8::from(held)).unwrap(),
+                changed: MouseButtons::checked(u8::from(changed)).unwrap(),
+                x_overflow: false,
+                y_overflow: false,
+            },
+        };
+        assert_eq!(ack(&mut scene, FIVE_MINUTES + 2, event), Some(event));
+        dispatch_mouse(&mut scene, &mut damage, (x, 90), held && changed, held);
+    }
+    assert_eq!(scene.moves, 1);
+}
+
 fn open_overlay(scene: &mut Scene, damage: &mut Damage, overlay: usize) {
     match overlay {
         0 => assert!(tap(scene, damage, ctrl(PhysicalKey::K))),

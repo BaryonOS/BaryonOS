@@ -29,7 +29,7 @@ use nieuw_os_window_session::{
     idle::{CompositorState, Idle, NativeIdle},
     input::{PrimaryButton, Queue},
     network, quantum, retirement,
-    scene::{Damage, Scene, MAX_PIXELS},
+    scene::{AckDecision, Damage, Scene, MAX_PIXELS},
     settings,
     shell::Command as ShellCommand,
     surface::TrackedReceiver as Receiver,
@@ -458,24 +458,30 @@ fn run() -> ! {
     let mut clock_tick = tick();
     // Nothing delivered yet: apps may have kept a value from a previous compositor.
     let mut appearance = None;
+    // Both existing clock samples must revoke old input before delivering
+    // replies. Repaint itself can take the turn across the deadline.
+    macro_rules! lock_if_idle {
+        ($now:expr) => {
+            if scene
+                .lock_if_idle(
+                    $now,
+                    &mut damage,
+                    [&mut app_pointer_capture, &mut app_pointer_hover],
+                    queues,
+                    &mut clipboard,
+                )
+                .unwrap_or_else(|_| fail(23))
+            {
+                clear_chord = ClearChord::default();
+                last_buttons = 0;
+            }
+        };
+    }
     loop {
-        // One clock read for this turn's shell clock and input polling; a
-        // second one below covers SUR1 expiry and the ingress batch. Every
-        // monotonic_ticks call is a scheduler switch point on the single-CPU path.
+        // Share the turn clock for the shell and polling. Input ACK and SUR1
+        // expiry need fresh samples as IPC can yield to another process.
         let turn_now = tick();
-        if scene
-            .lock_if_idle(
-                turn_now,
-                &mut damage,
-                [&mut app_pointer_capture, &mut app_pointer_hover],
-                queues,
-                &mut clipboard,
-            )
-            .unwrap_or_else(|_| fail(23))
-        {
-            clear_chord = ClearChord::default();
-            last_buttons = 0;
-        }
+        lock_if_idle!(turn_now);
         if let Some(status) = network::read(support::word) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
@@ -517,9 +523,11 @@ fn run() -> ! {
                     },
                 };
                 let mut next_primary = primary;
-                let event = next_primary.map(offer.event(), scene.shell.settings().right_primary);
+                let event = scene.prepare_input(
+                    next_primary.map(offer.event(), scene.shell.settings().right_primary),
+                );
                 let mut refuse = false;
-                if !scene.shell.blocks_apps() && scene.session_action(event) {
+                if !scene.shell.blocks_apps() && event.is_some_and(|e| scene.session_action(e)) {
                     match close_requests.before_session_action(
                         turn_now,
                         &queues[scene.focused],
@@ -533,8 +541,29 @@ fn run() -> ! {
                 input_events = input_events.checked_add(1).unwrap_or_else(|| fail(16));
                 // Commit shell/window policy only after the input service
                 // confirms that this offer was not superseded in the meantime.
-                if input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded {
-                    primary = PrimaryButton::default();
+                let superseded =
+                    input.ack(&offer).unwrap_or_else(|_| fail(24)) == AckOutcome::Superseded;
+                let decision = scene
+                    .accept_acknowledged_input(
+                        tick(),
+                        event.filter(|_| !refuse && !superseded),
+                        &mut damage,
+                        [&mut app_pointer_capture, &mut app_pointer_hover],
+                        queues,
+                        &mut clipboard,
+                    )
+                    .unwrap_or_else(|_| fail(23));
+                primary = if superseded {
+                    PrimaryButton::default()
+                } else {
+                    next_primary
+                };
+                if decision == AckDecision::Locked {
+                    clear_chord = ClearChord::default();
+                    last_buttons = 0;
+                    continue;
+                }
+                if superseded {
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.cancel_palette_input(&mut damage);
@@ -547,10 +576,9 @@ fn run() -> ! {
                     clipboard.revoke(queues).unwrap_or_else(|_| fail(39));
                     continue;
                 }
-                primary = next_primary;
-                if refuse || !scene.accept_acknowledged_input(tick(), event) {
+                let AckDecision::Forward(event) = decision else {
                     continue;
-                }
+                };
                 let previous = scene.focused;
                 let previous_mode = scene.workspace_mode();
                 let previous_bodies = scene.windows.map(|window| window.body);
@@ -948,6 +976,7 @@ fn run() -> ! {
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
         let now = tick();
+        lock_if_idle!(now);
         for index in 0..scene.active_count() {
             if let Some(to) = boot.apps[index]
                 .surface_reply
