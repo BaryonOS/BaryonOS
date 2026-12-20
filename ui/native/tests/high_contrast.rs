@@ -5,6 +5,7 @@ mod common;
 use common::{controller, Host, Port, INPUT_EPOCH};
 use nieuw_os_document_session::volume::ListEntry;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
+use nieuw_os_graphics::{blend, theme::rgb, tokens::light};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{
@@ -30,6 +31,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
     View {
         draw_pointer: true,
         high_contrast: false,
+        light: false,
         desktop: None,
         viewport,
         generation: 1,
@@ -772,10 +774,11 @@ fn disabled_hover_status_and_tile_bounds_are_role_based() {
 fn assignment_failure_uses_danger_in_both_status_regions_and_palettes() {
     let viewport = Viewport::new(800, 600, Scale::Percent100, 1).unwrap();
     for screen in [Screen::Material, Screen::Organize] {
-        for high_contrast in [false, true] {
+        for (high_contrast, light) in [(false, false), (true, false), (false, true), (true, true)] {
             let mut state = view(viewport, &[]);
             state.screen = screen;
             state.high_contrast = high_contrast;
+            state.light = light;
             state.status = Status::CollectionSavedAssignmentFailed;
             let frame = Frame::new(state);
             let bounds = if screen == Screen::Material {
@@ -790,6 +793,8 @@ fn assignment_failure_uses_danger_in_both_status_regions_and_palettes() {
             };
             let expected = if high_contrast {
                 DANGER
+            } else if light {
+                rgb(light::COLOR_DANGER)
             } else {
                 nieuw_os_materiaal::design::DANGER
             };
@@ -813,7 +818,7 @@ fn assignment_failure_uses_danger_in_both_status_regions_and_palettes() {
                 .unwrap();
             assert!(
                 nearest <= 3 * 32 * 32,
-                "missing danger glyph in {screen:?}, high contrast={high_contrast}"
+                "missing danger glyph in {screen:?}, high contrast={high_contrast}, light={light}"
             );
             let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
             let count = frame.semantics(&mut nodes).unwrap();
@@ -1149,6 +1154,163 @@ fn toggling_preserves_desktop_credential_entry_and_search_without_new_authority(
         .unwrap();
         toggle_roundtrip(&mut ui, &host);
         assert_eq!(ui.view().desktop.unwrap().query(), "mat");
+    });
+}
+
+#[test]
+fn confirmed_theme_repaints_once_and_respects_the_local_contrast_override() {
+    scenario(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        let requests = host.borrow().requests.len();
+        let original = preserved(&ui);
+        let dark = pixels(ui.view());
+        let generation = ui.view().generation;
+        let viewport = ui.view().viewport;
+        assert!(ui.presented(generation, viewport.epoch()));
+        ui.system_theme(false, true).unwrap();
+        assert_eq!(ui.view().generation, generation + 1);
+        assert!(ui.paint_damage().intersects(0, 0, 1, 1));
+        assert!(ui
+            .paint_damage()
+            .intersects(viewport.width() - 1, viewport.height() - 1, 1, 1));
+        let light = pixels(ui.view());
+        assert!(light != dark);
+        assert!(ui.presented(generation + 1, viewport.epoch()));
+        ui.system_theme(false, true).unwrap();
+        assert!(!ui.view().dirty);
+        assert_eq!(ui.view().generation, generation + 1);
+        ui.set_high_contrast(true).unwrap();
+        let contrast = pixels(ui.view());
+        ui.system_theme(false, false).unwrap();
+        assert_eq!(ui.view().generation, generation + 2);
+        assert!(pixels(ui.view()) == contrast);
+        ui.set_high_contrast(false).unwrap();
+        assert!(pixels(ui.view()) == dark);
+        // A simultaneous contrast and base change presents just one frame.
+        ui.system_theme(true, true).unwrap();
+        assert_eq!(ui.view().generation, generation + 4);
+        assert!(pixels(ui.view()) == contrast);
+        ui.set_high_contrast(false).unwrap();
+        assert!(pixels(ui.view()) == light);
+        ui.system_theme(true, false).unwrap();
+        assert!(pixels(ui.view()) == dark);
+        ui.system_theme(true, true).unwrap();
+        ui.system_appearance(true).unwrap();
+        assert!(pixels(ui.view()) == light);
+        assert_eq!(preserved(&ui), original);
+        assert_eq!(host.borrow().requests.len(), requests);
+    });
+}
+
+#[test]
+fn light_files_list_actions_history_and_editor_use_readable_roles_at_both_scales() {
+    scenario(|| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let f = scale.factor();
+            let vp = Viewport::new(960 * f, 540 * f, scale, 1).unwrap();
+            let host = Host::new();
+            host.borrow_mut().seed(0, b"Earlier version");
+            host.borrow_mut().seed(0, b"Current version");
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.resize(vp).unwrap();
+            ui.system_theme(false, true).unwrap();
+            ui.refresh().unwrap();
+            let bg = rgb(light::HORIZON_BG);
+            let panel = rgb(light::HORIZON_PANEL);
+            let ink = rgb(light::HORIZON_INK);
+            let muted = rgb(light::HORIZON_MUTED);
+            let accent = rgb(light::HORIZON_ACCENT);
+            let list = pixels(ui.view());
+            let frame = Frame::new(ui.view());
+            let layout = frame.layout();
+            assert_eq!(at(&list, vp, 0, 0), bg);
+            pair(&list, vp, layout.object(0), ink, panel, 4.5);
+            pair(&list, vp, layout.object(0), muted, panel, 4.5);
+            assert_eq!(
+                at(
+                    &list,
+                    vp,
+                    layout.new.x + layout.new.width / 2,
+                    layout.new.y - 3
+                ),
+                accent
+            );
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = frame.semantics(&mut nodes).unwrap();
+            let bounds = |id| {
+                let r = nodes[..count]
+                    .iter()
+                    .find(|node| node.id == id)
+                    .unwrap()
+                    .bounds;
+                Rect {
+                    x: r.x / f,
+                    y: r.y / f,
+                    width: r.width / f,
+                    height: r.height / f,
+                }
+            };
+            pair(&list, vp, bounds(SemanticId::History), accent, panel, 4.5);
+            for r in [layout.new, bounds(SemanticId::OpenDocument)] {
+                let t = (255 * r.width * f / 2) / ((r.width * f - 1) + 19 * (r.height * f - 1));
+                let edge = blend(light::HORIZON_KEY_BASE, light::HORIZON_KEY_LIGHT, t as u8);
+                assert_eq!(
+                    at(&list, vp, r.x + r.width / 2, r.y),
+                    blend(
+                        light::HORIZON_REFLEX,
+                        edge,
+                        (light::HORIZON_REFLEX >> 24) as u8
+                    )
+                );
+                assert!(has(&list, vp, r, rgb(light::HORIZON_KEY_INK)));
+                assert!(contrast(light::HORIZON_KEY_BASE, light::HORIZON_KEY_INK) >= 4.5);
+            }
+            ui.activate_semantic(SemanticId::History, ui.view().generation)
+                .unwrap();
+            assert_eq!(ui.view().workspace.preview(), Some("Earlier version"));
+            let history = pixels(ui.view());
+            let layout = Frame::new(ui.view()).layout();
+            pair(&history, vp, layout.preview, ink, bg, 4.5);
+            pair(&history, vp, layout.history_slot(1), panel, accent, 4.5);
+            key(&mut ui, &mut 0, PhysicalKey::Escape, false);
+            assert_eq!(ui.view().contents, Some("Current version"));
+            let layout = Frame::new(ui.view()).layout();
+            pair(&pixels(ui.view()), vp, layout.editor, ink, panel, 4.5);
+            let mut selected = ui.view();
+            selected.anchor = 7;
+            pair(
+                &pixels(selected),
+                vp,
+                Rect {
+                    x: layout.text_left() + 2,
+                    y: layout.text_top(),
+                    width: 40,
+                    height: 20,
+                },
+                ink,
+                rgb(light::HORIZON_LIT),
+                4.5,
+            );
+        }
     });
 }
 

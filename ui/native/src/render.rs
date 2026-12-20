@@ -5,15 +5,63 @@ use crate::{
 };
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{self, Palette};
-use nieuw_os_graphics::tokens::{component::horizon_files as files, dark};
+use nieuw_os_graphics::tokens::{component::horizon_files as files, dark, light};
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
 /// Fixed material nodes, pagination controls and one entry per domain object.
 pub const MAX_SEMANTIC_NODES: usize = 24 + volume_core::PER_DOMAIN;
-const SHELL_DANGER: u32 = d::DANGER;
-// High contrast keeps its frozen a11y palette (owned by U); only the default theme moves to Orbitaal.
-const CONTRAST_DANGER: u32 = theme::HIGH_CONTRAST_DANGER;
+// Keep the opaque palette and key material together when switching themes.
+struct FileColors {
+    palette: Palette,
+    key_base: u32,
+    key_ink: u32,
+    key_light: u32,
+    reflex: u32,
+    danger: u32,
+}
+
+impl FileColors {
+    fn new(high_contrast: bool, light: bool, wide_list: bool) -> Self {
+        use theme::rgb;
+        macro_rules! horizon {
+            ($t:ident, $base:expr, $danger:expr) => {
+                Self {
+                    palette: Palette {
+                        background: rgb($t::HORIZON_BG),
+                        surface: rgb($t::HORIZON_PANEL),
+                        text: rgb($t::HORIZON_INK),
+                        muted: rgb($t::HORIZON_MUTED),
+                        accent: rgb($t::HORIZON_ACCENT),
+                        accent_soft: rgb($t::HORIZON_LIT),
+                        border: nieuw_os_graphics::blend(
+                            $t::HORIZON_HAIR,
+                            $t::HORIZON_BG,
+                            ($t::HORIZON_HAIR >> 24) as u8,
+                        ),
+                        ..$base
+                    },
+                    key_base: rgb($t::HORIZON_KEY_BASE),
+                    key_ink: rgb($t::HORIZON_KEY_INK),
+                    key_light: rgb($t::HORIZON_KEY_LIGHT),
+                    reflex: $t::HORIZON_REFLEX,
+                    danger: $danger,
+                }
+            };
+        }
+        if light && !high_contrast {
+            return horizon!(light, theme::ORBITAAL_LIGHT, rgb(light::COLOR_DANGER));
+        }
+        let mut colors = horizon!(dark, theme::ORBITAAL_DARK, d::DANGER);
+        if high_contrast {
+            colors.palette = theme::HIGH_CONTRAST;
+            colors.danger = theme::HIGH_CONTRAST_DANGER;
+        } else if !wide_list {
+            colors.palette = theme::ORBITAAL_DARK;
+        }
+        colors
+    }
+}
 
 #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
 use preview_colors::*;
@@ -828,31 +876,15 @@ impl<'a> Frame<'a> {
     /// rect.width*rect.height in `out` remains unchanged, including on errors.
     pub fn render_tile(&self, x: u32, y: u32, out: &mut [u32]) -> Result<Rect, Error> {
         let viewport = self.view.viewport;
+        let light = self.view.light;
         let files = self.layout.detail_x.is_some()
             && matches!(self.view.screen, Screen::Material | Screen::Filter);
         #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
-        let files = files && !self.view.desktop.is_some_and(|desktop| desktop.overlay());
-        let p = if self.view.high_contrast {
-            theme::HIGH_CONTRAST
-        } else if files {
-            use theme::rgb;
-            Palette {
-                background: rgb(dark::HORIZON_BG),
-                surface: rgb(dark::HORIZON_PANEL),
-                text: rgb(dark::HORIZON_INK),
-                muted: rgb(dark::HORIZON_MUTED),
-                accent: rgb(dark::HORIZON_ACCENT),
-                accent_soft: rgb(dark::HORIZON_LIT),
-                border: nieuw_os_graphics::blend(
-                    dark::HORIZON_HAIR,
-                    dark::HORIZON_BG,
-                    (dark::HORIZON_HAIR >> 24) as u8,
-                ),
-                ..theme::ORBITAAL_DARK
-            }
-        } else {
-            theme::ORBITAAL_DARK
-        };
+        let overlay = self.view.desktop.filter(|desktop| desktop.overlay());
+        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        let (files, light) = (files && overlay.is_none(), light && overlay.is_none());
+        let colors = FileColors::new(self.view.high_contrast, light, files);
+        let p = colors.palette;
         if x >= viewport.width() || y >= viewport.height() {
             return Err(Error::Tile);
         }
@@ -867,7 +899,7 @@ impl<'a> Frame<'a> {
             return Err(Error::Buffer);
         }
         let mut paint = Paint {
-            palette: p,
+            colors,
             high_contrast: self.view.high_contrast,
             rect,
             pixels: &mut out[..count],
@@ -879,7 +911,7 @@ impl<'a> Frame<'a> {
         };
         paint.pixels.fill(p.background);
         #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
-        if let Some(desktop) = self.view.desktop.filter(|desktop| desktop.overlay()) {
+        if let Some(desktop) = overlay {
             paint.desktop(desktop, self.view);
             paint.pointer(self.view.cursor.filter(|_| self.view.draw_pointer));
             return Ok(rect);
@@ -1370,7 +1402,7 @@ impl<'a> Frame<'a> {
                 self.view.status,
                 Status::Failed(_) | Status::CollectionSavedAssignmentFailed
             ) {
-                paint.danger()
+                paint.colors.danger
             } else {
                 p.muted
             },
@@ -2583,7 +2615,7 @@ pub(crate) fn file_metadata(revision: u64) -> Label {
     label
 }
 struct Paint<'a> {
-    palette: Palette,
+    colors: FileColors,
     high_contrast: bool,
     rect: Rect,
     pixels: &'a mut [u32],
@@ -2655,7 +2687,7 @@ impl Paint<'_> {
         self.ui_text(x + advance, y, "…", size, weight, color);
     }
     fn field(&mut self, r: Rect, value: &str, placeholder: &str, focused: bool, selected: bool) {
-        let palette = self.palette;
+        let palette = self.colors.palette;
         self.outlined(r, palette.surface, palette.border, d::CONTROL_RADIUS);
         if focused {
             self.control_focus(r, d::CONTROL_RADIUS);
@@ -2711,7 +2743,7 @@ impl Paint<'_> {
     }
     fn workspace(&mut self, view: View<'_>, l: Layout, status: &str, area: Rect) {
         use core::fmt::Write;
-        let palette = self.palette;
+        let palette = self.colors.palette;
         self.fill(
             Rect {
                 x: 0,
@@ -3053,7 +3085,7 @@ impl Paint<'_> {
                 view.status,
                 Status::Failed(_) | Status::CollectionSavedAssignmentFailed
             ) {
-                self.danger()
+                self.colors.danger
             } else {
                 palette.muted
             },
@@ -3061,18 +3093,11 @@ impl Paint<'_> {
     }
 
     fn divider(&self) -> u32 {
-        self.palette.border
-    }
-    fn danger(&self) -> u32 {
-        if self.high_contrast {
-            CONTRAST_DANGER
-        } else {
-            SHELL_DANGER
-        }
+        self.colors.palette.border
     }
     fn selected(&self, selected: bool, normal: u32) -> u32 {
         if self.high_contrast && selected {
-            self.palette.background
+            self.colors.palette.background
         } else {
             normal
         }
@@ -3081,21 +3106,26 @@ impl Paint<'_> {
         if enabled {
             self.selected(
                 self.cursor.is_some_and(|(x, y)| r.contains(x, y)),
-                self.palette.text,
+                self.colors.palette.text,
             )
         } else {
-            self.palette.muted
+            self.colors.palette.muted
         }
     }
     fn surface(&mut self, r: Rect, normal: u32, radius: u32) {
         if self.high_contrast {
-            self.outlined(r, self.palette.surface, self.palette.border, radius);
+            self.outlined(
+                r,
+                self.colors.palette.surface,
+                self.colors.palette.border,
+                radius,
+            );
         } else {
             self.rounded(r, normal, radius);
         }
     }
     fn file_details(&mut self, view: View<'_>, layout: Layout, divider: u32) {
-        let p = self.palette;
+        let p = self.colors.palette;
         let left = layout.content_left - files::LIST_PAD;
         let nav = Rect {
             x: left,
@@ -3106,10 +3136,7 @@ impl Paint<'_> {
         let (fill, ink) = if self.high_contrast {
             (p.accent_soft, p.background)
         } else {
-            (
-                theme::rgb(dark::HORIZON_KEY_BASE),
-                theme::rgb(dark::HORIZON_KEY_INK),
-            )
+            (self.colors.key_base, self.colors.key_ink)
         };
         self.rounded(nav, fill, 7);
         self.icon(
@@ -3178,7 +3205,7 @@ impl Paint<'_> {
     fn file_action(&mut self, action: &FileAction, focused: bool) {
         let r = action.bounds;
         let open = matches!(action.focus, Focus::FileOpen(_));
-        let p = self.palette;
+        let p = self.colors.palette;
         let ink = if self.high_contrast {
             self.shaped(r, "", focused, true, ButtonStyle::Secondary, 7);
             self.control_text(r, true)
@@ -3193,7 +3220,7 @@ impl Paint<'_> {
                 self.control_focus(r, 7);
             }
             if open {
-                theme::rgb(dark::HORIZON_KEY_INK)
+                self.colors.key_ink
             } else {
                 p.accent
             }
@@ -3241,7 +3268,7 @@ impl Paint<'_> {
     }
     fn pointer(&mut self, cursor: Option<(u32, u32)>) {
         let Some((x, y)) = cursor else { return };
-        let p = self.palette;
+        let p = self.colors.palette;
         let style = cursor::Style {
             ink: p.text,
             halo: p.surface,
@@ -3253,7 +3280,7 @@ impl Paint<'_> {
     }
     #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     fn desktop(&mut self, desktop: &crate::desktop::Desktop, view: View<'_>) {
-        let p = self.palette;
+        let p = self.colors.palette;
         let high = self.high_contrast;
         let glass = if high { p.background } else { GLASS };
         let glass_raised = if high { p.background } else { GLASS_RAISED };
@@ -3262,7 +3289,7 @@ impl Paint<'_> {
         let shell_muted = if high { p.muted } else { SHELL_MUTED };
         let ink = if high { p.text } else { INK };
         let private = if high { p.accent } else { PRIVATE };
-        let danger = if high { CONTRAST_DANGER } else { SHELL_DANGER };
+        let danger = self.colors.danger;
         use crate::desktop::{session_text, Page, Target};
         let viewport = view.viewport;
         let w = viewport.logical_width();
@@ -3966,7 +3993,7 @@ impl Paint<'_> {
         self.focus_outline(r, d::FOCUS_OFFSET, d::FOCUS_WIDTH, radius);
     }
     fn focus_outline(&mut self, r: Rect, outset: u32, width: u32, radius: u32) {
-        let color = self.palette.accent;
+        let color = self.colors.palette.accent;
         let r = r.physical(self.scale);
         let factor = self.scale.factor();
         // Keep the true origin. Canvas clips the stroke to the tile.
@@ -4009,7 +4036,7 @@ impl Paint<'_> {
     /// The Baryon OS mark: an eclipse of light rising over a dark horizon.
     fn horizon_mark(&mut self, r: Rect, focused: bool) {
         if self.high_contrast {
-            let p = self.palette;
+            let p = self.colors.palette;
             self.rounded(r, p.background, 22);
             self.stroke(r, p.border, 22);
             let (cx, cy) = (r.x + r.width / 2, r.y + r.height / 2);
@@ -4030,9 +4057,9 @@ impl Paint<'_> {
     fn shell_button(&mut self, r: Rect, focused: bool) {
         let fill = if self.high_contrast {
             if focused {
-                self.palette.accent_soft
+                self.colors.palette.accent_soft
             } else {
-                self.palette.background
+                self.colors.palette.background
             }
         } else if focused {
             GLASS_HOVER
@@ -4043,7 +4070,7 @@ impl Paint<'_> {
         self.stroke(
             r,
             if self.high_contrast {
-                self.palette.border
+                self.colors.palette.border
             } else {
                 GLASS_EDGE
             },
@@ -4101,7 +4128,7 @@ impl Paint<'_> {
         style: ButtonStyle,
         radius: u32,
     ) {
-        let p = self.palette;
+        let p = self.colors.palette;
         let margin = if focused { d::FOCUS_OFFSET + 2 } else { 0 };
         let paint_bounds = Rect {
             x: r.x.saturating_sub(margin),
@@ -4122,9 +4149,9 @@ impl Paint<'_> {
         } else {
             match style {
                 ButtonStyle::Create => (
-                    theme::rgb(dark::HORIZON_KEY_BASE),
+                    self.colors.key_base,
                     if hovered { p.text } else { p.border },
-                    theme::rgb(dark::HORIZON_KEY_INK),
+                    self.colors.key_ink,
                 ),
                 ButtonStyle::Primary => (
                     p.accent,
@@ -4135,7 +4162,7 @@ impl Paint<'_> {
                     },
                     p.surface,
                 ),
-                ButtonStyle::Danger => (p.surface, self.danger(), self.danger()),
+                ButtonStyle::Danger => (p.surface, self.colors.danger, self.colors.danger),
                 _ => (
                     if hovered { p.accent_soft } else { p.surface },
                     if self.high_contrast && hovered {
@@ -4227,7 +4254,13 @@ impl Paint<'_> {
             bounds.height,
         );
         let tile = self.rect;
-        let edge = self.palette.text;
+        let edge = self.colors.palette.text;
+        let FileColors {
+            key_base,
+            key_light,
+            reflex,
+            ..
+        } = self.colors;
         let mut canvas = self.canvas();
         // The 177° key gradient projects along (1, 19) in control-local pixels.
         let span = (bounds.width - 1) + 19 * (bounds.height - 1);
@@ -4235,13 +4268,9 @@ impl Paint<'_> {
             let dy = y - bounds.y;
             for x in bounds.x.max(tile.x)..(bounds.x + bounds.width).min(tile.x + tile.width) {
                 let t = 255 * (x - bounds.x + 19 * dy) / span;
-                let mut color = blend(dark::HORIZON_KEY_BASE, dark::HORIZON_KEY_LIGHT, t as u8);
+                let mut color = blend(key_base, key_light, t as u8);
                 if dy < scale {
-                    color = blend(
-                        dark::HORIZON_REFLEX,
-                        color,
-                        (dark::HORIZON_REFLEX >> 24) as u8,
-                    );
+                    color = blend(reflex, color, (reflex >> 24) as u8);
                 }
                 canvas.blend_pixel(
                     x as i32,
@@ -4256,7 +4285,7 @@ impl Paint<'_> {
         }
     }
     fn back_button(&mut self, r: Rect, focused: bool) {
-        let p = self.palette;
+        let p = self.colors.palette;
         if self.cursor.is_some_and(|(x, y)| r.contains(x, y)) {
             self.rounded(r, p.accent_soft, 6);
         }
@@ -4408,7 +4437,7 @@ impl Paint<'_> {
         }
     }
     fn title(&mut self, x: u32, y: u32, title: &str) {
-        self.title_color(x, y, title, self.palette.text);
+        self.title_color(x, y, title, self.colors.palette.text);
     }
     fn title_color(&mut self, x: u32, y: u32, title: &str, color: u32) {
         self.ui_text(x, y, title, Size::Title, Weight::Semibold, color);
@@ -4480,7 +4509,7 @@ fn clipped_focus_matches_an_interior_crop() {
         let tile = |shift: u32| {
             let mut pixels = [0; crate::TILE_PIXELS];
             let mut paint = Paint {
-                palette: theme::ORBITAAL_DARK,
+                colors: FileColors::new(false, false, false),
                 high_contrast: false,
                 rect: Rect {
                     x: (shift + 24) * scale.factor(),

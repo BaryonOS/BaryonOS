@@ -147,6 +147,8 @@ pub struct InputEnvelope {
 pub struct View<'a> {
     pub draw_pointer: bool,
     pub high_contrast: bool,
+    /// Confirmed base theme. High contrast takes precedence while active.
+    pub light: bool,
     #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
     pub desktop: Option<&'a crate::desktop::Desktop>,
     pub viewport: Viewport,
@@ -254,6 +256,7 @@ impl PaintDamage {
 pub struct Controller<'a, T> {
     draw_pointer: bool,
     high_contrast: bool,
+    light: bool,
     /// Last system high-contrast value from the compositor, if any.
     system_contrast: Option<bool>,
     #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
@@ -318,6 +321,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(Self {
             draw_pointer: true,
             high_contrast: false,
+            light: false,
             system_contrast: None,
             #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
             desktop: None,
@@ -484,6 +488,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         View {
             draw_pointer: self.draw_pointer,
             high_contrast: self.high_contrast,
+            light: self.light,
             #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
             desktop: self.desktop.as_ref(),
             viewport: self.viewport,
@@ -540,11 +545,24 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// (`set_high_contrast`) lasts until the system value changes: a repeated
     /// identical value keeps it, a different value replaces it.
     pub fn system_appearance(&mut self, high_contrast: bool) -> Result<(), Error> {
-        if self.system_contrast == Some(high_contrast) {
-            return Ok(());
+        self.system_theme(high_contrast, self.light)
+    }
+
+    /// Apply a confirmed compositor theme as one presentation change. Keep a
+    /// local contrast override until the system contrast setting itself changes.
+    pub fn system_theme(&mut self, high_contrast: bool, light: bool) -> Result<(), Error> {
+        let previous = self.high_contrast;
+        if self.system_contrast != Some(high_contrast) {
+            self.system_contrast = Some(high_contrast);
+            self.high_contrast = high_contrast;
         }
-        self.system_contrast = Some(high_contrast);
-        self.set_high_contrast(high_contrast)
+        let repaint =
+            previous != self.high_contrast || (!self.high_contrast && self.light != light);
+        self.light = light;
+        if repaint {
+            self.invalidate()?;
+        }
+        Ok(())
     }
 
     /// The validated native adapter enables this only when a separate compositor
