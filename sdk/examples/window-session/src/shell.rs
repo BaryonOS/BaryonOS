@@ -2093,11 +2093,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.lock();
                 return Effect::take(true, Command::None);
             }
-            if self.keyboard.take().is_some() {
-                self.cancel_pointer();
-                if key.key == PhysicalKey::Escape {
-                    return Effect::take(true, Command::None);
-                }
+            // Physical input takes over even when Close was pressed without a tray.
+            self.cancel_pointer();
+            if self.keyboard.take().is_some() && key.key == PhysicalKey::Escape {
+                return Effect::take(true, Command::None);
             }
         }
         if self.page == Page::Settings {

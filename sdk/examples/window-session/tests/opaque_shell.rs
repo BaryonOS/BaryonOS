@@ -703,6 +703,30 @@ fn cancelled_search_close_clears_the_pressed_frame_and_refuses_a_late_release() 
         scene.shell.mouse(close, false, false, w, h, s);
         assert_eq!(scene.shell.page(), Page::Search);
         assert_eq!(scene.shell.keyboard(w, h, s).is_some(), tray);
+
+        // Physical input takes over before a pending release can close Search.
+        use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+        let previous = scene.shell_bounds();
+        scene.shell.mouse(close, true, true, w, h, s);
+        let mut screen = reference(&scene, &pixels);
+        let effect = scene.shell.key(
+            KeyboardEvent {
+                key: PhysicalKey::C,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            },
+            w,
+            h,
+            s,
+        );
+        assert!(effect.changed);
+        assert_eq!(scene.shell.pressed_key_bounds(w, h, s), None);
+        damage.mark(scene.shell_damage(true, scene.shell.hidden, previous));
+        repaint(&scene, &pixels, &mut damage, &mut screen);
+        assert_screen(&screen, &reference(&scene, &pixels), "type while closing");
+        scene.shell.mouse(close, false, false, w, h, s);
+        assert_eq!(scene.shell.page(), Page::Search);
+        assert_eq!(scene.shell.query(), "c");
     }
 }
 
