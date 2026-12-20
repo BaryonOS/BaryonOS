@@ -1,7 +1,7 @@
 use super::*;
 use std::collections::VecDeque;
 
-const REQUEST_LINE: &[u8] = b"GET /files/a.bin?v=1 HTTP/1.1\r\nHost: site.test\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: BaryonOS-fetch/0.1\r\n\r\n";
+const REQUEST_LINE: &[u8] = b"GET /files/a.bin?v=1 HTTP/1.1\r\nHost: site.test\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n";
 
 struct Fake {
     resolve: Result<usize, TransportError>,
@@ -253,9 +253,10 @@ fn ipv4_literal_and_port_skip_resolution() {
     run_with(&mut fake, &mut sink, "http://10.0.2.9:8080", &LIMITS).unwrap();
     assert_eq!(fake.resolved, 0);
     assert_eq!(fake.opened, Some(([10, 0, 2, 9], 8080, 500)));
-    assert!(fake
-        .sent
-        .starts_with(b"GET / HTTP/1.1\r\nHost: 10.0.2.9:8080\r\n"));
+    assert_eq!(
+        fake.sent,
+        b"GET / HTTP/1.1\r\nHost: 10.0.2.9:8080\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n"
+    );
 }
 
 #[test]

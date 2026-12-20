@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "338063930c82792742fc5030cac95dcc7055be16",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/fetch-privacy",
+  "task": "Minimise identifying HTTP fields in the interim download client",
+  "criteria": [
+    "A03",
+    "A04",
+    "N04"
+  ],
+  "previous_score": 49,
+  "summary": "A03, A04 and N04 remain open. Exact synthetic requests to a DNS name and a literal host with a non-default port omit the OS and version, saving 32 bytes per request. The native download portal probe exercised input and visible refusal without a NET1 grant (raw QEMU exit 33). No live network or download, linkability reduction, ordinary product integration or FR-A05 acceptance is established."
+}
