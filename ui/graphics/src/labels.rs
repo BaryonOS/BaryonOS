@@ -93,6 +93,7 @@ catalog! {
     fs_foreign_device_compact: "Disk not empty. Nothing changed.", "Schijf niet leeg. Niets gewijzigd.";
     fs_failed_compact: "Failed. Your text stays open.", "Mislukt. Je tekst blijft open.";
     desktop: "Desktop", "Bureaublad";
+    windows: "Windows", "Vensters";
     sign_out: "Sign out", "Afmelden";
     files: "Files", "Bestanden";
     projects: "Projects", "Projecten";
@@ -219,6 +220,8 @@ catalog! {
     switch_selected: "Selected", "Geselecteerd";
     switch_open: "Open window", "Open venster";
     switch_hint: "Tab to select · Release Alt or press Enter · Esc to cancel", "Tab kiezen · Alt los / Enter openen · Esc terug";
+    windows_hint: "Tab to select · Enter to open · Esc to cancel", "Tab kiezen · Enter openen · Esc terug";
+    no_windows: "No windows open.", "Geen vensters open.";
     dismiss_notice: "Dismiss", "Verwijderen";
     no_notifications: "No notifications", "Geen meldingen";
     notice_hint: "Tab to select · Delete to dismiss · Esc to close", "Tab kiezen · Delete verwijderen · Esc terug";

@@ -48,6 +48,7 @@ pub const NOTICE: u32 = 50;
 pub const QUANTUM_STATUS: u32 = 51;
 pub const POWER: u32 = 52;
 pub const DESKTOP: u32 = 53;
+pub const WINDOWS: u32 = 54;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Most nodes this producer emits.
@@ -219,6 +220,19 @@ impl Scene {
                 bounds: rect(orbit.settings)?,
                 ..Node::default()
             })?;
+            if orbit.windows.width != 0 {
+                out.push(Node {
+                    id: WINDOWS,
+                    parent: DOCK,
+                    role: Role::Button,
+                    states: States::ENABLED,
+                    label: UI.windows,
+                    value: Some(orbit.window_count()),
+                    description: Some("Super+Tab"),
+                    bounds: rect(orbit.windows)?,
+                    ..Node::default()
+                })?;
+            }
             out.push(Node {
                 id: POWER,
                 parent: DOCK,

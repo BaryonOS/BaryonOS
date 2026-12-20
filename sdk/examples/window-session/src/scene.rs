@@ -135,6 +135,11 @@ struct KeyboardMove {
     index: usize,
     origin: Rect,
 }
+#[derive(Clone, Copy)]
+struct Switcher {
+    selected: Option<usize>,
+    commit_on_alt_release: bool,
+}
 const QUERY_BYTES: usize = 32;
 struct ProgramPalette {
     open: bool,
@@ -200,7 +205,7 @@ pub struct Scene {
     notifications_open: bool,
     notice_dismissed: bool,
     notification_focus_close: bool,
-    switcher: Option<usize>,
+    switcher: Option<Switcher>,
     switcher_keys: [bool; PhysicalKey::Menu as usize + 1],
     switcher_mouse_capture: bool,
     /// Reduced transparency: the dock is opaque glass and Frost is never
@@ -871,11 +876,17 @@ impl Scene {
             body.y = (y * self.scale) as i32;
         }
     }
-    /// The header notice and Orbit clock open the Alt+N panel only on the desktop.
+    /// The header notice, Orbit clock and Windows control belong to Veld.
     pub fn desktop_control_at(&self, x: u32, y: u32) -> bool {
-        !self.shell.blocks_apps()
-            && (self.clipboard_notice_bounds().contains(x as i32, y as i32)
-                || self.clock_bounds().contains(x as i32, y as i32))
+        if self.shell.blocks_apps() {
+            return false;
+        }
+        let (x, y) = (x as i32, y as i32);
+        if self.dock().contains(x, y) {
+            let orbit = self.orbit();
+            return orbit.status.contains(x, y) || orbit.windows.contains(x, y);
+        }
+        self.clipboard_notice_bounds().contains(x, y)
     }
     /// Use the same visible clock for notification input and the semantic timer.
     pub fn clock_bounds(&self) -> Rect {
@@ -930,7 +941,19 @@ impl Scene {
     }
 
     pub fn switcher_selected(&self) -> Option<usize> {
-        self.switcher
+        self.switcher.and_then(|switcher| switcher.selected)
+    }
+
+    fn open_windows(&mut self) {
+        self.cancel_pointer();
+        self.switcher = Some(Switcher {
+            selected: if self.shell.closed[self.focused] {
+                self.next_window(self.focused, false, false)
+            } else {
+                Some(self.focused)
+            },
+            commit_on_alt_release: false,
+        });
     }
 
     pub fn switcher_bounds(&self) -> Rect {
@@ -1019,8 +1042,8 @@ impl Scene {
     }
 
     fn close_switcher(&mut self, commit: bool, damage: &mut Damage) -> Result<(), Invalid> {
-        if let Some(selected) = self.switcher {
-            if commit {
+        if let Some(switcher) = self.switcher {
+            if let Some(selected) = switcher.selected.filter(|_| commit) {
                 self.select(selected)?;
             }
             self.switcher = None;
@@ -1044,7 +1067,7 @@ impl Scene {
             return Ok(true);
         }
         let index = key.key as usize;
-        if self.switcher_is_open() {
+        if let Some(mut switcher) = self.switcher {
             // Trusted shell, lock and recovery shortcuts must not be trapped
             // behind the unprivileged Alt+Tab overlay.
             if matches!(key.action, KeyAction::Press | KeyAction::Repeat)
@@ -1060,7 +1083,7 @@ impl Scene {
             self.switcher_keys[index] = key.action != KeyAction::Release;
             match (key.key, key.action) {
                 (PhysicalKey::LeftAlt | PhysicalKey::RightAlt, KeyAction::Release)
-                    if !key.modifiers.alt() =>
+                    if switcher.commit_on_alt_release && !key.modifiers.alt() =>
                 {
                     self.close_switcher(true, damage)?;
                 }
@@ -1072,9 +1095,10 @@ impl Scene {
                 | (PhysicalKey::Left | PhysicalKey::Right, KeyAction::Press | KeyAction::Repeat) => {
                     let reverse = key.key == PhysicalKey::Left
                         || (key.key == PhysicalKey::Tab && key.modifiers.shift());
-                    self.switcher = self
-                        .switcher
+                    switcher.selected = switcher
+                        .selected
                         .and_then(|selected| self.next_window(selected, reverse, false));
+                    self.switcher = Some(switcher);
                     damage.mark(self.switcher_bounds());
                 }
                 _ => {}
@@ -1089,10 +1113,24 @@ impl Scene {
         }
         if key.key != PhysicalKey::Tab
             || key.action != KeyAction::Press
-            || !key.modifiers.alt()
             || key.modifiers.control()
-            || key.modifiers.super_key()
             || self.shell.blocks_apps()
+        {
+            return Ok(false);
+        }
+        if key.modifiers.super_key() {
+            if key.modifiers.alt() || key.modifiers.shift() || self.overlay_is_open() {
+                return Ok(false);
+            }
+            self.open_windows();
+            self.switcher_keys[index] = true;
+            self.switcher_keys[PhysicalKey::LeftSuper as usize] = key.modifiers.left_super;
+            self.switcher_keys[PhysicalKey::RightSuper as usize] = key.modifiers.right_super;
+            damage.mark(self.switcher_bounds());
+            damage.mark(self.dock());
+            return Ok(true);
+        }
+        if !key.modifiers.alt()
             || (0..self.active_count)
                 .filter(|index| !self.shell.closed[*index])
                 .count()
@@ -1108,7 +1146,10 @@ impl Scene {
         // move rejects; roll the move back to its origin first.
         self.cancel_keyboard_move(damage);
         self.cancel_pointer();
-        self.switcher = self.next_window(self.focused, key.modifiers.shift(), false);
+        self.switcher = Some(Switcher {
+            selected: self.next_window(self.focused, key.modifiers.shift(), false),
+            commit_on_alt_release: true,
+        });
         self.switcher_keys[index] = true;
         self.switcher_keys[PhysicalKey::LeftAlt as usize] = key.modifiers.left_alt;
         self.switcher_keys[PhysicalKey::RightAlt as usize] = key.modifiers.right_alt;
@@ -1550,8 +1591,11 @@ impl Scene {
             damage.mark(self.palette_paint_bounds());
             damage.mark(self.dock());
         }
-        if switcher_open {
+        if switcher_open || self.switcher_is_open() {
             damage.mark(self.switcher_bounds());
+            if !switcher_open {
+                damage.mark(self.dock());
+            }
             if !self.switcher_is_open() {
                 for index in 0..self.active_count {
                     damage.mark(self.paint_bounds(index));
@@ -2170,6 +2214,11 @@ impl Scene {
         }
         if down {
             if self.desktop_control_at(x, y) {
+                if self.orbit().windows.contains(x as i32, y as i32) {
+                    self.open_windows();
+                    self.switcher_mouse_capture = true;
+                    return Ok(None);
+                }
                 self.cancel_pointer();
                 self.notifications_open = true;
                 self.notification_focus_close = !self.notification_is_present();
@@ -2633,7 +2682,10 @@ impl Scene {
         );
     }
     fn render_switcher(&self, c: &mut Canvas<'_>, backing: &[u32]) -> Result<(), Invalid> {
-        if !self.switcher_is_open() || !self.switcher_bounds().intersects(c.bounds()) {
+        let Some(switcher) = self.switcher else {
+            return Ok(());
+        };
+        if !self.switcher_bounds().intersects(c.bounds()) {
             return Ok(());
         }
         let r = self.switcher_bounds();
@@ -2653,7 +2705,11 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + 20 * s as i32,
-            UI.switch_window,
+            if switcher.commit_on_alt_release {
+                UI.switch_window
+            } else {
+                UI.resume_work
+            },
             small,
             p.text,
         );
@@ -2663,7 +2719,7 @@ impl Scene {
             }
             let name = app_name(index);
             let card = self.switcher_card(index);
-            let selected = self.switcher == Some(index);
+            let selected = switcher.selected == Some(index);
             c.fill_rect(card, if selected { p.accent } else { p.border });
             c.fill_rect(
                 Rect::new(
@@ -2733,7 +2789,13 @@ impl Scene {
         c.text(
             r.x + 26 * s as i32,
             r.y + r.height as i32 - 42 * s as i32,
-            UI.switch_hint,
+            if switcher.selected.is_none() {
+                UI.no_windows
+            } else if switcher.commit_on_alt_release {
+                UI.switch_hint
+            } else {
+                UI.windows_hint
+            },
             small,
             p.text,
         );

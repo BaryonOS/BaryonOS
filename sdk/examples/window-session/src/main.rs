@@ -820,7 +820,11 @@ fn run() -> ! {
                     // a minimize keeps copied text for the other window.
                     damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
                 }
-                if !overlay_was_open && scene.overlay_is_open() {
+                // Keyboard-opened switchers already cancelled app input above.
+                let pointer_opened_switcher = matches!(event, Event::Mouse { .. })
+                    && !palette_was_open
+                    && scene.switcher_is_open();
+                if (!overlay_was_open && scene.overlay_is_open()) || pointer_opened_switcher {
                     app_pointer_capture = None;
                     app_pointer_hover = None;
                     scene.shell.cancel_pointer();

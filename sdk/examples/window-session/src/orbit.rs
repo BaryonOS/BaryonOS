@@ -16,6 +16,7 @@ const ICON: u32 = 18;
 const PAD: u32 = 8;
 const LABEL_X: u32 = PAD + ICON + 7;
 const COMPACT: u32 = 40;
+const COUNT_INSET: u32 = 20;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Orbit {
@@ -26,6 +27,7 @@ pub struct Orbit {
     pub files: Rect,
     pub calculator: Rect,
     pub settings: Rect,
+    pub windows: Rect,
     pub status: Rect,
     pub power: Rect,
     apps: [Rect; APP_SLOTS.len()],
@@ -94,12 +96,20 @@ impl Orbit {
                 *r = next(r.width);
             }
         }
+        // Horizon centres a single digit in the count field. Never compact a launch
+        // target or move the clock just to fit the additional Windows button.
+        let windows_width = 120.max(LABEL_X + font.measure(UI.windows) + PAD + COUNT_INSET);
         Self {
             bar,
             menu,
             search,
             desktop,
             settings: button(x, settings_width),
+            windows: if end + windows_width + RAIL_GAP <= status_x {
+                button(end, windows_width)
+            } else {
+                Rect::default()
+            },
             status,
             power: button(power_x, TARGET),
             files: apps[0],
@@ -110,6 +120,11 @@ impl Orbit {
 
     pub(crate) fn app(&self, index: usize) -> Rect {
         self.apps.get(index).copied().unwrap_or_default()
+    }
+
+    pub(crate) fn window_count(&self) -> &'static str {
+        const COUNTS: [&str; APP_SLOTS.len() + 1] = ["0", "1", "2", "3", "4", "5", "6"];
+        COUNTS[self.apps.iter().filter(|app| app.width != 0).count()]
     }
 
     /// The original shortcut index 2 is Search, independent of app slot 2.
@@ -246,6 +261,16 @@ impl Orbit {
             State::Idle,
         );
         button(self.power, Some(Symbol::Power), "", State::Idle);
+        button(self.windows, Some(Symbol::Window), UI.windows, State::Idle);
+        if self.windows.intersects(c.bounds()) {
+            c.text(
+                self.windows.x + self.windows.width as i32 - (COUNT_INSET * scale) as i32,
+                text_y,
+                self.window_count(),
+                font,
+                k.dock_icon,
+            );
+        }
         let status = self.status;
         if status.intersects(c.bounds()) {
             let right = status.x + status.width as i32 - (PAD * scale) as i32;
@@ -327,6 +352,49 @@ fn horizon_rail_is_bottom_aligned_and_separates_controls_at_both_scales() {
         for pair in cells.windows(2) {
             assert!(pair[0].x + (pair[0].width as i32) < pair[1].x);
         }
+    }
+}
+
+#[test]
+fn windows_follows_settings_only_when_the_full_control_fits() {
+    for scale in [1, 2] {
+        let dock = Orbit::new(1440 * scale, 900 * scale, scale);
+        assert_eq!(
+            dock.windows.x,
+            dock.settings.x + (dock.settings.width + 12 * scale) as i32
+        );
+        assert_eq!(dock.windows.y, dock.settings.y);
+        assert_eq!(dock.windows.height, 32 * scale);
+        assert_eq!(dock.windows.width, 120 * scale);
+        assert!(dock.windows.x + (dock.windows.width as i32) < dock.status.x);
+        assert_eq!(dock.window_count(), "2");
+        for chrome in [Chrome::LIGHT, Chrome::DARK, Chrome::CONTRAST] {
+            let r = dock.windows;
+            let mut pixels = std::vec![0; (r.width * r.height) as usize];
+            let mut c = Canvas::new(r, &mut pixels).unwrap();
+            dock.draw(
+                &mut c,
+                None,
+                &[State::Active, State::Hidden],
+                "12:00",
+                "",
+                chrome,
+            );
+            let split = (r.width - COUNT_INSET * scale) as usize;
+            let mut rows = pixels.chunks_exact(r.width as usize);
+            assert!(rows
+                .clone()
+                .any(|row| row[..split].contains(&chrome.dock_text)));
+            assert!(rows.any(|row| row[split..].contains(&chrome.dock_icon)));
+        }
+        assert_eq!(
+            Orbit::new(800 * scale, 500 * scale, scale).windows,
+            Rect::default()
+        );
+        let closed = Orbit::with_apps(1440 * scale, 900 * scale, scale, &[true; APP_SLOTS.len()]);
+        assert_eq!(closed.window_count(), "0");
+        assert_eq!(closed.status, dock.status);
+        assert_eq!(closed.desktop, dock.desktop);
     }
 }
 

@@ -153,6 +153,39 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
 }
 
 #[test]
+fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets() {
+    let label = match nieuw_os_graphics::text::labels::UI.language_tag {
+        "nl" => "Vensters",
+        _ => "Windows",
+    };
+    let mut scene = Scene::with_apps(1280, 720, 1, &[1, 2, 3]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    scene.minimize(2, &mut damage).unwrap();
+    for (index, count) in [(2, "3"), (1, "2"), (0, "1")] {
+        let tree = nodes(&scene);
+        let button = find(&tree, sem1::WINDOWS).unwrap();
+        assert_eq!(button.parent, sem1::DOCK);
+        assert_eq!(button.role, Role::Button);
+        assert_eq!(button.label, label);
+        assert_eq!(button.value, Some(count));
+        assert_eq!(button.description, Some("Super+Tab"));
+        round_trip(&scene);
+        scene.close_leaf(index, &mut damage).unwrap();
+    }
+    scene.shell.open(Page::Desktop);
+    assert_eq!(
+        find(&nodes(&scene), sem1::WINDOWS).unwrap().value,
+        Some("0")
+    );
+    scene.shell.lock();
+    assert!(find(&nodes(&scene), sem1::WINDOWS).is_none());
+    let scaled = Scene::with_apps(1920, 1080, 2, &[1, 2, 3]).unwrap();
+    assert!(find(&nodes(&scaled), sem1::WINDOWS).is_none());
+    let narrow = Scene::with_apps(800, 500, 1, &[1, 2, 3, 4, 5, 6]).unwrap();
+    assert!(!nodes(&narrow).iter().any(|n| n.label == label));
+}
+
+#[test]
 fn orbit_desktop_and_super_d_share_one_restore_state() {
     use nieuw_os_graphics::text::labels::UI;
     use nieuw_os_window_session::shell::Command;
