@@ -801,7 +801,7 @@ pub mod contrast {
     pub const HORIZON_ENTRY_WASH: u32 = 0xFF000000;
     pub const HORIZON_ENTRY_BRIGHT: u32 = 0xFFFFFFFF;
     pub const HORIZON_ENTRY_TONE: u32 = 0xFFFFFFFF;
-    pub const HORIZON_ENTRY_SIGNAL: u32 = 0xFFFFE34D;
+    pub const HORIZON_ENTRY_SIGNAL: u32 = 0xFFFFE097;
     pub const HORIZON_ENTRY_ON: u32 = 0xFF000000;
     pub const HORIZON_ENTRY_EDGE: u32 = 0xFFFFFFFF;
     pub const COLOR_BG: u32 = 0xFF000000;

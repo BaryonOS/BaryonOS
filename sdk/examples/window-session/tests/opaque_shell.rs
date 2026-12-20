@@ -595,4 +595,12 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
         &reference(&scene, &pixels),
         "local contrast change",
     );
+
+    // Horizon 1.3 entryContrast has its own signal, distinct from desktop focus.
+    scene.shell.lock();
+    let lock = reference(&scene, &pixels);
+    let button = scene.shell.controls(w, h, s)[0].unwrap().bounds;
+    let sample = ((button.y as u32 + 22) * w + button.x as u32 + 8) as usize;
+    assert_eq!(lock[sample], 0xffe097);
+    assert_eq!(lock[(h / 2 * w + w * 3 / 4) as usize], 0);
 }
