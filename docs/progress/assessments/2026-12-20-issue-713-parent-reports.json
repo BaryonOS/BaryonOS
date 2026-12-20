@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "560dc8dbfa745fee8936bb392c669b94ab6f11ab",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-parent-reports",
+  "task": "Issue #713 - nested guest and memory reports",
+  "previous_score": 49,
+  "summary": "QEMU callers publish checkout-relative references and retain the original command for live validation. This changes evidence reporting only and grants no additional acceptance credit."
+}

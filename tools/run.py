@@ -178,7 +178,9 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
               rtc_base=None, tpm_socket=None, cpus=1, tcg_threads="single",
               acpi_tables=(), reboot_on_reset=False, xhci_case=None,
               hid_input_probe=False, vga_rom=None, usb_hid_case=None, s3_case=None,
-              virtio_rng=False, volume_variant=None, artifact_readonly_image=None):
+              virtio_rng=False, volume_variant=None, artifact_readonly_image=None,
+              live_paths=False):
+    """Return the saved record unless a caller must verify the live launch paths."""
     # Defaults keep every existing profile byte-identical (-smp 1, single TCG).
     if type(virtio_rng) is not bool:
         raise ValueError("virtio-rng selection must be boolean")
@@ -486,7 +488,7 @@ def run_guest(label="smoke", *, esp=None, timeout=60, required_markers=MARKERS,
         print(stdout, end="")
         print(stderr, end="")
         print(f"QEMU raw={rc}; expected={expected_exit}; timeout={timed_out}; expectation_pass={report['passed']}; {published['run_directory']}")
-        return report
+        return report if live_paths else published
 
 
 def guest_record(report):

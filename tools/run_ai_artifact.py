@@ -26,7 +26,8 @@ import uuid
 
 from common import ROOT, BUILD, environment, qemu_machine, regular_files_below, save_json, sha256, source_hash, without_acpi_diagnostics
 from build_users import inspect_user
-from run import AI_MEMORY_MIB, run_guest
+from evidence_paths import build_reference, report_error
+from run import AI_MEMORY_MIB, guest_record, run_guest
 from run_fpu import FORBIDDEN, check_guest_run, load_json, private_path, publish_json
 
 FEATURE = "native-ai-artifact"
@@ -358,8 +359,8 @@ def run_ai_artifact(load: bool = False, weights: bool = False) -> dict:
               "source_fingerprint_version": 3, "source_sha256": frozen,
               "reference_digest": bound["digest"], "expected_verifier_digests":
               {"generation_1": bound["flipped"], "generation_2": bound["digest"]}, "artifact_length": WEIGHT_LENGTH if weights else LENGTH,
-              "probe_sha256": bound["probe_sha256"], "qemu_entry_path": qemu, "qemu_entry_sha256": qemu_hash,
-              "inputs_directory": str(inputs)}
+              "probe_sha256": bound["probe_sha256"], "qemu_entry_path": Path(qemu).name, "qemu_entry_sha256": qemu_hash,
+              "inputs_directory": build_reference(inputs, ROOT)}
     required = (BOOT + ("AIART:WEIGHTS_MANIFEST:PASS", "AIART:WEIGHTS:PASS", "M1:PASS") if weights
                 else BOOT + ("AIART:MANIFEST:PASS",) + END)
     try:
@@ -370,13 +371,13 @@ def run_ai_artifact(load: bool = False, weights: bool = False) -> dict:
         if load:
             run_root.mkdir(exist_ok=True)
             disk = create_artifact_disk(run_root / f"ai-artifact-image-{uuid.uuid4().hex[:10]}.raw")
-            report["artifact_disk"] = disk
-        guest = run_guest(feature, timeout=600 if weights else 300, required_markers=required, expected_exit=33,
+            report["artifact_disk"] = dict(disk, path=build_reference(disk["path"], ROOT))
+        guest = run_guest(feature, timeout=600 if weights else 300, required_markers=required, expected_exit=33, live_paths=True,
                           memory_mib=AI_MEMORY_MIB if weights else 256,
                           forbidden_markers=FORBIDDEN, expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"],
                           **({"artifact_readonly_image": disk["path"]} if load else {}))
-        report["guest"] = guest
+        report["guest"] = guest_record(guest)
         report["raw_qemu_exit"] = guest.get("raw_qemu_exit")
         check_guest_run(guest, bound, frozen, qemu_machine(), qemu, build, required,
                         AI_MEMORY_MIB if weights else 256, artifact_image=load)
@@ -394,7 +395,7 @@ def run_ai_artifact(load: bool = False, weights: bool = False) -> dict:
         checks["build_artifacts_unchanged"] = True
         report["passed"] = all(checks.values())
     except Exception as error:  # Any failure still publishes a failing report (e.g. TimeoutExpired).
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     publish_json(result_path, report)
     return report
 
@@ -409,5 +410,5 @@ if __name__ == "__main__":
     result = run_ai_artifact(arguments.load, arguments.weights)
     feature = WEIGHTS_FEATURE if arguments.weights else LOAD_FEATURE if arguments.load else FEATURE
     print(f"{feature} passed={result['passed']} raw_qemu_exit={result.get('raw_qemu_exit')} "
-          f"result={BUILD / f'{feature}-result.json'}" + (f" error={result['error']}" if "error" in result else ""))
+          f"result={build_reference(BUILD / f'{feature}-result.json', ROOT)}" + (f" error={result['error']}" if "error" in result else ""))
     raise SystemExit(0 if result["passed"] else 1)

@@ -12,7 +12,8 @@ import sys
 from common import (ROOT, BUILD, TARGET, environment, qemu_machine, run_logged,
                     sha256, source_hash, with_acpi_markers, without_acpi_diagnostics)
 from build_users import inspect_user
-from run import run_guest
+from evidence_paths import report_error
+from run import guest_record, run_guest
 from run_fpu import private_path, publish, publish_json, load_json
 
 CASES = ("normal", "nx", "guard", "peer", "oom")
@@ -229,12 +230,12 @@ def run_memory(case: str = "normal") -> dict:
               "source_fingerprint_version": 3, "source_sha256": frozen,
               "qemu_entry_sha256": qemu_hash, "build_manifest": bound["manifest"]}
     try:
-        guest = run_guest("native-memory-" + case, timeout=60, required_markers=required(case),
+        guest = run_guest("native-memory-" + case, timeout=60, required_markers=required(case), live_paths=True,
                           forbidden_markers=FORBIDDEN, expected_exit=33,
                           expected_kernel_sha256=bound["expected"]["esp/kernel.elf"],
                           expected_loader_sha256=bound["expected"]["esp/EFI/BOOT/BOOTX64.EFI"],
                           memory_mib=128 if case == "oom" else 256)
-        report["guest"] = guest
+        report["guest"] = guest_record(guest)
         report["observed"] = validate_guest(guest, bound, frozen, case, build, qemu)
         validate_build(build, frozen, case)
         report["checks"] = {"source_unchanged": source_hash() == frozen,
@@ -242,7 +243,7 @@ def run_memory(case: str = "normal") -> dict:
                             "strict_guest_and_image_binding": True}
         report["passed"] = all(report["checks"].values())
     except (ValueError, KeyError, TypeError, OSError) as error:
-        report["error"] = f"{type(error).__name__}: {error}"
+        report["error"] = report_error(error)
     publish_json(build / "memory-report.json", report)
     return report
 

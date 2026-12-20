@@ -6,6 +6,7 @@ import subprocess
 import sys
 
 from common import ROOT, BUILD, TARGET, run_logged, sha256, source_hash
+from evidence_paths import build_reference, report_error
 from run_memory import CASES, FEATURES
 from run_fpu import private_path, publish_json, load_json
 
@@ -50,7 +51,7 @@ def main() -> int:
                     or result.get("source_sha256") != frozen or result["guest"].get("base_commit") != commit):
                 raise ValueError("Memory stage source/commit/case mismatch")
             report["stages"].append({"case": case, "passed": True,
-                                     "report": str(result_path), "report_sha256": sha256(result_path),
+                                     "report": build_reference(result_path, ROOT), "report_sha256": sha256(result_path),
                                      "kernel_sha256": result["build_manifest"]["kernel"]["sha256"],
                                      "run_directory": result["guest"]["run_directory"],
                                      "duration_s": result["guest"]["duration_s"]})
@@ -59,9 +60,9 @@ def main() -> int:
             raise ValueError("Memory source changed during the five guests")
         report.update(passed=True, status="completed")
     except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as error:
-        report.update(status="failed", error=f"{type(error).__name__}: {error}")
+        report.update(status="failed", error=report_error(error))
     publish_json(destination, report)
-    print(f"Native memory gate passed={report['passed']} stages={len(report['stages'])} {destination}")
+    print(f"Native memory gate passed={report['passed']} stages={len(report['stages'])} {build_reference(destination, ROOT)}")
     return 0 if report["passed"] else 1
 
 
