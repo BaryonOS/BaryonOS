@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "7e818b7a2ba521508bd005c12ee3d9ce28b29f17",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-713-graphics",
+  "task": "Keep the G0 runner, QMP trace and capture directory references portable (#713).",
+  "criteria": [
+    "R03"
+  ],
+  "previous_score": 49,
+  "summary": "G0 capture now checks the current ACPI boot messages and verifies portable report paths alongside executable identity and frame evidence. This change concerns verification tooling. No release criterion or score change is claimed."
+}
