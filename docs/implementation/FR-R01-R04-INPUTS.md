@@ -42,7 +42,7 @@ does not cover these additional cases.
 | Browse and download | Missing | The desktop lacks an integrated browser and authorised download path (FR-A05/N03/N04). |
 | Open and play media | Missing | Playback and the device path are absent from this package (FR-A06/A07/H02). |
 | Install, update and remove apps | Missing | The authorised persistent package lifecycle is absent (FR-A11/A12). |
-| Change and recover settings | Partial | Light and then Contrast persisted. Account isolation and recovery from failed writes must hold together (FR-S03). |
+| Change and recover settings | Partial | Light and then Contrast persisted. Reapplying Reduce motion after a failed write required a cold start. In-session recovery and account isolation remain open (FR-S03). |
 | Pair, use and reconnect NAS | Missing | No authenticated desktop pairing and resume path (FR-P01–P03). |
 | Use and cancel contextual local AI | Missing | No model and authorised context lifecycle in this image (FR-L01–L03). |
 | Deny and revoke access | Missing | No integrated session-bound grant and durable revocation path (FR-K03/N04). |
@@ -72,6 +72,19 @@ left revision 2 active. A manual retry committed revision 3. F10 then
 failed after both apps and init exited. Host quit and cold reopening recovered
 revision 3. The next guest reached S5. These findings concern the named
 commit. Later mitigations require a protected build and recheck.
+
+A separate copy from boot three exercised Settings. With QEMU blkdebug
+configured to fail one volume flush, turning on Reduce motion and trying
+again left the old value and the unsaved notice visible. The active
+settings generation stayed at 5 despite a changed data sector. The host
+stopped this guest. After a cold start, applying the change worked.
+F10 inside Settings timed out in the first attempt and the host killed
+that VM. Repeating from the same failed-write disk with Esc to the desktop
+before F10 reached S5. Another cold start read generation 6 with Reduce
+motion on and reached S5. Both successful exits returned 0, the last two
+volumes matched byte for byte and all 16 user objects retained their
+contents and history. In-session retry failed. Personal profiles were outside this
+check.
 
 ### Earlier candidate evidence on 20 December 2026
 
