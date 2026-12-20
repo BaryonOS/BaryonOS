@@ -16,7 +16,7 @@ from common import (ROOT, BUILD, TARGET, environment, firmware, qemu_machine, re
                     require_sha256 as hash_value, sha256, sha256_bytes as digest, source_hash)
 from build_users import inspect_user
 from run_fpu import private_path, publish_json, load_json
-from run_system import MAX_TIMEOUT, OPAQUE_OBJECTS, check_disk, check_image, evaluate, run_system
+from run_system import MAX_TIMEOUT, OPAQUE_OBJECTS, check_disk, check_image, evaluate, matches_qemu_command, run_system
 import volume_disk
 
 FEATURE = "native-system-images"
@@ -152,8 +152,8 @@ def validate_artifacts(report: dict, frozen: str, *, qemu: str, qemu_sha256: str
     validate_manifest(manifest, frozen)
     if load_json(private_path(BUILD / "manifest.json", regular=True)) != manifest:
         raise ValueError("image result is not the current inspected build")
-    run = private_path(Path(report["run_directory"])).resolve(strict=True)
-    volume = private_path(Path(report["volume_directory"])).resolve(strict=True)
+    run = private_path(ROOT / report["run_directory"]).resolve(strict=True)
+    volume = private_path(ROOT / report["volume_directory"]).resolve(strict=True)
     parent = (BUILD / "run").resolve(strict=True)
     if (run.parent != parent or volume.parent != parent or run == volume
             or re.fullmatch(r"system-normal-[0-9a-f]{32}", run.name) is None
@@ -171,7 +171,8 @@ def validate_artifacts(report: dict, frozen: str, *, qemu: str, qemu_sha256: str
                "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST",
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
-    if report.get("command") != command or not report.get("qemu_version", "").startswith("QEMU emulator version "):
+    if (not matches_qemu_command(report, command, qemu_sha256)
+            or not report.get("qemu_version", "").startswith("QEMU emulator version ")):
         raise ValueError("changed image VM command, firmware, network or snapshot profile")
     if report.get("firmware_sha256") != firmware_hashes or digest(read(run / "OVMF_CODE.fd")) != firmware_hashes["code"]:
         raise ValueError("image firmware differs from selected preboot inputs")
@@ -242,7 +243,7 @@ def _run_images(case: str = CASE, *, timeout: int = MAX_TIMEOUT) -> tuple[dict, 
     if not code.is_file() or not variables.is_file():
         raise ValueError("firmware must be regular selected input files")
     firmware_hashes = {"code": sha256(code), "vars_template": sha256(variables)}
-    report, volume = run_system(CASE, timeout=timeout, kernel_feature=FEATURE)
+    report, volume = run_system(CASE, timeout=timeout, kernel_feature=FEATURE, expected_qemu=qemu)
     report.update(image_case=CASE, image_gate=False, image_qemu_sha256=qemu_hash)
     try:
         report["image_evidence"] = validate_artifacts(report, frozen, qemu=qemu,
@@ -254,7 +255,7 @@ def _run_images(case: str = CASE, *, timeout: int = MAX_TIMEOUT) -> tuple[dict, 
     except (ValueError, KeyError, TypeError, OSError) as error:
         report.update(passed=False, image_error=f"{type(error).__name__}: {error}")
     report["status"] = "completed" if report["image_gate"] else "failed"
-    run = private_path(Path(report["run_directory"])).resolve(strict=True)
+    run = private_path(ROOT / report["run_directory"]).resolve(strict=True)
     publish_json(run / "result.json", report)
     publish_json(volume / "last-system-stage.json", report)
     publish_json(BUILD / "image-report.json", report)

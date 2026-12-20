@@ -9,6 +9,7 @@ import sys
 
 from build import build
 from common import ROOT, BUILD, environment, save_json, source_hash
+from test_system import host_record
 from run_tcp_system import FEATURE, SCENARIOS, run_tcp_system
 
 
@@ -45,9 +46,7 @@ def main() -> int:
             logs.parent.mkdir(parents=True, exist_ok=True)
             logs.with_suffix(".stdout.txt").write_text(result.stdout)
             logs.with_suffix(".stderr.txt").write_text(result.stderr)
-            summary["host"].append(dict(command=command, exit=result.returncode,
-                                        stdout=str(logs.with_suffix(".stdout.txt")),
-                                        stderr=str(logs.with_suffix(".stderr.txt"))))
+            summary["host"].append(host_record(command, result.returncode, logs))
             save_json(path, summary)
             if result.returncode:
                 raise RuntimeError(f"TCP host check {index} failed; see {logs}")
@@ -69,7 +68,7 @@ def main() -> int:
         if frozen != source_hash() or test_inputs != inputs():
             raise ValueError("source or tests changed during TCP gate")
         summary.update(status="completed", passed=True, final_kernel_sha256=normal,
-                       final_manifest=str(BUILD / "manifest.json"))
+                       final_manifest=(BUILD / "manifest.json").relative_to(ROOT).as_posix())
     except Exception as error:
         summary.update(status="failed", error=f"{type(error).__name__}: {error}")
     save_json(path, summary)

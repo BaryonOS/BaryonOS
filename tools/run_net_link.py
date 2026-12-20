@@ -21,7 +21,7 @@ import re
 import stat
 import time
 
-from common import BUILD, save_json, source_hash
+from common import ROOT, BUILD, save_json, source_hash
 from net_test_peer import EthernetPeer
 from run_net_system import EVENTS as BASE_EVENTS, PEER_EXACT as BASE_PEER
 from run_system import MAX_TIMEOUT, run_system
@@ -489,7 +489,7 @@ def evaluate_link(case: str, report: dict, stdout: str, peer: dict, control: dic
 
 
 def store(report: dict, volume_dir: Path, extra: dict[str, dict]) -> None:
-    run_dir = Path(report["run_directory"]).resolve(strict=True)
+    run_dir = (ROOT / report["run_directory"]).resolve(strict=True)
     run_dir.relative_to((BUILD / "run").resolve(strict=True))
     volume_dir = volume_dir.resolve(strict=True)
     volume_dir.relative_to((BUILD / "run").resolve(strict=True))
@@ -537,12 +537,15 @@ def run_net_link(case: str, *, timeout: int = MAX_TIMEOUT):
     report["network_peer"] = evidence
     report["link_control"] = qmp
     report["link_gate"] = False
-    stdout = (Path(report["run_directory"]) / "serial.txt").read_text()
     try:
+        stdout = (ROOT / report["run_directory"] / "serial.txt").read_text()
         report["link_markers"] = evaluate_link(case, report, stdout, evidence, qmp)
         if source_hash() != report["source_sha256"]:
             raise ValueError("source changed during link evidence collection")
         report["link_gate"] = True
+    except OSError as error:
+        report["passed"] = False
+        report["link_error"] = f"{type(error).__name__}: {error.strerror}"
     except Exception as error:
         report["passed"] = False
         report["link_error"] = f"{type(error).__name__}: {error}"

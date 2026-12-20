@@ -160,6 +160,40 @@ class SystemCaptureTests(unittest.TestCase):
             value, name = line.split("  ", 1)
             self.assertEqual(hashlib.sha256((archive / name).read_bytes()).hexdigest(), value)
 
+    def test_relative_gate_preserves_bindings_and_rejects_another_interpreter_path(self):
+        for index, report in enumerate(self.reports):
+            report["command"][0] = Path(report["command"][0]).name
+            for key in ("run_directory", "volume_directory"):
+                report[key] = Path(report[key]).relative_to(self.root).as_posix()
+            self.gate["stages"][index]["run_directory"] = report["run_directory"]
+            self.save_report(index)
+        put_json(self.volume / "last-system-stage.json", self.reports[-1])
+        self.gate["final_manifest"] = "build/manifest.json"
+        for host in self.gate["host"]:
+            for stream in ("stdout", "stderr"):
+                host[stream] = Path(host[stream]).relative_to(self.root).as_posix()
+        python = self.gate["host"][0]
+        command = python["command"]
+        python["interpreter_sha256"] = hashlib.sha256(Path(sys.executable).read_bytes()).hexdigest()
+        command[0] = "other/" + Path(sys.executable).name
+        self.save_gate()
+        with self.assertRaisesRegex(ValueError, "failed or incomplete host check"):
+            capture.capture(self.destination)
+        self.assertFalse(self.destination.exists())
+        command[0] = Path(sys.executable).name
+        expected = python.pop("interpreter_sha256")
+        for digest in (None, "0" * 64):
+            if digest is not None:
+                python["interpreter_sha256"] = digest
+            self.save_gate()
+            with self.assertRaisesRegex(ValueError, "failed or incomplete host check"):
+                capture.capture(self.destination)
+            self.assertFalse(self.destination.exists())
+        python["interpreter_sha256"] = expected
+        self.save_gate()
+        archive = capture.capture(self.destination)
+        self.assertEqual((archive / "1-recover/stderr.txt").read_bytes(), b"host-only fixture\r\n")
+
     def test_identity_conflict_only_in_final_checksums_stops_publication(self):
         def inputs():
             return {p: hashlib.sha256(p.read_bytes()).digest() for p in self.build.rglob("*") if p.is_file()}

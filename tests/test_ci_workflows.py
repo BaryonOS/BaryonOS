@@ -5233,7 +5233,7 @@ class PowerFailedSerialTests(unittest.TestCase):
         cls.preserve, = [step for step in steps if step.get("name") == "Preserve POWER-system gate report"]
         cls.steps = steps
 
-    def locate(self, stages, *, link=False, record=True):
+    def locate(self, stages, *, link=False, record=True, relative=False):
         """Run the actual locator script on a synthetic workspace, never on QEMU output."""
         temporary = tempfile.TemporaryDirectory(prefix="power-serial-")
         self.addCleanup(temporary.cleanup)
@@ -5250,6 +5250,8 @@ class PowerFailedSerialTests(unittest.TestCase):
             run.symlink_to(outside, target_is_directory=True)
         # Unrecorded: the passed stage names another run directory than the one on disk.
         recorded = run if record else build / "run" / ("system-power-" + "c" * 32)
+        if relative:
+            recorded = recorded.relative_to(workspace)
         report = [dict(stage, run_directory=str(recorded)) for stage in stages]
         (build / "power-system-gate.json").write_text(json.dumps({"stages": report}))
         output = workspace / "github-output"
@@ -5284,6 +5286,15 @@ class PowerFailedSerialTests(unittest.TestCase):
     def test_no_failed_stage_or_a_linked_run_directory_names_nothing(self):
         self.assertEqual(self.locate([{"case": "power", "passed": True}]), "serial=\n")
         self.assertEqual(self.locate([{"case": "power", "passed": False}], link=True), "serial=\n")
+
+    def test_checkout_relative_stages_never_misattribute_a_passing_serial(self):
+        stage = {"case": "power-s3-reinit", "passed": True}
+        self.assertEqual(self.locate([stage], relative=True), "serial=\n")
+        stage["passed"] = False
+        self.assertEqual(self.locate([stage], relative=True),
+                         "serial=build/power-system-gate/run/system-power-s3-reinit-"
+                         + "a" * 32 + "/serial.txt\n")
+        self.assertEqual(self.locate([stage], relative=True, link=True), "serial=\n")
 
 
 if __name__ == "__main__":

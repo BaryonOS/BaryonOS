@@ -12,9 +12,20 @@ import subprocess
 import sys
 
 from build import build
-from common import ROOT, BUILD, environment, save_json, source_hash
+from common import ROOT, BUILD, environment, save_json, sha256, source_hash
 from run_system import (FEATURE, RELAY, RELAY_EXACT, RELAY_FEATURE, RELAY_RED, evaluate, expected_markers,
                         run_system)
+
+
+def host_record(command: list[str], exit_code: int, logs: Path) -> dict:
+    """Keep the original invocation local and save checkout-relative log references."""
+    relative = logs.relative_to(ROOT)
+    record = dict(command=[Path(command[0]).name, *command[1:]], exit=exit_code,
+                  stdout=relative.with_suffix(".stdout.txt").as_posix(),
+                  stderr=relative.with_suffix(".stderr.txt").as_posix())
+    if command[0] == sys.executable:
+        record["interpreter_sha256"] = sha256(Path(sys.executable))
+    return record
 
 
 def inputs() -> dict[str, str]:
@@ -43,7 +54,7 @@ def relay_logs(summary: dict, path: Path) -> None:
         save_json(path, summary)
         if not result["passed"]:
             raise RuntimeError(result.get("error", f"{case} failed"))
-        serial[case] = (Path(result["run_directory"]) / "serial.txt").read_text(), result["raw_qemu_exit"]
+        serial[case] = (ROOT / result["run_directory"] / "serial.txt").read_text(), result["raw_qemu_exit"]
     for actual, (text, raw) in ((case, serial[case]) for case in RELAY_FEATURE):
         for claimed in RELAY_FEATURE:
             if claimed == actual:
@@ -88,9 +99,7 @@ def main() -> int:
             logs.parent.mkdir(parents=True, exist_ok=True)
             logs.with_suffix(".stdout.txt").write_text(result.stdout)
             logs.with_suffix(".stderr.txt").write_text(result.stderr)
-            summary["host"].append(dict(command=command, exit=result.returncode,
-                                        stdout=str(logs.with_suffix(".stdout.txt")),
-                                        stderr=str(logs.with_suffix(".stderr.txt"))))
+            summary["host"].append(host_record(command, result.returncode, logs))
             save_json(path, summary)
             if result.returncode:
                 raise RuntimeError(f"host check {number} failed; see {logs}")
@@ -114,7 +123,7 @@ def main() -> int:
         if source_hash() != frozen or inputs() != test_inputs:
             raise ValueError("source or test inputs changed during gate")
         summary.update(status="completed", passed=True, final_kernel_sha256=normal_hash,
-                       final_manifest=str(BUILD / "manifest.json"))
+                       final_manifest=(BUILD / "manifest.json").relative_to(ROOT).as_posix())
     except Exception as error:
         summary.update(status="failed", error=f"{type(error).__name__}: {error}")
     save_json(path, summary)

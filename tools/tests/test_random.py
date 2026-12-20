@@ -12,13 +12,13 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_system import KEYSTATE_HEADER, KEYSTATE_NAME, KEYSTATE_OBJECT, SEALED_NAME, SEALED_OBJECT
 import run_random as r
+import run_system as system
 import run_fpu as guarded
 import volume_disk as disk
 
 SEALED_FIXTURE = bytes(range(1, 25)) + bytes((i * 29 + 5) & 0xFF for i in range(144))
-KEYSTATE_FIXTURE = KEYSTATE_HEADER + bytes((i * 31 + 7) & 0xFF for i in range(88))
+KEYSTATE_FIXTURE = system.KEYSTATE_HEADER + bytes((i * 31 + 7) & 0xFF for i in range(88))
 
 
 def transcript(case="raw", changes=None):
@@ -176,14 +176,14 @@ class ArtifactTests(unittest.TestCase):
         entries[0]=dict(disk.empty_entry(),revision=1,request_id=3,created=1,modified=1,present=True,
                         current=dict(revision=1,length=4096,name=b"systeemproef",content_sum=disk.fnv(content),
                                      chunks=[0],sums=[disk.fnv(content)]))
-        entries[SEALED_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=33,created=2,modified=2,present=True,
-                                   current=dict(revision=1,length=len(SEALED_FIXTURE),name=SEALED_NAME.encode(),
+        entries[system.SEALED_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=33,created=2,modified=2,present=True,
+                                   current=dict(revision=1,length=len(SEALED_FIXTURE),name=system.SEALED_NAME.encode(),
                                                 content_sum=disk.fnv(SEALED_FIXTURE),chunks=[1],
                                                 sums=[disk.fnv(SEALED_FIXTURE)]))
         for i,sector in enumerate(disk.encode_table(2,33,entries,clocks=[2,0])):
             start=(disk.FIRST+i)*disk.SECTOR;data[start:start+disk.SECTOR]=sector
-        entries[KEYSTATE_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=512,created=1,modified=1,present=True,
-                                     current=dict(revision=1,length=len(KEYSTATE_FIXTURE),name=KEYSTATE_NAME.encode(),
+        entries[system.KEYSTATE_OBJECT]=dict(disk.empty_entry(),revision=1,request_id=512,created=1,modified=1,present=True,
+                                     current=dict(revision=1,length=len(KEYSTATE_FIXTURE),name=system.KEYSTATE_NAME.encode(),
                                                   content_sum=disk.fnv(KEYSTATE_FIXTURE),chunks=[2],
                                                   sums=[disk.fnv(KEYSTATE_FIXTURE)]))
         for i,sector in enumerate(disk.encode_table(3,512,entries,clocks=[2,1])):
@@ -218,6 +218,19 @@ class ArtifactTests(unittest.TestCase):
     def validate(self,report=None):
         return r.validate_artifacts(report or self.report,"a"*64,"raw",qemu=self.command[0],
                                     qemu_sha256="e"*64,firmware_hashes=self.firmware)
+
+    def test_portable_emulator_name_but_no_substituted_path(self):
+        executable = Path(self.command[0]).name
+        portable = dict(self.report, command=[executable, *self.command[1:]])
+        with self.assertRaises(ValueError):
+            self.validate(portable)
+        with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="b"*64))
+        self.validate(dict(portable, qemu_sha256="e"*64))
+        with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="e"*64, random_qemu_sha256="b"*64))
+        with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="e"*64, command=["other/" + executable, *self.command[1:]]))
 
     def test_complete_synthetic_artifacts_bind_serial_elf_and_disk(self):
         self.validate()
@@ -273,6 +286,58 @@ class ArtifactTests(unittest.TestCase):
             with self.subTest(kind=kind),self.assertRaises(ValueError):self.validate()
             self.assertEqual(outside.read_bytes(),original);path.unlink();path.write_bytes(original);outside.unlink()
 
+    def test_emulator_drift_during_setup_or_run_refuses_the_stage(self):
+        executable = self.root / "qemu-system-x86_64"
+
+        def firmware():
+            if phase == "setup":
+                executable.write_bytes(b"changed")
+            return self.run / "OVMF_CODE.fd", self.run / "OVMF_VARS.fd"
+
+        def execute(*args, **kwargs):
+            executable.write_bytes(b"changed")
+            return 33, "guest log", "diagnostic", False, None, None
+
+        for phase in ("setup", "run"):
+            executable.write_bytes(b"host fixture")
+            with self.subTest(phase=phase), patch.object(system, "ROOT", self.root), \
+                    patch.object(system, "BUILD", self.build), patch.object(system, "source_hash", return_value="a"*64), \
+                    patch.object(system, "environment", return_value={"PATH": ""}), \
+                    patch.object(system.shutil, "which", return_value=str(executable)), \
+                    patch.object(system, "firmware", side_effect=firmware), \
+                    patch.object(system, "execute", side_effect=execute) as launch, \
+                    patch.object(system.subprocess, "check_output", side_effect=AssertionError("unverified tool")) as version:
+                with self.assertRaisesRegex(ValueError, "QEMU executable changed"):
+                    system.run_system("normal", kernel_feature=r.FEATURE["raw"], expected_qemu=str(executable))
+                self.assertEqual(launch.call_count, int(phase == "run"))
+                version.assert_not_called()
+                if phase == "run":
+                    receipt, = (self.build / "run").glob("system-normal-*/result.json")
+                    failure = json.loads(receipt.read_text())
+                    self.assertFalse(failure["passed"])
+                    self.assertEqual(failure["raw_qemu_exit"], 33)
+                    self.assertIn("QEMU executable changed", failure["error"])
+                    latest = self.root / failure["volume_directory"] / "last-system-stage.json"
+                    self.assertEqual(json.loads(latest.read_text()), failure)
+                    self.assertEqual((receipt.parent / "serial.txt").read_text(), "guest log")
+                    self.assertEqual((receipt.parent / "stderr.txt").read_text(), "diagnostic")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux profile descriptor")
+    def test_profile_launch_keeps_the_open_emulator_across_a_rename(self):
+        executable = self.root / "qemu-system-x86_64"
+        executable.write_bytes(b"selected emulator")
+        with system.profile_executable(str(executable), system.sha256(executable)) as launch:
+            executable.rename(self.root / "previous")
+            executable.write_bytes(b"different emulator")
+            self.assertEqual(Path(launch).read_bytes(), b"selected emulator")
+            (self.root / "previous").replace(executable)
+        self.assertFalse(Path(launch).exists())
+        digest = system.sha256(executable)
+        executable.write_bytes(b"different emulator")
+        with self.assertRaisesRegex(ValueError, "QEMU executable changed"):
+            with system.profile_executable(str(executable), digest):
+                self.fail("Changed emulator reached launch")
+
     def test_bad_existing_report_is_rejected_before_vm_or_external_write(self):
         destination=self.build/"random-report.json";outside=self.root.parent/"outside";outside.write_bytes(b"preserve")
         os.link(outside,destination)
@@ -295,7 +360,7 @@ class ArtifactTests(unittest.TestCase):
                 result,_=r.run_random("raw")
                 self.assertIs(result["passed"],False)
                 self.assertIs(result["random_gate"],False)
-                guest.assert_called_once_with("normal",timeout=180,kernel_feature=r.FEATURE["raw"])
+                guest.assert_called_once_with("normal",timeout=180,kernel_feature=r.FEATURE["raw"],expected_qemu=str(qemu))
                 self.assertEqual(sources.call_count,1 if mode=="bad-capture"else 2)
                 stored=json.loads((self.build/"random-report.json").read_text())
                 self.assertIs(stored["random_gate"],False)

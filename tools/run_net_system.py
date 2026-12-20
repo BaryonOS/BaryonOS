@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 import stat
 
-from common import BUILD, save_json, source_hash
+from common import ROOT, BUILD, save_json, source_hash
 from net_test_peer import DNS_NAME, TIMEOUT_NAME, EthernetPeer
 from run_system import MAX_TIMEOUT, run_system
 
@@ -66,7 +66,7 @@ def evaluate_network(report: dict, peer: dict) -> None:
 
 
 def store_report(report: dict, volume_dir: Path, evidence: dict | None = None) -> None:
-    run_dir = Path(report["run_directory"]).resolve(strict=True)
+    run_dir = (ROOT / report["run_directory"]).resolve(strict=True)
     run_dir.relative_to((BUILD / "run").resolve(strict=True))
     volume_dir = volume_dir.resolve(strict=True)
     volume_dir.relative_to((BUILD / "run").resolve(strict=True))

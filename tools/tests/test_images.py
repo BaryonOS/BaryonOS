@@ -190,6 +190,17 @@ class ArtifactTests(unittest.TestCase):
     def validate(self,report=None):
         return r.validate_artifacts(report or self.report,"a"*64,qemu=self.command[0],qemu_sha256="e"*64,firmware_hashes=self.firmware)
 
+    def test_portable_emulator_name_but_no_substituted_path(self):
+        executable = Path(self.command[0]).name
+        portable = dict(self.report, command=[executable, *self.command[1:]])
+        with self.assertRaises(ValueError):
+            self.validate(portable)
+        with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="b"*64))
+        self.validate(dict(portable, qemu_sha256="e"*64))
+        with self.assertRaises(ValueError):
+            self.validate(dict(portable, qemu_sha256="e"*64, command=["other/" + executable, *self.command[1:]]))
+
     def test_synthetic_model_binds_all_six_elfs_disk_and_actual_serial(self):
         self.assertEqual(self.validate()["ELF_FNV64"],r.fnv64(self.probe))
 
@@ -260,7 +271,7 @@ class ArtifactTests(unittest.TestCase):
                     patch.object(r,"validate_artifacts",return_value={},side_effect=ValueError("changed serial")if mode=="bad-capture"else None):
                 result,_=r.run_images()
                 self.assertIs(result["passed"],False);self.assertIs(result["image_gate"],False)
-                guest.assert_called_once_with("normal",timeout=180,kernel_feature=r.FEATURE)
+                guest.assert_called_once_with("normal",timeout=180,kernel_feature=r.FEATURE,expected_qemu=str(qemu))
                 self.assertEqual(sources.call_count,1 if mode=="bad-capture"else 2)
                 self.assertIs(json.loads((self.build/"image-report.json").read_text())["image_gate"],False)
 

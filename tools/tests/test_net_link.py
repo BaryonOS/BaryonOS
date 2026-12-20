@@ -6,10 +6,13 @@ link-loss/reconnect run. Only tools/run_net_link.py against QEMU is native.
 """
 import copy
 import hashlib
+import json
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import net_test_peer as peer  # noqa: E402
@@ -480,6 +483,26 @@ class VerifierTests(unittest.TestCase):
 
 
 class SystemHookTests(unittest.TestCase):
+    def test_missing_serial_saves_failed_link_and_volume_receipts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run = root / "build/run/guest"
+            volume = root / "build/run/volume"
+            run.mkdir(parents=True)
+            volume.mkdir()
+            guest = {"run_directory": "build/run/guest", "passed": True}
+            with (patch.object(link, "ROOT", root), patch.object(link, "BUILD", root / "build"),
+                  patch.object(link, "EthernetPeer") as peer,
+                  patch.object(link, "run_system", return_value=(guest, volume))):
+                peer.return_value.__enter__.return_value.evidence.return_value = {}
+                result = link.run_net_link("nostatus")
+            self.assertFalse(result["passed"])
+            self.assertFalse(result["link_gate"])
+            self.assertIn("FileNotFoundError", result["link_error"])
+            self.assertNotIn(str(root), result["link_error"])
+            for path in (run / "result.json", volume / "last-system-stage.json"):
+                self.assertEqual(json.loads(path.read_bytes()), result)
+
     def test_status_off_argument_and_link_only_controls(self):
         self.assertTrue(run_system.network_arguments(40000, status=False)[-1].endswith(",romfile=,status=off"))
         self.assertTrue(run_system.network_arguments(40000)[-1].endswith(",romfile="))
