@@ -406,7 +406,7 @@ Use separate working, screen and print copies. Check font permissions, excluded 
 | la18 | Refine | GR29 | Align text across columns on a common baseline grid. Check figure and footnote positions after reflow. |
 | la19 | Refine | GR30 | Apply a character style to matching article numbers. Preview exceptions and undo the batch as a unit. |
 | la21 | Refine | GR33 | Arrange sidebars and figures in semantic reading order without changing physical page layout. |
-| la22 | Add | D06 | For a legacy PUB input preserve the supplied file. Check a readable print copy and extracted text separately. Identify missing editable frames and unsupported inputs. |
+| la22 | Add | D06 | Preserve the supplied legacy `.pub` file. Check a readable print copy and extracted text separately. Identify missing editable frames and unsupported inputs. |
 | la23 | Refine | WP12 | Move text between frames and change footnotes into endnotes. Check references, sequence and breaks across columns and pages. |
 | la24 | Add | GR29 | Generate teacher and learner editions from one conditional source. Check pagination independently and verify solutions are absent from learner output. |
 
@@ -473,7 +473,7 @@ Measure frame positions and sound alignment after independent decode. Retain the
 | vi28 | Refine | VI13 | Key a chosen screen colour. Refine fine edges and spill and check matte stability over consecutive frames. |
 | vi29 | Add | VI02 | Propose cut points from a flattened video. Remove a false cut caused by a flash without discarding frames. |
 | vi30 | Add | VI07 | Reserve one of two linked projects for editing. Recover a stale reservation after interruption without blocking the other edit. |
-| vi31 | Add | VI20 | Rearrange musical sections to fit a shorter sequence. Audition each join and restore the original ending. |
+| vi31 | Add | VI20 | Rearrange musical sections to fit a shorter sequence. Listen to each join and restore the original ending. |
 
 ## Sound
 
@@ -485,8 +485,8 @@ Compare timing and levels with known signals. Keep alternate takes local and sto
 |---|---|---|---|
 | au10 | Refine | AU11 | Repair hum or a click, compare the affected interval with the source and flag remaining damage. |
 | au11 | Refine | AU09 | Test a stereo and mono fold-down with a known phase reversal. Compare peak and average levels for one interval. |
-| au13 | Add | AU10 | Follow a changing tempo and shorten music. Check duration and pitch against reference tones and audition transitions. |
-| au22 | Refine | AU03 | Assemble bars or phrases from alternate takes. Preserve unused takes and audition each crossfade for clicks. |
+| au13 | Add | AU10 | Follow a changing tempo and shorten music. Check duration and pitch against reference tones and listen to the transitions. |
+| au22 | Refine | AU03 | Assemble bars or phrases from alternate takes. Preserve unused takes and listen to each crossfade for clicks. |
 | au24 | Add | AU03 | Launch three loops on the next bar, switch scenes and record the performance as editable tracks. |
 | au25 | Add | AU10 | Anchor an unmetered performance. Correct one early beat without moving adjacent anchors and restore original timing. |
 
@@ -541,7 +541,7 @@ Preview in isolation with network off. Test the exported tree in a clean locatio
 | si10 | Refine | GR36 | Insert a reusable HTML fragment with variable placeholders. Check the resulting structure and literal treatment of supplied text. |
 | si11 | Add | D02 | Open a published copy offline in an empty directory. Find missing assets and reject references to private machine paths. |
 | si12 | Add · Choice | D02 | Preview a destination diff and publish only selected files. Recover the previous complete edition after a partial transfer. |
-| si13 | Add | D02 | Check HTML, CSS and JavaScript syntax without running project scripts. Navigate from a diagnostic to its source line. |
+| si13 | Add | D02 | Check HTML, CSS and browser script syntax (ECMA-262) without running project scripts. Navigate from a diagnostic to its source line. |
 | si14 | Add | D02 | Use cd12 to select only the relevant pages and assets for version control. Exclude machine preferences and credentials. |
 | si15 | Refine | GR32 | Find pages that reference an image or style. Replace one resource and preview unused files before any removal. |
 | si16 | Refine | R64 | Export selected projects as a portable portfolio through si01 and si11. Exclude private work and require neither social account nor hosting. |
@@ -599,7 +599,7 @@ Use the developer profile. Open untrusted files inertly. Keep build, test, debug
 | cd20 | Add | R26 | Step two explicitly authorised local test processes with independent stop conditions. Refuse an unrelated process. |
 | cd21 | Refine · Choice | 176, 191 | Transfer only chosen themes, bindings and extension references. Exclude history, private paths and grants. Recheck extensions on arrival. |
 | cd22 | Refine | S2.D10.L3, FR-O03 | Restore a pre-commit revision of one file. Compare before replacement and verify expiry of temporary history. |
-| cd23 | Add | R26 | Preview Markdown alongside source, follow a heading and edit a local image. Keep scripts inert and external resources blocked by default. |
+| cd23 | Add | R26 | Preview a rendered `.md` document alongside its source, follow a heading and edit a local image. Keep scripts inert and external resources blocked by default. |
 
 ## Terminal
 
