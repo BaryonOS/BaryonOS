@@ -355,9 +355,8 @@ fn build_request(buf: &mut [u8], url: &Url<'_>) -> Result<usize, Error> {
         digits[i] = b':';
         w.put(&digits[i..])?;
     }
-    w.put(
-        b"\r\nConnection: close\r\nAccept-Encoding: identity\r\nUser-Agent: BaryonOS-fetch/0.1\r\n\r\n",
-    )?;
+    // This profile omits User-Agent to avoid disclosing the OS and version (RFC 9110 §10.1.5).
+    w.put(b"\r\nConnection: close\r\nAccept-Encoding: identity\r\n\r\n")?;
     Ok(w.len)
 }
 
