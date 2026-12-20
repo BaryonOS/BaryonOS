@@ -46,6 +46,7 @@ pub const PANEL: u32 = 30;
 pub const CONTROL: u32 = 40;
 pub const NOTICE: u32 = 50;
 pub const QUANTUM_STATUS: u32 = 51;
+pub const POWER: u32 = 52;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Most nodes this producer emits.
@@ -201,6 +202,16 @@ impl Scene {
                 states: States::ENABLED,
                 label: UI.settings,
                 bounds: rect(orbit.settings)?,
+                ..Node::default()
+            })?;
+            out.push(Node {
+                id: POWER,
+                parent: DOCK,
+                role: Role::Button,
+                states: States::ENABLED,
+                label: UI.power(),
+                description: Some(UI.session),
+                bounds: rect(orbit.power)?,
                 ..Node::default()
             })?;
         } else {

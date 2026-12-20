@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "6b79c3fbc62b4b986a97a12550e575e617aaf59d",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-528-regrant-native",
+  "task": "Issue #528 - Verify write latches across holder exit, failed completions and repeated polling",
+  "previous_score": 49,
+  "summary": "Exercise N38(d/g/l) on a disposable disk in the existing test-only 0x44 profile. Check a new overlapping grant, independent WRITE timeout and malformed completion before polling, and explicit latching after the second poll. N38(h/j), full S09 acceptance and the roadmap score remain unchanged."
+}

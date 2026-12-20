@@ -8,6 +8,16 @@ macro_rules! catalog {
     }
 }
 
+// Keep the public catalogue constructible with its existing fields.
+impl Labels {
+    pub fn power(&self) -> &'static str {
+        match self.language_tag {
+            "nl" => "Aan/uit",
+            _ => "Power",
+        }
+    }
+}
+
 catalog! {
     calc_empty: "Enter a calculation.", "Voer een berekening in.";
     calc_syntax: "Check the calculation.", "Controleer de berekening.";
@@ -132,6 +142,7 @@ catalog! {
     editor_save_or_return: "Save your changes or go back.", "Bewaar je wijzigingen of ga terug.";
     fs_unreadable_name: "Unreadable name", "Naam niet leesbaar";
     fs_item: "Document · On this device", "Document · Op dit apparaat";
+    fs_view_versions: "View versions", "Versies bekijken";
     fs_no_matches: "No results", "Geen resultaten";
     fs_change_query: "Change or clear your search.", "Pas je zoekopdracht aan of wis deze.";
     fs_change_query_short: "Change your search.", "Pas je zoektekst aan.";

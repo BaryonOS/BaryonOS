@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-20",
+  "source_commit": "f58d8a7cbe141431ca630dab6eb3f510c07f9436",
+  "assessment_basis": "parent_commit",
+  "branch": "codex/issue-528-reset-latch",
+  "task": "Issue #528 - N38(f) latch during reset",
+  "previous_score": 49,
+  "summary": "Test-only evidence for a timed-out disk-1 READ and a latch during reset. No acceptance credit. Offline and remaining N38 cases stay open."
+}

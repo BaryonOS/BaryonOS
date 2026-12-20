@@ -153,6 +153,59 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
 }
 
 #[test]
+fn orbit_power_opens_only_the_trusted_session_and_respects_lock() {
+    use nieuw_os_window_session::shell::Command;
+
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        let tree = nodes(&scene);
+        let power = find(&tree, sem1::POWER).unwrap();
+        assert_eq!(power.parent, sem1::DOCK);
+        assert_eq!(power.role, Role::Button);
+        assert_eq!(
+            power.label,
+            match nieuw_os_graphics::text::labels::UI.language_tag {
+                "nl" => "Aan/uit",
+                "en" => "Power",
+                _ => panic!("missing power label"),
+            }
+        );
+        assert_eq!(
+            power.bounds,
+            sem::Rect {
+                x: w - 41 * s,
+                y: h - 35 * s,
+                width: 32 * s,
+                height: 32 * s
+            }
+        );
+        let at = (w - 25 * s, h - 19 * s);
+        assert!(!scene.desktop_control_at(at.0, at.1), "not notifications");
+        let effect = scene.shell.mouse(at, true, true, w, h, s);
+        assert!(effect.changed && effect.consumed);
+        assert_eq!(effect.command, Command::None);
+        assert_eq!(scene.shell.page(), Page::Session);
+        assert_eq!(
+            scene.shell.mouse(at, false, false, w, h, s).command,
+            Command::None
+        );
+        let activated = round_trip(&scene);
+        scene.shell.key(press(PhysicalKey::Escape), w, h, s);
+        assert_eq!(scene.shell.page(), Page::Desktop);
+        scene.shell.key(press(PhysicalKey::Menu), w, h, s);
+        assert_eq!(activated, round_trip(&scene));
+
+        scene.shell.lock();
+        assert!(find(&nodes(&scene), sem1::POWER).is_none());
+        for held in [true, false] {
+            let effect = scene.shell.mouse(at, held, held, w, h, s);
+            assert_eq!(effect.command, Command::None);
+            assert_eq!(scene.shell.page(), Page::Lock);
+        }
+    }
+}
+
+#[test]
 fn orbit_clock_tracks_utc_dates_and_moves_with_its_notification_target() {
     use nieuw_os_graphics::text::labels::UI;
     use nieuw_os_window_session::orbit::Orbit;

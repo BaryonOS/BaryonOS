@@ -2132,6 +2132,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.open(Page::Launcher);
                 } else if hit(orbit.search) {
                     self.open(Page::Search);
+                } else if hit(orbit.power) {
+                    self.open(Page::Session);
                 } else if hit(orbit.settings) {
                     self.open(Page::Settings);
                     self.settings.set_focus_visible(false);
