@@ -1,5 +1,13 @@
 # Current project status
 
+## Release assignment — 20 December 2026
+
+The [seven open work packages](FULL-TEST-RELEASE.md#release-tasks-20261220)
+extend existing rows. Resume each through its owning task with the linked
+success and failure cases. This documentation change adds no runtime
+evidence. The [assessment](progress/assessments/2026-12-20-release-acceptance.json)
+keeps 49/100. The integration handoff below remains active.
+
 ## Integration handoff — 19 December 2026
 
 Resume with the [delivery workflow](../CODEX-WORKFLOW.md#1-resuming-without-starting-over).
