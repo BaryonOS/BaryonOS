@@ -13,8 +13,9 @@ import subprocess
 import time
 import uuid
 
-from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
+from common import BUILD, ROOT, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from build_users import inspect_user
+from evidence_paths import report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_graphics import QmpPipe, ppm
 from run_system import check_esp, check_image
@@ -139,7 +140,8 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         attempt = private_path(BUILD / "run" / ("window-qsim-" + uuid.uuid4().hex))
         attempt.mkdir(parents=True)
         directory = attempt
-        report["run_directory"] = str(directory)
+        # The window-session proof locator resolves this path from the checkout.
+        report["run_directory"] = directory.relative_to(ROOT).as_posix()
         stage = "source"
         frozen = source_hash()
         report["source_sha256"] = frozen
@@ -178,7 +180,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                    "-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                    "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
                    "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial=NOS-SYSTEM-TEST"]
-        report["command"] = command
+        report["command"] = [Path(qemu).name, *command[1:]]
         stage = "launch"
         deadline = time.monotonic() + timeout
         with (directory / "stderr.txt").open("xb") as stderr:
@@ -240,8 +242,11 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         report["passed"] = True
     except Exception as error:
         report["error_stage"] = stage
-        detail = error if stage == "guest" else SETUP_HINTS.get(stage, "Check the setup prerequisites")
-        report["error"] = f"{type(error).__name__}: {detail}"
+        if stage == "guest":
+            report["error"] = report_error(error, build=BUILD)
+        else:
+            detail = SETUP_HINTS.get(stage, "Check the setup prerequisites")
+            report["error"] = f"{type(error).__name__}: {detail}"
     finally:
         if control is not None:
             control.close()
