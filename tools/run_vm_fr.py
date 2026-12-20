@@ -21,6 +21,7 @@ import sys
 import uuid
 
 from common import BUILD, ROOT, environment, firmware, save_json, sha256
+from evidence_paths import qemu_report_command
 from run import is_success
 from run_tpm import backend
 
@@ -101,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     run_rel = run_dir.relative_to(ROOT).as_posix()
     with backend(report) as control:
         args = qemu_args(qemu, run_rel, control.relative_to(ROOT).as_posix(), memory_mib)
-        report["command"] = args
+        report["command"] = qemu_report_command(args)
         try:
             result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, timeout=TIMEOUT_S)
             rc, out, err, timed_out = result.returncode, result.stdout, result.stderr, False
@@ -111,10 +112,10 @@ def main(argv: list[str] | None = None) -> int:
     (run_dir / "stderr.txt").write_bytes(err)
     passed, failure = verdict(rc, out.decode("utf-8", "replace"), timed_out)
     report.update({"returncode": rc, "timed_out": timed_out, "pass": passed, "failure": failure,
-                   "serial": str(run_dir / "serial.txt")})
+                   "serial": f"{run_rel}/serial.txt"})
     save_json(run_dir / "report.json", report)
     print(f"VM-FR probe {'PASS' if passed else 'FAIL'}: raw={rc} failure={failure} "
-          f"report={run_dir / 'report.json'}")
+          f"report={run_rel}/report.json")
     return 0 if passed else 1
 
 
