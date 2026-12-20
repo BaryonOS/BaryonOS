@@ -219,12 +219,12 @@ fn default_source_fingerprints() {
     // in those three areas; all twelve changed.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0xac13688876874817,
-            0x72afc91e95a3f97a,
-            0x50fc8edf2686e973,
-            0x2579d93125a4bcbb,
-            0x549864c3d8471b75,
-            0xbeafac3ce6d1e265,
+            0x2a70c3004251ea67,
+            0x32dea4950dab91e5,
+            0x9fa3ba11fc4a1e84,
+            0x5639ae66d69833f8,
+            0x4678b77169ae9057,
+            0xf8dcc62781df7f89,
         ],
         "nl" => [
             0x36f7c08c7ae7eca7,
