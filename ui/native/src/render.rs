@@ -2381,7 +2381,10 @@ impl Paint<'_> {
             return;
         }
         // Keep the real final extension visible even when the stem ends in another one.
-        let Some(mut end) = name.rfind('.').filter(|&i| i > 0 && i + 1 < name.len()) else {
+        let Some(mut end) = name.rfind('.').filter(|&i| {
+            let suffix = &name[i + 1..];
+            i > 0 && !suffix.is_empty() && !suffix.contains(char::is_whitespace)
+        }) else {
             return self.elided(x, y, name, width, style, color);
         };
         let room = width.saturating_sub(self.measure("…", size, weight));
