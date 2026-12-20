@@ -45,11 +45,28 @@ workspace without an authenticated account.
 | Update, failed update and recovery | Missing | The product lacks a complete authenticated update and recovery path (FR-B03/R03). |
 | Resource, storage and network faults | Unverified | [Full storage](https://github.com/BaryonOS/BaryonOS/pull/1386) and [link recovery](https://github.com/BaryonOS/BaryonOS/pull/1393) have separate evidence. A combined workload is outstanding (FR-R02). |
 
-Candidate `3b110bb70` extends the same three-boot route. Alt+Tab leaves a
-draft open, Calculator evaluates 4052 / 2 and the user copies the result
-back. The input trace contains no typed answer. The disk oracle found
-`baryon 2026`, then `baryon 2026x` after search and editing. This local VM
-result adds no release, hardware, human or audit acceptance.
+### Candidate evidence on 20 December 2026
+
+The [earlier hosted run](https://github.com/BaryonOS/BaryonOS/actions/runs/50551027218/job/155982584534)
+reported a seven-byte save instead of eleven. On `f3c89e535` the packaged
+desktop check waits for “Text copied” before changing focus and “Paste
+offered” before saving. Changing focus can revoke an outstanding gesture.
+The notices alone cannot establish the saved contents.
+
+In local QEMU TCG, Alt+Tab left a draft open while Calculator evaluated
+4052 / 2. Only the clipboard supplied the suffix. The stopped disks held
+`baryon 2026` in generations 5 and 6 and `baryon 2026x` after search and
+editing in generation 7. Light and Contrast returned before input.
+
+A separate local continuation on a copy of that volume exercised FR-O03.
+On boot 4, four Tabs and Delete moved the file to Recently deleted.
+Alt+R, Shift+Delete and Enter cancelled permanent deletion. After a cold
+start, Alt+R and Enter restored the file. On boot 6, Ctrl+F, `baryon` and
+Enter reopened revision 4 with the same name and edited bytes. The last
+two stopped disks were identical. All six boots used the same GPT image
+and ended by QMP quit. The continuation is outside the three-boot CI
+check. Interrupted commits, account isolation, physical testing and human
+validation remain open. No change to the baseline above.
 
 ## VM-FR boot finding at 35b2c3ca (historical)
 
