@@ -350,6 +350,10 @@ catalog! {
     system_notifications: "System notifications", "Systeemmeldingen";
     clipboard_title: "Clipboard · This device", "Klembord · Op dit apparaat";
     system: "System", "Systeem";
+    settings_device: "Device", "Apparaat";
+    settings_connections: "Connections and data", "Verbindingen en gegevens";
+    settings_workspace: "Workspace", "Werkruimte";
+    settings_maintenance: "Maintenance", "Onderhoud";
     devices: "Devices", "Apparaten";
     internet: "Network and internet", "Netwerk en internet";
     display: "Display", "Weergave";

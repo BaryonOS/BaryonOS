@@ -1827,7 +1827,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.settings.select(index);
                 self.query.fill(0);
                 self.query_len = 0;
-                self.focus = index + 1;
+                self.focus = settings::category_focus(index);
                 self.set_settings_notice("");
             }
             SettingTarget::About => {
