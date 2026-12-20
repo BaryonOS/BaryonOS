@@ -19,7 +19,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_machine, save_json, sha256, source_hash
-from evidence_paths import build_reference, qemu_report_command, report_error
+from evidence_paths import build_reference, qemu_report_command, report_error, stage_directory
 import update_disk as disk
 
 BOOT = ("BOOT:EBS_OK", "KERNEL:ENTRY", "BOOTINFO:OK")
@@ -427,8 +427,7 @@ def run_update(stage: str, state_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     else:
         if state_dir is None:
             raise ValueError(f"{stage} continues a sequence; pass --state")
-        state_dir = state_dir.resolve(strict=True)
-        state_dir.relative_to((BUILD / "run").resolve())
+        state_dir = stage_directory(state_dir, BUILD)
         last = json.loads((state_dir / "last-stage.json").read_text())
         parent = last.get("stage")
         if (last.get("passed") is not True or parent != plan["parent"]

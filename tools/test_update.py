@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -172,12 +173,12 @@ def main() -> int:
             return 1
     summary["images"] = prepare_images(frozen)
     save_json(path, summary)
-    states: dict[str, object] = {}
+    states: dict[str, Path] = {}
     for stage in run_update.ORDER:
         plan = run_update.STAGES[stage]
         state = None if plan["fresh"] else states[plan["sequence"]]
-        report, state_dir = run_update.run_update(stage, state)
-        states[plan["sequence"]] = state_dir
+        report, _ = run_update.run_update(stage, state)
+        states[plan["sequence"]] = Path(report["state_directory"])
         summary["stages"].append({"stage": stage, "sequence": plan["sequence"], "passed": report["passed"],
                                   "run_directory": report["run_directory"],
                                   "state_directory": report["state_directory"],

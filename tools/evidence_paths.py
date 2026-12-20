@@ -321,6 +321,13 @@ def inside_run(path: str | Path, build_root: Path) -> Path:
     return path
 
 
+def stage_directory(path: Path, build: Path) -> Path:
+    """Resolve emitted run/... references under BUILD and other CLI paths from cwd."""
+    if path.parts[:1] != ("run",):
+        path = path.resolve(strict=True)
+    return inside_run(path, build)
+
+
 def report_error(error: Exception, *, root: Path = ROOT, build: Path = BUILD) -> str:
     """Keep diagnostic messages without embedding local checkout or account paths."""
     scrubber = Scrubber(root=str(root), build=str(build), home=str(Path.home()))

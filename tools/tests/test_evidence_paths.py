@@ -398,6 +398,20 @@ class TreeAndCli(unittest.TestCase):
 
 
 class PrivateCapture(unittest.TestCase):
+    def test_stage_cli_accepts_report_and_legacy_paths_only_within_the_selected_run_tree(self):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp):
+            root = Path.cwd()
+            build = root / "custom"
+            image = build / "run/sample"
+            image.mkdir(parents=True)
+            (root / "run/sample").mkdir(parents=True)
+            emitted = Path(ep.build_reference(image, build))
+            for value in (emitted, image, image.relative_to(root)):
+                self.assertEqual(ep.stage_directory(value, build), image)
+            for value in (root / emitted, Path("run/../run/sample"), build / "run"):
+                with self.assertRaises(ValueError):
+                    ep.stage_directory(value, build)
+
     def test_gate_records_portable_commands_without_changing_the_host_result(self):
         argv = [str(Path(LINUX_HOME) / "bin/python3"), "-B", "check.py"]
         result = subprocess.CompletedProcess(argv, 1, "Ran 2 tests\n", f"{LINUX_ROOT}/file\nFAILED\n")

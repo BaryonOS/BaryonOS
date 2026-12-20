@@ -38,7 +38,7 @@ import threading
 import time
 import uuid
 from common import ROOT, BUILD, environment, firmware, qemu_accel, qemu_machine, save_json, sha256, source_hash
-from evidence_paths import build_reference, qemu_report_command, report_error
+from evidence_paths import build_reference, qemu_report_command, report_error, stage_directory
 import dest_format_check
 import volume_archive
 import volume_disk
@@ -446,8 +446,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     else:
         if volume_dir is None:
             raise ValueError("recovery requires the preserved image of a previous run")
-        volume_dir = volume_dir.resolve(strict=True)
-        volume_dir.relative_to((BUILD / "run").resolve())
+        volume_dir = stage_directory(volume_dir, BUILD)
         info = json.loads((volume_dir / "volume.json").read_text())
         last = json.loads((volume_dir / "last-stage.json").read_text())
         if (last.get("passed") is not True or last.get("after_sha256") != sha256(volume_dir / "volume.img")

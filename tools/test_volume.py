@@ -54,6 +54,7 @@ Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
 import hashlib
+from pathlib import Path
 import subprocess
 import sys
 from common import BUILD, ROOT, save_json, source_hash
@@ -138,8 +139,8 @@ def main() -> int:
         if built != FEATURE[case]:
             build(None, FEATURE[case], FEATURE[case])
             built = FEATURE[case]
-        report, volume = run_volume(case, volumes.get(parent))
-        volumes[case] = volume
+        report, _ = run_volume(case, volumes.get(parent))
+        volumes[case] = Path(report["volume_directory"])
         summary["stages"].append({"case": case, "parent": parent, "passed": report["passed"],
                                   "kernel_feature": report["kernel_feature"],
                                   "red_control": report.get("red_control", False),
