@@ -322,6 +322,12 @@
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
     },
+    "topic.byuf.title": {
+      "text": "Applications and .byuf"
+    },
+    "topic.byuf.summary": {
+      "text": "Which applications the first release is planned to include, and how the project's own file format works."
+    },
     "topic.haven.title": {
       "text": "Haven app store",
       "context": "Title of a documentation topic, in lists and as the page heading.",
@@ -386,6 +392,12 @@
       "text": "Capabilities, isolation, the Security Floor, threat boundaries and evidence limits.",
       "context": "Summary on the topic card and introduction of the topic page.",
       "critical": false
+    },
+    "topic.recovery.title": {
+      "text": "Recovery and reliability"
+    },
+    "topic.recovery.summary": {
+      "text": "How a failed service should recover, which rules are fixed and what has been demonstrated."
     },
     "topic.packages.title": {
       "text": "Packages and updates",

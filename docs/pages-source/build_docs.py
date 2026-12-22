@@ -62,8 +62,8 @@ class SearchTextParser(HTMLParser):
 # Topic slugs per group; the headings, titles and summaries are in locales/en.json.
 GROUPS = {
     "fit": ["project", "mission", "independence", "fit", "capabilities", "choices", "progress", "faq"],
-    "experience": ["design", "profiles", "apps", "haven", "storage", "privacy", "local-ai"],
-    "system": ["architecture", "security", "packages", "autoference", "research"],
+    "experience": ["design", "profiles", "apps", "byuf", "haven", "storage", "privacy", "local-ai"],
+    "system": ["architecture", "security", "recovery", "packages", "autoference", "research"],
     "verify": ["try", "hardware", "testing"],
     "project": ["workflow", "repository", "sources", "glossary"],
 }
