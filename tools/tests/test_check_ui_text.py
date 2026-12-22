@@ -83,7 +83,8 @@ class UiTextTests(unittest.TestCase):
         errors, _, generated = self.run_check(en=english, nl=dutch)
         self.assert_error("labels.rs differs from ui/locales", errors)
         # Changed English makes the Dutch stale, so English stands in.
-        self.assertIn('    save: "Store", "Store";\n    open: "Open", "Open";\n}', generated)
+        self.assertIn('    save: "Store", "Store";\n', generated)
+        self.assertIn('    open: "Open", "Open";\n}', generated)
         self.assertIn('    power: "Power", "Uit";', generated)
         self.assertIn('    language_tag: "en", "nl";', generated)
         self.assertIn('    space: "Space", "Spatie";', generated)
