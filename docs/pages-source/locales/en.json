@@ -77,9 +77,9 @@
       "context": "Heading above the list of languages in the footer.",
       "critical": false
     },
-    "translation.machine_notice": {
-      "text": "This translation was made by a machine and has not been reviewed by a person.",
-      "context": "Shown at the start of every translated page that no independent person has approved.",
+    "translation.method": {
+      "text": "Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.",
+      "context": "Below the list of languages in the footer of every page.",
       "critical": false
     },
     "breadcrumb.home": {

@@ -30,12 +30,14 @@ LANGUAGES = [
     ("fr", "Français", "fr_FR"),
     ("es", "Español", "es_ES"),
 ]
-REVIEWED = "independently-reviewed"
-STATUSES = {"machine-translated", "linguistically-reviewed", REVIEWED}
-# Licence, security reporting, building and running: translated only after independent review.
-CRITICAL_FRAGMENTS = {"contribute.html", "topics/faq.html", "topics/security.html", "topics/try.html"}
-# These pages repeat a licence condition, so a translation of an older English text is withdrawn.
-CURRENT_FRAGMENTS = {"status.html", "topics/fit.html", "topics/independence.html", "topics/progress.html"}
+# A translation is shown once a second model has verified it, or a person has reviewed it.
+SHOWN = {"ai-verified", "human-reviewed"}
+STATUSES = {"machine-translated", *SHOWN}
+# Licence, security reporting, building and running: withdrawn as soon as the English text changes.
+CRITICAL_FRAGMENTS = {
+    "contribute.html", "status.html", "topics/faq.html", "topics/fit.html", "topics/independence.html",
+    "topics/progress.html", "topics/security.html", "topics/try.html",
+}
 FRAGMENT_HEADER = re.compile(r"<!-- source: (\S+) status: (\S+) -->(?:\n|$)")
 
 
@@ -88,15 +90,8 @@ def placeholders(text):
 
 
 def usable(critical, status, source, english):
-    """Critical text (licence, security) needs a review of the current English text; other text accepts any version."""
-    return not critical or status == REVIEWED and source == source_hash(english)
-
-
-def usable_fragment(name, header):
-    english = (SOURCE / name).read_bytes()
-    if name in CURRENT_FRAGMENTS and header[1] != source_hash(english):
-        return False
-    return usable(name in CRITICAL_FRAGMENTS, header[2], header[1], english)
+    """A verified translation; critical text (licence, security) also has to match the current English text."""
+    return status in SHOWN and (not critical or source == source_hash(english))
 
 
 class Language:
@@ -108,7 +103,6 @@ class Language:
         self.prefix = "" if self.english else f"/{code}"
         source = read_messages("en")
         own = {key: message for key, message in read_messages(code).items() if key in source}
-        self.reviewed = self.english or all(message["status"] == REVIEWED for message in own.values())
         self.translated = {
             key: message for key, message in own.items()
             if self.english or usable(
@@ -117,7 +111,6 @@ class Language:
         }
         self.messages = {key: message["text"] for key, message in (source | self.translated).items()}
         self.bodies = {}
-        self.statuses = {}
         for route, name in FRAGMENTS.items():
             path = (SOURCE if self.english else LOCALES / code) / name
             if not path.is_file():
@@ -125,9 +118,8 @@ class Language:
             text = path.read_text(encoding="utf-8")
             if not self.english:
                 header = FRAGMENT_HEADER.match(text)
-                if not usable_fragment(name, header):
+                if not usable(name in CRITICAL_FRAGMENTS, header[2], header[1], (SOURCE / name).read_bytes()):
                     continue
-                self.statuses[route] = header[2]
                 text = text[header.end():]
             self.bodies[route] = text
         self.routes = {*self.bodies, "/docs/"} | ({"/search/", "/docs/contribute/"} if self.english else set())
@@ -145,19 +137,10 @@ class Language:
         """The address in this language, or the English one when the page is not translated."""
         return (self.prefix if route in self.routes else "") + route
 
-    def notice(self, route):
-        if self.english or (self.statuses[route] == REVIEWED if route in self.statuses else self.reviewed):
-            return ""
-        key = "translation.machine_notice"
-        lang = "" if key in self.translated else ' lang="en"'
-        return f'    <div class="wrap"><p{lang}>{self.html(key)}</p></div>\n'
-
 
 def active_languages():
-    return [
-        Language(*language) for language in LANGUAGES
-        if language[0] == "en" or (LOCALES / f"{language[0]}.json").is_file() and (LOCALES / language[0] / "home.html").is_file()
-    ]
+    """English, and every language whose home page can be shown."""
+    return [language for language in (Language(*row) for row in LANGUAGES) if "/" in language.routes]
 
 
 def nav_state(active):
@@ -186,9 +169,11 @@ def language_chooser(current, route, languages):
         state, mark = (' aria-current="true"', "✓ ") if language is current else ("", "")
         links.append(f'        <a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}>{mark}{language.name}</a>')
     items = "\n".join(links)
+    key = "translation.method"
+    lang = "" if key in current.translated else ' lang="en"'
     return (
         f'\n          <li><a href="#languages">{current.name}</a></li>',
-        f'\n      <div id="languages">\n        <h2>{current.html("language.heading")}</h2>\n{items}\n      </div>',
+        f'\n      <div id="languages">\n        <h2>{current.html("language.heading")}</h2>\n{items}\n        <p{lang}>{current.html(key)}</p>\n      </div>',
     )
 
 
@@ -233,7 +218,6 @@ def render_page(template, language, languages, *, route, title, heading, descrip
         ),
         language_link=language_link,
         language_list=language_list,
-        notice=language.notice(route),
         home_url=language.url("/"),
         docs_url=language.url("/docs/"),
         status_url=language.url("/status/"),
@@ -563,7 +547,7 @@ def check_messages(code, english, errors, notices):
         if message["source"] != source_hash(current):
             notices.append(f"{name}: {key}: stale, the English text has changed")
         if not usable(source.get("critical"), status, message["source"], current):
-            notices.append(f"{name}: {key}: critical without a current {REVIEWED} version, English is used")
+            notices.append(f"{name}: {key}: no verified version of the {"current " if source.get("critical") else ""}English text, English is used")
     notices.extend(f"{name}: {key}: missing translation" for key in english if key not in messages)
 
 
@@ -587,9 +571,9 @@ def check_fragments(code, errors, notices):
         elif header:
             if header[1] != source_hash((SOURCE / name).read_bytes()):
                 notices.append(f"{code}/{name}: stale, the English fragment has changed")
-            if not usable_fragment(name, header):
-                needed = f"current {REVIEWED}" if name in CRITICAL_FRAGMENTS else "current"
-                notices.append(f"{code}/{name}: no {needed} version, not built")
+            critical = name in CRITICAL_FRAGMENTS
+            if not usable(critical, header[2], header[1], (SOURCE / name).read_bytes()):
+                notices.append(f"{code}/{name}: no verified version of the {'current ' if critical else ''}English text, not built")
     notices.extend(f"{code}/{name}: missing translation" for name in FRAGMENTS.values() if name not in found)
 
 

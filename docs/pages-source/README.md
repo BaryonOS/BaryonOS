@@ -22,13 +22,13 @@ English is the source. Dutch, German, French and Spanish are prepared; a further
 
 The rules are:
 
-- A language appears once both `locales/<lang>.json` and `locales/<lang>/home.html` exist. Its pages are served under `/<lang>/`.
+- A language appears once its `home.html` is verified. Its pages are served under `/<lang>/`.
 - A page exists in a language only when its body is translated; the Docs index always exists. A missing text falls back to English, and a link to a missing page leads to the English page.
 - `source` is the first eight hexadecimal characters of the SHA-256 of the English text in UTF-8, or of the English fragment file.
-- `status` is `machine-translated`, `linguistically-reviewed` or `independently-reviewed`. Only the last one means that a qualified person who did not write the translation approved it.
+- `status` is `machine-translated`, `ai-verified` or `human-reviewed`. `ai-verified` means that a second, different model assessed the translation independently; for critical text it also covers a back-translation, a comparison with the source and a repeat after each correction. `human-reviewed` is used only when a person has reviewed the text. A text that is only `machine-translated` is not shown.
 - Every locale file starts with `"format": 1`, then `locale` and `messages`; other fields are refused.
-- `status.html`, `topics/fit.html`, `topics/independence.html` and `topics/progress.html` repeat a licence condition, so their translation is withdrawn when the English page changes.
-- `contribute.html`, `topics/faq.html`, `topics/security.html`, `topics/try.html` and the messages marked `critical` are used only when `independently-reviewed` and made from the current English text; otherwise English is shown. Other pages below that status show a notice that the translation is by a machine.
+- Critical text names a licence condition or a security route: the pages in `CRITICAL_FRAGMENTS` and the messages marked `critical`. Its translation is withdrawn as soon as the English text changes. One missing critical text does not hold back a language.
+- No page or language carries a machine translation label. The text `translation.method` below the list of languages explains the method (project owner decision of 22 December 2026).
 - The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
 
 Known limit: search covers the English pages only, and the search form on a translated page opens the English search page. The page at the former address `/docs/contribute/` is also English only.

@@ -308,7 +308,7 @@ class LanguageTests(unittest.TestCase):
         self.fragment("nl", "home.html")
         self.fragment("nl", "topics/privacy.html")
 
-    def messages(self, code, texts, status="machine-translated", **changes):
+    def messages(self, code, texts, status="ai-verified", **changes):
         messages = {
             key: {
                 "text": text,
@@ -319,7 +319,7 @@ class LanguageTests(unittest.TestCase):
         }
         self.write(f"{code}.json", json.dumps({"format": 1, "locale": code, "messages": messages}))
 
-    def fragment(self, code, name, status="machine-translated", source=None):
+    def fragment(self, code, name, status="ai-verified", source=None):
         source = source or self.builder.source_hash((self.builder.SOURCE / name).read_bytes())
         self.write(f"{code}/{name}", f"<!-- source: {source} status: {status} -->\n<p>Voorbeeldtekst {name}</p>\n")
 
@@ -403,22 +403,24 @@ class LanguageTests(unittest.TestCase):
         self.assertIn('<a href="/nl/" lang="nl" hreflang="nl">Nederlands</a>', page)
         self.assertNotIn('rel="alternate"', page)
 
-    def test_critical_content_needs_an_independent_review(self):
-        for status in ("machine-translated", "linguistically-reviewed", "independently-reviewed"):
+    def test_only_verified_translations_are_shown(self):
+        for status in ("machine-translated", "ai-verified", "human-reviewed"):
             with self.subTest(status=status):
+                shown = status != "machine-translated"
                 self.messages("nl", {"footer.licensing": "Voorbeeldlicentie"}, status)
-                reviewed = status == "independently-reviewed"
-                for name in self.builder.CRITICAL_FRAGMENTS:
+                for name in ("contribute.html", "topics/faq.html", "topics/project.html"):
                     self.fragment("nl", name, status)
-                for route in ("/nl/contribute/", "/nl/docs/faq/", "/nl/docs/try/"):
-                    self.assertEqual(self.page(route) is not None, reviewed)
-                self.assertEqual("Voorbeeldlicentie" in self.page("/nl/"), reviewed)
+                for route in ("/nl/contribute/", "/nl/docs/faq/", "/nl/docs/project/"):
+                    self.assertEqual(self.page(route) is not None, shown)
+                self.assertEqual("Voorbeeldlicentie" in self.page("/nl/"), shown)
+        self.fragment("nl", "home.html", "machine-translated")
+        self.assertEqual([language.code for language in self.builder.active_languages()], ["en"])
 
     def test_critical_translation_is_withdrawn_when_the_english_text_changes(self):
-        self.fragment("nl", "topics/faq.html", "independently-reviewed", source="00000000")
+        self.fragment("nl", "topics/faq.html", source="00000000")
         self.assertIsNone(self.page("/nl/docs/faq/"))
         key = next(key for key, message in self.english.items() if message.get("critical"))
-        self.messages("nl", {key: "Voorbeeld"}, "independently-reviewed", source="00000000")
+        self.messages("nl", {key: "Voorbeeld"}, source="00000000")
         dutch = next(language for language in self.builder.active_languages() if language.code == "nl")
         self.assertEqual(dutch.text(key), self.english[key]["text"])
 
@@ -427,13 +429,14 @@ class LanguageTests(unittest.TestCase):
         self.assertIsNotNone(self.page("/nl/docs/fit/"))
         self.fragment("nl", "topics/fit.html", source="00000000")
         self.assertIsNone(self.page("/nl/docs/fit/"))
-        self.fragment("nl", "topics/security.html")
-        key = next(key for key, message in self.english.items() if message.get("critical"))
-        self.messages("nl", {key: "Voorbeeld"})
+        self.fragment("nl", "topics/privacy.html", source="00000000")
+        self.assertIsNotNone(self.page("/nl/docs/privacy/"))
+        self.fragment("nl", "topics/security.html", "machine-translated")
+        self.messages("nl", {"nav.docs": "Voorbeeld"}, "machine-translated")
         notices = "\n".join(self.builder.check_locales()[1])
-        self.assertIn("nl/topics/fit.html: no current version, not built", notices)
-        self.assertIn("nl/topics/security.html: no current independently-reviewed version, not built", notices)
-        self.assertIn(f"nl.json: {key}: critical without a current", notices)
+        self.assertIn("nl/topics/fit.html: no verified version of the current English text, not built", notices)
+        self.assertIn("nl/topics/security.html: no verified version", notices)
+        self.assertIn("nl.json: nav.docs: no verified version of the English text", notices)
 
     def test_locale_file_format_is_strict(self):
         message = {"nav.docs": {"text": "Voorbeeld", "status": "machine-translated"}}
@@ -465,18 +468,13 @@ class LanguageTests(unittest.TestCase):
         for text in ("nl.json: nav.docs: unknown status", "nl/topics/privacy.html: no text", "nl/home.html: not readable as UTF-8"):
             self.assertIn(text, output)
 
-    def test_machine_notice_follows_the_review_status(self):
-        notice = self.english["translation.machine_notice"]["text"]
-        for status in ("machine-translated", "linguistically-reviewed", "independently-reviewed"):
-            with self.subTest(status=status):
-                self.fragment("nl", "topics/privacy.html", status)
-                self.messages("nl", {"nav.docs": "Voorbeeld"}, status)
-                shown = 0 if status == "independently-reviewed" else 1
-                for route in ("/nl/docs/privacy/", "/nl/docs/"):
-                    self.assertEqual(self.page(route).count(f'<p lang="en">{notice}</p>'), shown)
-        self.assertNotIn(notice, self.page("/docs/privacy/"))
-        self.messages("nl", {"translation.machine_notice": "Voorbeeldmelding"})
-        self.assertRegex(self.page("/nl/"), r'<main [^>]*>\s*<div class="wrap"><p>Voorbeeldmelding</p></div>')
+    def test_translation_method_is_explained_once_below_the_languages(self):
+        method = self.english["translation.method"]["text"]
+        for route in ("/", "/nl/", "/nl/docs/privacy/"):
+            self.assertEqual(self.page(route).count(method), 1)
+        self.assertIn(f'<p lang="en">{method}</p>', self.page("/nl/"))
+        self.messages("nl", {"translation.method": "Voorbeeldmethode"})
+        self.assertIn("<p>Voorbeeldmethode</p>", self.page("/nl/"))
 
     def test_invalid_locale_sources_fail_the_check_and_the_build(self):
         self.use_temporary_site()
