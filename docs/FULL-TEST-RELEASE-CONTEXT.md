@@ -22,7 +22,7 @@ Native desktop, complete user tasks and the full test suite remain open.
 
 Concretely added: the task/compatibility register below, minimum
 format coverage, explicit Chromium/Gecko comparison, accessibility details,
-TCB per property and the fixed hundred cold starts/24-hour product session.
+TCB per property, the fixed hundred cold starts and the endurance series.
 Ongoing memory/allocator/TLS/entropy/RTC tasks incorporate the relevant runtime
 and security conditions. UI/app work remains a mandatory integration route.
 
@@ -194,7 +194,8 @@ transaction/power cut/stale request, key/update loss, conflicts/Unknown-ACK.
 A timeout is green only if the intended negative behaviour has actually been established.
 Actually render and operate, scaling/accessibility/error/recovery. Fix budgets before
 sign-off; no favourable measurements or limits shifted after the fact.
-**Hundred cold starts and a 24-hour combined product session** as soon as a stable
+**Hundred cold starts and the endurance series of ten intensive runs in a row**
+([ADR-ENDURANCE-SERIES-20261222](decisions/ADR-ENDURANCE-SERIES-20261222.md)) as soon as a stable
 integrated image is available; the obligation remains open now, never shorten
 to quick partial trials. Bind exact commit/config/tools/deps/model/assets/command/exit/
 loader-kernel-image hash/log/measurement, repeat after the last relevant change.
