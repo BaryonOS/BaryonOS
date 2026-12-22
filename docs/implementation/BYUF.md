@@ -92,8 +92,8 @@ release acceptance retain their separate evidence requirements.
   on the same revision does not exercise this case.
 - [`byuf-service`](../../sdk/byuf-service/src/lib.rs) handles the typed
   requests of the confined project service: one client, one open project and
-  a new handle for every revision. Restoring an older version and exporting
-  plaintext each need a one-use approval from the trusted shell. Uploads are bounded before the first byte,
+  a new handle for every revision. Restoring an older version needs a one-use
+  approval from the trusted shell. Uploads are bounded before the first byte,
   and a part is authenticated before any of it is returned. Host tests cover
   foreign senders, missing or mismatched approvals, stale handles, malformed frames, a second writer, damaged
   sectors, a lost commit reply, lock and restart. The native process, its
@@ -126,7 +126,18 @@ release acceptance retain their separate evidence requirements.
   Limit: the volume keeps two earlier versions per object. Another program
   with write access to the project therefore removes the last readable version
   with three saves.
-  Recovery from Recently deleted still lacks an equivalent operation.
+- The service also lists, renames, trashes, restores and purges projects, so
+  that Files needs no access to their bytes. Renaming keeps the revision that
+  wrote the content, because the keys belong to it. Restoring from the trash
+  authenticates the kept content first and writes a new revision over the
+  deletion in one commit. A damaged project can be trashed. Purging frees the
+  space, but the encrypted bytes stay on the disk until that space is used
+  again. A list entry is not authenticated, except for the project that is
+  open. The shell may list, and nothing else besides approving a restore.
+- The service does not export. Files writes the exported copy itself after the
+  user confirmed in the shell. That confirmation is a conscious choice by the
+  user. It is no barrier against a compromised Files while a project is open,
+  because Files can then read every part.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind
