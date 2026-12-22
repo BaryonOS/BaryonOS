@@ -35,6 +35,8 @@ pub enum Fault {
 }
 
 /// The kernel's O2 capability. `reply` has exactly [`Op::reply_len`] bytes.
+/// `request`, `reply`, and the TPM commands and responses made from them hold
+/// authValues and `U`: an implementation erases every copy that it makes.
 pub trait Tpm {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault>;
 }
@@ -78,7 +80,7 @@ impl Set {
     }
 }
 
-/// One request or reply, wiped when it goes out of scope.
+/// One request, filled in place because a move would leave a copy; wiped on drop.
 struct Buffer<const N: usize> {
     bytes: Zeroizing<[u8; N]>,
     at: usize,
@@ -90,12 +92,12 @@ impl<const N: usize> Buffer<N> {
             at: 0,
         }
     }
-    fn put(mut self, part: &[u8]) -> Self {
+    fn put(&mut self, part: &[u8]) -> &mut Self {
         self.bytes[self.at..self.at + part.len()].copy_from_slice(part);
         self.at += part.len();
         self
     }
-    fn wrapped(self, public: &[u8], private: &[u8]) -> Self {
+    fn wrapped(&mut self, public: &[u8], private: &[u8]) -> &mut Self {
         let mut padded = [0; MAX_PRIVATE];
         padded[..private.len()].copy_from_slice(private);
         self.put(public)
@@ -105,7 +107,8 @@ impl<const N: usize> Buffer<N> {
 }
 type Request = Buffer<REQUEST_MAX>;
 
-fn run(tpm: &mut impl Tpm, op: Op, request: Request) -> Result<Zeroizing<[u8; REPLY_MAX]>, Fault> {
+/// Not for [`Op::Unseal`]: the returned reply moves, which would leave a copy of `U`.
+fn run(tpm: &mut impl Tpm, op: Op, request: &Request) -> Result<Zeroizing<[u8; REPLY_MAX]>, Fault> {
     let mut reply = Zeroizing::new([0; REPLY_MAX]);
     tpm.run(
         op,
@@ -133,11 +136,11 @@ fn array<const N: usize>(bytes: &[u8]) -> [u8; N] {
 struct Epoch<'a, T> {
     tpm: &'a mut T,
     eao: (&'a [u8], &'a [u8]),
-    auth: Secret,
+    auth: &'a Secret,
     fault: Option<Fault>,
 }
 fn read_epoch(tpm: &mut impl Tpm) -> Result<(u64, [u8; NAME_BYTES]), Fault> {
-    let reply = run(tpm, Op::EpochRead, Request::new())?;
+    let reply = run(tpm, Op::EpochRead, &Request::new())?;
     Ok((u64::from_le_bytes(array(&reply[..])), array(&reply[8..])))
 }
 impl<T: Tpm> EpochCounter for Epoch<'_, T> {
@@ -150,10 +153,9 @@ impl<T: Tpm> EpochCounter for Epoch<'_, T> {
             })
     }
     fn advance(&mut self) -> Result<(), O2Error> {
-        let request = Request::new()
-            .put(&self.auth[..])
-            .wrapped(self.eao.0, self.eao.1);
-        run(self.tpm, Op::EpochAdvance, request)
+        let mut request = Request::new();
+        request.put(&self.auth[..]).wrapped(self.eao.0, self.eao.1);
+        run(self.tpm, Op::EpochAdvance, &request)
             .map(drop)
             .map_err(|fault| {
                 self.fault = Some(fault);
@@ -168,8 +170,9 @@ fn sign(
     digest: &[u8; 32],
     pak: (&[u8], &[u8]),
 ) -> Result<([u8; 32], [u8; 32]), Fault> {
-    let request = Request::new().put(&auth[..]).put(digest);
-    let reply = run(tpm, Op::Approve, request.wrapped(pak.0, pak.1))?;
+    let mut request = Request::new();
+    request.put(&auth[..]).put(digest).wrapped(pak.0, pak.1);
+    let reply = run(tpm, Op::Approve, &request)?;
     Ok((array(&reply[..]), array(&reply[32..])))
 }
 
@@ -177,7 +180,9 @@ fn sign(
 /// user typed (item 5), and has found no complete set of any account: this
 /// replaces the one epoch index of the device, and an earlier account would
 /// open only with its recovery key. Nothing is stored: the caller commits the
-/// returned set, and until then the account does not exist.
+/// returned set, and until then the account does not exist. The new set is not
+/// tried here: the caller unlocks once with it before it reports the account
+/// as created.
 /// `branch` names the PCR 13 state of the running boot.
 pub fn enrol(
     tpm: &mut impl Tpm,
@@ -210,7 +215,7 @@ pub fn enrol(
     let mut epoch = Epoch {
         tpm,
         eao: (eao_public.as_slice(), eao_private.as_slice()),
-        auth: eao_auth,
+        auth: &eao_auth,
         fault: None,
     };
     if let Err(error) = epoch.advance() {
@@ -219,8 +224,9 @@ pub fn enrol(
     let (bound, epoch_name) = read_epoch(tpm)?;
 
     let sealed = policy::sealed(&pak_name, GENERATION);
-    let request = Request::new().put(&seal_auth[..]).put(&sealed).put(&u[..]);
-    let reply = run(tpm, Op::Seal, request)?;
+    let mut request = Request::new();
+    request.put(&seal_auth[..]).put(&sealed).put(&u[..]);
+    let reply = run(tpm, Op::Seal, &request)?;
     let (blob_public, blob_private) = area::<SEALED_PUBLIC, _>(&reply)?;
     let srk_name = array(&reply[wrapped(SEALED_PUBLIC)..]);
 
@@ -230,7 +236,7 @@ pub fn enrol(
     let mark = sign(tpm, &pak_auth, &digest, pak)?;
     // The state is read last, so an approval names the state after all of the
     // enrolment.
-    let state = run(tpm, Op::Pcrs, Request::new())?;
+    let state = run(tpm, Op::Pcrs, &Request::new())?;
     let (pcr7, pcr13) = (array(&state[..]), array(&state[32..]));
     let approved_policy = policy::approved(&pcr7, &pcr13, &epoch_name, bound);
     let digest = o2::a_hash(&approved_policy, GENERATION);
@@ -295,14 +301,21 @@ pub fn enrol(
 }
 
 /// Unlock with the set that `sets::select` chose. A wrong secret costs one of
-/// the TPM's attempts; a state without an approval costs none.
+/// the TPM's attempts; a state without an approval costs none. The number of
+/// attempts is whatever the TPM has: nothing here sets or checks it.
 pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret, Error> {
     let [Some(state), Some(seal), Some(approvals), Some(_)] = *slots else {
         return Err(O2Error::NoSet.into());
     };
     let (state, seal) = (State::decode(state)?, Seal::decode(seal)?);
     let approvals = Approvals::decode(approvals)?;
-    if seal.generation != state.generation {
+    let lengths = [
+        state.pak_public.as_slice().len(),
+        seal.blob_public.as_slice().len(),
+        seal.eao_public.as_slice().len(),
+    ];
+    // A record admits any length up to its maximum; a request has a fixed layout.
+    if seal.generation != state.generation || lengths != [PAK_PUBLIC, SEALED_PUBLIC, EAO_PUBLIC] {
         return Err(O2Error::Format.into());
     }
     let auth = o2::seal_auth(&seal.salt, secret, state.account)?;
@@ -314,7 +327,7 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
     if name != state.epoch_name {
         return Err(Error::TpmChanged);
     }
-    let reply = run(tpm, Op::Pcrs, Request::new())?;
+    let reply = run(tpm, Op::Pcrs, &Request::new())?;
     let (pcr7, pcr13) = (array(&reply[..]), array(&reply[32..]));
     let approval = approvals
         .entries()
@@ -323,7 +336,8 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         .filter(|a| a.approved_policy == policy::approved(&pcr7, &pcr13, &name, a.bound))
         .max_by_key(|a| a.bound)
         .ok_or(Error::NotApproved)?;
-    let request = Request::new()
+    let mut request = Request::new();
+    request
         .put(&auth[..])
         .put(&approval.approved_policy)
         .put(&o2::a_hash(&approval.approved_policy, state.generation))
@@ -333,24 +347,27 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         .put(&o2::policy_ref(state.generation))
         .wrapped(state.pak_public.as_slice(), state.pak_private.as_slice())
         .wrapped(seal.blob_public.as_slice(), seal.blob_private.as_slice());
-    let reply = run(tpm, Op::Unseal, request).map_err(|fault| match fault {
-        Fault::Refused(rc) => match refusal(rc) {
-            Refusal::AuthFail => Error::WrongSecret,
-            Refusal::Lockout => Error::Lockout,
-            Refusal::PolicyFail => Error::NotApproved,
-            // The private areas belong to another TPM or were altered.
-            Refusal::Integrity => Error::TpmChanged,
-            Refusal::Other => fault.into(),
-        },
-        fault => fault.into(),
-    })?;
-    let u: Secret = Zeroizing::new(array(&reply[..]));
+    let mut u: Secret = Zeroizing::new([0; KEY_BYTES]);
+    let request = &request.bytes[..request.at];
+    tpm.run(Op::Unseal, request, &mut u[..])
+        .map_err(|fault| match fault {
+            Fault::Refused(rc) => match refusal(rc) {
+                Refusal::AuthFail => Error::WrongSecret,
+                Refusal::Lockout => Error::Lockout,
+                Refusal::PolicyFail => Error::NotApproved,
+                // The private areas belong to another TPM or were altered.
+                Refusal::Integrity => Error::TpmChanged,
+                Refusal::Other => fault.into(),
+            },
+            fault => fault.into(),
+        })?;
 
     let e = epoch::open(&seal.sealed_e, &state.enrol_salt, &u, state.account)?;
+    let eao_auth = o2::eao_auth(&state.enrol_salt, &e, state.account);
     let mut epoch = Epoch {
         tpm,
         eao: (seal.eao_public.as_slice(), seal.eao_private.as_slice()),
-        auth: o2::eao_auth(&state.enrol_salt, &e, state.account),
+        auth: &eao_auth,
         fault: None,
     };
     let booted = Booted {
@@ -359,7 +376,8 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         generation: state.generation,
     };
     // An un-raised counter leaves a revoked approval live: no session (item 4).
-    match raise_counter(&mut epoch, &approvals, &booted) {
+    // Only the approval that the TPM just verified may move the counter.
+    match raise_counter(&mut epoch, &Approvals::new(&[*approval])?, &booted) {
         Ok(_) => Ok(u),
         Err(error) => Err(epoch.fault.map_or(error.into(), Error::Tpm)),
     }

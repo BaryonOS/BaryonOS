@@ -5,10 +5,10 @@
 //! the kernel drives. No secret is printed. Output: `CHECK` lines, then
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{enrol, unlock, Error, Fault, Tpm};
-use keyring_core::o2::records::Branch;
+use keyring_core::o2::records::{Approval, Approvals, Blob, Branch, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side};
-use keyring_core::o2::{recovery, O2Error};
+use keyring_core::o2::{policy, recovery, O2Error};
 use keyring_core::Drbg;
 use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
@@ -17,6 +17,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::Duration;
+use zeroize::{Zeroize, Zeroizing};
 
 const ACCOUNT: u64 = 7;
 const SECRET: &[u8] = b"public TEST passphrase";
@@ -119,14 +120,14 @@ impl Tpm for Swtpm {
         let mut exchange = Exchange::new(op);
         exchange.request_mut().copy_from_slice(request);
         exchange.start().expect("well-formed request");
-        let mut bytes = [0; MAX_COMMAND];
-        while let Some(command) = exchange.command(&mut bytes) {
+        let mut bytes = Zeroizing::new([0; MAX_COMMAND]);
+        while let Some(command) = exchange.command(&mut bytes[..]) {
             self.commands += 1;
             if self.cut.is_some_and(|cut| self.commands > cut) {
                 return Err(Fault::Unavailable);
             }
             let command = command.expect("encodes");
-            let response = self.submit(command.bytes());
+            let mut response = self.submit(command.bytes());
             let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
             let answer = if rc != 0 {
                 Answer::Refused(rc)
@@ -142,8 +143,11 @@ impl Tpm for Swtpm {
                 }))
             };
             exchange.accept(answer).expect("protocol");
+            response[..].zeroize();
         }
-        let out = exchange.outcome().map_err(Fault::Refused)?;
+        let out = exchange
+            .outcome()
+            .map_err(|rc| rc.map_or(Fault::Unavailable, Fault::Refused))?;
         reply.copy_from_slice(out);
         Ok(())
     }
@@ -205,7 +209,65 @@ fn main() {
     println!("CHECK another system state is refused with the right secret");
     tpm.power_cycle();
 
-    let mut damaged = [0; keyring_core::o2::records::RECORD_MAX];
+    let epoch = |tpm: &mut Swtpm| {
+        let mut reply = [0; Op::EpochRead.reply_len()];
+        tpm.run(Op::EpochRead, &[], &mut reply).expect("epoch");
+        u64::from_le_bytes(reply[..8].try_into().unwrap())
+    };
+    let mut record = [0; RECORD_MAX];
+    let genuine = Approvals::decode(set.slots()[2].unwrap())
+        .unwrap()
+        .entries()[0];
+    let forged = Approval {
+        bound: epoch(&mut tpm) + 2,
+        approved_policy: [0xA5; 32],
+        r: [0xA5; 32],
+        s: [0xA5; 32],
+        ..genuine
+    };
+    let length = Approvals::new(&[genuine, forged])
+        .unwrap()
+        .encode(&mut record);
+    let mut slots = set.slots();
+    slots[2] = Some(&record[..length]);
+    assert!(*unlock(&mut tpm, &slots, SECRET).expect("unlock") == *u);
+    assert_eq!(epoch(&mut tpm), genuine.bound);
+    println!("CHECK a forged approval does not move the counter");
+
+    let long = Blob::new(&[0xA5; 128]).unwrap();
+    let state = State::decode(set.slots()[0].unwrap()).unwrap();
+    let seal = Seal::decode(set.slots()[1].unwrap()).unwrap();
+    let long_pak = State {
+        pak_public: long,
+        pak_name: policy::name(long.as_slice()),
+        ..state
+    };
+    let long_blob = Seal {
+        blob_public: long,
+        ..seal
+    };
+    let long_eao = Seal {
+        eao_public: long,
+        ..seal
+    };
+    for (slot, area) in ["PAK", "sealed object", "EAO"].into_iter().enumerate() {
+        let mut record = [0; RECORD_MAX];
+        let length = match slot {
+            0 => long_pak.encode(&mut record),
+            1 => long_blob.encode(&mut record),
+            _ => long_eao.encode(&mut record),
+        };
+        let mut slots = set.slots();
+        slots[slot.min(1)] = Some(&record[..length]);
+        assert_eq!(
+            refused(unlock(&mut tpm, &slots, SECRET)),
+            Error::Records(O2Error::Format),
+            "{area}"
+        );
+    }
+    println!("CHECK an over-long public area is a format error");
+
+    let mut damaged = [0; RECORD_MAX];
     let seal = set.slots()[1].unwrap();
     damaged[..seal.len()].copy_from_slice(seal);
     damaged[200] ^= 1; // inside the private area of the sealed object

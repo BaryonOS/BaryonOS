@@ -49,6 +49,8 @@ pub enum Op {
     CreateEao,
     /// Write policy → nothing. Replaces an index that an interrupted
     /// enrolment left; a TPM never starts a counter below an earlier one.
+    /// It also removes the index of a complete enrolment: the caller must
+    /// have established that no complete set exists.
     DefineEpoch,
     /// EAO authValue, wrapped EAO → nothing.
     EpochAdvance,
@@ -190,6 +192,7 @@ pub struct Exchange {
     key: Option<Name>,
     ticket: Option<VerifiedTicket>,
     refused: Option<u32>,
+    aborted: bool,
     retries: u8,
 }
 
@@ -209,6 +212,7 @@ impl Exchange {
             key: None,
             ticket: None,
             refused: None,
+            aborted: false,
             retries: RETRIES,
         }
     }
@@ -234,7 +238,8 @@ impl Exchange {
     }
 
     /// The command to send now; `None` when the exchange has ended and no
-    /// handle is left in the TPM.
+    /// handle is left in the TPM. `out` then holds authValues and `U`, and so
+    /// does the response to it: the caller must erase both buffers.
     pub fn command<'b>(&self, out: &'b mut [u8]) -> Option<Result<Command<'b>, Error>> {
         let step = self.pending()?;
         Some(
@@ -252,8 +257,27 @@ impl Exchange {
     }
 
     /// Takes the answer to the current command. An error is a protocol fault
-    /// of the TPM or the driver, never a refusal.
+    /// of the TPM or the driver, never a refusal. It aborts the exchange.
     pub fn accept(&mut self, answer: Answer) -> Result<(), Error> {
+        let accepted = self.advance(answer);
+        if accepted.is_err() {
+            self.abort();
+        }
+        accepted
+    }
+
+    /// Gives up the program, for example after a command without a readable
+    /// answer. [`Self::command`] then yields only the remaining flushes.
+    pub fn abort(&mut self) {
+        // A flush that failed is not sent again, so the exchange always ends.
+        if let Some(step @ (Do::FlushSession | Do::FlushObject(_))) = self.pending() {
+            self.forget(step);
+        }
+        // shortcut: a handle in an unreadable answer is unknown and stays loaded until a TPM reset, list the TPM's handles when a TPM shows this
+        self.aborted = true;
+    }
+
+    fn advance(&mut self, answer: Answer) -> Result<(), Error> {
         let step = self.pending().ok_or(Error::Input)?;
         match answer {
             Answer::Refused(rc) if AGAIN.contains(&rc) && self.retries > 0 => self.retries -= 1,
@@ -278,17 +302,19 @@ impl Exchange {
         Ok(())
     }
 
-    /// After the end: the reply, or the response code of the refused command.
-    pub fn outcome(&self) -> Result<&[u8], u32> {
-        match self.refused {
-            Some(rc) => Err(rc),
-            None => Ok(&self.reply[..self.op.reply_len()]),
+    /// The reply after a successful end; otherwise the response code of the
+    /// refused command, or `None` for an exchange that was aborted or has not
+    /// ended.
+    pub fn outcome(&self) -> Result<&[u8], Option<u32>> {
+        if self.aborted || self.refused.is_some() || self.pending().is_some() {
+            return Err(self.refused.filter(|_| !self.aborted));
         }
+        Ok(&self.reply[..self.op.reply_len()])
     }
 
     fn pending(&self) -> Option<Do> {
         let program = self.op.program();
-        if self.refused.is_none() && self.at < program.len() {
+        if !self.aborted && self.refused.is_none() && self.at < program.len() {
             return Some(program[self.at]);
         }
         if self.session.is_some() {
@@ -504,7 +530,7 @@ impl Exchange {
         let mut reply = self.reply.clone();
         let command = codec::encode(self.request(step)?, &mut buffer[..])?;
         decode(step, &command, bytes, &mut reply)?;
-        self.reply = reply;
+        self.reply.copy_from_slice(&reply[..]);
         if matches!(step, Do::Unseal) {
             self.session = None;
         }

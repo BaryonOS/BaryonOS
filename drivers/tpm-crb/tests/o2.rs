@@ -5,6 +5,7 @@ use nieuw_os_tpm_crb::codec::{
     self, refusal, Error, ObjectHandle, Password, PolicySession, Refusal, Request, Response,
     DIGEST, MAX_COMMAND, MAX_PRIVATE, MAX_SEALED, SEALED_ATTRIBUTES, SEALED_PUBLIC,
 };
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
 
 const SRK: u32 = 0x8000_0000;
 const ITEM: u32 = 0x8000_0001;
@@ -430,4 +431,74 @@ fn unseal_refusals_map_to_auth_fail_lockout_and_policy_fail() {
     }
     assert!(ObjectHandle::new(0x8100_0001).is_err());
     assert!(ObjectHandle::new(0x0300_0000).is_err());
+}
+
+/// An unseal with its three objects and its session loaded.
+fn loaded_exchange() -> Exchange {
+    let mut exchange = Exchange::new(Op::Unseal);
+    for handle in SRK..SRK + 3 {
+        let name = name(1)[2..].try_into().unwrap();
+        let handle = obj(handle);
+        exchange
+            .accept(Answer::Decoded(Response::Object { handle, name }))
+            .unwrap();
+    }
+    exchange
+        .accept(Answer::Decoded(Response::Session {
+            handle: session(),
+            nonce_tpm: [0; DIGEST],
+        }))
+        .unwrap();
+    exchange
+}
+/// Sends what is left, which must be flushes only, and returns the handles.
+fn flushed(exchange: &mut Exchange) -> Vec<u32> {
+    let mut handles = Vec::new();
+    let mut out = [0; MAX_COMMAND];
+    while let Some(command) = exchange.command(&mut out) {
+        let command = command.unwrap();
+        assert_eq!(command.bytes()[6..10], 0x165u32.to_be_bytes());
+        handles.push(u32::from_be_bytes(
+            command.bytes()[10..14].try_into().unwrap(),
+        ));
+        exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
+    }
+    handles
+}
+
+#[test]
+fn exchange_has_an_outcome_only_after_a_successful_end() {
+    let pcr = || {
+        Answer::Decoded(Response::Pcr {
+            update_counter: 0,
+            digest: [7; DIGEST],
+        })
+    };
+    let mut exchange = Exchange::new(Op::Pcrs);
+    assert_eq!(exchange.outcome(), Err(None));
+    exchange.accept(pcr()).unwrap();
+    assert_eq!(exchange.outcome(), Err(None));
+    exchange.accept(pcr()).unwrap();
+    assert_eq!(exchange.outcome(), Ok(&[7; 2 * DIGEST][..]));
+
+    let mut exchange = Exchange::new(Op::Pcrs);
+    exchange.accept(Answer::Refused(0x101)).unwrap();
+    assert_eq!(exchange.outcome(), Err(Some(0x101)));
+}
+
+#[test]
+fn aborted_exchange_yields_the_remaining_flushes_and_no_reply() {
+    let mut exchange = loaded_exchange();
+    let wrong = Answer::Decoded(Response::Counter(0));
+    assert_eq!(exchange.accept(wrong), Err(Error::Protocol));
+    assert_eq!(exchange.outcome(), Err(None));
+    assert_eq!(flushed(&mut exchange), [0x0300_0000, SRK, SRK + 1, SRK + 2]);
+    assert_eq!(exchange.outcome(), Err(None));
+
+    // The second abort is for the session flush: it is not sent again.
+    let mut exchange = loaded_exchange();
+    exchange.abort();
+    exchange.abort();
+    assert_eq!(flushed(&mut exchange), [SRK, SRK + 1, SRK + 2]);
+    assert_eq!(exchange.outcome(), Err(None));
 }
