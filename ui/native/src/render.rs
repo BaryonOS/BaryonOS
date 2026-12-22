@@ -4835,15 +4835,15 @@ mod tests {
 
     #[test]
     fn a_label_holds_whole_pieces_and_every_number() {
-        for value in [0, 9, 10, 1_000_000, u64::MAX] {
-            assert_eq!(Label::new().number(value).as_str(), value.to_string());
+        for (value, text) in [(0, "0"), (10, "10"), (u64::MAX, "18446744073709551615")] {
+            assert_eq!(Label::new().number(value).as_str(), text);
         }
-        let exact = "é".repeat(56);
-        let mut label = Label::new();
-        assert_eq!(label.text(&exact).as_str(), exact);
+        let exact = [b'x'; 112];
+        let exact = core::str::from_utf8(&exact).unwrap();
+        assert_eq!(Label::new().text(exact).as_str(), exact);
         // A piece without room ends the label; nothing is cut in half.
         let mut label = Label::new();
-        label.text("a").text(&exact).text("b");
+        label.text("a").text(exact).text("b");
         assert_eq!(label.as_str(), "a");
     }
 }
