@@ -8,11 +8,11 @@
 
 1. **Start condition.** All components of the release are on `main`, and one release image installs, starts and lets a person sign in. No series runs on an earlier image.
 2. **Content of a run.** Rounds of combined use for 2 hours without a restart and without a pause, then ten cold starts with work before each stop. FR-R02 keeps its network failures and full storage. Limits are frozen before the first run and are never relaxed.
-3. **Slow leaks.** After the warm-up, the same point in each round shows the same number of handles per process, no rise in memory in use, and the same free storage once deleted data is removed. A slope over a day is no longer the measure, because a short run can hide a small one.
+3. **Slow leaks.** A leak follows the number of actions, so a run counts work, not hours. After each round it closes everything and compares the same idle state exactly: after the warm-up, the same number of handles per process, no rise in memory in use, and the same free storage once deleted data is removed. A slope over a day is no longer the measure, because a short run can hide a small one.
 4. **Wear.** Each run passes its test disk to the next one. The disk holds test data only.
 5. **Faults.** Every second run injects faults under load, for RC-09. In the other runs nothing may fail.
-6. **An error ends the series.** It is repaired with a test that fails without the repair, and the series starts again at the first run on the new image.
-7. **Place.** Standard GitHub runners, started by hand, one job at a time and never as a check on a pull request. A job there ends after 6 hours, which is why a run has at most 4. If the image does not fit on such a runner, the same series runs locally.
+6. **An error ends the series.** It is repaired with a test that fails without the repair, and the series starts again at the first run on the new image. When the runner itself disappears, only that run is repeated, from the disk of the run before it. The report names which of the two happened, and what it cannot tell counts as an error.
+7. **Place.** Standard GitHub runners, started by hand, one job at a time and never as a check on a pull request. A job there ends after 6 hours, which is why a run has at most 4. Image, test disk and logs together stay below the 14 GB of storage that GitHub documents for such a runner. If they do not fit, the same series runs locally.
 
 Reference hardware runs the same series. That evidence stays open and is not replaced by runs in a virtual machine.
 

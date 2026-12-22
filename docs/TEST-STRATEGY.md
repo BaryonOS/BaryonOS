@@ -193,7 +193,7 @@ each of at most 4 hours ([ADR-ENDURANCE-SERIES-20261222](decisions/ADR-ENDURANCE
 Every second run injects faults at a fixed rate and compares message latency and
 recovery time at the start and the end. Every run compares memory, handles and free
 storage after each round of work. The series runs outside the merge queue and is not
-a pull request check. After an error or an interruption it starts again.
+a pull request check. After an error it starts again at the first run.
 
 Inject exit, fault, hang and repeated failure per service, in disposable virtual machines only. Also check that old handles fail after recovery and that the restart limit holds. Process termination alone does not represent real driver defects.
 
