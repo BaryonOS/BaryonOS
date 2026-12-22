@@ -1009,7 +1009,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Users => UI.select_user,
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
-            Page::Search => UI.search_actions(),
+            Page::Search => UI.search_actions,
             Page::Settings => self.settings.heading(self.query()),
             Page::Session => UI.session,
             Page::Capability => UI.files_access,

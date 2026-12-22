@@ -1,0 +1,2182 @@
+{
+ "format": 1,
+ "locale": "ga",
+ "name": "Gaeilge",
+ "messages": {
+  "calc_empty": {
+   "text": "Cuir ríomh isteach.",
+   "source": "0d7fcb1a",
+   "status": "ai-verified"
+  },
+  "calc_syntax": {
+   "text": "Seiceáil an ríomh.",
+   "source": "6ac3e139",
+   "status": "ai-verified"
+  },
+  "calc_zero": {
+   "text": "Ní féidir roinnt ar nialas.",
+   "source": "419684bc",
+   "status": "ai-verified"
+  },
+  "calc_range": {
+   "text": "As raon. Suas le 10 ndigit roimh an bpointe deachúil.",
+   "source": "8b3b081a",
+   "status": "ai-verified"
+  },
+  "calc_too_long": {
+   "text": "256 carachtar ar a mhéad. Coinnítear d'ionchur.",
+   "source": "aa0a6082",
+   "status": "ai-verified"
+  },
+  "calc_nesting": {
+   "text": "32 leibhéal ar a mhéad. Coinníodh an t-ionchur.",
+   "source": "cf68ea91",
+   "status": "ai-verified"
+  },
+  "calc_invalid": {
+   "text": "Úsáid digití, + - * / ( ), agus camóg nó ponc.",
+   "source": "83cb8c3a",
+   "status": "ai-verified"
+  },
+  "calc_limit": {
+   "text": "256 carachtar ar a mhéad.",
+   "source": "5c77bc55",
+   "status": "ai-verified"
+  },
+  "calc_lost": {
+   "text": "Cailleadh an nasc ionchuir.",
+   "source": "f641f9dd",
+   "status": "ai-verified"
+  },
+  "calc_paste": {
+   "text": "Ná greamaigh ach uimhreacha agus + - * / ( ).",
+   "source": "3f89f717",
+   "status": "ai-verified"
+  },
+  "calc_digits": {
+   "text": "10 ndigit ar a mhéad roimh an bpointe deachúil.",
+   "source": "34ab57f5",
+   "status": "ai-verified"
+  },
+  "calc_depth": {
+   "text": "32 leibhéal neadaithe ar a mhéad.",
+   "source": "817f7735",
+   "status": "ai-verified"
+  },
+  "calc_character": {
+   "text": "Ní cheadaítear an carachtar seo anseo.",
+   "source": "d798f48a",
+   "status": "ai-verified"
+  },
+  "previous_result": {
+   "text": "An toradh roimhe",
+   "source": "965bc324",
+   "status": "ai-verified"
+  },
+  "delete": {
+   "text": "Scrios",
+   "source": "730ead39",
+   "status": "ai-verified"
+  },
+  "copy_hint": {
+   "text": "Ctrl+C: cóipeáil an toradh",
+   "source": "d81447f7",
+   "status": "ai-verified"
+  },
+  "select_hint": {
+   "text": "Roghnaigh an toradh · Ctrl+R",
+   "source": "944f4126",
+   "status": "ai-verified"
+  },
+  "rounded": {
+   "text": "Slánaithe go 9 n-ionad de dheachúlacha.",
+   "source": "6aa2a1bd",
+   "status": "ai-verified"
+  },
+  "next": {
+   "text": "Síos: an chéad ionchur eile nó an ceann reatha",
+   "source": "a03da9cc",
+   "status": "ai-verified"
+  },
+  "previous": {
+   "text": "Suas: an ríomh roimhe",
+   "source": "68bc14a1",
+   "status": "ai-verified"
+  },
+  "undo": {
+   "text": "Cealaigh · Ctrl+Z",
+   "source": "f616ab4d",
+   "status": "ai-verified"
+  },
+  "redo": {
+   "text": "Athdhéan · Ctrl+Y",
+   "source": "fab8f424",
+   "status": "ai-verified"
+  },
+  "undo_redo": {
+   "text": "Ctrl+Z Cealaigh · Ctrl+Y Athdhéan",
+   "source": "7c82a33e",
+   "status": "ai-verified"
+  },
+  "clipboard_copied": {
+   "text": "Téacs cóipeáilte.",
+   "source": "fc86f094",
+   "status": "ai-verified"
+  },
+  "clipboard_empty": {
+   "text": "Gearrthaisce folamh.",
+   "source": "c295a530",
+   "status": "ai-verified"
+  },
+  "clipboard_selection": {
+   "text": "Roghnaigh téacs ar dtús.",
+   "source": "c1599008",
+   "status": "ai-verified"
+  },
+  "clipboard_too_long": {
+   "text": "Roghnúchán rómhór don ghearrthaisce.",
+   "source": "179ddc16",
+   "status": "ai-verified"
+  },
+  "clipboard_unavailable": {
+   "text": "Theip ar chóipeáil nó ar ghreamú. Bain triail eile as.",
+   "source": "cbba0b61",
+   "status": "ai-verified"
+  },
+  "esc_back": {
+   "text": "Siar · Esc",
+   "source": "7a7ce942",
+   "status": "ai-verified"
+  },
+  "search_compact": {
+   "text": "Ainm/inneachar",
+   "source": "35b63363",
+   "status": "ai-verified"
+  },
+  "fs_readonly_device": {
+   "text": "Inléite amháin ar an ngléas seo.",
+   "source": "b4be3954",
+   "status": "ai-verified"
+  },
+  "fs_document_opened": {
+   "text": "Doiciméad oscailte.",
+   "source": "e47673c4",
+   "status": "ai-verified"
+  },
+  "fs_unsaved_changes": {
+   "text": "Athruithe gan sábháil.",
+   "source": "efa5855f",
+   "status": "ai-verified"
+  },
+  "fs_saving": {
+   "text": "Á shábháil…",
+   "source": "23e39291",
+   "status": "ai-verified"
+  },
+  "fs_saved_device": {
+   "text": "Sábháladh ar an ngléas seo.",
+   "source": "d2fda512",
+   "status": "ai-verified"
+  },
+  "fs_renamed_pending_save": {
+   "text": "Athainmníodh. Sábháil chun an t-athrú a choinneáil.",
+   "source": "bdff96c8",
+   "status": "ai-verified"
+  },
+  "fs_restored_revision": {
+   "text": "Sábháladh inneachar níos luaithe mar leasú nua.",
+   "source": "b08644fe",
+   "status": "ai-verified"
+  },
+  "fs_restore_refresh_failed": {
+   "text": "Sábháladh an t-aischur, ach theip ar an athlódáil. Ná cuir an seanamharc seo in eagar.",
+   "source": "c0e60f8f",
+   "status": "ai-verified"
+  },
+  "fs_needs_save": {
+   "text": "Sábháil d'athruithe ar dtús, nó lean ort ag eagarthóireacht.",
+   "source": "f2a12fc1",
+   "status": "ai-verified"
+  },
+  "fs_preview_unavailable": {
+   "text": "Níl réamhamharc iomlán ar an téacs ann. Níor aischuireadh aon rud.",
+   "source": "654d18e9",
+   "status": "ai-verified"
+  },
+  "fs_search_names_only": {
+   "text": "Theip ar chuardach an inneachair. Níor seiceáladh ach ainmneacha.",
+   "source": "5da7c914",
+   "status": "ai-verified"
+  },
+  "fs_cancelled": {
+   "text": "Cealaíodh an tsábháil. Fanann do théacs oscailte.",
+   "source": "562aea14",
+   "status": "ai-verified"
+  },
+  "fs_input_lost": {
+   "text": "Cailleadh an t-ionchur. Fanann do théacs oscailte.",
+   "source": "611dc686",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_too_long": {
+   "text": "Níl spás sa ghearrthaisce don roghnúchán seo go fóill.",
+   "source": "212a3ce3",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_unavailable": {
+   "text": "Cuireadh isteach ar chóipeáil nó ar ghreamú. Bain triail eile as.",
+   "source": "f25cd93e",
+   "status": "ai-verified"
+  },
+  "fs_protected_project": {
+   "text": "Ní féidir le Comhaid an tionscadal seo a oscailt ná a aischur go fóill.",
+   "source": "c9fb7f26",
+   "status": "ai-verified"
+  },
+  "fs_protected": {
+   "text": "Comhaid chosanta",
+   "source": "687ed453",
+   "status": "ai-verified"
+  },
+  "fs_protected_title": {
+   "text": "Cosanta",
+   "source": "b0ed2633",
+   "status": "ai-verified"
+  },
+  "fs_protected_names_only": {
+   "text": "Ní chuardaítear comhaid chosanta ach de réir ainm.",
+   "source": "cb248629",
+   "status": "ai-verified"
+  },
+  "fs_not_for_protected": {
+   "text": "Ní féidir é seo le comhaid chosanta go fóill. Níor athraíodh aon rud.",
+   "source": "abe470e4",
+   "status": "ai-verified"
+  },
+  "fs_protected_unavailable": {
+   "text": "Níl comhaid chosanta ar fáil. Oibríonn comhaid eile fós.",
+   "source": "a9382c2f",
+   "status": "ai-verified"
+  },
+  "fs_protected_read_only": {
+   "text": "Ní féidir leis an ngléas seo comhaid chosanta a shábháil go fóill. Fanann an téacs oscailte.",
+   "source": "d2de7f31",
+   "status": "ai-verified"
+  },
+  "fs_protected_full": {
+   "text": "Níl spás do chomhad cosanta. Folmhaigh Scriosta le déanaí na gcomhad cosanta.",
+   "source": "a7217d81",
+   "status": "ai-verified"
+  },
+  "fs_protected_damaged": {
+   "text": "Tá an comhad cosanta seo damáistithe. Níor osclaíodh é.",
+   "source": "4c9e4d4f",
+   "status": "ai-verified"
+  },
+  "fs_name_too_long": {
+   "text": "Tá an t-ainm seo rófhada.",
+   "source": "8a4da0ea",
+   "status": "ai-verified"
+  },
+  "fs_invalid_utf8": {
+   "text": "Ní téacs bailí UTF-8 é an comhad seo.",
+   "source": "e227814f",
+   "status": "ai-verified"
+  },
+  "fs_no_free_object": {
+   "text": "Níl spás do dhoiciméad nua.",
+   "source": "a846a5ff",
+   "status": "ai-verified"
+  },
+  "fs_readonly_change_denied": {
+   "text": "Inléite amháin. Ní cheadaítear athruithe.",
+   "source": "3e6a51b8",
+   "status": "ai-verified"
+  },
+  "fs_content_too_large": {
+   "text": "Níl dóthain spáis ar fáil don téacs.",
+   "source": "a3fdfa03",
+   "status": "ai-verified"
+  },
+  "fs_conflict": {
+   "text": "Tá leagan nua ann. Fanann do théacs oscailte.",
+   "source": "34001938",
+   "status": "ai-verified"
+  },
+  "fs_storage_uncertain": {
+   "text": "Sábháil éiginnte. Fanann an téacs oscailte.",
+   "source": "afc3860c",
+   "status": "ai-verified"
+  },
+  "fs_storage_closed": {
+   "text": "Cailleadh an nasc leis an stóras. Fanann an téacs oscailte.",
+   "source": "e8bbf188",
+   "status": "ai-verified"
+  },
+  "fs_busy": {
+   "text": "Á shábháil. Fanann an téacs oscailte.",
+   "source": "1a2a5ddd",
+   "status": "ai-verified"
+  },
+  "fs_access_denied": {
+   "text": "Gan chead don doiciméad seo. Níor athraíodh aon rud.",
+   "source": "6ac283ba",
+   "status": "ai-verified"
+  },
+  "fs_foreign_device": {
+   "text": "Tá sonraí eile ar an diosca seo cheana. Níor athraíodh aon rud.",
+   "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_full": {
+   "text": "Stóras lán. Níor sábháladh. Fanann do théacs oscailte.",
+   "source": "e8385f5b",
+   "status": "ai-verified"
+  },
+  "fs_quota": {
+   "text": "Tá do chuóta lán. Níor sábháladh aon rud. Fanann do théacs oscailte.",
+   "source": "c197df84",
+   "status": "ai-verified"
+  },
+  "fs_io_failed": {
+   "text": "Theip ar léamh nó ar shábháil. Níor deimhníodh aon rud.",
+   "source": "a62bcc42",
+   "status": "ai-verified"
+  },
+  "fs_failed": {
+   "text": "Theip ar an ngníomh. Fanann do théacs oscailte.",
+   "source": "5720b93b",
+   "status": "ai-verified"
+  },
+  "fs_restored_compact": {
+   "text": "Aischuireadh mar leasú nua.",
+   "source": "b4799aac",
+   "status": "ai-verified"
+  },
+  "fs_restore_refresh_failed_compact": {
+   "text": "Aischuireadh. Athoscail roimh eagarthóireacht.",
+   "source": "c48105c9",
+   "status": "ai-verified"
+  },
+  "fs_renamed_pending_save_compact": {
+   "text": "Athainmníodh. Sábháil lena choinneáil.",
+   "source": "a4386653",
+   "status": "ai-verified"
+  },
+  "fs_needs_save_compact": {
+   "text": "Sábháil ar dtús, nó lean ort.",
+   "source": "ac53360e",
+   "status": "ai-verified"
+  },
+  "fs_assignment_failed_compact": {
+   "text": "Níor bogadh. Athoscail agus eagraigh.",
+   "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_preview_unavailable_compact": {
+   "text": "Gan réamhamharc. Níor aischuireadh dada.",
+   "source": "2d76e57d",
+   "status": "ai-verified"
+  },
+  "fs_search_names_only_compact": {
+   "text": "Theip ar chuardach inneachair. Triail arís.",
+   "source": "eace1062",
+   "status": "ai-verified"
+  },
+  "fs_cancelled_compact": {
+   "text": "Stopadh an tsábháil. Téacs fós oscailte.",
+   "source": "708657b1",
+   "status": "ai-verified"
+  },
+  "fs_input_lost_compact": {
+   "text": "Cailleadh ionchur. Téacs oscailte.",
+   "source": "a7f93632",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_too_long_compact": {
+   "text": "Roghnúchán rómhór don ghearrthaisce.",
+   "source": "c87b811d",
+   "status": "ai-verified"
+  },
+  "fs_clipboard_unavailable_compact": {
+   "text": "Earráid ghearrthaisce. Triail arís.",
+   "source": "4e8fa90e",
+   "status": "ai-verified"
+  },
+  "fs_protected_project_compact": {
+   "text": "Tionscadal gan tacaíocht fós.",
+   "source": "9e44ada8",
+   "status": "ai-verified"
+  },
+  "fs_protected_names_only_compact": {
+   "text": "Cosanta: cuardach de réir ainm amháin.",
+   "source": "f4f34492",
+   "status": "ai-verified"
+  },
+  "fs_not_for_protected_compact": {
+   "text": "Ní do chomhaid chosanta go fóill.",
+   "source": "e40b48dd",
+   "status": "ai-verified"
+  },
+  "fs_protected_unavailable_compact": {
+   "text": "Níl comhaid chosanta ar fáil.",
+   "source": "b14297d7",
+   "status": "ai-verified"
+  },
+  "fs_protected_read_only_compact": {
+   "text": "Ní féidir comhaid chosanta a shábháil fós.",
+   "source": "4584a2c1",
+   "status": "ai-verified"
+  },
+  "fs_protected_full_compact": {
+   "text": "Lán. Folmhaigh Scriosta le déanaí.",
+   "source": "ab4a7355",
+   "status": "ai-verified"
+  },
+  "fs_protected_damaged_compact": {
+   "text": "Damáistithe. Níor osclaíodh an comhad.",
+   "source": "05f0217e",
+   "status": "ai-verified"
+  },
+  "fs_invalid_utf8_compact": {
+   "text": "Ní téacs bailí UTF-8 é.",
+   "source": "3ea70867",
+   "status": "ai-verified"
+  },
+  "fs_no_free_object_compact": {
+   "text": "Níl spás do dhoiciméad nua.",
+   "source": "9d31eff6",
+   "status": "ai-verified"
+  },
+  "fs_readonly_change_denied_compact": {
+   "text": "Inléite amháin. Ní féidir athrú.",
+   "source": "6c1dae24",
+   "status": "ai-verified"
+  },
+  "fs_content_too_large_compact": {
+   "text": "Níl dóthain spáis don téacs.",
+   "source": "875a867a",
+   "status": "ai-verified"
+  },
+  "fs_conflict_compact": {
+   "text": "Leagan nua. Fanann do théacs oscailte.",
+   "source": "7fdd1800",
+   "status": "ai-verified"
+  },
+  "fs_storage_closed_compact": {
+   "text": "Stóras dínasctha. Téacs oscailte.",
+   "source": "64381593",
+   "status": "ai-verified"
+  },
+  "fs_full_compact": {
+   "text": "Stóras lán. Níor sábháladh an téacs.",
+   "source": "d88914cd",
+   "status": "ai-verified"
+  },
+  "fs_quota_compact": {
+   "text": "Cuóta lán. Níor sábháladh an téacs.",
+   "source": "4b0242f9",
+   "status": "ai-verified"
+  },
+  "fs_io_failed_compact": {
+   "text": "Earráid I/A. Níor deimhníodh dada.",
+   "source": "fa4307a5",
+   "status": "ai-verified"
+  },
+  "fs_access_denied_compact": {
+   "text": "Gan chead. Níor athraíodh dada.",
+   "source": "cbd88ef2",
+   "status": "ai-verified"
+  },
+  "fs_foreign_device_compact": {
+   "text": "Níl an diosca folamh. Níor athraíodh dada.",
+   "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_failed_compact": {
+   "text": "Theip air. Fanann do théacs oscailte.",
+   "source": "40b732c9",
+   "status": "ai-verified"
+  },
+  "desktop": {
+   "text": "Deasc",
+   "source": "9bd88f24",
+   "status": "ai-verified"
+  },
+  "windows": {
+   "text": "Fuinneoga",
+   "source": "d598026a",
+   "status": "ai-verified"
+  },
+  "sign_out": {
+   "text": "Sínigh amach",
+   "source": "48f0d3d3",
+   "status": "ai-verified"
+  },
+  "files": {
+   "text": "Comhaid",
+   "source": "abc7e989",
+   "status": "ai-verified"
+  },
+  "projects": {
+   "text": "Tionscadail",
+   "source": "04e2a972",
+   "status": "ai-verified"
+  },
+  "menu": {
+   "text": "Roghchlár",
+   "source": "99af6606",
+   "status": "ai-verified"
+  },
+  "search": {
+   "text": "Cuardaigh",
+   "source": "49c266ba",
+   "status": "ai-verified"
+  },
+  "documents": {
+   "text": "Doiciméid",
+   "source": "b4e929d8",
+   "status": "ai-verified"
+  },
+  "new": {
+   "text": "Nua",
+   "source": "18fdd549",
+   "status": "ai-verified"
+  },
+  "new_document": {
+   "text": "Doiciméad nua",
+   "source": "1b268440",
+   "status": "ai-verified"
+  },
+  "editor_back": {
+   "text": "Siar",
+   "source": "76900f1b",
+   "status": "ai-verified"
+  },
+  "editor_read": {
+   "text": "Léigh",
+   "source": "9b9a8d05",
+   "status": "ai-verified"
+  },
+  "editor_write": {
+   "text": "Scríobh",
+   "source": "3f00927a",
+   "status": "ai-verified"
+  },
+  "editor_read_f4": {
+   "text": "Léigh · F4",
+   "source": "453b537a",
+   "status": "ai-verified"
+  },
+  "editor_write_f4": {
+   "text": "Scríobh · F4",
+   "source": "c93439ad",
+   "status": "ai-verified"
+  },
+  "editor_cancel": {
+   "text": "Cealaigh",
+   "source": "19766ed6",
+   "status": "ai-verified"
+  },
+  "editor_save": {
+   "text": "Sábháil",
+   "source": "1509f561",
+   "status": "ai-verified"
+  },
+  "editor_cancel_save": {
+   "text": "Cealaigh an tsábháil",
+   "source": "766fb085",
+   "status": "ai-verified"
+  },
+  "editor_rename": {
+   "text": "Athainmnigh",
+   "source": "3064d79a",
+   "status": "ai-verified"
+  },
+  "editor_organize": {
+   "text": "Eagraigh",
+   "source": "29cc2fca",
+   "status": "ai-verified"
+  },
+  "editor_history": {
+   "text": "Stair",
+   "source": "0e769600",
+   "status": "ai-verified"
+  },
+  "editor_rename_hint": {
+   "text": "Athainmnigh · F2",
+   "source": "29eee5bc",
+   "status": "ai-verified"
+  },
+  "editor_history_hint": {
+   "text": "Stair na leaganacha · Alt+H",
+   "source": "68b46241",
+   "status": "ai-verified"
+  },
+  "editor_actions": {
+   "text": "Gníomhartha doiciméid",
+   "source": "97fa0725",
+   "status": "ai-verified"
+  },
+  "editor_open_actions": {
+   "text": "Oscail gníomhartha doiciméid",
+   "source": "6d00dc1d",
+   "status": "ai-verified"
+  },
+  "editor_document": {
+   "text": "Doiciméad",
+   "source": "d6bd8c0a",
+   "status": "ai-verified"
+  },
+  "editor_name": {
+   "text": "Ainm an doiciméid",
+   "source": "380b3582",
+   "status": "ai-verified"
+  },
+  "editor_name_taken": {
+   "text": "Ainm in úsáid. Roghnaigh ceann eile",
+   "source": "11d5ab1a",
+   "status": "ai-verified"
+  },
+  "editor_select_all": {
+   "text": "Roghnaigh uile",
+   "source": "1fc9a387",
+   "status": "ai-verified"
+  },
+  "editor_on_device": {
+   "text": "Ar an ngléas seo",
+   "source": "38b9d88c",
+   "status": "ai-verified"
+  },
+  "editor_read_mode": {
+   "text": "Mód léite",
+   "source": "ded8bbe4",
+   "status": "ai-verified"
+  },
+  "editor_edit_mode": {
+   "text": "Léigh agus cuir in eagar",
+   "source": "03b53d7b",
+   "status": "ai-verified"
+  },
+  "editor_read_only": {
+   "text": "Inléite amháin",
+   "source": "8ac76735",
+   "status": "ai-verified"
+  },
+  "editor_revision": {
+   "text": "Leasú",
+   "source": "2e516d68",
+   "status": "ai-verified"
+  },
+  "editor_discard": {
+   "text": "Cuileáil athruithe",
+   "source": "f9bfa3dc",
+   "status": "ai-verified"
+  },
+  "editor_unsaved": {
+   "text": "Athruithe gan sábháil",
+   "source": "a710c2b9",
+   "status": "ai-verified"
+  },
+  "editor_close_app": {
+   "text": "Dún an aip",
+   "source": "2e99a1bc",
+   "status": "ai-verified"
+  },
+  "editor_save_or_discard": {
+   "text": "Sábháil nó cuileáil d'athruithe.",
+   "source": "74fd68a2",
+   "status": "ai-verified"
+  },
+  "editor_save_or_return": {
+   "text": "Sábháil d'athruithe nó téigh siar.",
+   "source": "69bd26bc",
+   "status": "ai-verified"
+  },
+  "fs_unreadable_name": {
+   "text": "Ainm doléite",
+   "source": "b46c42ed",
+   "status": "ai-verified"
+  },
+  "fs_item": {
+   "text": "Doiciméad · Ar an ngléas seo",
+   "source": "28868869",
+   "status": "ai-verified"
+  },
+  "fs_view_versions": {
+   "text": "Féach ar leaganacha",
+   "source": "f243c308",
+   "status": "ai-verified"
+  },
+  "fs_no_matches": {
+   "text": "Gan torthaí",
+   "source": "a43619f3",
+   "status": "ai-verified"
+  },
+  "fs_change_query": {
+   "text": "Athraigh nó glan do chuardach.",
+   "source": "b736990e",
+   "status": "ai-verified"
+  },
+  "fs_change_query_short": {
+   "text": "Athraigh do chuardach.",
+   "source": "74973ac5",
+   "status": "ai-verified"
+  },
+  "fs_create_short": {
+   "text": "Cruthaigh do chéad doiciméad.",
+   "source": "3ed50b45",
+   "status": "ai-verified"
+  },
+  "fs_recent": {
+   "text": "Scriosta le déanaí",
+   "source": "90a0c00f",
+   "status": "ai-verified"
+  },
+  "fs_recent_short": {
+   "text": "Scriosta",
+   "source": "b48ff39c",
+   "status": "ai-verified"
+  },
+  "fs_recent_hint": {
+   "text": "Scriosta le déanaí · Alt+R",
+   "source": "089d6020",
+   "status": "ai-verified"
+  },
+  "fs_deleted_empty": {
+   "text": "Níl aon chomhad scriosta le déanaí.",
+   "source": "676a099d",
+   "status": "ai-verified"
+  },
+  "fs_restore": {
+   "text": "Aischuir",
+   "source": "a76e13b9",
+   "status": "ai-verified"
+  },
+  "fs_purge": {
+   "text": "Scrios go buan",
+   "source": "280b10c8",
+   "status": "ai-verified"
+  },
+  "fs_purge_short": {
+   "text": "Scrios go deo",
+   "source": "42b4896d",
+   "status": "ai-verified"
+  },
+  "fs_erase": {
+   "text": "Léirscrios",
+   "source": "511a2da0",
+   "status": "ai-verified"
+  },
+  "fs_delete": {
+   "text": "Scrios",
+   "source": "e2d0a549",
+   "status": "ai-verified"
+  },
+  "fs_moved_to_deleted": {
+   "text": "Bogadh go Scriosta le déanaí.",
+   "source": "7538e269",
+   "status": "ai-verified"
+  },
+  "fs_undeleted": {
+   "text": "Aischuireadh.",
+   "source": "54fb6e45",
+   "status": "ai-verified"
+  },
+  "fs_purge_refresh_failed": {
+   "text": "Léirscriosadh. Theip ar an athnuachan.",
+   "source": "a80eddc0",
+   "status": "ai-verified"
+  },
+  "fs_purged": {
+   "text": "Scriosadh go buan.",
+   "source": "4065b223",
+   "status": "ai-verified"
+  },
+  "fs_deleted_help": {
+   "text": "Aischuireann Enter. Fiafraíonn Shift+Delete faoi léirscrios.",
+   "source": "69609dbf",
+   "status": "ai-verified"
+  },
+  "fs_purge_title": {
+   "text": "Scrios go buan?",
+   "source": "c1b15a37",
+   "status": "ai-verified"
+  },
+  "fs_purge_warning": {
+   "text": "Léirscriosann sé seo an comhad agus gach leagan.",
+   "source": "e6a6c6d2",
+   "status": "ai-verified"
+  },
+  "fs_refresh": {
+   "text": "Athnuaigh",
+   "source": "0e916101",
+   "status": "ai-verified"
+  },
+  "fs_previous": {
+   "text": "Comhaid roimhe",
+   "source": "49d103d4",
+   "status": "ai-verified"
+  },
+  "fs_next": {
+   "text": "Na chéad chomhaid eile",
+   "source": "1e90d3a7",
+   "status": "ai-verified"
+  },
+  "editor_previous": {
+   "text": "An leagan roimhe",
+   "source": "21d886b7",
+   "status": "ai-verified"
+  },
+  "editor_earlier": {
+   "text": "Leagan níos luaithe",
+   "source": "e12fd2a2",
+   "status": "ai-verified"
+  },
+  "editor_content": {
+   "text": "Inneachar níos luaithe",
+   "source": "d7bb1401",
+   "status": "ai-verified"
+  },
+  "editor_all": {
+   "text": "Gach doiciméad",
+   "source": "68a6651b",
+   "status": "ai-verified"
+  },
+  "editor_return": {
+   "text": "Siar gan athruithe",
+   "source": "6cb8ee48",
+   "status": "ai-verified"
+  },
+  "editor_restore": {
+   "text": "Aischuir mar leagan nua",
+   "source": "0323dd89",
+   "status": "ai-verified"
+  },
+  "editor_apply_name": {
+   "text": "Cuir an t-ainm i bhfeidhm",
+   "source": "7528a48f",
+   "status": "ai-verified"
+  },
+  "editor_apply": {
+   "text": "Cuir i bhfeidhm",
+   "source": "31e392d1",
+   "status": "ai-verified"
+  },
+  "editor_rename_title": {
+   "text": "Ainmnigh do dhoiciméad",
+   "source": "1760fc08",
+   "status": "ai-verified"
+  },
+  "editor_rename_help": {
+   "text": "Sábháiltear an t-ainm leis an téacs.",
+   "source": "970690f0",
+   "status": "ai-verified"
+  },
+  "editor_versions": {
+   "text": "Stair na leaganacha",
+   "source": "a6df11e7",
+   "status": "ai-verified"
+  },
+  "editor_restore_help": {
+   "text": "Le haischur, sábháiltear an téacs níos luaithe mar leasú nua.",
+   "source": "00253f1d",
+   "status": "ai-verified"
+  },
+  "editor_no_preview": {
+   "text": "Níl réamhamharc iomlán ar fáil. Níor aischuireadh aon rud.",
+   "source": "9b783f12",
+   "status": "ai-verified"
+  },
+  "editor_lines": {
+   "text": "Línte",
+   "source": "3b26a542",
+   "status": "ai-verified"
+  },
+  "editor_of": {
+   "text": "as",
+   "source": "28391d3b",
+   "status": "ai-verified"
+  },
+  "editor_truncated": {
+   "text": "Réamhamharc páirteach",
+   "source": "f8be2372",
+   "status": "ai-verified"
+  },
+  "search_files": {
+   "text": "Cuardaigh de réir ainm nó inneachair",
+   "source": "e75ef3d6",
+   "status": "ai-verified"
+  },
+  "search_hint": {
+   "text": "Cuardaigh de réir ainm nó inneachair · Ctrl+F",
+   "source": "c8a35b16",
+   "status": "ai-verified"
+  },
+  "device": {
+   "text": "An gléas seo",
+   "source": "d052579c",
+   "status": "ai-verified"
+  },
+  "ready": {
+   "text": "Do chomhaid ar an ngléas seo.",
+   "source": "e05ffbf7",
+   "status": "ai-verified"
+  },
+  "empty": {
+   "text": "Gan doiciméid fós",
+   "source": "93e0ee61",
+   "status": "ai-verified"
+  },
+  "create_first": {
+   "text": "Cruthaigh doiciméad chun tosú.",
+   "source": "bc5d2664",
+   "status": "ai-verified"
+  },
+  "load_failed": {
+   "text": "Níorbh fhéidir do chomhaid a lódáil.",
+   "source": "cfd115ac",
+   "status": "ai-verified"
+  },
+  "loading": {
+   "text": "Do chomhaid á lódáil…",
+   "source": "13d6145b",
+   "status": "ai-verified"
+  },
+  "choose_project": {
+   "text": "Roghnaigh tionscadal",
+   "source": "8ba607b1",
+   "status": "ai-verified"
+  },
+  "back_files": {
+   "text": "Siar go Comhaid",
+   "source": "a428b8ae",
+   "status": "ai-verified"
+  },
+  "move_project": {
+   "text": "Cuir le tionscadal · Ctrl+G",
+   "source": "23ccae7d",
+   "status": "ai-verified"
+  },
+  "project_name": {
+   "text": "Ainm an tionscadail",
+   "source": "25498193",
+   "status": "ai-verified"
+  },
+  "new_project": {
+   "text": "Tionscadal nua",
+   "source": "a41eb2bf",
+   "status": "ai-verified"
+  },
+  "no_project": {
+   "text": "Gan tionscadal",
+   "source": "f34c2be0",
+   "status": "ai-verified"
+  },
+  "save_project": {
+   "text": "Sábháil i dtionscadal",
+   "source": "fa09ff8c",
+   "status": "ai-verified"
+  },
+  "saved_project": {
+   "text": "Sábháladh an doiciméad sa tionscadal.",
+   "source": "d514d2b2",
+   "status": "ai-verified"
+  },
+  "assignment_failed": {
+   "text": "Sábháladh an tionscadal. Doiciméad gan athrú. Athoscail é sula mbaineann tú triail eile as.",
+   "source": "639756a9",
+   "status": "ai-verified"
+  },
+  "pick_project": {
+   "text": "Roghnaigh tionscadal nó ainmnigh ceann nua.",
+   "source": "4e053d70",
+   "status": "ai-verified"
+  },
+  "organize": {
+   "text": "Eagraigh comhaid",
+   "source": "c5a5761c",
+   "status": "ai-verified"
+  },
+  "browse": {
+   "text": "Féach ar gach comhad, ar dhoiciméid gan tionscadal nó ar thionscadal.",
+   "source": "82f03d3d",
+   "status": "ai-verified"
+  },
+  "empty_files": {
+   "text": "Gan doiciméid fós. Cruthaigh ceann i gComhaid.",
+   "source": "b585480d",
+   "status": "ai-verified"
+  },
+  "open_files": {
+   "text": "Oscail Comhaid chun do leabharlann a lódáil.",
+   "source": "3ce7ec68",
+   "status": "ai-verified"
+  },
+  "search_prompt": {
+   "text": "Cuardaigh…",
+   "source": "7336265a",
+   "status": "ai-verified"
+  },
+  "desktop_title": {
+   "text": "Baryon OS · Deasc",
+   "source": "6d9304e3",
+   "status": "ai-verified"
+  },
+  "resume_desktop": {
+   "text": "Lean ort ón áit ar stop tú",
+   "source": "dfbc51e0",
+   "status": "ai-verified"
+  },
+  "vm_guest": {
+   "text": "Aoi · tástáil VM",
+   "source": "4ea85478",
+   "status": "ai-verified"
+  },
+  "device_documents": {
+   "text": "Doiciméid ar an ngléas seo",
+   "source": "09b14eaa",
+   "status": "ai-verified"
+  },
+  "library": {
+   "text": "Do leabharlann",
+   "source": "1ad84286",
+   "status": "ai-verified"
+  },
+  "open_action": {
+   "text": "Oscail",
+   "source": "ed077f3d",
+   "status": "ai-verified"
+  },
+  "storage_error": {
+   "text": "Earráid stórais",
+   "source": "a1645367",
+   "status": "ai-verified"
+  },
+  "no_space": {
+   "text": "Gan spás",
+   "source": "3f5f3b0e",
+   "status": "ai-verified"
+  },
+  "failed": {
+   "text": "Theip air.",
+   "source": "794548f2",
+   "status": "ai-verified"
+  },
+  "no_matching_documents": {
+   "text": "Níl aon doiciméad a mheaitseálann an cuardach seo.",
+   "source": "1b6c5ce1",
+   "status": "ai-verified"
+  },
+  "empty_short": {
+   "text": "Folamh",
+   "source": "c6c094bc",
+   "status": "ai-verified"
+  },
+  "open_app": {
+   "text": "Oscail aip",
+   "source": "e51c6b48",
+   "status": "ai-verified"
+  },
+  "document_ready": {
+   "text": "Doiciméad réidh",
+   "source": "9fbbc58e",
+   "status": "ai-verified"
+  },
+  "no_app_found": {
+   "text": "Níor aimsíodh aip",
+   "source": "543446ee",
+   "status": "ai-verified"
+  },
+  "short_weekdays": {
+   "text": "Luan Máirt Céad Déar Aoine Sath Domh",
+   "source": "b83cdf69",
+   "status": "ai-verified"
+  },
+  "short_months": {
+   "text": "Ean Feabh Márta Aib Beal Meith Iúil Lún MFómh DFómh Samh Noll",
+   "source": "4864b416",
+   "status": "ai-verified"
+  },
+  "minimized": {
+   "text": "Íoslaghdaithe",
+   "source": "9960a4ce",
+   "status": "ai-verified"
+  },
+  "not_installed": {
+   "text": "Níl an aip seo san íomhá seo.",
+   "source": "87b02e8d",
+   "status": "ai-verified"
+  },
+  "not_responding": {
+   "text": "Níl an fhuinneog ag freagairt",
+   "source": "3278cbc5",
+   "status": "ai-verified"
+  },
+  "window_unavailable": {
+   "text": "Níl an fhuinneog ar fáil",
+   "source": "83fc6616",
+   "status": "ai-verified"
+  },
+  "switch_unavailable": {
+   "text": "Níl ar fáil",
+   "source": "ca184496",
+   "status": "ai-verified"
+  },
+  "switch_selected": {
+   "text": "Roghnaithe",
+   "source": "57fd7a0c",
+   "status": "ai-verified"
+  },
+  "switch_open": {
+   "text": "Fuinneog oscailte",
+   "source": "14fc93d0",
+   "status": "ai-verified"
+  },
+  "switch_hint": {
+   "text": "Tab: roghnaigh · Scaoil Alt nó brúigh Enter · Esc: cealaigh",
+   "source": "e1be1f04",
+   "status": "ai-verified"
+  },
+  "windows_hint": {
+   "text": "Tab: roghnaigh · Enter: oscail · Esc: cealaigh",
+   "source": "633715cd",
+   "status": "ai-verified"
+  },
+  "no_windows": {
+   "text": "Gan fuinneoga oscailte.",
+   "source": "69c36b9c",
+   "status": "ai-verified"
+  },
+  "dismiss_notice": {
+   "text": "Ruaig",
+   "source": "48845bff",
+   "status": "ai-verified"
+  },
+  "no_notifications": {
+   "text": "Gan fógraí",
+   "source": "cbce2040",
+   "status": "ai-verified"
+  },
+  "notice_hint": {
+   "text": "Tab: roghnaigh · Delete: ruaig · Esc: dún",
+   "source": "d00a72a7",
+   "status": "ai-verified"
+  },
+  "minimize_window": {
+   "text": "Íoslaghdaigh",
+   "source": "d72e311c",
+   "status": "ai-verified"
+  },
+  "arrange_windows": {
+   "text": "Cóirigh fuinneoga",
+   "source": "6f0c2063",
+   "status": "ai-verified"
+  },
+  "show_windows": {
+   "text": "Taispeáin gach fuinneog",
+   "source": "b21204a4",
+   "status": "ai-verified"
+  },
+  "focus_window": {
+   "text": "Fócasaigh an fhuinneog seo",
+   "source": "7b31e9bd",
+   "status": "ai-verified"
+  },
+  "close_window": {
+   "text": "Dún · Alt+F4",
+   "source": "ad20cd6b",
+   "status": "ai-verified"
+  },
+  "move_window": {
+   "text": "Bog · Alt+F7",
+   "source": "70edf120",
+   "status": "ai-verified"
+  },
+  "resume_work": {
+   "text": "FUINNEOGA OSCAILTE",
+   "source": "3bb2bc5a",
+   "status": "ai-verified"
+  },
+  "find_window": {
+   "text": "Cuardaigh fuinneoga oscailte",
+   "source": "4b8b95fb",
+   "status": "ai-verified"
+  },
+  "no_matching_window": {
+   "text": "Gan fuinneoga a mheaitseálann",
+   "source": "5b344083",
+   "status": "ai-verified"
+  },
+  "enter_key": {
+   "text": "Enter",
+   "source": "dc8659db",
+   "status": "ai-verified"
+  },
+  "choose_window": {
+   "text": "Saigheadeochracha: roghnaigh · Enter: oscail",
+   "source": "7bd031b9",
+   "status": "ai-verified"
+  },
+  "internet_unverified": {
+   "text": "Níor fíoraíodh rochtain idirlín.",
+   "source": "9c18d887",
+   "status": "ai-verified"
+  },
+  "closed": {
+   "text": "Tá an aip seo dúnta.",
+   "source": "edea68ef",
+   "status": "ai-verified"
+  },
+  "theme_changed": {
+   "text": "Athraíodh an chuma don seisiún seo.",
+   "source": "0a9c0c7d",
+   "status": "ai-verified"
+  },
+  "rights_error": {
+   "text": "Ní féidir ceadanna a fháil faoi láthair.",
+   "source": "ec2b2e30",
+   "status": "ai-verified"
+  },
+  "recovery_error": {
+   "text": "Níl socruithe athshlánaithe ar fáil faoi láthair.",
+   "source": "b524a5a0",
+   "status": "ai-verified"
+  },
+  "lock_welcome": {
+   "text": "Fáilte",
+   "source": "0e2226b5",
+   "status": "ai-verified"
+  },
+  "clock_utc": {
+   "text": "Am an chórais · UTC",
+   "source": "4dae7b3f",
+   "status": "ai-verified"
+  },
+  "clock_missing": {
+   "text": "Níl dáta ná am ar fáil fós",
+   "source": "19e68387",
+   "status": "ai-verified"
+  },
+  "locked": {
+   "text": "Faoi ghlas",
+   "source": "a424e33d",
+   "status": "ai-verified"
+  },
+  "long_weekdays": {
+   "text": "Dé Luain Dé Máirt Dé Céadaoin Déardaoin Dé hAoine Dé Sathairn Dé Domhnaigh",
+   "source": "a951045c",
+   "status": "ai-verified"
+  },
+  "long_months": {
+   "text": "Eanáir Feabhra Márta Aibreán Bealtaine Meitheamh Iúil Lúnasa Meán Fómhair Deireadh Fómhair Samhain Nollaig",
+   "source": "61f6e4e0",
+   "status": "ai-verified"
+  },
+  "select_user": {
+   "text": "Cé atá ag síniú isteach?",
+   "source": "a515b637",
+   "status": "ai-verified"
+  },
+  "sign_in": {
+   "text": "Sínigh isteach",
+   "source": "bfd402b2",
+   "status": "ai-verified"
+  },
+  "session": {
+   "text": "Seisiún",
+   "source": "6959b415",
+   "status": "ai-verified"
+  },
+  "pick_local_profile": {
+   "text": "Roghnaigh próifíl ar an ngléas seo.",
+   "source": "696d24b4",
+   "status": "ai-verified"
+  },
+  "guest_no_keys": {
+   "text": "Aoi poiblí VM · gan eochracha pearsanta",
+   "source": "23a5584e",
+   "status": "ai-verified"
+  },
+  "local_profile": {
+   "text": "Próifíl áitiúil ar an ngléas seo",
+   "source": "221311ae",
+   "status": "ai-verified"
+  },
+  "no_account_service": {
+   "text": "Níl seirbhís chuntas ann fós. Ná cuir pasfhocal isteach.",
+   "source": "abda1fbc",
+   "status": "ai-verified"
+  },
+  "public_session": {
+   "text": "Seisiún tástála poiblí VM",
+   "source": "0d7836bd",
+   "status": "ai-verified"
+  },
+  "guest_entry": {
+   "text": "Aoi VM · seisiún tástála poiblí",
+   "source": "227f33c9",
+   "status": "ai-verified"
+  },
+  "no_linked_user": {
+   "text": "Úsáideoir áitiúil · gan nascadh fós",
+   "source": "88837962",
+   "status": "ai-verified"
+  },
+  "new_profile": {
+   "text": "Próifíl nua",
+   "source": "fcf4f3f4",
+   "status": "ai-verified"
+  },
+  "back_to_lock": {
+   "text": "Siar chuig an scáileán glasála",
+   "source": "58ea0b11",
+   "status": "ai-verified"
+  },
+  "open_guest": {
+   "text": "Oscail seisiún tástála",
+   "source": "253e1dc2",
+   "status": "ai-verified"
+  },
+  "password": {
+   "text": "Pasfhocal",
+   "source": "e7cf3ef4",
+   "status": "ai-verified"
+  },
+  "fingerprint_missing": {
+   "text": "Méarlorg · níl braiteoir ar fáil",
+   "source": "88e02894",
+   "status": "ai-verified"
+  },
+  "fido_missing": {
+   "text": "Eochair FIDO2 · níl an tseirbhís ar fáil",
+   "source": "9da2b82d",
+   "status": "ai-verified"
+  },
+  "sign_in_unavailable": {
+   "text": "Níl síniú isteach ar fáil faoi láthair.",
+   "source": "d52a6813",
+   "status": "ai-verified"
+  },
+  "checking": {
+   "text": "Á sheiceáil…",
+   "source": "ec963ffc",
+   "status": "ai-verified"
+  },
+  "wrong_password": {
+   "text": "Pasfhocal mícheart",
+   "source": "14b55f3d",
+   "status": "ai-verified"
+  },
+  "sign_in_timeout": {
+   "text": "Thóg sé sin rófhada. Bain triail eile as.",
+   "source": "36bb331f",
+   "status": "ai-verified"
+  },
+  "enter_password": {
+   "text": "Cuir isteach do phasfhocal.",
+   "source": "f0d4a579",
+   "status": "ai-verified"
+  },
+  "method_unavailable": {
+   "text": "Níl ar fáil. Fanann do sheisiún faoi ghlas.",
+   "source": "a60664e1",
+   "status": "ai-verified"
+  },
+  "retry_prefix": {
+   "text": "An iomarca iarrachtaí. Bain triail eile as i gceann ",
+   "source": "021db289",
+   "status": "ai-verified"
+  },
+  "retry_suffix": {
+   "text": " s.",
+   "source": "5ec0e2ef",
+   "status": "ai-verified"
+  },
+  "device_storage": {
+   "text": "Stóras: ar an ngléas seo",
+   "source": "2a50db42",
+   "status": "ai-verified"
+  },
+  "language_input": {
+   "text": "Teanga: Gaeilge · méarchlár agus luch",
+   "source": "d21fd426",
+   "status": "ai-verified"
+  },
+  "setup_language": {
+   "text": "Teanga agus ionchur",
+   "source": "c1c53072",
+   "status": "ai-verified"
+  },
+  "profile_name": {
+   "text": "Ainm na próifíle",
+   "source": "d3663280",
+   "status": "ai-verified"
+  },
+  "setup_storage": {
+   "text": "Stóras",
+   "source": "a69c4dec",
+   "status": "ai-verified"
+  },
+  "summary": {
+   "text": "Achoimre",
+   "source": "8e76a94a",
+   "status": "ai-verified"
+  },
+  "create_here": {
+   "text": "Cruthaigh próifíl áitiúil ar an ngléas seo.",
+   "source": "0a465e95",
+   "status": "ai-verified"
+  },
+  "single_language": {
+   "text": "Tá teanga agus ionchur seasta sa leagan seo.",
+   "source": "effa35a8",
+   "status": "ai-verified"
+  },
+  "name_prompt": {
+   "text": "Roghnaigh ainm don phróifíl seo.",
+   "source": "8b4c62a8",
+   "status": "ai-verified"
+  },
+  "choose_password": {
+   "text": "Roghnaigh pasfhocal agus deimhnigh é.",
+   "source": "d94ffe63",
+   "status": "ai-verified"
+  },
+  "no_vendor": {
+   "text": "Ní gá cuntas díoltóra.",
+   "source": "930ec51f",
+   "status": "ai-verified"
+  },
+  "verify_choices": {
+   "text": "Seiceáil na roghanna agus cruthaigh an phróifíl.",
+   "source": "64c39600",
+   "status": "ai-verified"
+  },
+  "enter_profile_name": {
+   "text": "Cuir isteach ainm próifíle.",
+   "source": "0147df87",
+   "status": "ai-verified"
+  },
+  "set_password": {
+   "text": "Cuir isteach pasfhocal.",
+   "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_mismatch": {
+   "text": "Ní hionann na pasfhocail",
+   "source": "b6eb82cd",
+   "status": "ai-verified"
+  },
+  "profile_prefix": {
+   "text": "Ainm na próifíle: ",
+   "source": "dcf8411a",
+   "status": "ai-verified"
+  },
+  "profile_created": {
+   "text": "Cruthaíodh an phróifíl. Sínigh isteach.",
+   "source": "a68678f0",
+   "status": "ai-verified"
+  },
+  "setup_unavailable": {
+   "text": "Níl cruthú próifíle ar fáil sa leagan seo.",
+   "source": "7bf68e78",
+   "status": "ai-verified"
+  },
+  "setup_failed": {
+   "text": "Níorbh fhéidir an phróifíl a chruthú.",
+   "source": "375ca828",
+   "status": "ai-verified"
+  },
+  "setup_next": {
+   "text": "Ar aghaidh",
+   "source": "1ff57a29",
+   "status": "ai-verified"
+  },
+  "confirm_password": {
+   "text": "Deimhnigh an pasfhocal",
+   "source": "5ac265f3",
+   "status": "ai-verified"
+  },
+  "create_profile": {
+   "text": "Cruthaigh próifíl",
+   "source": "61d30d99",
+   "status": "ai-verified"
+  },
+  "permission_example": {
+   "text": "Iarratas samplach. Ní thabharfar aon rochtain.",
+   "source": "b9fb3f95",
+   "status": "ai-verified"
+  },
+  "broker_missing": {
+   "text": "Tabhair rochtain · níl an tseirbhís ar fáil",
+   "source": "590b58bc",
+   "status": "ai-verified"
+  },
+  "animations_off": {
+   "text": "Níl beochaintí san amharc seo.",
+   "source": "7e9e0d19",
+   "status": "ai-verified"
+  },
+  "service_missing": {
+   "text": "Níl seirbhís an chórais ar fáil.",
+   "source": "e0d7ef7d",
+   "status": "ai-verified"
+  },
+  "settings_defaulted": {
+   "text": "Níor aimsíodh socruithe sábháilte. Tá na réamhshocruithe in úsáid.",
+   "source": "238ec84b",
+   "status": "ai-verified"
+  },
+  "reset_settings": {
+   "text": "Athchóirigh réamhshocruithe",
+   "source": "602f8e63",
+   "status": "ai-verified"
+  },
+  "undo_reset": {
+   "text": "Cealaigh an t-athshocrú",
+   "source": "c4961cf5",
+   "status": "ai-verified"
+  },
+  "settings_already_default": {
+   "text": "Réamhshocruithe in úsáid cheana.",
+   "source": "066830b2",
+   "status": "ai-verified"
+  },
+  "settings_reset": {
+   "text": "Athchóiríodh na réamhshocruithe.",
+   "source": "3f680033",
+   "status": "ai-verified"
+  },
+  "settings_restored": {
+   "text": "Athchóiríodh na socruithe roimhe.",
+   "source": "23c8accf",
+   "status": "ai-verified"
+  },
+  "settings_not_saved": {
+   "text": "Níorbh fhéidir an socrú a shábháil.",
+   "source": "9202743e",
+   "status": "ai-verified"
+  },
+  "welcome": {
+   "text": "Fáilte go Baryon OS",
+   "source": "75205b82",
+   "status": "ai-verified"
+  },
+  "product": {
+   "text": "Baryon OS",
+   "source": "231248e6",
+   "status": "ai-verified"
+  },
+  "settings": {
+   "text": "Socruithe",
+   "source": "74a883a0",
+   "status": "ai-verified"
+  },
+  "orbit": {
+   "text": "Orbit, duga",
+   "source": "5a3b8210",
+   "status": "ai-verified"
+  },
+  "haven": {
+   "text": "Haven",
+   "source": "a7a60ab4",
+   "status": "ai-verified"
+  },
+  "calculator": {
+   "text": "Áireamhán",
+   "source": "668b8045",
+   "status": "ai-verified"
+  },
+  "photos": {
+   "text": "Grianghraif",
+   "source": "5e3147ab",
+   "status": "ai-verified"
+  },
+  "sheets": {
+   "text": "Scarbhileoga",
+   "source": "fdae6602",
+   "status": "ai-verified"
+  },
+  "diagnostics": {
+   "text": "Diagnóisic",
+   "source": "268f14bb",
+   "status": "ai-verified"
+  },
+  "tools": {
+   "text": "Uirlisí",
+   "source": "ea93d6a2",
+   "status": "ai-verified"
+  },
+  "downloads": {
+   "text": "Íoslódálacha",
+   "source": "d5fdc1af",
+   "status": "ai-verified"
+  },
+  "move_hint": {
+   "text": "Bog · Saigheada 16 px · Shift+saigheada 1 px · Enter: coinnigh · Esc: cealaigh",
+   "source": "fee82110",
+   "status": "ai-verified"
+  },
+  "move_hint_short": {
+   "text": "Bog · Enter: coinnigh · Esc: cealaigh",
+   "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "quantum_run": {
+   "text": "Rith ionsamhlú candamach áitiúil",
+   "source": "33cd31bf",
+   "status": "ai-verified"
+  },
+  "quantum_running": {
+   "text": "Tosaíodh an t-ionsamhlú candamach",
+   "source": "83cecb02",
+   "status": "ai-verified"
+  },
+  "quantum_busy": {
+   "text": "Ionsamhlú candamach ar siúl cheana",
+   "source": "e9ce97c4",
+   "status": "ai-verified"
+  },
+  "quantum_result": {
+   "text": "Ionsamhlú",
+   "source": "45314e97",
+   "status": "ai-verified"
+  },
+  "quantum_failed": {
+   "text": "Níl an t-ionsamhlú ar fáil",
+   "source": "fa67388a",
+   "status": "ai-verified"
+  },
+  "launcher_hint": {
+   "text": "Roghnaigh aip nó clóscríobh chun cuardach.",
+   "source": "06e68b4b",
+   "status": "ai-verified"
+  },
+  "search_empty": {
+   "text": "Gan torthaí. Bain triail as ainm eile.",
+   "source": "85053df3",
+   "status": "ai-verified"
+  },
+  "cover_screen": {
+   "text": "Clúdaigh an scáileán",
+   "source": "0f033ab7",
+   "status": "ai-verified"
+  },
+  "cover_preview": {
+   "text": "Clúdaigh an scáileán · réamhamharc VM",
+   "source": "e4a25ef5",
+   "status": "ai-verified"
+  },
+  "back_desktop": {
+   "text": "Siar go dtí an Deasc",
+   "source": "1ed51374",
+   "status": "ai-verified"
+  },
+  "open_desktop": {
+   "text": "An Deasc á hoscailt",
+   "source": "26958abc",
+   "status": "ai-verified"
+  },
+  "desktop_ready": {
+   "text": "Taispeánfar do dheasc áitiúil.",
+   "source": "e11a19da",
+   "status": "ai-verified"
+  },
+  "search_detail": {
+   "text": "Aipeanna, socruithe agus gníomhartha",
+   "source": "5d7d852c",
+   "status": "ai-verified"
+  },
+  "search_apps": {
+   "text": "Cuardaigh aipeanna, socruithe nó gníomhartha",
+   "source": "e8df0b03",
+   "status": "ai-verified"
+  },
+  "open_documents": {
+   "text": "Oscail doiciméid",
+   "source": "eadd61ba",
+   "status": "ai-verified"
+  },
+  "files_access": {
+   "text": "Rochtain ar chomhaid",
+   "source": "4f503dc5",
+   "status": "ai-verified"
+  },
+  "app_files": {
+   "text": "Aip · Comhaid",
+   "source": "014484dc",
+   "status": "ai-verified"
+  },
+  "selected_file": {
+   "text": "Comhaid · Doiciméad roghnaithe",
+   "source": "3c68c967",
+   "status": "ai-verified"
+  },
+  "read_action": {
+   "text": "Léigh · An gléas seo",
+   "source": "2386c6fe",
+   "status": "ai-verified"
+  },
+  "once": {
+   "text": "An gníomh seo amháin · Inchúlghairthe",
+   "source": "0b939c85",
+   "status": "ai-verified"
+  },
+  "network_unavailable": {
+   "text": "Níl an líonra ar fáil",
+   "source": "5ad358de",
+   "status": "ai-verified"
+  },
+  "network_down": {
+   "text": "Gan líonra",
+   "source": "a5b3016a",
+   "status": "ai-verified"
+  },
+  "network_wait": {
+   "text": "Seoladh á fháil",
+   "source": "8a1c2cef",
+   "status": "ai-verified"
+  },
+  "network_up": {
+   "text": "Líonra ceangailte",
+   "source": "579d3f46",
+   "status": "ai-verified"
+  },
+  "notifications": {
+   "text": "Fógraí · Alt+N",
+   "source": "048f0339",
+   "status": "ai-verified"
+  },
+  "clipboard_cleared": {
+   "text": "Glanadh an ghearrthaisce",
+   "source": "23ad8291",
+   "status": "ai-verified"
+  },
+  "clipboard_copy": {
+   "text": "Téacs cóipeáilte",
+   "source": "d87c6a16",
+   "status": "ai-verified"
+  },
+  "paste_offered": {
+   "text": "Tairgeadh greamú",
+   "source": "136de965",
+   "status": "ai-verified"
+  },
+  "no_copy": {
+   "text": "Gan téacs cóipeáilte",
+   "source": "b1171355",
+   "status": "ai-verified"
+  },
+  "clipboard_cancelled": {
+   "text": "Chuaigh gníomh gearrthaisce in éag",
+   "source": "044da89a",
+   "status": "ai-verified"
+  },
+  "switch_window": {
+   "text": "ATHRAIGH FUINNEOG",
+   "source": "7ebda006",
+   "status": "ai-verified"
+  },
+  "system_notifications": {
+   "text": "Fógraí an chórais",
+   "source": "7a9c359c",
+   "status": "ai-verified"
+  },
+  "clipboard_title": {
+   "text": "Gearrthaisce · An gléas seo",
+   "source": "a89fe553",
+   "status": "ai-verified"
+  },
+  "system": {
+   "text": "Córas",
+   "source": "6725e7bb",
+   "status": "ai-verified"
+  },
+  "settings_device": {
+   "text": "Gléas",
+   "source": "6ba0bdec",
+   "status": "ai-verified"
+  },
+  "settings_connections": {
+   "text": "Ceangail agus sonraí",
+   "source": "84a67c00",
+   "status": "ai-verified"
+  },
+  "settings_workspace": {
+   "text": "Spás oibre",
+   "source": "87bb59ba",
+   "status": "ai-verified"
+  },
+  "settings_maintenance": {
+   "text": "Cothabháil",
+   "source": "17ccfa5b",
+   "status": "ai-verified"
+  },
+  "devices": {
+   "text": "Gléasanna",
+   "source": "4ba5121d",
+   "status": "ai-verified"
+  },
+  "internet": {
+   "text": "Líonra agus idirlíon",
+   "source": "fc9fde7d",
+   "status": "ai-verified"
+  },
+  "display": {
+   "text": "Taispeáint",
+   "source": "34e108c0",
+   "status": "ai-verified"
+  },
+  "users": {
+   "text": "Úsáideoirí",
+   "source": "6b0cc904",
+   "status": "ai-verified"
+  },
+  "storage": {
+   "text": "Stóras agus NAS",
+   "source": "3ccca546",
+   "status": "ai-verified"
+  },
+  "time_language": {
+   "text": "Am agus teanga",
+   "source": "263180e3",
+   "status": "ai-verified"
+  },
+  "accessibility": {
+   "text": "Inrochtaineacht",
+   "source": "d3368cbf",
+   "status": "ai-verified"
+  },
+  "privacy": {
+   "text": "Príobháideachas agus slándáil",
+   "source": "c4443d04",
+   "status": "ai-verified"
+  },
+  "find_settings": {
+   "text": "Cuardaigh socruithe",
+   "source": "255b076d",
+   "status": "ai-verified"
+  },
+  "about": {
+   "text": "Maidir le Baryon OS",
+   "source": "4195dcee",
+   "status": "ai-verified"
+  },
+  "about_alias": {
+   "text": "Maidir le BaryonOS",
+   "source": "8257ef48",
+   "status": "ai-verified"
+  },
+  "dark": {
+   "text": "Socruithe · Dorcha",
+   "source": "74795198",
+   "status": "ai-verified"
+  },
+  "light": {
+   "text": "Socruithe · Geal",
+   "source": "a3530f13",
+   "status": "ai-verified"
+  },
+  "contrast": {
+   "text": "Socruithe · Ardchodarsnacht",
+   "source": "6d012bb4",
+   "status": "ai-verified"
+  },
+  "reduce_on": {
+   "text": "Laghdaigh gluaiseacht · Air",
+   "source": "906e5a68",
+   "status": "ai-verified"
+  },
+  "reduce": {
+   "text": "Laghdaigh gluaiseacht · As",
+   "source": "31bd6aee",
+   "status": "ai-verified"
+  },
+  "pointer_standard": {
+   "text": "Méid an phointeora · Caighdeánach",
+   "source": "a3ffec7f",
+   "status": "ai-verified"
+  },
+  "pointer_large": {
+   "text": "Méid an phointeora · Mór",
+   "source": "893487cd",
+   "status": "ai-verified"
+  },
+  "pointer_extra_large": {
+   "text": "Méid an phointeora · An-mhór",
+   "source": "e7e1de4c",
+   "status": "ai-verified"
+  },
+  "keep_pointer_on": {
+   "text": "Pointeoir infheicthe i gcónaí · Air",
+   "source": "712b720b",
+   "status": "ai-verified"
+  },
+  "keep_pointer": {
+   "text": "Pointeoir infheicthe i gcónaí · As",
+   "source": "95bea7df",
+   "status": "ai-verified"
+  },
+  "primary_left": {
+   "text": "Príomhchnaipe na luiche · Clé",
+   "source": "8abf8376",
+   "status": "ai-verified"
+  },
+  "primary_right": {
+   "text": "Príomhchnaipe na luiche · Deas",
+   "source": "8fe90e25",
+   "status": "ai-verified"
+  },
+  "blank_never": {
+   "text": "Scáileán dubh · Ní dhéantar choíche",
+   "source": "c32ef2fe",
+   "status": "ai-verified"
+  },
+  "blank_1": {
+   "text": "Scáileán dubh · Tar éis 1 nóiméad",
+   "source": "b8876d32",
+   "status": "ai-verified"
+  },
+  "blank_5": {
+   "text": "Scáileán dubh · Tar éis 5 nóiméad",
+   "source": "0fe11b73",
+   "status": "ai-verified"
+  },
+  "blank_15": {
+   "text": "Scáileán dubh · Tar éis 15 nóiméad",
+   "source": "b74cd493",
+   "status": "ai-verified"
+  },
+  "blank_60": {
+   "text": "Scáileán dubh · Tar éis 60 nóiméad",
+   "source": "9dd6a50a",
+   "status": "ai-verified"
+  },
+  "lock_1": {
+   "text": "Glasáil uathoibríoch · Tar éis 1 nóiméad",
+   "source": "26dd3d5c",
+   "status": "ai-verified"
+  },
+  "lock_5": {
+   "text": "Glasáil uathoibríoch · Tar éis 5 nóiméad",
+   "source": "08b55873",
+   "status": "ai-verified"
+  },
+  "lock_15": {
+   "text": "Glasáil uathoibríoch · Tar éis 15 nóiméad",
+   "source": "82036a42",
+   "status": "ai-verified"
+  },
+  "lock_60": {
+   "text": "Glasáil uathoibríoch · Tar éis 60 nóiméad",
+   "source": "374969e6",
+   "status": "ai-verified"
+  },
+  "pointer_changed": {
+   "text": "Athraíodh socrú an phointeora.",
+   "source": "732e2e95",
+   "status": "ai-verified"
+  },
+  "permissions": {
+   "text": "Féach ar cheadanna",
+   "source": "92f9bdbd",
+   "status": "ai-verified"
+  },
+  "recovery": {
+   "text": "Socruithe athshlánaithe",
+   "source": "ce275bcf",
+   "status": "ai-verified"
+  },
+  "lock": {
+   "text": "Glasáil an scáileán",
+   "source": "f59d9abe",
+   "status": "ai-verified"
+  },
+  "switch_user": {
+   "text": "Athraigh úsáideoir",
+   "source": "4f899129",
+   "status": "ai-verified"
+  },
+  "unavailable": {
+   "text": "Níl an aip ar fáil",
+   "source": "cdcdd07a",
+   "status": "ai-verified"
+  },
+  "shutdown": {
+   "text": "Múch",
+   "source": "a4193461",
+   "status": "ai-verified"
+  },
+  "restart": {
+   "text": "Atosaigh",
+   "source": "6b983a81",
+   "status": "ai-verified"
+  },
+  "storage_not_ready": {
+   "text": "Níl an stóras réidh. Esc: siar.",
+   "source": "5db85f31",
+   "status": "ai-verified"
+  },
+  "app_stop_timeout": {
+   "text": "Níor dhún an aip. Esc: siar.",
+   "source": "13bdf513",
+   "status": "ai-verified"
+  },
+  "close": {
+   "text": "Dún",
+   "source": "7d9eb7ac",
+   "status": "ai-verified"
+  },
+  "choose_category": {
+   "text": "Roghnaigh catagóir nó athraigh an cuardach.",
+   "source": "5b8d0bf6",
+   "status": "ai-verified"
+  },
+  "session_controls": {
+   "text": "Rialuithe don seisiún seo.",
+   "source": "c13d056a",
+   "status": "ai-verified"
+  },
+  "display_scope": {
+   "text": "Baineann Geal agus Ardchodarsnacht leis an deasc agus le haipeanna a dtacaítear leo.",
+   "source": "f8ccf93b",
+   "status": "ai-verified"
+  },
+  "apps_scope": {
+   "text": "Aipeanna san íomhá thosaithe seo.",
+   "source": "8a88b375",
+   "status": "ai-verified"
+  },
+  "profile_scope": {
+   "text": "Is í seirbhís na gcuntas amháin a fhéadann próifílí a oscailt.",
+   "source": "be881c81",
+   "status": "ai-verified"
+  },
+  "storage_scope": {
+   "text": "Oscail do dhoiciméid i gComhaid.",
+   "source": "51a3c778",
+   "status": "ai-verified"
+  },
+  "input_scope": {
+   "text": "Gaeilge · Méarchlár agus luch",
+   "source": "27da79e9",
+   "status": "ai-verified"
+  },
+  "temporary": {
+   "text": "Cailltear na roghanna seo tar éis atosaithe.",
+   "source": "268b5aaa",
+   "status": "ai-verified"
+  },
+  "saved": {
+   "text": "Coinnítear na roghanna seo tar éis atosaithe.",
+   "source": "8db08d78",
+   "status": "ai-verified"
+  },
+  "no_access": {
+   "text": "Níl faisnéis rochtana ar fáil.",
+   "source": "70028601",
+   "status": "ai-verified"
+  },
+  "identity": {
+   "text": "Baryon OS · Orbital v2 · Native Rust",
+   "source": "431239f4",
+   "status": "ai-verified"
+  },
+  "no_settings": {
+   "text": "Níl na socruithe seo ar fáil.",
+   "source": "e79d3234",
+   "status": "ai-verified"
+  },
+  "unsaved": {
+   "text": "Ní choinnítear tar éis atosaithe.",
+   "source": "341361fd",
+   "status": "ai-verified"
+  },
+  "no_results": {
+   "text": "Níor aimsíodh socruithe.",
+   "source": "6e42a971",
+   "status": "ai-verified"
+  },
+  "language": {
+   "text": "Teanga · Gaeilge",
+   "source": "c3294449",
+   "status": "ai-verified"
+  },
+  "input": {
+   "text": "Méarchlár agus luch",
+   "source": "91f8fd1b",
+   "status": "ai-verified"
+  },
+  "guest_warning": {
+   "text": "Réamhamharc VM · Ní chosnaíonn rialuithe scáileáin cuntas",
+   "source": "6f3f31dd",
+   "status": "ai-verified"
+  },
+  "search_actions": {
+   "text": "Cuardach & gníomhartha",
+   "source": "c34e2978",
+   "status": "ai-verified"
+  },
+  "on_screen_keyboard": {
+   "text": "Méarchlár scáileáin",
+   "source": "8dc08a0c",
+   "status": "ai-verified"
+  },
+  "system_keyboard": {
+   "text": "Méarchlár an chórais",
+   "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "space": {
+   "text": "Spás",
+   "source": "20eac5aa",
+   "status": "ai-verified"
+  },
+  "hide_keyboard": {
+   "text": "Folaigh an méarchlár",
+   "source": "f6b0718e",
+   "status": "ai-verified"
+  },
+  "move_left": {
+   "text": "Bog ar chlé",
+   "source": "6c94221e",
+   "status": "ai-verified"
+  },
+  "move_right": {
+   "text": "Bog ar dheis",
+   "source": "8d60decd",
+   "status": "ai-verified"
+  },
+  "shift": {
+   "text": "Shift",
+   "source": "2e544a29",
+   "status": "ai-verified"
+  },
+  "backspace": {
+   "text": "Backspace",
+   "source": "292fffe3",
+   "status": "ai-verified"
+  },
+  "keyboard_letters": {
+   "text": "Litreacha",
+   "source": "0b438c8a",
+   "status": "ai-verified"
+  },
+  "keyboard_numbers": {
+   "text": "Uimhreacha",
+   "source": "b0640f0f",
+   "status": "ai-verified"
+  },
+  "keyboard_symbols": {
+   "text": "Siombailí",
+   "source": "9491fc41",
+   "status": "ai-verified"
+  },
+  "power": {
+   "text": "Cumhacht",
+   "source": "848e9656",
+   "status": "ai-verified"
+  }
+ }
+}

@@ -228,7 +228,7 @@ def network_arguments(port: int, *, status: bool = True) -> list[str]:
         raise ValueError("NIC status feature selection must be a boolean")
     # OVMF can transmit IPv6 during boot, before our driver exists. Disable its
     # network drivers via the documented EDK2 runtime policy, plus the NIC ROM.
-    # The PCI NIC remains present for the real Nieuw OS driver and strict peer.
+    # The PCI NIC remains present for the real Baryon OS driver and strict peer.
     return ["-fw_cfg", "name=opt/org.tianocore/VirtioNetSupport,string=no",
             "-fw_cfg", "name=opt/org.tianocore/IPv4Support,string=no",
             "-fw_cfg", "name=opt/org.tianocore/IPv6Support,string=no",

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "43217212ec7f34e8b17dc68ae4c1d6136df12bbd",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/ui-locale-resources",
+  "task": "Make JSON files the source of the interface text, check it against the glyph atlas and add translation resources for ten languages",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. ui/locales/en.json and nl.json become the source of the 435 catalogue messages; a host tool generates the catalogue lines of labels.rs from them and a unit test fails when they differ. The English text is unchanged. The tool fails on a character without a glyph and on malformed files. 84 messages are marked critical. Danish, Estonian, Finnish, French, German, Irish, Italian, Portuguese, Spanish and Swedish are added as resources; no build reads them and no language becomes selectable. Language models other than the author of the final wording assessed every translation, Dutch included, and critical texts also went through a back-translation and a comparison; 41 Dutch texts were corrected. No text was reviewed by a person and no text was checked on screen. No criterion or acceptance requirement changes."
+}

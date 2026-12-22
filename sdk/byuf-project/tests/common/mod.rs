@@ -52,6 +52,8 @@ pub struct Host {
     pub volume: Service,
     pub disk: Memory,
     pub unsealed: Vec<u8>,
+    /// Later unseal requests fail.
+    pub unseal_limit: usize,
     pub break_token: bool,
     pub lose_commit_reply: bool,
     /// Clock of the random service, and its advance per call.
@@ -71,16 +73,19 @@ impl Transport for Port {
         match req.tag {
             key::TAG => {
                 let header = key::Header::decode(&req.data[..key::SIZE]).unwrap();
-                let body = &req.data[key::HEADER..key::HEADER + header.length as usize];
+                let mut body = req.data[key::HEADER..key::HEADER + header.length as usize].to_vec();
                 if header.op == key::UNSEAL_RECORD {
                     assert_eq!(body.len() - key::RECORD_CONTEXT, 72);
                     host.unsealed.push(header.index);
+                    if host.unsealed.len() > host.unseal_limit {
+                        *body.last_mut().unwrap() ^= 1;
+                    }
                 }
                 host.ticks += host.tick;
                 let data = if endpoint.handle().raw() == ((1u64 << 32) | 3) {
-                    key::dispatch_random(&mut host.keys, &mut Noise, 0, host.ticks, &header, body)
+                    key::dispatch_random(&mut host.keys, &mut Noise, 0, host.ticks, &header, &body)
                 } else {
-                    key::dispatch_domain(&mut host.keys, &mut Noise, 0, &header, body)
+                    key::dispatch_domain(&mut host.keys, &mut Noise, 0, &header, &body)
                 };
                 reply.data[..key::SIZE].copy_from_slice(&data);
             }
