@@ -36,10 +36,11 @@ pub mod op {
     /// Shell only, after the user confirmed: `object`, its current `revision`,
     /// `part`, `version` = destination object and data = destination name.
     pub const APPROVE_EXPORT: u8 = 12;
-    /// RESTORE for a project that is not open, because its current version may
-    /// be unreadable: `object`, its current `revision` and the `version` to
-    /// restore -> `handle`, new `revision`. Needs a matching APPROVE_RESTORE
-    /// directly before it, given while no project was open.
+    /// RESTORE for a project that cannot be opened, because its current version
+    /// is damaged or not authentic: `object`, its current `revision` and the
+    /// `version` to restore -> `handle`, new `revision`. `Invalid` when the
+    /// project does open. Needs a matching APPROVE_RESTORE directly before it,
+    /// given while no project was open.
     pub const RECOVER: u8 = 13;
 }
 pub mod part {

@@ -60,8 +60,8 @@ pub struct Service<'a, K: Keys, V: Volume> {
     broker: Broker<K>,
     doc: DocumentSession<'a, V>,
     open: Option<Open>,
-    /// A confirmed restore while no project is open. The next request of the
-    /// client uses it up.
+    /// A confirmed restore while no project is open. The next message of the
+    /// client or the shell uses it up, whatever it is.
     recovery: Option<RecoveryGrant>,
 }
 
@@ -114,6 +114,16 @@ fn status(e: Error) -> Status {
     }
 }
 
+/// The stored bytes themselves are damaged or not authentic. Every other error
+/// may pass, so it must never lead to a recovery.
+fn unreadable(e: &Error) -> bool {
+    match e {
+        Error::Unsupported | Error::Volume(Storage::Service(Disk::Corrupt)) => true,
+        Error::Format(e) => !matches!(e, Format::Locked | Format::Io | Format::Stale),
+        _ => false,
+    }
+}
+
 impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     /// `client` and `shell` are the process IDs that init names and `epoch` a
     /// number that no earlier instance used. `durable` states that key state
@@ -160,6 +170,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         {
             return None;
         }
+        let recovery = self.recovery.take();
         let frame = message.payload();
         let (request, data) = Header::decode(frame)?;
         let mut out = [0; MAX_PAYLOAD];
@@ -171,7 +182,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             self.approve(&request, data)
                 .map(|()| (Header::default(), 0))
         } else {
-            self.dispatch(&request, data, &mut out[HEADER..], rng)
+            self.dispatch(&request, data, recovery, &mut out[HEADER..], rng)
         };
         let (mut reply, n) = match result {
             Ok(x) => x,
@@ -193,10 +204,10 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         &mut self,
         h: &Header,
         data: &[u8],
+        recovery: Option<RecoveryGrant>,
         out: &mut [u8],
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<(Header, usize)> {
-        let recovery = self.recovery.take();
         if h.op == op::LOCK {
             return self.lock().map(|()| (Header::default(), 0));
         }
@@ -268,6 +279,14 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                     return Err(Status::NotApproved);
                 }
                 self.broker.select(h.object);
+                match self.broker.open(&mut self.doc, h.object) {
+                    Err(e) if unreadable(&e) => {}
+                    opened => {
+                        self.done(opened)?;
+                        self.end();
+                        return Err(Status::Invalid);
+                    }
+                }
                 // Damage in the current version must not stop its replacement.
                 let restored = match self.doc.open_unread(h.object, h.revision) {
                     Ok(()) => self.broker.restore(&mut self.doc, grant, rng),
@@ -540,5 +559,39 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             }
         }
         stored.map(revision)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_damage_to_the_stored_bytes_allows_a_recovery() {
+        for e in [
+            Error::Unsupported,
+            Error::Format(Format::Authorization),
+            Error::Format(Format::Bounds),
+            Error::Volume(Storage::Service(Disk::Corrupt)),
+        ] {
+            assert!(unreadable(&e), "{e:?}");
+        }
+        for e in [
+            Error::Format(Format::Locked),
+            Error::Format(Format::Io),
+            Error::Format(Format::Stale),
+            Error::Volume(Storage::Closed),
+            Error::Volume(Storage::Busy),
+            Error::Volume(Storage::Conflict),
+            Error::Volume(Storage::Service(Disk::Timeout)),
+            Error::Volume(Storage::Service(Disk::NoDevice)),
+            Error::Volume(Storage::Service(Disk::Unknown)),
+            Error::Volume(Storage::NotFound {
+                object: 0,
+                revision: 1,
+            }),
+        ] {
+            assert!(!unreadable(&e), "{e:?}");
+        }
     }
 }

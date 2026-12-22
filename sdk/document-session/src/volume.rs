@@ -252,15 +252,20 @@ impl<T: Transport> VolumeSession<T> {
                     };
                     let status = Status::from_code(i64::from(reply.status));
                     if status != Status::Ok {
-                        if matches!(
-                            status,
-                            Status::Unknown
-                                | Status::Timeout
-                                | Status::NoDevice
-                                | Status::Corrupt
-                                | Status::Quarantined
-                                | Status::RemountRefused
-                        ) {
+                        // A damaged chunk is a fact about one version, not
+                        // about the session: other documents stay available.
+                        let damaged = status == Status::Corrupt && h.operation == wire::READ;
+                        if !damaged
+                            && matches!(
+                                status,
+                                Status::Unknown
+                                    | Status::Timeout
+                                    | Status::NoDevice
+                                    | Status::Corrupt
+                                    | Status::Quarantined
+                                    | Status::RemountRefused
+                            )
+                        {
                             let _ = self.close();
                         }
                         if status == Status::NotFound {

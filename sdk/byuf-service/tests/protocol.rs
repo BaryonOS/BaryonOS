@@ -506,12 +506,11 @@ fn damaged_sectors_are_refused() {
         disk[first + 1][0] ^= 1;
     }
     assert_eq!(c.open(0), no(Status::Damaged));
-    // The volume client closes after a corrupt read. A new instance continues.
-    assert!(c.service.is_spent());
-    drop(c);
-    let mut c = Client::start(&host, &mut mem, 2, true);
+    // Only that project is refused. The same instance reads and saves others.
+    assert!(!c.service.is_spent());
     c.open(1).unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    c.save(b"three").unwrap();
 }
 
 /// The random service refuses request numbers that it has seen, and a new
@@ -673,6 +672,17 @@ fn an_unreadable_current_version_can_be_replaced_by_an_older_one() {
         assert!(c.exact(other, b"").is_err());
         assert_eq!(c.exact(recover(3, 2), b""), refused);
     }
+    // So does any other message of the shell, and one that is no request.
+    assert_eq!(c.approve(yes(3, 2), b""), 0);
+    assert_eq!(c.approve(recover(3, 2), b""), Status::Invalid as u8);
+    assert_eq!(c.exact(recover(3, 2), b""), refused);
+    assert_eq!(c.approve(yes(3, 2), b""), 0);
+    assert!(c.raw(CLIENT, TAG, b"short").is_none());
+    assert_eq!(c.exact(recover(3, 2), b""), refused);
+    // A stranger cannot use it up.
+    assert_eq!(c.approve(yes(3, 9), b""), 0);
+    assert!(c.raw(9, TAG, &recover(3, 9).encode()).is_none());
+    assert_eq!(c.exact(recover(3, 9), b""), no(Status::Missing));
     // A version that does not exist, one that is not a project, and a
     // revision that another program moved on change nothing.
     assert_eq!(c.approve(yes(3, 9), b""), 0);
@@ -689,6 +699,13 @@ fn an_unreadable_current_version_can_be_replaced_by_an_older_one() {
     let (r, _) = c.exact(recover(4, 2), b"").unwrap();
     (c.handle, c.revision) = (r.handle, r.revision);
     assert_eq!(r.revision, 5);
+    // The replaced bytes are still there.
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(0).unwrap();
+    let mut old = [0; 32];
+    let n = files.read_history(5, 1, &mut old).unwrap();
+    assert_eq!(&old[..n], b"more garbage");
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
     assert_eq!(c.read(part::PNG).unwrap(), PNG);
     // The handle works like any other, and the approval is gone.
@@ -718,8 +735,7 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
     c.create(1, b"other");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     host.borrow_mut().disk.0[new][0] ^= 1;
-    let mut other = buffers();
-    assert!(document(&host, &mut other).open(0).is_err());
+    assert_eq!(c.open(0), no(Status::Damaged));
     let recover = Header {
         revision: 2,
         version: 1,
@@ -782,6 +798,22 @@ fn a_failed_recovery_keeps_every_stored_version() {
     assert_eq!(c.exact(recover, b""), no(Status::Locked));
     assert_eq!(c.approve(yes, b""), Status::Locked as u8);
     assert_eq!(stored(&host), 2);
+    // The project does open, so there is nothing to recover.
+    let (host, mut c) = spoiled(&mut mem);
+    c.create(1, b"good");
+    c.save(b"better").unwrap();
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let good = |h| Header { object: 1, ..h };
+    assert_eq!(c.approve(good(yes), b""), 0);
+    assert_eq!(c.exact(good(recover), b""), no(Status::Invalid));
+    // Nor when the key service is what fails.
+    host.borrow_mut().keys = Keys::new();
+    assert_eq!(c.approve(good(yes), b""), 0);
+    assert_eq!(c.exact(good(recover), b""), no(Status::Locked));
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(1).unwrap();
+    assert_eq!(files.draft().unwrap().loaded_revision, 2);
     // The keys are gone.
     let (host, mut c) = spoiled(&mut mem);
     host.borrow_mut().keys = Keys::new();
