@@ -638,7 +638,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let Some(questions) = &mut self.questions else {
             return false;
         };
-        match questions.receive(sender, cap_count, tag, payload, possible) {
+        match questions.receive(sender, cap_count, tag, payload, possible, self.service_now) {
             News::None => return false,
             News::Gone => self.open(Page::Desktop),
             News::Show => {
@@ -652,7 +652,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     // It is the client's text: nothing in it may steer the line.
                     for c in q.name().chars() {
                         let steers = c.is_control()
-                            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
+                            || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
                                 | '\u{2066}'..='\u{2069}');
                         let _ = name.write_char(if steers { '?' } else { c });
                     }

@@ -136,13 +136,6 @@ fn main() -> ! {
     ];
     let (mut reminded, mut pending) = (0, false);
     loop {
-        if support::word(SHELL_LINK) != link {
-            link = support::word(SHELL_LINK);
-            config.shell = shell(support::word);
-            if let Some(service) = &mut service {
-                service.replace_shell(config.shell.map_or(0, |(_, peer)| peer));
-            }
-        }
         let serving = service.as_ref().is_some_and(|s| !s.is_spent());
         support::put(
             report::STATE,
@@ -155,6 +148,14 @@ fn main() -> ! {
         let asking = service.as_ref().map_or(0, |s| s.asking());
         support::put(report::ASKING, asking.into());
         wait(&conditions, if pending { 10 } else { 1000 });
+        // After the wait, so that no message is taken under the old link.
+        if support::word(SHELL_LINK) != link {
+            link = support::word(SHELL_LINK);
+            config.shell = shell(support::word);
+            if let Some(service) = &mut service {
+                service.replace_shell(config.shell.map_or(0, |(_, peer)| peer));
+            }
+        }
         // Init has nothing more to say in this version.
         while receive(config.init.receive).is_some() {
             count(report::DROPPED);
@@ -197,7 +198,7 @@ fn main() -> ! {
                     service.undelivered(peer);
                 }
                 // The kernel closed this handle after the check above.
-                Some(Err(_)) if support::word(SHELL_LINK) != link => {}
+                Some(Err(_)) if support::word(SHELL_LINK) != link => pending = true,
                 Some(Err(e)) if !e.is_again() => fail(19),
                 _ => {}
             }

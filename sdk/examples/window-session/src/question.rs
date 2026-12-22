@@ -3,8 +3,10 @@
 use byuf_client::wire::{ask, op, outcome, Header, TAG};
 use nieuw_os_sdk_runtime::{clock::MONOTONIC_HZ, Outgoing};
 
-/// After this many refusals in a row there are no more questions.
+/// After this many questions in a row without an allowance the shell refuses for a
+/// while without asking. Then it asks once, and the next refusal starts a new pause.
 const REFUSALS: u8 = 3;
+const PAUSE: u64 = 300 * MONOTONIC_HZ;
 /// The service repeats an open question every ten seconds. After this silence it
 /// has ended, or can no longer use an answer.
 const SILENCE: u64 = 25 * MONOTONIC_HZ;
@@ -49,6 +51,8 @@ pub struct Questions {
     confirm: Option<u32>,
     answer: Option<(u32, u8)>,
     refused: u8,
+    /// No question before this time.
+    paused: u64,
     /// The first look at the clock after the last message.
     heard: Option<u64>,
 }
@@ -61,6 +65,7 @@ impl Questions {
             confirm: None,
             answer: None,
             refused: 0,
+            paused: 0,
             heard: None,
         }
     }
@@ -75,6 +80,7 @@ impl Questions {
         tag: u64,
         payload: &[u8],
         possible: bool,
+        now: u64,
     ) -> News {
         if sender != self.service || caps != 0 || tag != TAG {
             return News::None;
@@ -96,6 +102,7 @@ impl Questions {
                     return News::None;
                 }
                 self.shown = None;
+                self.unanswered(now);
                 return News::Gone;
             }
         };
@@ -108,11 +115,14 @@ impl Questions {
         }
         // The service has one question at a time, so an older one is over.
         let old = self.shown.take();
+        if old.is_some() {
+            self.unanswered(now);
+        }
         let mut text = [0; NAME];
         let known = core::str::from_utf8(name).is_ok() && name.len() <= NAME;
         let length = if known { name.len() } else { 0 };
         text[..length].copy_from_slice(&name[..length]);
-        let outcome = if self.refused >= REFUSALS {
+        let outcome = if now < self.paused {
             outcome::REFUSED
         } else if !possible {
             outcome::WITHDRAWN
@@ -130,6 +140,14 @@ impl Questions {
         match old {
             Some(_) => News::Gone,
             None => News::None,
+        }
+    }
+    /// The user refused, or the service took the question back. Its client can
+    /// cause that, so it counts too.
+    fn unanswered(&mut self, now: u64) {
+        self.refused = (self.refused + 1).min(REFUSALS);
+        if self.refused == REFUSALS {
+            self.paused = now + PAUSE;
         }
     }
     fn end(&mut self, number: u32, outcome: u8) {
@@ -157,7 +175,7 @@ impl Questions {
             self.refused = 0;
             self.end(q.number, outcome::ALLOWED);
         } else {
-            self.refused += 1;
+            self.unanswered(now);
             self.end(q.number, outcome::REFUSED);
         }
         true

@@ -1215,10 +1215,6 @@ fn survivable_fault(slot: usize) -> bool {
 }
 #[inline(always)]
 fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
-    #[cfg(feature = "test-window-session-projects")]
-    if !projects::can_relink(_s) {
-        return false;
-    }
     #[cfg(feature = "native-window-session-settings")]
     return settings::can_relink(_s, _exiting);
     #[cfg(not(feature = "native-window-session-settings"))]

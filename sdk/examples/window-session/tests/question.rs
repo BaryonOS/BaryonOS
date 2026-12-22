@@ -215,7 +215,7 @@ fn a_permission_needs_a_second_after_a_black_screen() {
 }
 
 #[test]
-fn three_refusals_in_a_row_end_the_questions() {
+fn three_refusals_in_a_row_pause_the_questions() {
     let mut d = Desk::new();
     let refused = |n| vec![(n, outcome::WAITING), (n, outcome::REFUSED)];
     let refuse: [fn(&mut Desk); 3] = [
@@ -246,6 +246,42 @@ fn three_refusals_in_a_row_end_the_questions() {
             (d.scene.shell.page(), d.sent()),
             (Page::Desktop, refused(n))
         );
+        d.wait(99 * MONOTONIC_HZ);
+    }
+    // After five minutes there is one question. A refusal starts a new pause.
+    d.wait(3 * MONOTONIC_HZ);
+    d.ask(ask::EXPORT, 9);
+    d.click(0);
+    d.receive(&frame(ask::EXPORT, 10, 0, b"Pears"));
+    assert_eq!(d.scene.shell.page(), Page::Desktop);
+    // An allowance ends it.
+    d.wait(300 * MONOTONIC_HZ);
+    d.ask(ask::EXPORT, 11);
+    d.click(1);
+    d.sent();
+    for n in 12..14 {
+        d.ask(ask::EXPORT, n);
+        d.click(0);
+    }
+    d.ask(ask::EXPORT, 14);
+}
+
+#[test]
+fn a_client_cannot_avoid_the_limit_by_taking_questions_back() {
+    // It closes its file, or asks something else.
+    for again in [false, true] {
+        let mut d = Desk::new();
+        let mut pages = 0;
+        for n in 0..200 {
+            d.receive(&frame(ask::EXPORT, n, 0, b"Pears"));
+            pages += u32::from(d.scene.shell.page() == Page::Question);
+            d.wait(0);
+            if !again {
+                d.receive(&frame(0, n, 0, b""));
+            }
+        }
+        assert_eq!(pages, 3, "again: {again}");
+        assert_eq!(d.scene.shell.page(), Page::Desktop);
     }
 }
 

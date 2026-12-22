@@ -33,6 +33,10 @@ the name of the process that could do the same:
 * the new shell asks the third, and the older text comes back;
 * the service ends while the fourth is on the screen: it disappears by itself and exports nothing.
 
+With kernel feature test-window-session-projects-files-closed the service closes, during a question,
+the handle that gives a new shell its link, and the shell ends. The desktop comes back, that question
+and an export are refused without a dialog, and the file and a setting can still be saved.
+
 What the screen says is compared with stored fingerprints of the status line (English, 1280x720).
 A shown text is compared with the screen on which it was typed. Power cuts are in
 run_window_projects.py; pointer input, other languages and sizes, and hardware are outside this gate."""
@@ -58,6 +62,7 @@ import volume_disk as v
 FEATURE = "test-window-session-projects-files"
 FAULT = FEATURE + "-end"
 SHELL = FEATURE + "-shell"
+CLOSED = FEATURE + "-closed"
 FIRST, SECOND = 24, 25
 STATUS = (50, 574, 880, 602)  # x0, y0, x1, y1 of the status line
 TEXT = (60, 344, 880, 372)  # the first line of the editor
@@ -421,21 +426,51 @@ def revisions(image: bytes) -> list[int]:
     return [entries(image)[1][index]["revision"] for index in (projects.KEYS, FIRST, 0)]
 
 
-def disturbed(start, report: dict) -> None:
-    with start("disturbed", None) as files:
-        files.ready(1)
-        files.protected()
-        files.keys("shift+tab", "shift+tab", "shift+tab")
-        files.new("orchard notes")
-        files.keys("ctrl+s")
-        first = line(files.says("saved"))
-        files.type(" moved")
+def asked(files) -> bytes:
+    """Save a file twice and ask for its older version; returns the older text."""
+    files.ready(1)
+    files.protected()
+    files.keys("shift+tab", "shift+tab", "shift+tab")
+    files.new("orchard notes")
+    files.keys("ctrl+s")
+    first = line(files.says("saved"))
+    files.type(" moved")
+    files.says("unsaved")
+    files.keys("ctrl+s")
+    files.says("saved")
+    files.keys("alt+h", "tab", "tab", "ret")
+    files.asks("restore")
+    files.reports("PROJECTS:DISTURBED", 1)
+    return first
+
+
+def closed(start, report: dict) -> None:
+    with start("closed", None) as files:
+        asked(files)
+        files.reports("PROJECTS:NO_QUESTIONS", 2)
+        files.reports("RESTART_GENERATION", 2)
+        files.says("not allowed")
+        files.reports("PROJECTS:ASKING", 1, 0)
+        shown = projects.desktop(files.serial())
+        files.keys("esc", "ctrl+g")
+        files.says("no export")
+        files.reports("PROJECTS:ASKING", 1, 0)
+        expect("revisions after both", revisions(private_path(files.directory / "volume.img",
+                                                              regular=True).read_bytes()), [1, 2, 0])
+        files.type(" again")
         files.says("unsaved")
         files.keys("ctrl+s")
         files.says("saved")
-        files.keys("alt+h", "tab", "tab", "ret")
-        files.asks("restore")
-        files.reports("PROJECTS:DISTURBED", 1)
+        files.keys(*run_settings.MOTION_KEYS)
+        files.until("the setting", lambda: projects.desktop(files.serial())[-1] != shown[-1])
+        image = files.stop()
+    expect("revisions after another save", revisions(image), [1, 3, 0])
+    absent(image, "orchard notes", "moved", "again")
+
+
+def disturbed(start, report: dict) -> None:
+    with start("disturbed", None) as files:
+        first = asked(files)
         shown = projects.desktop(files.serial())
         files.keys(*run_settings.MOTION_KEYS)
         files.until("the setting", lambda: projects.desktop(files.serial())[-1] != shown[-1])
@@ -509,7 +544,7 @@ def main() -> int:
     return 0 if report["passed"] else 1
 
 
-CASES = {FEATURE: works, FAULT: faults, SHELL: disturbed}
+CASES = {FEATURE: works, FAULT: faults, SHELL: disturbed, CLOSED: closed}
 
 if __name__ == "__main__":
     raise SystemExit(main())

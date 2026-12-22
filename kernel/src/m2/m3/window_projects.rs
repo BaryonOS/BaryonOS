@@ -166,6 +166,9 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
 /// handle to the service and the service's send handle to `answers`, the
 /// compositor's endpoint for service messages. The service reads words 80 and
 /// 160 again when word 200 (the group generation) changes, so that comes last.
+///
+/// The service may close its own handles or fill its table. That costs only the
+/// questions: neither side gets a link, and nothing can be allowed.
 pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
     // Ended: the fresh compositor page keeps 720..744 zero (no questions).
     if !alive(s) {
@@ -176,11 +179,17 @@ pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
     let grant = linked()[0];
     let transfer = capability_core::TRANSFER;
     let others = [RECV, capability_core::DERIVE, capability_core::REVOKE];
-    require(
-        e.check_endpoint(service, grant, SEND | transfer).is_ok()
-            && others.map(|right| e.check_endpoint(service, grant, right).is_err()) == [true; 3],
-        b"PROJECT_GRANT",
-    );
+    let usable = e.check_endpoint(service, grant, SEND | transfer).is_ok()
+        && others.map(|right| e.check_endpoint(service, grant, right).is_err()) == [true; 3]
+        && e.available_slots(service) >= 1;
+    if !usable {
+        for (at, value) in [(80, 0), (160, 0), (200, generation)] {
+            put(s, SLOT, at, value);
+        }
+        linked()[1] = 0;
+        print_number(b"WINDOW:PROJECTS:NO_QUESTIONS:", generation);
+        return;
+    }
     let request = e.bootstrap_delegate(service, grant, comp, SEND).unwrap();
     let receive = e.derive(comp, answers, RECV).unwrap();
     let to_shell = e.bootstrap_delegate(comp, answers, service, SEND).unwrap();
@@ -193,11 +202,6 @@ pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
     linked()[1] = to_shell;
     settings::least_privilege(e, service, linked());
     settings::least_privilege(e, comp, &[request, receive]);
-}
-
-/// Restart preflight: room for the new send handle beside the outgoing one.
-pub(super) fn can_relink(s: &State) -> bool {
-    !alive(s) || m4::engine().available_slots(s.processes[SLOT].pid) >= 1
 }
 
 /// Restart commit: the service outlives the group; drop its old link.
@@ -303,6 +307,9 @@ pub(super) fn fault(s: &mut State) {
 /// 2. the compositor allows the first question once more, and ends;
 /// 3. nothing;
 /// 4. the service ends.
+///
+/// With `-closed` the service closes its handle for new links during the first
+/// one, and the compositor ends.
 #[cfg(feature = "test-window-session-projects-files-shell")]
 pub(super) fn disturb(s: &mut State) {
     /// The question, and when it was first seen; no time once it was disturbed.
@@ -335,6 +342,10 @@ pub(super) fn disturb(s: &mut State) {
     let to_shell = linked()[1];
     let e = m4::engine();
     let end = match asking {
+        1 if cfg!(feature = "test-window-session-projects-files-closed") => {
+            require(e.close(service, linked()[0]).is_ok(), b"PROJECT_CLOSE");
+            Some(COMP)
+        }
         1 => {
             let to_service = word(s, COMP, 720);
             require(
