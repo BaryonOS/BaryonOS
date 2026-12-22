@@ -26,6 +26,8 @@ const _: () = {
 
 /// Sectors 0 to 33 hold the protective MBR and the primary partition table.
 pub const FIRST_SECTOR: u64 = 34;
+/// The last sectors of the disk hold the backup partition table.
+pub const BACKUP_SECTORS: u64 = 33;
 /// The whole update store; the loader checks that `update-core` agrees.
 pub const MIN_STORE_SECTORS: u64 = 196_652;
 pub const MIN_DATA_SECTORS: u64 = 4096;
@@ -37,16 +39,47 @@ pub struct Range {
     pub count: u64,
 }
 
+impl Range {
+    fn end(self) -> Option<u64> {
+        self.first.checked_add(self.count)
+    }
+
+    /// Also true when a range has no end.
+    pub fn overlaps(self, other: Self) -> bool {
+        match (self.end(), other.end()) {
+            (Some(end), Some(other_end)) => self.first < other_end && other.first < end,
+            _ => true,
+        }
+    }
+}
+
+/// PCI device and function of the disk with this device path, as in
+/// [`Disk::Captured`]. `None` unless the disk is itself a function on the first
+/// root bus.
+// shortcut: virtio disks only, add the nodes behind the function with the first
+// NVMe or SATA driver.
+pub fn pci_slot(path: &[u8]) -> Option<u8> {
+    match *path {
+        // An ACPI node, PNP0A03 or PNP0A08 with UID 0, and one PCI node.
+        [2, 1, 12, 0, 0xd0, 0x41, 0x03 | 0x08, 0x0a, 0, 0, 0, 0, 1, 1, 6, 0, function @ 0..8, device @ 0..32] => {
+            Some(device << 3 | function)
+        }
+        _ => None,
+    }
+}
+
 /// The record; the state byte is the position in this list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Disk {
     /// The store is not in a partition: a separate drive for each purpose.
     Unavailable,
-    /// `sectors` is the size of the whole disk.
+    /// `sectors` is the size of the whole disk, `slot` its PCI device << 3 |
+    /// function on bus 0.
     Captured {
         store: Range,
         data: Range,
         sectors: u64,
+        slot: u8,
     },
     /// The store is in a partition, but the ranges cannot be trusted.
     Rejected,
@@ -54,18 +87,16 @@ pub enum Disk {
 
 impl Disk {
     /// The record for these ranges: `Captured` only when every check passes.
-    pub fn new(store: Range, data: Range, sectors: u64) -> Self {
-        let end = |range: Range| range.first.checked_add(range.count);
-        let (Some(store_end), Some(data_end)) = (end(store), end(data)) else {
-            return Self::Rejected;
+    pub fn new(store: Range, data: Range, sectors: u64, slot: u8) -> Self {
+        let usable = sectors.saturating_sub(BACKUP_SECTORS);
+        let inside = |range: Range, minimum: u64| {
+            range.first >= FIRST_SECTOR
+                && range.count >= minimum
+                && range.end().is_some_and(|end| end <= usable)
         };
-        if store.first < FIRST_SECTOR
-            || data.first < FIRST_SECTOR
-            || store.count < MIN_STORE_SECTORS
-            || data.count < MIN_DATA_SECTORS
-            || store_end > sectors
-            || data_end > sectors
-            || (store.first < data_end && data.first < store_end)
+        if !inside(store, MIN_STORE_SECTORS)
+            || !inside(data, MIN_DATA_SECTORS)
+            || store.overlaps(data)
         {
             return Self::Rejected;
         }
@@ -73,6 +104,7 @@ impl Disk {
             store,
             data,
             sectors,
+            slot,
         }
     }
 
@@ -93,23 +125,26 @@ impl Disk {
 
     /// The exact bytes the loader writes at `DISK_OFFSET`.
     pub fn to_bytes(&self) -> [u8; DISK_SIZE] {
-        let (state, words) = match *self {
-            Self::Unavailable => (0, [0; 5]),
+        let (state, slot, words) = match *self {
+            Self::Unavailable => (0, 0, [0; 5]),
             Self::Captured {
                 store,
                 data,
                 sectors,
+                slot,
             } => (
                 1,
+                slot,
                 [store.first, store.count, data.first, data.count, sectors],
             ),
-            Self::Rejected => (2, [0; 5]),
+            Self::Rejected => (2, 0, [0; 5]),
         };
         let mut b = [0; DISK_SIZE];
         b[..8].copy_from_slice(&MAGIC);
         b[8..10].copy_from_slice(&VERSION.to_le_bytes());
         b[10..12].copy_from_slice(&(DISK_SIZE as u16).to_le_bytes());
         b[12] = state;
+        b[13] = slot;
         for (to, word) in b[16..].as_chunks_mut::<8>().0.iter_mut().zip(words) {
             *to = word.to_le_bytes();
         }
@@ -126,7 +161,7 @@ impl Disk {
             first: word(at),
             count: word(at + 8),
         };
-        let disk = Self::new(range(16), range(32), word(48));
+        let disk = Self::new(range(16), range(32), word(48), b[13]);
         if disk.to_bytes() == *b {
             disk
         } else {
