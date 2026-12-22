@@ -3,16 +3,17 @@
 #![no_std]
 #![forbid(unsafe_code)]
 extern crate alloc;
-use alloc::{collections::BTreeMap, vec, vec::Vec};
+use alloc::{boxed::Box, collections::BTreeMap, vec, vec::Vec};
 use chacha20poly1305::{aead::AeadInOut, ChaCha20Poly1305, KeyInit, Nonce, Tag};
 use miniz_oxide::{
-    deflate::compress_to_vec,
+    deflate::core::{compress, CompressorOxide, TDEFLFlush, TDEFLStatus},
     inflate::{
         core::{
             decompress, inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF, DecompressorOxide,
         },
         TINFLStatus,
     },
+    DataFormat,
 };
 use zeroize::Zeroizing;
 
@@ -119,6 +120,22 @@ fn check_kind(i: usize, k: u16) -> Result<()> {
 }
 // High collision entropy in three separated 512-byte samples. This is
 // a speed heuristic only. It never changes authentication or fidelity.
+/// Raw deflate at level 1. Empty when the result is longer than the data.
+/// The compressor holds a 64 KiB buffer by value, and `compress_to_vec` builds
+/// it on the stack, which is all the stack a native process has. Here the
+/// optimised native build constructs it in its heap allocation. The language
+/// does not guarantee that, so `sdk/examples/project-service/build.py` checks it.
+#[inline(never)]
+fn deflate(data: &[u8]) -> Vec<u8> {
+    let mut state = Box::<CompressorOxide>::default();
+    state.set_format_and_level(DataFormat::Raw, 1);
+    let mut out = vec![0; data.len()];
+    match compress(&mut state, data, &mut out, TDEFLFlush::Finish) {
+        (TDEFLStatus::Done, _, n) => out.truncate(n),
+        _ => out.clear(),
+    }
+    out
+}
 fn try_deflate(kind: u16, d: &[u8]) -> bool {
     if matches!(kind, IMAGE | 0x103 | 0x104) || d.len() < 128 {
         return false;
@@ -702,7 +719,7 @@ impl Tx {
         }
         let mut r = Row([0; ROW]);
         let compressed = Zeroizing::new(if try_deflate(kind, data) {
-            compress_to_vec(data, 1)
+            deflate(data)
         } else {
             Vec::new()
         });
