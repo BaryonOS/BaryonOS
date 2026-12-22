@@ -29,9 +29,10 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 ## Conditions for the release
 
 1. The independent security review of the service rules and of the wiring in the kernel is complete.
-2. **Locking.** As soon as sign-in is wired, init decides about locking and ends the rights itself at that moment. The display service sends no notice for it. When the same person unlocks, init renews the rights, so that person continues without going back to Files. Another person gets none of them.
+2. **Locking.** As soon as sign-in is wired, init decides about locking and ends the rights itself at that moment. The display service sends no notice for it. Only Files can give a right, so init does not renew it: when the same person unlocks, Files gives the right again for the document that is still open in the app, and that person continues without opening it again. Another person gets no right.
 3. The negative tests also run in the native image: another document, an ended right, a restart of the app and a restart of the volume service.
-4. The apps share an endpoint of the volume service with init, because a process can own only four. A native test shows that an app that keeps sending cannot stop init from closing the volume at shutdown.
+4. Document apps have an endpoint of the volume service of their own, apart from the one of init. A process can own four endpoints and this is the fourth, so an image with document apps has no room for another client of the volume service, such as the project service. That image needs a decision about it first. A native test shows that an app that keeps sending cannot stop init from closing the volume at shutdown.
+5. Init waits a limited time for the end of a right and for the closing of the volume, and ends the right of an app that has ended.
 
 ## Limits
 
@@ -40,5 +41,8 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 - The volume keeps two older versions of a document. An app that may save can push these out by saving several times, as Files can.
 - A right does not protect against an app that misuses the document it was given. That app has no network right.
 - The service has room for two apps with a right.
+- An app can save only while room for one largest document (64 KiB) stays free for Files. The document domain holds 160 KiB, older versions included, so an app can no longer save when more than 96 KiB would be in use. Files can still save, and can make room.
+- One app can keep another from saving, by not finishing a save or by sending without pause. This lasts until Files saves or until the right of the first app ends; its right ends when it stops.
+- An app can learn how full the document domain is, because a save is refused when it does not fit, and that another save is running. This is accepted. It does not learn when the document was last changed, its labels, its kind or its collection.
 
 **Rollback:** Remove the binding and the calls that give and end a right. Nothing about it is stored on disk, so no document or volume changes, and older images read every document that was saved this way.

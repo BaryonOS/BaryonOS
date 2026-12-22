@@ -73,6 +73,8 @@ pub enum Error {
     ProjectsReadOnly,
     /// Every place is taken. Projects in the trash keep theirs.
     ProjectsFull,
+    /// The user did not allow it, or could not be asked. Nothing changed.
+    NotAllowed,
     /// The name and the suffix of a project do not fit together.
     NameTooLong,
     /// The stored project is damaged or not authentic. It was not opened.
@@ -206,6 +208,16 @@ impl<T: Transport> VolumeSession<T> {
         if self.closed {
             return Err(Error::Closed);
         }
+        self.attempt(h, data, token)
+    }
+
+    /// The exchange itself. An unknown result closes the session.
+    fn attempt(
+        &mut self,
+        h: &wire::Header,
+        data: &[u8],
+        token: u32,
+    ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
         // Validate all app-controlled sizes before wire::encode's assertions.
         if data.len() > wire::DATA || h.length as usize != data.len() {
             return Err(Error::InvalidRequest);
@@ -1230,6 +1242,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<usize, Error> {
         let info = self.load_history(expected_revision, selector, out.len())?;
         out[..info.length].copy_from_slice(&self.buffers.staging[..info.length]);
+        self.buffers.staging[..info.length].fill(0);
         Ok(info.length)
     }
 
@@ -1251,6 +1264,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             copied -= 1;
         }
         out[..copied].copy_from_slice(&self.buffers.staging[..copied]);
+        self.buffers.staging[..info.length].fill(0);
         Ok(HistoryPrefix {
             copied,
             total: info.length,
@@ -1266,6 +1280,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<HistoryInfo, Error> {
         self.available()?;
         self.idle()?;
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            let info = self.load_project_history(expected_revision, selector)?;
+            if info.length > output_limit {
+                return Err(Error::ContentTooLarge);
+            }
+            return Ok(info);
+        }
         let stat = self.history_stat(expected_revision, selector)?;
         let info = stat.history[selector - 1];
         if info.length > self.buffers.staging.len() || info.length > output_limit {
@@ -1300,6 +1322,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
     ) -> Result<u64, Error> {
         self.clean_write()?;
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return self.restore_project(expected_revision, selector);
+        }
         let stat = self.history_stat(expected_revision, selector)?;
         if stat.history[selector - 1].length > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);
@@ -1479,7 +1505,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
 
     /// Let document app `app` read, and with `write` also save, a stored
     /// document as it is at `revision`. Only the session of Files may do this;
-    /// the right replaces the one that the app had.
+    /// the right replaces the one that the app had. After a refusal the app
+    /// keeps that earlier right. An unknown result closes this session, and
+    /// then the app has no right.
     pub fn open_in_app(
         &mut self,
         app: usize,
@@ -1496,19 +1524,39 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         h.revision = revision;
         h.aux = app as u64;
         h.count = u32::from(write);
-        self.session
-            .exchange(&h, &[])
-            .map(drop)
-            .map_err(stale_is_conflict)
+        let end = self.end_request(app)?;
+        // Marked as closed, the session keeps its endpoints after a failure.
+        self.session.closed = true;
+        let result = self.session.attempt(&h, &[], 0);
+        self.session.closed = false;
+        if !matches!(
+            result,
+            Ok(_)
+                | Err(Error::NotFound { .. })
+                | Err(Error::Service(Status::Stale | Status::Access))
+        ) {
+            // The right may exist. The service takes the requests of Files in
+            // order, so this one ends it, also when GRANT is still in the queue.
+            if let Ok(message) = Outgoing::new(upload::TAG, &upload::encode(&end, &[], 0)) {
+                let _ = self.session.transport.send(self.session.send, &message);
+            }
+            let _ = self.session.close();
+        }
+        result.map(drop).map_err(stale_is_conflict)
     }
 
     /// End the right of document app `app`. An app can end only its own.
     pub fn end_in_app(&mut self, app: usize) -> Result<(), Error> {
         self.idle()?;
+        let h = self.end_request(app)?;
+        self.session.exchange(&h, &[]).map(drop)
+    }
+
+    fn end_request(&mut self, app: usize) -> Result<wire::Header, Error> {
         let base = (self.session.domain * PER_DOMAIN) as u64;
         let mut h = self.session.header(wire::END_GRANT, base)?;
         h.aux = app as u64;
-        self.session.exchange(&h, &[]).map(drop)
+        Ok(h)
     }
 
     fn change_closed(
@@ -1543,14 +1591,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<(), Error> {
         self.available()?;
         self.idle()?;
+        let end = offset.checked_add(out.len()).ok_or(Error::InvalidRequest)?;
         self.session
-            .read_chunks(
-                object,
-                revision,
-                0,
-                offset..offset + out.len(),
-                |at, bytes| out[at - offset..][..bytes.len()].copy_from_slice(bytes),
-            )
+            .read_chunks(object, revision, 0, offset..end, |at, bytes| {
+                out[at - offset..][..bytes.len()].copy_from_slice(bytes)
+            })
             .map_err(stale_is_conflict)
     }
 

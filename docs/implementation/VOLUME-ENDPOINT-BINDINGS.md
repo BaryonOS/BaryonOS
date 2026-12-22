@@ -175,7 +175,11 @@ object of domain 0, a write flag and an identifier.
 - The identifier comes from the counter of 3.1 and tags the app's staged
   upload. Neither the app nor Files sees it.
 - A grant ends by itself when its document is deleted. A new document in the
-  same slot needs a new grant.
+  same slot needs a new grant. A save of Files over a present document keeps
+  the grant: the right follows the object, not its content. Files therefore
+  ends the right before it puts another document in the same object.
+- The service does not notice that an app has ended. Init does, and sends
+  END_GRANT.
 - Grants exist only in memory. A new service instance has none.
 
 Two wire operations reach these calls. A reply repeats the request's revision
@@ -191,6 +195,12 @@ malformed (`Invalid`).
 
 The revision is checked when the grant is given. Later saves are guarded by
 the revision in each BEGIN and COMMIT, as for every other client.
+
+When Files gets no answer to GRANT, the right may exist. The session of Files
+(`DocumentSession::open_in_app`) then sends END_GRANT before it closes its
+endpoints. The service takes the requests of one sender in order, so the right
+ends after it was given. After a refusal nothing is sent: a refused GRANT
+gives no right, and the app keeps the earlier one.
 
 ## 4. Rules per binding
 
@@ -257,7 +267,8 @@ a `CreateOnly` binding began on the same domain:
   sessions only, so that a portal cannot block the owner's endpoint.
 - A `Full` APPEND, COMMIT, ABORT, INSTALL_APPEND or INSTALL_COMMIT on it is
   refused with `Access`; the session is unchanged. `Full` INSTALL_BEGIN and INSTALL_COLLECTION keep
-  their existing `Busy` rule for any staged session.
+  their existing `Busy` rule for any staged session, except for an upload that
+  a document app began: that one they replace, as BEGIN does (4.4).
 - The replacement runs before the `handle_for` principal, `uncertain`,
   `read_only` and `Quota` checks, so a `Full` BEGIN that those checks then
   refuse has still ended the create-only session. This is intended: the
@@ -272,14 +283,17 @@ grant, so an app cannot tell an absent object from one it may not reach.
 
 | Operation | Rule |
 |---|---|
-| STAT | as `Full`, but it reports no older versions |
+| STAT | as `Full`, but without older versions, and with 0 for the time of the last change, the last request ID, the labels, the kind and the collection |
 | READ | the current version only; a version selector is refused |
-| BEGIN | needs the write flag. Under the current revision the name must be the stored name, otherwise `Access`: renaming stays with Files. Another revision gives `Stale`. If another client has a staged upload: `Busy` |
+| BEGIN | needs the write flag. Under the current revision the name must be the stored name, otherwise `Access`: renaming stays with Files. Another revision gives `Stale`. If another client has a staged upload: `Busy`. If fewer than 16 chunks, the largest document of Files, would stay free in domain 0: `Quota`. With a token, also `Quota` once half of the token counter of the domain is used |
 | APPEND, COMMIT, ABORT | need the write flag and an upload that was begun under this grant |
 
-A `Full` BEGIN replaces the app's staged upload, as in 4.3, so an app cannot
-block Files. The app's next APPEND is then refused with `Access`. Its grant
-stays, and it can begin the save again.
+A `Full` BEGIN, INSTALL_BEGIN or INSTALL_COLLECTION replaces the app's staged
+upload, as in 4.3, so an app cannot block Files. The app's next APPEND is then
+refused with `Access`. Its grant stays, and it can begin the save again.
+
+`Quota` and `Busy` tell an app how full domain 0 is and that another save is
+running. This is accepted (section 6).
 
 ## 5. Callers and lifetime
 
@@ -319,14 +333,76 @@ R8 requires them natively.
 ### 5.2 Native mapping of document apps
 
 `service::identify` turns the ingress and the kernel-stamped sender into a
-domain and a binding. Document apps send on the second ingress, beside init,
-and work on domain 0; an unknown sender gets no answer. The startup page names
-each app by a reply endpoint and a process number, words 400 and 408 for app 0
-and 416 and 424 for app 1. Zero means that the image has no such app; half a
-pair, or a number that another client has, stops the service before it mounts.
-The service tries once to deliver a reply to an app, so an app that does not
-read its replies cannot hold up Files.
-No kernel profile fills these words yet.
+domain and a binding. Document apps have an ingress of their own and work on
+domain 0; an unknown sender gets no answer. The startup page names that ingress
+in word 432, and each app by a reply endpoint and a process number, words 400
+and 408 for app 0 and 416 and 424 for app 1. Zero means that the image has no
+such app; half a pair, an ingress without an app or the reverse, or a number
+that another client has, stops the service before it mounts.
+
+The service takes one message of each ingress per turn. An app that keeps its
+queue full therefore delays the other clients by one request per turn, and
+never keeps the requests of Files or init out of their own queues. The apps do
+share one queue, so one app can keep the requests of the other out. The service
+tries once to deliver a reply to an app, so an app that does not read its
+replies cannot hold up Files.
+
+`kernel/src/m2/m3/window_documents.rs` fills these words in every image with
+document apps (`native-window-session-apps` and the profiles on top of it):
+
+| Page | Words | Meaning |
+|---|---|---|
+| Volume service | 80, 72 | the second ingress, and the reply to it: init |
+| Volume service | 104 | 2: only domain 1, init, may close the volume |
+| Volume service | 432; 400, 408; 416, 424 | the ingress of the apps; reply and number of each app |
+| Init | 608, 616, 624, 664 | request, answer, number of the service, epoch |
+| Init | 704, 712 | the place of each document app in init's list of apps, plus one; 0: none |
+| Document app | 720, 728, 736, 744, 752 | request, answer, number of the service, epoch, its number as a document app |
+| Files | 720 | one bit for each document app of this image |
+
+Every ingress of the service refuses a message that carries a capability, in the
+kernel. An answer reaches an app on an endpoint of its own, to which only the
+service can send. With these four ingresses the service owns as many endpoints
+as one process may, so an image cannot hold document apps and the key state of
+protected projects; the build refuses it.
+
+Init ends the right of an app when it sees that the app has ended, and closes
+the volume before the power goes off. Both wait at most two seconds for an
+answer, and a failure stops nothing: the number of the ended app is never used
+again, and a confirmed save is on the disk already. The epoch is the same number
+at every start of the machine, which is enough while the service starts once
+per start, together with all its clients (5.3).
+
+### 5.3 A client that starts again *[design, not built]*
+
+No client of the service can start again without a restart of the machine today,
+so nothing here is implemented or tested. The first one that can (a document
+app, or the project service, which ends at every lock and starts again at the
+unlock) follows this form. It holds for every client, because each one is known
+only by its ingress and its process number.
+
+1. **Who says so.** Only the kernel or init. The message arrives on init's
+   ingress, or in a start-up word that only the kernel can write. No client can
+   announce its own successor, and no request names a process number that
+   authority depends on.
+2. **First the old process ends.** The kernel has ended it, so its number is
+   never used again, and has revoked its send right to the service and the
+   service's right to send it replies.
+3. **Then everything of the old number is dropped**, in one step and before the
+   next request is taken: its staged upload (`detach`), its document right
+   (`end_grant`) or restore right (`end_binding`), the requests that still wait
+   in its queue, and the handles that the service holds for it. A saved document
+   stays saved; an unfinished save did not happen.
+4. **Then the new number is accepted**, together with a new pair of endpoints.
+   Between 3 and 4 the service knows no client in that place and answers nobody
+   there.
+5. **The new process starts with nothing.** A document app has no right until
+   Files gives one. The project service gets the same domain, and no upload.
+
+A failure at any step leaves the place empty. A second notice for a number that
+is already gone changes nothing. The service itself may start again only with a
+new epoch in word 32, so that no request or answer of the time before can be
+mistaken for a new one.
 
 ## 6. Residual risks (accepted, not I3 violations)
 
@@ -337,6 +413,10 @@ No kernel profile fills these words yet.
   `Busy` for a collection in use]*. The user removes or moves the restored
   object first.
 - A create-only `Busy` reveals that a session is staged on the domain (I6).
+- A document app learns from `Quota` how full domain 0 is, and from `Busy` that
+  another client is saving (4.4).
+- Two document apps share one queue and the one staged upload of domain 0. One
+  of them can keep the other from saving until Files saves or its right ends.
 
 ## 7. Negative tests (host, R4)
 
@@ -385,7 +465,23 @@ a refused, a replacing and an ended grant; two apps; and a power cut at every
 device write of a save, after which the old or the new document exists and no
 grant does. For the wire operations: a grant that does not come from Files, an
 app that ends another app's grant, malformed requests, and every sender on every
-ingress.
+ingress. For the limits of an app: the room that stays free for Files after
+every save an app can make, an install of Files during a save of the app, the
+half of the token counter, what STAT leaves out, a read-only and an uncertain
+service, and the end of a right whose answer was lost
+(`sdk/document-session/tests/volume.rs`).
+
+### 7.2 Document grants (native)
+
+`tools/run_window_documents.py` with kernel feature
+`test-window-session-documents` starts the desktop with one fixture in the place
+of Files and of two document apps, on the links of 5.2. An app opens and saves
+the document it got and is refused everything else, also after the right ended
+and after Files opened another document in it. While it fills its queue without
+a pause, Files saves, init ends the right of the other app, which ended during a
+save, and init closes the volume, each within a bound. The runner then compares
+the disk with the saved versions. A restart of an app or of the volume service
+is not tested, because no image can do either yet (5.3).
 
 ## 8. Route
 

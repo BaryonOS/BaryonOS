@@ -151,7 +151,7 @@ def compiler_binding(snapshot, original_build, root):
     regular(snapshot / 'logs' / (dependency_log + '.stderr.txt'), snapshot, MAX_LOG)
     selected = sdk_dependency_artifact(stdout.read_text(encoding='utf-8'), original_build)
     dependency = read_json(snapshot / 'users/manifest-m6c.json').get('sdk_dependency')
-    require(dependency == {'package_id': SDK_DEPENDENCY_ID, 'source_artifact': str(selected),
+    require(dependency == {'package_id': SDK_DEPENDENCY_ID, 'source_artifact': selected.relative_to(original_build).as_posix(),
                            'artifact_sha256': sha256(snapshot / 'users/libzeroize.rlib')},
             'Zeroize artifact does not match selected Cargo output')
     commands[dependency_log] = sha256(snapshot / 'logs' / (dependency_log + '.json'))

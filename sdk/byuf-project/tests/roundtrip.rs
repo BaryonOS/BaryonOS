@@ -34,8 +34,10 @@ fn roundtrip() {
         volume: Service::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }));
@@ -45,7 +47,7 @@ fn roundtrip() {
         let mut mem = buffers();
         let mut doc = document(&host, &mut mem);
         let mut user = broker(&host, Some(0), Some(2));
-        let mut rng = random(&host);
+        let mut rng = random(&host, 1);
         let note = || Parts {
             png: &[],
             ..project(b"Draft")
@@ -170,7 +172,7 @@ fn roundtrip() {
         assert!(reader.export(&mut doc, part, &mut dest, id, name).is_err());
     }
     let mut editor = broker(&host, Some(0), Some(2));
-    let mut rng = random(&host);
+    let mut rng = random(&host, 1);
     let confirmed = doc.draft().unwrap().contents.to_vec();
     host.borrow_mut().break_token = true;
     assert!(editor

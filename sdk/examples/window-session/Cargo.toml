@@ -23,6 +23,10 @@ assist-broker = ["native", "assist-link"]
 test-window-session-issue = []
 # TEST only: init stores and restores the key state of protected projects.
 project-keys = ["native", "dep:keyring-core", "dep:volume-core"]
+# Init ends the rights of document apps that ended, and closes the volume.
+document-apps = ["native", "dep:volume-core"]
+# TEST only: init closes the volume while a document app still runs.
+test-document-close = ["document-apps"]
 
 [dependencies]
 # Fixtures and native windows must use the same Orbital type metrics.

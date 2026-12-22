@@ -82,7 +82,8 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 && version != 0
                 && version <= h.revision
                 && created != 0
-                && created <= modified
+                // 0: the service does not tell a document app (4.4).
+                && (created <= modified || modified == 0)
                 && ordered
                 && data[80 + history * wire::STAT_HISTORY..]
                     .iter()
@@ -617,6 +618,16 @@ impl<T: Transport> Client<T> {
             }
         }
         result
+    }
+
+    /// End the right of document app `app`; `object` is the first object of the
+    /// caller's domain. Also right when the app has none.
+    pub fn end_grant(&mut self, object: u64, app: usize) -> Result<(), Status> {
+        let mut header = Header::new(wire::END_GRANT, self.fresh(), self.epoch, object);
+        header.aux = app as u64;
+        self.simple(&header, &[])
+            .map(|_| ())
+            .map_err(|(status, _)| status)
     }
 
     /// Final flush on the domain's base object; the service then refuses

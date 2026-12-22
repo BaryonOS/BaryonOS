@@ -19,7 +19,8 @@ accepted exclusions.
    with a space. "Nieuw OS", "NieuwOS" and "BaryonOS" (without a space) are
    not permitted as a screen label, window or dialog title, installer or boot
    text, user manual text or product name in active public documentation.
-2. **What stays.** Technical identifiers are not screen labels: package and
+2. **What stays** (superseded for the former product name by the amendment of
+   22 December 2026 below). Technical identifiers are not screen labels: package and
    crate names (for example `nieuw-os-graphics`), paths, environment
    variables, the repository slug `BaryonOS/BaryonOS`, session names, branch
    names and code symbols keep their current spelling. A technical rename is a
@@ -59,3 +60,40 @@ separate pull requests per owner; this ADR does not itself rename text.
 
 **Rollback:** only by a new decision of the project owner. Reverting this file
 does not restore an older product name.
+
+**Amendment of 22 December 2026 (project owner): the former name also leaves
+the code.** The owner wrote in the project chat, in Dutch:
+
+> In de code moet nieuw-os echt weg
+
+(English: "In the code, nieuw-os really has to go.") Two minutes earlier the
+owner wrote "Alle referenties naar nieuw os en xnieuw os moet weg. Het is Baryon OS"
+("All references to nieuw os and xnieuw os must go. It is Baryon OS"). The
+owner decided the goal. The points below are how the project carries it out;
+the Builder workstream decided point 3 on the same day.
+
+1. **Spelling.** `nieuw-os` becomes `baryon-os`, `nieuw_os` becomes
+   `baryon_os`, and the written name becomes "Baryon OS". This covers crates,
+   packages, paths, symbols, environment variables (`NOS_*`), comments, tests,
+   tools, workflows and active documentation.
+2. **What stays.** Evidence under `docs/verification/**`, `docs/history/**` and
+   other stored verification records, because their hashes bind them to their
+   moment. Vendored sources and licence texts. The git history. Verbatim
+   quotations, earlier ADR text and references to the former repository name.
+3. **Fixed values.** Labels in key derivation and authenticated data, UEFI
+   variable names, `fw_cfg` names and the eight-byte marks that start with
+   `NOS` change once, without reading the old values. No product version has
+   been released, and every runner creates its test disks and variable stores
+   for each run. Labels keep `v1`, the vendor GUIDs stay the same, and the marks
+   keep their length, so no layout changes. Known-answer tests are recalculated
+   from the new labels. No test is removed or weakened for this.
+4. **Order.** Text on native screens first, then the fixed values, then one
+   mechanical rename with a repeatable script. The Builder workstream chooses
+   the moment of the last two, so that open branches can be converted with the
+   same script. Until then existing identifiers stay as they are.
+5. **Guard.** `tools/check_orbital_integrity.py` refuses new written mentions.
+   It covers the other spellings after the mechanical rename.
+
+**Rollback of this amendment:** a new decision of the project owner. Each step
+is a separate change that can be reverted until a version with it is released.
+After a release, the fixed values need a migration.

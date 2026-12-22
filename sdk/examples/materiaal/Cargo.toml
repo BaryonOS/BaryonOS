@@ -23,7 +23,7 @@ nieuw-os-document-session = { path = "../../document-session" }
 nieuw-os-catalog-client = { path = "../../catalog-client" }
 nieuw-os-sdk-runtime = { path = "../../runtime" }
 ui-core = { path = "../../../crates/ui-core" }
-volume-core = { path = "../../../services/volume" }
+volume-core = { path = "../../../services/volume", default-features = false, features = ["content-search"] }
 
 [dev-dependencies]
 capability-core = { path = "../../../crates/capability-core" }

@@ -7,7 +7,8 @@ from run_fpu import private_path, publish, publish_json
 
 
 def build_users(*, probe=False, window_session=False, fault_injection=False, session_preview=False,
-                hid_probe=False, image_viewer=False, auth=False, assist=False, project_keys=False):
+                hid_probe=False, image_viewer=False, auth=False, assist=False, project_keys=False,
+                document_close=False):
     if auth and (not window_session or probe or fault_injection or session_preview or hid_probe or image_viewer):
         raise ValueError("AUTH requires its separate window-session build profile")
     if assist and (not window_session or auth or probe or fault_injection or session_preview or hid_probe
@@ -69,6 +70,8 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and auth: command.append("--auth-principal")
             if package == "window-session" and assist: command.append("--assist-broker")
             if package == "window-session" and project_keys: command.append("--project-keys")
+            if package == "window-session" and image_viewer: command.append("--document-apps")
+            if package == "window-session" and document_close: command.append("--test-document-close")
             if package=="window-session" and fault_injection: command.append("--fault-injection")
             if session_preview and package == ("window-session" if window_session else "materiaal"):
                 command.append("--session-preview")

@@ -52,6 +52,22 @@ exactly those two (`PR_TITLE` and `PR_BODY`, not the separate commit messages), 
 there would skip the runs on `main`. A skipped run reports no result. GitHub then treats the
 required checks as missing, not as passed, and the merge queue still runs its own checks.
 
+<a id="open-pull-requests"></a>
+
+**How many open pull requests.** On 22 December 2026 GitHub ran at most 180 jobs at the same
+time for this project, and one full set of checks cost about 270 machine minutes. Up to 181 jobs
+waited in the busiest half hour. Every owner of pull requests therefore follows three rules:
+
+1. Push interim work to a draft with `[skip ci]`, unless a hosted result is needed now.
+2. Repair, review and queue your own pull requests before you open another one. With three of
+   them still waiting for tests, review or repair, continue on a local branch or push to an
+   existing draft with `[skip ci]`. Ownership follows ADR-PR-OWNERSHIP-20261222.
+3. With more than four pull requests in the merge queue, push drafts only with the marker. The
+   queue tests four at a time.
+
+The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
+changes.
+
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own
@@ -61,9 +77,11 @@ Superseded PR runs are cancelled through the existing concurrency groups.
 The SMP workflow also protects the running main run; this does not guarantee
 that every queued intermediate commit is executed separately.
 
-The component matrix was reduced from 16 to **14 jobs**, with at most four
-running concurrently so that the matrix does not occupy all capacity needed
-by the other gates. `ui/native` is already checked in full in
+The component matrix was reduced from 16 to 14 jobs at that time and has 20
+today. They all start at once, for pull requests, merge groups and `main`:
+until 22 December 2026 at most four ran at the same time, and with busy
+runners each round of these short jobs then waited for a runner again.
+`ui/native` is already checked in full in
 `native-display-input.yml`. `artifact-store-core` has its own workflow, now
 also with the scalar freestanding build flags from the former matrix entry.
 No component test or native test case was removed for this change.

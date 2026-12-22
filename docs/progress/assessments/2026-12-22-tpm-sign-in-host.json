@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "9792269c67b6361bccd554407211dad2929f0aaf",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/o2-signin",
+  "task": "Enrol an account and unlock its keys through the TPM protector, host libraries (#564)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Host code enrols and unlocks through a disposable virtual TPM, also after a power cut at each command of an enrolment. Nothing is stored on a disk, no kernel interface exists, and no boot image uses this code."
+}

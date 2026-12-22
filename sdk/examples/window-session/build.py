@@ -48,6 +48,8 @@ def main() -> int:
     if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--assist-broker" in sys.argv: features.append("assist-broker")
     if "--project-keys" in sys.argv: features.append("project-keys")
+    if "--document-apps" in sys.argv: features.append("document-apps")
+    if "--test-document-close" in sys.argv: features.append("test-document-close")
     if "--fault-injection" in sys.argv: features.append("fault-injection")
     if "--session-preview" in sys.argv: features.append("session-preview")
     if "--hid-probe" in sys.argv: features.append("hid-probe")

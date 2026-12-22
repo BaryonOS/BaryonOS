@@ -78,7 +78,7 @@ release acceptance retain their separate evidence requirements.
   one Markdown part, one tab-separated index and at most one PNG. It
   refuses wider layouts and loss of an existing image. General streaming
   and table updates are demonstrated by the separate host reader.
-- **History and trash restore remain open.** The ordinary
+- **The volume cannot restore a project by itself.** The ordinary
   [v7 restore operation](../../services/volume/src/service.rs) assigns
   a new content revision to unchanged historical bytes. The SDK binds
   each envelope to the original revision, so those bytes cannot be
@@ -92,14 +92,15 @@ release acceptance retain their separate evidence requirements.
   on the same revision does not exercise this case.
 - [`byuf-service`](../../sdk/byuf-service/src/lib.rs) handles the typed
   requests of the confined project service: one client, one open project and
-  a new handle for every revision. Restoring an older version needs a one-use
-  approval from the trusted shell. Uploads are bounded before the first byte,
+  a new handle for every revision. Restoring an older version needs the user's
+  permission from the trusted shell, once per restore. Uploads are bounded before the first byte,
   and a part is authenticated before any of it is returned. Host tests cover
-  foreign senders, missing or mismatched approvals, stale handles, malformed frames, a second writer, damaged
+  foreign senders, missing or mismatched permissions, stale handles, malformed frames, a second writer, damaged
   sectors, a lost commit reply, lock and restart. The native process runs in
-  test profiles only. After a restart beside a
-  running key service it can read but not save, because the random service
-  refuses reused request numbers.
+  test profiles only. After a stop at any request the next
+  process finds the old or the new project and can save again, if the restart
+  provides the four things that the service ADR lists. No native service
+  restarts today.
   A project that fails authentication refuses only itself. The heap peak for
   a maximum-size project was 885,243 bytes on the host, during a save,
   without the three volume buffers and the stack. Create, save and restore
@@ -113,14 +114,13 @@ release acceptance retain their separate evidence requirements.
   current revision and the version to restore. The operation authenticates
   every part under the original revision and seals a new revision. A host
   test covers reopening, wrong or missing grants, failed entropy, a stale
-  session and an unreadable current version. Files cannot reach it before
-  the project service exists.
+  session and an unreadable current version. Files reaches it only through the
+  project service.
 - The service's `RECOVER` request does the same for a project that cannot be
   opened. It works only when the stored bytes themselves are damaged or not
   authentic. A device error, a timeout or an unavailable key service never
-  leads to it. The shell confirms object, current revision and version, and
-  the client's next request must match all three. Any other message uses the
-  confirmation up. The older version is authenticated before the first write,
+  leads to it. The user allows it for one object, current revision and version,
+  and the attempt must match all three. The older version is authenticated before the first write,
   and the unreadable one stays in the history. A damaged chunk refuses only
   its own project, and the service keeps serving the others.
   Limit: the volume keeps two earlier versions per object. Another program
@@ -134,8 +134,7 @@ release acceptance retain their separate evidence requirements.
   deletion in one commit. A damaged project can be trashed. Purging frees the
   space, but the encrypted bytes stay on the disk until that space is used
   again. The name in a list entry is authenticated. The other parts of a
-  project that is not open are not. A damaged project has an empty name. The
-  shell may list, and nothing else besides approving a restore.
+  project that is not open are not. A damaged project has an empty name.
 - The service makes the search index from the text at every save: each word
   once, in lower case. The two therefore always belong together. If the project
   only fits without the index, the service stores a marker in its place and a
@@ -155,7 +154,7 @@ release acceptance retain their separate evidence requirements.
   save runs in steps, so the window stays responsive. Until the text is with
   the service it can be cancelled. When the service has ended, the list says
   that protected files are unavailable, unsaved text stays open, and documents
-  keep working. Versions, groups and search in the text are not available for
+  keep working. Groups and search in the text are not available for
   protected files yet. The name keeps its suffix and has at most 27 bytes
   before it.
   The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
@@ -163,15 +162,43 @@ release acceptance retain their separate evidence requirements.
   a damaged file beside a healthy one, a damaged key state, and a service
   that ends during a save.
   It also renames a file, checks the message for a name that is too long, and
-  finds no typed name on the disk.
+  finds no typed name on the disk. It shows an older version and checks that a
+  restore without the shell is refused and leaves the disk unchanged.
 - The [name of a project](../decisions/ADR-BYUF-PROJECT-NAMES-20261222.md) is
   an encrypted record of the project itself, kind `0x1004`. The volume only has
   `protected-<object>.byuf`. The number of projects, their sizes and their times
   stay visible.
+- Before a restore, a recovery or an export the service has the trusted shell ask
+  the user. It tells the shell what it knows itself and never waits for it. Files
+  reads the outcome with its own request. The rules are in the
+  [project service decision](../decisions/ADR-BYUF-PROJECT-SERVICE-20261222.md)
+  under Confirmation, and host tests cover those that the service enforces. No
+  profile connects the shell yet, so all three are refused in every image, and
+  Files says so.
+- Files offers a recovery when the user opens a damaged file. The question names
+  the newest older version. If that one is damaged too, a new question names the
+  one before it. Without a yes the file stays closed and unchanged. The service
+  first checks every stored byte of the current version, and it refuses the
+  recovery when that version is whole. A layout that this version does not
+  support counts as damaged too. That is safe only while one layout exists: a
+  second one first needs its own message in Files, without a recovery.
+- Files offers the export in the place of Organize, because protected files have
+  no groups. After a yes it saves the text as a new ordinary document under the
+  same name without the suffix. The project stays as it is. The copy has no
+  encryption, history or image, and typing before the answer cancels it.
+- Version history in Files also works for a protected file. Reading an older
+  version of the open project needs no question, because it changes nothing and
+  Files can already read that project. The service authenticates a whole part of
+  that version first. A damaged older version has no preview and cannot be
+  restored from there, and the open file stays usable. While the question waits,
+  Files looks for the outcome and stays responsive. Choosing another version or
+  leaving the screen gives the question up.
 - The service does not export. Files writes the exported copy itself after the
-  user confirmed in the shell. That confirmation is a conscious choice by the
+  user confirmed it in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,
   because Files can then read every part.
+- Copied text leaves the protection. Files puts it on the ordinary clipboard,
+  where the program that the user pastes into can read it.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind

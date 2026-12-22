@@ -131,7 +131,8 @@ are new and uncommitted on the branch.
 | `[data-theme="contrast"]` | High contrast |
 | `[data-surface="neutral"]` | Re-points 30 roles at the achromatic twins of the nearest theme (S0 D3, values PROVISIONAL) |
 | `[data-density="compact"]` | Compact sizes (S0 D2, PROVISIONAL) |
-| `@media (prefers-reduced-motion: reduce)` (unless `data-motion="full"`), `[data-motion="reduce"]` | Every `--motion-duration-*` = 0ms |
+| `@media (prefers-reduced-motion: reduce)` (unless `data-motion="full"` or `data-motion="none"`), `[data-motion="reduce"]` | The six transition durations (fast, selection, base, ask, focus, slow) = 140ms at most; the five loop and boot durations = 0ms; `--motion-move` = 0 |
+| `[data-motion="none"]` | Every `--motion-duration-*` = 0ms; `--motion-move` = 0 |
 | `data-contrast`, `data-light-intensity`, `data-transparency`, `data-colour-perception`, `data-motion`, `data-stimulus`, `data-text-spacing`, `data-line-length`, `data-targets` (ds-1.1) | Tier-2 accessibility axes; values, owners, device mapping and precedence in §21 |
 | `@media (prefers-contrast: more)`, `(prefers-reduced-transparency: reduce)`, `(forced-colors: active)` (ds-1.1) | Device mapping of the axes when no explicit value is set (§21.3) |
 
@@ -793,7 +794,7 @@ achromatic except place colours (135 elements, 0 tinted; `build/design-evidence/
 
 | State | Treatment |
 |---|---|
-| Shown | Kern material in the opposite theme, rim via `padding-box`/`border-box` layers, `--elev-trusted`, 600 px wide (`max-width: 100%`); rises once over `--motion-duration-ask` (240 ms; none under reduced motion or in contrast). No other motion: the path is static and nothing moves toward either answer before a decision |
+| Shown | Kern material in the opposite theme, rim via `padding-box`/`border-box` layers, `--elev-trusted`, 600 px wide (`max-width: 100%`); rises once over `--motion-duration-ask` (240 ms; an opacity fade of at most 140 ms under Reduced; none under None or in contrast). No other motion: the path is static and nothing moves toward either answer before a decision |
 | Anatomy | `.ds-ask-band` (lock + "Vraag van BaryonOS · getoond boven alle apps (gesimuleerd)"), then `.ds-ask-main` = scrolling `.ds-ask-body` + fixed `.ds-ask-decide`. Body: `.ds-ask-proto` prototype line, `.ds-ask-title` question, `.ds-ask-from` app tile + provenance, `.ds-ask-facts` (at most three shell facts, each led by an `aria-hidden` `.ds-ask-fact-icon` naming its consequence class; the text stays the carrier), optional `.ds-ask-reason`, `.ds-ask-path` (a vertical route: `.ds-ask-stop` pills stacked top to bottom, joined by downward `.ds-ask-link` chevrons in the gap; `[data-held]` dashed = data the app already holds; `[data-place]` edge in the place colour), `.ds-ask-holds`, `.ds-ask-explain` ("Vergelijk:" + `<details>` "Waarom niet ‘…’?"), `<details class="ds-ask-keybox">` with the five-field `.ds-key`. Decide row: `.ds-ask-lifetime` (native checkbox `.ds-check.ds-ask-remember` "Keuze onthouden" + `.ds-ask-state[data-on]`), `.ds-ask-outcomes` (one sentence per answer), `.ds-ask-choices` |
 | Choices | Two `.ds-btn` `data-variant="secondary"` `data-size="large"`, equal width in a two-column grid, fixed order Toestaan then Weigeren; no primary, no preselection. Each choice's `aria-describedby` is its outcome sentence |
 | Remember | `<input type="checkbox">` inside a `<label>`: unchecked at every opening, Space toggles it natively, checked state exposed natively; `aria-describedby` = the state sentence, which the gallery rewrites on `change` together with both outcome sentences. Dashed state chip + `klok` = until the app closes; solid 2 px chip + `altijd` = remembered; 600 weight in the contrast theme |
@@ -842,7 +843,7 @@ achromatic except place colours (135 elements, 0 tinted; `build/design-evidence/
 | State | Treatment |
 |---|---|
 | Trigger | `aria-haspopup="menu"`, `aria-expanded`; `.ds-chev-down` |
-| Open | Rises 12 px over `--motion-duration-base`; none under reduced motion or contrast; `hidden` when closed |
+| Open | Rises 12 px over `--motion-duration-base`; an opacity fade of at most 140 ms under Reduced; none under None or contrast; `hidden` when closed |
 | Item hover / focus-visible | `--color-hover-strong` + inner ring |
 | Item disabled (`aria-disabled="true"`) | `--color-text-disabled`, no hover fill, visible reason line `.ds-menu-why` |
 | Separator, shortcut, submenu marker | `.ds-menu-sep`; `.ds-kbd` hints; `.ds-menu-sub` chevron as a static visual specimen. The item carries no `aria-haspopup` or `aria-expanded`, because no submenu opens; ArrowRight moves to the next item. Submenus are not specified (O-S4). |
@@ -1108,14 +1109,40 @@ transition and rise; `--motion-ease-halo` `cubic-bezier(.2, .7, .2, 1)`;
 sweep). Motion uses transform and opacity, plus background colour, border
 colour and width.
 
-**Reduced motion** (`prefers-reduced-motion: reduce` unless `data-motion="full"`,
-or `[data-motion="reduce"]`): all 11 durations become 0ms (`tokens.css`); halo,
-spinner, progress sweep, empty-state orbit and the rise of menu, toast, dialog
-and prompt are removed; the indeterminate segment rests in the centre with the
-word "Bezig"; the empty-state node rests at the top; the spinner stays a
-static arc. `data-motion="full"` is the user's deliberate override of the
-device preference and restores every duration. The gallery exposes a switch
-for `data-motion` and the Beweging group in §21.5.
+**Three motion profiles** (owner decision of 22 December 2026,
+`ADR-MOTION-PROFILES-20261222`). Every profile gives the same functions, the
+same information and the same control; only the way a change is shown differs.
+
+- **Normal** (`data-motion="full"`, and the base styles): the motion of this
+  section.
+- **Reduced** (`prefers-reduced-motion: reduce` unless `data-motion="full"` or
+  `data-motion="none"`, or `[data-motion="reduce"]`): nothing moves. What
+  appears (menu, toast, dialog, prompt) fades in with opacity only, for at
+  most 140 ms; an opacity transition takes at most 140 ms. No shift,
+  no change of scale, no parallax, no pulse, no spring and no decorative
+  animation; input never waits for a fade. The six transition durations
+  become 140ms and the five loop and boot durations 0ms (`tokens.css`); a
+  property that is not opacity (`transform`, `width`, `background-color`,
+  `border-color`) multiplies its time by `--motion-move`, which is 0: a colour
+  changes at once. Halo, spinner, progress sweep and empty-state
+  orbit are removed; the indeterminate segment rests in the centre with the
+  word "Bezig"; the empty-state node rests at the top; the spinner stays a
+  static arc. The 140 ms limit holds for Reduced only and does not limit
+  Normal. With contrast nothing fades.
+- **None** (`[data-motion="none"]`): all 11 durations become 0ms and every
+  animation is removed; a state changes at once.
+
+`data-motion="full"` and `data-motion="none"` are the user's deliberate choice
+over the device preference. The gallery exposes a switch for `data-motion` and
+the Beweging group in §21.5.
+
+Acceptance, per profile, on every component of this document: (1) the same
+controls, text and states are present; (2) Reduced: no running animation or
+transition changes `transform`, `translate`, `scale`, `rotate`, `width`,
+`height` or a position, none repeats, and none lasts longer than 140 ms;
+(3) None: no animation or transition has a duration above 0 ms; (4) a press, a
+key or a typed character acts at once in every profile, whether or not a
+transition is running.
 
 **Finite loops (ds-1.1, §21.1 B8).** No animation is infinite: spinner 3 ×
 1.4 s, halo 2 × 2.4 s, indeterminate sweep and empty-state orbit one run of
@@ -1614,7 +1641,7 @@ native yet.
 | O-G14 | UX-E design proposal, not built: grants grouped per app with a combined-reach privacy strip (§11.1). Needs its own keyboard, focus-after-revoke and screen-reader design. |
 | O-G8 | `docs/verification/suite-s1-capability-matrix-20261114/` may hold a 215-row summary; the matrix now has 216 rows (XC09) and the stored summary was not regenerated (no write access). |
 | O-A1 | Text size 125 % and 150 % as an axis (matrix row 13): more atlas records against the 512 KiB read-only segment of `ui/native` (TYPOGRAPHY.md §8.6, §9); outside the UX-A11Y-DS write set (§21.8 E1). |
-| O-A2 | Motion middle level "reduced" with cross-fades kept (rows 30, 46): a third `data-motion` value, one token block and about ten component rules (§21.8 E2). |
+| O-A2 | Closed by `ADR-MOTION-PROFILES-20261222`: the middle motion level exists as the profile Reduced (`data-motion="reduce"`), with None as the third value (§12). |
 | O-A3 | Visual-intensity axis beyond glow (row 47): gradients, density and wallpaper under `data-stimulus="calm"`. |
 | O-A4 | Reflow at 320 px (row 7) and text spacing (row 34): since run 2 the tab list wraps and fits at 320 px with and without wider spacing, and place pills wrap in the stacked list form. At 320 CSS px the page still overflows by up to 147 px: list header 178.8 px, privacy track 128.8 px (3 × 120 px); `.ds-ask` and `.ds-grant` (UX-C) 137.1 and 38.9 px. The compact density text, the switch, radio and field labels and the asks openers were fixed in run-2 repair 2 (`.gal-2` stacking, `.ds-btn` wrapping; §21.9). Tooltips: fixed in run-2 repair 1 by edge alignment and a 15rem wrap; no open tip leaves the viewport at 320 CSS px or wider (§21.9; earlier classes in `build/design-evidence/a11y-ds/run2-writer/final-classes.txt`). |
 | O-A5 | A designed forced-colors mode beyond the place-node shapes (row 86), tested on a real platform. |
@@ -1688,7 +1715,7 @@ owner's value wins, and that value holds the floors at × 0.85 itself
 | Light intensity (Lichtsterkte) | `data-light-intensity="dimmed"` | standard | none (no media feature exists) | an output filter `brightness(.85)` (about 30 % less luminance) on the element and on modal dialogs and their `::backdrop` (top layer), applied once and last; plus a compensation block per theme for `--color-text-subtle`, `--color-text-disabled`, `--color-line-strong` and, in dark, `--color-text-muted`, `--place-internet` and its line, placed before the contrast and colour-perception blocks so that those win where set | 19, 23 | partial: one step |
 | Transparency (Transparantie) | `data-transparency="opaque"` | translucent | `prefers-reduced-transparency: reduce` | `--material-glass`, `--material-orbit-bg`, `--material-launch`; Orbit backdrop blur | 11, 47 | works; no-op in the contrast theme |
 | Colour perception (Kleuren onderscheiden) | `data-colour-perception="protan"`, `data-colour-perception="deutan"`, `data-colour-perception="tritan"` | off | none | `--place-device`, `--place-nas`, `--place-internet`, `--place-internet-line`, Kern warning icon and line (opaque in the contrast theme) | 4 | partial: palettes only, verified by simulation; each option shows its palette as a static sample; no intensity control, no per-user storage |
-| Motion (Beweging) | `data-motion="reduce"`, `data-motion="full"` | full | `prefers-reduced-motion: reduce` | every `--motion-duration-*` | 30, 46 | partial: no middle level |
+| Motion (Beweging) | `data-motion="full"` (Normaal), `data-motion="reduce"` (Verminderd), `data-motion="none"` (Geen) | full; the product default is Reduced (`ADR-OWNER-BUILDER-20261216`, item 2) | `prefers-reduced-motion: reduce` gives reduce | every `--motion-duration-*`, `--motion-move` | 30, 46 | three profiles (`ADR-MOTION-PROFILES-20261222`) |
 | Stimulus (Prikkels) | `data-stimulus="calm"`, `data-stimulus="rich"` | standard | none | `--color-blade-glow`; in dark and light `--elev-window`, `--elev-window-inactive`, `--elev-orbit`, `--elev-plate`, `--elev-launcher`, `--elev-inspector` (calm: a short contact shadow; rich: deeper depth with a cool halo); never `--elev-trusted` | 47 | partial: glow and depth; no-op in the contrast theme |
 | Text spacing (Ruimere tekst) | `data-text-spacing="wider"` | standard | none | `--type-*-line` and letter, word and paragraph spacing | 35 | works |
 | Line length (Regellengte) | `data-line-length="short"` | standard (58ch, measured 70–78 characters) | none | `.ds-t-reading` measure (37ch, measured 44–50 characters) | 37 | works |
@@ -1717,7 +1744,9 @@ whose value equals the attribute rule (checked by `check.mjs`). Exceptions:
   removal of translucency, glow, the halo and the entrance rises; that bundle
   is a documented exception to independent axes (O-A7).
 - `data-motion="full"` overrules `prefers-reduced-motion` and restores every
-  duration; `data-motion="reduce"` sets every duration to 0 ms (§12).
+  duration; `data-motion="reduce"` takes all movement out and leaves an
+  opacity fade of at most 140 ms; `data-motion="none"` sets every duration to
+  0 ms (§12).
 - Light intensity is applied last, as an output filter over everything below
   it, including Kern and modal dialogs, which render in the top layer and get
   the filter once (pixel sample: 0.85 of the undimmed surface). The modal's
@@ -1905,7 +1934,7 @@ static motion forms (32), wider text (35), reading measure and line length
 no texture fills (21; the contrast-theme skeleton relies on the structure
 clause, §21.6), upright Inter in weights 400 and 600 (40), 24 px minimum
 targets (57). Partial: colour-perception palettes (4, palettes only, simulation), light
-intensity (19, one step), graded motion (30, 46, no middle level), visual
+intensity (19, one step), graded motion (30, 46, three profiles since `ADR-MOTION-PROFILES-20261222`), visual
 intensity (47, glow and depth), reflow (7) and
 text spacing (34), device following (86, forced colours only for nodes),
 independent settings (88, contrast-theme bundle), flash limits (24, 25; boot
@@ -1922,7 +1951,7 @@ filter (26).
 | ID | Extension | Why not in ds-1.1 | Cost estimate |
 |---|---|---|---|
 | E1 | Text size 125 % and 150 % (row 13) | Needs type-atlas records per role at two more scales; `docs/design/TYPOGRAPHY.md` is outside this task's write set | More atlas records against the 512 KiB read-only segment of `ui/native` (atlas size estimates in TYPOGRAPHY.md §9, settings in §8.6); a typography contract change |
-| E2 | Motion middle level "reduced" (cross-fades kept, rows 30 and 46) | Needs a third value and a cross-fade form per component | One token block, about ten component rules, checker update |
+| E2 | Motion middle level "reduced" (cross-fades kept, rows 30 and 46) | Done: `ADR-MOTION-PROFILES-20261222` (§12) | Was one token block, the component rules and the checker update |
 | E3 | Deeper light-intensity steps (row 19) | A uniform filter below 0.85 breaks the contrast floors (0.8 already fails) | A per-theme dimmed token family: about 90 values per theme plus pair checks |
 | E4 | Compositor colour filter for third-party content (row 5) | Needs the native compositor | Native compositor work; no browser equivalent |
 | E5 | Compositor flash filter (row 26) | Research question | Research plus compositor work |

@@ -171,9 +171,9 @@ pub enum Binding {
 
 /// The domain and binding of a message on `ingress` from the kernel-stamped
 /// `sender` (I1); `None` when nobody may send there under that number.
-/// `clients` holds the one client of each ingress. Document apps share the
-/// second ingress with init and always work on domain 0; 0 in `apps` is an
-/// app that this image does not have.
+/// `clients` holds the one client of each domain's ingress. Document apps
+/// have an ingress of their own and always work on domain 0; 0 in `apps` is
+/// an app that this image does not have.
 pub fn identify(
     ingress: usize,
     sender: u64,
@@ -183,15 +183,16 @@ pub fn identify(
     if sender == 0 {
         return None;
     }
-    if sender == clients[ingress] {
-        return Some((ingress, Binding::Full));
+    if ingress == APP_INGRESS {
+        let app = apps.iter().position(|app| *app == sender)?;
+        return Some((0, Binding::Object(app)));
     }
-    let app = apps.iter().position(|app| *app == sender)?;
-    (ingress == APP_INGRESS).then_some((0, Binding::Object(app)))
+    (clients.get(ingress) == Some(&sender)).then_some((ingress, Binding::Full))
 }
 
-/// The ingress that init and the document apps share.
-const APP_INGRESS: usize = 1;
+/// The ingress of the document apps, after those of the domains. Nobody else
+/// sends there, so an app that keeps it full holds up only document apps.
+pub const APP_INGRESS: usize = DOMAINS;
 
 /// The right of one document app on one object of domain 0 (3.4). It lives
 /// only in memory, so it never outlives this service instance.
@@ -631,16 +632,21 @@ impl Service {
                 self.counters.rejected += 1;
                 return rejected(Status::Busy);
             }
-            let Some(next) = self.next_upload_token[domain].checked_add(1) else {
+            // Tokens are never reused, so the upper half stays with Files.
+            let last = match binding {
+                Binding::Object(_) => u32::MAX / 2,
+                _ => u32::MAX - 1,
+            };
+            let issued = self.next_upload_token[domain];
+            if issued > last {
                 self.counters.rejected += 1;
                 return rejected(Status::Quota);
-            };
+            }
             let response = self.handle_inner(domain, binding, &canonical, disk);
             if wire::header(&response).status != Status::Ok as i32 {
                 return upload::wrap(response, 0);
             }
-            let issued = self.next_upload_token[domain];
-            self.next_upload_token[domain] = next;
+            self.next_upload_token[domain] = issued + 1;
             self.sessions[domain]
                 .as_mut()
                 .expect("successful BEGIN stages a session")
@@ -824,8 +830,12 @@ impl Service {
             }
             Binding::Full => {
                 let foreign = owner.is_some_and(|owner| owner != 0);
-                if operation == wire::BEGIN && foreign {
-                    // A portal cannot block the owner's endpoint (4.3).
+                let app = self.grants.iter().flatten().any(|g| owner == Some(g.id));
+                if operation == wire::BEGIN && foreign
+                    || matches!(operation, wire::INSTALL_BEGIN | wire::INSTALL_COLLECTION) && app
+                {
+                    // Neither a portal nor an app can block the owner's
+                    // endpoint (4.3).
                     self.sessions[domain] = None;
                     self.counters.aborted_sessions += 1;
                 } else if continues(operation) && foreign {
@@ -994,7 +1004,7 @@ impl Service {
         } else {
             match request.operation {
                 wire::STAT => self.stat(binding, &request),
-                wire::BEGIN => self.begin(domain, &request, body, disk),
+                wire::BEGIN => self.begin(domain, binding, &request, body, disk),
                 wire::APPEND => self.append(domain, &request, body, disk),
                 wire::COMMIT => self.commit(domain, &request, disk),
                 wire::ABORT => self.abort(domain, &request),
@@ -1066,16 +1076,18 @@ impl Service {
         let mut data = [0; wire::STAT_LENGTH as usize];
         data[..NAME].copy_from_slice(&entry.current.name);
         data[32..40].copy_from_slice(&entry.current.content_sum.to_le_bytes());
-        data[40..48].copy_from_slice(&entry.request_id.to_le_bytes());
         data[48..56].copy_from_slice(&entry.created.to_le_bytes());
-        data[56..64].copy_from_slice(&entry.modified.to_le_bytes());
-        data[64..68].copy_from_slice(&entry.tags.to_le_bytes());
-        data[68..70].copy_from_slice(&entry.kind.to_le_bytes());
-        data[70] = entry.collection;
-        // A grant covers the opened document, not its older versions (4.4).
-        let history = match binding {
-            Binding::Object(_) => 0,
-            _ => entry.history_count,
+        // A grant covers the opened document, not its older versions, how the
+        // person orders it or what else happened in the domain (4.4).
+        let history = if matches!(binding, Binding::Object(_)) {
+            0
+        } else {
+            data[40..48].copy_from_slice(&entry.request_id.to_le_bytes());
+            data[56..64].copy_from_slice(&entry.modified.to_le_bytes());
+            data[64..68].copy_from_slice(&entry.tags.to_le_bytes());
+            data[68..70].copy_from_slice(&entry.kind.to_le_bytes());
+            data[70] = entry.collection;
+            entry.history_count
         };
         data[71] = history as u8;
         data[72..80].copy_from_slice(&entry.current.revision.to_le_bytes());
@@ -1107,6 +1119,7 @@ impl Service {
     fn begin(
         &mut self,
         domain: usize,
+        binding: Binding,
         request: &Header,
         body: &[u8; SIZE],
         disk: &mut impl Disk,
@@ -1128,9 +1141,18 @@ impl Service {
         }
         let length = request.aux as usize;
         let needed = chunks_for(length);
+        // An app leaves room for the largest document that Files can save, so
+        // no app can stop Files from saving.
+        // shortcut: domain 0 holds 40 chunks, so an app saves only while at
+        // most 24 are in use after it. Raise the quota of domain 0 when
+        // people meet this limit.
+        let spare = match binding {
+            Binding::Object(_) => MAX_CHUNKS,
+            _ => 0,
+        };
         // Conservative: the replaced version stays in history, so committed
         // usage plus the new chunks bounds the usage after commit.
-        if self.table.domain_chunks(domain) + needed > quota(domain) {
+        if self.table.domain_chunks(domain) + needed + spare > quota(domain) {
             return Err((Status::Quota, 0));
         }
         let mut session = Session {
@@ -2493,6 +2515,32 @@ mod upload_token_tests {
             assert!(service.session(0).is_none());
             assert_eq!(service.next_upload_token[0], u32::MAX);
         }
+    }
+
+    #[test]
+    fn an_app_cannot_use_up_the_tokens_of_files() {
+        let mut table = Table::EMPTY;
+        let entry = &mut table.entries[0];
+        (entry.present, entry.revision) = (true, 1);
+        (entry.current.name[0], entry.current.name_length) = (b'N', 1);
+        let mut service = Service::new(7, table, false);
+        (service.format_initialized, service.admission_checked) = (true, true);
+        service.grant(0, 0, 1, true).unwrap();
+        let mut begin = |binding, token| {
+            service.next_upload_token[0] = token;
+            service.sessions[0] = None;
+            let mut h = Header::new(wire::BEGIN, 1, 7, 0);
+            (h.revision, h.length, h.name_length) = (1, 1, 1);
+            let request = crate::upload::encode(&h, b"N", 0);
+            let reply = service.handle_for_bound(0, 21, binding, &request, &mut NoDisk);
+            (wire::header(&reply).status, service.next_upload_token[0])
+        };
+        let (ok, quota) = (Status::Ok as i32, Status::Quota as i32);
+        let half = u32::MAX / 2;
+        assert_eq!(begin(Binding::Object(0), half), (ok, half + 1));
+        assert_eq!(begin(Binding::Object(0), half + 1), (quota, half + 1));
+        assert_eq!(begin(Binding::Full, half + 1), (ok, half + 2));
+        assert_eq!(begin(Binding::Full, u32::MAX - 1), (ok, u32::MAX));
     }
 }
 

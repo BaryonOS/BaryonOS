@@ -326,6 +326,11 @@ impl<T: Transport> Broker<T> {
         self.ready()?;
         Ok(result)
     }
+    /// Authenticate every stored byte of the open project. `open` checks only
+    /// the directory.
+    pub fn verify<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>) -> Result<()> {
+        self.access(doc, |p, s, k| p.verify(s, k))
+    }
     /// The name of the open project.
     pub fn name<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>) -> Result<String> {
         self.permit(Domain::Content)?;
@@ -475,26 +480,51 @@ impl<T: Transport> Broker<T> {
         if doc.is_dirty() {
             return Err(StorageError::UnsavedChanges.into());
         }
-        let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
-        let loaded = draft.loaded_revision;
-        self.check_object(draft.object)?;
         self.check_object(grant.object)?;
+        let old = self.retained(doc, grant.current, grant.version)?;
+        self.renew(doc, &old, grant.version, title, rng)
+    }
+    /// One part of an older version of the open document, authenticated under
+    /// the revision that wrote it. Nothing changes.
+    pub fn older_part<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        current: u64,
+        version: u64,
+        part: Part,
+    ) -> Result<Bytes> {
+        self.permit(Domain::Content)?;
+        let old = self.retained(doc, current, version)?;
+        let bytes = self.authenticated(&old, version, |p, s, k| p.read(s, k, part.kind(), 0))?;
+        part.check(&bytes)?;
+        Ok(bytes)
+    }
+    /// The stored bytes of an older version, not authenticated.
+    fn retained<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        current: u64,
+        version: u64,
+    ) -> Result<Vec<u8>> {
+        let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
+        let (object, loaded) = (draft.object, draft.loaded_revision);
+        self.check_object(object)?;
         let stat = doc.metadata()?;
-        if stat.revision != loaded || grant.current != loaded {
+        if stat.revision != loaded || current != loaded {
             return Err(StorageError::Conflict.into());
         }
-        let retained = &stat.history[..stat.history_count];
-        let selector = retained
+        let selector = stat.history[..stat.history_count]
             .iter()
-            .position(|v| v.revision == grant.version)
+            .position(|v| v.revision == version)
             .ok_or(StorageError::NotFound {
-                object: grant.object,
-                revision: grant.version,
+                object,
+                revision: version,
             })?
             + 1;
         let mut old = vec![0; MAX_BYTES];
         let n = doc.read_history(loaded, selector, &mut old)?;
-        self.renew(doc, &old[..n], grant.version, title, rng)
+        old.truncate(n);
+        Ok(old)
     }
 
     /// Bring a deleted project back as a new revision of the same object. The
