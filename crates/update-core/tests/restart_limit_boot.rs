@@ -9,11 +9,12 @@
 //!
 //! Updates are installed as REL-05 section 7 requires: a newer image, in the
 //! slot that does not run, and never while a trial is pending. The result
-//! depends on that last rule. Without it a skip can write the rejection of the
-//! release that it skipped.
+//! depends on that last rule, and on both releases being readable. Without them a
+//! skip can write the rejection of a release whose version is already the floor,
+//! which refuses nothing; a second run covers those two cases.
 use boot_protocol::session::{
-    beat, start, Code, Previous, Record, State as End, BEAT_OFFSET, MAX_RESTARTS, MAX_TOTAL,
-    PAGE_USED, RECORD_SIZE, STABLE_SECONDS,
+    beat, image_name, start, Code, Previous, Record, State as End, BEAT_OFFSET, MAX_RESTARTS,
+    MAX_TOTAL, PAGE_USED, RECORD_SIZE, STABLE_SECONDS,
 };
 use std::collections::{HashSet, VecDeque};
 use update_core::trial::*;
@@ -28,8 +29,9 @@ fn digest(image: Image) -> [u8; 32] {
     (d[0], d[1]) = (image.0 as u8, image.1);
     d
 }
+/// The name of a release in the record; recovery passes its role itself.
 fn id(image: Image) -> u64 {
-    u64::from_le_bytes(digest(image)[..8].try_into().unwrap())
+    image_name(&digest(image), false)
 }
 fn view(image: Option<Image>) -> Option<SlotView> {
     image.map(|i| SlotView {
@@ -112,11 +114,15 @@ impl World {
     }
 }
 
-/// `product` in `boot/loader/src/signed.rs`; `limit` false: without skipping.
+/// `product` in `boot/loader/src/signed.rs`; `limit` false: without skipping;
+/// `unread`: a slot whose release fails its verification in this start.
 /// Also returns the image that a slot lost to the restart limit.
-fn load(w: &World, tpm: bool, limit: bool) -> (Plan, Option<Image>) {
+fn load(w: &World, tpm: bool, limit: bool, unread: Option<usize>) -> (Plan, Option<Image>) {
     let previous = w.previous();
     let mut slots = w.disk;
+    if let Some(slot) = unread {
+        slots[slot] = None;
+    }
     let mut skipped = [None; 2];
     for (slot, skipped) in slots.iter_mut().zip(&mut skipped) {
         if limit && slot.is_some_and(|i| start(previous.as_ref(), id(i)).restarts > MAX_RESTARTS) {
@@ -203,16 +209,62 @@ fn every_failure_moves_the_count_to_the_limit() {
     }
 }
 
+/// A release is confirmed at its second start and fails later. The TPM is then
+/// away for two starts, and the recovery image, the same binary, fails as well.
+/// The next start with the TPM must finalize the release, not refuse it.
+#[test]
+fn a_failing_recovery_image_loses_no_confirmed_release() {
+    let mut w = World::new([Some((2, 0)), Some((3, 0))], Some((3, 0)));
+    let mut modes = Vec::new();
+    for (tpm, healthy) in [
+        (true, false),
+        (true, true),
+        (false, false),
+        (false, false),
+        (true, false),
+    ] {
+        let (plan, _) = load(&w, tpm, true, None);
+        w.apply(&writes(&plan));
+        let Outcome::Handover(h) = plan.outcome else {
+            panic!("no start: {w:?}");
+        };
+        if let (Mode::Trial(binding), true) = (h.mode, healthy) {
+            w.anchor[1] = binding.confirmation().encode();
+        }
+        let image = image_name(&h.digest, h.mode == Mode::Recovery);
+        let record = start(w.previous().as_ref(), image);
+        w.last = Some((image, record.restarts, record.total, false));
+        modes.push((h.version, h.mode == Mode::Recovery));
+    }
+    let recovery = [false, false, true, true, false];
+    assert_eq!(modes, recovery.map(|r| (3, r)));
+    assert_eq!(w.floor(), 3);
+}
+
 #[test]
 fn a_skipped_release_changes_no_update_decision_for_good() {
+    explore(false);
+}
+
+/// The same with a start in which one release cannot be read, and with an
+/// installation by a session that cannot see the pending trial. A skip can then
+/// add a write, but it refuses no release that could start without the limit.
+#[test]
+fn a_skip_refuses_no_release_after_a_fault() {
+    explore(true);
+}
+
+fn explore(faults: bool) {
     let images = [None, Some((1, 0)), Some((2, 0)), Some((3, 0)), Some((3, 1))];
     let mut queue = VecDeque::new();
     for disk in images.iter().flat_map(|a| images.map(|b| [*a, b])) {
-        for recovery in [None, Some((1, RECOVERY)), Some((3, RECOVERY))] {
+        // The last recovery image is the same binary as a release.
+        for recovery in [None, Some((1, RECOVERY)), Some((3, RECOVERY)), Some((3, 0))] {
             queue.push_back(World::new(disk, recovery));
         }
     }
     let mut seen: HashSet<World> = queue.iter().cloned().collect();
+    let mut additions = 0;
     let (mut skips, mut returns, mut postponed, mut finalized, mut stops) = (0, 0, 0, 0, 0);
     while let Some(w) = queue.pop_front() {
         let mut push = |w: World| {
@@ -220,21 +272,34 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
                 queue.push_back(w);
             }
         };
-        for tpm in [true, false] {
-            let (plan, lost) = load(&w, tpm, true);
-            let (plain, _) = load(&w, tpm, false);
+        for (tpm, unread) in [true, false]
+            .into_iter()
+            .flat_map(|t| [None, Some(0), Some(1)].map(|u| (t, u)))
+            .filter(|(_, unread)| faults || unread.is_none())
+        {
+            let (plan, lost) = load(&w, tpm, true, unread);
+            let (plain, _) = load(&w, tpm, false, unread);
             // A skip is a preference of one start. It must never add a write,
             // such as the rejection of the release that it skipped.
             let (planned, wanted) = (writes(&plan), writes(&plain));
+            let added = planned.iter().any(|x| !wanted.contains(x));
+            assert!(faults || !added, "write by a skip: {w:?}");
+            additions += usize::from(added);
+            let refused = |writes: &[Write]| {
+                let mut w = w.clone();
+                w.apply(writes);
+                let trial = TrialRecord::decode(&w.anchor[0]).unwrap();
+                (trial.max_rejected > w.floor()).then_some(trial.max_rejected)
+            };
             assert!(
-                planned.iter().all(|x| wanted.contains(x)),
-                "write by a skip: {w:?}"
+                refused(&planned) <= refused(&wanted),
+                "refused by a skip: tpm {tpm} unread {unread:?} {w:?}"
             );
             // It can postpone one: power fails after F1, the TPM is away while
             // the confirmed release fails four times, and then it is back. The
             // recovery image runs once and the next start finalizes the update.
             // The same holds when the TPM is there and no other release may run.
-            if planned != wanted {
+            if !faults && planned != wanted {
                 postponed += 1;
                 let Outcome::Handover(h) = plan.outcome else {
                     panic!("postponed without a start: {w:?}");
@@ -242,10 +307,14 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
                 assert_eq!(h.mode, Mode::Recovery);
                 assert!(matches!(h.class, None | Some(TpmClass::AnchorBehind)));
                 let next = World {
-                    last: Some((id((h.version, RECOVERY)), 0, 5, false)),
+                    last: Some((image_name(&h.digest, true), 0, 5, false)),
                     ..w.clone()
                 };
-                assert_eq!(writes(&load(&next, tpm, true).0), wanted, "lost: {w:?}");
+                assert_eq!(
+                    writes(&load(&next, tpm, true, unread).0),
+                    wanted,
+                    "lost: {w:?}"
+                );
             }
             let mut after = w.clone();
             // Power fails before a write: the page is gone as well.
@@ -268,7 +337,7 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
                 continue;
             };
             assert!(h.version >= after.floor(), "below the floor: {w:?}");
-            let image = u64::from_le_bytes(h.digest[..8].try_into().unwrap());
+            let image = image_name(&h.digest, h.mode == Mode::Recovery);
             if let Some(lost) = lost {
                 skips += 1;
                 if image == id(lost) {
@@ -287,7 +356,10 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
             // The session installs an update in the slot that does not run.
             for base in ends.clone() {
                 let trial = TrialRecord::decode(&base.anchor[0]).unwrap();
-                if h.mode == Mode::Recovery || trial.state == TrialState::Pending {
+                // Without a TPM the session cannot see that a trial is pending.
+                if h.mode == Mode::Recovery
+                    || (tpm || !faults) && trial.state == TrialState::Pending
+                {
                     continue;
                 }
                 let slot = 1 - h.slot;
@@ -329,8 +401,9 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
         }
     }
     println!(
-        "{} worlds, {skips} skips, {returns} returns, {postponed} postponed, {finalized} finalized, {stops} stops",
+        "faults {faults}: {} worlds, {additions} additions, {skips} skips, {returns} returns, {postponed} postponed, {finalized} finalized, {stops} stops",
         seen.len()
     );
-    assert!(skips > 0 && returns > 0 && postponed > 0 && finalized > 0 && stops > 0);
+    assert!(skips > 0 && returns > 0 && finalized > 0 && stops > 0);
+    assert!(if faults { additions } else { postponed } > 0);
 }
