@@ -1568,6 +1568,14 @@ pub(super) fn broker_summary() -> (u64, u64, bool) {
     )
 }
 
+/// TEST only (window_faults.rs): whether this process owns the pending request.
+#[cfg(feature = "test-window-session-net-recovery")]
+pub(super) fn entropy_pending(pid: u64) -> bool {
+    runtime()
+        .pending
+        .is_some_and(|request| request.binding.pid == pid)
+}
+
 /// B01-LOCK precondition: no request pending or answered and no reset. The
 /// offline latch is not part of it; a LOCK under this condition never sets it.
 #[cfg(feature = "keyring-lock-core")]
