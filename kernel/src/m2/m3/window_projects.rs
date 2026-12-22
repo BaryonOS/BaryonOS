@@ -6,6 +6,8 @@
 //! the service makes only projects unavailable (WINDOW:PROJECTS:ENDED).
 use super::*;
 
+const WATERMARK: u64 = 0xa57c_3be1_c369_5a87;
+
 /// Before the settings slot, which stays last.
 pub(super) const SLOT: usize = SLOTS - 2;
 pub(super) const ELF: &[u8] = include_bytes!(env!("NOS_PROJECT_SERVICE_ELF"));
@@ -26,6 +28,9 @@ fn alive(s: &State) -> bool {
 /// After every other manifest: the general one connects Files to the volume
 /// and gives the Key Service an unused ingress, so those handles are replaced.
 pub(super) fn manifest(s: &State, registry_root: u64) {
+    for va in (STACK..STACK_END).step_by(8) {
+        write_word(s.processes[SLOT].physical(va), WATERMARK);
+    }
     let [init, key, volume, probe, service] =
         [INIT, KEY, VOLUME, MATERIAL, SLOT].map(|slot| s.processes[slot].pid);
     let e = m4::engine();
@@ -152,7 +157,8 @@ pub(super) fn poll(s: &State) {
 }
 
 /// The probe's result: status, then the revision it found and the one it
-/// saved. Numbers only, never project content.
+/// saved. Numbers only, never project content. Then the service's stack use:
+/// everything above its lowest changed word.
 pub(super) fn probe_exit(s: &State) {
     for (label, at) in [
         (b"WINDOW:PROJECTS:PROBE:STATUS:".as_slice(), 496),
@@ -160,6 +166,13 @@ pub(super) fn probe_exit(s: &State) {
         (b"WINDOW:PROJECTS:PROBE:SAVED:", 488),
     ] {
         print_number(label, word(s, MATERIAL, at));
+    }
+    if alive(s) {
+        let untouched = (STACK..STACK_END)
+            .step_by(8)
+            .take_while(|va| read_word(s.processes[SLOT].physical(*va)) == WATERMARK)
+            .count() as u64;
+        print_number(b"WINDOW:PROJECTS:STACK:", STACK_END - STACK - untouched * 8);
     }
 }
 
