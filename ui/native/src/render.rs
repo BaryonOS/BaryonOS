@@ -982,13 +982,13 @@ impl<'a> Frame<'a> {
                     );
                 }
                 paint.button(
-                    &layout.new,
+                    layout.new,
                     if viewport.logical_width() < 560 {
                         UI.new
                     } else {
                         UI.new_document
                     },
-                    matches!(self.view.focus, Focus::New),
+                    self.view.focus == Focus::New,
                     self.view.editable,
                     if layout.detail_x.is_some() && !self.view.high_contrast {
                         ButtonStyle::Create
@@ -998,16 +998,16 @@ impl<'a> Frame<'a> {
                 );
                 if viewport.logical_width() >= 560 {
                     paint.icon_button(
-                        &layout.refresh,
+                        layout.refresh,
                         Icon::Refresh,
-                        matches!(self.view.focus, Focus::Refresh),
+                        self.view.focus == Focus::Refresh,
                         true,
                     );
                 } else {
                     paint.button(
-                        &layout.refresh,
+                        layout.refresh,
                         UI.fs_refresh,
-                        matches!(self.view.focus, Focus::Refresh),
+                        self.view.focus == Focus::Refresh,
                         true,
                         ButtonStyle::Secondary,
                     );
@@ -1021,27 +1021,27 @@ impl<'a> Frame<'a> {
                     UI.search_compact
                 };
                 paint.field(
-                    &layout.search,
+                    layout.search,
                     self.view.workspace.query(),
                     search_hint,
-                    matches!(self.view.focus, Focus::Search),
+                    self.view.focus == Focus::Search,
                     false,
                 );
                 paint.button(
-                    &layout.filter,
+                    layout.filter,
                     UI.projects,
-                    matches!(self.view.focus, Focus::Filter),
+                    self.view.focus == Focus::Filter,
                     true,
                     ButtonStyle::Secondary,
                 );
                 paint.button(
-                    &layout.recently_deleted,
+                    layout.recently_deleted,
                     if layout.recently_deleted.width >= 168 {
                         UI.fs_recent
                     } else {
                         UI.fs_recent_short
                     },
-                    matches!(self.view.focus, Focus::RecentlyDeleted),
+                    self.view.focus == Focus::RecentlyDeleted,
                     true,
                     ButtonStyle::Secondary,
                 );
@@ -1067,7 +1067,7 @@ impl<'a> Frame<'a> {
                             8
                         };
                     paint.icon(
-                        &Rect {
+                        Rect {
                             x: icon_x,
                             y: top,
                             width: 32,
@@ -1146,16 +1146,16 @@ impl<'a> Frame<'a> {
                                     ))
                             {
                                 paint.outlined(
-                                    &row,
+                                    row,
                                     if selected { p.accent_soft } else { p.surface },
                                     p.border,
                                     d::CONTROL_RADIUS,
                                 );
                             }
                         } else {
-                            paint.fill(&row, if selected { p.accent_soft } else { p.surface });
+                            paint.fill(row, if selected { p.accent_soft } else { p.surface });
                             paint.fill(
-                                &Rect {
+                                Rect {
                                     x: row.x,
                                     y: row.y + row.height - u32::from(layout.detail_x.is_some()),
                                     width: row.width,
@@ -1170,7 +1170,7 @@ impl<'a> Frame<'a> {
                         }
                         if focused {
                             paint.fill(
-                                &Rect {
+                                Rect {
                                     x: row.x,
                                     y: row.y + 12,
                                     width: 3,
@@ -1180,7 +1180,7 @@ impl<'a> Frame<'a> {
                             );
                         }
                         paint.icon(
-                            &Rect {
+                            Rect {
                                 x: row.x + 14,
                                 y: row.y + 20,
                                 width: 20,
@@ -1214,7 +1214,7 @@ impl<'a> Frame<'a> {
                             );
                         }
                         paint.icon(
-                            &Rect {
+                            Rect {
                                 x: row.x + row.width - 32,
                                 y: row.y + 24,
                                 width: 16,
@@ -1225,7 +1225,7 @@ impl<'a> Frame<'a> {
                             1,
                         );
                         if focused {
-                            paint.focus(&row);
+                            paint.focus(row);
                         }
                     }
                 }
@@ -1235,9 +1235,9 @@ impl<'a> Frame<'a> {
             | Screen::Rename
             | Screen::Organize
             | Screen::History => {
-                paint.back_button(&layout.back, matches!(self.view.focus, Focus::Back));
+                paint.back_button(layout.back, self.view.focus == Focus::Back);
                 paint.button(
-                    &layout.tool,
+                    layout.tool,
                     if layout.tool.width < 156 {
                         match self.view.tool {
                             DocumentTool::Write => UI.editor_read,
@@ -1246,7 +1246,7 @@ impl<'a> Frame<'a> {
                     } else {
                         tool_action(self.view.tool)
                     },
-                    matches!(self.view.focus, Focus::Tool),
+                    self.view.focus == Focus::Tool,
                     !self.view.saving && self.view.screen == Screen::Editor,
                     ButtonStyle::Secondary,
                 );
@@ -1261,7 +1261,7 @@ impl<'a> Frame<'a> {
                     Focus::Save
                 };
                 paint.button(
-                    &layout.save,
+                    layout.save,
                     label,
                     self.view.focus == focus,
                     self.view.can_save || self.view.saving,
@@ -1273,23 +1273,23 @@ impl<'a> Frame<'a> {
                 );
                 if viewport.logical_width() >= 700 {
                     paint.button(
-                        &layout.rename,
+                        layout.rename,
                         UI.editor_rename,
-                        matches!(self.view.focus, Focus::Rename),
+                        self.view.focus == Focus::Rename,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
-                        &layout.organize,
+                        layout.organize,
                         UI.editor_organize,
-                        matches!(self.view.focus, Focus::Organize),
+                        self.view.focus == Focus::Organize,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
-                        &layout.history,
+                        layout.history,
                         UI.editor_history,
-                        matches!(self.view.focus, Focus::History),
+                        self.view.focus == Focus::History,
                         self.view.can_inspect && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
@@ -1312,10 +1312,9 @@ impl<'a> Frame<'a> {
                     p.text,
                 );
                 paint.button(
-                    &layout.context_menu,
+                    layout.context_menu,
                     "···",
-                    matches!(self.view.focus, Focus::ContextMenu)
-                        && self.view.document_menu.is_none(),
+                    self.view.focus == Focus::ContextMenu && self.view.document_menu.is_none(),
                     !self.view.saving && self.view.screen == Screen::Editor,
                     ButtonStyle::Secondary,
                 );
@@ -1347,11 +1346,10 @@ impl<'a> Frame<'a> {
                         p.muted,
                     );
                 }
-                paint.outlined(&layout.editor, p.surface, p.border, d::CONTROL_RADIUS);
-                if matches!(self.view.focus, Focus::Document) && self.view.screen == Screen::Editor
-                {
+                paint.outlined(layout.editor, p.surface, p.border, d::CONTROL_RADIUS);
+                if self.view.focus == Focus::Document && self.view.screen == Screen::Editor {
                     paint.fill(
-                        &Rect {
+                        Rect {
                             x: layout.editor.x.saturating_sub(8),
                             y: layout.editor.y + 8,
                             width: 3,
@@ -1404,7 +1402,7 @@ impl<'a> Frame<'a> {
                             }
                         }
                     }
-                    if matches!(self.view.focus, Focus::Document)
+                    if self.view.focus == Focus::Document
                         && self.view.screen == Screen::Editor
                         && self.caret.row >= self.view.scroll
                         && self.caret.row - self.view.scroll < layout.rows()
@@ -1428,7 +1426,7 @@ impl<'a> Frame<'a> {
         let status_width = viewport.logical_width() - status_x - d::PAD;
         let status_y = self.status_area().y;
         paint.fill(
-            &Rect {
+            Rect {
                 x: status_x,
                 y: status_y.saturating_sub(8),
                 width: status_width,
@@ -1465,7 +1463,7 @@ impl<'a> Frame<'a> {
                 status_y.saturating_sub(8)
             };
             paint.fill(
-                &Rect {
+                Rect {
                     x: layout.status.x,
                     y: bar_y,
                     width: layout.status.width,
@@ -1474,7 +1472,7 @@ impl<'a> Frame<'a> {
                 paint.divider(),
             );
             paint.fill(
-                &Rect {
+                Rect {
                     x: layout.status.x,
                     y: bar_y,
                     width,
@@ -1495,7 +1493,7 @@ impl<'a> Frame<'a> {
             } else {
                 blend(p.text, p.background, 24)
             });
-            paint.outlined(&layout.modal, p.surface, p.border, d::DIALOG_RADIUS);
+            paint.outlined(layout.modal, p.surface, p.border, d::DIALOG_RADIUS);
             paint.label(
                 layout.modal.x + 16,
                 layout.modal.y + 16,
@@ -1518,25 +1516,25 @@ impl<'a> Frame<'a> {
                 p.text,
             );
             paint.shaped(
-                &layout.modal_save,
+                layout.modal_save,
                 UI.editor_save,
-                matches!(self.view.focus, Focus::SaveAndBack),
+                self.view.focus == Focus::SaveAndBack,
                 self.view.can_save,
                 ButtonStyle::Primary,
                 d::DIALOG_BUTTON_RADIUS,
             );
             paint.shaped(
-                &layout.modal_cancel,
+                layout.modal_cancel,
                 UI.editor_cancel,
-                matches!(self.view.focus, Focus::KeepEditing),
+                self.view.focus == Focus::KeepEditing,
                 true,
                 ButtonStyle::Secondary,
                 d::DIALOG_BUTTON_RADIUS,
             );
             paint.shaped(
-                &layout.modal_discard,
+                layout.modal_discard,
                 UI.editor_discard,
-                matches!(self.view.focus, Focus::Discard),
+                self.view.focus == Focus::Discard,
                 true,
                 ButtonStyle::Danger,
                 d::DIALOG_BUTTON_RADIUS,
@@ -1560,10 +1558,10 @@ impl<'a> Frame<'a> {
                     )
                     .map_err(|_| Error::Tile)?;
             }
-            paint.outlined(&menu.bounds, p.surface, p.border, d::MENU_RADIUS);
+            paint.outlined(menu.bounds, p.surface, p.border, d::MENU_RADIUS);
             for index in 0..5 {
                 paint.button(
-                    &menu.item(index),
+                    menu.item(index),
                     menu_label(index, self.view.tool),
                     menu.selected == index,
                     self.view.menu_enabled(index),
@@ -2034,7 +2032,7 @@ impl<'a> Frame<'a> {
                             None,
                             bounds,
                             Some(focus),
-                            (if matches!(focus, Focus::History) {
+                            (if focus == Focus::History {
                                 self.view.can_inspect
                             } else {
                                 self.view.can_save
@@ -2861,11 +2859,11 @@ impl Paint<'_> {
         let advance = font.measure(&value[..end]).div_ceil(self.scale.factor());
         self.ui_text(x + advance, y, "…", size, weight, color);
     }
-    fn field(&mut self, r: &Rect, value: &str, placeholder: &str, focused: bool, selected: bool) {
+    fn field(&mut self, r: Rect, value: &str, placeholder: &str, focused: bool, selected: bool) {
         let palette = self.colors.palette;
-        self.outlined(&r, palette.surface, palette.border, d::CONTROL_RADIUS);
+        self.outlined(r, palette.surface, palette.border, d::CONTROL_RADIUS);
         if focused {
-            self.control_focus(&r, d::CONTROL_RADIUS);
+            self.control_focus(r, d::CONTROL_RADIUS);
         }
         let text_y = r.y
             + if r.height == files::TARGET {
@@ -2876,7 +2874,7 @@ impl Paint<'_> {
         let shown = if value.is_empty() { placeholder } else { value };
         if selected && !value.is_empty() {
             self.fill(
-                &Rect {
+                Rect {
                     x: r.x + d::FIELD_INSET,
                     y: text_y - 2,
                     width: self
@@ -2906,7 +2904,7 @@ impl Paint<'_> {
                     .measure(value, Size::Body, Weight::Regular)
                     .min(r.width - 28);
             self.fill(
-                &Rect {
+                Rect {
                     x,
                     y: text_y,
                     width: 2,
@@ -2923,7 +2921,7 @@ impl Paint<'_> {
         if l.preview.height < d::LINE_HEIGHT {
             return;
         }
-        self.outlined(&l.preview, palette.background, palette.border, 8);
+        self.outlined(l.preview, palette.background, palette.border, 8);
         let workspace = view.workspace;
         let x = l.preview.x + 12;
         let current = view.contents.unwrap_or("");
@@ -3053,7 +3051,7 @@ impl Paint<'_> {
         use core::fmt::Write;
         let palette = self.colors.palette;
         self.fill(
-            &Rect {
+            Rect {
                 x: 0,
                 y: 0,
                 width: view.viewport.logical_width(),
@@ -3062,7 +3060,7 @@ impl Paint<'_> {
             palette.background,
         );
         let panel = l.workspace_panel;
-        self.surface(&panel, palette.surface, 12);
+        self.surface(panel, palette.surface, 12);
         let (heading, explanation) = match view.screen {
             Screen::Rename => (rename_heading(view), UI.editor_rename_help),
             Screen::Organize => (UI.save_project, UI.pick_project),
@@ -3122,14 +3120,14 @@ impl Paint<'_> {
         match view.screen {
             Screen::Rename | Screen::Organize => {
                 self.field(
-                    &l.form_input,
+                    l.form_input,
                     workspace.form(),
                     if view.screen == Screen::Rename {
                         UI.editor_name
                     } else {
                         UI.project_name
                     },
-                    matches!(view.focus, Focus::FormInput),
+                    view.focus == Focus::FormInput,
                     workspace.form_selected(),
                 );
                 if view.screen == Screen::Organize {
@@ -3138,7 +3136,7 @@ impl Paint<'_> {
                         let name = core::str::from_utf8(collection.name())
                             .unwrap_or(UI.fs_unreadable_name);
                         self.shaped(
-                            &l.collection_slot(i),
+                            l.collection_slot(i),
                             if name.is_empty() { UI.new } else { name },
                             view.focus == Focus::CollectionSlot(i),
                             true,
@@ -3164,9 +3162,9 @@ impl Paint<'_> {
                     full_label
                 };
                 self.shaped(
-                    &l.form_confirm,
+                    l.form_confirm,
                     label,
-                    matches!(view.focus, Focus::FormConfirm),
+                    view.focus == Focus::FormConfirm,
                     view.can_save && !workspace.form().is_empty(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3178,7 +3176,7 @@ impl Paint<'_> {
                         continue;
                     };
                     self.shaped(
-                        &l.filter_slot(i),
+                        l.filter_slot(i),
                         label,
                         view.focus == Focus::FilterSlot(i),
                         true,
@@ -3202,7 +3200,7 @@ impl Paint<'_> {
                             stat.history[i - 1].revision
                         );
                         self.shaped(
-                            &l.history_slot(i),
+                            l.history_slot(i),
                             label.as_str(),
                             view.focus == Focus::HistoryVersion(i),
                             true,
@@ -3221,9 +3219,9 @@ impl Paint<'_> {
                     self.page_arrows(&l, view.focus, page.top, page.lines().len(), page.total);
                 }
                 self.shaped(
-                    &l.form_confirm,
+                    l.form_confirm,
                     UI.editor_restore,
-                    matches!(view.focus, Focus::RestoreHistory),
+                    view.focus == Focus::RestoreHistory,
                     view.proposed.is_some() && view.can_save,
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3240,7 +3238,7 @@ impl Paint<'_> {
                 {
                     let title = &workspace.deleted_labels[i];
                     self.shaped(
-                        &l.deleted_slot(i - scroll),
+                        l.deleted_slot(i - scroll),
                         title.as_str(),
                         view.focus == Focus::DeletedItem(i),
                         true,
@@ -3264,9 +3262,9 @@ impl Paint<'_> {
                     );
                 }
                 self.shaped(
-                    &l.form_restore,
+                    l.form_restore,
                     UI.fs_restore,
-                    matches!(view.focus, Focus::RestoreDeleted),
+                    view.focus == Focus::RestoreDeleted,
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3274,9 +3272,9 @@ impl Paint<'_> {
                 let fits = self.measure(UI.fs_purge_short, Size::Body, Weight::Semibold)
                     <= l.form_confirm.width.saturating_sub(16);
                 self.shaped(
-                    &l.form_confirm,
+                    l.form_confirm,
                     if fits { UI.fs_purge_short } else { UI.fs_erase },
-                    matches!(view.focus, Focus::FormConfirm),
+                    view.focus == Focus::FormConfirm,
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Danger,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3302,9 +3300,9 @@ impl Paint<'_> {
                 let fits = self.measure(UI.fs_purge, Size::Body, Weight::Semibold)
                     <= l.form_confirm.width.saturating_sub(16);
                 self.shaped(
-                    &l.form_confirm,
+                    l.form_confirm,
                     if fits { UI.fs_purge } else { UI.fs_delete },
-                    matches!(view.focus, Focus::FormConfirm),
+                    view.focus == Focus::FormConfirm,
                     true,
                     ButtonStyle::Danger,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3313,13 +3311,13 @@ impl Paint<'_> {
             _ => {}
         }
         self.shaped(
-            &l.form_cancel,
+            l.form_cancel,
             if view.screen == Screen::ConfirmPurge {
                 UI.editor_cancel
             } else {
                 UI.esc_back
             },
-            matches!(view.focus, Focus::FormCancel),
+            view.focus == Focus::FormCancel,
             true,
             ButtonStyle::Secondary,
             d::DIALOG_BUTTON_RADIUS,
@@ -3351,7 +3349,7 @@ impl Paint<'_> {
             normal
         }
     }
-    fn control_text(&self, r: &Rect, enabled: bool) -> u32 {
+    fn control_text(&self, r: Rect, enabled: bool) -> u32 {
         if enabled {
             self.selected(
                 self.cursor.is_some_and(|(x, y)| r.contains(x, y)),
@@ -3361,16 +3359,16 @@ impl Paint<'_> {
             self.colors.palette.muted
         }
     }
-    fn surface(&mut self, r: &Rect, normal: u32, radius: u32) {
+    fn surface(&mut self, r: Rect, normal: u32, radius: u32) {
         if self.high_contrast {
             self.outlined(
-                &r,
+                r,
                 self.colors.palette.surface,
                 self.colors.palette.border,
                 radius,
             );
         } else {
-            self.rounded(&r, normal, radius);
+            self.rounded(r, normal, radius);
         }
     }
     fn file_details(&mut self, view: View<'_>, layout: &Layout, divider: u32) {
@@ -3387,9 +3385,9 @@ impl Paint<'_> {
         } else {
             (self.colors.key_base, self.colors.key_ink)
         };
-        self.rounded(&nav, fill, 7);
+        self.rounded(nav, fill, 7);
         self.icon(
-            &Rect {
+            Rect {
                 x: left + 10,
                 y: nav.y + 6,
                 width: 20,
@@ -3404,7 +3402,7 @@ impl Paint<'_> {
         let top = layout.list_top;
         let bottom = layout.recently_deleted.y - files::DETAIL_PAD;
         self.fill(
-            &Rect {
+            Rect {
                 x: divider,
                 y: top,
                 width: 1,
@@ -3430,7 +3428,7 @@ impl Paint<'_> {
                 self.file_name(x, y, name, width, (Size::Title, Weight::Semibold), p.text);
                 let metadata = file_metadata(item.revision);
                 self.fill(
-                    &Rect {
+                    Rect {
                         x,
                         y: y + 39,
                         width: 3,
@@ -3456,17 +3454,17 @@ impl Paint<'_> {
         let open = matches!(action.focus, Focus::FileOpen(_));
         let p = self.colors.palette;
         let ink = if self.high_contrast {
-            self.shaped(&r, "", focused, true, ButtonStyle::Secondary, 7);
-            self.control_text(&r, true)
+            self.shaped(r, "", focused, true, ButtonStyle::Secondary, 7);
+            self.control_text(r, true)
         } else {
             let hovered = self.cursor.is_some_and(|(x, y)| r.contains(x, y));
             if open {
-                self.key_face(&r, 7, hovered);
+                self.key_face(r, 7, hovered);
             } else {
-                self.rounded(&r, if hovered { p.accent_soft } else { p.surface }, 7);
+                self.rounded(r, if hovered { p.accent_soft } else { p.surface }, 7);
             }
             if focused {
-                self.control_focus(&r, 7);
+                self.control_focus(r, 7);
             }
             if open {
                 self.colors.key_ink
@@ -3489,7 +3487,7 @@ impl Paint<'_> {
             (Icon::Refresh, UI.fs_view_versions, r.x + 10)
         };
         self.icon(
-            &Rect {
+            Rect {
                 x,
                 y: r.y + 8,
                 width: 16,
@@ -3501,17 +3499,17 @@ impl Paint<'_> {
         );
         self.small(x + 23, r.y + 7, label, ink);
     }
-    fn icon_button(&mut self, r: &Rect, icon: Icon, focused: bool, enabled: bool) {
-        self.button(&r, "", focused, enabled, ButtonStyle::Secondary);
+    fn icon_button(&mut self, r: Rect, icon: Icon, focused: bool, enabled: bool) {
+        self.button(r, "", focused, enabled, ButtonStyle::Secondary);
         self.icon(
-            &Rect {
+            Rect {
                 x: r.x + (r.width - 20) / 2,
                 y: r.y + (r.height - 20) / 2,
                 width: 20,
                 height: 20,
             },
             icon,
-            self.control_text(&r, enabled),
+            self.control_text(r, enabled),
             1,
         );
     }
@@ -3570,7 +3568,7 @@ impl Paint<'_> {
                 };
                 self.glass(panel, glass, 196, 28);
                 if !high || panel.x != 0 || panel.y != 0 {
-                    self.stroke(&panel, glass_edge, 28);
+                    self.stroke(panel, glass_edge, 28);
                 }
                 if desktop.page() == Page::Accounts {
                     self.title_color(
@@ -3633,7 +3631,7 @@ impl Paint<'_> {
                         Target::Guest | Target::Personal => {
                             let selected = desktop.focus() == target;
                             self.outlined(
-                                &r,
+                                r,
                                 if selected { glass_hover } else { glass_raised },
                                 if selected { p.accent } else { glass_edge },
                                 14,
@@ -3657,16 +3655,16 @@ impl Paint<'_> {
                                 height: 44,
                             };
                             if self.high_contrast && selected {
-                                self.rounded(&avatar, p.background, 14);
+                                self.rounded(avatar, p.background, 14);
                             } else {
                                 self.surface(
-                                    &avatar,
+                                    avatar,
                                     if selected { p.accent } else { GLASS_RAISED },
                                     14,
                                 );
                             }
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + 22,
                                     y: r.y + (r.height - 24) / 2,
                                     width: 24,
@@ -3710,7 +3708,7 @@ impl Paint<'_> {
                                 },
                             );
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + r.width - 32,
                                     y: r.y + (r.height - 16) / 2,
                                     width: 16,
@@ -3725,13 +3723,13 @@ impl Paint<'_> {
                                 1,
                             );
                             if self.high_contrast && selected {
-                                self.focus(&r);
+                                self.focus(r);
                             }
                         }
                         Target::Back => {
                             self.shell_button(r, desktop.focus() == target);
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + 12,
                                     y: r.y + 12,
                                     width: 20,
@@ -3754,9 +3752,9 @@ impl Paint<'_> {
                                     shell_muted,
                                 );
                             } else {
-                                self.outlined(&r, glass_raised, glass_edge, 10);
+                                self.outlined(r, glass_raised, glass_edge, 10);
                                 self.icon(
-                                    &Rect {
+                                    Rect {
                                         x: r.x + 12,
                                         y: r.y + 12,
                                         width: 20,
@@ -3801,12 +3799,12 @@ impl Paint<'_> {
                                     }
                                 }
                                 if desktop.focus() == target {
-                                    self.focus(&r);
+                                    self.focus(r);
                                 }
                             }
                         }
                         Target::Submit => self.button(
-                            &r,
+                            r,
                             label,
                             desktop.focus() == target,
                             true,
@@ -3815,7 +3813,7 @@ impl Paint<'_> {
                         Target::Fingerprint | Target::Fido2 => {
                             self.shell_button(r, desktop.focus() == target);
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + 12,
                                     y: r.y + 12,
                                     width: 20,
@@ -3896,14 +3894,14 @@ impl Paint<'_> {
                         height: if compact { 140 } else { 176 },
                     };
                     self.glass(panel, glass, 214, 22);
-                    self.stroke(&panel, glass_edge, 22);
+                    self.stroke(panel, glass_edge, 22);
                 }
                 for (target, r, _) in controls.into_iter().flatten() {
                     if target == Target::Material {
                         if desktop.page() == Page::Search {
-                            self.rounded(&r, glass_hover, 12);
+                            self.rounded(r, glass_hover, 12);
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + 16,
                                     y: r.y + (r.height - 32) / 2,
                                     width: 28,
@@ -3928,7 +3926,7 @@ impl Paint<'_> {
                                 );
                             }
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + r.width - 32,
                                     y: r.y + (r.height - 16) / 2,
                                     width: 16,
@@ -3940,10 +3938,10 @@ impl Paint<'_> {
                             );
                         } else {
                             self.glass(r, glass, 188, 24);
-                            self.stroke(&r, glass_edge, 24);
+                            self.stroke(r, glass_edge, 24);
                             self.rim(r, 24);
                             self.fill(
-                                &Rect {
+                                Rect {
                                     x: r.x + 20,
                                     y: r.y + r.height - 1,
                                     width: r.width.saturating_sub(40),
@@ -3961,7 +3959,7 @@ impl Paint<'_> {
                             self.orb(ox, oy, size, TILE);
                             self.orb(ox + size / 8, oy + size / 16, size * 3 / 4, TILE_LIGHT);
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + if compact { 26 } else { 36 },
                                     y: r.y + if compact { 30 } else { 37 },
                                     width: if compact { 24 } else { 40 },
@@ -3977,7 +3975,7 @@ impl Paint<'_> {
                             self.medium(text_x, text_y + 22, UI.documents, ink);
                             if compact {
                                 self.icon(
-                                    &Rect {
+                                    Rect {
                                         x: r.x + r.width - 36,
                                         y: r.y + (r.height - 18) / 2,
                                         width: 18,
@@ -3995,7 +3993,7 @@ impl Paint<'_> {
                                     width: 152,
                                     height: 48,
                                 };
-                                self.rounded(&pill, private, 24);
+                                self.rounded(pill, private, 24);
                                 let label = UI.open_action;
                                 let label_w = self.measure(label, Size::Body, Weight::Semibold);
                                 self.medium(
@@ -4068,12 +4066,12 @@ impl Paint<'_> {
                             }
                         }
                         if desktop.focus() == target {
-                            self.focus(&r);
+                            self.focus(r);
                         }
                     } else if target == Target::SearchField {
-                        self.outlined(&r, glass_raised, glass_edge, 12);
+                        self.outlined(r, glass_raised, glass_edge, 12);
                         self.icon(
-                            &Rect {
+                            Rect {
                                 x: r.x + 12,
                                 y: r.y + 12,
                                 width: 20,
@@ -4094,7 +4092,7 @@ impl Paint<'_> {
                             ink,
                         );
                         if desktop.focus() == target {
-                            self.focus(&r);
+                            self.focus(r);
                         }
                     }
                 }
@@ -4110,7 +4108,7 @@ impl Paint<'_> {
                 let bar = crate::desktop::dock(w, h);
                 // A floating capsule of dark glass, lit from above by a rim line.
                 self.glass(bar, glass, 214, 28);
-                self.stroke(&bar, glass_edge, 28);
+                self.stroke(bar, glass_edge, 28);
                 self.rim(bar, 28);
                 let controls = desktop.controls(viewport);
                 for (target, r, _) in controls.into_iter().flatten().take(4) {
@@ -4120,7 +4118,7 @@ impl Paint<'_> {
                         Target::Search => {
                             self.glass(r, LIGHT, if focused { 26 } else { 0 }, 22);
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + 12,
                                     y: r.y + 12,
                                     width: 20,
@@ -4148,7 +4146,7 @@ impl Paint<'_> {
                             self.orb(r.x + 8, r.y + 8, 28, TILE);
                             self.orb(r.x + 11, r.y + 9, 22, TILE_LIGHT);
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + 13,
                                     y: r.y + 12,
                                     width: 18,
@@ -4161,7 +4159,7 @@ impl Paint<'_> {
                             if desktop.page() == Page::Material {
                                 // Running app: a short line of light under it.
                                 self.rounded(
-                                    &Rect {
+                                    Rect {
                                         x: r.x + 17,
                                         y: r.y + 41,
                                         width: 10,
@@ -4175,7 +4173,7 @@ impl Paint<'_> {
                         _ => {
                             self.glass(r, LIGHT, if focused { 26 } else { 0 }, 22);
                             self.icon(
-                                &Rect {
+                                Rect {
                                     x: r.x + 12,
                                     y: r.y + 12,
                                     width: 20,
@@ -4188,7 +4186,7 @@ impl Paint<'_> {
                         }
                     }
                     if focused {
-                        self.focus(&r);
+                        self.focus(r);
                     }
                 }
             }
@@ -4205,7 +4203,7 @@ impl Paint<'_> {
         self.pixels[(y as usize - self.rect.y as usize) * self.rect.width as usize + x as usize
             - self.rect.x as usize] = color & 0xffffff;
     }
-    fn fill(&mut self, rect: &Rect, color: u32) {
+    fn fill(&mut self, rect: Rect, color: u32) {
         self.fill_physical(rect.physical(self.scale), color);
     }
     fn fill_physical(&mut self, r: Rect, color: u32) {
@@ -4221,7 +4219,7 @@ impl Paint<'_> {
             }
         }
     }
-    fn rounded(&mut self, rect: &Rect, color: u32, radius: u32) {
+    fn rounded(&mut self, rect: Rect, color: u32, radius: u32) {
         let r = rect.physical(self.scale);
         let f = self.scale.factor();
         self.canvas().rounded_rect(
@@ -4230,18 +4228,18 @@ impl Paint<'_> {
             color,
         );
     }
-    fn focus(&mut self, r: &Rect) {
+    fn focus(&mut self, r: Rect) {
         self.focus_outline(
-            &r,
+            r,
             d::NAVIGATION_FOCUS_WIDTH,
             d::NAVIGATION_FOCUS_WIDTH,
             d::CONTROL_RADIUS,
         );
     }
-    fn control_focus(&mut self, r: &Rect, radius: u32) {
-        self.focus_outline(&r, d::FOCUS_OFFSET, d::FOCUS_WIDTH, radius);
+    fn control_focus(&mut self, r: Rect, radius: u32) {
+        self.focus_outline(r, d::FOCUS_OFFSET, d::FOCUS_WIDTH, radius);
     }
-    fn focus_outline(&mut self, r: &Rect, outset: u32, width: u32, radius: u32) {
+    fn focus_outline(&mut self, r: Rect, outset: u32, width: u32, radius: u32) {
         let color = self.colors.palette.accent;
         let r = r.physical(self.scale);
         let factor = self.scale.factor();
@@ -4286,13 +4284,13 @@ impl Paint<'_> {
     fn horizon_mark(&mut self, r: Rect, focused: bool) {
         if self.high_contrast {
             let p = self.colors.palette;
-            self.rounded(&r, p.background, 22);
-            self.stroke(&r, p.border, 22);
+            self.rounded(r, p.background, 22);
+            self.stroke(r, p.border, 22);
             let (cx, cy) = (r.x + r.width / 2, r.y + r.height / 2);
             self.orb(cx - 13, cy - 13, 26, p.accent);
             self.orb(cx - 9, cy - 5, 18, p.background);
             if focused {
-                self.focus(&r);
+                self.focus(r);
             }
             return;
         }
@@ -4315,9 +4313,9 @@ impl Paint<'_> {
         } else {
             GLASS_RAISED
         };
-        self.rounded(&r, fill, 12);
+        self.rounded(r, fill, 12);
         self.stroke(
-            &r,
+            r,
             if self.high_contrast {
                 self.colors.palette.border
             } else {
@@ -4336,7 +4334,7 @@ impl Paint<'_> {
             alpha,
         );
     }
-    fn stroke(&mut self, rect: &Rect, color: u32, radius: u32) {
+    fn stroke(&mut self, rect: Rect, color: u32, radius: u32) {
         let r = rect.physical(self.scale);
         let f = self.scale.factor();
         self.canvas().stroke_rounded_rect(
@@ -4349,11 +4347,11 @@ impl Paint<'_> {
 }
 
 impl Paint<'_> {
-    fn outlined(&mut self, r: &Rect, fill: u32, border: u32, radius: u32) {
-        self.rounded(&r, border, radius);
+    fn outlined(&mut self, r: Rect, fill: u32, border: u32, radius: u32) {
+        self.rounded(r, border, radius);
         if r.width > 2 && r.height > 2 {
             self.rounded(
-                &Rect {
+                Rect {
                     x: r.x + 1,
                     y: r.y + 1,
                     width: r.width - 2,
@@ -4364,13 +4362,13 @@ impl Paint<'_> {
             );
         }
     }
-    fn button(&mut self, r: &Rect, label: &str, focused: bool, enabled: bool, style: ButtonStyle) {
-        self.shaped(&r, label, focused, enabled, style, d::CONTROL_RADIUS);
+    fn button(&mut self, r: Rect, label: &str, focused: bool, enabled: bool, style: ButtonStyle) {
+        self.shaped(r, label, focused, enabled, style, d::CONTROL_RADIUS);
     }
     /// A `button` with the corner of its board component (`.btn.lg`, `.row`).
     fn shaped(
         &mut self,
-        r: &Rect,
+        r: Rect,
         label: &str,
         focused: bool,
         enabled: bool,
@@ -4425,16 +4423,16 @@ impl Paint<'_> {
         };
         let create = matches!(style, ButtonStyle::Create);
         if create && enabled {
-            self.key_face(&r, radius, hovered);
+            self.key_face(r, radius, hovered);
         } else {
-            self.outlined(&r, background, border, radius);
+            self.outlined(r, background, border, radius);
         }
         if self.high_contrast && !enabled {
             // A dashed boundary distinguishes unavailable controls without color.
             for x in (r.x + radius..r.x + r.width - radius).step_by(8) {
                 for y in [r.y, r.y + r.height - 1] {
                     self.fill(
-                        &Rect {
+                        Rect {
                             x,
                             y,
                             width: 4,
@@ -4447,7 +4445,7 @@ impl Paint<'_> {
             for y in (r.y + radius..r.y + r.height - radius).step_by(8) {
                 for x in [r.x, r.x + r.width - 1] {
                     self.fill(
-                        &Rect {
+                        Rect {
                             x,
                             y,
                             width: 1,
@@ -4460,8 +4458,8 @@ impl Paint<'_> {
         }
         if focused {
             match style {
-                ButtonStyle::MenuItem => self.focus(&r),
-                _ => self.control_focus(&r, radius),
+                ButtonStyle::MenuItem => self.focus(r),
+                _ => self.control_focus(r, radius),
             }
         }
         let width = self
@@ -4471,7 +4469,7 @@ impl Paint<'_> {
         if create && width + 38 <= r.width {
             x += 11;
             self.icon(
-                &Rect {
+                Rect {
                     x: x - 22,
                     y: r.y + (r.height - 16) / 2,
                     width: 16,
@@ -4492,7 +4490,7 @@ impl Paint<'_> {
             foreground,
         );
     }
-    fn key_face(&mut self, r: &Rect, radius: u32, hovered: bool) {
+    fn key_face(&mut self, r: Rect, radius: u32, hovered: bool) {
         use nieuw_os_graphics::{blend, rounded_coverage};
         let scale = self.scale.factor();
         let bounds = r.physical(self.scale);
@@ -4533,20 +4531,20 @@ impl Paint<'_> {
             canvas.stroke_rounded_rect(key, radius * scale, scale, edge);
         }
     }
-    fn back_button(&mut self, r: &Rect, focused: bool) {
+    fn back_button(&mut self, r: Rect, focused: bool) {
         let p = self.colors.palette;
         if self.cursor.is_some_and(|(x, y)| r.contains(x, y)) {
-            self.rounded(&r, p.accent_soft, 6);
+            self.rounded(r, p.accent_soft, 6);
         }
         self.icon(
-            &Rect {
+            Rect {
                 x: r.x + 4,
                 y: r.y + 12,
                 width: 20,
                 height: 20,
             },
             Icon::ChevronLeft,
-            self.control_text(&r, true),
+            self.control_text(r, true),
             1,
         );
         if r.width >= 100 {
@@ -4554,11 +4552,11 @@ impl Paint<'_> {
                 r.x + 30,
                 r.y + 10,
                 UI.editor_back,
-                self.control_text(&r, true),
+                self.control_text(r, true),
             );
         }
         if focused {
-            self.control_focus(&r, d::CONTROL_RADIUS);
+            self.control_focus(r, d::CONTROL_RADIUS);
         }
     }
     // Share one copy across both lists within the native 176 KiB code budget.
@@ -4572,20 +4570,20 @@ impl Paint<'_> {
         count: usize,
     ) {
         self.arrow(
-            &layout.list_previous,
+            layout.list_previous,
             true,
-            matches!(focus, Focus::Previous),
+            focus == Focus::Previous,
             top > 0,
         );
         self.arrow(
-            &layout.list_next,
+            layout.list_next,
             false,
-            matches!(focus, Focus::Next),
+            focus == Focus::Next,
             top + rows < count,
         );
     }
-    fn arrow(&mut self, r: &Rect, previous: bool, focused: bool, enabled: bool) {
-        self.button(&r, "", focused, enabled, ButtonStyle::Secondary);
+    fn arrow(&mut self, r: Rect, previous: bool, focused: bool, enabled: bool) {
+        self.button(r, "", focused, enabled, ButtonStyle::Secondary);
         for row in 0..13u32 {
             let delta = row.abs_diff(6);
             let x = if previous {
@@ -4594,13 +4592,13 @@ impl Paint<'_> {
                 r.x + r.width / 2 + 3 - delta
             };
             self.fill(
-                &Rect {
+                Rect {
                     x,
                     y: r.y + r.height / 2 - 6 + row,
                     width: 2,
                     height: 2,
                 },
-                self.control_text(&r, enabled),
+                self.control_text(r, enabled),
             );
         }
     }
@@ -4650,7 +4648,7 @@ impl Paint<'_> {
     fn medium(&mut self, x: u32, y: u32, label: &str, color: u32) {
         self.ui_text(x, y, label, Size::Body, Weight::Semibold, color);
     }
-    fn icon(&mut self, r: &Rect, icon: Icon, color: u32, _stroke: u32) {
+    fn icon(&mut self, r: Rect, icon: Icon, color: u32, _stroke: u32) {
         let r = r.physical(self.scale);
         if !r.intersects(self.rect) {
             return;
@@ -4771,7 +4769,7 @@ fn clipped_focus_matches_an_interior_crop() {
                 cursor: None,
             };
             paint.control_focus(
-                &Rect {
+                Rect {
                     x: shift,
                     y: shift + 1,
                     width: 38,
