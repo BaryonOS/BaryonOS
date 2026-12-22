@@ -324,6 +324,8 @@ and work on domain 0; an unknown sender gets no answer. The startup page names
 each app by a reply endpoint and a process number, words 400 and 408 for app 0
 and 416 and 424 for app 1. Zero means that the image has no such app; half a
 pair, or a number that another client has, stops the service before it mounts.
+The service tries once to deliver a reply to an app, so an app that does not
+read its replies cannot hold up Files.
 No kernel profile fills these words yet.
 
 ## 6. Residual risks (accepted, not I3 violations)

@@ -31,6 +31,7 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 1. The independent security review of the service rules and of the wiring in the kernel is complete.
 2. **Locking.** As soon as sign-in is wired, init decides about locking and ends the rights itself at that moment. The display service sends no notice for it. When the same person unlocks, init renews the rights, so that person continues without going back to Files. Another person gets none of them.
 3. The negative tests also run in the native image: another document, an ended right, a restart of the app and a restart of the volume service.
+4. The apps share an endpoint of the volume service with init, because a process can own only four. A native test shows that an app that keeps sending cannot stop init from closing the volume at shutdown.
 
 ## Limits
 

@@ -191,11 +191,11 @@ fn handle(raw: u64) -> Handle {
     Handle::from_raw(raw).unwrap_or_else(|_| startup_error(Status::Invalid))
 }
 
-fn send(endpoint: SendEndpoint, tag: u64, body: &[u8; wire::SIZE]) {
+fn send(endpoint: SendEndpoint, tag: u64, body: &[u8; wire::SIZE], attempts: usize) {
     let Ok(message) = Outgoing::new(tag, body) else {
         startup_error(Status::Protocol);
     };
-    for _ in 0..POLL_LIMIT {
+    for _ in 0..attempts {
         tick();
         match native::send(endpoint, &message) {
             Ok(()) => return,
@@ -426,10 +426,12 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             else {
                 continue;
             };
-            let (binding, reply_to) = match binding {
-                Binding::Object(app) => (binding, app_replies[app]),
-                _ if ingress == 0 => (first, replies[ingress]),
-                _ => (binding, replies[ingress]),
+            let (binding, reply_to, attempts) = match binding {
+                // An app waits for each reply, so its queue has room. One that
+                // does not read loses replies; it must not hold up Files.
+                Binding::Object(app) => (binding, app_replies[app], 1),
+                _ if ingress == 0 => (first, replies[ingress], POLL_LIMIT),
+                _ => (binding, replies[ingress], POLL_LIMIT),
             };
             let mut body = [0; wire::SIZE];
             let payload = message.payload();
@@ -486,6 +488,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 reply_to,
                 if token_bound { upload::TAG } else { wire::TAG },
                 &reply,
+                attempts,
             );
         }
         if idle_wait && !received_any {
