@@ -13,7 +13,10 @@ of `native-scale2`, which runs beside its TCG leg and does not replace it.
 
 - **Fault detection is not demonstrated.** Over 3 to 22 December one failure
   inside `native-scale2` was rejected by both accelerators (run 49003745140).
-  In run 47142477770 TCG hit its deadline while KVM passed; the cause is unknown.
+  In run 47142477770 TCG hit its 2,700 s deadline while KVM passed. No phase stuck:
+  the 59 phases it reached were spread over 2,662 s, against 518 s in a passing TCG run
+  (47188625510) and 1,495 s in a slow passing one (47187988088). The evidence points to
+  a slow runner, not to a behavioural difference; the runner itself was not measured.
 - **The `system` difference of 10 December was a pilot fault, not a KVM one.** In run
   48541670965 the gate itself passed under KVM. The pilot's report check then expected
   2 reports, while the gate had grown to 6. The relay-count messages in that log are the
@@ -60,7 +63,7 @@ of `native-scale2`, which runs beside its TCG leg and does not replace it.
 - `volume-acceptance.yml` and `storage-resilience.yml` have no push or nightly run
   today. Either needs one before its gate can meet the independent-TCG criterion.
 - The volume gate is the first candidate with a measurable benefit. The known `system`
-  difference is explained; the open one is the TCG timeout in run 47142477770.
+  difference is explained, and the TCG timeout in run 47142477770 fits a slow runner.
 - Until a gate meets every criterion, its required pre-merge TCG run stays.
 
 **Rollback:** a pull request that restores the TCG job and its catalogue entry; no
