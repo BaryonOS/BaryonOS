@@ -41,6 +41,8 @@ pub enum Screen {
     Deleted,
     /// "Definitief verwijderen?" for the selected Deleted row.
     ConfirmPurge,
+    /// A save met a version that another writer stored: which one stays?
+    Conflict,
 }
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum DocumentTool {
@@ -76,6 +78,10 @@ pub enum Focus {
     FilterSlot(usize),
     HistoryVersion(usize),
     RestoreHistory,
+    /// Conflict: put the draft on top of the stored version.
+    KeepMine,
+    /// Conflict: the stored version replaces the draft.
+    UseStored,
     Tool,
     ContextMenu,
     RecentlyDeleted,
@@ -180,6 +186,8 @@ pub struct View<'a> {
     pub scroll: usize,
     pub editable: bool,
     pub can_save: bool,
+    /// Another writer stored a version: Save asks which one stays.
+    pub conflicted: bool,
     pub can_inspect: bool,
     pub saving: bool,
     pub document_dirty: bool,
@@ -194,6 +202,16 @@ impl View<'_> {
     /// chooses the version again: a second click must not replace unseen text.
     pub(crate) fn can_restore(&self) -> bool {
         self.proposed.is_some() && self.can_save && !matches!(self.status, Status::ComparedAgain)
+    }
+    pub(crate) fn save_works(&self) -> bool {
+        self.can_save || self.conflicted
+    }
+    pub(crate) fn can_use_stored(&self) -> bool {
+        self.conflicted && self.proposed.is_some()
+    }
+    /// A draft that was never saved is not a change of the file that took its place.
+    pub(crate) fn can_keep_mine(&self) -> bool {
+        self.can_use_stored() && self.revision != 0
     }
     pub(crate) fn menu_enabled(&self, index: usize) -> bool {
         match index {
@@ -467,7 +485,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         if !self.document.is_saving() {
             let can_save = self.can_save();
             if matches!(self.focus, Focus::CancelSave)
-                || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
+                || (!self.view().save_works()
+                    && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
                 self.focus = Focus::Document;
             } else if !can_save && matches!(self.focus, Focus::RestoreHistory) {
@@ -562,6 +581,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     self.screen,
                     Screen::Material | Screen::Deleted | Screen::ConfirmPurge
                 ) || self.tool == DocumentTool::Write),
+            conflicted: self.editable
+                && self.tool == DocumentTool::Write
+                && self.document.is_conflicted()
+                && contents.is_some(),
             can_save: writable_text
                 && (!matches!(
                     self.screen,
@@ -695,7 +718,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.focus = focus;
             }
         }
-        if self.screen == Screen::History {
+        if matches!(self.screen, Screen::History | Screen::Conflict) {
             self.compare(self.workspace.comparison.top);
         }
         self.ensure_caret();
@@ -856,6 +879,16 @@ impl<'a, T: Transport> Controller<'a, T> {
                 .map_err(|e| self.failed(Error::Storage(e)))?;
             return self.created();
         }
+        let object = self.free_object()?;
+        if let Err(error) = self
+            .document
+            .create_available(object, UI.new_document.as_bytes())
+        {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        self.created()
+    }
+    fn free_object(&mut self) -> Result<u64, Error> {
         // Allocation considers the complete granted domain, never a filtered view.
         let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self
@@ -878,13 +911,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         }) else {
             return Err(self.failed(Error::NoFreeObject));
         };
-        if let Err(error) = self
-            .document
-            .create_available(object as u64, UI.new_document.as_bytes())
-        {
-            return Err(self.failed(Error::Storage(error)));
-        }
-        self.created()
+        Ok(object as u64)
     }
     fn created(&mut self) -> Result<(), Error> {
         self.pending_accent = None;
@@ -1107,6 +1134,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Deleted => return self.begin_purge(self.workspace.selected_deleted),
             Screen::ConfirmPurge => return self.purge(),
+            Screen::Conflict => return self.keep_both(),
             Screen::Rename => {
                 if let Some(direction) = self.workspace.name_replay {
                     return self.replay_name(direction);
@@ -1278,6 +1306,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             .draft()
             .and_then(|draft| core::str::from_utf8(draft.contents).ok());
         let (stat, name) = (self.workspace.metadata, self.workspace.history_name);
+        let deciding = self.screen == Screen::Conflict;
         match self.document.viewed_history() {
             Some(proposed) => self.workspace.comparison.fill(
                 (current.unwrap_or(""), proposed),
@@ -1289,7 +1318,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             ),
             None => self.workspace.comparison = compare::Page::EMPTY,
         }
-        self.workspace.describe_comparison(current.is_some());
+        self.workspace
+            .describe_comparison(current.is_some(), deciding);
         // Keep the focus on a control that still works.
         let page = &self.workspace.comparison;
         let (back, forward) = (page.top > 0, page.more());
@@ -1329,7 +1359,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.document.forget_history();
         self.workspace.history_name = None;
         self.workspace.comparison = compare::Page::EMPTY;
-        self.workspace.describe_comparison(true);
+        self.workspace.describe_comparison(true, false);
     }
     pub fn restore_selected_history(&mut self) -> Result<(), Error> {
         self.pressed = None;
@@ -1654,6 +1684,17 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let view = self.view();
                 visit(Focus::RestoreHistory, l.form_confirm, view.can_restore());
             }
+            Screen::Conflict => {
+                let view = self.view();
+                visit(Focus::KeepMine, l.history_slot(1), view.can_keep_mine());
+                visit(Focus::UseStored, l.history_slot(2), view.can_use_stored());
+                let page = &self.workspace.comparison;
+                if page.top > 0 || page.more() {
+                    visit(Focus::Previous, l.list_previous, page.top > 0);
+                    visit(Focus::Next, l.list_next, page.more());
+                }
+                visit(Focus::FormConfirm, l.form_confirm, true);
+            }
             Screen::Filter => {
                 for i in 0..crate::workspace::FILTER_SLOTS {
                     if self.workspace.filter_label(i).is_some() {
@@ -1773,6 +1814,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             SemanticId::FilterSlot(i) => Focus::FilterSlot(i),
             SemanticId::HistoryVersion(i) => Focus::HistoryVersion(i),
             SemanticId::RestoreHistory => Focus::RestoreHistory,
+            SemanticId::KeepMine => Focus::KeepMine,
+            SemanticId::UseStored => Focus::UseStored,
             SemanticId::DocumentTool => Focus::Tool,
             SemanticId::DocumentMenu => Focus::ContextMenu,
             SemanticId::RecentlyDeleted => Focus::RecentlyDeleted,
@@ -1825,6 +1868,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::FilterSlot(i) => SemanticId::FilterSlot(i),
             Focus::HistoryVersion(i) => SemanticId::HistoryVersion(i),
             Focus::RestoreHistory => SemanticId::RestoreHistory,
+            Focus::KeepMine => SemanticId::KeepMine,
+            Focus::UseStored => SemanticId::UseStored,
             Focus::Tool => SemanticId::DocumentTool,
             Focus::ContextMenu => SemanticId::DocumentMenu,
             Focus::RecentlyDeleted => SemanticId::RecentlyDeleted,
@@ -1930,7 +1975,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             return self.invalidate();
         }
         if let Err(error) = self.document.begin_save() {
-            return Err(self.failed(Error::Storage(error)));
+            return Err(self.save_failed(error));
         }
         self.status = Status::Saving {
             completed: 0,
@@ -1971,9 +2016,106 @@ impl<'a, T: Transport> Controller<'a, T> {
             Err(error) => {
                 self.back_after_save = false;
                 self.app_close = AppClose::None;
-                Err(self.failed(Error::Storage(error)))
+                Err(self.save_failed(error))
             }
         }
+    }
+    /// A save that met another stored version asks which one stays. Nothing was
+    /// written, so the caller still gets the error and closes nothing.
+    fn save_failed(&mut self, error: StorageError) -> Error {
+        let shown = self.failed(Error::Storage(error));
+        if error == StorageError::Conflict {
+            // A failed read has already replaced the status.
+            let _ = self.show_conflict();
+        }
+        shown
+    }
+    /// Read the stored version again and show it beside the draft. The draft
+    /// stays as it is until the person decides.
+    #[inline(never)]
+    fn show_conflict(&mut self) -> Result<(), Error> {
+        self.pressed = None;
+        self.dragging = false;
+        self.back_after_save = false;
+        self.app_close = AppClose::None;
+        self.document_menu = None;
+        self.workspace.history_name = None;
+        self.workspace.stored_revision = None;
+        match self.document.view_stored() {
+            Ok(revision) => {
+                self.workspace.stored_revision = Some(revision);
+                self.workspace.history_name = self.document.stored_name().map(|stored| {
+                    let mut name = [0; volume_core::NAME];
+                    name[..stored.len()].copy_from_slice(stored);
+                    (name, stored.len())
+                });
+            }
+            // Gone, not text or too large to show: the draft can still become
+            // a new file.
+            Err(
+                StorageError::NotFound { .. }
+                | StorageError::InvalidUtf8
+                | StorageError::ContentTooLarge,
+            ) => {}
+            Err(error) => {
+                self.screen = Screen::Editor;
+                self.focus = Focus::Document;
+                return Err(self.failed(Error::Storage(error)));
+            }
+        }
+        self.screen = Screen::Conflict;
+        // Enter decides nothing until the person has moved to a choice.
+        self.focus = Focus::FormCancel;
+        self.compare(0);
+        self.invalidate()
+    }
+    fn decided(&mut self) {
+        self.screen = Screen::Editor;
+        self.focus = Focus::Document;
+        self.forget_comparison();
+    }
+    /// The draft goes on top; the stored version stays in the history.
+    pub fn keep_mine(&mut self) -> Result<(), Error> {
+        if self.screen != Screen::Conflict || !self.view().can_keep_mine() {
+            return Err(Error::InvalidInput);
+        }
+        self.document
+            .keep_draft()
+            .map_err(|e| self.failed(Error::Storage(e)))?;
+        self.workspace.metadata = None;
+        self.decided();
+        self.save()
+    }
+    /// The stored version, exactly as it was compared, replaces the draft.
+    pub fn use_stored(&mut self) -> Result<(), Error> {
+        if self.screen != Screen::Conflict || !self.view().can_use_stored() {
+            return Err(Error::InvalidInput);
+        }
+        let revision = self.workspace.stored_revision;
+        self.document
+            .use_stored()
+            .map_err(|e| self.failed(Error::Storage(e)))?;
+        self.decided();
+        self.finish_open(revision)
+    }
+    /// The draft becomes a new file; the stored version is left alone.
+    pub fn keep_both(&mut self) -> Result<(), Error> {
+        if self.screen != Screen::Conflict {
+            return Err(Error::InvalidInput);
+        }
+        let object = self.free_object()?;
+        let mut name = [0; volume_core::NAME];
+        let length = match self.document.draft() {
+            Some(draft) => crate::workspace::copy_name(draft.name, &mut name),
+            None => return Err(Error::InvalidInput),
+        };
+        self.document
+            .keep_both(object, &name[..length])
+            .map_err(|e| self.failed(Error::Storage(e)))?;
+        self.history.clear();
+        self.workspace.metadata = None;
+        self.decided();
+        self.save()
     }
     pub fn cancel_save(&mut self) -> Result<(), Error> {
         // Even a refused/failed ABORT must not leave an automatic app close armed.
@@ -2096,6 +2238,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::FilterSlot(i) => self.choose_filter(i),
             Focus::HistoryVersion(i) => self.select_history(i),
             Focus::RestoreHistory => self.restore_selected_history(),
+            Focus::KeepMine => self.keep_mine(),
+            Focus::UseStored => self.use_stored(),
             Focus::New => self.create(),
             Focus::Refresh => self.refresh(),
             Focus::Previous | Focus::Next if self.screen == Screen::Deleted => {
@@ -2110,7 +2254,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.focus_deleted(next);
                 self.invalidate()
             }
-            Focus::Previous | Focus::Next if self.screen == Screen::History => {
+            Focus::Previous | Focus::Next
+                if matches!(self.screen, Screen::History | Screen::Conflict) =>
+            {
                 self.focus = focus;
                 self.page_comparison(matches!(focus, Focus::Next))
             }
@@ -2148,7 +2294,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             Focus::SaveAndBack => {
-                if !self.can_save() {
+                if !self.view().save_works() {
                     return Err(Error::InvalidInput);
                 }
                 let close_app = self.app_close == AppClose::Confirm;
@@ -2676,7 +2822,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::Back, true);
                 stops.add(Focus::Tool, !saving);
                 stops.add(Focus::CancelSave, saving);
-                stops.add(Focus::Save, !saving && view.can_save);
+                stops.add(Focus::Save, !saving && view.save_works());
                 stops.add(Focus::Rename, wide && !saving && view.can_save);
                 stops.add(Focus::Organize, wide && !saving && view.can_save);
                 stops.add(Focus::History, wide && !saving && view.can_inspect);
@@ -2722,8 +2868,17 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::FormCancel, true);
                 stops.add(Focus::RestoreHistory, self.view().can_restore());
             }
+            Screen::Conflict => {
+                let page = &self.workspace.comparison;
+                stops.add(Focus::Previous, page.top > 0);
+                stops.add(Focus::Next, page.more());
+                stops.add(Focus::KeepMine, self.view().can_keep_mine());
+                stops.add(Focus::UseStored, self.view().can_use_stored());
+                stops.add(Focus::FormCancel, true);
+                stops.add(Focus::FormConfirm, true);
+            }
             Screen::ConfirmClose => {
-                stops.add(Focus::SaveAndBack, self.can_save());
+                stops.add(Focus::SaveAndBack, self.view().save_works());
                 stops.add(Focus::KeepEditing, true);
                 stops.add(Focus::Discard, true);
             }
@@ -2913,11 +3068,12 @@ impl<'a, T: Transport> Controller<'a, T> {
                     | Screen::Filter
                     | Screen::Deleted
                     | Screen::ConfirmPurge
+                    | Screen::Conflict
             )
         {
             return self.cancel_workspace();
         }
-        if self.screen == Screen::History
+        if matches!(self.screen, Screen::History | Screen::Conflict)
             && matches!(event.key, PhysicalKey::PageUp | PhysicalKey::PageDown)
         {
             return self.page_comparison(event.key == PhysicalKey::PageDown);
@@ -2937,7 +3093,9 @@ impl<'a, T: Transport> Controller<'a, T> {
                 // A read-only grant must show the SDK's ReadOnly refusal (UX-SR
                 // negative cases, NATIVE-MATERIAAL-PROBE recover); the Read
                 // tool and other disabled states stay silent.
-                return if self.can_save() || (!self.editable && self.tool == DocumentTool::Write) {
+                return if self.view().save_works()
+                    || (!self.editable && self.tool == DocumentTool::Write)
+                {
                     self.save()
                 } else {
                     Ok(())
@@ -3141,6 +3299,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 | Screen::Filter
                 | Screen::Deleted
                 | Screen::ConfirmPurge
+                | Screen::Conflict
         ) {
             let mut hit = None;
             self.workspace_controls(|focus, bounds, enabled| {
@@ -3209,7 +3368,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 } else if layout.context_menu.contains(x, y) && !self.document.is_saving() {
                     Some(Focus::ContextMenu)
                 } else if layout.save.contains(x, y)
-                    && (self.can_save() || self.document.is_saving())
+                    && (self.view().save_works() || self.document.is_saving())
                 {
                     Some(if self.document.is_saving() {
                         Focus::CancelSave
@@ -3227,7 +3386,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             | Screen::History
             | Screen::Filter
             | Screen::Deleted
-            | Screen::ConfirmPurge => None,
+            | Screen::ConfirmPurge
+            | Screen::Conflict => None,
             Screen::ConfirmClose => [
                 (layout.modal_save, Focus::SaveAndBack),
                 (layout.modal_cancel, Focus::KeepEditing),
@@ -3235,8 +3395,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             ]
             .into_iter()
             .find_map(|(rect, focus)| {
-                (rect.contains(x, y) && (!matches!(focus, Focus::SaveAndBack) || self.can_save()))
-                    .then_some(focus)
+                (rect.contains(x, y)
+                    && (!matches!(focus, Focus::SaveAndBack) || self.view().save_works()))
+                .then_some(focus)
             }),
         }
     }

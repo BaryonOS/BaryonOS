@@ -344,6 +344,7 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 Screen::Filter => 7,
                 Screen::Deleted => 8,
                 Screen::ConfirmPurge => 9,
+                Screen::Conflict => 10,
             },
             dirty: self.controller.document().is_dirty(),
             draft_length: draft.map_or(0, |d| d.contents.len() as u64),

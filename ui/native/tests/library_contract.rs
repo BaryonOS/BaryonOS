@@ -13,6 +13,7 @@ use nieuw_os_materiaal::{
     render::{Frame, Layout, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
     Scale, Viewport,
 };
+use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey, Ps2Mouse};
 use volume_core::wire;
 
@@ -1106,5 +1107,242 @@ fn projects_navigation_tracks_the_active_filter_and_returns_focus() {
             assert_eq!(ui.view().objects.len(), 2);
         }
         assert_eq!(mutations(&host.borrow()), before);
+    });
+}
+
+type Conflict = fn(&Rc<RefCell<Host>>, &mut Controller<'_, Port>);
+/// The document "Trip" is open with unsaved text while another writer stores it.
+fn conflict(check: Conflict) {
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Trip", b"Train at nine");
+            let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.open(0).unwrap();
+            ui.insert("Mine. ").unwrap();
+            host.borrow_mut().seed_named(0, b"Trip 2", b"Train at ten");
+            let before = mutations(&host.borrow());
+            assert_eq!(
+                try_save(&mut ui),
+                Err(Error::Storage(StorageError::Conflict))
+            );
+            assert_eq!(ui.view().screen, Screen::Conflict);
+            assert!(!host
+                .borrow()
+                .requests
+                .iter()
+                .skip(before)
+                .any(|h| h.operation == wire::COMMIT));
+            assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
+            check(&host, &mut ui);
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+fn try_save(ui: &mut Controller<'_, Port>) -> Result<(), Error> {
+    ui.save()?;
+    finish_save(ui)
+}
+fn finish_save(ui: &mut Controller<'_, Port>) -> Result<(), Error> {
+    while ui.view().saving {
+        ui.advance_save()?;
+    }
+    Ok(())
+}
+/// The controls that work, in the order of the semantic tree.
+fn working(ui: &Controller<'_, Port>) -> Vec<SemanticId> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    nodes[..count]
+        .iter()
+        .filter(|n| n.enabled && n.actions.activate)
+        .map(|n| n.id)
+        .collect()
+}
+fn choose(ui: &mut Controller<'_, Port>, id: SemanticId) -> Result<(), Error> {
+    ui.activate_semantic(id, ui.view().generation)
+}
+
+#[test]
+fn a_save_conflict_shows_both_texts_and_nothing_happens_until_a_choice() {
+    conflict(|host, ui| {
+        assert_eq!(ui.view().proposed, Some("Train at ten"));
+        let shown = compared(ui);
+        for (label, value) in [
+            (UI.conflict_yours, "Mine. Train at nine"),
+            (UI.conflict_theirs, "Train at ten"),
+        ] {
+            assert!(shown.contains(&(label.into(), value.into())), "{shown:?}");
+        }
+        // The new name of the stored version is part of what is compared.
+        assert!(
+            shown.iter().any(|(_, value)| value == "Trip 2"),
+            "{shown:?}"
+        );
+        let works = working(ui);
+        for id in [
+            SemanticId::KeepMine,
+            SemanticId::UseStored,
+            SemanticId::FormCancel,
+            SemanticId::FormConfirm,
+        ] {
+            assert!(works.contains(&id), "{id:?}");
+        }
+        // Enter on the first focus decides nothing and keeps the text.
+        let before = mutations(&host.borrow());
+        assert_eq!(ui.view().focus, Focus::FormCancel);
+        let mut seq = 0;
+        key(ui, &mut seq, PhysicalKey::Enter);
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
+        assert_eq!(mutations(&host.borrow()), before);
+        // Save asks again, and so does Escape followed by Save.
+        assert!(working(ui).contains(&SemanticId::Save));
+        for _ in 0..2 {
+            assert_eq!(
+                choose(ui, SemanticId::Save),
+                Err(Error::Storage(StorageError::Conflict))
+            );
+            assert_eq!(ui.view().screen, Screen::Conflict);
+            key(ui, &mut seq, PhysicalKey::Escape);
+            assert_eq!(ui.view().screen, Screen::Editor);
+        }
+        assert_eq!(mutations(&host.borrow()), before);
+    });
+}
+
+#[test]
+fn keeping_mine_puts_it_on_top_and_leaves_the_other_text_in_the_history() {
+    conflict(|host, ui| {
+        choose(ui, SemanticId::KeepMine).unwrap();
+        finish_save(ui).unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert!(matches!(ui.view().status, Status::Saved { .. }));
+        assert_eq!(host.borrow_mut().bytes(0), b"Mine. Train at nine");
+        ui.begin_history().unwrap();
+        assert_eq!(ui.view().proposed, Some("Train at ten"));
+    });
+}
+
+#[test]
+fn using_the_stored_version_writes_nothing_and_opens_what_was_compared() {
+    conflict(|host, ui| {
+        let before = mutations(&host.borrow());
+        choose(ui, SemanticId::UseStored).unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().status, Status::Opened);
+        assert_eq!(ui.view().contents, Some("Train at ten"));
+        assert_eq!(ui.view().title, b"Trip 2");
+        assert!(!ui.view().document_dirty);
+        assert_eq!(mutations(&host.borrow()), before);
+        // The next change is a change of that version.
+        ui.insert("Later: ").unwrap();
+        try_save(ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(0), b"Later: Train at ten");
+    });
+}
+
+#[test]
+fn keeping_both_stores_mine_as_a_second_file() {
+    conflict(|host, ui| {
+        choose(ui, SemanticId::FormConfirm).unwrap();
+        finish_save(ui).unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().title, b"Trip (copy)");
+        assert_eq!(host.borrow_mut().bytes(0), b"Train at ten");
+        assert_eq!(host.borrow_mut().bytes(1), b"Mine. Train at nine");
+    });
+}
+
+#[test]
+fn a_file_that_changes_again_is_never_replaced_unseen() {
+    conflict(|host, ui| {
+        host.borrow_mut().seed_named(0, b"Trip", b"Train at noon");
+        let result = choose(ui, SemanticId::KeepMine).and_then(|()| finish_save(ui));
+        assert_eq!(result, Err(Error::Storage(StorageError::Conflict)));
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        assert_eq!(ui.view().proposed, Some("Train at noon"));
+        assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
+        assert_eq!(host.borrow_mut().bytes(0), b"Train at noon");
+    });
+}
+
+#[test]
+fn closing_with_a_save_that_conflicts_stays_open_and_asks() {
+    conflict(|host, ui| {
+        let mut seq = 0;
+        key(ui, &mut seq, PhysicalKey::Escape);
+        ui.request_app_close().unwrap();
+        assert_eq!(ui.view().screen, Screen::ConfirmClose);
+        assert_eq!(
+            choose(ui, SemanticId::SaveAndBack),
+            Err(Error::Storage(StorageError::Conflict))
+        );
+        assert!(!ui.app_close_ready());
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        choose(ui, SemanticId::KeepMine).unwrap();
+        finish_save(ui).unwrap();
+        assert!(!ui.app_close_ready());
+        assert_eq!(host.borrow_mut().bytes(0), b"Mine. Train at nine");
+    });
+}
+
+#[test]
+fn a_deleted_file_leaves_only_the_choice_of_a_new_file() {
+    conflict(|host, ui| {
+        let mut seq = 0;
+        key(ui, &mut seq, PhysicalKey::Escape);
+        host.borrow_mut().delete(0);
+        assert_eq!(try_save(ui), Err(Error::Storage(StorageError::Conflict)));
+        assert_eq!(ui.view().screen, Screen::Conflict);
+        let works = working(ui);
+        assert!(!works.contains(&SemanticId::KeepMine));
+        assert!(!works.contains(&SemanticId::UseStored));
+        for id in [SemanticId::KeepMine, SemanticId::UseStored] {
+            assert_eq!(choose(ui, id), Err(Error::InvalidInput));
+        }
+        choose(ui, SemanticId::FormConfirm).unwrap();
+        finish_save(ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(1), b"Mine. Train at nine");
+    });
+}
+
+#[test]
+fn a_new_file_never_goes_on_top_of_the_file_that_took_its_place() {
+    run(|| {
+        let host = Host::new();
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.create().unwrap();
+        ui.insert("Mine").unwrap();
+        host.borrow_mut().seed_named(0, b"Other", b"Another file");
+        assert_eq!(
+            try_save(&mut ui),
+            Err(Error::Storage(StorageError::Conflict))
+        );
+        assert!(!working(&ui).contains(&SemanticId::KeepMine));
+        choose(&mut ui, SemanticId::FormConfirm).unwrap();
+        finish_save(&mut ui).unwrap();
+        assert_eq!(host.borrow_mut().bytes(0), b"Another file");
+        assert_eq!(host.borrow_mut().bytes(1), b"Mine");
     });
 }

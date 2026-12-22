@@ -220,6 +220,17 @@ catalog! {
     compare_previous: "Previous lines", "Vorige regels";
     compare_next: "Next lines", "Volgende regels";
     editor_of: "of", "van";
+    conflict_title: "Which version stays?", "Welke versie blijft?";
+    conflict_help: "Use stored drops your unsaved text for good.", "Opgeslagen gebruiken wist je nieuwe tekst voorgoed.";
+    conflict_both: "Keep both", "Beide bewaren";
+    conflict_mine: "Keep mine", "Mijne bewaren";
+    conflict_stored: "Use stored", "Opgeslagen gebruiken";
+    conflict_yours: "Yours, not saved", "Van jou, niet bewaard";
+    conflict_theirs: "Stored", "Opgeslagen";
+    conflict_only_yours: "Only in yours", "Alleen in die van jou";
+    conflict_only_stored: "Only in stored", "Alleen in opgeslagen";
+    conflict_gone: "The stored file is gone or cannot be shown. You can keep your text as a new file.", "Het opgeslagen bestand is weg of niet te tonen. Je kunt je tekst als nieuw bestand bewaren.";
+    conflict_copy: " (copy)", " (kopie)";
     search_files: "Search by name or content", "Zoek op naam en inhoud";
     search_hint: "Search by name or content · Ctrl+F", "Zoek op naam en inhoud · Ctrl+F";
     device: "This device", "Dit apparaat";

@@ -38,6 +38,8 @@ pub struct Workspace {
     pub(crate) comparison_sides: [Label; 3],
     /// The name the selected version would bring back, when the volume tells it.
     pub(crate) history_name: Option<([u8; NAME], usize)>,
+    /// The version of another writer that the conflict screen shows.
+    pub(crate) stored_revision: Option<u64>,
     /// "Recent verwijderd" rows in the order `DocumentSession::deleted` returned.
     pub(crate) deleted: [Deleted; PER_DOMAIN],
     pub(crate) deleted_labels: [Label; PER_DOMAIN],
@@ -79,6 +81,7 @@ impl Workspace {
             comparison_captions: [Label::new(); LINES],
             comparison_sides: [Label::new(); 3],
             history_name: None,
+            stored_revision: None,
             deleted: [Deleted::EMPTY; PER_DOMAIN],
             deleted_labels: [Label::new(); PER_DOMAIN],
             deleted_count: 0,
@@ -165,7 +168,7 @@ impl Workspace {
         self.deleted_scroll
     }
     /// Write the summary, sides and captions of the comparison that was laid out.
-    pub(crate) fn describe_comparison(&mut self, readable: bool) {
+    pub(crate) fn describe_comparison(&mut self, readable: bool, deciding: bool) {
         self.comparison_summary = Label::new();
         let summary = &mut self.comparison_summary;
         match self.comparison.differences {
@@ -178,16 +181,23 @@ impl Workspace {
         self.comparison_sides = [Label::new(); 3];
         let chosen = self.metadata.and_then(|stat| {
             let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
-            Some([
-                (UI.compare_current, stat.revision),
-                (UI.compare_proposed, version.revision),
-            ])
+            Some([Some(stat.revision), Some(version.revision)])
         });
-        for (label, (side, revision)) in self
+        // A draft has no revision yet.
+        let sides = match (deciding, chosen) {
+            (true, _) => Some([None, self.stored_revision]),
+            (false, chosen) => chosen,
+        };
+        for ((label, side), revision) in self
             .comparison_sides
             .iter_mut()
-            .zip(chosen.into_iter().flatten())
+            .zip(side_names(deciding))
+            .zip(sides.into_iter().flatten())
         {
+            let Some(revision) = revision else {
+                label.text(side);
+                continue;
+            };
             label
                 .text(side)
                 .text(" · ")
@@ -213,6 +223,8 @@ impl Workspace {
                     Kind::Changed => UI.compare_changed,
                     Kind::Spacing => UI.compare_spacing,
                     Kind::Unknown => UI.compare_unknown,
+                    Kind::OnlyCurrent if deciding => UI.conflict_only_yours,
+                    Kind::OnlyProposed if deciding => UI.conflict_only_stored,
                     Kind::OnlyCurrent => UI.compare_only_current,
                     Kind::OnlyProposed => UI.compare_only_proposed,
                 };
@@ -245,6 +257,33 @@ impl Workspace {
     }
 }
 
+/// What the two sides of the comparison are called.
+pub(crate) fn side_names(deciding: bool) -> [&'static str; 2] {
+    if deciding {
+        [UI.conflict_yours, UI.conflict_theirs]
+    } else {
+        [UI.compare_current, UI.compare_proposed]
+    }
+}
+pub(crate) fn no_preview(deciding: bool) -> &'static str {
+    if deciding {
+        UI.conflict_gone
+    } else {
+        UI.editor_no_preview
+    }
+}
+/// The name of a second file: the first name, shortened where needed, and a mark.
+pub(crate) fn copy_name(name: &[u8], out: &mut [u8; NAME]) -> usize {
+    let mark = UI.conflict_copy.as_bytes();
+    let name = core::str::from_utf8(name).unwrap_or("");
+    let mut length = name.len().min(NAME - mark.len());
+    while !name.is_char_boundary(length) {
+        length -= 1;
+    }
+    out[..length].copy_from_slice(&name.as_bytes()[..length]);
+    out[length..length + mark.len()].copy_from_slice(mark);
+    length + mark.len()
+}
 pub(crate) fn compared_names<'a>(
     stat: &'a Option<Stat>,
     name: &'a Option<([u8; NAME], usize)>,

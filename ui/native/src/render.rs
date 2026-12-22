@@ -474,7 +474,7 @@ impl Layout {
             layout.form_confirm.y -= d::ROW_PITCH;
             layout.form_cancel.width = panel.width - 2 * d::PANEL_INSET;
         }
-        if screen == Screen::History {
+        if matches!(screen, Screen::History | Screen::Conflict) {
             // `.btn` icon squares like the list pagers, beside the title.
             layout.list_next = Rect {
                 x: panel.x + panel.width - d::PANEL_INSET - d::ICON_BUTTON,
@@ -1234,7 +1234,8 @@ impl<'a> Frame<'a> {
             | Screen::ConfirmClose
             | Screen::Rename
             | Screen::Organize
-            | Screen::History => {
+            | Screen::History
+            | Screen::Conflict => {
                 paint.back_button(layout.back, matches!(self.view.focus, Focus::Back));
                 paint.button(
                     layout.tool,
@@ -1264,7 +1265,7 @@ impl<'a> Frame<'a> {
                     layout.save,
                     label,
                     self.view.focus == focus,
-                    self.view.can_save || self.view.saving,
+                    self.view.save_works() || self.view.saving,
                     if self.view.saving {
                         ButtonStyle::Secondary
                     } else {
@@ -1520,7 +1521,7 @@ impl<'a> Frame<'a> {
                 layout.modal_save,
                 UI.editor_save,
                 matches!(self.view.focus, Focus::SaveAndBack),
-                self.view.can_save,
+                self.view.save_works(),
                 ButtonStyle::Primary,
                 d::DIALOG_BUTTON_RADIUS,
             );
@@ -1952,7 +1953,7 @@ impl<'a> Frame<'a> {
                     } else {
                         Focus::Save
                     }),
-                    self.view.can_save || self.view.saving,
+                    self.view.save_works() || self.view.saving,
                 );
                 if self.view.viewport.logical_width() >= 700 {
                     for (id, focus, bounds, label) in [
@@ -2017,12 +2018,14 @@ impl<'a> Frame<'a> {
             | Screen::History
             | Screen::Filter
             | Screen::Deleted
-            | Screen::ConfirmPurge => {
+            | Screen::ConfirmPurge
+            | Screen::Conflict => {
                 let workspace = self.view.workspace;
                 const PARENT: Option<SemanticId> = Some(SemanticId::Window);
                 let heading = match self.view.screen {
                     Screen::Rename => Some((rename_heading(self.view), None)),
                     Screen::History => Some((UI.editor_versions, Some(UI.editor_restore_help))),
+                    Screen::Conflict => Some((UI.conflict_title, Some(UI.conflict_help))),
                     Screen::Filter => Some((UI.projects, Some(UI.browse))),
                     Screen::ConfirmPurge => Some((UI.fs_purge_title, Some(UI.fs_purge_warning))),
                     _ => None,
@@ -2108,7 +2111,7 @@ impl<'a> Frame<'a> {
                         );
                     }
                 }
-                if self.view.screen == Screen::History {
+                if matches!(self.view.screen, Screen::History | Screen::Conflict) {
                     let page = workspace.comparison();
                     if page.top > 0 || page.more() {
                         push!(
@@ -2132,7 +2135,35 @@ impl<'a> Frame<'a> {
                             page.more(),
                         );
                     }
-                    if let Some(stat) = workspace.metadata() {
+                    if self.view.screen == Screen::Conflict {
+                        for (id, label, slot, focus, enabled) in [
+                            (
+                                SemanticId::KeepMine,
+                                UI.conflict_mine,
+                                1,
+                                Focus::KeepMine,
+                                self.view.can_keep_mine(),
+                            ),
+                            (
+                                SemanticId::UseStored,
+                                UI.conflict_stored,
+                                2,
+                                Focus::UseStored,
+                                self.view.can_use_stored(),
+                            ),
+                        ] {
+                            push!(
+                                id,
+                                PARENT,
+                                Role::Button,
+                                label,
+                                None,
+                                l.history_slot(slot),
+                                Some(focus),
+                                enabled,
+                            );
+                        }
+                    } else if let Some(stat) = workspace.metadata() {
                         for i in 1..=stat.history_count.min(volume_core::HISTORY) {
                             push!(
                                 SemanticId::HistoryVersion(i),
@@ -2163,7 +2194,8 @@ impl<'a> Frame<'a> {
                         UI.compare,
                         Some(match texts {
                             Some(_) => workspace.comparison_summary.as_str(),
-                            None => UI.editor_no_preview,
+                            None =>
+                                crate::workspace::no_preview(self.view.screen == Screen::Conflict),
                         }),
                         l.preview,
                         None,
@@ -2229,10 +2261,12 @@ impl<'a> Frame<'a> {
                                 SemanticId::Comparison(at * 2 + side),
                                 PARENT,
                                 Role::Text,
-                                match side {
-                                    _ if same => UI.compare_same,
-                                    0 => UI.compare_current,
-                                    _ => UI.compare_proposed,
+                                if same {
+                                    UI.compare_same
+                                } else {
+                                    crate::workspace::side_names(
+                                        self.view.screen == Screen::Conflict,
+                                    )[side]
                                 },
                                 Some(if crate::compare::blank(&text[span.0..span.1]) {
                                     UI.compare_empty
@@ -2361,6 +2395,18 @@ impl<'a> Frame<'a> {
                         self.view.can_restore(),
                     );
                 }
+                if self.view.screen == Screen::Conflict {
+                    push!(
+                        SemanticId::FormConfirm,
+                        PARENT,
+                        Role::Button,
+                        UI.conflict_both,
+                        None,
+                        l.form_confirm,
+                        Some(Focus::FormConfirm),
+                        true,
+                    );
+                }
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
                     push!(
                         SemanticId::FormConfirm,
@@ -2401,7 +2447,7 @@ impl<'a> Frame<'a> {
                     None,
                     l.modal_save,
                     Some(Focus::SaveAndBack),
-                    self.view.can_save,
+                    self.view.save_works(),
                 );
                 push!(
                     SemanticId::KeepEditing,
@@ -2588,6 +2634,8 @@ pub enum SemanticId {
     FilterSlot(usize),
     HistoryVersion(usize),
     RestoreHistory,
+    KeepMine,
+    UseStored,
     HistoryPreview,
     /// Visual line of the comparison times two, plus one for the proposed side.
     Comparison(usize),
@@ -2996,7 +3044,7 @@ impl Paint<'_> {
             return self.wrapped(
                 x,
                 l.preview.y + 12,
-                UI.editor_no_preview,
+                crate::workspace::no_preview(view.screen == Screen::Conflict),
                 l.preview.width - 24,
                 palette.muted,
             );
@@ -3007,7 +3055,7 @@ impl Paint<'_> {
         } else {
             [x, x + width + COMPARE_GAP]
         };
-        let names = [UI.compare_current, UI.compare_proposed];
+        let names = crate::workspace::side_names(view.screen == Screen::Conflict);
         let mut y = l.preview.y + 4;
         if !stacked {
             for (side, name) in workspace.comparison_sides[..2].iter().enumerate() {
@@ -3113,6 +3161,7 @@ impl Paint<'_> {
             Screen::Rename => (rename_heading(view), UI.editor_rename_help),
             Screen::Organize => (UI.save_project, UI.pick_project),
             Screen::History => (UI.editor_versions, UI.editor_restore_help),
+            Screen::Conflict => (UI.conflict_title, UI.conflict_help),
             Screen::Filter => (UI.projects, UI.browse),
             Screen::Deleted => (
                 UI.fs_recent,
@@ -3130,7 +3179,7 @@ impl Paint<'_> {
             panel.x + 16,
             panel.y + if compact { 8 } else { 12 },
             heading,
-            if view.screen == Screen::History {
+            if matches!(view.screen, Screen::History | Screen::Conflict) {
                 l.list_previous.x - panel.x - 24
             } else {
                 panel.width - 32
@@ -3269,6 +3318,39 @@ impl Paint<'_> {
                     UI.editor_restore,
                     matches!(view.focus, Focus::RestoreHistory),
                     view.can_restore(),
+                    ButtonStyle::Primary,
+                    d::DIALOG_BUTTON_RADIUS,
+                );
+            }
+            Screen::Conflict => {
+                for (slot, label, focus, enabled) in [
+                    (1, UI.conflict_mine, Focus::KeepMine, view.can_keep_mine()),
+                    (
+                        2,
+                        UI.conflict_stored,
+                        Focus::UseStored,
+                        view.can_use_stored(),
+                    ),
+                ] {
+                    self.shaped(
+                        l.history_slot(slot),
+                        label,
+                        view.focus == focus,
+                        enabled,
+                        ButtonStyle::Secondary,
+                        d::ROW_RADIUS,
+                    );
+                }
+                self.comparison(view, l);
+                let page = workspace.comparison();
+                if page.top > 0 || page.more() {
+                    self.page_arrows(l, view.focus, page.top, page.lines().len(), page.total);
+                }
+                self.shaped(
+                    l.form_confirm,
+                    UI.conflict_both,
+                    matches!(view.focus, Focus::FormConfirm),
+                    true,
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
                 );
@@ -4739,6 +4821,7 @@ fn is_workspace(screen: Screen) -> bool {
             | Screen::Filter
             | Screen::Deleted
             | Screen::ConfirmPurge
+            | Screen::Conflict
     )
 }
 /// Line count of `Paint::wrapped` for a body-text label.

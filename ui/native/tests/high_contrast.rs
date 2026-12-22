@@ -53,6 +53,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         scroll: 0,
         editable: true,
         can_save: false,
+        conflicted: false,
         can_inspect: false,
         saving: false,
         document_dirty: false,
