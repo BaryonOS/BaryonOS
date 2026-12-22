@@ -14,7 +14,8 @@
 //! `ease-in-out` use their CSS Easing Functions Level 1 control points. Shadow tokens
 //! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
 //! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
-//! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
+//! duration of the Reduced profile (140 ms at most, 0 ms for a loop), `motion_none` those
+//! of the None profile (0 ms), and `component` the Orbital v2 board
 //! geometry in CSS px and Dageraad wallpaper colours. Every other value (`var()`, other
 //! gradients) is skipped and listed.
 

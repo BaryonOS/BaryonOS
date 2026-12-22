@@ -794,7 +794,7 @@ achromatic except place colours (135 elements, 0 tinted; `build/design-evidence/
 
 | State | Treatment |
 |---|---|
-| Shown | Kern material in the opposite theme, rim via `padding-box`/`border-box` layers, `--elev-trusted`, 600 px wide (`max-width: 100%`); rises once over `--motion-duration-ask` (240 ms; none under reduced motion or in contrast). No other motion: the path is static and nothing moves toward either answer before a decision |
+| Shown | Kern material in the opposite theme, rim via `padding-box`/`border-box` layers, `--elev-trusted`, 600 px wide (`max-width: 100%`); rises once over `--motion-duration-ask` (240 ms; an opacity fade of at most 140 ms under Reduced; none under None or in contrast). No other motion: the path is static and nothing moves toward either answer before a decision |
 | Anatomy | `.ds-ask-band` (lock + "Vraag van BaryonOS · getoond boven alle apps (gesimuleerd)"), then `.ds-ask-main` = scrolling `.ds-ask-body` + fixed `.ds-ask-decide`. Body: `.ds-ask-proto` prototype line, `.ds-ask-title` question, `.ds-ask-from` app tile + provenance, `.ds-ask-facts` (at most three shell facts, each led by an `aria-hidden` `.ds-ask-fact-icon` naming its consequence class; the text stays the carrier), optional `.ds-ask-reason`, `.ds-ask-path` (a vertical route: `.ds-ask-stop` pills stacked top to bottom, joined by downward `.ds-ask-link` chevrons in the gap; `[data-held]` dashed = data the app already holds; `[data-place]` edge in the place colour), `.ds-ask-holds`, `.ds-ask-explain` ("Vergelijk:" + `<details>` "Waarom niet ‘…’?"), `<details class="ds-ask-keybox">` with the five-field `.ds-key`. Decide row: `.ds-ask-lifetime` (native checkbox `.ds-check.ds-ask-remember` "Keuze onthouden" + `.ds-ask-state[data-on]`), `.ds-ask-outcomes` (one sentence per answer), `.ds-ask-choices` |
 | Choices | Two `.ds-btn` `data-variant="secondary"` `data-size="large"`, equal width in a two-column grid, fixed order Toestaan then Weigeren; no primary, no preselection. Each choice's `aria-describedby` is its outcome sentence |
 | Remember | `<input type="checkbox">` inside a `<label>`: unchecked at every opening, Space toggles it natively, checked state exposed natively; `aria-describedby` = the state sentence, which the gallery rewrites on `change` together with both outcome sentences. Dashed state chip + `klok` = until the app closes; solid 2 px chip + `altijd` = remembered; 600 weight in the contrast theme |
@@ -843,7 +843,7 @@ achromatic except place colours (135 elements, 0 tinted; `build/design-evidence/
 | State | Treatment |
 |---|---|
 | Trigger | `aria-haspopup="menu"`, `aria-expanded`; `.ds-chev-down` |
-| Open | Rises 12 px over `--motion-duration-base`; none under reduced motion or contrast; `hidden` when closed |
+| Open | Rises 12 px over `--motion-duration-base`; an opacity fade of at most 140 ms under Reduced; none under None or contrast; `hidden` when closed |
 | Item hover / focus-visible | `--color-hover-strong` + inner ring |
 | Item disabled (`aria-disabled="true"`) | `--color-text-disabled`, no hover fill, visible reason line `.ds-menu-why` |
 | Separator, shortcut, submenu marker | `.ds-menu-sep`; `.ds-kbd` hints; `.ds-menu-sub` chevron as a static visual specimen. The item carries no `aria-haspopup` or `aria-expanded`, because no submenu opens; ArrowRight moves to the next item. Submenus are not specified (O-S4). |
@@ -1118,12 +1118,13 @@ same information and the same control; only the way a change is shown differs.
 - **Reduced** (`prefers-reduced-motion: reduce` unless `data-motion="full"` or
   `data-motion="none"`, or `[data-motion="reduce"]`): nothing moves. What
   appears (menu, toast, dialog, prompt) fades in with opacity only, for at
-  most 140 ms; a colour or opacity transition takes at most 140 ms. No shift,
+  most 140 ms; an opacity transition takes at most 140 ms. No shift,
   no change of scale, no parallax, no pulse, no spring and no decorative
   animation; input never waits for a fade. The six transition durations
   become 140ms and the five loop and boot durations 0ms (`tokens.css`); a
-  property that moves (`transform`, `width`) multiplies its time by
-  `--motion-move`, which is 0. Halo, spinner, progress sweep and empty-state
+  property that is not opacity (`transform`, `width`, `background-color`,
+  `border-color`) multiplies its time by `--motion-move`, which is 0: a colour
+  changes at once. Halo, spinner, progress sweep and empty-state
   orbit are removed; the indeterminate segment rests in the centre with the
   word "Bezig"; the empty-state node rests at the top; the spinner stays a
   static arc. The 140 ms limit holds for Reduced only and does not limit
@@ -1640,7 +1641,7 @@ native yet.
 | O-G14 | UX-E design proposal, not built: grants grouped per app with a combined-reach privacy strip (§11.1). Needs its own keyboard, focus-after-revoke and screen-reader design. |
 | O-G8 | `docs/verification/suite-s1-capability-matrix-20261114/` may hold a 215-row summary; the matrix now has 216 rows (XC09) and the stored summary was not regenerated (no write access). |
 | O-A1 | Text size 125 % and 150 % as an axis (matrix row 13): more atlas records against the 512 KiB read-only segment of `ui/native` (TYPOGRAPHY.md §8.6, §9); outside the UX-A11Y-DS write set (§21.8 E1). |
-| O-A2 | Motion middle level "reduced" with cross-fades kept (rows 30, 46): a third `data-motion` value, one token block and about ten component rules (§21.8 E2). |
+| O-A2 | Closed by `ADR-MOTION-PROFILES-20261222`: the middle motion level exists as the profile Reduced (`data-motion="reduce"`), with None as the third value (§12). |
 | O-A3 | Visual-intensity axis beyond glow (row 47): gradients, density and wallpaper under `data-stimulus="calm"`. |
 | O-A4 | Reflow at 320 px (row 7) and text spacing (row 34): since run 2 the tab list wraps and fits at 320 px with and without wider spacing, and place pills wrap in the stacked list form. At 320 CSS px the page still overflows by up to 147 px: list header 178.8 px, privacy track 128.8 px (3 × 120 px); `.ds-ask` and `.ds-grant` (UX-C) 137.1 and 38.9 px. The compact density text, the switch, radio and field labels and the asks openers were fixed in run-2 repair 2 (`.gal-2` stacking, `.ds-btn` wrapping; §21.9). Tooltips: fixed in run-2 repair 1 by edge alignment and a 15rem wrap; no open tip leaves the viewport at 320 CSS px or wider (§21.9; earlier classes in `build/design-evidence/a11y-ds/run2-writer/final-classes.txt`). |
 | O-A5 | A designed forced-colors mode beyond the place-node shapes (row 86), tested on a real platform. |
@@ -1933,7 +1934,7 @@ static motion forms (32), wider text (35), reading measure and line length
 no texture fills (21; the contrast-theme skeleton relies on the structure
 clause, §21.6), upright Inter in weights 400 and 600 (40), 24 px minimum
 targets (57). Partial: colour-perception palettes (4, palettes only, simulation), light
-intensity (19, one step), graded motion (30, 46, no middle level), visual
+intensity (19, one step), graded motion (30, 46, three profiles since `ADR-MOTION-PROFILES-20261222`), visual
 intensity (47, glow and depth), reflow (7) and
 text spacing (34), device following (86, forced colours only for nodes),
 independent settings (88, contrast-theme bundle), flash limits (24, 25; boot
@@ -1950,7 +1951,7 @@ filter (26).
 | ID | Extension | Why not in ds-1.1 | Cost estimate |
 |---|---|---|---|
 | E1 | Text size 125 % and 150 % (row 13) | Needs type-atlas records per role at two more scales; `docs/design/TYPOGRAPHY.md` is outside this task's write set | More atlas records against the 512 KiB read-only segment of `ui/native` (atlas size estimates in TYPOGRAPHY.md §9, settings in §8.6); a typography contract change |
-| E2 | Motion middle level "reduced" (cross-fades kept, rows 30 and 46) | Needs a third value and a cross-fade form per component | One token block, about ten component rules, checker update |
+| E2 | Motion middle level "reduced" (cross-fades kept, rows 30 and 46) | Done: `ADR-MOTION-PROFILES-20261222` (§12) | Was one token block, the component rules and the checker update |
 | E3 | Deeper light-intensity steps (row 19) | A uniform filter below 0.85 breaks the contrast floors (0.8 already fails) | A per-theme dimmed token family: about 90 values per theme plus pair checks |
 | E4 | Compositor colour filter for third-party content (row 5) | Needs the native compositor | Native compositor work; no browser equivalent |
 | E5 | Compositor flash filter (row 26) | Research question | Research plus compositor work |

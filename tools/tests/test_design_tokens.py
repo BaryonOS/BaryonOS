@@ -86,12 +86,14 @@ class DesignTokenGenerator(unittest.TestCase):
         self.assertIn("pub mod motion_reduce {\n    pub const MOTION_DURATION_FAST_MS: u32 = 140;", rust)
         self.assertIn("pub mod motion_none {\n    pub const MOTION_DURATION_FAST_MS: u32 = 0;", rust)
 
-    def test_reduced_fade_never_lengthens_a_duration_and_bad_values_are_rejected(self):
+    def test_reduced_fade_has_a_ceiling_and_bad_values_are_rejected(self):
         source = copy.deepcopy(self.source)
-        source["motion"]["reduce_fade"] = "400ms"
+        source["motion"]["reduce_fade"] = "100ms"
         reduce = next(line for line in gen.render(source).splitlines() if line.startswith('[data-motion="reduce"]'))
-        self.assertIn("--motion-duration-fast: 140ms;", reduce)
-        self.assertIn("--motion-duration-slow: 320ms;", reduce)
+        self.assertIn("--motion-duration-fast: 100ms;", reduce)
+        self.assertIn("--motion-duration-slow: 100ms;", reduce)
+        source["motion"]["reduce_fade"] = "141ms"  # the owner decision allows 140 ms at most
+        self.assert_rejected(source, "reduce_fade")
         source["motion"]["reduce_fade"] = "fast"
         self.assert_rejected(source, "reduce_fade")
         source = copy.deepcopy(self.source)
@@ -102,11 +104,12 @@ class DesignTokenGenerator(unittest.TestCase):
         """Acceptance at source level (DESIGN-SYSTEM section 12): under Reduced nothing moves and no loop runs."""
         css = (gen.ROOT / "ui/design/system/components.css").read_text(encoding="utf-8")
         timed = set(re.findall(r"([\w-]+) (?:calc\()?var\(--motion-duration-", css))
-        # A transition may take a motion time bare only for colour and opacity.
+        # Only opacity may take a motion time bare: under Reduced nothing else has a transition (ADR-MOTION-PROFILES-20261222, item 2).
         bare = set(re.findall(r"([\w-]+) var\(--motion-duration-", css)) - {"ds-halo", "ds-orbit", "ds-rise", "ds-spin", "ds-sweep"}
-        self.assertEqual(bare, {"background-color", "border-color", "opacity"})
-        self.assertEqual(timed - bare, {"transform", "width", "ds-halo", "ds-orbit", "ds-rise", "ds-spin", "ds-sweep"})
-        for moving in ("transform", "width"):
+        self.assertEqual(bare, {"opacity"})
+        self.assertEqual(timed - bare, {"background-color", "border-color", "transform", "width",
+                                        "ds-halo", "ds-orbit", "ds-rise", "ds-spin", "ds-sweep"})
+        for moving in ("background-color", "border-color", "transform", "width"):
             self.assertIn(f"{moving} calc(var(--motion-duration-", css)
         # Every animated component is named in the Reduced and None rules.
         animated = {m[1] for m in re.finditer(r"(\.ds-[\w-]+)(?:\[[^\]]*\])?(?:::before)? \{[^{}]*animation: ds-", css)}

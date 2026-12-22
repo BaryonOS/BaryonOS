@@ -103,7 +103,8 @@ RUST_HEADER = """\
 //! `ease-in-out` use their CSS Easing Functions Level 1 control points. Shadow tokens
 //! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
 //! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
-//! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
+//! duration of the Reduced profile (140 ms at most, 0 ms for a loop), `motion_none` those
+//! of the None profile (0 ms), and `component` the Orbital v2 board
 //! geometry in CSS px and Dageraad wallpaper colours. Every other value (`var()`, other
 //! gradients) is skipped and listed.
 
@@ -270,12 +271,16 @@ def render(source: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+# ADR-MOTION-PROFILES-20261222: a fade in the Reduced profile lasts 140 ms at most.
+REDUCED_FADE_MAX_MS = 140
+
+
 def reduced_motion(source: dict, blocks: dict[str, dict[str, str]]) -> list[tuple[str, int]]:
     """Durations of the Reduced profile: a fade of at most `reduce_fade`, and 0 for what loops or runs long."""
     motion = source["motion"]
     fade = re.fullmatch(r"(\d+)ms", str(motion.get("reduce_fade", "")))
-    if not fade:
-        raise SourceError("motion: reduce_fade must be a whole number of ms")
+    if not fade or int(fade[1]) > REDUCED_FADE_MAX_MS:
+        raise SourceError(f"motion: reduce_fade must be a whole number of ms, at most {REDUCED_FADE_MAX_MS}")
     names = {n.removeprefix(MOTION_PREFIX): v.strip() for n, v in blocks[":root"].items() if n.startswith(MOTION_PREFIX)}
     still = motion.get("reduce_still", [])
     for name in still:
