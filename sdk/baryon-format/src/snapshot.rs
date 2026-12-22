@@ -1,6 +1,8 @@
 //! Immutable, portable transfer copy. A mutable project retains its separate trusted head.
 use super::*;
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+#[cfg(test)]
+mod hostile;
 mod stripe;
 const MARK: &[u8; 8] = b"BYUF1.1S";
 pub const KEY_ENVELOPE: usize = 72;
@@ -80,12 +82,15 @@ impl Snapshot {
             wrapping: root_key(psk),
             head: None,
         };
-        let h = Project::create(s, &mut ring, false, next)?.head();
+        let head = Project::create(s, &mut ring, false, next)?.head();
+        Self::seal(s, psk, &mut ring, head)
+    }
+    fn seal(s: &mut impl Storage, psk: &Secret, ring: &mut Ring<'_>, h: Head) -> Result<()> {
         let mut record = [0; 48];
         record[..8].copy_from_slice(&h.revision.to_le_bytes());
         record[8..16].copy_from_slice(&h.end.to_le_bytes());
         record[16..].copy_from_slice(&h.root);
-        let seal = encrypt(&head_key(psk), &mut ring, MARK, &record, false)?;
+        let seal = encrypt(&head_key(psk), ring, MARK, &record, false)?;
         let width = (h.end + P).div_ceil(8 * P) * P;
         let mut page = [0u8; PAGE];
         for i in h.end / P..8 * width / P - 1 {

@@ -3,9 +3,18 @@
 #![no_std]
 #![forbid(unsafe_code)]
 extern crate alloc;
-use alloc::{collections::BTreeMap, vec, vec::Vec};
+use alloc::{boxed::Box, collections::BTreeMap, vec, vec::Vec};
 use chacha20poly1305::{aead::AeadInOut, ChaCha20Poly1305, KeyInit, Nonce, Tag};
-use miniz_oxide::{deflate::compress_to_vec, inflate::decompress_to_vec_with_limit};
+use miniz_oxide::{
+    deflate::core::{compress, CompressorOxide, TDEFLFlush, TDEFLStatus},
+    inflate::{
+        core::{
+            decompress, inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF, DecompressorOxide,
+        },
+        TINFLStatus,
+    },
+    DataFormat,
+};
 use zeroize::Zeroizing;
 
 pub const MAGIC: &[u8; 8] = b"BYUF\r\n\x1a\n";
@@ -111,6 +120,22 @@ fn check_kind(i: usize, k: u16) -> Result<()> {
 }
 // High collision entropy in three separated 512-byte samples. This is
 // a speed heuristic only. It never changes authentication or fidelity.
+/// Raw deflate at level 1. Empty when the result is longer than the data.
+/// The compressor holds a 64 KiB buffer by value, and `compress_to_vec` builds
+/// it on the stack, which is all the stack a native process has. Here the
+/// optimised native build constructs it in its heap allocation. The language
+/// does not guarantee that, so `sdk/examples/project-service/build.py` checks it.
+#[inline(never)]
+fn deflate(data: &[u8]) -> Vec<u8> {
+    let mut state = Box::<CompressorOxide>::default();
+    state.set_format_and_level(DataFormat::Raw, 1);
+    let mut out = vec![0; data.len()];
+    match compress(&mut state, data, &mut out, TDEFLFlush::Finish) {
+        (TDEFLStatus::Done, _, n) => out.truncate(n),
+        _ => out.clear(),
+    }
+    out
+}
 fn try_deflate(kind: u16, d: &[u8]) -> bool {
     if matches!(kind, IMAGE | 0x103 | 0x104) || d.len() < 128 {
         return false;
@@ -192,7 +217,19 @@ fn encrypt(
     }
     Ok(d)
 }
+// Exactly `n` bytes from the whole input. Bytes after the final block are an error.
+fn inflate(d: &[u8], n: usize) -> Result<Bytes> {
+    let mut out = Zeroizing::new(vec![0; n]);
+    let flags = TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+    let end = decompress(&mut DecompressorOxide::new(), d, &mut out, 0, flags);
+    if end != (TINFLStatus::Done, d.len(), n) {
+        return Err(Error::Integrity);
+    }
+    Ok(out)
+}
 fn decrypt(key: &Secret, aad: &[u8], mut d: Bytes, n: usize) -> Result<Bytes> {
+    // Unused bytes in the final sector must be zero, so nothing can be hidden there.
+    check(d[n..d.len().min(span(n, false))].iter().all(|&b| b == 0))?;
     let nonce = Nonce::from(bytes::<12>(&d, 0));
     let tag = Tag::from(bytes::<16>(&d, n - 16));
     ChaCha20Poly1305::new((&**key).into())
@@ -275,6 +312,7 @@ fn validate(rows: &[Row], rs: bool, revision: u64, limit: u64) -> Result<()> {
         *seq += 1;
         check(
             r.at() >= end
+                && (revision > 1 || r.at() == end)
                 && r.at().is_multiple_of(P)
                 && r.plain() <= BLOCK
                 && (28..=BLOCK + 28).contains(&r.stored()),
@@ -290,7 +328,8 @@ fn validate(rows: &[Row], rs: bool, revision: u64, limit: u64) -> Result<()> {
             .ok_or(Error::Bounds)?;
         check(end <= limit)?;
     }
-    Ok(())
+    // A first revision has no superseded records, so unlisted bytes are an error.
+    check(revision > 1 || end == limit)
 }
 
 pub struct Input<'a> {
@@ -478,9 +517,7 @@ impl Project {
         aad[32..].copy_from_slice(&r.0[..32]);
         let d = decrypt(&key, &aad, data, r.stored())?;
         let out = if r.0[2] == 1 {
-            Zeroizing::new(
-                decompress_to_vec_with_limit(&d, r.plain()).map_err(|_| Error::Integrity)?,
-            )
+            inflate(&d, r.plain())?
         } else {
             d
         };
@@ -682,7 +719,7 @@ impl Tx {
         }
         let mut r = Row([0; ROW]);
         let compressed = Zeroizing::new(if try_deflate(kind, data) {
-            compress_to_vec(data, 1)
+            deflate(data)
         } else {
             Vec::new()
         });

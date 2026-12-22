@@ -125,6 +125,7 @@ updates:
       - /sdk/examples/net-probe
       - /sdk/examples/network-service
       - /sdk/examples/presentation
+      - /sdk/examples/project-service
       - /sdk/examples/random-probe
       - /sdk/examples/search-volume
       - /sdk/examples/session-probe
