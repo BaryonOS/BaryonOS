@@ -112,7 +112,7 @@ def _ignored(rule: str, value: str) -> bool:
     if rule == "serial-field":
         # Synthetic emulator serials (for example a QEMU test disk) are not hardware identities.
         return bool(PLACEHOLDER.match(value) or re.search(r"(?i)test|fixture|example|synthetic|qemu", value)
-                    or value.startswith("NOS-"))
+                    or value.startswith(("NOS-", "BOS-")))
     return False
 
 
