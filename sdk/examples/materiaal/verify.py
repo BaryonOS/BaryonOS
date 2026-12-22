@@ -134,7 +134,7 @@ def main() -> int:
         "runtime_abi_minor": int(match[1]),
         "known_temporary_sdk_patch_sha256": digest(patch) if patch.exists() else None,
         "actual_shared_sdk_diff_sha256": hashlib.sha256(sdk_diff).hexdigest() if sdk_diff else None,
-        "artifact": {"path": str(binary), "bytes": binary.stat().st_size, "sha256": digest(binary),
+        "artifact": {"path": binary.relative_to(native_target).as_posix(), "bytes": binary.stat().st_size, "sha256": digest(binary),
                      "scalar_instructions": instructions, "simd_fpu": forbidden, "host_backends": host},
         "host_scenarios": host_scenarios, "full_host_scenarios": full_host_scenarios,
         "actual_ELF_loader_policy_tests": 1,
