@@ -238,7 +238,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let revision = recovered
             .map_err(refused)
             .map_err(|e| self.project_failed(e))?;
-        self.load_project(object, Some(revision))?;
+        if self.load_project(object, Some(revision)).is_err() {
+            return Err(Error::CommittedRefreshFailed { revision });
+        }
         Ok(revision)
     }
     /// The same question for an unprotected copy of the open project.

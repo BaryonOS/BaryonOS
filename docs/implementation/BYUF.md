@@ -176,7 +176,11 @@ release acceptance retain their separate evidence requirements.
   Files says so.
 - Files offers a recovery when the user opens a damaged file. The question names
   the newest older version. If that one is damaged too, a new question names the
-  one before it. Without a yes the file stays closed and unchanged.
+  one before it. Without a yes the file stays closed and unchanged. The service
+  first checks every stored byte of the current version, and it refuses the
+  recovery when that version is whole. A layout that this version does not
+  support counts as damaged too. That is safe only while one layout exists: a
+  second one first needs its own message in Files, without a recovery.
 - Files offers the export in the place of Organize, because protected files have
   no groups. After a yes it saves the text as a new ordinary document under the
   same name without the suffix. The project stays as it is. The copy has no

@@ -17,9 +17,11 @@ use std::{
     rc::Rc,
 };
 use volume_core::{
+    checksum_update,
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
+    CHUNK, CHUNK_SECTORS, DATA_START, FNV_OFFSET, MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR,
+    VOLUME_SECTORS_V5,
 };
 
 /// Heap use per test thread: in use now, and the peak.
@@ -1069,6 +1071,74 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
     assert_eq!(c.list(0).4, b"Orchard.byuf");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     assert_eq!(c.list(0).4, b"Orchard.byuf");
+}
+
+/// Someone changed stored bytes and also corrected the sums of the volume, which
+/// are no protection against that. Only the service can find it.
+#[test]
+fn a_forged_change_anywhere_can_be_recovered() {
+    let mut sectors = 0;
+    let (mut open, mut name, mut text) = (0, 0, 0);
+    for at in 0.. {
+        let host = host();
+        let mut mem = buffers();
+        let mut c = Client::start(&host, &mut mem, 1, true);
+        c.create(0, b"one");
+        c.save(b"two").unwrap();
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        let mut bytes = {
+            let mut other = buffers();
+            let mut files = document(&host, &mut other);
+            files.open(0).unwrap();
+            files.draft().unwrap().contents.to_vec()
+        };
+        if at * SECTOR >= bytes.len() {
+            break;
+        }
+        sectors += 1;
+        {
+            let host = &mut *host.borrow_mut();
+            let mut table = *host.volume.table();
+            let current = &mut table.entries[0].current;
+            let (chunk, sector) = (at / (CHUNK / SECTOR), at % (CHUNK / SECTOR));
+            let place = DATA_START + u64::from(current.chunks[chunk]) * CHUNK_SECTORS;
+            let stored = &mut host.disk.0[place as usize + sector];
+            assert_eq!(stored[..], bytes[at * SECTOR..][..SECTOR]);
+            stored[0] ^= 1;
+            bytes[at * SECTOR] ^= 1;
+            let sum = |b: &[u8]| checksum_update(FNV_OFFSET, b);
+            current.sums[chunk] = sum(bytes.chunks(CHUNK).nth(chunk).unwrap());
+            current.content_sum = sum(&bytes);
+            for i in 0..table::copy_sectors(table.format) {
+                let to = table::address(Table::slot(table.generation), i);
+                host.disk.0[to as usize] = table.encode_sector(i);
+            }
+            host.volume = VolumeService::new(17, table, false);
+        }
+        match (c.open(0).is_ok(), c.list(0).4.is_empty()) {
+            (true, false) => {
+                text += usize::from(c.read(part::MARKDOWN) == Err(Status::Damaged as u8));
+                let _ = c.call(header(op::CLOSE, 0, 0), b"");
+            }
+            (false, false) => open += 1,
+            (false, true) => name += 1,
+            (true, true) => panic!("opened without a name"),
+        }
+        let recover = Header {
+            revision: 2,
+            version: 1,
+            ..header(op::RECOVER, 0, 0)
+        };
+        c.allow(ask::RECOVER, 0, 2, 1);
+        let (r, _) = c
+            .exact(recover, b"")
+            .unwrap_or_else(|e| panic!("{at}: {e}"));
+        (c.handle, c.revision) = (r.handle, r.revision);
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
+        assert_eq!(c.list(0).3, [2, 1]);
+    }
+    println!("{sectors} sectors: {open} open, {name} name, {text} text");
+    assert!(name > 0 && text > 0);
 }
 
 /// Another program replaced the project. Returns the client that made it.
