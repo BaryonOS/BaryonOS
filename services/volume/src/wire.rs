@@ -31,6 +31,10 @@ pub const STAT: u16 = 1;
 pub const BEGIN: u16 = 2;
 pub const APPEND: u16 = 3;
 pub const COMMIT: u16 = 4;
+/// `count` of a COMMIT in the project domain: the new version takes the place
+/// of the current one, which does not go to the history. Any other domain is
+/// refused. Older services refuse it too.
+pub const REPLACE: u32 = 1;
 pub const ABORT: u16 = 5;
 pub const READ: u16 = 6;
 pub const DELETE: u16 = 7;
@@ -364,7 +368,10 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
         STAT => h.revision == 0 && length == 0 && h.name_length == 0 && h.count == 0 && h.aux == 0,
         BEGIN => h.count == 0 && h.aux as usize <= MAX_LENGTH && named(),
         APPEND => h.count == 0 && h.name_length == 0 && length != 0 && h.aux < MAX_LENGTH as u64,
-        COMMIT => h.count == 0 && h.name_length == 0 && length == 0 && h.aux <= MAX_LENGTH as u64,
+        // `count` is `REPLACE` or 0.
+        COMMIT => {
+            h.count <= REPLACE && h.name_length == 0 && length == 0 && h.aux <= MAX_LENGTH as u64
+        }
         ABORT | DELETE | PURGE => h.count == 0 && h.name_length == 0 && length == 0 && h.aux == 0,
         READ => {
             // The requested maximum travels in `count`; no data is supplied.

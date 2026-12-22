@@ -50,7 +50,7 @@ One key per project does not fit. A project uses three keys (content, metadata a
 
 ## Conditions for the integration
 
-- **Confirmation.** Before it asks the user, the shell reads the object's name and versions through the list request of the project service. It has no volume access of its own and never shows text that Files supplies. A listed name comes from the volume and is not authenticated. Only the open project counts as authenticated, and the shell shows any other one as unverified.
+- **Confirmation.** Before it asks the user, the shell reads the object's name and versions through the list request of the project service. It has no volume access of its own and never shows text that Files supplies. A listed name is authenticated, the other parts of a project that is not open are not. A project without an authenticated name is shown under its neutral name and as unverified ([ADR-BYUF-PROJECT-NAMES-20261222](ADR-BYUF-PROJECT-NAMES-20261222.md)).
 - **Export.** Files writes the exported copy in the user's own documents after the shell confirmed it. The service gets no right on those documents. The confirmation is a conscious choice by the user. It is not a barrier against a compromised Files while a project is open, because Files can then read every part of it.
 - **Trash.** Restoring from the trash authenticates the kept content and writes a new revision over the deletion in one commit. It needs no shell grant, because it only returns the version that was deleted.
 - **Permanent deletion.** A purge frees the space but does not erase it. The encrypted bytes stay on the disk until the space is used again. The text that the user sees must say this and must not promise erasure.

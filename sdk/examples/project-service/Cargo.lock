@@ -79,6 +79,7 @@ dependencies = [
  "nieuw-os-keyring-client",
  "nieuw-os-keyring-random-client",
  "nieuw-os-sdk-runtime",
+ "volume-core",
 ]
 
 [[package]]

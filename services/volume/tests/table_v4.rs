@@ -1010,3 +1010,52 @@ fn domain_3_is_isolated_and_has_no_collections_or_archive() {
     assert_eq!(c.list(3, &mut entries).map(|(count, _)| count), Ok(1));
     assert_eq!(*service.table(), durable);
 }
+
+/// Only the project domain may replace the current version. The older ones stay.
+#[test]
+fn a_replacing_commit_keeps_the_history_and_only_domain_3_may_use_it() {
+    for domain in [0usize, 1, 2, 3] {
+        let (mut service, mut disk) = projects(true);
+        let object = (domain * volume_core::PER_DOMAIN) as u64 + 5;
+        let mut c = client(&mut service, &mut disk, domain, 6000);
+        for revision in 0..3 {
+            let content = fill(object, revision + 1);
+            c.write(object, revision, b"name", 100, content).unwrap();
+        }
+        let id = c
+            .write_partial(object, 3, b"name", 700, 700, fill(object, 4))
+            .unwrap();
+        let before = *service.table();
+        let mut h = Header::new(wire::COMMIT, id, EPOCH, object);
+        (h.revision, h.aux, h.count) = (3, 700, wire::REPLACE + 1);
+        let refused = status(&mut service, &mut disk, domain, &h, &[]);
+        assert_eq!(refused, Status::Invalid);
+        h.count = wire::REPLACE;
+        let result = status(&mut service, &mut disk, domain, &h, &[]);
+        let table = common::recover(disk.settled()).unwrap();
+        assert_eq!(&table, service.table());
+        if domain != 3 {
+            assert_eq!(result, Status::Access);
+            assert_eq!(table, before);
+            continue;
+        }
+        assert_eq!(result, Status::Ok);
+        let old = before.entries[object as usize];
+        let new = table.entries[object as usize];
+        assert_eq!((new.revision, new.current.revision), (4, 4));
+        assert_eq!((new.current.length, new.history), (700, old.history));
+        // The room of the replaced version is free again.
+        assert!(!old.current.chunks().iter().any(|c| table.references(*c)));
+        // It cannot be used twice, and the next ordinary save keeps history.
+        let again = status(&mut service, &mut disk, domain, &h, &[]);
+        assert_eq!(again, Status::Invalid);
+        let mut c = client(&mut service, &mut disk, domain, 7000);
+        c.write(object, 4, b"name", 10, fill(object, 5)).unwrap();
+        let entry = service.table().entries[object as usize];
+        let kept: Vec<_> = entry.history[..entry.history_count]
+            .iter()
+            .map(|v| v.revision)
+            .collect();
+        assert_eq!(kept, [4, 2]);
+    }
+}

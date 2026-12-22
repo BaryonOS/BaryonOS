@@ -96,8 +96,8 @@ release acceptance retain their separate evidence requirements.
   approval from the trusted shell. Uploads are bounded before the first byte,
   and a part is authenticated before any of it is returned. Host tests cover
   foreign senders, missing or mismatched approvals, stale handles, malformed frames, a second writer, damaged
-  sectors, a lost commit reply, lock and restart. The native process, its
-  grants and Files integration do not exist yet. After a restart beside a
+  sectors, a lost commit reply, lock and restart. The native process runs in
+  test profiles only. After a restart beside a
   running key service it can read but not save, because the random service
   refuses reused request numbers.
   A project that fails authentication refuses only itself. The heap peak for
@@ -127,13 +127,15 @@ release acceptance retain their separate evidence requirements.
   with write access to the project therefore removes the last readable version
   with three saves.
 - The service also lists, renames, trashes, restores and purges projects, so
-  that Files needs no access to their bytes. Renaming keeps the revision that
-  wrote the content, because the keys belong to it. Restoring from the trash
+  that Files needs no access to their bytes. A rename seals all parts again under
+  the new name. That version takes the place of the current one, so the older
+  versions stay. Restoring from the trash
   authenticates the kept content first and writes a new revision over the
   deletion in one commit. A damaged project can be trashed. Purging frees the
   space, but the encrypted bytes stay on the disk until that space is used
-  again. A list entry is not authenticated, except for the project that is
-  open. The shell may list, and nothing else besides approving a restore.
+  again. The name in a list entry is authenticated. The other parts of a
+  project that is not open are not. A damaged project has an empty name. The
+  shell may list, and nothing else besides approving a restore.
 - The service makes the search index from the text at every save: each word
   once, in lower case. The two therefore always belong together. If the project
   only fits without the index, the service stores a marker in its place and a
@@ -160,8 +162,12 @@ release acceptance retain their separate evidence requirements.
   drives the real app by keyboard: make, save, cold start, reopen and change,
   a damaged file beside a healthy one, a damaged key state, and a service
   that ends during a save.
-  **Open gap:** the name is stored outside the encryption and stays readable
-  on the disk. Files says so with the list of protected files.
+  It also renames a file, checks the message for a name that is too long, and
+  finds no typed name on the disk.
+- The [name of a project](../decisions/ADR-BYUF-PROJECT-NAMES-20261222.md) is
+  an encrypted record of the project itself, kind `0x1004`. The volume only has
+  `protected-<object>.byuf`. The number of projects, their sizes and their times
+  stay visible.
 - The service does not export. Files writes the exported copy itself after the
   user confirmed in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,

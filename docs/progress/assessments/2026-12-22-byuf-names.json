@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "6a1a2a1a86ea76ede730b511c56caf8372564221",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-names",
+  "task": "Seal the names of protected files inside the files",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. In test profiles under KVM, a protected file was renamed in Files, no typed name was found on the disk, and a power cut after each of 252 logged writes left the old or the new version. This is not the product profile. Sizes, times and the number of files stay visible, and export, versions and recovery are not in the interface."
+}
