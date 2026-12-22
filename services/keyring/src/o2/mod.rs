@@ -49,6 +49,9 @@ pub enum O2Error {
     /// step whose precondition on the approvals and the counter does not hold
     /// (a pending transition must complete or be abandoned first).
     Busy,
+    /// A side that a newer release stored; nothing decoded. It can be the only
+    /// complete set, so AUTH never overwrites or deletes a side on this error.
+    Newer,
 }
 
 /// Where the TPM protector runs.

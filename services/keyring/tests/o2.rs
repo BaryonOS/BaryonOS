@@ -1026,13 +1026,20 @@ fn a_packed_side_holds_the_four_largest_records_and_round_trips() {
     let one = Approvals::new(&[approval(Branch::Open, 4, 9)]).unwrap();
     let mut partial = set_bytes(5, 77, &one);
     assert_eq!(unpack(&packed(&partial)), Ok(slots(&partial)));
-    for slot in 0..4 {
+    for slot in 0..3 {
         partial[slot] = None;
         assert_eq!(unpack(&packed(&partial)), Ok(slots(&partial)));
     }
-    for empty in [&[][..], &[0; 1], &[0; SIDE_MAX]] {
-        assert_eq!(unpack(empty), Ok([None; 4]));
+    // Only no bytes at all is an empty side, and only that stands for one.
+    assert_eq!(unpack(&[]), Ok([None; 4]));
+    for zeros in [1, 16, SIDE_MAX] {
+        assert_eq!(unpack(&vec![0; zeros]), Err(O2Error::Format));
     }
+    assert_eq!(
+        unpack(b"O2SIDE\x01\0\0\0\0\0\0\0\0\0"),
+        Err(O2Error::Format)
+    );
+    assert_eq!(pack(&[None; 4], &mut [0; SIDE_MAX]), Err(O2Error::Format));
     for slot in 0..4 {
         let long = vec![1; lengths[slot] + 1];
         for record in [&[][..], &long] {
@@ -1048,10 +1055,19 @@ fn a_packed_side_refuses_every_altered_header_field_and_trailing_byte() {
     let set = largest_set(5, 77);
     let bytes = packed(&set);
     let refused = |data: &[u8]| assert_eq!(unpack(data), Err(O2Error::Format));
-    for at in 0..8 {
+    for at in 0..7 {
         let mut altered = bytes.clone();
         altered[at] ^= 1;
         refused(&altered);
+    }
+    // A newer version is told apart, whatever follows it.
+    for version in [2, 0x0101, u16::MAX] {
+        let mut newer = bytes.clone();
+        newer[6..8].copy_from_slice(&version.to_le_bytes());
+        newer[8..].fill(0xFF);
+        assert_eq!(unpack(&newer), Err(O2Error::Newer));
+        newer[0] ^= 1;
+        refused(&newer);
     }
     for length in 1..bytes.len() {
         refused(&bytes[..length]);
@@ -1094,7 +1110,6 @@ fn a_cut_write_of_a_packed_side_leaves_the_old_set_selected() {
     };
     let kept = (Side::A, 5, Pending::None);
     assert_eq!(select(&old, &[]), kept);
-    assert_eq!(select(&old, &[0; SIDE_MAX]), kept);
     assert_eq!(select(&old, &new), (Side::B, 6, Pending::Resume(Side::A)));
     assert_eq!(select(&[], &new), (Side::B, 6, Pending::None));
 }

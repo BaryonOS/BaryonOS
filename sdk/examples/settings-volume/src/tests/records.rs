@@ -407,7 +407,13 @@ fn a_side_that_cannot_be_read_is_not_an_empty_side() {
             part.copy_from_slice(&long[offset..offset + part.len()]);
         })
         .unwrap();
-    assert_eq!(host.read(0), Err(FAILED));
+    assert_eq!(host.read(0), Err(DAMAGED));
+    // A read that can still succeed later does not call for a replacement.
+    assert_eq!(host.write(1, 0, &[1]), (DONE, 1));
+    for operation in [wire::STAT, wire::READ] {
+        host.lose(&[(operation, false, Status::Io)]);
+        assert_eq!(host.read(1), Err(FAILED));
+    }
 
     // Object 3 of another domain can be a document of the user.
     host.media = media(0);
@@ -416,4 +422,151 @@ fn a_side_that_cannot_be_read_is_not_an_empty_side() {
     assert_eq!(host.delete(0, 0), (FAILED, 0));
     let table = host.media.client.transport.service.table();
     assert!(table.entries.iter().all(|entry| entry.revision == 0));
+}
+
+#[test]
+fn a_damaged_side_is_replaced_at_the_revision_that_its_read_reports() {
+    let (a, b, new) = (content(1, REAL), content(2, REAL), content(3, REAL));
+    let one_byte = |host: &mut Host| {
+        let Local { service, disk, .. } = &mut host.media.client.transport;
+        let chunk = service.table().entries[19].current.chunks[0];
+        let sector = volume_core::DATA_START + u64::from(chunk) * volume_core::CHUNK_SECTORS;
+        disk.sectors[sector as usize][0] ^= 1;
+    };
+    // The older copy of the table still lists the deleted side, whose bytes
+    // are wiped.
+    let newest_table = |host: &mut Host| {
+        assert_eq!(host.delete(0, 1), (DONE, 2));
+        let Local { service, disk, .. } = &mut host.media.client.transport;
+        let slot = Table::slot(service.table().generation);
+        disk.sectors[volume_core::table::address(slot, 3) as usize][9] ^= 1;
+    };
+    let damages: [fn(&mut Host); 2] = [one_byte, newest_table];
+    for damage in damages {
+        let mut host = Host::new();
+        assert_eq!(host.write(0, 0, &a), (DONE, 1));
+        assert_eq!(host.write(1, 0, &b), (DONE, 1));
+        damage(&mut host);
+
+        let mut host = host.restart();
+        let read = message(OP_READ, 1, 0, 0, 0, 0, &[]);
+        assert_eq!(host.send(read), (DAMAGED, 1, 0, vec![]));
+        assert_eq!(host.write(0, 0, &new), (STALE, 0));
+        assert_eq!(host.write(0, 1, &new), (DONE, 2));
+
+        let mut host = host.restart();
+        assert_eq!(host.read(0), Ok((2, new.clone())));
+        assert_eq!(host.read(1), Ok((1, b.clone())));
+    }
+}
+
+/// The volume with one altered byte in every READ answer.
+struct Altered(Local);
+
+impl Transport for Altered {
+    fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
+        let mut answer = self.0.call(request)?;
+        answer[64] ^= u8::from(wire::header(request).operation == wire::READ);
+        Ok(answer)
+    }
+}
+
+#[test]
+fn content_that_does_not_match_its_sum_is_damaged() {
+    let mut host = Host::new();
+    assert_eq!(host.write(0, 0, &content(1, REAL)), (DONE, 1));
+    let client = Client::new(Altered(host.media.client.transport), EPOCH, 100);
+    let read = VolumeMedia::new(client, 2).read_side(0, &mut [0; MAX]);
+    assert_eq!(read, Err((Fault::Damaged, 1)));
+}
+
+#[test]
+fn a_reply_that_does_not_answer_the_request_is_refused() {
+    let bytes = content(1, REAL);
+    let part = &bytes[..DATA];
+    let read = message(OP_READ, 1, 0, 0, 0, 0, &[]);
+    let next = message(OP_READ, 1, 0, 4, REAL, DATA, &[]);
+    let write = message(OP_WRITE, 1, 0, 4, REAL, DATA, part);
+    let last = message(OP_WRITE, 1, 0, 4, 2 * DATA, DATA, part);
+    let newest = message(OP_WRITE, 1, 0, u64::MAX, DATA, 0, part);
+    let delete = message(OP_DELETE, 1, 0, 4, 0, 0, &[]);
+    // The echo of the request, with one change.
+    type Change = fn(&mut Message);
+    let accepts = |request: Message, status, data, change: Change| {
+        let op = request.op | REPLY;
+        let mut reply = Message {
+            op,
+            status,
+            data,
+            ..request
+        };
+        change(&mut reply);
+        parse_reply(&reply.encode(), &request).is_some()
+    };
+    let none: &[u8] = &[];
+    let first: Change = |reply| (reply.revision, reply.total) = (4, REAL);
+    let stored: Change = |reply| reply.revision = 5;
+    let good: [(Message, u64, &[u8], Change); 10] = [
+        (read, DONE, part, first),
+        (read, DONE, none, |reply| reply.revision = 4),
+        (read, DAMAGED, none, |reply| reply.revision = 4),
+        (next, DONE, part, |_| ()),
+        (next, FAILED, none, |_| ()),
+        (write, TAKEN, none, |_| ()),
+        (write, STALE, none, |_| ()),
+        (write, UNCERTAIN, none, |_| ()),
+        (last, DONE, none, stored),
+        (delete, DONE, none, stored),
+    ];
+    for (index, (request, status, data, change)) in good.into_iter().enumerate() {
+        assert!(accepts(request, status, data, change), "{index}");
+    }
+    let bad: [(&str, Message, u64, &[u8], Change); 29] = [
+        ("op", write, TAKEN, none, |reply| reply.op = OP_READ | REPLY),
+        ("no reply", write, TAKEN, none, |reply| reply.op = OP_WRITE),
+        ("id", write, TAKEN, none, |reply| reply.id = 2),
+        ("epoch", write, TAKEN, none, |reply| reply.epoch = 4),
+        ("side", write, TAKEN, none, |reply| reply.side = 1),
+        ("offset", write, TAKEN, none, |reply| reply.offset = 0),
+        ("read revision", next, DONE, part, |reply| {
+            reply.revision = 5
+        }),
+        ("read total", next, DONE, part, |reply| reply.total += 1),
+        ("read length", next, DONE, &part[1..], |_| ()),
+        ("read nothing", read, DONE, none, first),
+        ("read taken", next, TAKEN, none, |_| ()),
+        ("damaged total", read, DAMAGED, none, first),
+        ("damaged later", next, DAMAGED, none, |_| ()),
+        ("damaged write", newest, DAMAGED, none, |reply| {
+            reply.total = 0
+        }),
+        ("damaged delete", delete, DAMAGED, none, |_| ()),
+        ("taken last", last, TAKEN, none, |_| ()),
+        ("taken revision", write, TAKEN, none, |reply| {
+            reply.revision = 5
+        }),
+        ("taken total", write, TAKEN, none, |reply| reply.total += 1),
+        ("taken data", write, TAKEN, part, |_| ()),
+        ("stored too early", write, DONE, none, stored),
+        ("stored total", last, DONE, none, |reply| {
+            (reply.revision, reply.total) = (5, REAL)
+        }),
+        ("stored nothing", last, DONE, none, |_| ()),
+        ("stored after the last", newest, DONE, none, |reply| {
+            reply.revision = 0
+        }),
+        ("stored data", last, DONE, part, stored),
+        ("refused revision", write, STALE, none, |reply| {
+            reply.revision = 5
+        }),
+        ("refused total", write, STALE, none, |reply| {
+            reply.total += 1
+        }),
+        ("refused data", write, STALE, part, |_| ()),
+        ("refused read", next, UNCERTAIN, part, |_| ()),
+        ("status", next, DAMAGED + 1, none, |_| ()),
+    ];
+    for (label, request, status, data, change) in bad {
+        assert!(!accepts(request, status, data, change), "{label}");
+    }
 }

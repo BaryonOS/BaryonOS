@@ -47,15 +47,23 @@ pub const OP_DELETE: u16 = 5;
 pub const DONE: u64 = 0;
 /// This part of a write was taken; nothing is stored yet.
 pub const TAKEN: u64 = 1;
-/// The side is not at the given revision, or absent for a delete; nothing changed.
+/// The side is not at the given revision, or absent for a delete. This request
+/// changed nothing, but an earlier one can have: a write or delete that was
+/// stored gets this answer when it is repeated. Read the side to know.
 pub const STALE: u64 = 2;
-/// The message does not continue the running read or write, which has ended;
-/// nothing changed.
+/// The message does not continue the running read or write, which has ended.
+/// This message changed nothing, but the write can be stored: its last part
+/// gets this answer when it is repeated. Read the side to know.
 pub const REJECTED: u64 = 3;
 /// The side could not be read, or the change was certainly not stored.
 pub const FAILED: u64 = 4;
-/// The change may or may not be stored: read the side again.
+/// The change may or may not be stored: read the side again. That read only
+/// works when the transport skips the late answer to the change, which the
+/// receive loop does from #1594 (`answers`) on.
 pub const UNCERTAIN: u64 = 5;
+/// Read only: the side is stored but its bytes are damaged. `revision` is the
+/// one with which a write replaces it; `total` is 0.
+pub const DAMAGED: u64 = 6;
 
 /// Service turns after which an unfinished read or write is dropped; as many
 /// as the service itself waits for an answer of the volume.
@@ -67,6 +75,7 @@ pub enum Fault {
     Stale = STALE,
     Failed = FAILED,
     Uncertain = UNCERTAIN,
+    Damaged = DAMAGED,
 }
 
 impl<T: Transport> VolumeMedia<T> {
@@ -79,29 +88,35 @@ impl<T: Transport> VolumeMedia<T> {
         }
     }
 
-    /// The revision and length of a side; length 0 when it is absent.
+    /// The revision and length of a side; length 0 when it is absent. The
+    /// revision of a fault is 0, except that of a damaged side.
     pub fn read_side(
         &mut self,
         side: usize,
         output: &mut [u8; MAX],
-    ) -> Result<(u64, usize), Fault> {
-        let object = self.side(side)?;
+    ) -> Result<(u64, usize), (Fault, u64)> {
+        let object = self.side(side).map_err(|fault| (fault, 0))?;
         let stat = match self.client.stat(object) {
             Ok(stat) => stat,
             Err((Status::NotFound, revision)) => return Ok((revision, 0)),
-            Err(_) => return Err(Fault::Failed),
+            Err(_) => return Err((Fault::Failed, 0)),
         };
+        let damaged = (Fault::Damaged, stat.revision);
         // The reported length is untrusted service output.
-        let data = output.get_mut(..stat.length).ok_or(Fault::Failed)?;
+        let data = output.get_mut(..stat.length).ok_or(damaged)?;
         let read = self
             .client
             .read(object, stat.revision, stat.length, |offset, bytes| {
                 data[offset..offset + bytes.len()].copy_from_slice(bytes);
             });
-        if read != Ok(stat.length) || checksum_update(FNV_OFFSET, data) != stat.content_sum {
-            return Err(Fault::Failed);
+        match read {
+            Ok(_) if checksum_update(FNV_OFFSET, data) == stat.content_sum => {
+                Ok((stat.revision, stat.length))
+            }
+            Ok(_) | Err(Status::Corrupt) => Err(damaged),
+            // Another attempt can still read the side, so it is not replaced.
+            Err(_) => Err((Fault::Failed, 0)),
         }
-        Ok((stat.revision, stat.length))
     }
 
     /// Replaces a side that is at revision `expected`; returns the new one.
@@ -135,6 +150,9 @@ impl<T: Transport> VolumeMedia<T> {
         match status {
             Status::Stale => return Err(Fault::Stale),
             Status::Unknown => return Err(Fault::Uncertain),
+            // `Quota` ends as `Failed`, with nothing stored. Only a volume from
+            // before this domain lost its history can be full of settings, and
+            // no release made one.
             _ => {}
         }
         // Without an accepted BEGIN no COMMIT was sent. After one, only a
@@ -258,6 +276,7 @@ pub fn parse_reply<'a>(bytes: &'a [u8], request: &Message) -> Option<Message<'a>
                 }
                 (TAKEN, OP_WRITE) => !last && same && reply.data.is_empty(),
                 (STALE..=UNCERTAIN, _) => same && reply.data.is_empty(),
+                (DAMAGED, OP_READ) => reply.total == 0,
                 _ => false,
             }
     })
@@ -375,7 +394,12 @@ impl Records {
                             transfer.revision = revision;
                             transfer.total = total;
                         }
-                        Err(fault) => return refuse(fault as u64),
+                        Err((fault, revision)) => {
+                            return Message {
+                                revision,
+                                ..refuse(fault as u64)
+                            }
+                        }
                     }
                 }
                 let (revision, total) = (transfer.revision, transfer.total);

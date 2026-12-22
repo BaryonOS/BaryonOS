@@ -2,6 +2,7 @@
 //! object write commits the whole set. Fixed layout, little-endian: magic
 //! `O2SIDE`, format version u16, the four record lengths u16 in slot order (0
 //! is an empty slot), then the records without gaps. What follows is zero.
+//! Empty means no bytes at all: an absent object. A stored side has a record.
 //!
 //! No checksum: the volume checks object contents, and `O2STATE01` carries
 //! the digests of the other three records.
@@ -32,19 +33,26 @@ pub fn pack(slots: &Slots, out: &mut [u8; SIDE_MAX]) -> Result<usize, O2Error> {
         out[at..][..record.len()].copy_from_slice(record);
         at += record.len();
     }
+    if at == HEADER {
+        return Err(O2Error::Format);
+    }
     Ok(at)
 }
 
-/// The slots of a stored side. An absent object (no bytes) and one of only
-/// zeros are an empty side.
+/// The slots of a stored side, or four empty ones for no bytes. AUTH never
+/// overwrites a side that is `O2Error::Newer`.
 pub fn unpack(data: &[u8]) -> Result<Slots<'_>, O2Error> {
     let mut slots = [None; 4];
-    if data.iter().all(|byte| *byte == 0) {
+    if data.is_empty() {
         return Ok(slots);
     }
     let (header, mut rest) = data.split_first_chunk::<HEADER>().ok_or(O2Error::Format)?;
-    if &header[..6] != MAGIC || header[6..8] != VERSION.to_le_bytes() {
+    let version = u16::from_le_bytes([header[6], header[7]]);
+    if &header[..6] != MAGIC || version < VERSION {
         return Err(O2Error::Format);
+    }
+    if version > VERSION {
+        return Err(O2Error::Newer);
     }
     for (slot, record) in slots.iter_mut().enumerate() {
         let length = usize::from(u16::from_le_bytes([
@@ -58,7 +66,7 @@ pub fn unpack(data: &[u8]) -> Result<Slots<'_>, O2Error> {
         *record = (length != 0).then_some(bytes);
         rest = tail;
     }
-    if rest.iter().any(|byte| *byte != 0) {
+    if slots == [None; 4] || rest.iter().any(|byte| *byte != 0) {
         return Err(O2Error::Format);
     }
     Ok(slots)

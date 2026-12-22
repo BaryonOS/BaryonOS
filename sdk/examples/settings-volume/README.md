@@ -187,10 +187,14 @@ length (u8 each), zeros up to byte 64, and up to 192 bytes of data.
 |---|---|
 | 0 DONE | read, or stored durably |
 | 1 TAKEN | part of a write received; nothing stored yet |
-| 2 STALE | not at the expected revision; nothing changed |
-| 3 REJECTED | does not continue the running read or write, which has ended |
-| 4 FAILED | not readable, or certainly not stored |
+| 2 STALE | not at the expected revision; this request changed nothing |
+| 3 REJECTED | does not continue the running read or write, which has ended; this message changed nothing |
+| 4 FAILED | not readable now, or certainly not stored |
 | 5 UNCERTAIN | may or may not be stored; read the side again |
+| 6 DAMAGED | read only: stored, but the bytes are damaged; `revision` is the one with which a write replaces the side |
+
+A repeated request can get STALE, and a repeated last part REJECTED, although the
+first one was stored. Reading the side shows which revision it has.
 
 A read or write that is not finished ends when AUTH sends any other valid request,
 when AUTH ends, or after 400,000 service turns. Messages from any other sender,
