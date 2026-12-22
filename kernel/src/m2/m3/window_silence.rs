@@ -1,10 +1,10 @@
 //! First sign of a hang (SERVICE-STATE-CONTRACT.md, "Hang detection"): the
 //! processor time that a process used since it last called the kernel. It finds a
-//! loop, not a service that waits for ever. It only records: nothing is replaced,
-//! ended or slowed down, and an app is never reported.
+//! loop, not a service that waits for ever. It only prints a record: nothing is
+//! replaced, ended or slowed down, and an app is never reported. The lasting log
+//! gets no entry, because the contract wants the limit measured under load first.
 use super::*;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use system_journal::{FaultClass, RestartOutcome};
 
 /// Ticks of 10 ms. Provisional: short KVM runs under load stayed far below it.
 /// The endurance runs decide the limit per service before anything acts on it.
@@ -37,10 +37,6 @@ pub(super) fn poll(s: &State) {
             continue;
         }
         print_number(b"SERVICE:SILENT:", slot as u64);
-        if let Some(service) = services::identity(slot) {
-            let outcome = RestartOutcome::NotAttempted;
-            services::report(s, service, FaultClass::Timeout, outcome);
-        }
     }
 }
 

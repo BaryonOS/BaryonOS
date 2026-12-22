@@ -374,7 +374,8 @@ class ProductCases(unittest.TestCase):
         display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(2)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
-        hang = start + b"SERVICE:SILENT:%020d\n" % 8 + stored(1)
+        loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
+        hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
         for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
                                  ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display)):
@@ -384,7 +385,9 @@ class ProductCases(unittest.TestCase):
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
-                ("service-hang", start + stored(1)), ("service-hang", hang + b"SERVICE:SILENT:%020d\n" % 3),
+                ("service-hang", start + loops), ("service-hang", hang + b"SERVICE:SILENT:%020d\n" % 3),
+                ("service-hang", hang + stored(1)), ("service-hang", hang.replace(b"SILENT:3:100", b"SILENT:3:50")),
+                ("service-hang", hang.replace(b"RECOVERY:T0:%020d\n" % 3, b"")),
                 ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
@@ -404,6 +407,10 @@ class ProductCases(unittest.TestCase):
         for bad in (good[:-1], good[:40] + b"\x01" + good[41:], sealed(0, bytes(entry)), sealed(41, b"")):
             with self.assertRaises(ValueError):
                 incident_log.decode(bad)
+        # A run without any incident: the volume has no place for the log yet.
+        for objects in ([], [{"object": incident_log.OBJECT, "present": False}]):
+            with patch.object(incident_log.volume_disk, "analyse", return_value={"objects": objects}):
+                self.assertEqual(incident_log.read(b""), [])
 
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))

@@ -108,25 +108,6 @@ pub(super) fn fault(s: &State, handle: u64) -> FaultClass {
     }
 }
 
-/// The name in the lasting log of the system service in `slot`; none for an app.
-#[cfg(feature = "native-window-session-net")]
-pub(super) fn identity(slot: usize) -> Option<ServiceIdentity> {
-    match slot {
-        INIT => Some(ServiceIdentity::Supervisor),
-        KEY => Some(ServiceIdentity::Keyring),
-        VOLUME => Some(ServiceIdentity::ObjectStore),
-        COMP => Some(ServiceIdentity::Compositor),
-        SOURCE => Some(ServiceIdentity::Input),
-        POLICY => Some(ServiceIdentity::Policy),
-        #[cfg(feature = "native-window-session-settings")]
-        settings::SLOT => Some(ServiceIdentity::Settings),
-        _ => SERVICES
-            .iter()
-            .find(|service| service.slot == slot)
-            .map(|service| service.identity),
-    }
-}
-
 /// Into the lasting log, which the settings service writes.
 pub(super) fn report(
     _s: &State,

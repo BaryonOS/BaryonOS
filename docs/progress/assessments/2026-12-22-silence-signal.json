@@ -5,5 +5,5 @@
   "branch": "claude/silence-signal",
   "task": "Record a system service that uses processor time without a kernel call",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The kernel records a looping service once and does not act on it. Short KVM runs under load gave no false record; the limit is provisional and no criterion is accepted."
+  "summary": "49/100 unchanged. The kernel prints one record for a looping service, stores nothing in the lasting log and does not act on it. Short KVM runs under load gave no false record; the limit is provisional and no criterion is accepted."
 }

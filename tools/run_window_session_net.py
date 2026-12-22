@@ -123,7 +123,7 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
          "settings-full": FEATURES, "settings-write-fail": ("test-window-session-net-settings-fault",)}
 # ADR-SERVICE-RECOVERY-20261222: faults of window_faults.rs ("SLOT KIND TICK COUNT"), and how often the
 # kernel replaces the network service (slot 8) and the display group (slot 4). Past three the service stays off.
-# A loop is only recorded (window_silence.rs), and not for the app in slot 3.
+# A loop is only printed (window_silence.rs), not stored, and not for the app in slot 3.
 RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
             "service-device": ("8 3 2000 1", 1, 0),
             "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
@@ -575,8 +575,15 @@ def recovery_order(case: str, serial: bytes) -> None:
     if seen != wanted:
         raise ValueError(f"replacements {seen}, expected {wanted}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
-    if stored[-1:] != [services + limit + hang + displays] or any(numbers(b"WINDOW:INCIDENTS:LOST")):
+    count = services + limit + displays
+    if stored[-1:] != [count] * bool(count) or any(numbers(b"WINDOW:INCIDENTS:LOST")):
         raise ValueError(f"incidents stored {stored}")
+    if hang:
+        # Both loops ran and the app passed the limit too: it is left out, not unseen.
+        loops = re.findall(rb"^RECOVERY:SILENT:(\d+):(\d+)\r?$", serial, re.MULTILINE)
+        if (sorted(numbers(b"RECOVERY:T0")) != [3, 8]
+                or max((int(ticks) for slot, ticks in loops if int(slot) == 3), default=0) < 100):
+            raise ValueError(f"loops started in {numbers(b'RECOVERY:T0')}, longest {loops}")
     found = records(serial)
     if EXPECTED not in found or not hang and NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
@@ -591,9 +598,8 @@ def recovery_log(case: str, image: bytes) -> list[dict]:
     # After a device error the service ends by itself, so that it gets the device back.
     fault = "ProcessExit" if case in ("service-exit", "service-device") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
-    if case == "service-hang":
-        network = ("Network", "Timeout", "NotAttempted", 0, 1)
-    wanted = [network] + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
+    # A loop is not stored: its limit is not measured yet (window_silence.rs).
+    wanted = [network] * bool(RECOVERY[case][1]) + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
     if sorted(seen) != sorted(wanted):
         raise ValueError(f"incidents {seen}, expected {wanted}")
@@ -882,7 +888,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                           BURST: {"max_attempts": BURST_LIMIT, "offline": True},
                           "product-link-sustained": {"cycles": LINK_CYCLES["product-link-sustained"]},
                           "relink": {"lease": EXPECTED, "shown": RELINK_SHOWN},
-                          **{name: {"faults": plan, "services": services, "displays": displays}
+                          **{name: {"faults": plan, "services": services, "displays": displays,
+                                    "silent": [8] * (name == "service-hang")}
                              for name, (plan, services, displays) in RECOVERY.items()},
                           **{name: {"lease": EXPECTED, "shown": SETTINGS_SHOWN[name], "disk": "unchanged"}
                              for name in PRODUCT_SETTINGS},
@@ -944,6 +951,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
 PRODUCT_SCOPES = {
     **dict.fromkeys(RECOVERY, "TEST image: the product net profile with faults at a chosen tick; the kernel replaces "
                               "the ended service, or leaves it off after the last attempt, while the session goes on."),
+    "service-hang": "TEST image: the product net profile with a loop in the network service and in one app; the "
+                    "kernel prints one record for the service and none for the app, and replaces nothing.",
     "default": "boot smoke: window session plus resident DHCP service on QEMU user networking "
                "(libslirp) in a private loopback-only namespace; runner-stopped, no app network path, "
                "no internet, no hardware",
