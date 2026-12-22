@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="De automatische piloot voor instellingen en de tuner voor lokale AI: wat ze horen te doen en wat er nu bestaat.">
+  <meta name="description" content="De automatische piloot voor instellingen en de tuner voor lokale AI: waarvoor ze bedoeld zijn en wat er nu bestaat.">
   <link rel="canonical" href="https://baryonos.org/nl/autoference/">
   <link rel="alternate" hreflang="en" href="https://baryonos.org/autoference/">
   <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/autoference/">
@@ -16,7 +16,7 @@
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="nl_NL">
   <meta property="og:title" content="Autoference in Baryon OS · Documentatie van Baryon OS">
-  <meta property="og:description" content="De automatische piloot voor instellingen en de tuner voor lokale AI: wat ze horen te doen en wat er nu bestaat.">
+  <meta property="og:description" content="De automatische piloot voor instellingen en de tuner voor lokale AI: waarvoor ze bedoeld zijn en wat er nu bestaat.">
   <meta property="og:url" content="https://baryonos.org/nl/autoference/">
   <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
   <meta property="og:image:width" content="1200">
@@ -74,16 +74,16 @@
       <div class="wrap guide-intro">
         <p class="breadcrumb"><a href="/nl/docs/">Documentatie</a><span aria-hidden="true">/</span>Autoference in Baryon OS</p>
         <h1 id="guide-title">Autoference in Baryon OS</h1>
-        <p class="lead">De automatische piloot voor instellingen en de tuner voor lokale AI: wat ze horen te doen en wat er nu bestaat.</p>
+        <p class="lead">De automatische piloot voor instellingen en de tuner voor lokale AI: waarvoor ze bedoeld zijn en wat er nu bestaat.</p>
       </div>
     </section>
     <div class="wrap guide-layout">
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>Wat doet Autoference in Baryon OS?</h2>
-        <p>In Baryon OS is Autoference de naam van twee functies die nog niet zijn gebouwd. Als automatische piloot voor instellingen hoort het bij de installatie en de eerste start ondersteunde hardware te herkennen, de beste bekende geschikte instellingen te kiezen en instellingen die daarvoor in aanmerking komen aan te passen als de werkbelasting verandert. Een gewone gebruiker hoort zelden technische prestatie-instellingen te hoeven beheren. Als tuner voor AI hoort het uit te zoeken hoe een lokaal model het best draait op de aanwezige hardware: welke uitvoeringsbackend, welke numerieke representatie, hoeveel geheugen en welke runtimeconfiguratie. Beide zijn ontworpen als native onderdelen van Baryon OS, en het systeem zelf beslist wat wordt toegepast.</p>
+        <p>In Baryon OS is Autoference de naam van twee functies die nog niet zijn gebouwd. Als automatische piloot voor instellingen is het bedoeld om bij de installatie en de eerste start ondersteunde hardware te herkennen, de beste bekende geschikte instellingen te kiezen en instellingen die daarvoor in aanmerking komen aan te passen als de werkbelasting verandert. Een gewone gebruiker hoort zelden technische prestatie-instellingen te hoeven beheren. Als tuner voor AI is het bedoeld om uit te zoeken hoe een lokaal model het best draait op de aanwezige hardware: welke uitvoeringsbackend, welke numerieke representatie, hoeveel geheugen en welke runtimeconfiguratie. Beide zijn ontworpen als native onderdelen van Baryon OS, en het systeem zelf beslist wat wordt toegepast.</p>
         <p><strong class="status-mark" data-status="direction">Status: richting op lange termijn.</strong> De automatische piloot voor instellingen is vastgelegd als voorstel, en de plaats van AI-tuning in het systeem als ontwerp. Geen van beide is geïmplementeerd in het native systeem, en geen van beide heeft de acceptatie doorstaan of maakt deel uit van de huidige matrix voor releaseacceptatie. Deze pagina claimt geen universele hardwareondersteuning, geen gemeten winst en geen optimale configuratie.</p>
 
-        <h2>Hoe hoort de automatische piloot voor instellingen te werken?</h2>
+        <h2>Hoe is de werking van de automatische piloot voor instellingen bedoeld?</h2>
         <p>Een kleine, geïsoleerde dienst leest geverifieerde kennis met versienummer over klassen van hardware en werkbelasting en stelt instellingen voor. De kernel, stuurprogramma's en systeemdiensten houden de bevoegdheid over scheduling, resources en veiligheid en beslissen of een voorstel wordt toegepast.</p>
         <ul>
           <li>Wijzigingen zijn begrensd en worden als transactie toegepast, met een compatibele terugvaloptie.</li>
@@ -96,8 +96,8 @@
         <p>Lokale AI in Baryon OS is ontworpen om optioneel en beheersbaar te zijn, met een manier om die volledig uit te schakelen, en vereist is dat inferentie op het apparaat draait, zonder netwerktoestemming. Er bestaat alleen werk aan de hostkant en gedeeltelijk testwerk; er is geen bruikbare native assistent geaccepteerd. Tuning volgt dezelfde regels voor privacy en controle. Het ontwerp heeft één optimalisatie-engine voor lokale AI. Een start wacht nooit op een volledige benchmark, en voor een nieuwe meting is een aanleiding nodig, zoals gewijzigde hardware of een gewijzigd stuurprogramma. <a href="/nl/docs/local-ai/">Lokale AI</a> beschrijft de richting voor de assistent zelf.</p>
 
         <h2>Hoe verhoudt dit zich tot Autoference op andere systemen?</h2>
-        <p>Autoference bestaat ook als afzonderlijk onderzoeksplatform in een eigen openbare repository. Het doel daarvan is om uit te zoeken welke combinaties van hardware, software en configuratie goed werken, onder welke voorwaarden en waarom. Lokale AI is het eerste toepassingsgebied, niet de grens van het onderzoek. Op andere besturingssystemen hoort het begrensde, omkeerbare experimenten binnen een eindig budget uit te voeren. Blijvende, systeembrede adaptieve configuratie hoort uitsluitend bij Baryon OS.</p>
-        <p>Het onderzoeksplatform hoort bewijs en kandidaat-instellingen te leveren via een overdraagbare interface met versienummer. Baryon OS beslist native wat wordt toegepast en handhaaft zijn eigen grenzen. Resultaten die op een ander besturingssysteem zijn gemeten, kunnen hypothesen aandragen, maar kunnen geen native gedrag van scheduling, stuurprogramma's, energiebeheer of beeld certificeren.</p>
+        <p>Autoference bestaat ook als afzonderlijk onderzoeksplatform in een eigen openbare repository. Het doel daarvan is om uit te zoeken welke combinaties van hardware, software en configuratie goed werken, onder welke voorwaarden en waarom. Lokale AI is het eerste toepassingsgebied, niet de grens van het onderzoek. Op andere besturingssystemen is het bedoeld om begrensde, omkeerbare experimenten binnen een eindig budget uit te voeren. Blijvende, systeembrede adaptieve configuratie hoort uitsluitend bij Baryon OS.</p>
+        <p>Het onderzoeksplatform is bedoeld om bewijs en kandidaat-instellingen te leveren via een overdraagbare interface met versienummer. Baryon OS beslist native wat wordt toegepast en handhaaft zijn eigen grenzen. Resultaten die op een ander besturingssysteem zijn gemeten, kunnen hypothesen aandragen, maar kunnen geen native gedrag van scheduling, stuurprogramma's, energiebeheer of beeld certificeren.</p>
 
         <h2>Vereist Baryon OS deelname aan onderzoek?</h2>
         <p>Nee. Het gebruik van Baryon OS, inclusief de automatische piloot voor instellingen, is zo ontworpen dat er geen deelname aan Autoference-onderzoek, geen account bij een leverancier, geen telemetrie en geen permanente verbinding voor nodig is. Het ontwerp verzamelt geen gebruiksgeschiedenis en leest geen persoonlijke inhoud. De afzonderlijke officiële Autoference-app voor andere besturingssystemen is bedoeld voor deelnemers aan het onderzoeksprogramma van Autoference. Deelnemen is vrijwillig. Wederkerigheid is het principe van het programma, geen toegangsslot: een deelnemer kan resultaten automatisch, één voor één of helemaal niet versturen, zonder functies te verliezen. Het versturen is nog niet actief.</p>
