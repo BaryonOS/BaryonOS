@@ -104,6 +104,44 @@ revision 4 and the first text of revision 1. The hosted workflow runs the
 includes it. It does not show the comparison to a person, and it is no
 accessibility or hardware evidence.
 
+## Choice after a save conflict
+
+Added on 23 December 2026 for Horizon 1.2. When the stored file changed after it
+was opened, the volume service refuses the save. The app then asks which version
+stays, with both texts beside each other: the unsaved draft and what is stored
+now. The pages, captions, narrow layout and semantic nodes are those of the
+comparison before a restore.
+
+| Choice | Result |
+|---|---|
+| Keep both | The draft becomes a new file with "(copy)" in its name; the stored file stays as it is. |
+| Keep mine | The draft is saved over the version that is shown. The stored version moves to the history. |
+| Use stored | The draft is dropped for good; the stored text opens. The screen says so before the choice. |
+| Back | Nothing changes. The draft stays open and unsaved. |
+
+- Back has the first focus, so Enter by accident decides nothing.
+- Every choice applies to the version that was shown. When the file changed
+  again in the meantime, the service refuses once more and the app asks again
+  with the new text.
+- After Back, the button in the place of Save says Choose and opens the question
+  again. It does not say Save, because the service refuses a save (UX-SR06).
+- When the stored file is gone, is no text or is too large to show, only Keep
+  both and Back are available.
+- A save on the way to closing the app does not close it: the question comes
+  first, and the app stays open after the answer.
+
+Limits: a protected file keeps the earlier message and has no choice yet. In
+the present system only Files writes these documents, so a person meets the
+question when a second writer, such as synchronisation, exists.
+
+Native evidence: `tools/run_materiaal_probe.py --case conflict` on a build made
+with `NOS_TEST_SAVE_CONFLICT=1`. In that build a second session inside the
+probe app saves another text over the open file; it stands in for a second
+writer, and the release app does not contain it. The harness types with real
+keys, sees the question, chooses Keep mine and reads the disk image: the draft
+is revision 3, the text of the second session revision 2 and the first text
+revision 1. The other choices are covered by host tests only.
+
 <a id="dienstgrens"></a>
 
 ## Service boundary
