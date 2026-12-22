@@ -1477,6 +1477,46 @@ macro_rules! scenario {
         }
     };
 }
+fn project_routing_impl() {
+    let host = Host::new();
+    let mut project = [0; 2048];
+    project[..12].copy_from_slice(b"BYUF\r\n\x1a\nPRV1");
+    project[13] = 3;
+    project[1536..1544].copy_from_slice(b"BYUFCMT1");
+    host.borrow_mut().seed_named(0, b"report.md", &project);
+    host.borrow_mut()
+        .seed_named(1, b"report.byuf", b"BYUF plain text");
+    host.borrow_mut().seed_named(2, b"broken", &project[..128]);
+    let (mut d, mut o, mut s) = ([0; 2048], [0; 2048], [0; 2048]);
+    let mut ui = controller(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    let refused = Error::Storage(StorageError::ProtectedProject);
+    assert_eq!(ui.open(0), Err(refused));
+    assert_eq!(ui.view().screen, Screen::Material);
+    assert!(!ui.view().can_save);
+    assert!(ui.document().draft().is_none());
+    assert_eq!(ui.open(2), Err(refused));
+    assert_eq!(host.borrow_mut().bytes(0), project);
+    ui.open(1).unwrap();
+    assert_eq!(ui.view().contents, Some("BYUF plain text"));
+    host.borrow_mut().seed_named(0, b"new", b"New text");
+    ui.open(0).unwrap();
+    ui.begin_history().unwrap();
+    assert_eq!(ui.restore_selected_history(), Err(refused));
+    assert_eq!(host.borrow_mut().bytes(0), b"New text");
+}
+scenario!(
+    route_projects_by_bytes_and_protect_history,
+    project_routing_impl
+);
+
 fn focus_lost_cancels_input_without_input_lost_banner_impl() {
     // Mutation control: the same cancellation with SourceLost must still show
     // InputLost, so the FocusLost assertion cannot pass vacuously (#541).

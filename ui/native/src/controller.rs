@@ -15,6 +15,7 @@ use crate::{
 use core::ops::Range;
 use nieuw_os_catalog_client::Transport;
 use nieuw_os_document_session::{
+    byuf::is_project,
     volume::{
         Buffers, DocumentSession, Error as StorageError, ListEntry, ListFilter, SaveProgress,
         VolumeSession,
@@ -754,6 +755,20 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn finish_open(&mut self, expected: Option<u64>) -> Result<(), Error> {
         self.pending_accent = None;
         self.history.clear();
+        // Files owns a volume endpoint, not the KEY1 project broker.
+        if self
+            .document
+            .draft()
+            .is_some_and(|d| is_project(d.contents))
+        {
+            self.document
+                .release()
+                .map_err(|e| self.failed(Error::Storage(e)))?;
+            self.workspace.metadata = None;
+            self.screen = Screen::Material;
+            self.focus = Focus::Refresh;
+            return Err(self.failed(Error::Storage(StorageError::ProtectedProject)));
+        }
         let metadata = self
             .document
             .metadata()
