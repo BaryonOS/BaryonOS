@@ -1160,6 +1160,36 @@ fn recovery_rejects_live_revision_without_restore() {
 }
 
 #[test]
+fn an_unread_document_can_only_be_replaced_at_its_exact_revision() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"unreadable");
+            e.open(0).unwrap();
+            let revision = e.draft().unwrap().loaded_revision;
+            e.replace_contents(b"unsaved").unwrap();
+            assert_eq!(e.open_unread(0, revision), Err(Error::UnsavedChanges));
+            e.discard_changes().unwrap();
+            assert_eq!(e.open_unread(0, revision - 1), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"unreadable");
+            let before = host.borrow().requests.len();
+            e.open_unread(0, revision).unwrap();
+            assert!(host.borrow().requests[before..]
+                .iter()
+                .all(|r| r.operation == wire::STAT));
+            assert_eq!(e.draft().unwrap().contents, b"");
+            // Nothing was replaced yet, so there is nothing to save.
+            assert_eq!(e.save(), Ok(SaveOutcome::Unchanged { revision }));
+            e.replace_contents(b"new").unwrap();
+            let next = revision + 1;
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: next }));
+            let mut old = [0; 32];
+            let n = e.read_history(next, 1, &mut old).unwrap();
+            assert_eq!(&old[..n], b"unreadable");
+        })
+    });
+}
+
+#[test]
 fn restore_refuses_project_bytes_from_history_and_trash_without_writing() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {

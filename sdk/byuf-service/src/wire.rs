@@ -36,6 +36,11 @@ pub mod op {
     /// Shell only, after the user confirmed: `object`, its current `revision`,
     /// `part`, `version` = destination object and data = destination name.
     pub const APPROVE_EXPORT: u8 = 12;
+    /// RESTORE for a project that is not open, because its current version may
+    /// be unreadable: `object`, its current `revision` and the `version` to
+    /// restore -> `handle`, new `revision`. Needs a matching APPROVE_RESTORE
+    /// directly before it, given while no project was open.
+    pub const RECOVER: u8 = 13;
 }
 pub mod part {
     pub const MARKDOWN: u8 = 1;
@@ -110,7 +115,7 @@ fn fields(op: u8) -> Option<u8> {
         op::EXPORT => HANDLE | PART | OBJECT | BODY,
         op::RESTORE => HANDLE | VERSION,
         op::LOCK => 0,
-        op::APPROVE_RESTORE => OBJECT | REVISION | VERSION,
+        op::APPROVE_RESTORE | op::RECOVER => OBJECT | REVISION | VERSION,
         op::APPROVE_EXPORT => OBJECT | REVISION | PART | VERSION | BODY,
         _ => return None,
     })

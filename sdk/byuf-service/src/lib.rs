@@ -60,6 +60,9 @@ pub struct Service<'a, K: Keys, V: Volume> {
     broker: Broker<K>,
     doc: DocumentSession<'a, V>,
     open: Option<Open>,
+    /// A confirmed restore while no project is open. The next request of the
+    /// client uses it up.
+    recovery: Option<RecoveryGrant>,
 }
 
 fn readable(p: u8) -> Result<Part> {
@@ -133,6 +136,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             broker,
             doc,
             open: None,
+            recovery: None,
         }
     }
 
@@ -192,6 +196,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         out: &mut [u8],
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<(Header, usize)> {
+        let recovery = self.recovery.take();
         if h.op == op::LOCK {
             return self.lock().map(|()| (Header::default(), 0));
         }
@@ -250,6 +255,29 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 let restored = self.broker.restore(&mut self.doc, grant, rng);
                 let revision = revision(self.done(restored)?);
                 self.issue(object, revision, None)?;
+            }
+            op::RECOVER => {
+                self.vacant()?;
+                self.keep()?;
+                let grant = RecoveryGrant {
+                    object: h.object,
+                    current: h.revision,
+                    version: h.version,
+                };
+                if recovery.as_ref() != Some(&grant) {
+                    return Err(Status::NotApproved);
+                }
+                self.broker.select(h.object);
+                // Damage in the current version must not stop its replacement.
+                let restored = match self.doc.open_unread(h.object, h.revision) {
+                    Ok(()) => self.broker.restore(&mut self.doc, grant, rng),
+                    Err(e) => Err(e.into()),
+                };
+                let restored = self.done(restored);
+                if restored.is_err() {
+                    self.end();
+                }
+                self.issue(h.object, revision(restored?), None)?;
             }
             op::CLOSE => {
                 self.current(h)?;
@@ -341,6 +369,14 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     fn approve(&mut self, h: &Header, name: &[u8]) -> Result<()> {
         if self.locked {
             return Err(Status::Locked);
+        }
+        if self.open.is_none() && h.op == op::APPROVE_RESTORE {
+            self.recovery = Some(RecoveryGrant {
+                object: h.object,
+                current: h.revision,
+                version: h.version,
+            });
+            return Ok(());
         }
         let open = self
             .open
