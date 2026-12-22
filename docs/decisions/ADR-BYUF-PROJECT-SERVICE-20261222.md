@@ -101,15 +101,15 @@ Settled with the project domain. The service refuses a project above 64,896 stor
 
 ### E. Restart within a session
 
-The first version does not restart the service ([#1539](https://github.com/BaryonOS/BaryonOS/issues/1539)). A later one uses the shared recovery path for all services, not a mechanism of its own. This section states what that path may lose and what it has to provide. A replacement starts from the volume and the key service only. It never reads the memory of the process that ended.
+The first version does not restart the service ([#1539](https://github.com/BaryonOS/BaryonOS/issues/1539)). A later one uses the shared recovery path for all services, not a mechanism of its own. This section states what that path may lose and what it has to provide. A replacement starts from the volume and the key service only. It never reads the memory of the process that ended. Files does none of the steps in the third column yet: today it only reports that the service is gone.
 
 | State | When the service ends | Who holds the rest |
 |---|---|---|
 | Saved projects, older versions, names, trash | Never lost | Volume |
 | Text that is not saved | Not lost by this fault | Files, until it closes the project |
-| A change without a reply | Unknown: stored completely or not at all, and never sent again | The volume decides. Files reads the revision again. |
-| Upload in progress | Lost | Files sends it again |
-| Handles, the open project, decrypted parts | Lost | Files opens the project again |
+| A change without a reply | Unknown: stored completely or not at all, and never sent again | The volume decides. Files has to read the revision again. |
+| Upload in progress | Lost | Files has to send it again |
+| Handles, the open project, decrypted parts | Lost | Files has to open the project again |
 | Questions and permissions, also those already given | Lost. The user is asked again. | Nobody |
 | Keys | The three wrapping keys never leave the key service, which keeps running. The secrets of the open project are in the memory of the service while it uses them, and end with it. | The key service holds the wrapping keys, the volume holds the sealed secrets of each project. |
 

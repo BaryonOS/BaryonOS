@@ -12,7 +12,11 @@ use nieuw_os_keyring_client::{KeyIndex, Session};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint, Transport,
 };
-use std::{cell::RefCell, io::Read, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    io::Read,
+    rc::Rc,
+};
 use volume_core::{service::Service, upload, wire, Disk, Status, SECTOR};
 
 /// The sectors, and every write in order when a test asks for it.
@@ -22,6 +26,9 @@ pub struct Memory(
 );
 impl Disk for Memory {
     fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
+        if fault(Fault::Disk) {
+            return Err(Status::Io);
+        }
         *out = self.0[sector as usize];
         Ok(())
     }
@@ -35,6 +42,32 @@ impl Disk for Memory {
     fn flush(&mut self) -> Result<(), Status> {
         Ok(())
     }
+}
+
+/// What goes wrong once, in `FAULT`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Fault {
+    /// A request does not arrive.
+    Lost,
+    /// A request is handled and its reply does not arrive.
+    Unanswered,
+    /// The key service refuses.
+    Key(keyring_core::Status),
+    /// The disk reports a read error.
+    Disk,
+}
+thread_local! {
+    /// The fault, and how many places of its kind pass before it.
+    pub static FAULT: Cell<Option<(Fault, usize)>> = const { Cell::new(None) };
+}
+fn fault(kind: Fault) -> bool {
+    FAULT.with(|f| match f.get() {
+        Some((k, n)) if k == kind => {
+            f.set(n.checked_sub(1).map(|n| (k, n)));
+            n == 0
+        }
+        _ => false,
+    })
 }
 
 pub struct Noise;
@@ -79,6 +112,9 @@ pub type Shared = Rc<RefCell<Host>>;
 pub struct Port(pub Shared, pub Option<Received>);
 impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, out: &Outgoing) -> Result<(), RuntimeError> {
+        if fault(Fault::Lost) {
+            return Err(RuntimeError::InvalidMessage);
+        }
         let req = Message::decode(out.as_bytes()).unwrap();
         let mut reply = Message::new();
         reply.sender_pid = 2;
@@ -98,7 +134,13 @@ impl Transport for Port {
                     }
                 }
                 host.ticks += host.tick;
-                let data = if endpoint.handle().raw() == ((1u64 << 32) | 3) {
+                let refused = FAULT.with(Cell::get).and_then(|(f, _)| match f {
+                    Fault::Key(status) => fault(f).then_some(status),
+                    _ => None,
+                });
+                let data = if let Some(status) = refused {
+                    key::reply(&header, status, &[])
+                } else if endpoint.handle().raw() == ((1u64 << 32) | 3) {
                     key::dispatch_random(&mut host.keys, &mut Noise, 0, host.ticks, &header, &body)
                 } else {
                     key::dispatch_domain(&mut host.keys, &mut Noise, 0, &header, &body)
@@ -121,6 +163,9 @@ impl Transport for Port {
                 }
             }
             _ => panic!("unexpected protocol"),
+        }
+        if fault(Fault::Unanswered) {
+            return Err(RuntimeError::InvalidMessage);
         }
         self.1 = Some(Received::from_bytes(reply.encode(), reply.len as u64)?);
         host.may_stop();

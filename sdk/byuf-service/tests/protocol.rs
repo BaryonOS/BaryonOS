@@ -1321,6 +1321,56 @@ fn a_forged_change_anywhere_can_be_recovered() {
     assert!(name > 0 && text > 0);
 }
 
+/// One request, key answer or disk read fails, at every place in turn, while the
+/// user allowed the recovery of a version that is whole.
+#[test]
+fn a_passing_fault_never_replaces_a_whole_version() {
+    use common::{Fault, FAULT};
+    use keyring_core::Status as Key;
+    for kind in [
+        Fault::Lost,
+        Fault::Unanswered,
+        Fault::Key(Key::Degraded),
+        Fault::Key(Key::Quota),
+        Fault::Key(Key::NotReady),
+        Fault::Disk,
+    ] {
+        for n in 0.. {
+            let host = host();
+            let (mut mem, mut mem2) = (buffers(), buffers());
+            let mut c = Client::start(&host, &mut mem, 1, true);
+            c.create(0, b"one");
+            c.save(b"two").unwrap();
+            c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+            c.allow(ask::RECOVER, 0, 2, 1);
+            {
+                // An empty cache, so the disk is really read.
+                let host = &mut *host.borrow_mut();
+                let table = *host.volume.table();
+                host.volume = VolumeService::new(17, table, false);
+            }
+            let recover = Header {
+                revision: 2,
+                version: 1,
+                ..header(op::RECOVER, 0, 0)
+            };
+            FAULT.with(|f| f.set(Some((kind, n))));
+            let result = c.exact(recover, b"");
+            let fired = FAULT.with(Cell::take).is_none();
+            assert_eq!(stored(&host), 2);
+            if !fired {
+                assert!(n > 0);
+                assert_eq!(result, no(Status::Invalid));
+                break;
+            }
+            assert!(result.is_err());
+            let mut c = Client::start(&host, &mut mem2, 2, true);
+            c.open(0).unwrap();
+            assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+        }
+    }
+}
+
 /// Another program replaced the project. Returns the client that made it.
 fn spoiled(mem: &mut [Vec<u8>; 3]) -> (Shared, Client<'_>) {
     let host = host();
