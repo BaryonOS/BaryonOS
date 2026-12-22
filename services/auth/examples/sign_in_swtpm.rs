@@ -126,7 +126,10 @@ impl Tpm for Swtpm {
             if self.cut.is_some_and(|cut| self.commands > cut) {
                 return Err(Fault::Unavailable);
             }
-            let command = command.expect("encodes");
+            let Ok(command) = command else {
+                exchange.abort();
+                continue;
+            };
             let mut response = self.submit(command.bytes());
             let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
             let answer = if rc != 0 {

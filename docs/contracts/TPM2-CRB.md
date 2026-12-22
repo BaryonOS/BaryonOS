@@ -291,8 +291,9 @@ approve and unseal. The caller supplies only the data of an operation. Command
 codes, order, handles, templates, the PCR selection and the epoch index
 `0x0100_B320` are fixed. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
-a protocol error or `abort` it has no reply and yields only the remaining flush
-commands, which the caller still sends. A handle in an answer that could not be
+a protocol error or `abort` it has no reply and yields only the flush commands
+for what is loaded, which the caller still sends. A command that cannot be
+encoded is an error from `command`: the caller then calls `abort`. A handle in an answer that could not be
 read is unknown: that object or session stays loaded until a TPM reset. The
 caller's command and response buffers hold authValues and `U` in clear; the
 caller erases them.

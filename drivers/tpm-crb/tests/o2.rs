@@ -495,10 +495,20 @@ fn aborted_exchange_yields_the_remaining_flushes_and_no_reply() {
     assert_eq!(flushed(&mut exchange), [0x0300_0000, SRK, SRK + 1, SRK + 2]);
     assert_eq!(exchange.outcome(), Err(None));
 
-    // The second abort is for the session flush: it is not sent again.
+    // A second abort drops no flush that was never sent.
     let mut exchange = loaded_exchange();
     exchange.abort();
     exchange.abort();
-    assert_eq!(flushed(&mut exchange), [SRK, SRK + 1, SRK + 2]);
+    assert_eq!(flushed(&mut exchange), [0x0300_0000, SRK, SRK + 1, SRK + 2]);
+    assert_eq!(exchange.outcome(), Err(None));
+
+    // A flush with an unusable answer is not sent again; one that the TPM
+    // refuses, because it was carried out before, is dropped as well.
+    let mut exchange = loaded_exchange();
+    exchange.abort();
+    let wrong = Answer::Decoded(Response::Counter(0));
+    assert_eq!(exchange.accept(wrong), Err(Error::Protocol));
+    exchange.accept(Answer::Refused(0x18b)).unwrap();
+    assert_eq!(flushed(&mut exchange), [SRK + 1, SRK + 2]);
     assert_eq!(exchange.outcome(), Err(None));
 }
