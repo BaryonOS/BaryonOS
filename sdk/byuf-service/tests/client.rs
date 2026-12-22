@@ -156,6 +156,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
         unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }));
@@ -163,7 +164,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
     let doc = document_in(&host, &mut mem, PROJECT_DOMAIN);
     let link = Wire(Rc::new(RefCell::new(Link {
         service: Service::new(FILES, SHELL, 1, true, broker(&host, Some(0), Some(2)), doc),
-        rng: Box::new(random(&host)),
+        rng: Box::new(random(&host, 1)),
         replies: VecDeque::new(),
         fault: Fault::Healthy,
         foreign: 0,

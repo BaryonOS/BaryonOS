@@ -14,6 +14,7 @@ use nieuw_os_sdk_runtime::Received;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     cell::{Cell, RefCell},
+    panic::{catch_unwind, AssertUnwindSafe},
     rc::Rc,
 };
 use volume_core::{
@@ -71,6 +72,7 @@ fn host() -> Shared {
         unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }))
@@ -153,7 +155,7 @@ impl<'a> Client<'a> {
     ) -> Self {
         let keys = broker(host, Some(0), Some(2));
         Self {
-            rng: Box::new(random(host)),
+            rng: Box::new(random(host, epoch)),
             service: Service::new(CLIENT, SHELL, epoch, durable, keys, doc),
             handle: 0,
             revision: 0,
@@ -585,22 +587,200 @@ fn damaged_sectors_are_refused() {
     c.save(b"three").unwrap();
 }
 
-/// The random service refuses request numbers that it has seen, and a new
-/// session starts at 1. A restarted project service can therefore read but
-/// not save while the key service keeps running. Nothing is damaged.
+/// The random service refuses request numbers that it has seen. A new process
+/// starts above them only in a higher epoch; without one it can read but not
+/// save. Nothing is damaged.
 #[test]
-fn a_restart_beside_a_running_key_service_is_read_only() {
+fn a_restart_beside_a_running_key_service_needs_a_higher_epoch() {
     let host = host();
     {
         let mut mem = buffers();
         Client::start(&host, &mut mem, 1, true).create(0, b"text");
     }
     let mut mem = buffers();
-    let mut c = Client::start(&host, &mut mem, 2, true);
+    let mut c = Client::start(&host, &mut mem, 1, true);
     c.open(0).unwrap();
     assert_eq!(c.save(b"new"), no(Status::Locked));
     c.open(0).unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+    drop(c);
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(0).unwrap();
+    c.save(b"new").unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"new");
+}
+
+/// The process ends at any request to the volume or the key service, just
+/// before or just after it was handled. The next process finds the old project
+/// or the new one, never a mixture, and nothing of the previous session.
+#[test]
+fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
+    type Prepare = fn(&Shared, &mut Client);
+    type Act = fn(&mut Client) -> Result<u64, u8>;
+    fn close(c: &mut Client) {
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    }
+    fn restore(c: &mut Client) -> Result<u64, u8> {
+        let h = Header {
+            version: 1,
+            ..header(op::RESTORE, 0, 0)
+        };
+        c.call(h, b"").map(|r| r.0.revision)
+    }
+    fn recover(c: &mut Client) -> Result<u64, u8> {
+        let h = Header {
+            revision: 3,
+            version: 2,
+            ..header(op::RECOVER, 0, FIRST)
+        };
+        c.exact(h, b"").map(|r| r.0.revision)
+    }
+    let gone = Err(Status::Missing as u8);
+    // The text that opens before and after each change.
+    type Text = Result<&'static [u8], u8>;
+    let changes: [(&str, Prepare, Act, Text, Text); 8] = [
+        (
+            "save",
+            |_, _| {},
+            |c| c.save(b"new").map(|r| r.0.revision),
+            Ok(b"two"),
+            Ok(b"new"),
+        ),
+        (
+            "rename",
+            |_, _| {},
+            |c| {
+                c.call(header(op::SAVE, 0, 0), b"Pears")
+                    .map(|r| r.0.revision)
+            },
+            Ok(b"two"),
+            Ok(b"two"),
+        ),
+        (
+            "restore",
+            |_, c| {
+                c.allow(ask::RESTORE, FIRST, 2, 1);
+            },
+            restore,
+            Ok(b"two"),
+            Ok(b"one"),
+        ),
+        (
+            "recover",
+            |host, c| {
+                close(c);
+                let mut other = buffers();
+                let mut files = document_in(host, &mut other, PROJECT_DOMAIN);
+                files.open(FIRST).unwrap();
+                files.replace_contents(b"garbage").unwrap();
+                files.save().unwrap();
+                c.allow(ask::RECOVER, FIRST, 3, 2);
+            },
+            recover,
+            Err(Status::Unsupported as u8),
+            Ok(b"two"),
+        ),
+        (
+            "trash",
+            |_, c| close(c),
+            |c| c.on(op::TRASH, FIRST, 2, b""),
+            Ok(b"two"),
+            gone,
+        ),
+        (
+            "restore from the trash",
+            |_, c| {
+                close(c);
+                c.on(op::TRASH, FIRST, 2, b"").unwrap();
+            },
+            |c| c.on(op::UNTRASH, FIRST, 3, b""),
+            gone,
+            Ok(b"two"),
+        ),
+        (
+            "purge",
+            |_, c| {
+                close(c);
+                c.on(op::TRASH, FIRST, 2, b"").unwrap();
+            },
+            |c| c.on(op::PURGE, FIRST, 3, b""),
+            gone,
+            gone,
+        ),
+        (
+            "create",
+            |_, c| {
+                close(c);
+                c.on(op::TRASH, FIRST, 2, b"").unwrap();
+                c.on(op::PURGE, FIRST, 3, b"").unwrap();
+            },
+            |c| {
+                c.call(header(op::NEW, 0, FIRST), b"Quince")?;
+                c.save(b"first").map(|r| r.0.revision)
+            },
+            gone,
+            Ok(b"first"),
+        ),
+    ];
+    for (change, prepare, act, before, after) in changes {
+        let mut seen = Vec::new();
+        for stop in 0.. {
+            let host = host();
+            let (mut mem, mut mem2) = (buffers(), buffers());
+            let mut c = Client::projects(&host, &mut mem);
+            c.create(FIRST, b"one");
+            c.save(b"two").unwrap();
+            prepare(&host, &mut c);
+            host.borrow_mut().stop = Some(stop);
+            let result = catch_unwind(AssertUnwindSafe(|| act(&mut c)));
+            let finished = host.borrow_mut().stop.take().is_some();
+            assert_eq!(finished, matches!(result, Ok(Ok(_))), "{change} {stop}");
+            drop(c);
+            // What the kernel has to report to the volume service.
+            host.borrow_mut().volume.detach(1);
+
+            let doc = document_in(&host, &mut mem2, PROJECT_DOMAIN);
+            let mut c = Client::on_document(&host, doc, 2, true);
+            assert!(c.question().is_none());
+            assert_eq!(recover(&mut c), refused(Status::NotApproved));
+            let project = c.list(FIRST);
+            let mut parts = Vec::new();
+            match c.open(FIRST) {
+                Err(e) => parts.push(Err(e)),
+                Ok(_) => {
+                    // A handle of the old process with the same count differs
+                    // in the epoch alone.
+                    let new = c.handle;
+                    c.handle = 1 << 32 | new & u64::from(u32::MAX);
+                    assert_eq!(c.read(part::MARKDOWN), refused(Status::Stale));
+                    c.handle = new;
+                    parts.push(c.read(part::MARKDOWN));
+                    parts.push(c.read(part::PNG));
+                    for version in project.3.into_iter().filter(|v| *v != 0) {
+                        let h = Header {
+                            version,
+                            ..header(op::READ, part::MARKDOWN, 0)
+                        };
+                        parts.push(c.call(h, b"").map(|r| r.1));
+                    }
+                    assert_eq!(restore(&mut c), refused(Status::NotApproved));
+                    c.save(b"after").unwrap();
+                }
+            }
+            seen.push((project, parts));
+            if finished {
+                break;
+            }
+        }
+        let new = seen.iter().position(|s| Some(s) == seen.last()).unwrap();
+        assert!(new > 0, "{change}");
+        assert!(seen[..new].iter().all(|s| *s == seen[0]), "{change}");
+        assert!(seen[new..].iter().all(|s| *s == seen[new]), "{change}");
+        let text = |s: &(_, Vec<Result<Vec<u8>, u8>>)| s.1[0].clone();
+        assert_eq!(text(&seen[0]), before.map(<[u8]>::to_vec), "{change}");
+        assert_eq!(text(&seen[new]), after.map(<[u8]>::to_vec), "{change}");
+        println!("{change}: {} stops, new from {new}", seen.len() - 1);
+    }
 }
 
 #[test]
@@ -862,7 +1042,7 @@ fn without_a_shell_nobody_can_allow_anything() {
     let doc = document(&host, &mut mem);
     let keys = broker(&host, Some(0), Some(2));
     let mut c = Client {
-        rng: Box::new(random(&host)),
+        rng: Box::new(random(&host, 1)),
         service: Service::new(CLIENT, 0, 1, true, keys, doc),
         handle: 0,
         revision: 0,

@@ -97,9 +97,10 @@ release acceptance retain their separate evidence requirements.
   and a part is authenticated before any of it is returned. Host tests cover
   foreign senders, missing or mismatched permissions, stale handles, malformed frames, a second writer, damaged
   sectors, a lost commit reply, lock and restart. The native process runs in
-  test profiles only. After a restart beside a
-  running key service it can read but not save, because the random service
-  refuses reused request numbers.
+  test profiles only. After a stop at any request the next
+  process finds the old or the new project and can save again, if the restart
+  provides the four things that the service ADR lists. No native service
+  restarts today.
   A project that fails authentication refuses only itself. The heap peak for
   a maximum-size project was 885,243 bytes on the host, during a save,
   without the three volume buffers and the stack. Create, save and restore

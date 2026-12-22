@@ -101,7 +101,26 @@ Settled with the project domain. The service refuses a project above 64,896 stor
 
 ### E. Restart within a session
 
-If a later version restarts the service, one limit of the current code needs a solution. The random service refuses request numbers that it has already seen, and a new client session starts at 1. A restarted project service can then open projects but not save them while the key service keeps running. A host test in `sdk/byuf-service` records this.
+The first version does not restart the service ([#1539](https://github.com/BaryonOS/BaryonOS/issues/1539)). A later one uses the shared recovery path for all services, not a mechanism of its own. This section states what that path may lose and what it has to provide. A replacement starts from the volume and the key service only. It never reads the memory of the process that ended.
+
+| State | When the service ends | Who holds the rest |
+|---|---|---|
+| Saved projects, older versions, names, trash | Never lost | Volume |
+| Text that is not saved | Not lost by this fault | Files, until it closes the project |
+| A change without a reply | Unknown: stored completely or not at all, and never sent again | The volume decides. Files reads the revision again. |
+| Upload in progress | Lost | Files sends it again |
+| Handles, the open project, decrypted parts | Lost | Files opens the project again |
+| Questions and permissions, also those already given | Lost. The user is asked again. | Nobody |
+| Keys | The three wrapping keys never leave the key service, which keeps running. The secrets of the open project are in the memory of the service while it uses them, and end with it. | The key service holds the wrapping keys, the volume holds the sealed secrets of each project. |
+
+The shared path has to provide four things:
+
+1. **A higher epoch for each new process.** Handles of the old process are then refused. The random service refuses request numbers that it has already seen, so the numbers of a new process start in its own epoch. With the same epoch it can open projects but not save them.
+2. **A report to the volume service that the old process has ended** (`Service::detach`). Without it, an upload that was cut off stays registered, and every later save in the project domain is refused as busy. The native volume service does not receive such a report today. This concerns every client of the volume that may be replaced.
+3. **The new process ID at the volume service and the key service.** Both accept one fixed sender today.
+4. **New reply handles at both services, and a random service that accepts requests again.** The key service reads the reply handle for random bytes once, at its start. When a reply cannot be delivered, it stops that connection until it restarts itself (`retire_random` in `sdk/examples/keyring`). A replacement with the first three can then open projects but not save them. No host test covers this, because it is in the native program.
+
+A host test ends the service at each request of eight kinds of change, before and after the request is handled. The next process finds the old or the new project with its image and older versions, refuses a permission or handle of the old one, and can save. The kernel part and a native case are open.
 
 ## Verification
 
