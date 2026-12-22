@@ -35,7 +35,9 @@ request, not as a commit.
 
 1. **The password exists in these places only:** the entry buffer of the screen,
    at first use also its confirmation buffer, one AUTH1 message, and the secret
-   buffer of the service. Each is erased after use. It is never logged, drawn,
+   buffer of the service. Each is erased after use; at first use the service
+   keeps its buffer until the recovery key is confirmed or the attempt ends
+   (section 4). It is never logged, drawn,
    spoken, copied, kept for a retry or stored.
 2. **The screen holds no key, record or TPM handle**, with one exception: the
    text of the recovery key at first use, from the reply that carries it until
@@ -68,17 +70,22 @@ call and every tick of its clock (`advance_time`) the screen first reads
 
 | `phase()` | The screen shows |
 |---|---|
-| `AccountSelection` | the accounts, or first use when none exists |
+| `AccountSelection` | the accounts; first use when the service answered that none exists; when the list could not be read, that message with a new attempt, restart and shut down, never first use |
 | `CredentialEntry` | entry for the chosen account, with the message of the last failure if any |
 | `Authenticating` | that the password is being checked; entry is closed; the person may withdraw |
-| `SessionStarting` | that the desktop opens; the screen calls `activate` in the same turn as the granted reply and waits for no app and no person |
+| `SessionStarting` | that the desktop opens; the screen calls `activate` in the same turn as the granted reply and waits for no app and no person; it keeps drawing until the outcome arrives |
 | `Desktop` | the desktop |
-| `Locked` | the lock page, never an entry field with content |
+| `Locked` | the lock page, never an entry field with content; `unlock()` leads back to entry, or to the accounts when none was chosen |
 | `Unavailable` | that sign-in is not possible until a restart; restart and shut down only |
 
 `Unavailable` is final. The flow enters it when a reply is malformed in a way
 that cannot be a refusal (a wait that already ended), when the clock moves back,
 when the table of waits is full or when a counter is spent. No call leaves it.
+The phase decides that, never the failure `Unavailable`: a method that cannot be
+used returns the same value and leaves the phase at `CredentialEntry`.
+`select_account` starts entry for an account, `retry_policy()` gives a wait that
+is still running, and errors that are no `Error::Auth`, such as `EmptyPassword`
+and `WrongPhase`, never reached the service and count as no attempt.
 
 A failure arrives as `Error::Auth(failure)` from `submit`, `apply_reply`,
 `activate` or `advance_time`. Except where the phase became `Unavailable`, the
@@ -110,18 +117,41 @@ can copy it):
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
 | `LOCKED` to `ACTIVATE` | `ServiceFailure`: a step of the unlock failed and the session stayed locked |
 | `UNAVAILABLE` | `Unavailable`; AUTH1 has no reason field yet, so the two hardware values wait for one (Builder) |
-| `INVALID`, `BUSY` | `ServiceFailure`; the adapter sends one request at a time, so neither is expected |
+| `INVALID`, `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
 | a reply with another request number, size or sender | dropped; the 30 seconds then end in `TimedOut` |
 
 A ticket that ran out is answered with `DENIED` and counts as a failed attempt
-at the service. That is why the screen calls `activate` at once. `activate` is
-one call that returns when the keys are live or the unlock failed; the adapter
-bounds it with the ticket's 30 seconds and returns `TimedOut` after them.
+at the service. That is why the screen calls `activate` at once.
+
+`activate` must not block the screen, which also draws and answers the check
+that it is alive. Today the trait returns the outcome from the call; the UI
+workstream changes that: `activate` sends and returns, the phase stays
+`SessionStarting`, and the outcome arrives as a reply to the same request
+through `apply_reply`, with the same 30 seconds as `submit`.
+
+**After every timeout the adapter withdraws at the service.** The service does
+not know that the screen stopped waiting: it can still have the request pending,
+hold a ticket, or finish an unlock. The adapter sends `LOCK`, again after a
+`BUSY`, and until `LOCK` is answered with `GRANTED` it refuses every `begin` with
+`ServiceFailure` (`UNAVAILABLE` ends that wait too: the service has stopped for
+this boot). In each other state that leaves the service at `Locked` without a
+ticket, and a session that opened late is locked again. The adapter reports
+`activate` as done only for a request that did not time out.
+
+A sign-in for an account that disappeared after the list was read is answered as
+`Denied`. A lockout of the TPM is `TemporarilyLocked`, or `Unavailable` when the
+TPM gives no time. Damaged records need the recovery key; their own value waits
+for the reason field of AUTH1 (Builder).
 
 Limits the screen may rely on: a password of 1 to 128 bytes at sign-in and 8 to
 128 bytes at first use, no byte below 32 and not 127; a PIN of ASCII digits; an
-account name of 1 to 32 bytes of UTF-8; at most 8 accounts, which the service
-lists 5 at a time; methods Password and LocalPin.
+account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin.
+
+**One account for now.** The wire has room for 8 accounts, listed 5 at a time.
+The TPM protector has one epoch index for the device, and a second enrolment
+would replace it: the first account would then open only with its recovery key.
+Until each account has its own index (Builder), the service refuses an enrolment
+when any record of an account exists, and the screen offers no way to add one.
 
 Every state has a name and a role for assistive technology, works with the
 keyboard alone, and announces a change once. The field reports that characters
@@ -134,18 +164,28 @@ The service creates the first account in two exchanges, because the person must
 copy the recovery key before the account exists
 (ADR-O2-RECOVERY-20261210, item 5).
 
-1. The screen sends a name and a password. The service makes the records, keeps
-   them in memory without the password, and answers with the recovery key as
-   text: 32 symbols in 8 groups of 4, 39 bytes with the 7 hyphens.
+The service starts it only when it has read both places of the record store and
+found them empty. A place that cannot be read is answered as a failure of the
+list, never as an empty list, because an enrolment replaces the epoch index of
+the device.
+
+1. The screen sends a name and a password. The service keeps both in memory,
+   makes the recovery key and answers with it as text: 32 symbols in 8 groups
+   of 4, 39 bytes with the 7 hyphens. The TPM and the disk are not touched yet.
 2. The screen shows the key and asks the person to type it. Case, spaces and
    hyphens do not count.
 3. The screen sends the typed copy. The service compares it. A difference is
    answered with the number of the first group, 1 to 8, that differs or is
    incomplete; the screen marks that group and the person corrects it, as often
-   as needed. A match stores the records and is answered with the account.
-4. Until that answer the account does not exist. Leaving the page, a lock, a
-   restart of the screen or of the service, or 10 minutes without a match
-   discards the records; the screen then starts first use again.
+   as needed. After a match the service makes the records, unlocks once with
+   them, erases the password, stores the records and answers with the account.
+4. Until the records are stored the account does not exist. Leaving the page, a
+   lock, a restart of the screen or of the service, or 10 minutes without a
+   match erases the name, the password and the recovery key.
+5. After success the screen erases the recovery key and goes to entry for the
+   new account; first use opens no session. After a timeout, a lost reply or
+   `Rejected` it reads the list again: the account exists when the list shows
+   it, and first use starts again only when the service answers that none does.
 
 The shell has a provisional `ProfileEnrolment` with one call, `create`, and
 `EnrolFailure` with `Unavailable` and `Rejected`. The two exchanges replace
@@ -156,10 +196,11 @@ signatures as the owner of the interface and adds the two AUTH1 messages, which
 do not exist: AUTH1 has one enrolment message today, without a recovery key and
 without a method. What the screen must do: `Unavailable`, say that an account
 cannot be made on this machine now, restart and shut down only; `Rejected`,
-say that nothing was made and start first use again.
+say that the account was not made and read the list again.
 
 `AuthBroker` has no call for the account list, for a lock by the person or for
-withdrawing a request at the service. The UI workstream adds these to the
+withdrawing a request at the service. The list call has three outcomes: the
+accounts, none, or not read. The UI workstream adds these to the
 trait, with a default that refuses, so that every existing broker still
 compiles. No call returns or keeps a password. Only the first reply of first
 use carries the recovery key, and nothing stores it.
@@ -173,20 +214,28 @@ Key Service instance holds a secret.
 **Sign-in (to build, except the flow in the screen).**
 1. Screen: `submit`, which calls `begin(request, password)`. Adapter: AUTH1
    `VERIFY`.
-2. Service: the verifier asks the TPM. Accepted: `GRANTED` with a ticket.
+2. Service: reads the lock epoch of the kernel once and keeps that value for
+   this sign-in; the verifier asks the TPM. Accepted: `GRANTED` with a ticket.
 3. Screen: `activate`, which calls `activate(request, ticket)`. Adapter: AUTH1
    `ACTIVATE`.
-4. Service: signals the kernel (system call `0x93`, first latch), passes the
+4. Service: signals the kernel with the kept epoch (system call `0x93`, first
+   latch; the kernel refuses an older epoch), passes the
    first gate, supplies the secret of the account to the fresh Key Service
    instance, which signals the second latch; the second gate opens the keys.
-5. Service: reports the account to init, which binds the kernel session. The
-   screen never names an account to init. Reply `GRANTED` with the service's
+5. Service: reports the account and the kept epoch to init. Init binds the
+   kernel session only when that is still the current epoch, so a report that
+   was under way during a lock binds nothing. The screen never names an account
+   to init. Reply `GRANTED` with the service's
    count of unlocks in this boot. The screen shows the desktop.
 
 **Lock.** The person, the idle time or init asks. Apps lose input at the
 request, not at the end, and the lock never waits for the service: init calls
 `0x92`, the kernel ends the Key Service instance, scrubs it and advances its
-lock epoch. The adapter sends AUTH1 `LOCK`. During a pending `VERIFY` or
+lock epoch. The kernel answers -8 while a message of the Key Service is pending;
+init then calls again on its next turns, and apps stay without input meanwhile.
+The adapter sends AUTH1 `LOCK`. The service asks init for the same lock; init
+answers -14, already locked, as done, because a failure there would leave the
+service at `Unavailable` for the rest of the boot. During a pending `VERIFY` or
 `ACTIVATE` the service answers `LOCK` and `CANCEL` with `BUSY` today; until the
 service accepts both while it waits (Builder), the adapter sends them when the
 pending reply has arrived or its 30 seconds are over, and drops that reply.
@@ -200,7 +249,8 @@ the machine restarts.
 - The UI workstream can start now, against `AuthBroker` with a test broker that
   returns each value of section 3. Nothing in the screen waits for Builder.
 - Builder: record store, the TPM call, the service loop and the adapter, a Key
-  Service instance per unlock, the start at the screen.
+  Service instance per unlock, the start at the screen, an epoch index per
+  account.
 - A step is accepted natively only: a wrong password never opens the desktop,
   a restart of the screen or of the service leaves the session locked, and keys
   are gone after a lock.
