@@ -6,6 +6,7 @@
 //! also run while the kernel fails: no lock, no allocation, no panic.
 use super::{paging, power, FRAME_COUNT};
 use crate::serial::{self, Line};
+use boot_protocol::disk::{Disk, DISK_OFFSET, DISK_SIZE};
 use boot_protocol::session::{
     beat, Code, Handoff, Record, State, BEAT_OFFSET, PAGE, SESSION_OFFSET, SESSION_SIZE,
 };
@@ -32,6 +33,8 @@ static PREVIOUS: [AtomicU64; 5] = [const { AtomicU64::new(NONE) }; 5];
 const NONE: u64 = u64::MAX;
 /// First port of the running ICH9 TCO timer, or 0.
 static WATCHDOG: AtomicU16 = AtomicU16::new(0);
+/// What the loader recorded about the disk that it started from.
+static mut DISK: Disk = Disk::Rejected;
 const TCO_CONTROL: u16 = 8;
 const TCO_TIME: u16 = 0x12;
 const TCO_HALT: u16 = 1 << 11;
@@ -43,6 +46,14 @@ const SLOW_START: u16 = 100;
 /// First thing in the kernel. A failure before the power tables are read still
 /// stops the machine: there is no validated reset register yet.
 pub fn adopt(info: &BootInfo) {
+    // Before the session page, which can be absent beside a disk record.
+    // SAFETY: The loader's retained BootInfo page, identity mapped here, has
+    // this extension in bounds; any bytes are a valid array. Nothing else runs
+    // yet, and this is the only write of DISK.
+    unsafe {
+        let bytes = ((info.bootinfo_start + DISK_OFFSET) as *const [u8; DISK_SIZE]).read();
+        DISK = Disk::decode(&bytes);
+    }
     // SAFETY: The loader's retained BootInfo page, identity mapped here, has
     // this extension in bounds; any bytes are a valid array.
     let bytes =
@@ -124,6 +135,11 @@ fn fail_for_test() {
         3 => unsafe { asm!("cli", "2: jmp 2b", options(noreturn)) },
         _ => serial::fail(b"TEST_FAILURE"),
     }
+}
+
+pub fn disk() -> Disk {
+    // SAFETY: Copies a value that nothing writes after `adopt`.
+    unsafe { DISK }
 }
 
 pub fn image() -> u64 {

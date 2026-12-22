@@ -76,6 +76,21 @@ impl Disk {
         }
     }
 
+    /// The sector of the kernel's block device from which the volume service
+    /// counts, when the service uses `needed` sectors. `None`: no volume. The
+    /// record names no device, so the `capacity` of this one must be equal.
+    pub fn volume_start(&self, capacity: Option<u64>, needed: u64) -> Option<u64> {
+        match *self {
+            Self::Unavailable => Some(0),
+            Self::Captured { data, sectors, .. }
+                if capacity == Some(sectors) && needed <= data.count =>
+            {
+                Some(data.first)
+            }
+            _ => None,
+        }
+    }
+
     /// The exact bytes the loader writes at `DISK_OFFSET`.
     pub fn to_bytes(&self) -> [u8; DISK_SIZE] {
         let (state, words) = match *self {

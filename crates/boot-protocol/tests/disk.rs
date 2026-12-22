@@ -161,3 +161,19 @@ fn record_layout_is_fixed() {
         assert_eq!(bytes[at..at + 8], word.to_le_bytes());
     }
 }
+
+#[test]
+fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
+    let fits = Some(SECTORS);
+    assert_eq!(TIGHT.volume_start(fits, 680), Some(DATA.first));
+    assert_eq!(TIGHT.volume_start(fits, DATA.count), Some(DATA.first));
+    assert_eq!(TIGHT.volume_start(fits, DATA.count + 1), None);
+    for capacity in [None, Some(0), Some(SECTORS - 1), Some(SECTORS + 1)] {
+        assert_eq!(TIGHT.volume_start(capacity, 680), None, "{capacity:?}");
+    }
+    for capacity in [None, fits] {
+        assert_eq!(Rejected.volume_start(capacity, 680), None);
+        // A separate drive, or none: today's sectors, and the device decides.
+        assert_eq!(Unavailable.volume_start(capacity, u64::MAX), Some(0));
+    }
+}

@@ -4542,6 +4542,12 @@ fn finish(s: &mut State) -> ! {
 pub(super) fn broker_tick(s: &State) {
     advance(s);
 }
+/// PCI slot and sectors of the volume device, when there is one that works.
+#[cfg(feature = "native-system")]
+pub(super) fn device() -> Option<(u8, u64)> {
+    let lane = &runtime().lanes[0];
+    Some((lane.info?.function.slot(), lane.device.as_ref()?.capacity))
+}
 #[cfg(feature = "native-system")]
 pub(super) fn broker_summary() -> ([u64; 3], [u64; 3], bool) {
     let r = runtime();
