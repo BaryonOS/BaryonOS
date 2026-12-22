@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "a87d61b44589db3c1e59f80c3b1e91eae7c608c7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/kernel-host-tests",
+  "task": "Run the kernel unit tests of three host-compilable modules through capability-core harnesses.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test infrastructure only: 19 existing kernel unit tests now run in hosted jobs; it proves no criterion."
+}

@@ -157,10 +157,6 @@
   "fs_protected_names_only": {
    "text": "Protected files are searched by name only."
   },
-  "fs_not_for_protected": {
-   "text": "Not possible for protected files yet. Nothing changed.",
-   "critical": true
-  },
   "fs_protected_unavailable": {
    "text": "Protected files are unavailable. Other files still work.",
    "critical": true
@@ -277,10 +273,6 @@
   },
   "fs_protected_names_only_compact": {
    "text": "Protected: searched by name only."
-  },
-  "fs_not_for_protected_compact": {
-   "text": "Not for protected files yet.",
-   "critical": true
   },
   "fs_protected_unavailable_compact": {
    "text": "Protected files unavailable.",
@@ -1400,6 +1392,24 @@
   },
   "power": {
    "text": "Power"
+  },
+  "fs_answer_question": {
+   "text": "Answer the question on the screen.",
+   "context": "Status line in Files while a permission question is open on the trusted screen",
+   "critical": true
+  },
+  "fs_not_allowed": {
+   "text": "Not allowed. Nothing changed.",
+   "context": "Status line: the person or the system refused the action",
+   "critical": true
+  },
+  "editor_export": {
+   "text": "Export",
+   "context": "Button in the text editor: save a copy without protection"
+  },
+  "editor_export_hint": {
+   "text": "Export unprotected copy · Ctrl+G",
+   "context": "Tooltip of that button with its keyboard shortcut; Ctrl+G stays as it is"
   }
  }
 }

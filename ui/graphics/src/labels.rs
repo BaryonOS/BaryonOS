@@ -59,7 +59,6 @@ catalog! {
     fs_protected: "Protected files", "Beveiligde bestanden";
     fs_protected_title: "Protected", "Beveiligd";
     fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
-    fs_not_for_protected: "Not possible for protected files yet. Nothing changed.", "Nog niet mogelijk voor beveiligde bestanden. Er is niets gewijzigd.";
     fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
     fs_protected_read_only: "This device cannot save protected files yet. Text stays open.", "Dit apparaat kan nog geen beveiligde bestanden opslaan. Tekst blijft open.";
     fs_protected_full: "No room for a protected file. Empty its Recently deleted.", "Geen plaats voor een beveiligd bestand. Leeg Recent verwijderd bij Beveiligde bestanden.";
@@ -92,7 +91,6 @@ catalog! {
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
     fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
-    fs_not_for_protected_compact: "Not for protected files yet.", "Nog niet voor beveiligde bestanden.";
     fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligde bestanden onbereikbaar.";
     fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd opslaan kan nog niet.";
     fs_protected_full_compact: "Full. Empty Recently deleted.", "Vol. Leeg Recent verwijderd.";
@@ -445,6 +443,10 @@ catalog! {
     keyboard_numbers: "Numbers", "Cijfers";
     keyboard_symbols: "Symbols", "Symbolen";
     power: "Power", "Aan/uit";
+    fs_answer_question: "Answer the question on the screen.", "Beantwoord de vraag op het scherm.";
+    fs_not_allowed: "Not allowed. Nothing changed.", "Niet toegestaan. Er is niets gewijzigd.";
+    editor_export: "Export", "Exporteren";
+    editor_export_hint: "Export unprotected copy · Ctrl+G", "Onbeveiligde kopie exporteren · Ctrl+G";
 }
 
 #[cfg(feature = "locale-nl")]

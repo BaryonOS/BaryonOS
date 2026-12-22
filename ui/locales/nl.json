@@ -248,11 +248,6 @@
    "source": "cb248629",
    "status": "ai-verified"
   },
-  "fs_not_for_protected": {
-   "text": "Nog niet mogelijk voor beveiligde bestanden. Er is niets gewijzigd.",
-   "source": "abe470e4",
-   "status": "ai-verified"
-  },
   "fs_protected_unavailable": {
    "text": "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.",
    "source": "a9382c2f",
@@ -411,11 +406,6 @@
   "fs_protected_names_only_compact": {
    "text": "Beveiligd: alleen op naam gezocht.",
    "source": "f4f34492",
-   "status": "ai-verified"
-  },
-  "fs_not_for_protected_compact": {
-   "text": "Nog niet voor beveiligde bestanden.",
-   "source": "e40b48dd",
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
@@ -2177,6 +2167,26 @@
    "text": "Aan/uit",
    "source": "848e9656",
    "status": "ai-verified"
+  },
+  "fs_answer_question": {
+   "text": "Beantwoord de vraag op het scherm.",
+   "source": "51cf134b",
+   "status": "machine-translated"
+  },
+  "fs_not_allowed": {
+   "text": "Niet toegestaan. Er is niets gewijzigd.",
+   "source": "108aba6f",
+   "status": "machine-translated"
+  },
+  "editor_export": {
+   "text": "Exporteren",
+   "source": "36648955",
+   "status": "machine-translated"
+  },
+  "editor_export_hint": {
+   "text": "Onbeveiligde kopie exporteren · Ctrl+G",
+   "source": "4a6b2dc5",
+   "status": "machine-translated"
   }
  }
 }

@@ -639,6 +639,10 @@ mod tests {
         let mut changed = image();
         changed[12345] ^= 0x80;
         assert_eq!(verify_image(&manifest, &changed), Err(Reject::Digest));
+        // The update service hashes in parts and has no other check of the image.
+        let mut parts = ImageDigest::new(&manifest);
+        parts.update(&changed);
+        assert_eq!(parts.finish(&manifest), Err(Reject::Digest));
         assert_eq!(
             verify_image(&manifest, &image()[..69_999]),
             Err(Reject::Digest)
@@ -683,6 +687,7 @@ mod tests {
             active: 1,
             generation: 7,
         };
+        assert_eq!([manifest_sector(0), manifest_sector(1)], [1, 32_776]);
         let bytes = header.encode();
         assert_eq!(Header::decode(&bytes), Ok(header));
         let mut bad_active = bytes;
@@ -810,6 +815,26 @@ mod tests {
     }
 
     #[test]
+    fn the_largest_values_are_accepted_and_one_wrong_key_id_is_not() {
+        let (bytes, manifest, anchors) = signed(1);
+        assert_eq!(manifest.min_version, manifest.version);
+        assert_eq!(verify_manifest(&bytes, &anchors), Ok(manifest));
+        let full = Manifest {
+            image_length: MAX_IMAGE_LEN,
+            ..manifest
+        };
+        let mut unsigned = bytes;
+        unsigned[..SIGNED_LEN].copy_from_slice(&full.signed_bytes());
+        assert_eq!(Manifest::decode(&unsigned), Ok(full));
+        let mut other_key = bytes;
+        other_key[76] ^= 1;
+        assert_eq!(
+            verify_manifest(&other_key, &anchors),
+            Err(Reject::UnknownKey)
+        );
+    }
+
+    #[test]
     fn install_decisions_never_target_the_active_slot_or_go_backwards() {
         let (_, v2, _) = signed(2);
         let header = Header {
@@ -822,6 +847,14 @@ mod tests {
                 target: 1,
                 version: 2
             }
+        );
+        let own_minimum = Manifest {
+            min_version: 2,
+            ..v2
+        };
+        assert_eq!(
+            decide(&header, 1, 1, Ok(own_minimum)),
+            decide(&header, 1, 1, Ok(v2))
         );
         assert_eq!(decide(&header, 2, 2, Ok(v2)), Decision::UpToDate);
         assert_eq!(
