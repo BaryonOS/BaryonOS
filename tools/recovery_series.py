@@ -12,16 +12,20 @@ command of that report with another fault, on a fresh disk and fresh firmware va
              "hang" is a loop. It is recorded but nothing is replaced yet, so such a run
              ends as "stopped" with its detection time.
              "none", for component "system" and expected "undisturbed": no fault for QUIET_S;
-             T0 is the ready session and T1 any fault, hang or replacement that is reported
+             T0 is the ready session and T1 any fault, hang or replacement that is reported;
+             such a report before the ready session ends the run as "stopped", "early-report"
   load       "idle", or "processor": the calculator app loops from tick LOAD_TICK
   T0..T3     host monotonic time at which these serial lines arrive: RECOVERY:T0,
              WINDOW:FAULT_SLOT or EXIT_SLOT, then for the network SERVICE:RESTART_SLOT and
-             the new NIC record, for the display PRESENTATION_RETIRED and RESTART_GENERATION
+             the new NIC record, for the display PRESENTATION_RETIRED and the ready report
+             (WINDOW:INITMASK:31) that follows RESTART_GENERATION
   T4         network: the line of the new lease, which stands for the first correct answer;
              no client request is made. Display: the menu is on the screen again after its
              key, equal to a capture before the fault except for SAME of the pixels (clock)
 
 Other tasks and saves are not checked, so tasks are 0 of 0 and lost_confirmed is null.
+With more than one core group, the seed fixes neither which runs overlap nor which
+cores a run gets, and a run line cannot record them.
 """
 from __future__ import annotations
 
@@ -35,6 +39,7 @@ import random
 import re
 import selectors
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -57,6 +62,8 @@ QUIET_S = 60
 LOAD_TICK = 900
 LOADS = {"idle": [], "processor": [f"7 2 {LOAD_TICK} 1"]}
 REPORTS = (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT", b"SERVICE:SILENT")
+# Each of these in a run without a fault is a false one.
+DETECTIONS = (*REPORTS, b"SERVICE:RESTART_SLOT", b"WINDOW:RESTART_GENERATION")
 FAILURE = net.FAILURE
 MENU = "meta_l"
 # Share of the pixels that may differ: far below the menu, above the clock.
@@ -81,6 +88,7 @@ class Points:
         self.slot, self.display = SLOTS[component], component == "display"
         self.times: dict[str, int] = {}
         self.outcome = None
+        self.cause = None
         self.ready = False
         self.replacements = 0
 
@@ -93,12 +101,15 @@ class Points:
             self.ready = True
             if self.slot is None:
                 self.times.setdefault("T0", now)
+            elif self.display and self.replacements:
+                self.times.setdefault("T3", now)
         if name == b"RECOVERY:T0" and value == self.slot:
             self.times.setdefault("T0", now)
         elif "T0" not in self.times:
-            return
+            if self.slot is None and name in DETECTIONS:
+                self.outcome, self.cause = "stopped", "early-report"
         elif self.slot is None:
-            if name in (*REPORTS, b"SERVICE:RESTART_SLOT"):
+            if name in DETECTIONS:
                 self.times.setdefault("T1", now)
         elif name in REPORTS and value == self.slot:
             self.times.setdefault("T1", now)
@@ -106,7 +117,6 @@ class Points:
             if name == b"WINDOW:PRESENTATION_RETIRED":
                 self.times.setdefault("T2", now)
             elif name == b"WINDOW:RESTART_GENERATION" and "T2" in self.times:
-                self.times.setdefault("T3", now)
                 self.replacements += 1
                 self.ready = False
         elif name == b"SERVICE:RESTART_SLOT" and value == self.slot:
@@ -168,6 +178,13 @@ class Screen(threading.Thread):
                 self.cause = "screen-" + type(error).__name__.lower()
         finally:
             if descriptor is not None:
+                if self.found is None:
+                    try:
+                        # No picture rather than an old one.
+                        (self.directory / "screen.ppm").unlink(missing_ok=True)
+                        self.capture()
+                    except Exception:  # the run keeps its own cause
+                        pass
                 self.qmp.close()
                 os.close(descriptor)
 
@@ -189,10 +206,9 @@ class Screen(threading.Thread):
         if same(before, menu) or "T0" in self.points.times:
             self.cause = "no-reference"
             return
-        self.until(lambda: "T3" in self.points.times, 0.005)
         # One press when the programs report ready, because the key also closes the menu.
         # That report never sets T4; a wrong one costs this run at least two seconds.
-        self.until(lambda: self.points.ready, 0.002)
+        self.until(lambda: "T3" in self.points.times and self.points.ready, 0.002)
         pressed = 0.0
         while not self.stopped.is_set():
             if time.monotonic() - pressed > 2:
@@ -237,7 +253,8 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
             process = subprocess.Popen(command, cwd=directory, env=net.environment(), stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=stderr)
             if points.display:
-                screen = Screen(directory, process, points, began + START_S)
+                # The latest end of the run, and time for the last picture.
+                screen = Screen(directory, process, points, began + START_S + RECOVERY_S + 5)
                 screen.start()
             try:
                 with selectors.DefaultSelector() as selector:
@@ -276,21 +293,31 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
                             points.outcome, cause = None, "kernel-failure"
                             break
                 total = busy(cores) - before
+                cause = cause or points.cause
             finally:
                 if screen:
                     # The thread ends before the process is collected, so only this run waits for it.
                     screen.stopped.set()
                     screen.join(2)
-                process.kill()
-                # Processor time of this child alone; /proc here shows the process numbers of the host.
-                _, status, usage = os.wait4(process.pid, 0)
-                process.returncode = os.waitstatus_to_exitcode(status)
+                usage = None
+                try:
+                    # Not Popen.kill(): it collects an ended child and drops its resource numbers.
+                    if process.returncode is None:
+                        os.kill(process.pid, signal.SIGKILL)
+                    # Processor time of this child alone; /proc here shows the process numbers of the host.
+                    _, status, usage = os.wait4(process.pid, 0)
+                    process.returncode = os.waitstatus_to_exitcode(status)
+                except (ChildProcessError, ProcessLookupError):  # the QMP client collected it
+                    process.wait()
                 process.stdout.close()
-                if screen and points.outcome is None and (directory / "screen.ppm").exists():
+                if (screen and not screen.is_alive() and points.outcome is None
+                        and (directory / "screen.ppm").exists()):
                     # The last picture shows why a display run got no T4.
                     shutil.copyfile(directory / "screen.ppm", logs / f"{case['case']}-{run}.ppm")
     second = os.sysconf("SC_CLK_TCK")
-    elapsed, own = (time.monotonic() - began) * second * len(cores), (usage.ru_utime + usage.ru_stime) * second
+    elapsed = (time.monotonic() - began) * second * len(cores)
+    # Without the numbers, foreign_load is an upper bound: the machine's own time counts too.
+    own = (usage.ru_utime + usage.ru_stime) * second if usage else 0
     if cause is None and points.replacements > 1 and points.outcome == "recovered":
         cause = "repeated-replacement"
     if cause is None and screen and screen.presses > 1 and points.outcome == "recovered":
@@ -364,7 +391,8 @@ def main() -> int:
     parser.add_argument("runs", type=Path,
                         help="new file; raw logs and the last picture of a failed display run go to a directory beside it")
     parser.add_argument("--cores", type=lambda t: [int(c) for c in t.split(",")], required=True,
-                        help="host cores for the series, such as 8,9,10,11")
+                        help="host cores for the series, such as 8,9,10,11; with more than one group, "
+                             "the cores of a run are neither fixed by the seed nor recorded")
     parser.add_argument("--cores-per-run", type=int, default=2)
     parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
     args = parser.parse_args()
