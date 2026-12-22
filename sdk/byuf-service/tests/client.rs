@@ -2,7 +2,11 @@
 #[path = "../../byuf-project/tests/common/mod.rs"]
 mod common;
 
-use byuf_client::{wire, wire::Status, Client, Error};
+use byuf_client::{
+    wire,
+    wire::{ask, outcome, Status},
+    Client, Error,
+};
 use byuf_service::Service;
 use common::{broker, document_in, random, Host, Memory, Noise, Port, Shared};
 use keyring_core::Service as Keys;
@@ -149,6 +153,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
         volume: VolumeService::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
         ticks: 0,
@@ -166,19 +171,19 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
     })));
     test(&link, &host);
 }
-fn approve(link: &Wire, object: u64, revision: u64, version: u64) {
+/// The user answers in the trusted shell.
+fn answer(link: &Wire, number: u32, part: u8) {
     let h = wire::Header {
-        op: wire::op::APPROVE_RESTORE,
-        object,
-        revision,
-        version,
+        op: wire::op::ANSWER,
+        part,
+        total: number,
         ..Default::default()
     };
     let l = &mut *link.0.borrow_mut();
     let out = l
         .service
         .handle(&frame(SHELL, wire::TAG, &h.encode()), &mut l.rng);
-    assert_eq!(payload(&out.unwrap())[2], 0);
+    assert!(out.is_none());
 }
 fn refused<T>(s: Status) -> Result<T, Error> {
     Err(Error::Refused(s))
@@ -220,9 +225,14 @@ fn files_can_do_everything_with_a_project() {
         assert_eq!(e.listed.retained, [3, 2]);
         assert!(e.stored > 2048);
 
-        // An older version, after the user confirmed it.
+        // An older version, after the user allowed it.
         assert_eq!(c.restore(2), refused(Status::NotApproved));
-        approve(link, 24, 4, 2);
+        assert_eq!(c.ask(ask::RESTORE, 9), refused(Status::Missing));
+        let n = c.ask(ask::RESTORE, 2).unwrap();
+        assert_eq!(c.asked(n), Ok(outcome::WAITING));
+        assert_eq!(c.ask(ask::EXPORT, 0), refused(Status::Busy));
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(c.asked(n), Ok(outcome::ALLOWED));
         assert_eq!(c.restore(2), Ok(5));
         assert_eq!(c.read(wire::part::MARKDOWN, &mut out), Ok(wire::DATA));
         assert_eq!(c.search(&"a".repeat(wire::DATA)), Ok(true));
@@ -230,6 +240,10 @@ fn files_can_do_everything_with_a_project() {
         assert_eq!(c.list(24).unwrap().unwrap().listed.retained, [4, 3]);
         c.close();
         assert_eq!(c.open_project(), None);
+        let n = c.ask_recover(24, 6, 4).unwrap();
+        answer(link, n, outcome::REFUSED);
+        assert_eq!(c.asked(n), Ok(outcome::REFUSED));
+        assert_eq!(c.recover(24, 6, 4), refused(Status::NotApproved));
 
         assert_eq!(c.trash(24, 5), refused(Status::Stale));
         assert_eq!(c.trash(24, 6), Ok(7));
