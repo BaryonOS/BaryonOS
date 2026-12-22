@@ -83,7 +83,7 @@ class UiTextTests(unittest.TestCase):
         errors, report, generated = self.run_check()
         self.assertEqual((errors, generated), ([], LABELS))
         self.assertEqual(report, ["en: 3 messages, 0 critical", "nl: 3/3 current, 0 stale, 0 missing, 0 obsolete, 0 over the expansion allowance; "
-                                  "critical independently reviewed 0/0"])
+                                  "critical verified by a model 0, reviewed by a person 0 of 0"])
 
     def test_labels_are_generated_from_the_sources(self):
         english = {**ENGLISH, "save": {"text": "Store"}, "open": {"text": "Open", "context": "Button", "critical": True}}
@@ -158,8 +158,21 @@ class UiTextTests(unittest.TestCase):
             self.assertEqual(report[:3], [
                 "en: 3 messages, 1 critical",
                 "de: 1/3 current, 0 stale, 2 missing, 0 obsolete, 1 over the expansion allowance; "
-                f"critical independently reviewed {reviewed}/1",
+                f"critical verified by a model 0, reviewed by a person {reviewed} of 1",
                 "  long: save"])
+
+    def test_a_verified_status_holds_only_for_the_listed_text(self):
+        for listed in ("Speichern", "Sichern", None):
+            with tempfile.TemporaryDirectory() as folder:
+                write_locales(folder, de={"save": entry("Speichern", status="ai-verified")})
+                if listed:
+                    Path(folder, checker.VERIFIED).write_text(
+                        checker.verified_digest("de", "save", "Save", listed) + "\n", encoding="utf-8")
+                errors = checker.check(LABELS, ATLAS, Path(folder))[0]
+            if listed == "Speichern":
+                self.assertEqual(errors, [])
+            else:
+                self.assert_error("is only for a text listed", errors)
 
     def test_stale_missing_and_obsolete_translations_do_not_fail(self):
         errors, report, _ = self.run_check(de={"save": entry("Speichern ő", english="Store"), "gone": entry("Weg")})
