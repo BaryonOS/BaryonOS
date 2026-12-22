@@ -65,6 +65,7 @@ catalog! {
     fs_input_lost: "Input lost. Your text stays open.", "Invoer onderbroken. Je tekst blijft open.";
     fs_clipboard_too_long: "This selection does not fit the clipboard yet.", "Deze selectie past nog niet op het klembord.";
     fs_clipboard_unavailable: "Copy or paste interrupted. Try again.", "Kopiëren of plakken onderbroken. Probeer opnieuw.";
+    fs_protected_project: "Files cannot open or restore this project yet.", "Bestanden kan dit project nog niet openen of terugzetten.";
     fs_invalid_utf8: "This file is not valid UTF-8 text.", "Dit bestand is geen geldige UTF-8-tekst.";
     fs_no_free_object: "No space for a new document.", "Er is geen ruimte voor een nieuw document.";
     fs_readonly_change_denied: "Read-only. Changes are not allowed.", "Alleen lezen: wijzigen is niet toegestaan.";
@@ -90,6 +91,7 @@ catalog! {
     fs_input_lost_compact: "Input lost. Text open.", "Invoer onderbroken; tekst open.";
     fs_clipboard_too_long_compact: "Selection too large for clipboard.", "Selectie te groot voor klembord.";
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
+    fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
     fs_invalid_utf8_compact: "Not valid UTF-8 text.", "Geen geldige UTF-8-tekst.";
     fs_no_free_object_compact: "No space for new document.", "Geen ruimte voor nieuw document.";
     fs_readonly_change_denied_compact: "Read-only. Cannot change.", "Alleen lezen: wijzigen kan niet.";

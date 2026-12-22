@@ -7,8 +7,15 @@ pub enum Kind {
 }
 
 pub const MAX_BYTES: usize = 64_896;
+const SIGNATURE: &[u8; 8] = b"BYUF\r\n\x1a\n";
+
+/// Any project or transfer, supported or not. The first eight bytes suffice.
+pub fn is_project(bytes: &[u8]) -> bool {
+    bytes.starts_with(SIGNATURE)
+}
+
 pub fn identify(bytes: &[u8]) -> Option<Kind> {
-    if !bytes.starts_with(b"BYUF\r\n\x1a\n") {
+    if !is_project(bytes) {
         return None;
     }
     let n = bytes.len();
