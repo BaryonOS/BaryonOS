@@ -34,7 +34,7 @@ def transcript(case="normal", **changes):
 
 # Host-only opaque fixtures with the committed B02 shapes; no key is involved.
 SEALED_FIXTURE = bytes(range(1, 25)) + bytes((i * 29 + 5) & 0xFF for i in range(144))
-KEYSTATE_FIXTURE = KEYSTATE_HEADER + bytes((i * 31 + 7) & 0xFF for i in range(88))
+KEYSTATE_FIXTURE = KEYSTATE_HEADER + bytes((i * 31 + 7) & 0xFF for i in range(96))
 
 
 def system_image() -> bytes:
@@ -1352,7 +1352,7 @@ def relay_transcript(case="relay", ticks=None, **changes):
 def relay_oracle() -> dict:
     """Relay disk shape on top of the normal fixture: key-state revisions 3, 2, 1."""
     oracle = volume_disk.analyse(system_image(), OPAQUE_OBJECTS)
-    blobs = [KEYSTATE_HEADER + bytes([n]) * 24 + bytes((i * 31 + n) & 0xFF for i in range(64))
+    blobs = [KEYSTATE_HEADER + bytes([n]) * 24 + bytes((i * 31 + n) & 0xFF for i in range(72))
              for n in (3, 2, 1)]
     item = oracle["objects"][KEYSTATE_OBJECT]
     template = item["versions"][0]
@@ -1422,7 +1422,7 @@ class RelayHarnessTests(unittest.TestCase):
                 ("wrong generation", lambda o: o.update(generation=6), checksum),
                 ("other object", lambda o: o["objects"][9].update(present=True), checksum),
                 ("wrong header", lambda o: o["objects"][KEYSTATE_OBJECT]["versions"][2].update(
-                    content_hex=(b"NOSKEY02" + bytes(112)).hex()), checksum)):
+                    content_hex=(b"NOSKEY02" + bytes(120)).hex()), checksum)):
             bad = copy.deepcopy(good)
             mutate(bad)
             with self.subTest(name), self.assertRaises(ValueError):

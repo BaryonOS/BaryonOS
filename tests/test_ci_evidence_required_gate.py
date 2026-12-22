@@ -23,6 +23,7 @@ class RequiredGateEvidenceTests(unittest.TestCase):
         for workflow, job, report in [
             ("storage-resilience", "s08", "build/ci-s08/s08-storage-resilience.json"),
             ("volume-acceptance", "m6e", "build/ci-m6e/volume-gate.json"),
+            ("volume-acceptance", "m6e-mutants", "build/ci-m6e/volume-mutants.json"),
         ]:
             config = yaml.load(
                 (ROOT / f".github/workflows/{workflow}.yml").read_text(),

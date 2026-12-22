@@ -41,7 +41,7 @@ fn enter() -> Shell {
     }
     assert_eq!(shell.page(), Page::Settings);
     // Accessibility holds both the theme and the motion control.
-    click(&mut shell, settings::CATEGORIES[8].0);
+    click(&mut shell, UI.accessibility);
     shell
 }
 fn click(shell: &mut Shell, label: &str) {
@@ -726,7 +726,7 @@ fn failed_replies_keep_the_record_and_flag_it_not_saved() {
     assert_eq!(shell.notice(), "");
     shell.open(Page::Settings);
     assert_eq!(shell.notice(), UI.settings_not_saved);
-    click(&mut shell, settings::CATEGORIES[8].0);
+    click(&mut shell, UI.accessibility);
     // A confirmed change clears both the flag and the visible warning.
     click_theme(&mut shell);
     let (set, frame) = request(&mut shell);
@@ -1007,7 +1007,7 @@ fn an_unconfirmed_change_stays_not_saved_until_a_stored_record_matches_it() {
             );
             shell.open(Page::Desktop);
             shell.open(Page::Settings);
-            click(&mut shell, settings::CATEGORIES[8].0);
+            click(&mut shell, UI.accessibility);
             assert_eq!(shell.notice(), UI.settings_not_saved);
         }
         click_theme(&mut shell);
@@ -1407,4 +1407,37 @@ fn existing_settings_calls_keep_the_confirmed_primary_button() {
     assert!(desired.right_primary());
     assert!(desired.reduced_motion());
     assert_eq!(desired.text_scale_percent(), 125);
+}
+
+#[test]
+fn timers_require_confirmation_and_survive_other_edits() {
+    let light = committed_light();
+    let mut shell = connected(COMMITTED, light);
+    click(&mut shell, UI.display);
+    click(&mut shell, UI.blank_never);
+    let (set, frame) = request(&mut shell);
+    assert_eq!((set.op, set.value), (proto::OP_SET, light | 1 << 50));
+    assert_eq!(shell.settings().timers.blank_minutes(), 0);
+    assert!(deliver(&mut shell, &frame, FAILED, light));
+    assert_eq!(shell.settings().timers.blank_minutes(), 0);
+    let (_, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, light));
+    assert_eq!(shell.notice(), UI.settings_not_saved);
+
+    click(&mut shell, UI.blank_never);
+    let (set, frame) = request(&mut shell);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    assert_eq!(shell.notice(), "");
+    click(&mut shell, UI.lock_5);
+    let (set, frame) = request(&mut shell);
+    assert_eq!(set.value, light | 1 << 50 | 1 << 53);
+    assert!(deliver(&mut shell, &frame, COMMITTED, set.value));
+    let timers = shell.settings().timers;
+    assert_eq!((timers.blank_minutes(), timers.lock_minutes()), (1, 15));
+
+    // An unrelated edit writes the full record and keeps both timers.
+    click(&mut shell, UI.accessibility);
+    click(&mut shell, UI.primary_left);
+    let (set, _) = request(&mut shell);
+    assert_eq!(set.value, light | 1 << 49 | 1 << 50 | 1 << 53);
 }

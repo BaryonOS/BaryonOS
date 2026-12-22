@@ -443,8 +443,8 @@ fn persistent_snapshot_preserves_exact_allocations_revocations_and_record_keys()
         info,
         SnapshotInfo {
             generation: 4,
-            created: [2, 1],
-            revoked: [2, 0]
+            created: [2, 1, 0, 0],
+            revoked: [2, 0, 0, 0]
         }
     );
     let (mut restored, mut other) = ready(11);
@@ -503,8 +503,8 @@ fn merging_divergent_revocations_creates_a_new_generation_without_resurrection()
         .restore_persistent(&VOLUME, &SECRET, &right_blob, 0, &mut source)
         .unwrap();
     assert_eq!(merged.generation, 4);
-    assert_eq!(merged.created, [2, 0]);
-    assert_eq!(merged.revoked, [3, 0]);
+    assert_eq!(merged.created, [2, 0, 0, 0]);
+    assert_eq!(merged.revoked, [3, 0, 0, 0]);
     let (merged_blob, _) = export(&mut left, &mut source);
     assert_eq!(
         right.restore_persistent(&VOLUME, &SECRET, &merged_blob, 4, &mut other),
@@ -537,8 +537,8 @@ fn importing_an_older_divergent_branch_advances_the_current_generation() {
         .restore_persistent(&VOLUME, &SECRET, &older, 0, &mut source)
         .unwrap();
     assert_eq!(merged.generation, 6);
-    assert_eq!(merged.created, [2, 2]);
-    assert_eq!(merged.revoked, [3, 0]);
+    assert_eq!(merged.created, [2, 2, 0, 0]);
+    assert_eq!(merged.revoked, [3, 0, 0, 0]);
 }
 
 #[test]
@@ -549,8 +549,8 @@ fn fully_allocated_and_revoked_domain_survives_persistent_restore() {
         original.revoke(1, index as u8).unwrap();
     }
     let (blob, info) = export(&mut original, &mut source);
-    assert_eq!(info.created, [0, 16]);
-    assert_eq!(info.revoked, [0, u16::MAX]);
+    assert_eq!(info.created, [0, 16, 0, 0]);
+    assert_eq!(info.revoked, [0, u16::MAX, 0, 0]);
     let (mut restored, mut other) = ready(34);
     assert_eq!(
         restored.restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut other),

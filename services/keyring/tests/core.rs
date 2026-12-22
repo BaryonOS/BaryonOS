@@ -9,8 +9,8 @@ use hkdf::Hkdf;
 use keyring_core::health::{Health, HealthFailure, APT_CUTOFF, APT_WINDOW, RCT_CUTOFF};
 use keyring_core::wire::{self, Header};
 use keyring_core::{
-    Drbg, EntropySource, Service, State, Status, KEYS_PER_DOMAIN, MAX_PLAINTEXT, MAX_SEALED,
-    RECOVERY_BLOB, RESEED_ENTROPY, RESEED_INTERVAL, SECRET_BYTES, STARTUP_ENTROPY,
+    Drbg, EntropySource, Service, State, Status, DOMAINS, KEYS_PER_DOMAIN, MAX_PLAINTEXT,
+    MAX_SEALED, RECOVERY_BLOB, RESEED_ENTROPY, RESEED_INTERVAL, SECRET_BYTES, STARTUP_ENTROPY,
 };
 use sha2::Sha256;
 
@@ -268,7 +268,7 @@ fn seal_unseal_round_trip_binds_domain_index_and_rejects_tampering() {
         service.unseal(0, 7, &sealed[..len], &mut source, &mut plain),
         Err(Status::BadHandle)
     );
-    assert_eq!(service.generate(2, &mut source), Err(Status::Invalid));
+    assert_eq!(service.generate(DOMAINS, &mut source), Err(Status::Invalid));
     let mut big = [0u8; MAX_SEALED];
     assert_eq!(
         service.seal(0, k0, &[0u8; MAX_PLAINTEXT + 1], &mut source, &mut big),
@@ -335,7 +335,7 @@ fn recovery_restores_keys_and_revocations_into_another_instance() {
         b.unseal(0, k0, &sealed[..len], &mut other, &mut plain),
         Err(Status::BadHandle)
     );
-    assert_eq!(b.restore(&secret, &blob, &mut other), Ok(2));
+    assert_eq!(b.restore(&secret, &blob, &mut other), Ok(DOMAINS));
     let n = b
         .unseal(0, k0, &sealed[..len], &mut other, &mut plain)
         .unwrap();
@@ -368,7 +368,7 @@ fn older_recovery_preserves_revocations_and_cannot_reissue_indices() {
     let issued_after_export = service.generate(0, &mut source).unwrap();
     assert_eq!(issued_after_export, 2);
 
-    assert_eq!(service.restore(&secret, &blob, &mut source), Ok(2));
+    assert_eq!(service.restore(&secret, &blob, &mut source), Ok(DOMAINS));
     let mut plain = [0u8; MAX_PLAINTEXT];
     assert_eq!(
         service.unseal(0, k0, &sealed[..length], &mut source, &mut plain),
@@ -424,7 +424,7 @@ fn used_service_rejects_another_master_without_losing_revocation_history() {
         "issuing a key binds the service to its master lineage"
     );
     a.revoke(0, key).unwrap();
-    assert_eq!(a.restore(&secret_a, &blob_a, &mut source), Ok(2));
+    assert_eq!(a.restore(&secret_a, &blob_a, &mut source), Ok(DOMAINS));
     assert_eq!(
         a.seal(0, key, b"x", &mut source, &mut out),
         Err(Status::Revoked)
@@ -555,7 +555,7 @@ fn wire_headers_are_canonical_and_bounded() {
     assert_eq!(decoded.op, wire::SEAL | wire::REPLY);
     assert_eq!(decoded.status, Status::Auth.code());
     assert_eq!(decoded.length, 0, "error replies carry no body");
-    assert_eq!(wire::body_bounds(wire::RESTORE), Some((108, 108)));
+    assert_eq!(wire::body_bounds(wire::RESTORE), Some((112, 112)));
     assert_eq!(wire::body_bounds(wire::UNSEAL), Some((40, MAX_SEALED)));
     assert_eq!(wire::body_bounds(0x42), None);
     assert_eq!(Status::from_code(-5), Status::Auth);
