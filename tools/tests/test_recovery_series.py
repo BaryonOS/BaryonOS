@@ -1,7 +1,9 @@
 """The recovery series records the points in order and picks the same moments again."""
+import os
 from pathlib import Path
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import recovery_series as series
@@ -40,6 +42,16 @@ class RecoverySeries(unittest.TestCase):
             found.line(line + b"\n", now)
         self.assertEqual((found.ready, found.outcome, found.times), (True, None, {"T0": 2, "T1": 3, "T2": 4, "T3": 5}))
         self.assertRegex(series.fault(7, CASE | {"component": "display"}, 1), r"^4 0 ")
+
+    def test_the_screen_thread_ends_with_its_run(self):
+        # No process is asked: the run tells the thread that it is over.
+        screen = series.Screen(None, None, series.Points("display"), 0)
+        screen.stopped.set()
+        with self.assertRaises(InterruptedError):
+            screen.until(lambda: False, 0)
+        with mock.patch.object(series.net.LinkControl, "_connect", return_value=(mock.Mock(), os.dup(0))):
+            screen.run()
+        self.assertIsNone(screen.cause)
 
     def test_pictures_are_compared_by_pixel(self):
         one = b"P6\n100 20\n255\n" + bytes(6000)

@@ -146,6 +146,9 @@ class Screen(threading.Thread):
         self.directory, self.process, self.points, self.end = directory, process, points, end
         self.found: int | None = None
         self.cause = None
+        self.presses = 0
+        # Set by the run when it is over; the thread never asks the process itself.
+        self.stopped = threading.Event()
 
     def capture(self) -> bytes:
         path = self.directory / "screen.ppm"
@@ -161,16 +164,22 @@ class Screen(threading.Thread):
             self.qmp, descriptor = net.LinkControl._connect(self.directory, self.process, self.end)
             self.measure()
         except Exception as error:  # recorded as the cause of this run
-            if self.process.poll() is None:
+            if not self.stopped.is_set():
                 self.cause = "screen-" + type(error).__name__.lower()
         finally:
             if descriptor is not None:
                 self.qmp.close()
                 os.close(descriptor)
 
+    def until(self, done, pause: float) -> None:
+        """Waits for `done()`. A run that is over ends the thread, without a cause."""
+        while not done():
+            if self.stopped.is_set():
+                raise InterruptedError
+            time.sleep(pause)
+
     def measure(self) -> None:
-        while not self.points.ready:
-            time.sleep(0.05)
+        self.until(lambda: self.points.ready, 0.05)
         time.sleep(1)
         before = self.capture()
         self.key(MENU)
@@ -180,16 +189,15 @@ class Screen(threading.Thread):
         if same(before, menu) or "T0" in self.points.times:
             self.cause = "no-reference"
             return
-        while "T3" not in self.points.times:
-            time.sleep(0.005)
+        self.until(lambda: "T3" in self.points.times, 0.005)
         # One press when the programs report ready, because the key also closes the menu.
         # That report never sets T4; a wrong one costs this run at least two seconds.
-        while not self.points.ready:
-            time.sleep(0.002)
+        self.until(lambda: self.points.ready, 0.002)
         pressed = 0.0
-        while self.process.poll() is None:
+        while not self.stopped.is_set():
             if time.monotonic() - pressed > 2:
                 self.key(MENU)
+                self.presses += 1
                 pressed = time.monotonic()
             # Captures without a pause double the time the guest needs to draw the menu.
             time.sleep(0.05)
@@ -269,6 +277,10 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
                             break
                 total = busy(cores) - before
             finally:
+                if screen:
+                    # The thread ends before the process is collected, so only this run waits for it.
+                    screen.stopped.set()
+                    screen.join(2)
                 process.kill()
                 # Processor time of this child alone; /proc here shows the process numbers of the host.
                 _, status, usage = os.wait4(process.pid, 0)
@@ -281,6 +293,9 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
     elapsed, own = (time.monotonic() - began) * second * len(cores), (usage.ru_utime + usage.ru_stime) * second
     if cause is None and points.replacements > 1 and points.outcome == "recovered":
         cause = "repeated-replacement"
+    if cause is None and screen and screen.presses > 1 and points.outcome == "recovered":
+        # The first key did not open the menu, so T4 is up to two seconds late.
+        cause = "repeated-key"
     (logs / f"{case['case']}-{run}.txt").write_bytes(log)
     return {"case": case["case"], "run": run, "outcome": points.outcome or "stopped", "times": points.times,
             "cause": cause, "lost_confirmed": None, "tasks_ok": 0, "tasks_total": 0,
