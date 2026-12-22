@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "cbe4988908a19d17c80fba78213b0e1430cd6c3d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/merge-hold-tail-poll",
+  "task": "Shorten the wait of merge-hold after the last gate of a merge group.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Only the poll interval near the end of the wait changes; the decision and its inputs stay the same."
+}
