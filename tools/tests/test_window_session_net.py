@@ -14,6 +14,7 @@ from unittest import mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import incident_log  # noqa: E402
 import run_window_session_net as runner  # noqa: E402
 
 
@@ -366,19 +367,39 @@ class ProductCases(unittest.TestCase):
         def served(epoch: int) -> bytes:
             return b"SERVICE:RESTART_SLOT:%020d\nSERVICE:RESTART_EPOCH:%020d\n" % (8, epoch)
         start = SERVED + MANIFESTS + STARTING + record()
-        once = start + down + served(2) + STARTING + record()
-        display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2
+        def stored(count: int, lost: int = 0) -> bytes:
+            return b"WINDOW:INCIDENTS:STORED:%020d\nWINDOW:INCIDENTS:LOST:%020d\n" % (count, lost)
+        silent = start + down + served(2) + STARTING + record()
+        once = silent + stored(1)
+        display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(2)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
-        off = start + down + served(2) + served(3) + served(4) + limit
+        off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
         for case, transcript in (("service-fault", once), ("service-exit", once), ("service-limit", off),
                                  ("service-and-display", once + display)):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
+                ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
+
+    def test_the_incident_log_reader_refuses_damage(self):
+        entry = bytearray(incident_log.ENTRY)
+        entry[0:4], entry[8:12], entry[16] = b"\x05\0\0\0", b"\x09\0\0\0", 2
+        entry[24:27], entry[28], entry[32] = bytes((3, 6, 1)), 1, 20
+        def sealed(count: int, body: bytes) -> bytes:
+            data = b"BARYINCI" + bytes((1, count, 0, 0, 0, 0, 0, 0)) + body
+            data = data.ljust(incident_log.SIZE - 8, b"\0")
+            return data + incident_log.fnv(data).to_bytes(8, "little")
+        good = sealed(1, bytes(entry))
+        self.assertEqual(incident_log.decode(good), [{
+            "first": 5, "last": 9, "count": 2, "fault": "InvalidInstruction", "service": "Network",
+            "outcome": "Restarted", "attempt": 1, "seconds": 20, "image": 0, "code": ""}])
+        for bad in (good[:-1], good[:40] + b"\x01" + good[41:], sealed(0, bytes(entry)), sealed(41, b"")):
+            with self.assertRaises(ValueError):
+                incident_log.decode(bad)
 
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))

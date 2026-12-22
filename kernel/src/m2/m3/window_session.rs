@@ -7,6 +7,7 @@ use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
+use system_journal::ServiceIdentity;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
@@ -1005,7 +1006,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     // Commit. Fresh identities/epochs are written only after all old group
     // objects are closed. Ordinary allocation failures after complete preflight
     // are kernel bugs and stop the VM; no partial success escapes to init.
-    services::record_group(s.ticks);
+    let fault = services::fault(s, a[1]);
+    let outcome = services::record_group(s.ticks);
     for role in [SOURCE, POLICY] {
         let pid = s.processes[role].pid;
         m4::engine().process_died(pid, PROCESS_KILLED, 0);
@@ -1055,6 +1057,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     super::tpm_fixture::manifest(s);
     require(m4::engine().check_invariants(), b"RESTART_ENGINE");
     s.audit();
+    services::report(s, ServiceIdentity::Compositor, fault, outcome);
     print_number(b"WINDOW:RESTART_GENERATION:", generation);
     print_number(b"WINDOW:COMPOSITOR_PID:", s.processes[COMP].pid);
     Ok(process)

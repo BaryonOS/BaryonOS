@@ -96,6 +96,7 @@ from common import BUILD, environment, firmware, qemu_accel, qemu_machine, sha25
 from evidence_paths import build_reference, report_error
 from run_fpu import private_path, publish, publish_json, load_json
 from run_system import check_esp, check_image
+import incident_log
 import volume_disk
 import network_slirp_oracle as slirp
 from product_serial import normalise_serial
@@ -568,11 +569,29 @@ def recovery_order(case: str, serial: bytes) -> None:
               "SERVICE:LIMIT": [8] * limit, "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
     if seen != wanted:
         raise ValueError(f"replacements {seen}, expected {wanted}")
+    stored = numbers(b"WINDOW:INCIDENTS:STORED")
+    if stored[-1:] != [services + limit + displays] or any(numbers(b"WINDOW:INCIDENTS:LOST")):
+        raise ValueError(f"incidents stored {stored}")
     found = records(serial)
     if EXPECTED not in found or NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
         raise ValueError(f"last record {found[-1]}")
+
+
+def recovery_log(case: str, image: bytes) -> list[dict]:
+    """The stopped disk holds one entry per service and kind of fault, with the time of the run."""
+    entries = incident_log.read(image)
+    limit = case == "service-limit"
+    fault = "ProcessExit" if case == "service-exit" else "InvalidInstruction"
+    network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+    wanted = [network] + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
+    seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
+    if sorted(seen) != sorted(wanted):
+        raise ValueError(f"incidents {seen}, expected {wanted}")
+    if not all(time.time() - 900 < entry["first"] <= entry["last"] <= time.time() + 5 for entry in entries):
+        raise ValueError(f"incident times {entries}")
+    return entries
 
 
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
@@ -890,6 +909,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     passed, error = False, report_error(problem, build=BUILD)
         elif passed and after != seed:
             passed, error = False, "the seeded settings store changed on disk"
+    if case in RECOVERY and passed:
+        try:
+            report["incidents"] = recovery_log(case, private_path(directory / "volume.img", regular=True).read_bytes())
+        except (ValueError, KeyError, IndexError) as problem:
+            passed, error = False, report_error(problem, build=BUILD)
     if passed and not (boot["alive"] and boot["settle_completed"]):
         passed = False
         error = ("The run ended before the lease settled" if boot["alive"]

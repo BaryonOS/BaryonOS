@@ -16,6 +16,7 @@ use volume_core::{
     Status, FNV_OFFSET, PER_DOMAIN,
 };
 
+pub mod incidents;
 pub mod proto;
 
 /// Volume object names of the two A/B slots.
@@ -106,43 +107,9 @@ impl<T: Transport> VolumeMedia<T> {
             Err(MediaError::Io)
         }
     }
-}
-
-impl<T: Transport> SettingsMedia for VolumeMedia<T> {
-    /// STAT then READ. An absent object (never written or deleted) reads as a
-    /// blank slot: deleting both objects therefore makes the store look
-    /// uninitialized again. Any other length than one slot is refused.
-    fn read(&mut self, slot: usize, output: &mut [u8; SLOT_LEN]) -> Result<(), MediaError> {
-        Self::slot(slot)?;
-        let object = self.object(slot);
-        let stat = match self.client.stat(object) {
-            Ok(stat) => stat,
-            Err((Status::NotFound, _)) => {
-                output.fill(0);
-                return Ok(());
-            }
-            Err(_) => return Err(MediaError::Io),
-        };
-        // The reported length is untrusted service output.
-        if stat.length != SLOT_LEN {
-            return Err(MediaError::Io);
-        }
-        let mut buffer = [0; SLOT_LEN];
-        let read = self
-            .client
-            .read(object, stat.revision, SLOT_LEN, |offset, bytes| {
-                // The client bounds offset + len by the requested length.
-                buffer[offset..offset + bytes.len()].copy_from_slice(bytes);
-            });
-        if read != Ok(SLOT_LEN) || checksum_update(FNV_OFFSET, &buffer) != stat.content_sum {
-            return Err(MediaError::Io);
-        }
-        *output = buffer;
-        Ok(())
-    }
 
     /// BEGIN, one APPEND and COMMIT against the revision STAT reported.
-    fn write(&mut self, slot: usize, data: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
+    fn save(&mut self, slot: usize, data: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
         Self::slot(slot)?;
         if self.poisoned {
             return Err(MediaError::Io);
@@ -185,6 +152,51 @@ impl<T: Transport> SettingsMedia for VolumeMedia<T> {
         } else {
             MediaError::Io
         })
+    }
+}
+
+impl<T: Transport> SettingsMedia for VolumeMedia<T> {
+    /// STAT then READ. An absent object (never written or deleted) reads as a
+    /// blank slot: deleting both objects therefore makes the store look
+    /// uninitialized again. Any other length than one slot is refused.
+    fn read(&mut self, slot: usize, output: &mut [u8; SLOT_LEN]) -> Result<(), MediaError> {
+        Self::slot(slot)?;
+        let object = self.object(slot);
+        let stat = match self.client.stat(object) {
+            Ok(stat) => stat,
+            Err((Status::NotFound, _)) => {
+                output.fill(0);
+                return Ok(());
+            }
+            Err(_) => return Err(MediaError::Io),
+        };
+        // The reported length is untrusted service output.
+        if stat.length != SLOT_LEN {
+            return Err(MediaError::Io);
+        }
+        let mut buffer = [0; SLOT_LEN];
+        let read = self
+            .client
+            .read(object, stat.revision, SLOT_LEN, |offset, bytes| {
+                // The client bounds offset + len by the requested length.
+                buffer[offset..offset + bytes.len()].copy_from_slice(bytes);
+            });
+        if read != Ok(SLOT_LEN) || checksum_update(FNV_OFFSET, &buffer) != stat.content_sum {
+            return Err(MediaError::Io);
+        }
+        *output = buffer;
+        Ok(())
+    }
+
+    fn write(&mut self, slot: usize, data: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
+        match self.save(slot, data) {
+            Err(MediaError::Full) if self.make_room() => {
+                // A refused upload published nothing.
+                self.poisoned = false;
+                self.save(slot, data)
+            }
+            result => result,
+        }
     }
 
     /// Acknowledged commits are already flushed. After a definite abort,

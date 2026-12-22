@@ -453,3 +453,92 @@ mod service {
         assert_eq!(call(&mut service, OP_GET, 1, 0), (UNAVAILABLE, 0));
     }
 }
+
+fn incident(name: u8) -> system_journal::Incident {
+    system_journal::Incident {
+        fault: system_journal::FaultClass::ProcessExit,
+        service: Some(system_journal::ServiceIdentity::Network),
+        restart: system_journal::RestartOutcome::Restarted(1),
+        seconds: 1,
+        image: 0,
+        code: [name; 32],
+    }
+}
+
+/// The settings alone fill the pool of the system domain with their versions.
+#[test]
+fn the_settings_and_the_incident_log_both_always_find_room() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    let mut store = SettingsStore::new();
+    assert_eq!(store.initialize(&mut media, first(0)), Ok(1));
+    for round in 0..60 {
+        // Runs of one kind and alternating saves.
+        if round % 20 < 10 || round % 2 == 0 {
+            let value = if round % 4 < 2 { second(0) } else { first(0) };
+            let next = store.generation().unwrap() + 1;
+            assert_eq!(store.set(&mut media, value), Ok(next), "{round}");
+        }
+        if round % 20 >= 5 {
+            assert_eq!(
+                media.append(incident(round as u8), round),
+                Ok(()),
+                "{round}"
+            );
+        }
+        let mut again = SettingsStore::new();
+        assert_eq!(again.recover(&mut media), store.generation());
+        assert_eq!(again.get(), store.get());
+    }
+    let (log, _) = media.load().unwrap();
+    assert_eq!(log.len(), system_journal::MAX_ENTRIES);
+    assert_eq!(log.entries().last().unwrap().incident, incident(59));
+}
+
+/// Without an earlier version there is nothing to drop, and nothing changes.
+#[test]
+fn making_room_without_old_versions_writes_nothing() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    assert!(!media.make_room());
+    assert_eq!(media.append(incident(b'A'), 5), Ok(()));
+    let generation = media.client.transport.service.table().generation;
+    assert!(!media.make_room());
+    let table = media.client.transport.service.table();
+    assert_eq!(table.generation, generation);
+}
+
+#[test]
+fn an_append_outside_the_system_domain_touches_nothing() {
+    for domain in [0, 1] {
+        let mut media = media(domain);
+        assert_eq!(media.append(incident(b'A'), 5), Err(Status::Range));
+        assert!(!media.make_room());
+        let table = media.client.transport.service.table();
+        assert!(table.entries.iter().all(|entry| entry.revision == 0));
+    }
+}
+
+#[test]
+fn a_failed_append_keeps_the_log_and_a_damaged_log_is_named() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    assert_eq!(media.load().unwrap().0.len(), 0);
+    assert_eq!(media.append(incident(b'A'), 5), Ok(()));
+    media.client.transport.fail_commit = true;
+    assert_eq!(media.append(incident(b'B'), 6), Err(Status::Io));
+    media.client.transport.fail_commit = false;
+    let (log, revision) = media.load().unwrap();
+    assert_eq!(log.entries().next().unwrap().incident, incident(b'A'));
+    assert_eq!(log.len(), 1);
+
+    let object = media.object(incidents::SLOT);
+    media
+        .client
+        .write(object, revision, incidents::NAME, 8, |_, part| part.fill(1))
+        .unwrap();
+    assert_eq!(media.load(), Err((Status::Corrupt, revision + 1)));
+    assert_eq!(media.append(incident(b'C'), 7), Ok(()));
+    let (log, _) = media.load().unwrap();
+    let codes: Vec<_> = log.entries().map(|entry| entry.incident.code).collect();
+    assert_eq!(codes.len(), 2);
+    assert!(codes[0].starts_with(b"LOG_DAMAGED"));
+    assert_eq!(codes[1], incident(b'C').code);
+}

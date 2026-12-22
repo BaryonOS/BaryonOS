@@ -753,6 +753,7 @@ nieuw-os-ps2 = { path = "../drivers/ps2", optional = true }
 boot-protocol = { path = "../crates/boot-protocol" }
 kernel-core = { path = "../crates/kernel-core" }
 smp-lock = { path = "../crates/smp-lock" }
+system-journal = { path = "../crates/system-journal" }
 capability-core = { path = "../crates/capability-core" }
 update-core = { path = "../crates/update-core", default-features = false, optional = true }
 virtio-core = { path = "../crates/virtio-core" }

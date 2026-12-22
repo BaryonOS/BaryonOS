@@ -1,0 +1,101 @@
+//! The lasting incident log (`system-journal`): the third object of the
+//! system domain, beside the two settings slots.
+use crate::{VolumeMedia, NAMES};
+use system_journal::{
+    FaultClass, Incident, IncidentLog, RestartOutcome, ServiceIdentity, LOG_BYTES,
+};
+use volume_core::{client::Transport, Status, SYSTEM_DOMAIN};
+
+/// Index within the domain.
+pub const SLOT: usize = NAMES.len();
+pub const NAME: &[u8] = b"incidents";
+
+impl<T: Transport> VolumeMedia<T> {
+    /// Any error leaves the stored log as it was.
+    pub fn append(&mut self, incident: Incident, now: u64) -> Result<(), Status> {
+        // In another domain the object can be a document of the user.
+        if self.domain != SYSTEM_DOMAIN {
+            return Err(Status::Range);
+        }
+        match self.try_append(incident, now) {
+            Err(Status::Full | Status::Quota) if self.make_room() => self.try_append(incident, now),
+            result => result,
+        }
+    }
+
+    fn try_append(&mut self, incident: Incident, now: u64) -> Result<(), Status> {
+        let mut log = IncidentLog::default();
+        let revision = match self.load() {
+            Ok((stored, revision)) => {
+                log = stored;
+                revision
+            }
+            // A new log says that the old one was lost.
+            Err((Status::Corrupt, revision)) => {
+                let mut code = [0; 32];
+                code[..11].copy_from_slice(b"LOG_DAMAGED");
+                log.add(
+                    Incident {
+                        fault: FaultClass::ServiceFailure,
+                        service: Some(ServiceIdentity::ObjectStore),
+                        restart: RestartOutcome::NotAttempted,
+                        code,
+                        ..incident
+                    },
+                    now,
+                );
+                revision
+            }
+            Err((status, _)) => return Err(status),
+        };
+        log.add(incident, now);
+        let bytes = log.as_bytes();
+        let object = self.object(SLOT);
+        self.client
+            .write(object, revision, NAME, LOG_BYTES, |offset, part| {
+                part.copy_from_slice(&bytes[offset..offset + part.len()]);
+            })
+            .map(|_| ())
+    }
+
+    /// The log and its object revision; an empty log when nothing was ever
+    /// recorded.
+    pub fn load(&mut self) -> Result<(IncidentLog, u64), (Status, u64)> {
+        let object = self.object(SLOT);
+        let stat = match self.client.stat(object) {
+            Ok(stat) => stat,
+            Err((Status::NotFound, revision)) => return Ok((IncidentLog::default(), revision)),
+            Err(error) => return Err(error),
+        };
+        let mut bytes = [0; LOG_BYTES];
+        if stat.length == LOG_BYTES {
+            self.client
+                .read(object, stat.revision, LOG_BYTES, |offset, part| {
+                    bytes[offset..offset + part.len()].copy_from_slice(part);
+                })
+                .map_err(|status| (status, stat.revision))?;
+        }
+        IncidentLog::from_bytes(&bytes)
+            .map(|log| (log, stat.revision))
+            .ok_or((Status::Corrupt, stat.revision))
+    }
+
+    /// Drops the earlier volume versions in the system domain, which nothing
+    /// reads: the settings keep their previous record in the other slot. A
+    /// chunk is free only after a second commit, so all objects take part.
+    pub(crate) fn make_room(&mut self) -> bool {
+        self.domain == SYSTEM_DOMAIN
+            && (0..=SLOT).any(|slot| {
+                let object = self.object(slot);
+                let revision = self.client.stat(object).map_or(0, |stat| stat.revision);
+                self.client.version_stat(object, revision, 1).is_ok()
+            })
+            && (0..=SLOT).all(|slot| {
+                let object = self.object(slot);
+                match self.client.stat(object) {
+                    Ok(stat) => self.client.purge(object, stat.revision).is_ok(),
+                    Err((status, _)) => status == Status::NotFound,
+                }
+            })
+    }
+}

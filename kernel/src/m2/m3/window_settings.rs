@@ -7,6 +7,8 @@
 //! this service (WINDOW:SETTINGS:ENDED): cleanup runs as for an app end, the
 //! compositor keeps its local defaults, and nothing restarts it.
 use super::*;
+use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use system_journal::{Incident, INCIDENT_BYTES};
 
 /// After every role, app, AUTH and qsim slot, so no existing slot moves.
 pub(super) const SLOT: usize = SLOTS - 1;
@@ -19,11 +21,20 @@ const LINK_EPOCH: u64 = 1;
 /// record its shell shows from a service reply, 0 before any reply.
 const SHOWN: u64 = 928;
 
+/// Service words: how many incidents this session had, and the last `RECENT`
+/// of them. The service stores them in the lasting log (264: stored, 272: lost).
+const INCIDENTS: u64 = 256;
+const INCIDENT: u64 = 512;
+const RECENT: u64 = 8;
+/// The kernel's own count: the service can write its words.
+static REPORTED: AtomicU64 = AtomicU64::new(0);
+
 /// The settings principal's compositor-link handles (72 receive, 80 reply
 /// send), closed before the next construction; the last reported
-/// (serving, served, dropped) words; and the last reported compositor SHOWN.
-static mut STATE: ([u64; 2], [u64; 3], u64) = ([0; 2], [u64::MAX; 3], u64::MAX);
-fn state() -> &'static mut ([u64; 2], [u64; 3], u64) {
+/// (serving, served, dropped) words; the last reported compositor SHOWN; and
+/// the last reported (stored, lost) incidents.
+static mut STATE: ([u64; 2], [u64; 3], u64, [u64; 2]) = ([0; 2], [u64::MAX; 3], u64::MAX, [0; 2]);
+fn state() -> &'static mut ([u64; 2], [u64; 3], u64, [u64; 2]) {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest/restart/poll callbacks;
     // no borrow survives scheduling and no user pointer is retained.
     unsafe { &mut *ptr::addr_of_mut!(STATE) }
@@ -69,6 +80,21 @@ pub(super) fn manifest(s: &State) {
         put(s, SLOT, at, value);
     }
     least_privilege(e, settings, &[receive, request]);
+    if let Some(incident) = crate::m2::session::previous() {
+        report(s, &incident);
+    }
+}
+
+pub(super) fn report(s: &State, incident: &Incident) {
+    if !alive(s) {
+        return;
+    }
+    let number = REPORTED.fetch_add(1, Relaxed);
+    let at = INCIDENT + number % RECENT * INCIDENT_BYTES as u64;
+    for (offset, word) in (0..).step_by(8).zip(incident.to_bytes().as_chunks::<8>().0) {
+        put(s, SLOT, at + offset, u64::from_le_bytes(*word));
+    }
+    put(s, SLOT, INCIDENTS, number + 1);
 }
 
 /// A fresh compositor gets a fresh link; the service re-reads words 72, 80
@@ -133,6 +159,12 @@ pub(super) fn poll(s: &State) {
         print_number(b"WINDOW:SETTINGS:SERVING:", now[0]);
         print_number(b"WINDOW:SETTINGS:SERVED:", now[1]);
         print_number(b"WINDOW:SETTINGS:DROPPED:", now[2]);
+    }
+    let incidents = [264, 272].map(|at| word(s, SLOT, at));
+    if incidents != state().3 {
+        state().3 = incidents;
+        print_number(b"WINDOW:INCIDENTS:STORED:", incidents[0]);
+        print_number(b"WINDOW:INCIDENTS:LOST:", incidents[1]);
     }
     // A dead compositor slot has no mappings; its successor starts at 0.
     if s.processes[COMP].status != Status::Dead {

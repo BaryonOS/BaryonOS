@@ -29,6 +29,7 @@ from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
+import incident_log
 import run_product_boot as rpb
 import run_tpm
 import run_window_session_net as net
@@ -205,11 +206,30 @@ def run_case(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> N
         raise ValueError("the version floor changed")
 
 
+def failure_log(name: str, image: bytes) -> list[dict]:
+    """Every failed session is in the log on the disk, which stays through the restarts."""
+    entries = incident_log.read(image)
+    seen = [(entry["service"], entry["fault"], entry["code"], entry["outcome"], entry["attempt"], entry["count"])
+            for entry in entries]
+    if name == "display":
+        wanted = [("Compositor", entries[0]["fault"] if entries else None, "", "Restarted", 3, 3),
+                  (None, "KernelPanic", "INIT_EXIT", "Restarted", 1, 1)]
+    else:
+        wanted = [(None, "KernelPanic", code, "Restarted", number, 1) for number, code in
+                  enumerate(("KERNEL_PANIC", "KERNEL_EXCEPTION", "TEST_FAILURE"), 1)]
+        if name == "failure":
+            wanted.append((None, "Timeout", "", "Restarted", 4, 1))
+    if seen != wanted:
+        raise ValueError(f"incidents {seen}, expected {wanted}")
+    return entries
+
+
 def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> None:
     lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
     after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name)
     if after[0] != state[0] or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
+    report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
 
 
 def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
