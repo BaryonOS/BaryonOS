@@ -2,9 +2,20 @@
 
 Status: **architecture contract** under
 [ADR-SERVICE-RECOVERY-20261222](../decisions/ADR-SERVICE-RECOVERY-20261222.md),
-22 December 2026. The rules are binding. The mechanism, the order of the code
-changes and the numbers marked as proposed are for the implementer. Nothing here
-is implemented yet, except where the text says so.
+22 December 2026. Nothing here is implemented yet, except where the text says so.
+
+**Binding** (owner decisions): services restart independently through one shared
+mechanism; old authority ends and is not copied; an unknown result is never
+reported as saved; attempts are bounded; a possibly compromised state is not
+restored blindly; protection does not cause the outage; the Security Floor is the
+same in every state; the recovery environment does not depend on the desktop; AI has
+no part in it.
+
+**Proposed** (until the implementer has reviewed it): how that is done. This covers
+the epoch counter, the reserved resources, the steps for init, the replacement
+order, the storage of the crash record, the recovery triggers and the copy rules. A
+different mechanism is acceptable if it keeps the binding properties and passes the
+same cases.
 
 Source: reading of main `53f31dec4`, profile `native-window-session-net`. No
 build, native run or fault injection was done. Open pull requests change the
@@ -296,9 +307,11 @@ permission. It cannot act on it.
   sign-in.
 - Three sources are independent of the running desktop: the two recovery slots, a
   recovery medium made by the user, and a recovery copy on another device or disk.
-- The loader selects recovery after the restart limit, when no release slot is
-  valid, or when the user asks for it. It does not depend on init or the kernel that
-  failed.
+- The loader selects recovery and does not depend on init or the kernel that failed.
+  Today's record lets it read a recovery slot only when no release slot may run.
+  Starting recovery after the restart limit, or because the user asks for it
+  ([RECOVERY-UX](../design/RECOVERY-UX.md) already has that action), needs an addition
+  to ADR-B03-RECOVERY-SLOTS-20261222 and its own review.
 
 ### Recovery copies
 

@@ -226,7 +226,7 @@ silently continue without them in the product profile.
 ### Order
 
 The order follows security risk, chance of faults, recoverability, hardware support
-and measured cost. The first four columns are a judgement from the source, not a
+and measured cost. The table is a judgement from the source, not a
 measurement.
 
 | Phase | Driver | Exposure | State to recover | Reason |

@@ -1,6 +1,6 @@
 {
   "date": "2026-12-22",
-  "source_commit": "37fa5c378072a00bc7c3b0289e044ca6b4eb55ee",
+  "source_commit": "4782c290c922f2f5572fd4b81cbc8cbe83e38fb0",
   "assessment_basis": "parent_commit",
   "branch": "claude/service-state-contract",
   "task": "Record the service recovery decision, recovery contract, driver boundary and recovery criteria",
