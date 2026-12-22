@@ -1541,7 +1541,7 @@ python3() {
         workflow = self.workflows[PAGES_PUBLISH]
         self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
         self.assertEqual(workflow["permissions"], {"contents": "read"})
-        self.assertIs(workflow["concurrency"]["cancel-in-progress"], False)
+        self.assertEqual(workflow["concurrency"]["cancel-in-progress"], "false")
         package, deploy, verify = (workflow["jobs"][name] for name in ("package", "deploy", "verify"))
         self.assertEqual(set(workflow["jobs"]), {"package", "deploy", "verify"})
         self.assertEqual(deploy["if"], "github.ref == 'refs/heads/main'")

@@ -36,4 +36,4 @@ add the automatic start after a merge into `main`, and copying by hand ends at t
 **Not covered:** external links are not checked. The first real run is the first evidence that GitHub accepts the
 deployment; until then only the preparation has been tested.
 
-**Rollback of this decision:** set both settings back and remove the workflow.
+**Rollback:** set both settings back and remove the workflow.
