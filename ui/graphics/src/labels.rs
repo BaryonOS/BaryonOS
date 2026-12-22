@@ -461,6 +461,18 @@ keyboard_labels! {
     keyboard_letters: "Letters", "Letters";
     keyboard_numbers: "Numbers", "Cijfers";
     keyboard_symbols: "Symbols", "Symbolen";
+    ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
+    ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
+    ask_export: "Export without protection?", "Exporteren zonder beveiliging?";
+    ask_detail: "Files asks for your permission, for this one action.", "Bestanden vraagt je toestemming, voor deze ene handeling.";
+    ask_unverified: "Protected file · name not verified", "Beveiligd bestand · naam niet vastgesteld";
+    ask_restore_effect: "The current version stays available as an older one.", "De huidige versie blijft beschikbaar als oudere versie.";
+    ask_recover_effect: "The newest version cannot be read.", "De nieuwste versie is niet te lezen.";
+    ask_export_effect: "Anyone who gets the copy can read it.", "Iedereen die de kopie krijgt, kan die lezen.";
+    ask_export_original: "The protected file does not change.", "Het beveiligde bestand verandert niet.";
+    ask_allow_restore: "Restore this version", "Deze versie terugzetten";
+    ask_allow_recover: "Recover this version", "Deze versie herstellen";
+    ask_allow_export: "Export without protection", "Exporteren zonder beveiliging";
 }
 
 #[cfg(feature = "locale-nl")]

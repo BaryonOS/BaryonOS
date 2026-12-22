@@ -32,6 +32,9 @@ use process::{fail, receive, send, support, wait};
 const ARENA_BYTES: usize = 3 << 19;
 const POLLS: usize = 1_000_000;
 const KEYS: u16 = 3;
+/// After this time the shell hears a question again. When it has not confirmed
+/// the last message by then, the question ends and nothing is allowed.
+const SHELL_SECONDS: u64 = 10;
 
 fn count(word: u64) {
     support::put(word, support::word(word).wrapping_add(1));
@@ -173,9 +176,9 @@ fn main() -> ! {
             }
         }
         if let (Some(service), Some((to, peer))) = (&mut service, config.shell) {
-            // Every ten seconds, whatever Files sends in the meantime.
+            // Whatever Files sends in the meantime.
             let now = native::monotonic_ticks().unwrap_or_else(|_| fail(18));
-            if now.saturating_sub(reminded) >= 10 * MONOTONIC_HZ {
+            if now.saturating_sub(reminded) >= SHELL_SECONDS * MONOTONIC_HZ {
                 reminded = now;
                 service.remind();
             }
@@ -183,7 +186,10 @@ fn main() -> ! {
             let sent = service.question().map(|q| native::send(to, &q));
             pending = matches!(&sent, Some(Err(e)) if e.is_again());
             match sent {
-                Some(Ok(())) => service.told(),
+                Some(Ok(())) => {
+                    reminded = now;
+                    service.told();
+                }
                 Some(Err(e)) if peer_gone(e) => {
                     count(report::DROPPED);
                     service.undelivered(peer);

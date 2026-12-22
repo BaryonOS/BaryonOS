@@ -892,8 +892,6 @@ fn a_silent_shell_does_not_keep_the_client_waiting() {
     c.create(0, b"one");
     let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
     c.unconfirmed().unwrap();
-    // It has at least the whole time between two reminders.
-    c.service.remind();
     assert_eq!(c.asked(n), outcome::WAITING);
     c.service.remind();
     assert_eq!(c.asked(n), outcome::WITHDRAWN);

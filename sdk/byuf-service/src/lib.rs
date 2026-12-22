@@ -67,10 +67,9 @@ pub struct Service<'a, K: Keys, V: Volume> {
     question: Option<Question>,
     /// The shell has not heard yet how the question stands.
     tell: bool,
-    /// Number of the message that the shell has not confirmed yet, and whether
-    /// it had a reminder's time for that. One at most, so that the client cannot
-    /// fill the endpoint of the shell.
-    unread: Option<(u32, bool)>,
+    /// Number of the message that the shell has not confirmed yet. One at most,
+    /// so that the client cannot fill the endpoint of the shell.
+    unread: Option<u32>,
     asked: u32,
 }
 
@@ -508,20 +507,17 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     }
     pub fn told(&mut self) {
         self.tell = false;
-        self.unread = self.question.as_ref().map(|q| (q.number, false));
+        self.unread = self.question.as_ref().map(|q| q.number);
     }
     /// Send the state of a question that still counts once more. A shell that
-    /// has ended is only found by sending something. Call this now and then. A
-    /// shell that confirms nothing between two calls cannot answer either.
+    /// has ended is only found by sending something. Call this some time after
+    /// `told`: a shell that has confirmed nothing by then cannot answer either.
     pub fn remind(&mut self) {
-        match &mut self.unread {
-            Some((_, true)) => self.withdraw(),
-            Some((_, late)) => *late = true,
-            None => {
-                self.tell |= matches!(&self.question,
-                    Some(q) if matches!(q.outcome, outcome::WAITING | outcome::ALLOWED));
-            }
+        if self.unread.is_some() {
+            return self.withdraw();
         }
+        self.tell |= matches!(&self.question,
+            Some(q) if matches!(q.outcome, outcome::WAITING | outcome::ALLOWED));
     }
     /// What the question was about has changed, or nobody can answer it.
     fn withdraw(&mut self) {
@@ -534,7 +530,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     }
     fn answered(&mut self, h: &Header) {
         if h.part == outcome::WAITING {
-            self.unread.take_if(|(number, _)| *number == h.total);
+            self.unread.take_if(|number| *number == h.total);
         }
         let Some(q) = &mut self.question else { return };
         if q.outcome != outcome::WAITING || q.number != h.total {
