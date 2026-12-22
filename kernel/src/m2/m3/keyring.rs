@@ -88,6 +88,8 @@ struct Runtime {
     reset_deadline: u64,
     reset_acks: u64,
     quarantined: bool,
+    /// Requests whose holder was gone when they ended.
+    orphans: u64,
     restart_stage: u8,
     restart_deadline: u64,
     restarted_bytes: u64,
@@ -134,6 +136,7 @@ static mut RUNTIME: Runtime = Runtime {
     reset_deadline: 0,
     reset_acks: 0,
     quarantined: false,
+    orphans: 0,
     restart_stage: 0,
     restart_deadline: 0,
     restarted_bytes: 0,
@@ -767,10 +770,7 @@ fn advance(s: &State) {
     let Some(pending) = runtime().pending else {
         return;
     };
-    if !binding_is_live(pending.binding) {
-        quarantine_pending();
-        return;
-    }
+    let orphan = !binding_is_live(pending.binding);
     let r = runtime();
     let Some(device) = r.device.as_mut() else {
         r.pending = None;
@@ -784,7 +784,25 @@ fn advance(s: &State) {
     };
     let mut buffer = [0u8; 256];
     device_access();
-    match device.poll(&mut buffer) {
+    let answer = device.poll(&mut buffer);
+    if orphan {
+        // No holder can redeem this ticket. The pages belong to the broker, so
+        // the device may finish; only a device that stays silent is stopped.
+        buffer.fill(0);
+        core::hint::black_box(&buffer);
+        match answer {
+            Ok(None) if s.ticks < pending.deadline => return,
+            Ok(None) => quarantine_pending(),
+            Ok(Some(_)) => r.pending = None,
+            Err(_) => {
+                r.io_errors += 1;
+                r.pending = None;
+            }
+        }
+        runtime().orphans += 1;
+        return;
+    }
+    match answer {
         Ok(Some(length)) => {
             if length != pending.requested {
                 // The device answered short: that is an I/O error, never
@@ -843,16 +861,9 @@ fn advance(s: &State) {
     }
 }
 
+/// A pending request stays: the device still owns the pages, and `advance`
+/// wipes its answer. Until then the broker is busy for everyone.
 pub fn detach(pid: u64) {
-    if runtime()
-        .pending
-        .is_some_and(|request| request.binding.pid == pid)
-    {
-        // Dropping the broker ticket alone leaves the driver's DMA request
-        // outstanding forever. Fail closed and stop the device; the pinned
-        // pages are quarantined until reboot, never reused by another owner.
-        quarantine_pending();
-    }
     if runtime()
         .completed
         .is_some_and(|request| request.binding.pid == pid)
@@ -890,7 +901,7 @@ pub fn observe_fault(s: &mut State, slot: usize, context: &[u64; 22], _counter: 
     let r = runtime();
     // Labelled B01 fault injection: service B executes ud2 (#UD) while its own
     // entropy request is pending. Only that exact first crash is accepted; the
-    // generic path then retires its authority and detach() quarantines.
+    // generic path then retires its authority.
     if case() == REQUESTER_CRASH
         && slot == CRASH_SLOT
         && context[15] == 6
@@ -915,8 +926,8 @@ fn crashed(slot: usize) -> bool {
     case() == REQUESTER_CRASH && slot == CRASH_SLOT && runtime().crashes == 1
 }
 
-/// Requester crash: before advance(), whose authority-liveness backstop would
-/// otherwise mask a missing quarantine on the synchronous cleanup path.
+/// Requester crash with a silent device: the request outlives its holder, and
+/// its deadline ends in the quarantine.
 fn crash_gate(s: &State) {
     let r = runtime();
     if r.crashes == 0 {
@@ -927,11 +938,22 @@ fn crash_gate(s: &State) {
     if r.crash_released {
         return;
     }
+    if let Some(pending) = r.pending {
+        require(
+            pending.ticket == r.crash_ticket
+                && !binding_is_live(pending.binding)
+                && r.completed.is_none()
+                && r.offline == 0
+                && !r.quarantined,
+            b"CRASH_ORPHAN",
+        );
+        return;
+    }
     require(
         s.processes[CRASH_SLOT].status == Status::Dead
+            && r.orphans == 1
             && r.quarantined
             && r.offline == -14
-            && r.pending.is_none()
             && r.completed.is_none()
             && r.bytes.iter().all(|byte| *byte == 0)
             && m4::engine().stats().entropy_objects == 1,
@@ -1171,9 +1193,9 @@ fn lease_fixture(s: &mut State) -> bool {
     }
 }
 
-/// Labelled native fixture (normal case only): a holder that closes its
-/// entropy handle while its DMA request is pending stops the device. The
-/// peer then sees Offline (-14) until reboot; see B01-ENTROPY-AND-KEYS.md.
+/// Labelled native fixture (normal case only): a holder closes its entropy
+/// handle while its DMA request is pending. The peer waits until the device
+/// answers, never sees that answer, and then gets its own.
 fn authority_loss_fixture(s: &mut State) {
     let r = runtime();
     require(
@@ -1187,24 +1209,49 @@ fn authority_loss_fixture(s: &mut State) {
     );
     call(s, 0, 0x60, [a, 256, 0, 0, 0, 0]).unwrap_or_else(|_| fail(b"QUARANTINE_REQUEST"));
     require(runtime().pending.is_some(), b"QUARANTINE_NOT_PENDING");
+    let orphan = runtime().pending.map_or(0, |pending| pending.ticket);
     if m4::engine().close(pid, a).is_err() {
         fail(b"QUARANTINE_CLOSE");
     }
-    advance(s);
+    require(
+        call(s, 1, 0x60, [b, 256, 0, 0, 0, 0]) == Err(-8),
+        b"ORPHAN_PEER_NOT_BUSY",
+    );
+    settle(s);
     let r = runtime();
     require(
-        r.quarantined
-            && r.offline == -14
-            && r.pending.is_none()
+        r.orphans == 1
+            && !r.quarantined
+            && r.offline == 0
             && r.completed.is_none()
             && r.bytes.iter().all(|byte| *byte == 0),
-        b"AUTHORITY_NOT_QUARANTINED",
+        b"ORPHAN_ANSWER_KEPT",
     );
     require(
-        call(s, 1, 0x60, [b, 256, 0, 0, 0, 0]) == Err(-14),
-        b"QUARANTINE_PEER",
+        call(s, 1, 0x61, [b, orphan, 0, 256, 0, 0]) == Err(-1),
+        b"ORPHAN_REDEEMED",
     );
-    print_number(b"KEYRING:AUTHORITY_QUARANTINE:", 1);
+    let ticket = call(s, 1, 0x60, [b, 256, 0, 0, 0, 0]).unwrap_or_else(|_| fail(b"ORPHAN_PEER"));
+    settle(s);
+    let peer = entropy_binding(s.processes[1].pid, b).unwrap_or_else(|_| fail(b"ORPHAN_PEER"));
+    let answer = redeem(s.ticks, peer, ticket, 256, |bytes| {
+        require(bytes.iter().any(|byte| *byte != 0), b"ORPHAN_PEER_ZERO");
+        Ok(())
+    });
+    require(answer == Ok(256), b"ORPHAN_PEER_ANSWER");
+    print_number(b"KEYRING:ORPHANED_REQUESTS:", runtime().orphans);
+}
+
+/// The device answers without the clock, which stands still in this fixture.
+fn settle(s: &State) {
+    for _ in 0..200_000_000u32 {
+        if runtime().pending.is_none() {
+            return;
+        }
+        advance(s);
+        core::hint::spin_loop();
+    }
+    fail(b"ORPHAN_NO_ANSWER");
 }
 
 /// Labelled kernel-driven probes (B01-T2) through the real handler on the
@@ -1226,6 +1273,7 @@ fn refusal_probe(s: &mut State) {
         );
         print_number(b"KEYRING:REQUESTER_CRASHES:", runtime().crashes);
         print_number(b"KEYRING:CRASH_TICKET_REFUSED:", 1);
+        print_number(b"KEYRING:ORPHANED_REQUESTS:", runtime().orphans);
     }
     let mut refused = 0;
     for _ in 0..2 {

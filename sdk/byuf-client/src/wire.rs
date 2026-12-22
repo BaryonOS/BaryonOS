@@ -15,7 +15,10 @@ pub mod op {
     /// Stage one chunk of a part for the next SAVE. The service makes the
     /// search index from the text, so the two always belong together.
     pub const PUT: u8 = 3;
-    /// Store the staged parts -> new `handle`, new `revision`.
+    /// Store the staged parts -> new `handle`, new `revision`. data = a new
+    /// title, or nothing to keep the name. With a title and no staged part it
+    /// only renames: that version replaces the current one, and the older
+    /// versions stay.
     pub const SAVE: u8 = 4;
     /// `part`, `offset` -> `total` and data. Start at offset 0.
     pub const READ: u8 = 5;
@@ -37,14 +40,12 @@ pub mod op {
     /// given while no project was open.
     pub const RECOVER: u8 = 13;
     /// Client or shell: `object` -> `part` = its `state`, `revision`, `version`
-    /// = content revision, `total` = stored bytes, data = `Listed`. Reads no
-    /// contents, so the name comes from the volume and is not authenticated.
+    /// = content revision, `total` = stored bytes, data = `Listed` and the
+    /// authenticated name. No name means that this project is damaged.
     /// When no object is `FREE`, emptying the trash makes room.
     pub const LIST: u8 = 14;
-    /// `object`, `revision`, data = title -> new `revision`. This and the next
-    /// two never touch the open project: `Busy` when it is the same object.
-    pub const RENAME: u8 = 15;
     /// `object`, `revision` -> new `revision`. Works for a damaged project too.
+    /// This and PURGE never touch the open project: `Busy` when it is the same.
     pub const TRASH: u8 = 16;
     /// `object` in the trash, its `revision` -> new `revision`. Frees the space.
     /// The encrypted bytes stay on the disk until the space is used again.
@@ -150,14 +151,14 @@ fn fields(op: u8) -> Option<u8> {
         op::OPEN => OBJECT,
         op::NEW => OBJECT | BODY,
         op::PUT => HANDLE | PART | RANGE | BODY,
-        op::SAVE | op::CLOSE => HANDLE,
+        op::SAVE => HANDLE | BODY,
+        op::CLOSE => HANDLE,
         op::READ => HANDLE | PART | RANGE,
         op::SEARCH => HANDLE | BODY,
         op::RESTORE => HANDLE | VERSION,
         op::LOCK => 0,
         op::APPROVE_RESTORE | op::RECOVER => OBJECT | REVISION | VERSION,
         op::LIST => OBJECT,
-        op::RENAME => OBJECT | REVISION | BODY,
         op::TRASH | op::PURGE | op::UNTRASH => OBJECT | REVISION,
         _ => return None,
     })

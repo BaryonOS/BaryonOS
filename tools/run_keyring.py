@@ -69,14 +69,15 @@ AT_LEAST = {
 }
 AT_LEAST["restart"] = dict(AT_LEAST["normal"])
 # B01-T2: service B dies (#UD) with its request pending; A is released only
-# after the kernel verified the quarantine. One device submission in total.
+# after the silent device missed the deadline of that request and the kernel
+# verified the quarantine. One device submission in total.
 EXPECT["requester-crash"] = {
     "SERVICE_A_STATE": 2, "SERVICE_A_REASON": 1, "SERVICE_B_STATE": 0, "SERVICE_B_REASON": 0,
     "SERVICE_A_KEYS": 0, "SERVICE_B_KEYS": 0, "SERVICE_A_ENTROPY_BYTES": 0,
     "SERVICE_B_ENTROPY_BYTES": 0, "DELIVERED_BYTES": 0, "APP_GENERATED": 0, "APP_SEALED": 0,
     "TIMEOUTS": 0, "RESET_ACKS": 0, "QUARANTINED": 1, "RESTARTED_BYTES": 0, "LEASE_RECLAIMS": 0,
     "REQUESTER_CRASHES": 1, "CRASH_TICKET_REFUSED": 1, "REPEAT_REFUSED": 2,
-    "DEVICE_SUBMISSIONS": 1}
+    "ORPHANED_REQUESTS": 1, "DEVICE_SUBMISSIONS": 1}
 AT_LEAST["requester-crash"] = {"OFFLINE_ERRORS": 1, "REQUESTS": 2, "APP_NOT_READY": 2,
                                "APP_ENTROPY_DENIED": 1, "DENIED": 1}
 # B01-T2: the timeout flow with the reset acknowledgement treated as missing.
@@ -88,8 +89,8 @@ EXPECT["normal"].update({"SERVICE_B_KEYS": 32, "MGMT_EXPORTS": 1,
                        "MGMT_RESTORES": 1, "B_UNSEAL_OK": 1,
                        "MGMT_WRONG_SECRET_DENIED": 1, "ADMIN_GENERATE_DENIED": 1})
 AT_LEAST["normal"]["ADMIN_BAD_CALLER"] = 1
-# Native lease fixture: two abandoned answers reclaimed; one authority-loss quarantine.
-EXPECT["normal"].update({"LEASE_RECLAIMS": 2, "AUTHORITY_QUARANTINE": 1})
+# Native fixtures: two abandoned answers reclaimed; one request outlives its holder and the next one is answered.
+EXPECT["normal"].update({"LEASE_RECLAIMS": 2, "ORPHANED_REQUESTS": 1})
 
 
 DRAIN_SECONDS = 1.0  # must stay below the 2 s worker join in SilentEgd.__exit__

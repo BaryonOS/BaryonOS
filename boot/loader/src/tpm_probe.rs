@@ -57,7 +57,7 @@ pub fn probe(fw: &Firmware) {
         serial::write(b"\n");
     }
     serial::write(b"LOADER-TPM:RNG:");
-    serial::write(random(fw));
+    serial::write(random_marker(fw));
     serial::write(b"\n");
 }
 
@@ -176,34 +176,95 @@ pub(super) fn codec_fail(error: nieuw_os_tpm_crb::codec::Error) -> Fail {
     }
 }
 
-/// Fill `bytes` from `EFI_RNG_PROTOCOL`: `None` without that protocol, else
-/// whether the firmware filled them. All zero counts as a failure.
-fn entropy(fw: &Firmware, bytes: &mut [u8]) -> Option<bool> {
-    let protocol = match locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID) {
-        Ok(Some(protocol)) => protocol,
-        Ok(None) => return None,
-        Err(_) => return Some(false),
-    };
+/// Zeroed with volatile writes when dropped, on every exit path.
+pub(super) struct Wiped<const N: usize>(pub(super) [u8; N]);
+impl<const N: usize> Drop for Wiped<N> {
+    fn drop(&mut self) {
+        for byte in &mut self.0 {
+            // SAFETY: Valid exclusive byte of a live local; volatile keeps the wipe.
+            unsafe { ptr::write_volatile(byte, 0) };
+        }
+    }
+}
+
+/// Firmware `EFI_RNG_PROTOCOL` (U25); all-zero output is refused.
+pub(super) fn random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
+    let protocol = locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID)?.ok_or((b"RNG_ABSENT" as &[u8], 0))?;
     // SAFETY: Firmware RNG call before EBS; null selects the default algorithm
-    // and the length bounds the live buffer of the caller.
-    let status = unsafe {
-        ((*protocol).get_rng)(protocol, ptr::null_mut(), bytes.len(), bytes.as_mut_ptr())
-    };
-    Some(status == efi::Status::SUCCESS && bytes.iter().any(|byte| *byte != 0))
+    // and the length bounds the caller's live buffer.
+    let status =
+        unsafe { ((*protocol).get_rng)(protocol, ptr::null_mut(), out.len(), out.as_mut_ptr()) };
+    if status != efi::Status::SUCCESS {
+        return Err((b"RNG", status.as_usize() as u64));
+    }
+    if out.iter().all(|byte| *byte == 0) {
+        return Err((b"RNG_ZERO", 0));
+    }
+    Ok(())
+}
+
+/// The firmware TPM and its command entry.
+#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+pub(super) struct Tpm {
+    pub(super) protocol: *mut Tcg2,
+    pub(super) submit: Submit,
+}
+
+#[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
+impl Tpm {
+    pub(super) fn locate(fw: &Firmware) -> Result<Option<Self>, Fail> {
+        let Some(protocol) = locate::<Tcg2>(fw, TCG2_GUID)? else {
+            return Ok(None);
+        };
+        // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
+        let submit = unsafe { (*protocol).submit_command }.ok_or((b"TCG2_TABLE" as &[u8], 0))?;
+        Ok(Some(Self { protocol, submit }))
+    }
+
+    /// One command; both buffers are wiped because some frames carry secrets.
+    pub(super) fn command(&self, request: Request) -> Result<Response, Fail> {
+        let mut buffer = Wiped([0u8; MAX_COMMAND]);
+        let command = encode(request, &mut buffer.0).map_err(|_| (b"ENCODE" as &[u8], 0))?;
+        let mut response = Wiped([0u8; MAX_RESPONSE]);
+        let size = exchange(self.protocol, self.submit, command.bytes(), &mut response.0)?;
+        command.decode(&response.0[..size]).map_err(codec_fail)
+    }
+
+    /// A policy-authorised command; a failure leaves the session loaded.
+    pub(super) fn authorized(&self, session: nieuw_os_tpm_crb::codec::PolicySession, request: Request) -> Result<Response, Fail> {
+        self.command(request).inspect_err(|_| self.flush(session))
+    }
+
+    pub(super) fn flush(&self, session: nieuw_os_tpm_crb::codec::PolicySession) {
+        let _ = self.command(Request::FlushContext { session });
+    }
+
+    pub(super) fn session(&self, fw: &Firmware) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
+        let mut nonce = [0u8; 16];
+        random(fw, &mut nonce)?;
+        match self.command(Request::StartPolicySession {
+            nonce_caller: &nonce,
+        })? {
+            Response::Session { handle, .. } => Ok(handle),
+            _ => Err((b"SESSION", 0)),
+        }
+    }
+
+    /// `PolicyPCR(13)` with the current value plus `PolicyCommandCode(code)`.
+    pub(super) fn policy(&self, fw: &Firmware, code: u32) -> Result<nieuw_os_tpm_crb::codec::PolicySession, Fail> {
+        let handle = self.session(fw)?;
+        self.authorized(handle, Request::PolicyPcr { session: handle, pcr: 13 })?;
+        self.authorized(handle, Request::PolicyCommandCode { session: handle, code })?;
+        Ok(handle)
+    }
 }
 
 /// U25 observation: does firmware supply EFI_RNG_PROTOCOL in this profile?
-fn random(fw: &Firmware) -> &'static [u8] {
-    let mut bytes = [0u8; 32];
-    let filled = entropy(fw, &mut bytes);
-    for byte in &mut bytes {
-        // SAFETY: Valid exclusive byte of a live local; volatile keeps the wipe.
-        unsafe { ptr::write_volatile(byte, 0) };
-    }
-    match filled {
-        None => b"ABSENT",
-        Some(true) => b"PASS",
-        Some(false) => b"FAIL",
+fn random_marker(fw: &Firmware) -> &'static [u8] {
+    match random(fw, &mut Wiped([0u8; 32]).0) {
+        Ok(()) => b"PASS",
+        Err((b"RNG_ABSENT", _)) => b"ABSENT",
+        Err(_) => b"FAIL",
     }
 }
 
@@ -223,31 +284,30 @@ struct Event {
     data: [u8; 22],
 }
 
-/// `HashLogExtendEvent(13, CLOSED)`: firmware hashes the event string in
-/// every active bank and logs it (U2; the HAUTH loader reads every active
-/// bank back).
+/// `HashLogExtendEvent(13, event)`, `EVENT_OPEN` or `EVENT_CLOSED`: firmware
+/// hashes the event string in every active bank and logs it (U2; the HAUTH
+/// loader reads every active bank back).
 #[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]
-pub(super) fn extend_closed(protocol: *mut Tcg2) -> Result<(), Fail> {
-    use update_core::trial_tpm as rel05;
+pub(super) fn extend(protocol: *mut Tcg2, text: &'static [u8]) -> Result<(), Fail> {
     // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
     let extend = unsafe { (*protocol).hash_log_extend_event }.ok_or((b"TCG2_TABLE" as &[u8], 1))?;
     let mut event = Event {
-        size: core::mem::size_of::<Event>() as u32,
+        size: (core::mem::size_of::<Event>() - 22 + text.len()) as u32,
         header_size: 14,
         header_version: 1,
-        pcr_index: rel05::PCR_PHASE,
+        pcr_index: update_core::trial_tpm::PCR_PHASE,
         event_type: EV_IPL,
         data: [0; 22],
     };
-    event.data.copy_from_slice(rel05::EVENT_CLOSED);
+    event.data[..text.len()].copy_from_slice(text);
     // SAFETY: Firmware TCG2 call before EBS. Both pointers reference live
     // locals of the stated lengths; firmware only reads them.
     let status = unsafe {
         extend(
             protocol,
             0,
-            rel05::EVENT_CLOSED.as_ptr() as u64,
-            rel05::EVENT_CLOSED.len() as u64,
+            text.as_ptr() as u64,
+            text.len() as u64,
             ptr::addr_of_mut!(event).cast::<c_void>(),
         )
     };
@@ -371,14 +431,47 @@ pub(super) fn prove(
     let submit = unsafe { (*protocol).submit_command }
         .ok_or(Error::Transport((b"TCG2_TABLE" as &[u8], 0)))?;
     let mut bytes = [0u8; ENTROPY];
-    if entropy(fw, &mut bytes) != Some(true) {
-        return Err(Error::Entropy);
-    }
+    random(fw, &mut bytes).map_err(|_| Error::Entropy)?;
     let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
         exchange(protocol, submit, command, response)
     };
     // `identify` wipes the entropy.
     identify(&mut submit, &mut bytes, &record.ek_name, PCR_PHASE as u8, anchors)
+}
+
+/// One planned write of an update index. Only the loader phase may do it:
+/// `PolicyPCR(13 = 0)` and the command code.
+#[cfg(feature = "product-boot-test")]
+pub(super) fn write_index(
+    fw: &Firmware,
+    protocol: *mut Tcg2,
+    write: update_core::trial::Write,
+) -> Result<(), Fail> {
+    use nieuw_os_tpm_crb::codec::{Auth, NvIndex};
+    use update_core::trial::Write;
+    use update_core::trial_tpm::{
+        NV_FLOOR, NV_GEN, NV_TRIAL, TPM_CC_NV_INCREMENT, TPM_CC_NV_WRITE,
+    };
+    let (spec, record) = match write {
+        Write::Floor(floor) => (&NV_FLOOR, Some(floor.encode())),
+        Write::Trial(trial) => (&NV_TRIAL, Some(trial.encode())),
+        Write::IncrementGen { .. } => (&NV_GEN, None),
+        Write::UefiFloor(_) => return Err((b"NOT_AN_INDEX", 0)),
+    };
+    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
+    let submit = unsafe { (*protocol).submit_command }.ok_or((b"TCG2_TABLE" as &[u8], 0))?;
+    let tpm = Tpm { protocol, submit };
+    let code = if record.is_some() { TPM_CC_NV_WRITE } else { TPM_CC_NV_INCREMENT };
+    let session = tpm.policy(fw, code)?;
+    let (index, auth) = (
+        NvIndex::new(spec.handle).map_err(codec_fail)?,
+        Auth::Policy(session),
+    );
+    let request = match &record {
+        Some(data) => Request::NvWrite { index, auth, data, offset: 0 },
+        None => Request::NvIncrement { index, auth },
+    };
+    tpm.authorized(session, request).map(drop)
 }
 
 /// The update indices of the proven TPM. One that is missing, has another

@@ -14,7 +14,11 @@ use nieuw_os_project_service::{
     refuse, Command, Config, CONTROL,
 };
 use nieuw_os_sdk_runtime::Received;
-use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
@@ -215,7 +219,7 @@ fn boot(host: &Shared, cut: usize) -> (Result<u64, u64>, [u64; 2]) {
 
 #[test]
 fn the_probe_continues_after_every_restart_and_power_cut() {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize], None);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();
@@ -232,17 +236,21 @@ fn the_probe_continues_after_every_restart_and_power_cut() {
         ticks: 0,
         tick: 2,
     }));
-    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [0, 2]));
-    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [2, 3]));
-    let mut stored = 3;
+    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [0, 3]));
+    assert_eq!(boot(&host, usize::MAX), (Ok(probe::PASSED), [3, 5]));
+    let revision = || host.borrow().volume.table().entries[probe::OBJECT as usize].revision;
+    let mut reached = BTreeSet::new();
     for cut in 0.. {
-        let (result, [found, saved]) = boot(&host, cut);
+        let stored = revision();
+        let (result, [found, _]) = boot(&host, cut);
         assert!(cut == 0 || found == stored, "cut {cut}: {found}");
-        stored += u64::from(saved != 0);
+        reached.insert(revision() - stored);
         if result.is_ok() {
-            assert!(cut > 20, "{cut}");
             break;
         }
+        assert!(cut < 1000, "{result:?}");
     }
+    // Cut before the text was saved, between the text and the name, and after both.
+    assert_eq!(reached, BTreeSet::from([0, 1, 2]));
     assert_ne!(probe::text(3), probe::text(4));
 }

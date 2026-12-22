@@ -113,8 +113,6 @@ pub enum Status {
     SearchNamesOnly,
     /// Protected files are never searched by content, so nothing failed.
     ProtectedNamesOnly,
-    /// Shown with the list of protected files, before a name is chosen.
-    ProtectedNamesVisible,
     NotForProtected,
     CollectionSavedAssignmentFailed,
     InputLost,
@@ -897,7 +895,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let query = (self.workspace.query, self.workspace.query_len);
         if matches!(
             self.status,
-            Status::SearchNamesOnly | Status::ProtectedNamesOnly | Status::ProtectedNamesVisible
+            Status::SearchNamesOnly | Status::ProtectedNamesOnly
         ) {
             self.status = self.idle_status;
         }
@@ -1465,11 +1463,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.screen = Screen::Material;
         self.focus = Focus::Filter;
-        self.refresh()?;
-        if self.workspace.filter == ListFilter::Projects && self.status == Status::Ready {
-            self.status = Status::ProtectedNamesVisible;
-        }
-        Ok(())
+        self.refresh()
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
         self.visit_workspace_controls(&mut visit);

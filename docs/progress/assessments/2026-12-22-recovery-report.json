@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "62865f3c8d6402c2f4cbc7b0c1574c5efbd2df53",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/recovery-evaluation",
+  "task": "Evaluate recovery-time series and compare the injection image with the product image (#530)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Defines the plan and run formats for recovery-time series and evaluates them per component and hardware class: nearest-rank p50, p95 and p99 with upper confidence limits, exact success interval, phases, exceptions and lost confirmed saves. A second tool refuses an injection image that differs from the product image in more than the named fault, or that behaves differently without a fault. Host tests use synthetic data only. No recovery was measured; the runner and the injection feature do not exist yet."
+}
