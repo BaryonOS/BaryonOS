@@ -34,6 +34,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE_ACTION = ".github/actions/preserve-evidence/action.yml"
+PAGES_PUBLISH = ".github/workflows/pages-publish.yml"
 TRUSTED_BASE_ACTION = ".github/actions/trusted-base/action.yml"
 CACHE_ACTION_VERSION = "v6.1.0"
 CACHE_ACTION_SHA = "55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
@@ -1528,10 +1529,68 @@ python3() {
                     self.assertEqual(
                         permissions, {"contents": "read", "code-quality": "write"}
                     )
+                elif (path, job_id) == (PAGES_PUBLISH, "deploy"):
+                    self.assertEqual(permissions, {"pages": "write", "id-token": "write"})
                 else:
                     self.assertLessEqual(
                         set(permissions.values()), {"read", "none"}
                     )
+
+    def test_the_site_is_published_by_hand_from_main_by_one_job_that_runs_no_repository_code(self):
+        """ADR-CI-PAGES-PUBLISH-20261222: rights only in deploy, and only the checked package goes out."""
+        workflow = self.workflows[PAGES_PUBLISH]
+        self.assertEqual(set(workflow["on"]), {"workflow_dispatch"})
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        self.assertIs(workflow["concurrency"]["cancel-in-progress"], False)
+        package, deploy, verify = (workflow["jobs"][name] for name in ("package", "deploy", "verify"))
+        self.assertEqual(set(workflow["jobs"]), {"package", "deploy", "verify"})
+        self.assertEqual(deploy["if"], "github.ref == 'refs/heads/main'")
+        self.assertEqual(deploy["needs"], "package")
+        self.assertEqual(deploy["environment"]["name"], "github-pages")
+        self.assertEqual([step.get("uses", "").partition("@")[0] for step in deploy["steps"]], ["actions/deploy-pages"])
+        self.assertEqual(verify["needs"], ["package", "deploy"])
+        names = [step["name"] for step in package["steps"]]
+        self.assertEqual(names[-1], "Pack the site")
+        choose, take, check = (step["run"] for step in package["steps"][1:4])
+        self.assertIn('git merge-base --is-ancestor "$commit" refs/remotes/origin/main', choose)
+        # The requested commit reaches the shell only as a variable, never as text of the script.
+        self.assertNotIn("${{", choose + take + check)
+        self.assertIn("tools/privacy_artifact_scan.py", take)
+        self.assertIn("docs/pages-source/build_docs.py --check", check)
+        self.assertIn("test_pages_site.py", check)
+
+    def test_the_site_package_takes_only_a_commit_of_main(self):
+        """Execute the choice in a real repository: a foreign, short or injected commit is refused."""
+        script = next(step["run"] for step in self.workflows[PAGES_PUBLISH]["jobs"]["package"]["steps"]
+                      if step.get("id") == "choose")
+        with tempfile.TemporaryDirectory() as directory:
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c",
+                                       "commit.gpgsign=false", *args], cwd=directory, check=True,
+                                      capture_output=True, text=True).stdout.strip()
+
+            git("init", "-q")
+            commits = []
+            for name in ("old", "main", "branch"):
+                git("commit", "-q", "--allow-empty", "-m", name)
+                commits.append(git("rev-parse", "HEAD"))
+            old, main, branch = commits
+            git("update-ref", "refs/remotes/origin/main", main)
+            output = Path(directory, "output")
+            for ref, sha, requested, chosen in (
+                ("refs/heads/main", main, "", main), ("refs/heads/main", main, old, old),
+                ("refs/heads/site", branch, "", branch), ("refs/heads/site", branch, old, old),
+                ("refs/heads/main", main, branch, None), ("refs/heads/site", branch, branch, None),
+                ("refs/heads/main", main, main[:12], None), ("refs/heads/main", main, "main", None),
+                ("refs/heads/main", main, main + "\nx=1", None), ("refs/heads/main", main, "$(touch x)", None),
+            ):
+                with self.subTest(ref=ref, requested=requested):
+                    output.write_text("")
+                    done = subprocess.run(["bash", "-c", script], cwd=directory, capture_output=True, text=True, env={
+                        "PATH": os.environ["PATH"], "GITHUB_REF": ref, "GITHUB_SHA": sha, "REQUESTED": requested,
+                        "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": os.devnull})
+                    self.assertEqual(done.returncode == 0, chosen is not None, done.stderr)
+                    self.assertEqual(output.read_text(), f"commit={chosen}\n" if chosen else "")
 
     def test_codeql_main_scans_are_not_cancelled_by_later_merges(self):
         """A later main push must not cancel a running main scan; only superseded PR heads are."""
@@ -2460,7 +2519,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         })
         # No inline copy elsewhere: every T derivation goes through this action.
         for path, job_id, step in self.steps():
-            if path != TRUSTED_BASE_ACTION:
+            # The publishing workflow asks whether a commit is on main; it derives no base.
+            if path not in (TRUSTED_BASE_ACTION, PAGES_PUBLISH):
                 with self.subTest(path=path, job=job_id, step=step.get("name")):
                     self.assertNotIn("merge-base --is-ancestor", step.get("run", ""))
 
