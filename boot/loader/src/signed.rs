@@ -129,7 +129,46 @@ impl Store {
     }
 }
 
+/// A firmware that starts quickly connects only the disk that it boots from, so
+/// the search is repeated once after every driver was offered every device.
 fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
+    if let Some(store) = search(fw, scratch)? {
+        return Ok(Some(store));
+    }
+    let mut count = 0usize;
+    let mut handles: *mut efi::Handle = ptr::null_mut();
+    // SAFETY: Live boot services; outputs are valid locals, all handles need no search key.
+    let status = unsafe {
+        (fw.services().locate_handle_buffer)(
+            efi::ALL_HANDLES,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut count,
+            &mut handles,
+        )
+    };
+    check(status, b"LOCATE_HANDLES")?;
+    if handles.is_null() {
+        return Err(b"LOCATE_HANDLES");
+    }
+    for index in 0..count {
+        // SAFETY: The firmware filled `count` handles; it refuses a handle that is gone or no
+        // controller, and the second search decides.
+        let _ = unsafe {
+            (fw.services().connect_controller)(
+                *handles.add(index),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                true.into(),
+            )
+        };
+    }
+    // SAFETY: Pool buffer came from LocateHandleBuffer; freed exactly once.
+    let _ = unsafe { (fw.services().free_pool)(handles.cast()) };
+    search(fw, scratch)
+}
+
+fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
     let mut handles: *mut efi::Handle = ptr::null_mut();
