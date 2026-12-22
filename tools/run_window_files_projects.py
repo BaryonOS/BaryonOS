@@ -5,7 +5,11 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 
 * two protected files are made and saved; no text of either occurs on the disk;
 * after a cold start the first shows the same text again, is changed and is saved as revision 2;
-* with that file damaged, only that file reports it and the other one still opens;
+* it gets a new name: one that is too long is refused with a message, the next one is saved as
+  revision 3 and is in the list after a cold start. The volume only has a neutral name for each
+  protected file, and no name that was typed occurs on the disk;
+* with that file damaged, it is listed under its neutral name, only that file reports the damage
+  and the other one still opens;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document.
 
@@ -43,14 +47,17 @@ TEXT = (60, 344, 880, 372)  # the first line of the editor
 SAYS = {
     "unsaved": "bca558e5d96a7b87",  # Unsaved changes.
     "saved": "2d2b28417c444f01",  # Saved to this device.
+    "renamed": "8f9dd9b79e3cf502",  # Renamed. Save to keep the change.
+    "too long": "6a36916b2c537fdc",  # This name is too long.
     "opened": "4198b367fd78741d",  # Document opened.
     "damaged": "4e486fbd5307b07c",  # This protected file is damaged. It was not opened.
     "unavailable": "9b4ae300f87bafce",  # Protected files are unavailable. Other files still work.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
+ROWS = (110, 226, 440, 250)  # the first name in the list
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
-PROTECTED = "?"  # Protected, the heading of protected files.
+PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
@@ -152,6 +159,9 @@ class Desktop:
         self.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
         self.until("protected files", lambda: fingerprint(self.frame(), HEADING) == PROTECTED)
 
+    def rows(self) -> bytes:
+        return lit(self.frame(), ROWS)
+
     def new(self, text: str) -> None:
         self.keys("ret")
         self.says("unsaved")
@@ -193,12 +203,24 @@ def absent(image: bytes, *texts: str) -> None:
             raise ValueError(f"{text!r} is readable on the disk")
 
 
-def stored(image: bytes) -> list[bytes]:
-    """The stored bytes of the key state and both protected files."""
+def entries(image: bytes) -> tuple[bytes, list[dict]]:
     base = v.FIRST * v.SECTOR
     volume = image[base:base + projects.SCOPE * v.SECTOR]
-    entries = v.choose(volume, allow_v5=True)["entries"]
-    return [bytes(v.content(volume, entries[index]["current"])) for index in (projects.KEYS, FIRST, SECOND)]
+    return volume, v.choose(volume, allow_v5=True)["entries"]
+
+
+def stored(image: bytes) -> list[bytes]:
+    """The stored bytes of the key state and both protected files."""
+    volume, found = entries(image)
+    return [bytes(v.content(volume, found[index]["current"])) for index in (projects.KEYS, FIRST, SECOND)]
+
+
+def neutral(image: bytes) -> None:
+    """Every kept version of the protected files has only its place as its name."""
+    for index in (FIRST, SECOND):
+        entry = entries(image)[1][index]
+        names = {version["name"] for version in (entry["current"], *entry["history"])}
+        expect(f"names of object {index}", names, {b"protected-%d.byuf" % index})
 
 
 def expect(name: str, got, wanted) -> None:
@@ -222,10 +244,12 @@ def works(start, report: dict) -> None:
             raise ValueError("the editor does not show the typed texts")
         made = files.stop()
     expect("revisions after making", projects.objects(made, SECOND), (1, 1, 1))
-    absent(made, "orchard notes", "winter plan")
+    absent(made, "orchard notes", "winter plan", "New document")
+    neutral(made)
     with start("reopen", made) as files:
         files.ready(1)
         files.protected()
+        before = files.rows()
         files.keys("tab")
         files.opens(first)
         files.type(" moved")
@@ -233,13 +257,32 @@ def works(start, report: dict) -> None:
         changed = line(files.says("saved"))
         if changed == first:
             raise ValueError("the change is not shown")
+        files.keys("f2")
+        files.type("x" * 28)
+        files.keys("ret")
+        files.says("too long")
+        files.keys("esc", "f2")
+        files.type("meadow")
+        files.keys("ret")
+        files.says("renamed")
+        files.keys("ctrl+s")
+        files.says("saved")
         saved = files.stop()
-    expect("revisions after the change", projects.objects(saved, SECOND), (1, 2, 1))
-    absent(saved, "orchard notes", "winter plan", "moved")
+    expect("revisions after the change", projects.objects(saved, SECOND), (1, 3, 1))
+    expect("older versions", [x["revision"] for x in entries(saved)[1][FIRST]["history"]], [1])
+    absent(saved, "orchard notes", "winter plan", "moved", "meadow")
+    neutral(saved)
+    with start("renamed", saved) as files:
+        files.ready(1)
+        files.protected()
+        renamed = files.rows()
+        expect("disk after a look", files.stop() == saved, True)
     damaged = projects.edit(saved, FIRST)
     with start("damaged-file", damaged) as files:
         files.ready(1)
         files.protected()
+        if len({before, renamed, files.rows()}) != 3:
+            raise ValueError("the list does not show the new name or the neutral one")
         files.keys("tab", "ret")
         files.says("damaged")
         files.keys("tab")
@@ -252,7 +295,7 @@ def works(start, report: dict) -> None:
         files.says("unavailable")
         files.ordinary("plain words")
         image = files.stop()
-    expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 2, 1, 1))
+    expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 3, 1, 1))
     expect("protected bytes with damaged keys", stored(image), stored(refused))
 
 
