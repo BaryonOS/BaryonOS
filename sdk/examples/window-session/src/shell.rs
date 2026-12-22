@@ -660,6 +660,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Close the question that nobody can answer now: its client is no longer
     /// the active window, or the service has ended. True when the page changed.
     pub fn check_question(&mut self, active: bool) -> bool {
+        if let Some(questions) = &mut self.questions {
+            questions.listen(self.service_now);
+        }
         let close = self.page == Page::Question && !(active && self.question().is_some());
         if close {
             self.open(Page::Desktop);

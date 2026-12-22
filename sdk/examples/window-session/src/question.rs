@@ -5,6 +5,9 @@ use nieuw_os_sdk_runtime::{clock::MONOTONIC_HZ, Outgoing};
 
 /// After this many refusals in a row there are no more questions.
 const REFUSALS: u8 = 3;
+/// The service repeats an open question every ten seconds. After this silence it
+/// has ended, or can no longer use an answer.
+const SILENCE: u64 = 25 * MONOTONIC_HZ;
 /// A longer name does not exist.
 const NAME: usize = byuf_client::NAME;
 
@@ -46,6 +49,8 @@ pub struct Questions {
     confirm: Option<u32>,
     answer: Option<(u32, u8)>,
     refused: u8,
+    /// The first look at the clock after the last message.
+    heard: Option<u64>,
 }
 impl Questions {
     pub const fn new(service: u64) -> Self {
@@ -56,6 +61,7 @@ impl Questions {
             confirm: None,
             answer: None,
             refused: 0,
+            heard: None,
         }
     }
     pub fn shown(&self) -> Option<&Question> {
@@ -78,6 +84,7 @@ impl Questions {
         };
         let number = h.total;
         self.confirm = Some(number);
+        self.heard = None;
         let same = self.shown.is_some_and(|q| q.number == number);
         let kind = match h.part {
             ask::RESTORE => Kind::Restore,
@@ -153,6 +160,13 @@ impl Questions {
             self.end(q.number, outcome::REFUSED);
         }
         true
+    }
+    /// Drop the question of a service that is silent for too long.
+    pub fn listen(&mut self, now: u64) {
+        let heard = *self.heard.get_or_insert(now);
+        if now.saturating_sub(heard) >= SILENCE {
+            self.withdraw();
+        }
     }
     /// The service has ended.
     pub fn lost(&mut self) {

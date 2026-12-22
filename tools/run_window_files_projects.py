@@ -28,9 +28,10 @@ the name of the process that could do the same:
 * the first leaves the screen while the service still waits, both endpoints between the shell and
   the service are full, and the shell seems to allow another question. A setting still changes, and
   opening Settings withdraws the question;
-* the shell ends while the second is on the screen: it is refused, and nothing changed;
+* the shell allows the first once more while the second is on the screen, and ends: the second is
+  refused, and nothing changed;
 * the new shell asks the third, and the older text comes back;
-* the service ends while the fourth is on the screen: the answer closes it and exports nothing.
+* the service ends while the fourth is on the screen: it disappears by itself and exports nothing.
 
 What the screen says is compared with stored fingerprints of the status line (English, 1280x720).
 A shown text is compared with the screen on which it was typed. Power cuts are in
@@ -457,7 +458,6 @@ def disturbed(start, report: dict) -> None:
         files.keys("ctrl+g")
         files.asks("export")
         files.until("the service ended", lambda: projects.ENDED in files.serial())
-        files.allow()
         frame = files.says("lost")
         expect("text after the fault", line(frame), first)
         image = files.stop()

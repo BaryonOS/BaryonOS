@@ -177,8 +177,9 @@ release acceptance retain their separate evidence requirements.
   the test profiles have the service and this link. In another image Files shows no protected files.
   A native test disturbs the questions: full endpoints, an answer to another
   question, a setting that changes meanwhile, and the end of the shell or the
-  service. None of these gave a permission. When the service has ended, its question
-  stays on the screen until the user answers. The answer then does nothing.
+  service. None of these gave a permission. The shell removes the question of a
+  service that is silent for 25 seconds. A closed app does not start again within
+  a session, so three refusals end the questions for that session.
 - Files offers a recovery when the user opens a damaged file. The question names
   the newest older version. If that one is damaged too, a new question names the
   one before it. Without a yes the file stays closed and unchanged.

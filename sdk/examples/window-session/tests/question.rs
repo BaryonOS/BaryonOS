@@ -235,6 +235,26 @@ fn a_question_that_nobody_can_answer_leaves_the_screen() {
 }
 
 #[test]
+fn a_silent_service_loses_its_question() {
+    let mut d = Desk::new();
+    d.ask(ask::RESTORE, 1);
+    d.turn(None);
+    // Its reminder of every ten seconds keeps the question, however long.
+    for _ in 0..6 {
+        d.wait(24 * MONOTONIC_HZ);
+        d.turn(None);
+        assert_eq!(d.scene.shell.page(), Page::Question);
+        d.receive(&frame(ask::RESTORE, 1, 1, b"Pears"));
+        d.turn(None);
+    }
+    assert_eq!(d.sent(), [(1, outcome::WAITING)]);
+    d.wait(25 * MONOTONIC_HZ);
+    d.turn(None);
+    assert_eq!(d.scene.shell.page(), Page::Desktop);
+    assert_eq!(d.sent(), [(1, outcome::WITHDRAWN)]);
+}
+
+#[test]
 fn a_newer_question_replaces_the_older_one_and_starts_again() {
     let mut d = Desk::new();
     d.ask(ask::RESTORE, 1);
