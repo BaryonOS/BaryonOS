@@ -51,7 +51,7 @@ TAGS = frozenset("bg cs da de el es et fi fr ga hr hu it lt lv mt nl pl pt ro sk
 # It holds only for a text whose hash is in this file, so an edited text loses it.
 VERIFIED = "ai-verified.txt"
 STATUSES = frozenset(
-    "imported machine-translated ai-verified independently-reviewed".split()
+    "imported machine-translated ai-verified human-reviewed".split()
 )
 # shortcut: no escape sequences, because the catalogue has none; extend the
 # patterns and render() when the first quote or backslash is needed.
@@ -263,7 +263,7 @@ def check(labels: str, atlas_source: str, locales: Path) -> tuple[list[str], lis
                       f"{len(english) - len(current) - stale} missing, {obsolete} obsolete, "
                       f"{len(long)} over the expansion allowance; "
                       f"critical verified by a model {checked.count('ai-verified')}, "
-                      f"reviewed by a person {checked.count('independently-reviewed')} of {len(critical)}")
+                      f"reviewed by a person {checked.count('human-reviewed')} of {len(critical)}")
         report += [f"  long: {key}" for key in long]
     texts = {key: entry["text"] for key, entry in english.items()}
     generated = labels if errors else render(labels, texts, dutch)

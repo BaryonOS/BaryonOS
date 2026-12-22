@@ -34,7 +34,7 @@ image.
 - `context` (optional) says where the text appears when the text alone is ambiguous.
 - `critical: true` (optional) marks text about data loss, recovery, protected
   files, unsaved work, sign-in and permissions. Such text needs the status
-  `ai-verified` or `independently-reviewed` in every language that is built in.
+  `ai-verified` or `human-reviewed` in every language that is built in.
 - `max` (optional) is the largest number of characters that fits.
 
 Every other language has one file, named after its two-letter code:
@@ -47,7 +47,7 @@ Every other language has one file, named after its two-letter code:
 - `source` is the first eight hexadecimal digits of the SHA-256 of the UTF-8
   bytes of the English text that was translated. When the English text changes, the translation is
   stale until it is renewed.
-- `status` is `machine-translated`, `ai-verified` or `independently-reviewed`;
+- `status` is `machine-translated`, `ai-verified` or `human-reviewed`;
   `imported` is reserved for the existing Dutch text.
 
 ## Verification
@@ -65,7 +65,7 @@ hexadecimal digits of the SHA-256 of the JSON array
 `[language code, key, English text, translated text]`, and the check refuses the status
 for any other text. Models of one family can share an error, so the status is not
 evidence of legal or linguistic equivalence and never stands for a review by a person.
-`independently-reviewed` requires approval by a qualified person who did not write the
+`human-reviewed` requires approval by a qualified person who did not write the
 translation; no text has it.
 
 ## Changing text
