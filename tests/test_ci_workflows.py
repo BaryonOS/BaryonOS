@@ -1065,6 +1065,13 @@ tar() { echo extracted; exit 99; }
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
         missing = prefix + "normal/manifest.json"
+        projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
+                    for name in ("manifest.json", f"test-window-session-{case}-report.json")}
+        self.assertEqual(set(inputs["required-paths"].split()),
+                         {prefix + "evidence/source.json", missing} | projects)
+        for path in projects:
+            (workspace / path).parent.mkdir(parents=True, exist_ok=True)
+            (workspace / path).write_bytes(b'{"synthetic_archive_metadata": true}\n')
         result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-normal")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(receipt["unretained_required_paths"], [missing])
