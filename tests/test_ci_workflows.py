@@ -2240,10 +2240,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(nonnative, NONNATIVE_WORKFLOWS)
 
         # Every native workflow keeps a metadata-only filter, except the two documented
-        # allowlists without a push backstop (#494 C1; their coverage of the native input
-        # set is pinned in tools/tests/test_ci_impact.py).
+        # allowlists (#494 C1; their coverage of the native input set is pinned in
+        # tools/tests/test_ci_impact.py). Only the volume gate also runs on main.
         catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
-        allowlists = set()
+        allowlists, backstopped = set(), set()
         for entry in catalogue["workflow"]:
             if not any("native" in job.get("input_sets", []) for job in entry["job"]):
                 continue
@@ -2251,10 +2251,14 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(native=entry["path"]):
                 if "paths" in trigger:
                     allowlists.add(Path(entry["path"]).stem)
-                    self.assertNotIn("push", self.workflows[entry["path"]]["on"])
+                    push = self.workflows[entry["path"]]["on"].get("push")
+                    if push is not None:
+                        backstopped.add(Path(entry["path"]).stem)
+                        self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
                     self.assertIn(trigger["paths-ignore"], (METADATA_PATHS_IGNORE, NONNATIVE_PATHS_IGNORE))
         self.assertEqual(allowlists, {"storage-resilience", "volume-acceptance"})
+        self.assertEqual(backstopped, {"volume-acceptance"})
 
         def ignored(changed, patterns):
             return any(github_path_filter_matches(p, changed) for p in patterns)
