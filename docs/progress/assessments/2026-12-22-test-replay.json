@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "37fa5c378072a00bc7c3b0289e044ca6b4eb55ee",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/lesson-replay",
+  "task": "Add a manual workflow that runs one named test on a commit of main and on its parent.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Manual CI tooling only; it is no gate and proves no criterion."
+}
