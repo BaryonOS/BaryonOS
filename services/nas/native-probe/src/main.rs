@@ -513,10 +513,10 @@ const SPOOF_SEND: u64 = 624;
 const INITIAL_STATUS: [u8; KEY1_SIZE] = {
     let mut reply = [0; KEY1_SIZE];
     reply[0] = 0x81;
-    reply[2] = 14;
+    reply[2] = 18;
     reply[4] = 1;
-    reply[16] = 1; // Ready, no health failure, zero keys in both domains.
-    reply[23] = 4; // 1024 startup entropy bytes, little-endian at 22..30.
+    reply[16] = 1; // Ready, no health failure, zero keys in all four domains.
+    reply[27] = 4; // 1024 startup entropy bytes, little-endian at 26..34.
     reply
 };
 

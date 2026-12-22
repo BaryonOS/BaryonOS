@@ -313,7 +313,7 @@ external secret authenticates the lineage; see ADR-051.
   revision 1, chunk 0, schema 1). After `KEYS_READY` init exports the
   key state (created [2,0], revoked [1,0], generation 3), rejects wrong
   secret, generation floor and GENERATE-on-admin, commits the blob as object 8
-  (`sleutelstatus`, 120 bytes) in domain 1, re-imports idempotently and
+  (`sleutelstatus`, 128 bytes) in domain 1, re-imports idempotently and
   sends `PERSISTED`. Only then does the app store the record as document 1
   (`verzegeld`, 168 bytes) via the ordinary DocumentSession.
 - Cold restart (same image, read-only block right): init reads object 8,
