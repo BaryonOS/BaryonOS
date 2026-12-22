@@ -374,7 +374,8 @@ class ProductCases(unittest.TestCase):
         display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(2)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
-        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-limit", off),
+        hang = start + b"SERVICE:SILENT:%020d\n" % 8 + stored(1)
+        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display)):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
@@ -382,6 +383,8 @@ class ProductCases(unittest.TestCase):
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
+                ("service-hang", start + stored(1)), ("service-hang", hang + b"SERVICE:SILENT:%020d\n" % 3),
+                ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
 

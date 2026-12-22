@@ -123,8 +123,10 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
          "settings-full": FEATURES, "settings-write-fail": ("test-window-session-net-settings-fault",)}
 # ADR-SERVICE-RECOVERY-20261222: faults of window_faults.rs ("SLOT KIND TICK COUNT"), and how often the
 # kernel replaces the network service (slot 8) and the display group (slot 4). Past three the service stays off.
+# A loop is only recorded (window_silence.rs), and not for the app in slot 3.
 RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
-            "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1)}
+            "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
+            "service-hang": ("8 2 2000 1;3 2 2000 1", 0, 0)}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
@@ -560,20 +562,22 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
 def recovery_order(case: str, serial: bytes) -> None:
     """Each end of the service: the record goes to zero, then a new process gets a new lease."""
     _, services, displays = RECOVERY[case]
-    limit = case == "service-limit"
+    limit, hang = case == "service-limit", case == "service-hang"
     def numbers(label: bytes) -> list[int]:
         return [int(value) for value in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.MULTILINE)]
     seen = {name: numbers(name.encode()) for name in
-            ("SERVICE:RESTART_SLOT", "SERVICE:RESTART_EPOCH", "SERVICE:LIMIT", "WINDOW:RESTART_GENERATION")}
+            ("SERVICE:RESTART_SLOT", "SERVICE:RESTART_EPOCH", "SERVICE:LIMIT", "SERVICE:SILENT",
+             "WINDOW:RESTART_GENERATION")}
     wanted = {"SERVICE:RESTART_SLOT": [8] * services, "SERVICE:RESTART_EPOCH": [*range(2, 2 + services)],
-              "SERVICE:LIMIT": [8] * limit, "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
+              "SERVICE:LIMIT": [8] * limit, "SERVICE:SILENT": [8] * hang,
+              "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
     if seen != wanted:
         raise ValueError(f"replacements {seen}, expected {wanted}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
-    if stored[-1:] != [services + limit + displays] or any(numbers(b"WINDOW:INCIDENTS:LOST")):
+    if stored[-1:] != [services + limit + hang + displays] or any(numbers(b"WINDOW:INCIDENTS:LOST")):
         raise ValueError(f"incidents stored {stored}")
     found = records(serial)
-    if EXPECTED not in found or NO_NIC not in found[found.index(EXPECTED):]:
+    if EXPECTED not in found or not hang and NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
         raise ValueError(f"last record {found[-1]}")
@@ -585,6 +589,8 @@ def recovery_log(case: str, image: bytes) -> list[dict]:
     limit = case == "service-limit"
     fault = "ProcessExit" if case == "service-exit" else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+    if case == "service-hang":
+        network = ("Network", "Timeout", "NotAttempted", 0, 1)
     wanted = [network] + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
     if sorted(seen) != sorted(wanted):
