@@ -76,7 +76,10 @@ impl Tpm {
                 child,
             }),
             Err(e) => {
-                let _ = child.kill();
+                // Some hosts refuse signals to swtpm; waiting for it would then never end.
+                if child.kill().is_ok() {
+                    let _ = child.wait();
+                }
                 Err(e)
             }
         }

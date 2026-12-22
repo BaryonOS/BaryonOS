@@ -234,17 +234,14 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             time.sleep(6)
             keys("meta_l+a", *["down"] * 5)
             time.sleep(2)
-            before = capture("selected")
+            before = settled(lambda: capture("selected"), deadline)
             if "QSIMJOB:DESKTOP:" in serial(directory / "serial.txt", live=True):
                 raise ValueError("Result before the first user action")
             results = []
             for number in (1, 2):
-                pressed = time.monotonic()
                 keys("ret")
                 wait_for(f"QSIMJOB:DESKTOP:{number:020d}")
-                # The marker precedes the repaint. A slow runner paints later, so scale the pause with
-                # the time this guest took for the job, then wait until the row stops changing.
-                time.sleep(max(3, 3 * (time.monotonic() - pressed)))
+                # The guest prints this marker only after the desktop has drawn the result.
                 results.append(settled(lambda: capture(f"result-{number}"), deadline))
             if results[0] == before or results[0] != results[1]:
                 raise ValueError("Missing or inconsistent repeated result pixels")
