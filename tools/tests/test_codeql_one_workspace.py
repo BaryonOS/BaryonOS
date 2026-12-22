@@ -38,9 +38,11 @@ class JoinTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             files = {"Cargo.toml": '[workspace]\nmembers = ["a"]\n', "a/Cargo.toml": '[package]\nname = "a"\n',
-                     "b/Cargo.toml": '[package]\nname = "b"\n[workspace]\n', "Cargo.lock": LOCK.format("1.0.0", "aa")}
+                     "b/Cargo.toml": '[package]\nname = "b"\n[workspace]\n',
+                     "c/Cargo.toml": '[workspace]\nmembers = ["d"]\n', "c/d/Cargo.toml": '[package]\nname = "d"\n',
+                     "Cargo.lock": LOCK.format("1.0.0", "aa")}
             for path, text in files.items():
-                (root / path).parent.mkdir(exist_ok=True)
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_text(text)
             subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             subprocess.run(["git", "add", "."], cwd=root, check=True)
@@ -55,13 +57,15 @@ class JoinTests(unittest.TestCase):
 
             with mock.patch.object(one.subprocess, "run", run), mock.patch("builtins.print") as printed:
                 one.main(root)
-            unchanged = all((root / path).read_text() == text for path, text in files.items())
+            unchanged = all((root / path).is_file() and (root / path).read_text() == text for path, text in files.items())
+            if not unchanged:
+                self.assertFalse((root / "c/Cargo.toml").exists(), "a nested workspace would hide its members")
             return unchanged, printed.call_args[0][0]
 
     def test_committed_versions_are_accepted(self):
         unchanged, message = self.run_main(LOCK.format("1.0.0", "aa"))
         self.assertFalse(unchanged)
-        self.assertIn("Joined 2 packages", message)
+        self.assertIn("Joined 3 packages", message)
 
     def test_failure_or_a_new_version_restores_the_separate_workspaces(self):
         for resolved in (None, LOCK.format("1.0.1", "bb"), LOCK.format("1.0.0", "bb")):

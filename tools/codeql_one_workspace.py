@@ -87,6 +87,9 @@ def main(root):
         joined = join_manifests({path: original[path] for path in manifests})
         for path, text in joined.items():
             (root / path).write_text(text)
+        # A nested workspace manifest without a package would claim the same members and fail to load.
+        for path in set(manifests) - set(joined):
+            (root / path).unlink()
         (root / "Cargo.lock").write_text(seed_lock(committed))
         subprocess.run(["cargo", "metadata", "--format-version", "1"], cwd=root, check=True, stdout=subprocess.DEVNULL)
         added = registry_packages((root / "Cargo.lock").read_text()) - committed
