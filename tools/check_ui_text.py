@@ -2,13 +2,13 @@
 
 ui/locales/en.json is the source of the interface text:
 
-    {"locale": "en", "name": "English",
+    {"format": 1, "locale": "en", "name": "English",
      "messages": {"<key>": {"text": "...", "context": "...", "critical": true, "max": 24}}}
 
 `context`, `critical` and `max` are optional. Every other language has
 ui/locales/<code>.json:
 
-    {"locale": "de", "name": "Deutsch",
+    {"format": 1, "locale": "de", "name": "Deutsch",
      "messages": {"<key>": {"text": "...", "source": "<hash>", "status": "..."}}}
 
 `source` is the first eight hexadecimal digits of the SHA-256 of the English
@@ -16,7 +16,9 @@ text that was translated. When the English changes, the translation is stale.
 
 ui/graphics/src/labels.rs compiles English and Dutch in. `--write` rewrites its
 catalogue lines from en.json and nl.json; a Dutch text that is missing or stale
-is written as English. Without `--write` the check fails when the file differs.
+is written as English. It writes nothing while there is any other error, and it
+never removes a line: to remove a message, delete it from en.json and labels.rs.
+Without `--write` the check fails when the file differs.
 
 Fails on: malformed files, a character without a glyph in the default atlas
 (the renderer would draw the replacement mark), a current translation that
@@ -57,7 +59,7 @@ CHARS = re.compile(r"pub static CHARS: \[u32; GLYPH_COUNT\] = \[([\d,\s]*)\];")
 # Design rule: allow 35 % expansion over English (docs/design/NAMING-AND-IA.md).
 EXPANSION = 1.35
 # The shell picks the nth word of these messages, so every language needs as many.
-WORD_LISTS = frozenset("short_weekdays long_weekdays short_months long_months".split())
+WORD_LISTS = {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}
 
 
 def digest(text: str) -> str:
@@ -91,7 +93,10 @@ def catalogue(source: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
 
 
 def render(labels: str, english: dict[str, str], dutch: dict[str, str]) -> str:
-    """Return labels.rs with its catalogue lines taken from the two languages."""
+    """Return labels.rs with its catalogue lines taken from the two languages.
+
+    `english` must hold every key of labels.rs.
+    """
     present = catalogue(labels)[0]
 
     def line(indent: str, key: str) -> str:
@@ -108,20 +113,18 @@ def render(labels: str, english: dict[str, str], dutch: dict[str, str]) -> str:
                 lines += [line("    ", key) for key in english if key not in present]
             block = ""
         elif entry and entry[1] != "language_tag":  # the tag selects a table; it is not a message
-            if entry[1] not in english:
-                continue
             raw = line(raw[:len(raw) - len(raw.lstrip())], entry[1])
         lines.append(raw)
     text = "\n".join(lines) + ("\n" if labels.endswith("\n") else "")
-    if "power" in english:
-        text = POWER.sub(lambda found: found[1] + dutch.get("power", english["power"]) + found[3]
-                         + english["power"] + found[5], text)
-    return text
+    return POWER.sub(lambda found: found[1] + dutch.get("power", english["power"]) + found[3]
+                     + english["power"] + found[5], text)
 
 
 def atlas(source: str) -> frozenset[str]:
+    """Return the characters the default atlas draws, without the replacement mark."""
     found = CHARS.search(source)
-    return frozenset(chr(int(code)) for code in found[1].replace(",", " ").split()) if found else frozenset()
+    codes = found[1].replace(",", " ").split() if found else []
+    return frozenset(chr(int(code)) for code in codes) - {"\ufffd"}
 
 
 def missing_glyphs(text: str, glyphs: frozenset[str]) -> str:
@@ -139,15 +142,26 @@ def read(path: Path, tags) -> dict:
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
     if data["locale"] != path.stem or data["locale"] not in tags or not isinstance(data["name"], str) or not data["name"]:
         raise ValueError("locale must match the file name and be a supported language")
-    if not isinstance(data["messages"], dict):
-        raise ValueError("messages must be an object")
+    if set(data) != {"format", "locale", "name", "messages"} or not isinstance(data["messages"], dict):
+        raise ValueError("needs exactly format, locale, name and an object of messages")
+    if type(data["format"]) is not int or data["format"] != 1:
+        raise ValueError("format must be 1")
     return data["messages"]
 
 
-def text_errors(text: str, glyphs: frozenset[str]) -> list[str]:
+def text_errors(key: str, text: str, glyphs: frozenset[str], limit: int | None, compiled: bool) -> list[str]:
+    """Return what is wrong with one text; `compiled` text goes into labels.rs."""
     errors = [] if unicodedata.normalize("NFC", text) == text else ["not in Unicode NFC"]
-    absent = missing_glyphs(text, glyphs)
-    return errors + ([f"no glyph for {absent!r}"] if absent else [])
+    if absent := missing_glyphs(text, glyphs):
+        errors.append(f"no glyph for {absent!r}")
+    words = text.split(" ")
+    if key in WORD_LISTS and (len(words) != WORD_LISTS[key] or "" in words):
+        errors.append(f"needs {WORD_LISTS[key]} words separated by one space")
+    if limit is not None and len(text) > limit:
+        errors.append("longer than max")
+    if compiled and re.search(r'["\\]', text):
+        errors.append("labels.rs cannot hold a quote or backslash yet")
+    return errors
 
 
 def source_errors(path: Path, glyphs: frozenset[str]) -> tuple[dict[str, dict], list[str]]:
@@ -160,7 +174,7 @@ def source_errors(path: Path, glyphs: frozenset[str]) -> tuple[dict[str, dict], 
     for key, entry in messages.items():
         where = f"{path.name}: {key}"
         if (not re.fullmatch(r"[a-z][a-z0-9_]*", key) or key == "language_tag" or not isinstance(entry, dict)
-                or not isinstance(entry.get("text"), str) or not entry["text"]
+                or not isinstance(entry.get("text"), str) or not entry["text"].strip()
                 or set(entry) - {"text", "context", "critical", "max"}
                 or not isinstance(entry.get("context", "x"), str) or not entry.get("context", "x")
                 or entry.get("critical", True) is not True
@@ -168,11 +182,8 @@ def source_errors(path: Path, glyphs: frozenset[str]) -> tuple[dict[str, dict], 
             errors.append(f"{where}: needs a lower-case key, text, and at most a context, critical: true and max")
             continue
         english[key] = entry
-        errors += [f"{where}: {error}" for error in text_errors(entry["text"], glyphs)]
-        if re.search(r'["\\]', entry["text"]):
-            errors.append(f"{where}: labels.rs cannot hold a quote or backslash yet")
-        if len(entry["text"]) > entry.get("max", len(entry["text"])):
-            errors.append(f"{where}: longer than max")
+        errors += [f"{where}: {error}" for error in
+                   text_errors(key, entry["text"], glyphs, entry.get("max"), compiled=True)]
     return english, errors
 
 
@@ -189,9 +200,9 @@ def translation_errors(path: Path, english: dict[str, dict], glyphs: frozenset[s
             obsolete += 1
             continue
         if (not isinstance(entry, dict) or set(entry) != {"text", "source", "status"}
-                or not isinstance(entry["text"], str) or not entry["text"]
+                or not isinstance(entry["text"], str) or not entry["text"].strip()
                 or not re.fullmatch(r"[0-9a-f]{8}", str(entry["source"]))
-                or entry["status"] not in STATUSES
+                or str(entry["status"]) not in STATUSES
                 or (entry["status"] == "imported" and path.stem != "nl")):
             errors.append(f"{where}: needs text, an eight-digit source hash and a known status")
             continue
@@ -200,29 +211,32 @@ def translation_errors(path: Path, english: dict[str, dict], glyphs: frozenset[s
             stale += 1
             continue
         current[key] = entry
-        errors += [f"{where}: {error}" for error in text_errors(text, glyphs)]
+        errors += [f"{where}: {error}" for error in
+                   text_errors(key, text, glyphs, english[key].get("max"), compiled=path.stem == "nl")]
         # Code joins some messages with a value, so the spaces at the ends count.
         if (text[:len(text) - len(text.lstrip())] != source[:len(source) - len(source.lstrip())]
                 or text[len(text.rstrip()):] != source[len(source.rstrip()):]):
             errors.append(f"{where}: spaces at the ends differ from English")
-        if key in WORD_LISTS and len(text.split(" ")) != len(source.split(" ")):
-            errors.append(f"{where}: needs {len(source.split(' '))} words separated by one space")
-        if len(text) > english[key].get("max", len(text)):
-            errors.append(f"{where}: longer than max")
-        if path.stem == "nl" and re.search(r'["\\]', text):
-            errors.append(f"{where}: labels.rs cannot hold a quote or backslash yet")
         if len(text) > max(len(source) * EXPANSION, len(source) + 3):
             long.append(key)
     return errors, current, stale, obsolete, long
 
 
 def check(labels: str, atlas_source: str, locales: Path) -> tuple[list[str], list[str], str]:
-    """Return (errors, report lines, the labels.rs the sources generate)."""
+    """Return (errors, report lines, the labels.rs to write).
+
+    The last one equals `labels` while there is an error other than a difference.
+    """
     glyphs = atlas(atlas_source)
     errors = [] if glyphs else ["atlas.rs: cannot read CHARS"]
-    errors += catalogue(labels)[1]
+    present, found = catalogue(labels)
+    errors += found
     english, found = source_errors(locales / f"{SOURCE}.json", glyphs)
     errors += found
+    errors += [f"labels.rs: {key} is not in {SOURCE}.json; add it there or remove it here"
+               for key in present if key not in english and key != "language_tag"]
+    if not (locales / "nl.json").is_file():
+        errors.append("nl.json: missing; labels.rs needs the Dutch text")
     critical = {key for key, entry in english.items() if entry.get("critical")}
     report = [f"{SOURCE}: {len(english)} messages, {len(critical)} critical"]
     dutch: dict[str, str] = {}
@@ -240,7 +254,7 @@ def check(labels: str, atlas_source: str, locales: Path) -> tuple[list[str], lis
                       f"critical independently reviewed {reviewed}/{len(critical)}")
         report += [f"  long: {key}" for key in long]
     texts = {key: entry["text"] for key, entry in english.items()}
-    generated = render(labels, texts, dutch) if texts else labels
+    generated = labels if errors else render(labels, texts, dutch)
     if generated != labels:
         errors.append("labels.rs differs from ui/locales; run python3 -B tools/check_ui_text.py --write")
     return errors, report, generated

@@ -1,4 +1,5 @@
 {
+ "format": 1,
  "locale": "en",
  "name": "English",
  "messages": {
@@ -99,7 +100,8 @@
    "text": "Document opened."
   },
   "fs_unsaved_changes": {
-   "text": "Unsaved changes."
+   "text": "Unsaved changes.",
+   "critical": true
   },
   "fs_saving": {
    "text": "Saving…"
@@ -191,10 +193,12 @@
    "text": "Text does not fit in available space."
   },
   "fs_conflict": {
-   "text": "There is a new version. Your text stays open."
+   "text": "There is a new version. Your text stays open.",
+   "critical": true
   },
   "fs_storage_uncertain": {
-   "text": "Save uncertain. Text stays open."
+   "text": "Save uncertain. Text stays open.",
+   "critical": true
   },
   "fs_storage_closed": {
    "text": "Storage connection lost. Text stays open.",
@@ -208,13 +212,16 @@
    "critical": true
   },
   "fs_foreign_device": {
-   "text": "This disk already holds other data. Nothing changed."
+   "text": "This disk already holds other data. Nothing changed.",
+   "critical": true
   },
   "fs_full": {
-   "text": "Storage full. Not saved. Your text stays open."
+   "text": "Storage full. Not saved. Your text stays open.",
+   "critical": true
   },
   "fs_quota": {
-   "text": "Your quota is full. Nothing saved. Your text stays open."
+   "text": "Your quota is full. Nothing saved. Your text stays open.",
+   "critical": true
   },
   "fs_io_failed": {
    "text": "Read or save failed. Nothing confirmed.",
@@ -296,23 +303,27 @@
    "text": "No space for new document."
   },
   "fs_readonly_change_denied_compact": {
-   "text": "Read-only. Cannot change."
+   "text": "Read-only. Cannot change.",
+   "critical": true
   },
   "fs_content_too_large_compact": {
    "text": "Text does not fit in space."
   },
   "fs_conflict_compact": {
-   "text": "New version. Your text stays open."
+   "text": "New version. Your text stays open.",
+   "critical": true
   },
   "fs_storage_closed_compact": {
    "text": "Storage disconnected. Text open.",
    "critical": true
   },
   "fs_full_compact": {
-   "text": "Storage full. Text not saved."
+   "text": "Storage full. Text not saved.",
+   "critical": true
   },
   "fs_quota_compact": {
-   "text": "Quota reached. Text not saved."
+   "text": "Quota reached. Text not saved.",
+   "critical": true
   },
   "fs_io_failed_compact": {
    "text": "I/O error. Nothing confirmed.",
@@ -432,16 +443,19 @@
    "text": "Revision"
   },
   "editor_discard": {
-   "text": "Discard changes"
+   "text": "Discard changes",
+   "critical": true
   },
   "editor_unsaved": {
-   "text": "Unsaved changes"
+   "text": "Unsaved changes",
+   "critical": true
   },
   "editor_close_app": {
    "text": "Close app"
   },
   "editor_save_or_discard": {
-   "text": "Save or discard your changes."
+   "text": "Save or discard your changes.",
+   "critical": true
   },
   "editor_save_or_return": {
    "text": "Save your changes or go back."
@@ -976,7 +990,8 @@
    "critical": true
   },
   "broker_missing": {
-   "text": "Grant access · service unavailable"
+   "text": "Grant access · service unavailable",
+   "critical": true
   },
   "animations_off": {
    "text": "This view has no animations."
@@ -1099,10 +1114,12 @@
    "text": "Files · Selected document"
   },
   "read_action": {
-   "text": "Read · This device"
+   "text": "Read · This device",
+   "critical": true
   },
   "once": {
-   "text": "This action only · Revocable"
+   "text": "This action only · Revocable",
+   "critical": true
   },
   "network_unavailable": {
    "text": "Network unavailable"
@@ -1327,7 +1344,8 @@
    "text": "These settings are unavailable."
   },
   "unsaved": {
-   "text": "Not saved after restart."
+   "text": "Not saved after restart.",
+   "critical": true
   },
   "no_results": {
    "text": "No settings found."

@@ -1,9 +1,12 @@
 """Interface text: the JSON sources, the table generated into labels.rs and the glyph atlas agree."""
 from pathlib import Path
+import contextlib
+import io
 import json
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_ui_text as checker
@@ -26,7 +29,7 @@ keyboard_labels! {
 '''
 ENGLISH = {"save": {"text": "Save"}, "space": {"text": "Space"}, "power": {"text": "Power"}}
 ATLAS = "pub static CHARS: [u32; GLYPH_COUNT] = [\n%s,\n];" % ",".join(
-    str(n) for n in [*range(32, 127), *range(160, 256)])
+    str(n) for n in [*range(32, 127), *range(160, 256), 0xFFFD])
 
 
 def entry(text, english="Save", status="machine-translated"):
@@ -37,14 +40,33 @@ DUTCH = {"save": entry("Opslaan", status="imported"), "space": entry("Spatie", "
          "power": entry("Aan/uit", "Power", "imported")}
 
 
+def write_locales(folder, en=ENGLISH, nl=DUTCH, top=None, **files):
+    for name, messages in {"en": en, "nl": nl, **files}.items():
+        if messages is not None:
+            data = {"format": 1, "locale": name, "name": name, "messages": messages}
+            Path(folder, f"{name}.json").write_text(
+                json.dumps(data | (top or {}) if name == "de" else data), encoding="utf-8")
+
+
 class UiTextTests(unittest.TestCase):
-    def run_check(self, labels=LABELS, en=ENGLISH, nl=DUTCH, **files):
+    def run_check(self, labels=LABELS, **files):
         with tempfile.TemporaryDirectory() as folder:
-            for name, messages in {"en": en, "nl": nl, **files}.items():
-                if messages is not None:
-                    Path(folder, f"{name}.json").write_text(json.dumps(
-                        {"locale": name, "name": name, "messages": messages}), encoding="utf-8")
+            write_locales(folder, **files)
             return checker.check(labels, ATLAS, Path(folder))
+
+    def run_main(self, *arguments, labels=LABELS, **files):
+        """Run the command on copies; return (exit code, output, errors, labels.rs afterwards)."""
+        with tempfile.TemporaryDirectory() as folder:
+            write_locales(folder, **files)
+            target, glyphs = Path(folder, "labels.rs"), Path(folder, "atlas.rs")
+            target.write_text(labels, encoding="utf-8")
+            glyphs.write_text(ATLAS, encoding="utf-8")
+            with unittest.mock.patch.multiple(checker, LABELS=target, ATLAS=glyphs, LOCALES=Path(folder)), \
+                    unittest.mock.patch.object(sys, "argv", ["check_ui_text.py", *arguments]), \
+                    contextlib.redirect_stdout(io.StringIO()) as output, \
+                    contextlib.redirect_stderr(io.StringIO()) as errors:
+                code = checker.main()
+            return code, output.getvalue(), errors.getvalue(), target.read_text(encoding="utf-8")
 
     def assert_error(self, expected, errors):
         self.assertTrue(any(expected in error for error in errors), (expected, errors))
@@ -65,16 +87,46 @@ class UiTextTests(unittest.TestCase):
 
     def test_labels_are_generated_from_the_sources(self):
         english = {**ENGLISH, "save": {"text": "Store"}, "open": {"text": "Open", "context": "Button", "critical": True}}
-        english.pop("space")
         dutch = {**DUTCH, "power": entry("Uit", "Power", "imported")}
         errors, _, generated = self.run_check(en=english, nl=dutch)
         self.assert_error("labels.rs differs from ui/locales", errors)
-        # Changed English makes the Dutch stale, so English stands in; a key without source goes.
+        # Changed English makes the Dutch stale, so English stands in.
         self.assertIn('    save: "Store", "Store";\n    open: "Open", "Open";\n}', generated)
         self.assertIn('"nl" => "Uit",\n            _ => "Power",', generated)
         self.assertIn('    language_tag: "en", "nl";', generated)
-        self.assertNotIn("space", generated)
+        self.assertIn('    space: "Space", "Spatie";', generated)
         self.assertEqual(self.run_check(generated, en=english, nl=dutch)[0], [])
+
+    def test_command_reports_and_writes_only_when_asked(self):
+        changed = {**ENGLISH, "open": {"text": "Open"}}
+        code, output, errors, labels = self.run_main()
+        self.assertEqual((code, errors, labels), (0, "", LABELS))
+        self.assertIn("nl: 3/3 current", output)
+        code, _, errors, labels = self.run_main(en=changed)
+        self.assertEqual((code, labels), (1, LABELS))
+        self.assertIn("run python3 -B tools/check_ui_text.py --write", errors)
+        code, _, errors, labels = self.run_main("--write", en=changed)
+        self.assertEqual((code, errors), (0, ""))
+        self.assertIn('    open: "Open", "Open";\n}', labels)
+        long = {"save": entry("Speichern")}
+        self.assertNotIn("long: save", self.run_main(de=long)[1])
+        self.assertIn("long: save", self.run_main("--long", de=long)[1])
+
+    def test_nothing_is_written_while_there_is_another_error(self):
+        changed = {**ENGLISH, "open": {"text": "Open"}}
+        cases = {
+            "nl.json: missing": {"nl": None, "en": changed},
+            "nl.json: save: needs text": {"nl": {**DUTCH, "save": {"text": "Opslaan"}}, "en": changed},
+            "en.json: space: needs a lower-case key": {"en": {**changed, "space": {"text": ""}}},
+            "cannot hold a quote": {"en": {**changed, "save": {"text": 'Save "all"'}}},
+            "labels.rs: space is not in en.json": {"en": {k: v for k, v in changed.items() if k != "space"}},
+            "labels.rs: power is not in en.json": {"en": {k: v for k, v in changed.items() if k != "power"}},
+        }
+        for expected, files in cases.items():
+            with self.subTest(expected=expected):
+                code, _, errors, labels = self.run_main("--write", **files)
+                self.assertEqual((code, labels), (1, LABELS))
+                self.assertIn(expected, errors)
 
     def test_unreadable_labels_fail(self):
         for line, expected in (("    Bad Line", "cannot read this catalogue line"),
@@ -88,6 +140,7 @@ class UiTextTests(unittest.TestCase):
         cases = {
             "no glyph for 'ő'": {"text": "Save ő"},
             "cannot hold a quote": {"text": 'Save "all"'},
+            "no glyph for '\ufffd'": {"text": "Save \ufffd"},
             "longer than max": {"text": "Save", "max": 3},
             "needs a lower-case key": {"text": "Save", "note": "x"},
         }
@@ -117,20 +170,37 @@ class UiTextTests(unittest.TestCase):
         cases = {
             "no glyph for 'ő'": {"save": entry("Mentő")},
             "known status": {"save": entry("Speichern", status="reviewed")},
-            "needs text": {"save": entry("")},
+            "needs text": {"save": entry(" ")},
+            "a known status": {"save": entry("Speichern", status=[])},
             "not in Unicode NFC": {"save": entry("Sa\u0308ve")},
             "spaces at the ends differ": {"save": entry("Speichern ")},
         }
         for expected, messages in cases.items():
             with self.subTest(expected=expected):
                 self.assert_error(expected, self.run_check(de=messages)[0])
+        for expected, top in {"format must be 1": {"format": 2}, "needs exactly format": {"note": "x"},
+                              "locale must match": {"locale": "fi"}}.items():
+            with self.subTest(expected=expected):
+                self.assert_error(expected, self.run_check(de={}, top=top)[0])
+        with self.assertRaisesRegex(ValueError, "duplicate key"):
+            json.loads('{"save": 1, "save": 2}', object_pairs_hook=checker.unique)
         self.assert_error("known status", self.run_check(de={"save": entry("Speichern", status="imported")})[0])
         self.assert_error("longer than max", self.run_check(
             en={**ENGLISH, "save": {"text": "Save", "max": 6}}, de={"save": entry("Speichern")})[0])
         self.assert_error("supported language", self.run_check(xx={"save": entry("Opslaan")})[0])
-        days = {**ENGLISH, "short_weekdays": {"text": "Mon Tue"}}
-        errors = self.run_check(en=days, de={"short_weekdays": entry("Montag", "Mon Tue")})[0]
-        self.assert_error("needs 2 words", errors)
+        self.assert_error("spaces at the ends differ", self.run_check(de={"save": entry(" Speichern")})[0])
+        self.assert_error("cannot hold a quote", self.run_check(nl={**DUTCH, "save": entry('"Op"', status="imported")})[0])
+
+    def test_word_lists_keep_their_length_in_every_language(self):
+        for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():
+            words = " ".join(["Day"] * count)
+            english = {**ENGLISH, key: {"text": words}}
+            expected = f"{key}: needs {count} words"
+            self.assert_error("labels.rs differs", self.run_check(en=english, de={key: entry(words, words)})[0])
+            self.assert_error("de.json: " + expected, self.run_check(en=english, de={key: entry("Tag", words)})[0])
+            self.assert_error("de.json: " + expected, self.run_check(
+                en=english, de={key: entry(words.replace("Day ", " ", 1), words)})[0])
+            self.assert_error("en.json: " + expected, self.run_check(en={**ENGLISH, key: {"text": "Day"}})[0])
 
 
 if __name__ == "__main__":

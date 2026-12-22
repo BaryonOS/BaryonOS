@@ -1,18 +1,17 @@
 # Interface text and translations
 
 This directory holds the text of the native interface: the English source and
-its translations. English and Dutch are compiled into the image through
-`ui/graphics/src/labels.rs`. The other files are resources for later
-integration: no build reads them yet, so their presence does not make a
-language available in Baryon OS.
+its translations. `ui/graphics/src/labels.rs` holds the English and the Dutch
+text, generated from these files; the build selects one of the two. The other
+files are resources for later integration: no build reads them yet, so their
+presence does not make a language available in Baryon OS.
 
 ## Current state
 
 | Item | State |
 |---|---|
-| English | Source, `en.json`; compiled in and the default |
-| Dutch | `nl.json`, the text that predates these files (status `imported`, no recorded review); compiled in |
-| Dutch in a built image | Not built: the `locale-nl` feature is not selected by `tools/build.py` or any workflow |
+| English | Source, `en.json`; the text of every built image |
+| Dutch | `nl.json`, the text that predates these files (status `imported`, no recorded review). It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
 | German and Finnish | 435 of 435 messages each, machine-translated, without human review and without a rendering check |
 | Other languages | Not started |
@@ -26,26 +25,27 @@ image.
 `en.json` is the source:
 
 ```json
-{"locale": "en", "name": "English",
+{"format": 1, "locale": "en", "name": "English",
  "messages": {"fs_purge_title": {"text": "Delete permanently?", "critical": true}}}
 ```
 
+- `format` is `1`. Unknown fields and any other value are errors.
 - The key is the field name in `labels.rs`.
 - `context` (optional) says where the text appears when the text alone is ambiguous.
 - `critical: true` (optional) marks text about data loss, recovery, protected
-  files, sign-in and permissions. Such text needs human review in every
+  files, unsaved work, sign-in and permissions. Such text needs human review in every
   language before a public release.
 - `max` (optional) is the largest number of characters that fits.
 
 Every other language has one file, named after its two-letter code:
 
 ```json
-{"locale": "de", "name": "Deutsch",
- "messages": {"sign_in": {"text": "Anmelden", "source": "1a2b3c4d", "status": "machine-translated"}}}
+{"format": 1, "locale": "de", "name": "Deutsch",
+ "messages": {"sign_in": {"text": "Anmelden", "source": "bfd402b2", "status": "machine-translated"}}}
 ```
 
-- `source` is the first eight hexadecimal digits of the SHA-256 of the English
-  text that was translated. When the English text changes, the translation is
+- `source` is the first eight hexadecimal digits of the SHA-256 of the UTF-8
+  bytes of the English text that was translated. When the English text changes, the translation is
   stale until it is renewed.
 - `status` is `machine-translated`, `linguistically-reviewed` or
   `independently-reviewed`; `imported` is reserved for the existing Dutch text.
@@ -59,10 +59,13 @@ Every other language has one file, named after its two-letter code:
 2. Update `nl.json` where possible. A Dutch text that is missing or stale is
    compiled in as English.
 3. Run `python3 -B tools/check_ui_text.py --write`. It rewrites the catalogue
-   lines of `labels.rs`; do not edit those lines by hand.
+   lines of `labels.rs`; do not edit those lines by hand. It writes nothing
+   while there is any other error.
 4. Commit the JSON files and `labels.rs` together.
 
-Translations into other languages may follow in a later change.
+To remove a message, delete it from `en.json` and its line from `labels.rs`; the
+tool never removes a line. Translations into other languages may follow in a
+later change.
 
 ## Check
 
@@ -90,12 +93,13 @@ language is legible on a screen, or that a translation is correct.
 ## Glyph coverage
 
 The default atlas holds Basic Latin, Latin-1, the ellipsis, the euro sign and the
-replacement mark. Tested against the additional letters of each alphabet, not
-against translated text:
+replacement mark. `atlas.rs` lacks these additional letters of each alphabet.
+The table was made by hand and is not checked by a tool; the check looks only at
+the characters that a message uses:
 
 | Coverage | Languages |
 |---|---|
-| Complete | Danish, Dutch, English, Finnish, German, Irish, Italian, Portuguese, Spanish, Swedish |
+| Complete | Danish, Dutch, English, Finnish, German, Irish, Italian, Portuguese, Spanish, Swedish. Finnish loanwords can need š and ž, which are absent |
 | One or two letters missing | Estonian (š, ž), French (œ, Ÿ) |
 | Not covered | Bulgarian, Croatian, Czech, Greek, Hungarian, Latvian, Lithuanian, Maltese, Polish, Romanian, Slovak, Slovenian |
 
