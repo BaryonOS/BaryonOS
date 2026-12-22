@@ -25,7 +25,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Begrippenlijst · Documentatie van Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
@@ -58,7 +58,18 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Zoeken">
             </form>
           </li>
-          <li><a href="#languages">Nederlands</a></li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Taal: </span>Nederlands</summary>
+              <ul>
+                <li><a href="/docs/glossary/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
+                <li><a href="/nl/docs/glossary/" lang="nl" hreflang="nl" aria-current="true">✓ Nederlands</a></li>
+                <li><a href="/de/docs/glossary/" lang="de" hreflang="de">Deutsch</a></li>
+                <li><a href="/fr/docs/glossary/" lang="fr" hreflang="fr">Français</a></li>
+                <li><a href="/es/docs/glossary/" lang="es" hreflang="es">Español</a></li>
+              </ul>
+            </details>
+          </li>
         </ul>
       </nav>
     </div>
@@ -144,6 +155,6 @@
       </div>
     </div>
   </footer>
-
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>

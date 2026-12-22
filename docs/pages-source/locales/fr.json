@@ -77,6 +77,16 @@
       "source": "a4fe6526",
       "status": "ai-verified"
     },
+    "language.offer": {
+      "text": "Voir cette page en français",
+      "source": "69c6d860",
+      "status": "machine-translated"
+    },
+    "language.close": {
+      "text": "Fermer",
+      "source": "7d9eb7ac",
+      "status": "machine-translated"
+    },
     "translation.method": {
       "text": "Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.",
       "source": "292d9670",

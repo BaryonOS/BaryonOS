@@ -28,6 +28,7 @@ The rules are:
 - `status` is `machine-translated`, `ai-verified` or `human-reviewed`. `ai-verified` means that a second, different model assessed the translation independently; for critical text it also covers a back-translation, a comparison with the source and a repeat after each correction. `human-reviewed` is used only when a person has reviewed the text. A text that is only `machine-translated` is not shown.
 - Every locale file starts with `"format": 1`, then `locale` and `messages`; other fields are refused.
 - Critical text names a licence condition or a security route: the pages in `CRITICAL_FRAGMENTS` and the messages marked `critical`. Its translation is withdrawn as soon as the English text changes. One missing critical text does not hold back a language.
+- `assets/language.js` closes the language menu and offers a visitor one suggestion when the browser prefers another language in which the page exists. It never redirects. It stores only `language-suggestion` in the browser. Without scripts the menu and the footer list keep working.
 - No page or language carries a machine translation label. The text `translation.method` below the list of languages explains the method (project owner decision of 22 December 2026).
 - The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
 

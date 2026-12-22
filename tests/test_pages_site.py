@@ -67,7 +67,7 @@ class PagesSiteTests(unittest.TestCase):
         for path, expected in cases.items():
             with self.subTest(path=path):
                 content = self.pages[path]
-                header = content.split("</header>", 1)[0]
+                header = re.sub(r"<details>.*?</details>", "", content.split("</header>", 1)[0], flags=re.S)
                 self.assertEqual(header.count("aria-current="), 1)
                 self.assertLessEqual(self.pages[path].count('aria-labelledby="guide-title"'), 1)
                 self.assertIn(expected, header)
@@ -153,9 +153,8 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn("script-src 'self'", search)
         self.assertIn("form-action 'self'", search)
         self.assertIn('<script src="/assets/search.js?v=site-search" defer></script>', search)
-        self.assertIn("script-src 'none'", status)
+        self.assertNotIn("search.js", status + overview)
         self.assertIn("form-action 'self'", status)
-        self.assertIn("script-src 'none'", overview)
         self.assertIn("form-action 'self'", overview)
         self.assertNotIn("fetch(", script)
 
@@ -233,7 +232,7 @@ class PagesSiteTests(unittest.TestCase):
                     json.loads(block)
                 executable = [s for s in head.scripts if s.get("type") != "application/ld+json"]
                 if path != SITE / "search" / "index.html":
-                    self.assertEqual(executable, [])
+                    self.assertEqual([s["src"] for s in executable], ["/assets/language.js?v=1"])
 
     def test_sitemap_lists_each_page_except_the_moved_one(self):
         assets = self.builder.render_assets()
@@ -289,6 +288,21 @@ class PagesSiteTests(unittest.TestCase):
                     header = content.split("</header>", 1)[0]
                     for route in ("/docs/", "/status/", "/contribute/"):
                         self.assertIn(f'href="{language.url(route)}"', header)
+
+    def test_language_menu_and_suggestion(self):
+        """The menu works without the script, and a suggestion names only a page that exists in that language."""
+        for path, content in self.pages.items():
+            with self.subTest(path=path):
+                menu = re.search(r'<li class="language-menu">.*?</details>', content, re.S)[0]
+                self.assertEqual(menu.count("<a "), len(self.builder.LANGUAGES))
+                self.assertEqual(menu.count('aria-current="true"'), 1)
+                self.assertIn("script-src 'self'", content)
+                alternates = dict(re.findall(r'<link rel="alternate" hreflang="([a-z]{2})" href="([^"]*)"', content))
+                for href, code in re.findall(r'<a href="([^"]*)" lang="([a-z]{2})"[^>]* data-offer="[^"]+"', menu):
+                    self.assertEqual(alternates[code], self.builder.SITE_URL + href)
+        script = (SITE / "assets" / "language.js").read_text(encoding="utf-8")
+        for word in ("fetch(", "cookie", "http", "location", "innerHTML"):
+            self.assertNotIn(word, script)
 
     def test_unknown_address_page_is_labelled_and_not_indexed(self):
         page = self.builder.render_assets()[SITE / "404.html"]
@@ -440,8 +454,9 @@ class LanguageTests(unittest.TestCase):
                 footer = page.split('<div id="languages">')[1].split("</div>")[0]
                 self.assertIn("<h2>Language</h2>", footer)
                 self.assertEqual(re.findall(r"<a .*?</a>", footer), expected)
-                items = re.findall(r"<li.*?</li>", page.split('<ul class="nav-list">')[1].split("</ul>")[0], re.DOTALL)
-                self.assertEqual(items[-1], f'<li><a href="#languages">{name}</a></li>')
+                menu = page.split('<li class="language-menu">')[1].split("</details>")[0]
+                self.assertIn(f'<summary><span class="visually-hidden">Language: </span>{name}</summary>', menu)
+                self.assertEqual([re.sub(r' data-[a-z]+="[^"]*"', "", link) for link in re.findall(r"<a .*?</a>", menu)], expected)
 
     def test_untranslated_topic_links_to_the_language_home(self):
         self.assertIsNone(self.page("/nl/docs/project/"))

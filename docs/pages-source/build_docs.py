@@ -165,19 +165,37 @@ def alternates(route, languages):
 
 
 def language_chooser(current, route, languages):
-    """The header link and the footer list, or nothing while English is the only language."""
+    """The header menu and the footer list, or nothing while English is the only language."""
     if len(languages) < 2:
         return "", ""
-    links = []
+    links, options = [], []
     for language in languages:
         href = language.url(route if route in language.routes else "/")
         state, mark = (' aria-current="true"', "✓ ") if language is current else ("", "")
         links.append(f'        <a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}>{mark}{language.name}</a>')
-    items = "\n".join(links)
+        # language.js suggests a language only for a page that exists in it, in words of that language.
+        offer = ""
+        if language is not current and route in language.routes and {"language.offer", "language.close"} <= language.translated.keys():
+            offer = "".join(
+                f' data-{name}="{language.html(key)}"'
+                for name, key in (("offer", "language.offer"), ("close", "language.close"), ("label", "language.heading"))
+            )
+        options.append(
+            f'                <li><a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}{offer}>{mark}{language.name}</a></li>'
+        )
+    items, options = "\n".join(links), "\n".join(options)
     key = "translation.method"
     lang = "" if key in current.translated else ' lang="en"'
     return (
-        f'\n          <li><a href="#languages">{current.name}</a></li>',
+        f'''
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">{current.html("language.heading")}: </span>{current.name}</summary>
+              <ul>
+{options}
+              </ul>
+            </details>
+          </li>''',
         f'\n      <div id="languages">\n        <h2>{current.html("language.heading")}</h2>\n{items}\n        <p{lang}>{current.html(key)}</p>\n      </div>',
     )
 
@@ -234,9 +252,12 @@ def render_page(template, language, languages, *, route, title, heading, descrip
         structured=structured,
         intro=intro_template.substitute(breadcrumb=breadcrumb, heading=heading, description=description) if intro else "",
         body=body,
-        csp_script="'self'" if interactive else "'none'",
+        csp_script="'self'" if interactive or language_link else "'none'",
         csp_form="'self'",
-        scripts='<script src="/assets/search.js?v=site-search" defer></script>' if interactive else "",
+        scripts="\n".join(
+            f'<script src="/assets/{name}" defer></script>'
+            for name, used in (("search.js?v=site-search", interactive), ("language.js?v=1", language_link)) if used
+        ),
         **nav_state(active, route),
     )
 
