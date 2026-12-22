@@ -1,6 +1,6 @@
 {
   "date": "2026-12-22",
-  "source_commit": "ff2bdcaa7327cbb6a30104177f435a703a40ac4a",
+  "source_commit": "0664365e6dc40b95aca7b44795ce3ef608155c6d",
   "assessment_basis": "parent_commit",
   "branch": "claude/byuf-dialog",
   "task": "Ask the user in the shell before a protected file is restored, recovered or exported",
