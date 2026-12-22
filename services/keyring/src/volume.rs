@@ -13,7 +13,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 use crate::{
     records::{RecordContext, RecordKind},
-    wire, Status, DOMAINS, NONCE_BYTES, TAG_BYTES,
+    wire, Status, NONCE_BYTES, TAG_BYTES,
 };
 
 pub const DEK_BYTES: usize = 32;
@@ -27,6 +27,8 @@ pub const DEK_WRAP_SCHEMA: u16 = 0xDE01;
 /// Reserved for the DEK wrap context; never a data chunk index.
 pub const DEK_WRAP_CHUNK: u32 = u32::MAX;
 
+/// Volume records use only the system key domains, never the project domains.
+const RECORD_DOMAINS: u8 = 2;
 const VERSION: u16 = 1;
 const SUITE: u16 = 1;
 
@@ -114,7 +116,7 @@ pub struct SealingDek {
 impl SealingDek {
     /// `bytes` must come from KEY1 RANDOM. The caller's buffer is wiped on success and error.
     pub fn from_random(id: RevisionId, bytes: &mut [u8; DEK_BYTES]) -> Result<Self, Error> {
-        if usize::from(id.domain) >= DOMAINS || bytes.iter().all(|byte| *byte == 0) {
+        if id.domain >= RECORD_DOMAINS || bytes.iter().all(|byte| *byte == 0) {
             bytes.zeroize();
             return Err(Error::Invalid);
         }

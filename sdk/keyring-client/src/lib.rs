@@ -595,7 +595,7 @@ impl<T: Transport> Session<T> {
     }
 
     fn status_body(&self, data: &[u8]) -> Result<ServiceStatus, ()> {
-        if data.len() != 14 {
+        if data.len() != wire::STATUS_BODY {
             return Err(());
         }
         let state = match data[0] {
@@ -612,11 +612,10 @@ impl<T: Transport> Session<T> {
             3 => HealthFailure::Proportion,
             _ => return Err(()),
         };
-        let keys_created = [
-            u16::from_le_bytes([data[2], data[3]]),
-            u16::from_le_bytes([data[4], data[5]]),
-        ];
-        let entropy_bytes = u64::from_le_bytes(data[6..14].try_into().map_err(|_| ())?);
+        let keys_created: [u16; DOMAINS] =
+            core::array::from_fn(|i| u16::from_le_bytes([data[2 + i * 2], data[3 + i * 2]]));
+        let entropy_bytes =
+            u64::from_le_bytes(data[wire::STATUS_BODY - 8..].try_into().map_err(|_| ())?);
         if keys_created
             .iter()
             .any(|n| usize::from(*n) > KEYS_PER_DOMAIN)
