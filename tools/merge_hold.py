@@ -188,6 +188,14 @@ FILTER_FILE_LIMIT = 300
 NEVER_STARTS = "so GitHub may never start it"
 PLAN_ID = re.compile(r"sha256:[0-9a-f]{64}")
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
+# The Rust scan of a queue commit (job `Analyze (rust)`): the name under which codeql.yml asks merge_group_skip.
+RUST_SCAN = ".github/workflows/codeql.yml#rust"
+# The scan may be left out only when every changed path is one of these: text, evidence, host tests and
+# the runners that start a finished image. Everything else runs it, so a new kind of file is scanned.
+RUST_SCAN_UNAFFECTED = re.compile(
+    r"docs/.+|[^/]+\.md|(tests|tools/tests|userspace/tests)/.+|tools/(run|test)_[^/]+\.py|tools/windows-qemu/.+")
+# Source, manifests and build inputs run the scan wherever they are stored, also below docs/ or tests/.
+RUST_SCAN_INPUT = re.compile(r".*\.(rs|toml|lock|c|cc|cpp|h|hpp|S|s|asm|ld|lds|x)|(.*/)?(\.cargo|vendor|build\.py)(/.*)?")
 
 
 def decide(labels, comments, head_sha):
@@ -1297,6 +1305,32 @@ def merge_group_plan(base_sha, head_sha):
     return plan
 
 
+def rust_scan(plan, trusted, head_sha):
+    """(may the Rust scan of this queue commit be left out, the reason in one line).
+
+    Judges the whole merge group: the diff T..queue commit holds every entry ahead as well. The pull
+    request scan and the scan of main after the merge always run. Any doubt runs the scan.
+    """
+    if plan.get("mode") != "select":
+        return False, f"Rust scan runs: the plan is {plan.get('mode')}, not a selection."
+    try:
+        code, listing = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z",
+                            trusted, head_sha)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        code, listing = 1, ""
+    fields = listing.rstrip("\0").split("\0")
+    statuses, paths = fields[::2], fields[1::2]
+    if code != 0 or len(statuses) != len(paths) or not paths or set(statuses) - {"A", "M", "D"}:
+        return False, "Rust scan runs: the changed files of this merge group could not be listed."
+    relevant = [path for path in paths
+                if RUST_SCAN_INPUT.fullmatch(path) or not RUST_SCAN_UNAFFECTED.fullmatch(path)]
+    if relevant:
+        return False, (f"Rust scan runs: {len(relevant)} of {len(paths)} changed files can affect it: "
+                       f"{hidden_listing(relevant)}.")
+    return True, (f"Rust scan left out: none of the {len(paths)} changed files of this merge group can affect it "
+                  f"({hidden_listing(paths)}). The pull request scan ran and main is scanned after the merge.")
+
+
 def queue_ref():
     """(queue commit, queue ref, its QUEUE_REF match) of this merge_group run; raise unless it targets main."""
     head_sha = os.environ["MERGE_GROUP_HEAD_SHA"]
@@ -1320,6 +1354,10 @@ def merge_group_skip(workflow):
     """
     head_sha, _, _ = queue_ref()
     plan = merge_group_plan(os.environ["MERGE_GROUP_BASE_SHA"], head_sha)
+    if workflow == RUST_SCAN:
+        skip, reason = rust_scan(plan, os.environ["BASE_SHA"], head_sha)
+        print(f"::notice::{reason}")
+        return skip
     return workflow != GATE_WORKFLOW and workflow in unselected_workflows(plan)
 
 
@@ -1382,7 +1420,7 @@ def merge_group_hold(token, repo):
     enforce, clean = plan.get("policy_mode") != "shadow", not failed and not pending
     ok = clean or not enforce
     members = group_members(token, repo, head_ref, head_sha)
-    lines = []
+    lines = [rust_scan(plan, trusted, head_sha)[1]]
     for node in members:
         pull, entry_commit = node["pullRequest"], node["headCommit"]["oid"]
         number, pr_head = pull["number"], pull["headRefOid"]
