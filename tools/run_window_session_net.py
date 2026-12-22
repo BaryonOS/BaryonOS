@@ -126,7 +126,11 @@ CASES = {"default": FEATURES, **dict.fromkeys((*LINK_CYCLES, BURST), FEATURES), 
 # kernel replaces the network service (slot 8) and the display group (slot 4). Past three the service stays off.
 RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1", 1, 0),
             "service-device": ("8 3 2000 1", 1, 0),
-            "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1)}
+            "service-limit": ("8 1 2000 9", 3, 0), "service-and-display": ("8 1 2000 1;4 1 2000 1", 1, 1),
+            "display-app-hang": ("7 2 900 1;4 1 2000 1", 0, 1),
+            "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1)}
+# The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
+REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
@@ -579,11 +583,14 @@ def recovery_order(case: str, serial: bytes) -> None:
               "SERVICE:LIMIT": [8] * limit, "WINDOW:RESTART_GENERATION": [*range(2, 2 + displays)]}
     if seen != wanted:
         raise ValueError(f"replacements {seen}, expected {wanted}")
+    done = (numbers(b"WINDOW:RECOVERIES")[-1:], numbers(b"WINDOW:REBIND_ACKS")[-1:])
+    if displays and done != ([displays], [REBOUND[case]]):
+        raise ValueError(f"finished display replacements and apps on the last one: {done}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
     if stored[-1:] != [services + limit + displays] or any(numbers(b"WINDOW:INCIDENTS:LOST")):
         raise ValueError(f"incidents stored {stored}")
     found = records(serial)
-    if EXPECTED not in found or NO_NIC not in found[found.index(EXPECTED):]:
+    if EXPECTED not in found or services and NO_NIC not in found[found.index(EXPECTED):]:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
         raise ValueError(f"last record {found[-1]}")
@@ -596,7 +603,7 @@ def recovery_log(case: str, image: bytes) -> list[dict]:
     # After a device error the service ends by itself, so that it gets the device back.
     fault = "ProcessExit" if case in ("service-exit", "service-device") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
-    wanted = [network] + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
+    wanted = [network] * bool(RECOVERY[case][1]) + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
     if sorted(seen) != sorted(wanted):
         raise ValueError(f"incidents {seen}, expected {wanted}")
