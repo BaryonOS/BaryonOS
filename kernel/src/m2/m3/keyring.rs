@@ -1568,7 +1568,7 @@ pub(super) fn broker_summary() -> (u64, u64, bool) {
     )
 }
 
-/// TEST only (window_faults.rs): whether this process owns the pending request.
+/// TEST only, for the fault injection: whether this process owns the pending request.
 #[cfg(feature = "test-window-session-net-recovery")]
 pub(super) fn entropy_pending(pid: u64) -> bool {
     runtime()
