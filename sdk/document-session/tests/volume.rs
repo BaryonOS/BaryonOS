@@ -2501,6 +2501,7 @@ fn a_right_with_an_unknown_result_is_ended() {
                     ..
                 })
             ));
+            assert_eq!(e.end_in_app(0), Err(Error::Closed));
             // The service has given the right; the end is in its queue.
             assert!(app(0));
             host.borrow_mut().pump();

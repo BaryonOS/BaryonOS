@@ -102,8 +102,6 @@ pub struct VolumeSession<T> {
     budget: usize,
     next_id: u64,
     closed: bool,
-    /// Sent before the endpoints close: ends a right that may exist.
-    withdraw: Option<wire::Header>,
 }
 
 impl<T: Transport> VolumeSession<T> {
@@ -135,7 +133,6 @@ impl<T: Transport> VolumeSession<T> {
             budget,
             next_id: 1,
             closed: false,
-            withdraw: None,
         })
     }
 
@@ -152,11 +149,6 @@ impl<T: Transport> VolumeSession<T> {
             return Ok(());
         }
         self.closed = true;
-        if let Some(h) = self.withdraw.take() {
-            if let Ok(message) = Outgoing::new(upload::TAG, &upload::encode(&h, &[], 0)) {
-                let _ = self.transport.send(self.send, &message);
-            }
-        }
         let send = self.transport.close(self.send.handle());
         let receive = self.transport.close(self.receive.handle());
         send.and(receive)
@@ -216,6 +208,16 @@ impl<T: Transport> VolumeSession<T> {
         if self.closed {
             return Err(Error::Closed);
         }
+        self.attempt(h, data, token)
+    }
+
+    /// The exchange itself. An unknown result closes the session.
+    fn attempt(
+        &mut self,
+        h: &wire::Header,
+        data: &[u8],
+        token: u32,
+    ) -> Result<(wire::Header, [u8; wire::SIZE]), Error> {
         // Validate all app-controlled sizes before wire::encode's assertions.
         if data.len() > wire::DATA || h.length as usize != data.len() {
             return Err(Error::InvalidRequest);
@@ -1476,11 +1478,24 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         h.revision = revision;
         h.aux = app as u64;
         h.count = u32::from(write);
-        // The service takes the requests of Files in order, so this one, sent
-        // after GRANT, ends the right also when no answer to GRANT came.
-        self.session.withdraw = Some(self.end_request(app)?);
-        let result = self.session.exchange(&h, &[]);
-        self.session.withdraw = None;
+        let end = self.end_request(app)?;
+        // Marked as closed, the session keeps its endpoints after a failure.
+        self.session.closed = true;
+        let result = self.session.attempt(&h, &[], 0);
+        self.session.closed = false;
+        if !matches!(
+            result,
+            Ok(_)
+                | Err(Error::NotFound { .. })
+                | Err(Error::Service(Status::Stale | Status::Access))
+        ) {
+            // The right may exist. The service takes the requests of Files in
+            // order, so this one ends it, also when GRANT is still in the queue.
+            if let Ok(message) = Outgoing::new(upload::TAG, &upload::encode(&end, &[], 0)) {
+                let _ = self.session.transport.send(self.session.send, &message);
+            }
+            let _ = self.session.close();
+        }
         result.map(drop).map_err(stale_is_conflict)
     }
 
