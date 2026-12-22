@@ -14,8 +14,9 @@ healthy and resets, confirms the healthy one, and the loader finalizes it.
 
 The `failure` and `failure-alone` cases run a release whose session fails in
 four ways (ADR-AUTOMATIC-RESET-20261222), with and without a recovery slot, on a
-machine that really resets and has no debug-exit device. TEST
-keys and disposable images only; no network device."""
+machine that really resets and has no debug-exit device. The `display` case ends
+the display service four times: three restarts of the service, then one of the
+machine. TEST keys and disposable images only; no network device."""
 from __future__ import annotations
 import argparse
 import hashlib
