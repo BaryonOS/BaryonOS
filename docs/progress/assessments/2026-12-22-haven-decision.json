@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "14ea7a88677d51fdad9a26372bd3e64acf54dc91",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/haven-decision",
+  "task": "Record the owner decision on Haven as a complete app store",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: scope, conditions, reuse, order and nine acceptance rows for Haven. No row is implemented, and payments stay off until a legal, a financial and a privacy review have passed."
+}

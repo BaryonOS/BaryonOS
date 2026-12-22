@@ -394,6 +394,13 @@ The links below give the required success and failure cases.
 | [TASK-MIGRATION-UNDO](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-migration-undo) | FR-O06, FR-R03 | Preview and undo one import without losing subsequent changes. |
 | [TASK-WEB-PASSKEYS](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-web-passkeys) | FR-A05, FR-B04 | Use and manage website passkeys independently of OS sign-in. |
 
+#### Haven profile
+
+[ADR-HAVEN-STORE-20261222](decisions/ADR-HAVEN-STORE-20261222.md#acceptance) adds the
+rows HV-01 to HV-09 for Haven as a complete app store. HV-01 covers the managed
+source of FR-A11 and FR-A12. The other rows belong to a later release profile and
+do not change the scope of this release. All rows are open and need native evidence.
+
 #### Product tasks and privacy defaults
 
 Use the [product tasks](implementation/PRODUCT-TASKS.md) with the affected

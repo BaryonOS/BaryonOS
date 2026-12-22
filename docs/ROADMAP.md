@@ -20,6 +20,8 @@ A booting prototype, a useful experimental OS, and a maintainable daily-use oper
 | Daily use and maintainable release | 5 |
 | **Total** | **100** |
 
+Haven, the app store, starts inside the applications track with free apps from one managed source. Developers, reviews, family roles and purchases follow in a later release profile outside the 100 points ([ADR-HAVEN-STORE-20261222](decisions/ADR-HAVEN-STORE-20261222.md)).
+
 The tracks can progress in parallel. Milestone numbers are technical phases, not percentage steps: M6 does not mean 60% complete, and a successful demo does not imply release readiness.
 
 ## Technical milestones
