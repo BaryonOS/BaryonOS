@@ -61,7 +61,9 @@ is part of an ordinary SDK build. Preserve the active product profiles.
    `python3 -B tools/build.py --kernel-feature native-system-images`
    and `python3 -B tools/run_images.py`. From the host replay directory
    (`work/`) run `python3 -B check_guest.py PATH_TO_RUN_DIRECTORY`.
-2. Files carries the project refusal itself. Run
+2. Files refuses projects itself. [files.patch](guest/files.patch) is the
+   earlier version behind the stored observation, relative to
+   `a9888ca95bbc80a53565f838cf25fa57878ec36d`. Do not apply it here. Run
    `cargo run --offline --locked --release` from `guest/fixture/` once to
    generate fresh synthetic sectors. From the repository root run
    `python3 -B tools/build.py --kernel-feature native-system-materiaal-probe`
