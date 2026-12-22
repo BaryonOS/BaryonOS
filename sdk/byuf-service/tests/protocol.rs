@@ -10,12 +10,41 @@ use capability_core::Message;
 use common::{broker, document, random, Host, Memory, Noise, Port, Shared};
 use keyring_core::Service as Keys;
 use nieuw_os_sdk_runtime::Received;
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
     MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
+
+/// Heap use per test thread: in use now, and the peak.
+struct Counting;
+thread_local!(static HEAP: Cell<(isize, isize)> = const { Cell::new((0, 0)) });
+fn count(bytes: isize) {
+    let _ = HEAP.try_with(|h| {
+        let now = h.get().0 + bytes;
+        h.set((now, h.get().1.max(now)));
+    });
+}
+// SAFETY: every call is passed unchanged to the system allocator.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        count(layout.size() as isize);
+        // SAFETY: the caller keeps the contract of `alloc`.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        count(-(layout.size() as isize));
+        // SAFETY: the caller keeps the contract of `dealloc`.
+        unsafe { System.dealloc(p, layout) }
+    }
+}
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
 
 const CLIENT: u64 = 7;
 const SHELL: u64 = 8;
@@ -410,6 +439,21 @@ fn another_writer_is_detected() {
     files.release().unwrap();
     files.open(0).unwrap();
     assert_eq!(files.draft().unwrap().contents, bytes);
+    // Only that project is refused. The same instance serves the others.
+    files.release().unwrap();
+    files.create_available(1, b"junk.byuf").unwrap();
+    files
+        .replace_contents(&[b"BYUF", &[0xff; 4096][..]].concat())
+        .unwrap();
+    files.save().unwrap();
+    for damaged in [0, 1, 0] {
+        assert!(c.open(damaged).is_err());
+        assert!(!c.service.is_spent());
+    }
+    c.create(2, b"other");
+    c.save(b"edited").unwrap();
+    assert_eq!(c.open(0), no(Status::Busy));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"edited");
 }
 
 #[test]
@@ -552,4 +596,79 @@ fn restore_and_export_need_the_users_confirmation() {
         assert_eq!(c.approve(h, b""), Status::Invalid as u8);
     }
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
+}
+
+/// Heap of the service for the largest project, without the three volume
+/// buffers of 64 KiB and without the stack. Includes the host fixtures.
+#[test]
+fn the_largest_project_stays_within_the_memory_budget() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    // Text that does not compress well, just below the limit of one project.
+    let mut seed = 1u64;
+    let mut text: Vec<u8> = Vec::with_capacity(MAX_BYTES);
+    while text.len() < MAX_BYTES {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        text.push(b' ' + (seed % 95) as u8);
+    }
+    let start = HEAP.get().0;
+    HEAP.set((start, start));
+    let mut stored = 0;
+    for n in (1024..=MAX_BYTES - 1024).rev().step_by(512) {
+        c.call(header(op::NEW, 0, 0), b"Orchard").unwrap();
+        match c.save(&text[..n]) {
+            Ok(_) => {
+                stored = n;
+                break;
+            }
+            Err(e) => assert_eq!(e, Status::TooLarge as u8),
+        }
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    }
+    assert!(stored > 48 * 1024, "{stored}");
+    c.save(&text[1..stored]).unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text[1..stored]);
+    let yes = Header {
+        version: 1,
+        revision: 2,
+        ..header(op::APPROVE_RESTORE, 0, 0)
+    };
+    assert_eq!(c.approve(yes, b""), 0);
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    // The volume counts the older versions too: three of this size exceed the
+    // 40 chunks of the domain. The project stays open and unchanged.
+    assert_eq!(c.call(restore, b""), no(Status::Full));
+    assert!(c.read(part::MARKDOWN).unwrap() == text[1..stored]);
+    let peak = HEAP.get().1 - start;
+    println!("text {stored} bytes, heap peak {peak} bytes");
+    assert!(peak < 1024 * 1024, "{peak}");
+}
+
+/// A save needs room for four versions: the current one, two older ones and
+/// the new one. A lone project of up to 40,960 stored bytes can always be saved.
+/// Text is compressed, so 45,000 characters still fit.
+#[test]
+fn repeated_saves_fit_only_up_to_a_quarter_of_the_quota() {
+    for (length, always) in [(45_000, true), (60_000, false)] {
+        let host = host();
+        let mut mem = buffers();
+        let mut c = Client::start(&host, &mut mem, 1, true);
+        let text: Vec<u8> = (0..length as u64)
+            .map(|i| b' ' + (i.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40) as u8 % 95)
+            .collect();
+        c.create(0, &text);
+        let results: Vec<_> = (0..6).map(|_| c.save(&text).map(|_| ())).collect();
+        println!("{length}: {results:?}");
+        assert_eq!(results.iter().all(Result::is_ok), always);
+        if !always {
+            assert_eq!(results.last(), Some(&Err(Status::Full as u8)));
+        }
+        assert!(c.read(part::MARKDOWN).unwrap() == text);
+    }
 }
