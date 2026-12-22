@@ -1,0 +1,2182 @@
+{
+ "format": 1,
+ "locale": "sv",
+ "name": "Svenska",
+ "messages": {
+  "calc_empty": {
+   "text": "Ange en beräkning.",
+   "source": "0d7fcb1a",
+   "status": "machine-translated"
+  },
+  "calc_syntax": {
+   "text": "Kontrollera beräkningen.",
+   "source": "6ac3e139",
+   "status": "machine-translated"
+  },
+  "calc_zero": {
+   "text": "Kan inte dela med noll.",
+   "source": "419684bc",
+   "status": "machine-translated"
+  },
+  "calc_range": {
+   "text": "Utanför intervallet. Högst 10 siffror före decimaltecknet.",
+   "source": "8b3b081a",
+   "status": "machine-translated"
+  },
+  "calc_too_long": {
+   "text": "Högst 256 tecken. Din inmatning finns kvar.",
+   "source": "aa0a6082",
+   "status": "machine-translated"
+  },
+  "calc_nesting": {
+   "text": "Högst 32 nivåer. Inmatningen finns kvar.",
+   "source": "cf68ea91",
+   "status": "machine-translated"
+  },
+  "calc_invalid": {
+   "text": "Använd siffror, + - * / ( ) och komma eller punkt.",
+   "source": "83cb8c3a",
+   "status": "machine-translated"
+  },
+  "calc_limit": {
+   "text": "Högst 256 tecken.",
+   "source": "5c77bc55",
+   "status": "machine-translated"
+  },
+  "calc_lost": {
+   "text": "Inmatningsanslutningen bröts.",
+   "source": "f641f9dd",
+   "status": "machine-translated"
+  },
+  "calc_paste": {
+   "text": "Klistra bara in tal och + - * / ( ).",
+   "source": "3f89f717",
+   "status": "machine-translated"
+  },
+  "calc_digits": {
+   "text": "Högst 10 siffror före decimaltecknet.",
+   "source": "34ab57f5",
+   "status": "machine-translated"
+  },
+  "calc_depth": {
+   "text": "Högst 32 nästlade nivåer.",
+   "source": "817f7735",
+   "status": "machine-translated"
+  },
+  "calc_character": {
+   "text": "Det här tecknet är inte tillåtet här.",
+   "source": "d798f48a",
+   "status": "machine-translated"
+  },
+  "previous_result": {
+   "text": "Föregående resultat",
+   "source": "965bc324",
+   "status": "machine-translated"
+  },
+  "delete": {
+   "text": "Del",
+   "source": "730ead39",
+   "status": "machine-translated"
+  },
+  "copy_hint": {
+   "text": "Ctrl+C kopierar resultatet",
+   "source": "d81447f7",
+   "status": "machine-translated"
+  },
+  "select_hint": {
+   "text": "Markera resultat · Ctrl+R",
+   "source": "944f4126",
+   "status": "machine-translated"
+  },
+  "rounded": {
+   "text": "Avrundat till 9 decimaler.",
+   "source": "6aa2a1bd",
+   "status": "machine-translated"
+  },
+  "next": {
+   "text": "Pil ned: nästa eller aktuell inmatning",
+   "source": "a03da9cc",
+   "status": "machine-translated"
+  },
+  "previous": {
+   "text": "Pil upp: föregående beräkning",
+   "source": "68bc14a1",
+   "status": "machine-translated"
+  },
+  "undo": {
+   "text": "Ångra · Ctrl+Z",
+   "source": "f616ab4d",
+   "status": "machine-translated"
+  },
+  "redo": {
+   "text": "Gör om · Ctrl+Y",
+   "source": "fab8f424",
+   "status": "machine-translated"
+  },
+  "undo_redo": {
+   "text": "Ctrl+Z Ångra · Ctrl+Y Gör om",
+   "source": "7c82a33e",
+   "status": "machine-translated"
+  },
+  "clipboard_copied": {
+   "text": "Text kopierad.",
+   "source": "fc86f094",
+   "status": "machine-translated"
+  },
+  "clipboard_empty": {
+   "text": "Urklipp är tomt.",
+   "source": "c295a530",
+   "status": "machine-translated"
+  },
+  "clipboard_selection": {
+   "text": "Markera text först.",
+   "source": "c1599008",
+   "status": "machine-translated"
+  },
+  "clipboard_too_long": {
+   "text": "Markeringen är för stor för urklipp.",
+   "source": "179ddc16",
+   "status": "machine-translated"
+  },
+  "clipboard_unavailable": {
+   "text": "Kunde inte kopiera eller klistra in. Försök igen.",
+   "source": "cbba0b61",
+   "status": "machine-translated"
+  },
+  "esc_back": {
+   "text": "Bakåt · Esc",
+   "source": "7a7ce942",
+   "status": "machine-translated"
+  },
+  "search_compact": {
+   "text": "Namn/innehåll",
+   "source": "35b63363",
+   "status": "machine-translated"
+  },
+  "fs_readonly_device": {
+   "text": "Skrivskyddat på den här enheten.",
+   "source": "b4be3954",
+   "status": "machine-translated"
+  },
+  "fs_document_opened": {
+   "text": "Dokumentet öppnades.",
+   "source": "e47673c4",
+   "status": "machine-translated"
+  },
+  "fs_unsaved_changes": {
+   "text": "Osparade ändringar.",
+   "source": "efa5855f",
+   "status": "machine-translated"
+  },
+  "fs_saving": {
+   "text": "Sparar…",
+   "source": "23e39291",
+   "status": "machine-translated"
+  },
+  "fs_saved_device": {
+   "text": "Sparat på den här enheten.",
+   "source": "d2fda512",
+   "status": "machine-translated"
+  },
+  "fs_renamed_pending_save": {
+   "text": "Namnet ändrat. Spara så behålls ändringen.",
+   "source": "bdff96c8",
+   "status": "machine-translated"
+  },
+  "fs_restored_revision": {
+   "text": "Tidigare innehåll sparades som en ny revision.",
+   "source": "b08644fe",
+   "status": "machine-translated"
+  },
+  "fs_restore_refresh_failed": {
+   "text": "Återställningen sparades, men inläsningen misslyckades. Redigera inte den här gamla vyn.",
+   "source": "c0e60f8f",
+   "status": "machine-translated"
+  },
+  "fs_needs_save": {
+   "text": "Spara dina ändringar först, eller fortsätt redigera.",
+   "source": "f2a12fc1",
+   "status": "machine-translated"
+  },
+  "fs_preview_unavailable": {
+   "text": "Ingen fullständig textförhandsvisning. Inget återställdes.",
+   "source": "654d18e9",
+   "status": "machine-translated"
+  },
+  "fs_search_names_only": {
+   "text": "Innehållssökningen misslyckades. Endast namn kontrollerades.",
+   "source": "5da7c914",
+   "status": "machine-translated"
+  },
+  "fs_cancelled": {
+   "text": "Sparandet avbröts. Din text förblir öppen.",
+   "source": "562aea14",
+   "status": "machine-translated"
+  },
+  "fs_input_lost": {
+   "text": "Inmatningen avbröts. Din text förblir öppen.",
+   "source": "611dc686",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_too_long": {
+   "text": "Den här markeringen får inte plats i urklipp ännu.",
+   "source": "212a3ce3",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_unavailable": {
+   "text": "Kopiering eller inklistring avbröts. Försök igen.",
+   "source": "f25cd93e",
+   "status": "machine-translated"
+  },
+  "fs_protected_project": {
+   "text": "Filer kan inte öppna eller återställa det här projektet ännu.",
+   "source": "c9fb7f26",
+   "status": "machine-translated"
+  },
+  "fs_protected": {
+   "text": "Skyddade filer",
+   "source": "687ed453",
+   "status": "machine-translated"
+  },
+  "fs_protected_title": {
+   "text": "Skyddat",
+   "source": "b0ed2633",
+   "status": "machine-translated"
+  },
+  "fs_protected_names_only": {
+   "text": "Skyddade filer söks endast på namn.",
+   "source": "cb248629",
+   "status": "machine-translated"
+  },
+  "fs_not_for_protected": {
+   "text": "Går inte ännu för skyddade filer. Inget ändrades.",
+   "source": "abe470e4",
+   "status": "machine-translated"
+  },
+  "fs_protected_unavailable": {
+   "text": "Skyddade filer är inte tillgängliga. Övriga filer fungerar fortfarande.",
+   "source": "a9382c2f",
+   "status": "machine-translated"
+  },
+  "fs_protected_read_only": {
+   "text": "Den här enheten kan inte spara skyddade filer ännu. Texten förblir öppen.",
+   "source": "d2de7f31",
+   "status": "machine-translated"
+  },
+  "fs_protected_full": {
+   "text": "Ingen plats för en skyddad fil. Töm Nyligen borttagna för skyddade filer.",
+   "source": "a7217d81",
+   "status": "machine-translated"
+  },
+  "fs_protected_damaged": {
+   "text": "Den här skyddade filen är skadad. Den öppnades inte.",
+   "source": "4c9e4d4f",
+   "status": "machine-translated"
+  },
+  "fs_name_too_long": {
+   "text": "Namnet är för långt.",
+   "source": "8a4da0ea",
+   "status": "machine-translated"
+  },
+  "fs_invalid_utf8": {
+   "text": "Filen är inte giltig UTF-8-text.",
+   "source": "e227814f",
+   "status": "machine-translated"
+  },
+  "fs_no_free_object": {
+   "text": "Inget utrymme för ett nytt dokument.",
+   "source": "a846a5ff",
+   "status": "machine-translated"
+  },
+  "fs_readonly_change_denied": {
+   "text": "Skrivskyddat. Ändringar är inte tillåtna.",
+   "source": "3e6a51b8",
+   "status": "machine-translated"
+  },
+  "fs_content_too_large": {
+   "text": "Texten ryms inte i det tillgängliga utrymmet.",
+   "source": "a3fdfa03",
+   "status": "machine-translated"
+  },
+  "fs_conflict": {
+   "text": "Det finns en ny version. Din text förblir öppen.",
+   "source": "34001938",
+   "status": "machine-translated"
+  },
+  "fs_storage_uncertain": {
+   "text": "Osäkert om det sparades. Texten förblir öppen.",
+   "source": "afc3860c",
+   "status": "machine-translated"
+  },
+  "fs_storage_closed": {
+   "text": "Lagringsanslutningen bröts. Texten förblir öppen.",
+   "source": "e8bbf188",
+   "status": "machine-translated"
+  },
+  "fs_busy": {
+   "text": "Sparar. Texten förblir öppen.",
+   "source": "1a2a5ddd",
+   "status": "machine-translated"
+  },
+  "fs_access_denied": {
+   "text": "Ingen behörighet för det här dokumentet. Inget ändrades.",
+   "source": "6ac283ba",
+   "status": "machine-translated"
+  },
+  "fs_foreign_device": {
+   "text": "Den här disken innehåller redan andra data. Inget ändrades.",
+   "source": "18564660",
+   "status": "machine-translated"
+  },
+  "fs_full": {
+   "text": "Lagringen är full. Inte sparat. Din text förblir öppen.",
+   "source": "e8385f5b",
+   "status": "machine-translated"
+  },
+  "fs_quota": {
+   "text": "Din kvot är full. Inget sparades. Din text förblir öppen.",
+   "source": "c197df84",
+   "status": "machine-translated"
+  },
+  "fs_io_failed": {
+   "text": "Kunde inte läsa eller spara. Inget bekräftades.",
+   "source": "a62bcc42",
+   "status": "machine-translated"
+  },
+  "fs_failed": {
+   "text": "Åtgärden misslyckades. Din text förblir öppen.",
+   "source": "5720b93b",
+   "status": "machine-translated"
+  },
+  "fs_restored_compact": {
+   "text": "Återställt som ny revision.",
+   "source": "b4799aac",
+   "status": "machine-translated"
+  },
+  "fs_restore_refresh_failed_compact": {
+   "text": "Återställt. Öppna igen före redigering.",
+   "source": "c48105c9",
+   "status": "machine-translated"
+  },
+  "fs_renamed_pending_save_compact": {
+   "text": "Nytt namn. Spara så behålls det.",
+   "source": "a4386653",
+   "status": "machine-translated"
+  },
+  "fs_needs_save_compact": {
+   "text": "Spara först, eller fortsätt redigera.",
+   "source": "ac53360e",
+   "status": "machine-translated"
+  },
+  "fs_assignment_failed_compact": {
+   "text": "Inte flyttat. Öppna igen och ordna.",
+   "source": "ae31ff41",
+   "status": "machine-translated"
+  },
+  "fs_preview_unavailable_compact": {
+   "text": "Ingen förhandsvisning. Inget återställt.",
+   "source": "2d76e57d",
+   "status": "machine-translated"
+  },
+  "fs_search_names_only_compact": {
+   "text": "Innehållssökning misslyckades. Försök igen.",
+   "source": "eace1062",
+   "status": "machine-translated"
+  },
+  "fs_cancelled_compact": {
+   "text": "Sparandet stoppat. Texten förblir öppen.",
+   "source": "708657b1",
+   "status": "machine-translated"
+  },
+  "fs_input_lost_compact": {
+   "text": "Inmatning avbruten. Texten öppen.",
+   "source": "a7f93632",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_too_long_compact": {
+   "text": "Markeringen för stor för urklipp.",
+   "source": "c87b811d",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_unavailable_compact": {
+   "text": "Urklippsfel. Försök igen.",
+   "source": "4e8fa90e",
+   "status": "machine-translated"
+  },
+  "fs_protected_project_compact": {
+   "text": "Projektet stöds inte ännu.",
+   "source": "9e44ada8",
+   "status": "machine-translated"
+  },
+  "fs_protected_names_only_compact": {
+   "text": "Skyddat: söks endast på namn.",
+   "source": "f4f34492",
+   "status": "machine-translated"
+  },
+  "fs_not_for_protected_compact": {
+   "text": "Inte för skyddade filer ännu.",
+   "source": "e40b48dd",
+   "status": "machine-translated"
+  },
+  "fs_protected_unavailable_compact": {
+   "text": "Skyddade filer inte tillgängliga.",
+   "source": "b14297d7",
+   "status": "machine-translated"
+  },
+  "fs_protected_read_only_compact": {
+   "text": "Kan inte spara skyddade filer ännu.",
+   "source": "4584a2c1",
+   "status": "machine-translated"
+  },
+  "fs_protected_full_compact": {
+   "text": "Fullt. Töm Nyligen borttagna.",
+   "source": "ab4a7355",
+   "status": "machine-translated"
+  },
+  "fs_protected_damaged_compact": {
+   "text": "Skadad. Filen öppnades inte.",
+   "source": "05f0217e",
+   "status": "machine-translated"
+  },
+  "fs_invalid_utf8_compact": {
+   "text": "Inte giltig UTF-8-text.",
+   "source": "3ea70867",
+   "status": "machine-translated"
+  },
+  "fs_no_free_object_compact": {
+   "text": "Inget utrymme för nytt dokument.",
+   "source": "9d31eff6",
+   "status": "machine-translated"
+  },
+  "fs_readonly_change_denied_compact": {
+   "text": "Skrivskyddat. Kan inte ändras.",
+   "source": "6c1dae24",
+   "status": "machine-translated"
+  },
+  "fs_content_too_large_compact": {
+   "text": "Texten ryms inte i utrymmet.",
+   "source": "875a867a",
+   "status": "machine-translated"
+  },
+  "fs_conflict_compact": {
+   "text": "Ny version. Din text förblir öppen.",
+   "source": "7fdd1800",
+   "status": "machine-translated"
+  },
+  "fs_storage_closed_compact": {
+   "text": "Lagringen frånkopplad. Texten öppen.",
+   "source": "64381593",
+   "status": "machine-translated"
+  },
+  "fs_full_compact": {
+   "text": "Lagringen full. Texten sparades inte.",
+   "source": "d88914cd",
+   "status": "machine-translated"
+  },
+  "fs_quota_compact": {
+   "text": "Kvoten nådd. Texten sparades inte.",
+   "source": "4b0242f9",
+   "status": "machine-translated"
+  },
+  "fs_io_failed_compact": {
+   "text": "I/O-fel. Inget bekräftat.",
+   "source": "fa4307a5",
+   "status": "machine-translated"
+  },
+  "fs_access_denied_compact": {
+   "text": "Ingen behörighet. Inget ändrat.",
+   "source": "cbd88ef2",
+   "status": "machine-translated"
+  },
+  "fs_foreign_device_compact": {
+   "text": "Disken är inte tom. Inget ändrat.",
+   "source": "949a4e3d",
+   "status": "machine-translated"
+  },
+  "fs_failed_compact": {
+   "text": "Misslyckades. Din text förblir öppen.",
+   "source": "40b732c9",
+   "status": "machine-translated"
+  },
+  "desktop": {
+   "text": "Skrivbord",
+   "source": "9bd88f24",
+   "status": "machine-translated"
+  },
+  "windows": {
+   "text": "Fönster",
+   "source": "d598026a",
+   "status": "machine-translated"
+  },
+  "sign_out": {
+   "text": "Logga ut",
+   "source": "48f0d3d3",
+   "status": "machine-translated"
+  },
+  "files": {
+   "text": "Filer",
+   "source": "abc7e989",
+   "status": "machine-translated"
+  },
+  "projects": {
+   "text": "Projekt",
+   "source": "04e2a972",
+   "status": "machine-translated"
+  },
+  "menu": {
+   "text": "Meny",
+   "source": "99af6606",
+   "status": "machine-translated"
+  },
+  "search": {
+   "text": "Sök",
+   "source": "49c266ba",
+   "status": "machine-translated"
+  },
+  "documents": {
+   "text": "Dokument",
+   "source": "b4e929d8",
+   "status": "machine-translated"
+  },
+  "new": {
+   "text": "Nytt",
+   "source": "18fdd549",
+   "status": "machine-translated"
+  },
+  "new_document": {
+   "text": "Nytt dokument",
+   "source": "1b268440",
+   "status": "machine-translated"
+  },
+  "editor_back": {
+   "text": "Bakåt",
+   "source": "76900f1b",
+   "status": "machine-translated"
+  },
+  "editor_read": {
+   "text": "Läs",
+   "source": "9b9a8d05",
+   "status": "machine-translated"
+  },
+  "editor_write": {
+   "text": "Skriv",
+   "source": "3f00927a",
+   "status": "machine-translated"
+  },
+  "editor_read_f4": {
+   "text": "Läs · F4",
+   "source": "453b537a",
+   "status": "machine-translated"
+  },
+  "editor_write_f4": {
+   "text": "Skriv · F4",
+   "source": "c93439ad",
+   "status": "machine-translated"
+  },
+  "editor_cancel": {
+   "text": "Avbryt",
+   "source": "19766ed6",
+   "status": "machine-translated"
+  },
+  "editor_save": {
+   "text": "Spara",
+   "source": "1509f561",
+   "status": "machine-translated"
+  },
+  "editor_cancel_save": {
+   "text": "Avbryt sparandet",
+   "source": "766fb085",
+   "status": "machine-translated"
+  },
+  "editor_rename": {
+   "text": "Byt namn",
+   "source": "3064d79a",
+   "status": "machine-translated"
+  },
+  "editor_organize": {
+   "text": "Ordna",
+   "source": "29cc2fca",
+   "status": "machine-translated"
+  },
+  "editor_history": {
+   "text": "Historik",
+   "source": "0e769600",
+   "status": "machine-translated"
+  },
+  "editor_rename_hint": {
+   "text": "Byt namn · F2",
+   "source": "29eee5bc",
+   "status": "machine-translated"
+  },
+  "editor_history_hint": {
+   "text": "Versionshistorik · Alt+H",
+   "source": "68b46241",
+   "status": "machine-translated"
+  },
+  "editor_actions": {
+   "text": "Dokumentåtgärder",
+   "source": "97fa0725",
+   "status": "machine-translated"
+  },
+  "editor_open_actions": {
+   "text": "Öppna dokumentåtgärder",
+   "source": "6d00dc1d",
+   "status": "machine-translated"
+  },
+  "editor_document": {
+   "text": "Dokument",
+   "source": "d6bd8c0a",
+   "status": "machine-translated"
+  },
+  "editor_name": {
+   "text": "Dokumentnamn",
+   "source": "380b3582",
+   "status": "machine-translated"
+  },
+  "editor_name_taken": {
+   "text": "Namnet används. Välj ett annat",
+   "source": "11d5ab1a",
+   "status": "machine-translated"
+  },
+  "editor_select_all": {
+   "text": "Markera allt",
+   "source": "1fc9a387",
+   "status": "machine-translated"
+  },
+  "editor_on_device": {
+   "text": "På den här enheten",
+   "source": "38b9d88c",
+   "status": "machine-translated"
+  },
+  "editor_read_mode": {
+   "text": "Läsläge",
+   "source": "ded8bbe4",
+   "status": "machine-translated"
+  },
+  "editor_edit_mode": {
+   "text": "Läs och redigera",
+   "source": "03b53d7b",
+   "status": "machine-translated"
+  },
+  "editor_read_only": {
+   "text": "Skrivskyddat",
+   "source": "8ac76735",
+   "status": "machine-translated"
+  },
+  "editor_revision": {
+   "text": "Revision",
+   "source": "2e516d68",
+   "status": "machine-translated"
+  },
+  "editor_discard": {
+   "text": "Förkasta ändringar",
+   "source": "f9bfa3dc",
+   "status": "machine-translated"
+  },
+  "editor_unsaved": {
+   "text": "Osparade ändringar",
+   "source": "a710c2b9",
+   "status": "machine-translated"
+  },
+  "editor_close_app": {
+   "text": "Stäng appen",
+   "source": "2e99a1bc",
+   "status": "machine-translated"
+  },
+  "editor_save_or_discard": {
+   "text": "Spara eller förkasta dina ändringar.",
+   "source": "74fd68a2",
+   "status": "machine-translated"
+  },
+  "editor_save_or_return": {
+   "text": "Spara dina ändringar eller gå tillbaka.",
+   "source": "69bd26bc",
+   "status": "machine-translated"
+  },
+  "fs_unreadable_name": {
+   "text": "Oläsligt namn",
+   "source": "b46c42ed",
+   "status": "machine-translated"
+  },
+  "fs_item": {
+   "text": "Dokument · På den här enheten",
+   "source": "28868869",
+   "status": "machine-translated"
+  },
+  "fs_view_versions": {
+   "text": "Visa versioner",
+   "source": "f243c308",
+   "status": "machine-translated"
+  },
+  "fs_no_matches": {
+   "text": "Inga resultat",
+   "source": "a43619f3",
+   "status": "machine-translated"
+  },
+  "fs_change_query": {
+   "text": "Ändra eller rensa sökningen.",
+   "source": "b736990e",
+   "status": "machine-translated"
+  },
+  "fs_change_query_short": {
+   "text": "Ändra sökningen.",
+   "source": "74973ac5",
+   "status": "machine-translated"
+  },
+  "fs_create_short": {
+   "text": "Skapa ditt första dokument.",
+   "source": "3ed50b45",
+   "status": "machine-translated"
+  },
+  "fs_recent": {
+   "text": "Nyligen borttagna",
+   "source": "90a0c00f",
+   "status": "machine-translated"
+  },
+  "fs_recent_short": {
+   "text": "Borttagna",
+   "source": "b48ff39c",
+   "status": "machine-translated"
+  },
+  "fs_recent_hint": {
+   "text": "Nyligen borttagna · Alt+R",
+   "source": "089d6020",
+   "status": "machine-translated"
+  },
+  "fs_deleted_empty": {
+   "text": "Inga nyligen borttagna filer.",
+   "source": "676a099d",
+   "status": "machine-translated"
+  },
+  "fs_restore": {
+   "text": "Återställ",
+   "source": "a76e13b9",
+   "status": "machine-translated"
+  },
+  "fs_purge": {
+   "text": "Ta bort permanent",
+   "source": "280b10c8",
+   "status": "machine-translated"
+  },
+  "fs_purge_short": {
+   "text": "Ta bort för alltid",
+   "source": "42b4896d",
+   "status": "machine-translated"
+  },
+  "fs_erase": {
+   "text": "Radera",
+   "source": "511a2da0",
+   "status": "machine-translated"
+  },
+  "fs_delete": {
+   "text": "Ta bort",
+   "source": "e2d0a549",
+   "status": "machine-translated"
+  },
+  "fs_moved_to_deleted": {
+   "text": "Flyttades till Nyligen borttagna.",
+   "source": "7538e269",
+   "status": "machine-translated"
+  },
+  "fs_undeleted": {
+   "text": "Återställt.",
+   "source": "54fb6e45",
+   "status": "machine-translated"
+  },
+  "fs_purge_refresh_failed": {
+   "text": "Raderat. Kunde inte uppdatera.",
+   "source": "a80eddc0",
+   "status": "machine-translated"
+  },
+  "fs_purged": {
+   "text": "Borttaget permanent.",
+   "source": "4065b223",
+   "status": "machine-translated"
+  },
+  "fs_deleted_help": {
+   "text": "Enter återställer. Shift+Delete frågar om du vill radera.",
+   "source": "69609dbf",
+   "status": "machine-translated"
+  },
+  "fs_purge_title": {
+   "text": "Ta bort permanent?",
+   "source": "c1b15a37",
+   "status": "machine-translated"
+  },
+  "fs_purge_warning": {
+   "text": "Det här raderar filen och alla versioner.",
+   "source": "e6a6c6d2",
+   "status": "machine-translated"
+  },
+  "fs_refresh": {
+   "text": "Uppdatera",
+   "source": "0e916101",
+   "status": "machine-translated"
+  },
+  "fs_previous": {
+   "text": "Föregående filer",
+   "source": "49d103d4",
+   "status": "machine-translated"
+  },
+  "fs_next": {
+   "text": "Nästa filer",
+   "source": "1e90d3a7",
+   "status": "machine-translated"
+  },
+  "editor_previous": {
+   "text": "Föregående version",
+   "source": "21d886b7",
+   "status": "machine-translated"
+  },
+  "editor_earlier": {
+   "text": "Tidigare version",
+   "source": "e12fd2a2",
+   "status": "machine-translated"
+  },
+  "editor_content": {
+   "text": "Tidigare innehåll",
+   "source": "d7bb1401",
+   "status": "machine-translated"
+  },
+  "editor_all": {
+   "text": "Alla dokument",
+   "source": "68a6651b",
+   "status": "machine-translated"
+  },
+  "editor_return": {
+   "text": "Tillbaka utan ändringar",
+   "source": "6cb8ee48",
+   "status": "machine-translated"
+  },
+  "editor_restore": {
+   "text": "Återställ som ny version",
+   "source": "0323dd89",
+   "status": "machine-translated"
+  },
+  "editor_apply_name": {
+   "text": "Använd namnet",
+   "source": "7528a48f",
+   "status": "machine-translated"
+  },
+  "editor_apply": {
+   "text": "Använd",
+   "source": "31e392d1",
+   "status": "machine-translated"
+  },
+  "editor_rename_title": {
+   "text": "Ge dokumentet ett namn",
+   "source": "1760fc08",
+   "status": "machine-translated"
+  },
+  "editor_rename_help": {
+   "text": "Namnet sparas tillsammans med texten.",
+   "source": "970690f0",
+   "status": "machine-translated"
+  },
+  "editor_versions": {
+   "text": "Versionshistorik",
+   "source": "a6df11e7",
+   "status": "machine-translated"
+  },
+  "editor_restore_help": {
+   "text": "Återställning sparar den tidigare texten som en ny revision.",
+   "source": "00253f1d",
+   "status": "machine-translated"
+  },
+  "editor_no_preview": {
+   "text": "Ingen fullständig förhandsvisning. Inget återställdes.",
+   "source": "9b783f12",
+   "status": "machine-translated"
+  },
+  "editor_lines": {
+   "text": "Rader",
+   "source": "3b26a542",
+   "status": "machine-translated"
+  },
+  "editor_of": {
+   "text": "av",
+   "source": "28391d3b",
+   "status": "machine-translated"
+  },
+  "editor_truncated": {
+   "text": "Partiell förhandsvisning",
+   "source": "f8be2372",
+   "status": "machine-translated"
+  },
+  "search_files": {
+   "text": "Sök på namn eller innehåll",
+   "source": "e75ef3d6",
+   "status": "machine-translated"
+  },
+  "search_hint": {
+   "text": "Sök på namn eller innehåll · Ctrl+F",
+   "source": "c8a35b16",
+   "status": "machine-translated"
+  },
+  "device": {
+   "text": "Den här enheten",
+   "source": "d052579c",
+   "status": "machine-translated"
+  },
+  "ready": {
+   "text": "Dina filer på den här enheten.",
+   "source": "e05ffbf7",
+   "status": "machine-translated"
+  },
+  "empty": {
+   "text": "Inga dokument ännu",
+   "source": "93e0ee61",
+   "status": "machine-translated"
+  },
+  "create_first": {
+   "text": "Skapa ett dokument för att komma igång.",
+   "source": "bc5d2664",
+   "status": "machine-translated"
+  },
+  "load_failed": {
+   "text": "Kunde inte läsa in dina filer.",
+   "source": "cfd115ac",
+   "status": "machine-translated"
+  },
+  "loading": {
+   "text": "Läser in dina filer…",
+   "source": "13d6145b",
+   "status": "machine-translated"
+  },
+  "choose_project": {
+   "text": "Välj ett projekt",
+   "source": "8ba607b1",
+   "status": "machine-translated"
+  },
+  "back_files": {
+   "text": "Tillbaka till Filer",
+   "source": "a428b8ae",
+   "status": "machine-translated"
+  },
+  "move_project": {
+   "text": "Lägg till i projekt · Ctrl+G",
+   "source": "23ccae7d",
+   "status": "machine-translated"
+  },
+  "project_name": {
+   "text": "Projektnamn",
+   "source": "25498193",
+   "status": "machine-translated"
+  },
+  "new_project": {
+   "text": "Nytt projekt",
+   "source": "a41eb2bf",
+   "status": "machine-translated"
+  },
+  "no_project": {
+   "text": "Inget projekt",
+   "source": "f34c2be0",
+   "status": "machine-translated"
+  },
+  "save_project": {
+   "text": "Spara i projekt",
+   "source": "fa09ff8c",
+   "status": "machine-translated"
+  },
+  "saved_project": {
+   "text": "Dokumentet sparades i projektet.",
+   "source": "d514d2b2",
+   "status": "machine-translated"
+  },
+  "assignment_failed": {
+   "text": "Projektet sparades. Dokumentet är oförändrat. Öppna det igen innan du försöker på nytt.",
+   "source": "639756a9",
+   "status": "machine-translated"
+  },
+  "pick_project": {
+   "text": "Välj ett projekt eller namnge ett nytt.",
+   "source": "4e053d70",
+   "status": "machine-translated"
+  },
+  "organize": {
+   "text": "Ordna filer",
+   "source": "c5a5761c",
+   "status": "machine-translated"
+  },
+  "browse": {
+   "text": "Visa alla filer, dokument utan projekt eller ett projekt.",
+   "source": "82f03d3d",
+   "status": "machine-translated"
+  },
+  "empty_files": {
+   "text": "Inga dokument ännu. Skapa ett i Filer.",
+   "source": "b585480d",
+   "status": "machine-translated"
+  },
+  "open_files": {
+   "text": "Öppna Filer för att läsa in ditt bibliotek.",
+   "source": "3ce7ec68",
+   "status": "machine-translated"
+  },
+  "search_prompt": {
+   "text": "Sök…",
+   "source": "7336265a",
+   "status": "machine-translated"
+  },
+  "desktop_title": {
+   "text": "Baryon OS · Skrivbord",
+   "source": "6d9304e3",
+   "status": "machine-translated"
+  },
+  "resume_desktop": {
+   "text": "Fortsätt där du slutade",
+   "source": "dfbc51e0",
+   "status": "machine-translated"
+  },
+  "vm_guest": {
+   "text": "Gäst · VM-test",
+   "source": "4ea85478",
+   "status": "machine-translated"
+  },
+  "device_documents": {
+   "text": "Dokument på den här enheten",
+   "source": "09b14eaa",
+   "status": "machine-translated"
+  },
+  "library": {
+   "text": "Ditt bibliotek",
+   "source": "1ad84286",
+   "status": "machine-translated"
+  },
+  "open_action": {
+   "text": "Öppna",
+   "source": "ed077f3d",
+   "status": "machine-translated"
+  },
+  "storage_error": {
+   "text": "Lagringsfel",
+   "source": "a1645367",
+   "status": "machine-translated"
+  },
+  "no_space": {
+   "text": "Inget utrymme",
+   "source": "3f5f3b0e",
+   "status": "machine-translated"
+  },
+  "failed": {
+   "text": "Misslyckades.",
+   "source": "794548f2",
+   "status": "machine-translated"
+  },
+  "no_matching_documents": {
+   "text": "Inga dokument matchar sökningen.",
+   "source": "1b6c5ce1",
+   "status": "machine-translated"
+  },
+  "empty_short": {
+   "text": "Tomt",
+   "source": "c6c094bc",
+   "status": "machine-translated"
+  },
+  "open_app": {
+   "text": "Öppna app",
+   "source": "e51c6b48",
+   "status": "machine-translated"
+  },
+  "document_ready": {
+   "text": "Dokument klart",
+   "source": "9fbbc58e",
+   "status": "machine-translated"
+  },
+  "no_app_found": {
+   "text": "Hittade ingen app",
+   "source": "543446ee",
+   "status": "machine-translated"
+  },
+  "short_weekdays": {
+   "text": "mån tis ons tors fre lör sön",
+   "source": "b83cdf69",
+   "status": "machine-translated"
+  },
+  "short_months": {
+   "text": "jan feb mar apr maj jun jul aug sep okt nov dec",
+   "source": "4864b416",
+   "status": "machine-translated"
+  },
+  "minimized": {
+   "text": "Minimerat",
+   "source": "9960a4ce",
+   "status": "machine-translated"
+  },
+  "not_installed": {
+   "text": "Appen finns inte i den här avbilden.",
+   "source": "87b02e8d",
+   "status": "machine-translated"
+  },
+  "not_responding": {
+   "text": "Fönstret svarar inte",
+   "source": "3278cbc5",
+   "status": "machine-translated"
+  },
+  "window_unavailable": {
+   "text": "Fönster inte tillgängligt",
+   "source": "83fc6616",
+   "status": "machine-translated"
+  },
+  "switch_unavailable": {
+   "text": "Inte tillgängligt",
+   "source": "ca184496",
+   "status": "machine-translated"
+  },
+  "switch_selected": {
+   "text": "Valt",
+   "source": "57fd7a0c",
+   "status": "machine-translated"
+  },
+  "switch_open": {
+   "text": "Öppet fönster",
+   "source": "14fc93d0",
+   "status": "machine-translated"
+  },
+  "switch_hint": {
+   "text": "Tab väljer · Släpp Alt eller tryck på Enter · Esc avbryter",
+   "source": "e1be1f04",
+   "status": "machine-translated"
+  },
+  "windows_hint": {
+   "text": "Tab väljer · Enter öppnar · Esc avbryter",
+   "source": "633715cd",
+   "status": "machine-translated"
+  },
+  "no_windows": {
+   "text": "Inga öppna fönster.",
+   "source": "69c36b9c",
+   "status": "machine-translated"
+  },
+  "dismiss_notice": {
+   "text": "Avfärda",
+   "source": "48845bff",
+   "status": "machine-translated"
+  },
+  "no_notifications": {
+   "text": "Inga aviseringar",
+   "source": "cbce2040",
+   "status": "machine-translated"
+  },
+  "notice_hint": {
+   "text": "Tab väljer · Delete avfärdar · Esc stänger",
+   "source": "d00a72a7",
+   "status": "machine-translated"
+  },
+  "minimize_window": {
+   "text": "Minimera",
+   "source": "d72e311c",
+   "status": "machine-translated"
+  },
+  "arrange_windows": {
+   "text": "Ordna fönster",
+   "source": "6f0c2063",
+   "status": "machine-translated"
+  },
+  "show_windows": {
+   "text": "Visa alla fönster",
+   "source": "b21204a4",
+   "status": "machine-translated"
+  },
+  "focus_window": {
+   "text": "Fokusera fönstret",
+   "source": "7b31e9bd",
+   "status": "machine-translated"
+  },
+  "close_window": {
+   "text": "Stäng · Alt+F4",
+   "source": "ad20cd6b",
+   "status": "machine-translated"
+  },
+  "move_window": {
+   "text": "Flytta · Alt+F7",
+   "source": "70edf120",
+   "status": "machine-translated"
+  },
+  "resume_work": {
+   "text": "ÖPPNA FÖNSTER",
+   "source": "3bb2bc5a",
+   "status": "machine-translated"
+  },
+  "find_window": {
+   "text": "Sök bland öppna fönster",
+   "source": "4b8b95fb",
+   "status": "machine-translated"
+  },
+  "no_matching_window": {
+   "text": "Inga matchande fönster",
+   "source": "5b344083",
+   "status": "machine-translated"
+  },
+  "enter_key": {
+   "text": "Enter",
+   "source": "dc8659db",
+   "status": "machine-translated"
+  },
+  "choose_window": {
+   "text": "Piltangenter väljer · Enter öppnar",
+   "source": "7bd031b9",
+   "status": "machine-translated"
+  },
+  "internet_unverified": {
+   "text": "Internetåtkomsten har inte verifierats.",
+   "source": "9c18d887",
+   "status": "machine-translated"
+  },
+  "closed": {
+   "text": "Appen är stängd.",
+   "source": "edea68ef",
+   "status": "machine-translated"
+  },
+  "theme_changed": {
+   "text": "Utseendet ändrades för den här sessionen.",
+   "source": "0a9c0c7d",
+   "status": "machine-translated"
+  },
+  "rights_error": {
+   "text": "Behörigheterna kan inte hämtas just nu.",
+   "source": "ec2b2e30",
+   "status": "machine-translated"
+  },
+  "recovery_error": {
+   "text": "Återställningsinställningarna är inte tillgängliga just nu.",
+   "source": "b524a5a0",
+   "status": "machine-translated"
+  },
+  "lock_welcome": {
+   "text": "Välkommen",
+   "source": "0e2226b5",
+   "status": "machine-translated"
+  },
+  "clock_utc": {
+   "text": "Systemtid · UTC",
+   "source": "4dae7b3f",
+   "status": "machine-translated"
+  },
+  "clock_missing": {
+   "text": "Datum och tid är inte tillgängliga ännu",
+   "source": "19e68387",
+   "status": "machine-translated"
+  },
+  "locked": {
+   "text": "Låst",
+   "source": "a424e33d",
+   "status": "machine-translated"
+  },
+  "long_weekdays": {
+   "text": "måndag tisdag onsdag torsdag fredag lördag söndag",
+   "source": "a951045c",
+   "status": "machine-translated"
+  },
+  "long_months": {
+   "text": "januari februari mars april maj juni juli augusti september oktober november december",
+   "source": "61f6e4e0",
+   "status": "machine-translated"
+  },
+  "select_user": {
+   "text": "Vem loggar in?",
+   "source": "a515b637",
+   "status": "machine-translated"
+  },
+  "sign_in": {
+   "text": "Logga in",
+   "source": "bfd402b2",
+   "status": "machine-translated"
+  },
+  "session": {
+   "text": "Session",
+   "source": "6959b415",
+   "status": "machine-translated"
+  },
+  "pick_local_profile": {
+   "text": "Välj en profil på den här enheten.",
+   "source": "696d24b4",
+   "status": "machine-translated"
+  },
+  "guest_no_keys": {
+   "text": "Offentlig VM-gäst · inga personliga nycklar",
+   "source": "23a5584e",
+   "status": "machine-translated"
+  },
+  "local_profile": {
+   "text": "Lokal profil på den här enheten",
+   "source": "221311ae",
+   "status": "machine-translated"
+  },
+  "no_account_service": {
+   "text": "Ingen kontotjänst ännu. Ange inget lösenord.",
+   "source": "abda1fbc",
+   "status": "machine-translated"
+  },
+  "public_session": {
+   "text": "Offentlig VM-testsession",
+   "source": "0d7836bd",
+   "status": "machine-translated"
+  },
+  "guest_entry": {
+   "text": "VM-gäst · offentlig testsession",
+   "source": "227f33c9",
+   "status": "machine-translated"
+  },
+  "no_linked_user": {
+   "text": "Lokal användare · inte kopplad ännu",
+   "source": "88837962",
+   "status": "machine-translated"
+  },
+  "new_profile": {
+   "text": "Ny profil",
+   "source": "fcf4f3f4",
+   "status": "machine-translated"
+  },
+  "back_to_lock": {
+   "text": "Tillbaka till låsskärmen",
+   "source": "58ea0b11",
+   "status": "machine-translated"
+  },
+  "open_guest": {
+   "text": "Öppna testsession",
+   "source": "253e1dc2",
+   "status": "machine-translated"
+  },
+  "password": {
+   "text": "Lösenord",
+   "source": "e7cf3ef4",
+   "status": "machine-translated"
+  },
+  "fingerprint_missing": {
+   "text": "Fingeravtryck · ingen sensor tillgänglig",
+   "source": "88e02894",
+   "status": "machine-translated"
+  },
+  "fido_missing": {
+   "text": "FIDO2-nyckel · tjänst inte tillgänglig",
+   "source": "9da2b82d",
+   "status": "machine-translated"
+  },
+  "sign_in_unavailable": {
+   "text": "Inloggning är inte tillgänglig just nu.",
+   "source": "d52a6813",
+   "status": "machine-translated"
+  },
+  "checking": {
+   "text": "Kontrollerar…",
+   "source": "ec963ffc",
+   "status": "machine-translated"
+  },
+  "wrong_password": {
+   "text": "Fel lösenord",
+   "source": "14b55f3d",
+   "status": "machine-translated"
+  },
+  "sign_in_timeout": {
+   "text": "Det tog för lång tid. Försök igen.",
+   "source": "36bb331f",
+   "status": "machine-translated"
+  },
+  "enter_password": {
+   "text": "Ange ditt lösenord.",
+   "source": "f0d4a579",
+   "status": "machine-translated"
+  },
+  "method_unavailable": {
+   "text": "Inte tillgängligt. Din session förblir låst.",
+   "source": "a60664e1",
+   "status": "machine-translated"
+  },
+  "retry_prefix": {
+   "text": "För många försök. Försök igen om ",
+   "source": "021db289",
+   "status": "machine-translated"
+  },
+  "retry_suffix": {
+   "text": " s.",
+   "source": "5ec0e2ef",
+   "status": "machine-translated"
+  },
+  "device_storage": {
+   "text": "Lagring: på den här enheten",
+   "source": "2a50db42",
+   "status": "machine-translated"
+  },
+  "language_input": {
+   "text": "Språk: svenska · tangentbord och mus",
+   "source": "d21fd426",
+   "status": "machine-translated"
+  },
+  "setup_language": {
+   "text": "Språk och inmatning",
+   "source": "c1c53072",
+   "status": "machine-translated"
+  },
+  "profile_name": {
+   "text": "Profilnamn",
+   "source": "d3663280",
+   "status": "machine-translated"
+  },
+  "setup_storage": {
+   "text": "Lagring",
+   "source": "a69c4dec",
+   "status": "machine-translated"
+  },
+  "summary": {
+   "text": "Sammanfattning",
+   "source": "8e76a94a",
+   "status": "machine-translated"
+  },
+  "create_here": {
+   "text": "Skapa en lokal profil på den här enheten.",
+   "source": "0a465e95",
+   "status": "machine-translated"
+  },
+  "single_language": {
+   "text": "Språk och inmatning kan inte ändras i den här versionen.",
+   "source": "effa35a8",
+   "status": "machine-translated"
+  },
+  "name_prompt": {
+   "text": "Välj ett namn för den här profilen.",
+   "source": "8b4c62a8",
+   "status": "machine-translated"
+  },
+  "choose_password": {
+   "text": "Välj ett lösenord och bekräfta det.",
+   "source": "d94ffe63",
+   "status": "machine-translated"
+  },
+  "no_vendor": {
+   "text": "Inget leverantörskonto behövs.",
+   "source": "930ec51f",
+   "status": "machine-translated"
+  },
+  "verify_choices": {
+   "text": "Kontrollera valen och skapa profilen.",
+   "source": "64c39600",
+   "status": "machine-translated"
+  },
+  "enter_profile_name": {
+   "text": "Ange ett profilnamn.",
+   "source": "0147df87",
+   "status": "machine-translated"
+  },
+  "set_password": {
+   "text": "Ange ett lösenord.",
+   "source": "f88a41ed",
+   "status": "machine-translated"
+  },
+  "password_mismatch": {
+   "text": "Lösenorden matchar inte",
+   "source": "b6eb82cd",
+   "status": "machine-translated"
+  },
+  "profile_prefix": {
+   "text": "Profilnamn: ",
+   "source": "dcf8411a",
+   "status": "machine-translated"
+  },
+  "profile_created": {
+   "text": "Profilen skapades. Logga in.",
+   "source": "a68678f0",
+   "status": "machine-translated"
+  },
+  "setup_unavailable": {
+   "text": "Det går inte att skapa en profil i den här versionen.",
+   "source": "7bf68e78",
+   "status": "machine-translated"
+  },
+  "setup_failed": {
+   "text": "Kunde inte skapa profilen.",
+   "source": "375ca828",
+   "status": "machine-translated"
+  },
+  "setup_next": {
+   "text": "Nästa",
+   "source": "1ff57a29",
+   "status": "machine-translated"
+  },
+  "confirm_password": {
+   "text": "Bekräfta lösenord",
+   "source": "5ac265f3",
+   "status": "machine-translated"
+  },
+  "create_profile": {
+   "text": "Skapa profil",
+   "source": "61d30d99",
+   "status": "machine-translated"
+  },
+  "permission_example": {
+   "text": "Exempelbegäran. Ingen åtkomst beviljas.",
+   "source": "b9fb3f95",
+   "status": "machine-translated"
+  },
+  "broker_missing": {
+   "text": "Bevilja åtkomst · tjänst inte tillgänglig",
+   "source": "590b58bc",
+   "status": "machine-translated"
+  },
+  "animations_off": {
+   "text": "Den här vyn har inga animeringar.",
+   "source": "7e9e0d19",
+   "status": "machine-translated"
+  },
+  "service_missing": {
+   "text": "Systemtjänsten är inte tillgänglig.",
+   "source": "e0d7ef7d",
+   "status": "machine-translated"
+  },
+  "settings_defaulted": {
+   "text": "Inga sparade inställningar hittades. Standardvärdena används.",
+   "source": "238ec84b",
+   "status": "machine-translated"
+  },
+  "reset_settings": {
+   "text": "Återställ standard",
+   "source": "602f8e63",
+   "status": "machine-translated"
+  },
+  "undo_reset": {
+   "text": "Ångra återställning",
+   "source": "c4961cf5",
+   "status": "machine-translated"
+  },
+  "settings_already_default": {
+   "text": "Standardvärdena används redan.",
+   "source": "066830b2",
+   "status": "machine-translated"
+  },
+  "settings_reset": {
+   "text": "Standardvärden återställda.",
+   "source": "3f680033",
+   "status": "machine-translated"
+  },
+  "settings_restored": {
+   "text": "Föregående inställningar återställda.",
+   "source": "23c8accf",
+   "status": "machine-translated"
+  },
+  "settings_not_saved": {
+   "text": "Inställningen kunde inte sparas.",
+   "source": "9202743e",
+   "status": "machine-translated"
+  },
+  "welcome": {
+   "text": "Välkommen till Baryon OS",
+   "source": "75205b82",
+   "status": "machine-translated"
+  },
+  "product": {
+   "text": "Baryon OS",
+   "source": "231248e6",
+   "status": "machine-translated"
+  },
+  "settings": {
+   "text": "Inställningar",
+   "source": "74a883a0",
+   "status": "machine-translated"
+  },
+  "orbit": {
+   "text": "Orbit, docka",
+   "source": "5a3b8210",
+   "status": "machine-translated"
+  },
+  "haven": {
+   "text": "Haven",
+   "source": "a7a60ab4",
+   "status": "machine-translated"
+  },
+  "calculator": {
+   "text": "Kalkylator",
+   "source": "668b8045",
+   "status": "machine-translated"
+  },
+  "photos": {
+   "text": "Foton",
+   "source": "5e3147ab",
+   "status": "machine-translated"
+  },
+  "sheets": {
+   "text": "Kalkylark",
+   "source": "fdae6602",
+   "status": "machine-translated"
+  },
+  "diagnostics": {
+   "text": "Diagnostik",
+   "source": "268f14bb",
+   "status": "machine-translated"
+  },
+  "tools": {
+   "text": "Verktyg",
+   "source": "ea93d6a2",
+   "status": "machine-translated"
+  },
+  "downloads": {
+   "text": "Hämtade filer",
+   "source": "d5fdc1af",
+   "status": "machine-translated"
+  },
+  "move_hint": {
+   "text": "Flytta · Pilar 16 px · Shift+pilar 1 px · Enter behåller · Esc avbryter",
+   "source": "fee82110",
+   "status": "machine-translated"
+  },
+  "move_hint_short": {
+   "text": "Flytta · Enter behåller · Esc avbryter",
+   "source": "3c4871ff",
+   "status": "machine-translated"
+  },
+  "quantum_run": {
+   "text": "Kör lokal kvantsimulering",
+   "source": "33cd31bf",
+   "status": "machine-translated"
+  },
+  "quantum_running": {
+   "text": "Kvantsimuleringen startade",
+   "source": "83cecb02",
+   "status": "machine-translated"
+  },
+  "quantum_busy": {
+   "text": "Kvantsimuleringen körs redan",
+   "source": "e9ce97c4",
+   "status": "machine-translated"
+  },
+  "quantum_result": {
+   "text": "Simulering",
+   "source": "45314e97",
+   "status": "machine-translated"
+  },
+  "quantum_failed": {
+   "text": "Simulering inte tillgänglig",
+   "source": "fa67388a",
+   "status": "machine-translated"
+  },
+  "launcher_hint": {
+   "text": "Välj en app eller skriv för att söka.",
+   "source": "06e68b4b",
+   "status": "machine-translated"
+  },
+  "search_empty": {
+   "text": "Inga träffar. Prova ett annat namn.",
+   "source": "85053df3",
+   "status": "machine-translated"
+  },
+  "cover_screen": {
+   "text": "Dölj skärmen",
+   "source": "0f033ab7",
+   "status": "machine-translated"
+  },
+  "cover_preview": {
+   "text": "Dölj skärmen · VM-förhandsvisning",
+   "source": "e4a25ef5",
+   "status": "machine-translated"
+  },
+  "back_desktop": {
+   "text": "Tillbaka till skrivbordet",
+   "source": "1ed51374",
+   "status": "machine-translated"
+  },
+  "open_desktop": {
+   "text": "Öppnar skrivbordet",
+   "source": "26958abc",
+   "status": "machine-translated"
+  },
+  "desktop_ready": {
+   "text": "Ditt lokala skrivbord kommer att visas.",
+   "source": "e11a19da",
+   "status": "machine-translated"
+  },
+  "search_detail": {
+   "text": "Appar, inställningar och åtgärder",
+   "source": "5d7d852c",
+   "status": "machine-translated"
+  },
+  "search_apps": {
+   "text": "Sök appar, inställningar eller åtgärder",
+   "source": "e8df0b03",
+   "status": "machine-translated"
+  },
+  "open_documents": {
+   "text": "Öppna dokument",
+   "source": "eadd61ba",
+   "status": "machine-translated"
+  },
+  "files_access": {
+   "text": "Filåtkomst",
+   "source": "4f503dc5",
+   "status": "machine-translated"
+  },
+  "app_files": {
+   "text": "App · Filer",
+   "source": "014484dc",
+   "status": "machine-translated"
+  },
+  "selected_file": {
+   "text": "Filer · Valt dokument",
+   "source": "3c68c967",
+   "status": "machine-translated"
+  },
+  "read_action": {
+   "text": "Läsa · Den här enheten",
+   "source": "2386c6fe",
+   "status": "machine-translated"
+  },
+  "once": {
+   "text": "Bara den här åtgärden · Kan återkallas",
+   "source": "0b939c85",
+   "status": "machine-translated"
+  },
+  "network_unavailable": {
+   "text": "Nätverk inte tillgängligt",
+   "source": "5ad358de",
+   "status": "machine-translated"
+  },
+  "network_down": {
+   "text": "Inget nätverk",
+   "source": "a5b3016a",
+   "status": "machine-translated"
+  },
+  "network_wait": {
+   "text": "Hämtar en adress",
+   "source": "8a1c2cef",
+   "status": "machine-translated"
+  },
+  "network_up": {
+   "text": "Nätverket är anslutet",
+   "source": "579d3f46",
+   "status": "machine-translated"
+  },
+  "notifications": {
+   "text": "Aviseringar · Alt+N",
+   "source": "048f0339",
+   "status": "machine-translated"
+  },
+  "clipboard_cleared": {
+   "text": "Urklipp rensat",
+   "source": "23ad8291",
+   "status": "machine-translated"
+  },
+  "clipboard_copy": {
+   "text": "Text kopierad",
+   "source": "d87c6a16",
+   "status": "machine-translated"
+  },
+  "paste_offered": {
+   "text": "Inklistring erbjuden",
+   "source": "136de965",
+   "status": "machine-translated"
+  },
+  "no_copy": {
+   "text": "Ingen kopierad text",
+   "source": "b1171355",
+   "status": "machine-translated"
+  },
+  "clipboard_cancelled": {
+   "text": "Urklippsåtgärden har gått ut",
+   "source": "044da89a",
+   "status": "machine-translated"
+  },
+  "switch_window": {
+   "text": "VÄXLA FÖNSTER",
+   "source": "7ebda006",
+   "status": "machine-translated"
+  },
+  "system_notifications": {
+   "text": "Systemaviseringar",
+   "source": "7a9c359c",
+   "status": "machine-translated"
+  },
+  "clipboard_title": {
+   "text": "Urklipp · Den här enheten",
+   "source": "a89fe553",
+   "status": "machine-translated"
+  },
+  "system": {
+   "text": "System",
+   "source": "6725e7bb",
+   "status": "machine-translated"
+  },
+  "settings_device": {
+   "text": "Enhet",
+   "source": "6ba0bdec",
+   "status": "machine-translated"
+  },
+  "settings_connections": {
+   "text": "Anslutningar och data",
+   "source": "84a67c00",
+   "status": "machine-translated"
+  },
+  "settings_workspace": {
+   "text": "Arbetsyta",
+   "source": "87bb59ba",
+   "status": "machine-translated"
+  },
+  "settings_maintenance": {
+   "text": "Underhåll",
+   "source": "17ccfa5b",
+   "status": "machine-translated"
+  },
+  "devices": {
+   "text": "Enheter",
+   "source": "4ba5121d",
+   "status": "machine-translated"
+  },
+  "internet": {
+   "text": "Nätverk och internet",
+   "source": "fc9fde7d",
+   "status": "machine-translated"
+  },
+  "display": {
+   "text": "Bildskärm",
+   "source": "34e108c0",
+   "status": "machine-translated"
+  },
+  "users": {
+   "text": "Användare",
+   "source": "6b0cc904",
+   "status": "machine-translated"
+  },
+  "storage": {
+   "text": "Lagring och NAS",
+   "source": "3ccca546",
+   "status": "machine-translated"
+  },
+  "time_language": {
+   "text": "Tid och språk",
+   "source": "263180e3",
+   "status": "machine-translated"
+  },
+  "accessibility": {
+   "text": "Hjälpmedel",
+   "source": "d3368cbf",
+   "status": "machine-translated"
+  },
+  "privacy": {
+   "text": "Integritet och säkerhet",
+   "source": "c4443d04",
+   "status": "machine-translated"
+  },
+  "find_settings": {
+   "text": "Sök i inställningar",
+   "source": "255b076d",
+   "status": "machine-translated"
+  },
+  "about": {
+   "text": "Om Baryon OS",
+   "source": "4195dcee",
+   "status": "machine-translated"
+  },
+  "about_alias": {
+   "text": "Om BaryonOS",
+   "source": "8257ef48",
+   "status": "machine-translated"
+  },
+  "dark": {
+   "text": "Inställningar · Mörkt",
+   "source": "74795198",
+   "status": "machine-translated"
+  },
+  "light": {
+   "text": "Inställningar · Ljust",
+   "source": "a3530f13",
+   "status": "machine-translated"
+  },
+  "contrast": {
+   "text": "Inställningar · Hög kontrast",
+   "source": "6d012bb4",
+   "status": "machine-translated"
+  },
+  "reduce_on": {
+   "text": "Minska rörelser · På",
+   "source": "906e5a68",
+   "status": "machine-translated"
+  },
+  "reduce": {
+   "text": "Minska rörelser · Av",
+   "source": "31bd6aee",
+   "status": "machine-translated"
+  },
+  "pointer_standard": {
+   "text": "Pekarstorlek · Standard",
+   "source": "a3ffec7f",
+   "status": "machine-translated"
+  },
+  "pointer_large": {
+   "text": "Pekarstorlek · Stor",
+   "source": "893487cd",
+   "status": "machine-translated"
+  },
+  "pointer_extra_large": {
+   "text": "Pekarstorlek · Extra stor",
+   "source": "e7e1de4c",
+   "status": "machine-translated"
+  },
+  "keep_pointer_on": {
+   "text": "Håll pekaren synlig · På",
+   "source": "712b720b",
+   "status": "machine-translated"
+  },
+  "keep_pointer": {
+   "text": "Håll pekaren synlig · Av",
+   "source": "95bea7df",
+   "status": "machine-translated"
+  },
+  "primary_left": {
+   "text": "Primär musknapp · Vänster",
+   "source": "8abf8376",
+   "status": "machine-translated"
+  },
+  "primary_right": {
+   "text": "Primär musknapp · Höger",
+   "source": "8fe90e25",
+   "status": "machine-translated"
+  },
+  "blank_never": {
+   "text": "Släck skärmen · Aldrig",
+   "source": "c32ef2fe",
+   "status": "machine-translated"
+  },
+  "blank_1": {
+   "text": "Släck skärmen · Efter 1 minut",
+   "source": "b8876d32",
+   "status": "machine-translated"
+  },
+  "blank_5": {
+   "text": "Släck skärmen · Efter 5 minuter",
+   "source": "0fe11b73",
+   "status": "machine-translated"
+  },
+  "blank_15": {
+   "text": "Släck skärmen · Efter 15 minuter",
+   "source": "b74cd493",
+   "status": "machine-translated"
+  },
+  "blank_60": {
+   "text": "Släck skärmen · Efter 60 minuter",
+   "source": "9dd6a50a",
+   "status": "machine-translated"
+  },
+  "lock_1": {
+   "text": "Automatiskt lås · Efter 1 minut",
+   "source": "26dd3d5c",
+   "status": "machine-translated"
+  },
+  "lock_5": {
+   "text": "Automatiskt lås · Efter 5 minuter",
+   "source": "08b55873",
+   "status": "machine-translated"
+  },
+  "lock_15": {
+   "text": "Automatiskt lås · Efter 15 minuter",
+   "source": "82036a42",
+   "status": "machine-translated"
+  },
+  "lock_60": {
+   "text": "Automatiskt lås · Efter 60 minuter",
+   "source": "374969e6",
+   "status": "machine-translated"
+  },
+  "pointer_changed": {
+   "text": "Pekarinställningen ändrades.",
+   "source": "732e2e95",
+   "status": "machine-translated"
+  },
+  "permissions": {
+   "text": "Visa behörigheter",
+   "source": "92f9bdbd",
+   "status": "machine-translated"
+  },
+  "recovery": {
+   "text": "Återställningsinställningar",
+   "source": "ce275bcf",
+   "status": "machine-translated"
+  },
+  "lock": {
+   "text": "Lås skärmen",
+   "source": "f59d9abe",
+   "status": "machine-translated"
+  },
+  "switch_user": {
+   "text": "Byt användare",
+   "source": "4f899129",
+   "status": "machine-translated"
+  },
+  "unavailable": {
+   "text": "App inte tillgänglig",
+   "source": "cdcdd07a",
+   "status": "machine-translated"
+  },
+  "shutdown": {
+   "text": "Stäng av",
+   "source": "a4193461",
+   "status": "machine-translated"
+  },
+  "restart": {
+   "text": "Starta om",
+   "source": "6b983a81",
+   "status": "machine-translated"
+  },
+  "storage_not_ready": {
+   "text": "Lagringen är inte redo. Esc går tillbaka.",
+   "source": "5db85f31",
+   "status": "machine-translated"
+  },
+  "app_stop_timeout": {
+   "text": "Appen stängdes inte. Esc går tillbaka.",
+   "source": "13bdf513",
+   "status": "machine-translated"
+  },
+  "close": {
+   "text": "Stäng",
+   "source": "7d9eb7ac",
+   "status": "machine-translated"
+  },
+  "choose_category": {
+   "text": "Välj en kategori eller ändra sökningen.",
+   "source": "5b8d0bf6",
+   "status": "machine-translated"
+  },
+  "session_controls": {
+   "text": "Kontroller för den här sessionen.",
+   "source": "c13d056a",
+   "status": "machine-translated"
+  },
+  "display_scope": {
+   "text": "Ljust och hög kontrast gäller skrivbordet och appar som stöds.",
+   "source": "f8ccf93b",
+   "status": "machine-translated"
+  },
+  "apps_scope": {
+   "text": "Appar som ingår i den här startavbilden.",
+   "source": "8a88b375",
+   "status": "machine-translated"
+  },
+  "profile_scope": {
+   "text": "Endast kontotjänsten kan öppna profiler.",
+   "source": "be881c81",
+   "status": "machine-translated"
+  },
+  "storage_scope": {
+   "text": "Öppna dina dokument i Filer.",
+   "source": "51a3c778",
+   "status": "machine-translated"
+  },
+  "input_scope": {
+   "text": "Svenska · Tangentbord och mus",
+   "source": "27da79e9",
+   "status": "machine-translated"
+  },
+  "temporary": {
+   "text": "De här valen går förlorade efter omstart.",
+   "source": "268b5aaa",
+   "status": "machine-translated"
+  },
+  "saved": {
+   "text": "De här valen finns kvar efter omstart.",
+   "source": "8db08d78",
+   "status": "machine-translated"
+  },
+  "no_access": {
+   "text": "Åtkomstinformationen är inte tillgänglig.",
+   "source": "70028601",
+   "status": "machine-translated"
+  },
+  "identity": {
+   "text": "Baryon OS · Orbital v2 · Native Rust",
+   "source": "431239f4",
+   "status": "machine-translated"
+  },
+  "no_settings": {
+   "text": "Inställningarna är inte tillgängliga.",
+   "source": "e79d3234",
+   "status": "machine-translated"
+  },
+  "unsaved": {
+   "text": "Sparas inte efter omstart.",
+   "source": "341361fd",
+   "status": "machine-translated"
+  },
+  "no_results": {
+   "text": "Inga inställningar hittades.",
+   "source": "6e42a971",
+   "status": "machine-translated"
+  },
+  "language": {
+   "text": "Språk · Svenska",
+   "source": "c3294449",
+   "status": "machine-translated"
+  },
+  "input": {
+   "text": "Tangentbord och mus",
+   "source": "91f8fd1b",
+   "status": "machine-translated"
+  },
+  "guest_warning": {
+   "text": "VM-förhandsvisning · Skärmkontroller skyddar inte något konto",
+   "source": "6f3f31dd",
+   "status": "machine-translated"
+  },
+  "search_actions": {
+   "text": "Sök och åtgärder",
+   "source": "c34e2978",
+   "status": "machine-translated"
+  },
+  "on_screen_keyboard": {
+   "text": "Skärmtangentbord",
+   "source": "8dc08a0c",
+   "status": "machine-translated"
+  },
+  "system_keyboard": {
+   "text": "Systemtangentbord",
+   "source": "8e706c4b",
+   "status": "machine-translated"
+  },
+  "space": {
+   "text": "Blanksteg",
+   "source": "20eac5aa",
+   "status": "machine-translated"
+  },
+  "hide_keyboard": {
+   "text": "Dölj tangentbord",
+   "source": "f6b0718e",
+   "status": "machine-translated"
+  },
+  "move_left": {
+   "text": "Åt vänster",
+   "source": "6c94221e",
+   "status": "machine-translated"
+  },
+  "move_right": {
+   "text": "Åt höger",
+   "source": "8d60decd",
+   "status": "machine-translated"
+  },
+  "shift": {
+   "text": "Shift",
+   "source": "2e544a29",
+   "status": "machine-translated"
+  },
+  "backspace": {
+   "text": "Backspace",
+   "source": "292fffe3",
+   "status": "machine-translated"
+  },
+  "keyboard_letters": {
+   "text": "Bokstäver",
+   "source": "0b438c8a",
+   "status": "machine-translated"
+  },
+  "keyboard_numbers": {
+   "text": "Siffror",
+   "source": "b0640f0f",
+   "status": "machine-translated"
+  },
+  "keyboard_symbols": {
+   "text": "Symboler",
+   "source": "9491fc41",
+   "status": "machine-translated"
+  },
+  "power": {
+   "text": "Av/på",
+   "source": "848e9656",
+   "status": "machine-translated"
+  }
+ }
+}

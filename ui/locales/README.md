@@ -13,8 +13,8 @@ presence does not make a language available in Baryon OS.
 | English | Source, `en.json`; the text of every built image |
 | Dutch | `nl.json`, the text that predates these files (status `imported`, no recorded review). It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
-| German and Finnish | 435 of 435 messages each, machine-translated, without human review and without a rendering check |
-| Other languages | Not started |
+| Danish, Estonian, Finnish, French, German, Irish, Italian, Portuguese, Spanish, Swedish | 435 of 435 messages each, machine-translated, without human review and without a rendering check |
+| The other 12 official languages of the European Union | Not started: the default atlas lacks letters they need |
 
 Sign-in, recovery, installation and system errors must never depend on a
 language that is loaded later: English and its glyphs stay built into the base
@@ -114,7 +114,7 @@ decision.
   Files, Settings and Search are translated, as the Dutch text already does.
 - Key names follow the keyboards of the language, for example `Strg` and `Entf`
   in German.
-- German and Finnish address the user informally, as the Dutch text does.
+- Portuguese uses the implicit formal third person; the other translations address the user informally, as the Dutch text does.
 
 ## Known gaps
 

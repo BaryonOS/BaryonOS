@@ -1,0 +1,2182 @@
+{
+ "format": 1,
+ "locale": "et",
+ "name": "Eesti",
+ "messages": {
+  "calc_empty": {
+   "text": "Sisesta tehe.",
+   "source": "0d7fcb1a",
+   "status": "machine-translated"
+  },
+  "calc_syntax": {
+   "text": "Kontrolli tehet.",
+   "source": "6ac3e139",
+   "status": "machine-translated"
+  },
+  "calc_zero": {
+   "text": "Nulliga ei saa jagada.",
+   "source": "419684bc",
+   "status": "machine-translated"
+  },
+  "calc_range": {
+   "text": "Vahemikust väljas. Kuni 10 numbrit enne koma.",
+   "source": "8b3b081a",
+   "status": "machine-translated"
+  },
+  "calc_too_long": {
+   "text": "Kuni 256 märki. Sinu sisestus säilib.",
+   "source": "aa0a6082",
+   "status": "machine-translated"
+  },
+  "calc_nesting": {
+   "text": "Kuni 32 taset. Sisestus säilib.",
+   "source": "cf68ea91",
+   "status": "machine-translated"
+  },
+  "calc_invalid": {
+   "text": "Kasuta numbreid, + - * / ( ) ning koma või punkti.",
+   "source": "83cb8c3a",
+   "status": "machine-translated"
+  },
+  "calc_limit": {
+   "text": "Kuni 256 märki.",
+   "source": "5c77bc55",
+   "status": "machine-translated"
+  },
+  "calc_lost": {
+   "text": "Sisendiühendus katkes.",
+   "source": "f641f9dd",
+   "status": "machine-translated"
+  },
+  "calc_paste": {
+   "text": "Kleebi ainult arve ja + - * / ( ).",
+   "source": "3f89f717",
+   "status": "machine-translated"
+  },
+  "calc_digits": {
+   "text": "Kuni 10 numbrit enne koma.",
+   "source": "34ab57f5",
+   "status": "machine-translated"
+  },
+  "calc_depth": {
+   "text": "Kuni 32 pesastustaset.",
+   "source": "817f7735",
+   "status": "machine-translated"
+  },
+  "calc_character": {
+   "text": "See märk pole siin lubatud.",
+   "source": "d798f48a",
+   "status": "machine-translated"
+  },
+  "previous_result": {
+   "text": "Eelmine tulemus",
+   "source": "965bc324",
+   "status": "machine-translated"
+  },
+  "delete": {
+   "text": "Del",
+   "source": "730ead39",
+   "status": "machine-translated"
+  },
+  "copy_hint": {
+   "text": "Ctrl+C kopeerib tulemuse",
+   "source": "d81447f7",
+   "status": "machine-translated"
+  },
+  "select_hint": {
+   "text": "Vali tulemus · Ctrl+R",
+   "source": "944f4126",
+   "status": "machine-translated"
+  },
+  "rounded": {
+   "text": "Ümardatud 9 komakohani.",
+   "source": "6aa2a1bd",
+   "status": "machine-translated"
+  },
+  "next": {
+   "text": "Alla: järgmine või praegune sisestus",
+   "source": "a03da9cc",
+   "status": "machine-translated"
+  },
+  "previous": {
+   "text": "Üles: eelmine tehe",
+   "source": "68bc14a1",
+   "status": "machine-translated"
+  },
+  "undo": {
+   "text": "Võta tagasi · Ctrl+Z",
+   "source": "f616ab4d",
+   "status": "machine-translated"
+  },
+  "redo": {
+   "text": "Tee uuesti · Ctrl+Y",
+   "source": "fab8f424",
+   "status": "machine-translated"
+  },
+  "undo_redo": {
+   "text": "Ctrl+Z tagasi · Ctrl+Y uuesti",
+   "source": "7c82a33e",
+   "status": "machine-translated"
+  },
+  "clipboard_copied": {
+   "text": "Tekst kopeeritud.",
+   "source": "fc86f094",
+   "status": "machine-translated"
+  },
+  "clipboard_empty": {
+   "text": "Lõikelaud on tühi.",
+   "source": "c295a530",
+   "status": "machine-translated"
+  },
+  "clipboard_selection": {
+   "text": "Vali esmalt tekst.",
+   "source": "c1599008",
+   "status": "machine-translated"
+  },
+  "clipboard_too_long": {
+   "text": "Valik on lõikelaua jaoks liiga suur.",
+   "source": "179ddc16",
+   "status": "machine-translated"
+  },
+  "clipboard_unavailable": {
+   "text": "Kopeerimine või kleepimine nurjus. Proovi uuesti.",
+   "source": "cbba0b61",
+   "status": "machine-translated"
+  },
+  "esc_back": {
+   "text": "Tagasi · Esc",
+   "source": "7a7ce942",
+   "status": "machine-translated"
+  },
+  "search_compact": {
+   "text": "Nimi/sisu",
+   "source": "35b63363",
+   "status": "machine-translated"
+  },
+  "fs_readonly_device": {
+   "text": "Selles seadmes ainult lugemiseks.",
+   "source": "b4be3954",
+   "status": "machine-translated"
+  },
+  "fs_document_opened": {
+   "text": "Dokument avatud.",
+   "source": "e47673c4",
+   "status": "machine-translated"
+  },
+  "fs_unsaved_changes": {
+   "text": "Salvestamata muudatused.",
+   "source": "efa5855f",
+   "status": "machine-translated"
+  },
+  "fs_saving": {
+   "text": "Salvestamine…",
+   "source": "23e39291",
+   "status": "machine-translated"
+  },
+  "fs_saved_device": {
+   "text": "Salvestatud sellesse seadmesse.",
+   "source": "d2fda512",
+   "status": "machine-translated"
+  },
+  "fs_renamed_pending_save": {
+   "text": "Nimi muudetud. Salvesta, et see säiliks.",
+   "source": "bdff96c8",
+   "status": "machine-translated"
+  },
+  "fs_restored_revision": {
+   "text": "Varasem sisu salvestati uue redaktsioonina.",
+   "source": "b08644fe",
+   "status": "machine-translated"
+  },
+  "fs_restore_refresh_failed": {
+   "text": "Taastamine salvestati, kuid uuesti laadimine nurjus. Ära muuda seda vana vaadet.",
+   "source": "c0e60f8f",
+   "status": "machine-translated"
+  },
+  "fs_needs_save": {
+   "text": "Salvesta esmalt muudatused või jätka muutmist.",
+   "source": "f2a12fc1",
+   "status": "machine-translated"
+  },
+  "fs_preview_unavailable": {
+   "text": "Teksti täielik eelvaade puudub. Midagi ei taastatud.",
+   "source": "654d18e9",
+   "status": "machine-translated"
+  },
+  "fs_search_names_only": {
+   "text": "Sisu otsing nurjus. Kontrolliti ainult nimesid.",
+   "source": "5da7c914",
+   "status": "machine-translated"
+  },
+  "fs_cancelled": {
+   "text": "Salvestamine tühistati. Sinu tekst jääb avatuks.",
+   "source": "562aea14",
+   "status": "machine-translated"
+  },
+  "fs_input_lost": {
+   "text": "Sisend katkes. Sinu tekst jääb avatuks.",
+   "source": "611dc686",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_too_long": {
+   "text": "See valik ei mahu veel lõikelauale.",
+   "source": "212a3ce3",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_unavailable": {
+   "text": "Kopeerimine või kleepimine katkes. Proovi uuesti.",
+   "source": "f25cd93e",
+   "status": "machine-translated"
+  },
+  "fs_protected_project": {
+   "text": "Failid ei saa seda projekti veel avada ega taastada.",
+   "source": "c9fb7f26",
+   "status": "machine-translated"
+  },
+  "fs_protected": {
+   "text": "Kaitstud failid",
+   "source": "687ed453",
+   "status": "machine-translated"
+  },
+  "fs_protected_title": {
+   "text": "Kaitstud",
+   "source": "b0ed2633",
+   "status": "machine-translated"
+  },
+  "fs_protected_names_only": {
+   "text": "Kaitstud faile otsitakse ainult nime järgi.",
+   "source": "cb248629",
+   "status": "machine-translated"
+  },
+  "fs_not_for_protected": {
+   "text": "Kaitstud failide puhul pole see veel võimalik. Midagi ei muudetud.",
+   "source": "abe470e4",
+   "status": "machine-translated"
+  },
+  "fs_protected_unavailable": {
+   "text": "Kaitstud failid pole saadaval. Muud failid töötavad endiselt.",
+   "source": "a9382c2f",
+   "status": "machine-translated"
+  },
+  "fs_protected_read_only": {
+   "text": "See seade ei saa veel kaitstud faile salvestada. Tekst jääb avatuks.",
+   "source": "d2de7f31",
+   "status": "machine-translated"
+  },
+  "fs_protected_full": {
+   "text": "Kaitstud faili jaoks pole ruumi. Tühjenda sealne Hiljuti kustutatud.",
+   "source": "a7217d81",
+   "status": "machine-translated"
+  },
+  "fs_protected_damaged": {
+   "text": "See kaitstud fail on kahjustatud. Seda ei avatud.",
+   "source": "4c9e4d4f",
+   "status": "machine-translated"
+  },
+  "fs_name_too_long": {
+   "text": "See nimi on liiga pikk.",
+   "source": "8a4da0ea",
+   "status": "machine-translated"
+  },
+  "fs_invalid_utf8": {
+   "text": "See fail ei ole kehtiv UTF-8 tekst.",
+   "source": "e227814f",
+   "status": "machine-translated"
+  },
+  "fs_no_free_object": {
+   "text": "Uue dokumendi jaoks pole ruumi.",
+   "source": "a846a5ff",
+   "status": "machine-translated"
+  },
+  "fs_readonly_change_denied": {
+   "text": "Ainult lugemiseks. Muudatused pole lubatud.",
+   "source": "3e6a51b8",
+   "status": "machine-translated"
+  },
+  "fs_content_too_large": {
+   "text": "Tekst ei mahu vabasse ruumi.",
+   "source": "a3fdfa03",
+   "status": "machine-translated"
+  },
+  "fs_conflict": {
+   "text": "Olemas on uus versioon. Sinu tekst jääb avatuks.",
+   "source": "34001938",
+   "status": "machine-translated"
+  },
+  "fs_storage_uncertain": {
+   "text": "Salvestamine pole kindel. Tekst jääb avatuks.",
+   "source": "afc3860c",
+   "status": "machine-translated"
+  },
+  "fs_storage_closed": {
+   "text": "Ühendus salvestusruumiga katkes. Tekst jääb avatuks.",
+   "source": "e8bbf188",
+   "status": "machine-translated"
+  },
+  "fs_busy": {
+   "text": "Salvestamine käib. Tekst jääb avatuks.",
+   "source": "1a2a5ddd",
+   "status": "machine-translated"
+  },
+  "fs_access_denied": {
+   "text": "Selle dokumendi jaoks puudub õigus. Midagi ei muudetud.",
+   "source": "6ac283ba",
+   "status": "machine-translated"
+  },
+  "fs_foreign_device": {
+   "text": "Sellel kettal on juba muid andmeid. Midagi ei muudetud.",
+   "source": "18564660",
+   "status": "machine-translated"
+  },
+  "fs_full": {
+   "text": "Salvestusruum täis. Salvestamata. Sinu tekst jääb avatuks.",
+   "source": "e8385f5b",
+   "status": "machine-translated"
+  },
+  "fs_quota": {
+   "text": "Sinu kvoot on täis. Midagi ei salvestatud. Sinu tekst jääb avatuks.",
+   "source": "c197df84",
+   "status": "machine-translated"
+  },
+  "fs_io_failed": {
+   "text": "Lugemine või salvestamine nurjus. Midagi pole kinnitatud.",
+   "source": "a62bcc42",
+   "status": "machine-translated"
+  },
+  "fs_failed": {
+   "text": "Toiming nurjus. Sinu tekst jääb avatuks.",
+   "source": "5720b93b",
+   "status": "machine-translated"
+  },
+  "fs_restored_compact": {
+   "text": "Taastatud uue redaktsioonina.",
+   "source": "b4799aac",
+   "status": "machine-translated"
+  },
+  "fs_restore_refresh_failed_compact": {
+   "text": "Taastatud. Enne muutmist ava uuesti.",
+   "source": "c48105c9",
+   "status": "machine-translated"
+  },
+  "fs_renamed_pending_save_compact": {
+   "text": "Nimi muudetud. Salvesta see.",
+   "source": "a4386653",
+   "status": "machine-translated"
+  },
+  "fs_needs_save_compact": {
+   "text": "Salvesta esmalt või jätka muutmist.",
+   "source": "ac53360e",
+   "status": "machine-translated"
+  },
+  "fs_assignment_failed_compact": {
+   "text": "Ei teisaldatud. Ava uuesti ja korrasta.",
+   "source": "ae31ff41",
+   "status": "machine-translated"
+  },
+  "fs_preview_unavailable_compact": {
+   "text": "Eelvaadet pole. Midagi ei taastatud.",
+   "source": "2d76e57d",
+   "status": "machine-translated"
+  },
+  "fs_search_names_only_compact": {
+   "text": "Sisu otsing nurjus. Proovi uuesti.",
+   "source": "eace1062",
+   "status": "machine-translated"
+  },
+  "fs_cancelled_compact": {
+   "text": "Salvestamine peatati. Tekst avatud.",
+   "source": "708657b1",
+   "status": "machine-translated"
+  },
+  "fs_input_lost_compact": {
+   "text": "Sisend katkes. Tekst avatud.",
+   "source": "a7f93632",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_too_long_compact": {
+   "text": "Valik on lõikelaua jaoks liiga suur.",
+   "source": "c87b811d",
+   "status": "machine-translated"
+  },
+  "fs_clipboard_unavailable_compact": {
+   "text": "Lõikelaua tõrge. Proovi uuesti.",
+   "source": "4e8fa90e",
+   "status": "machine-translated"
+  },
+  "fs_protected_project_compact": {
+   "text": "Projekti veel ei toetata.",
+   "source": "9e44ada8",
+   "status": "machine-translated"
+  },
+  "fs_protected_names_only_compact": {
+   "text": "Kaitstud: otsing ainult nime järgi.",
+   "source": "f4f34492",
+   "status": "machine-translated"
+  },
+  "fs_not_for_protected_compact": {
+   "text": "Kaitstud failidega veel ei saa.",
+   "source": "e40b48dd",
+   "status": "machine-translated"
+  },
+  "fs_protected_unavailable_compact": {
+   "text": "Kaitstud failid pole saadaval.",
+   "source": "b14297d7",
+   "status": "machine-translated"
+  },
+  "fs_protected_read_only_compact": {
+   "text": "Kaitstud faile ei saa veel salvestada.",
+   "source": "4584a2c1",
+   "status": "machine-translated"
+  },
+  "fs_protected_full_compact": {
+   "text": "Täis. Tühjenda Hiljuti kustutatud.",
+   "source": "ab4a7355",
+   "status": "machine-translated"
+  },
+  "fs_protected_damaged_compact": {
+   "text": "Kahjustatud. Faili ei avatud.",
+   "source": "05f0217e",
+   "status": "machine-translated"
+  },
+  "fs_invalid_utf8_compact": {
+   "text": "Pole kehtiv UTF-8 tekst.",
+   "source": "3ea70867",
+   "status": "machine-translated"
+  },
+  "fs_no_free_object_compact": {
+   "text": "Uue dokumendi jaoks pole ruumi.",
+   "source": "9d31eff6",
+   "status": "machine-translated"
+  },
+  "fs_readonly_change_denied_compact": {
+   "text": "Ainult lugemiseks. Muuta ei saa.",
+   "source": "6c1dae24",
+   "status": "machine-translated"
+  },
+  "fs_content_too_large_compact": {
+   "text": "Tekst ei mahu ruumi.",
+   "source": "875a867a",
+   "status": "machine-translated"
+  },
+  "fs_conflict_compact": {
+   "text": "Uus versioon. Sinu tekst jääb avatuks.",
+   "source": "7fdd1800",
+   "status": "machine-translated"
+  },
+  "fs_storage_closed_compact": {
+   "text": "Salvestusühendus katkes. Tekst avatud.",
+   "source": "64381593",
+   "status": "machine-translated"
+  },
+  "fs_full_compact": {
+   "text": "Salvestusruum täis. Tekst salvestamata.",
+   "source": "d88914cd",
+   "status": "machine-translated"
+  },
+  "fs_quota_compact": {
+   "text": "Kvoot täis. Tekst salvestamata.",
+   "source": "4b0242f9",
+   "status": "machine-translated"
+  },
+  "fs_io_failed_compact": {
+   "text": "S/V tõrge. Midagi pole kinnitatud.",
+   "source": "fa4307a5",
+   "status": "machine-translated"
+  },
+  "fs_access_denied_compact": {
+   "text": "Õigus puudub. Midagi ei muudetud.",
+   "source": "cbd88ef2",
+   "status": "machine-translated"
+  },
+  "fs_foreign_device_compact": {
+   "text": "Ketas pole tühi. Midagi ei muudetud.",
+   "source": "949a4e3d",
+   "status": "machine-translated"
+  },
+  "fs_failed_compact": {
+   "text": "Nurjus. Sinu tekst jääb avatuks.",
+   "source": "40b732c9",
+   "status": "machine-translated"
+  },
+  "desktop": {
+   "text": "Töölaud",
+   "source": "9bd88f24",
+   "status": "machine-translated"
+  },
+  "windows": {
+   "text": "Aknad",
+   "source": "d598026a",
+   "status": "machine-translated"
+  },
+  "sign_out": {
+   "text": "Logi välja",
+   "source": "48f0d3d3",
+   "status": "machine-translated"
+  },
+  "files": {
+   "text": "Failid",
+   "source": "abc7e989",
+   "status": "machine-translated"
+  },
+  "projects": {
+   "text": "Projektid",
+   "source": "04e2a972",
+   "status": "machine-translated"
+  },
+  "menu": {
+   "text": "Menüü",
+   "source": "99af6606",
+   "status": "machine-translated"
+  },
+  "search": {
+   "text": "Otsing",
+   "source": "49c266ba",
+   "status": "machine-translated"
+  },
+  "documents": {
+   "text": "Dokumendid",
+   "source": "b4e929d8",
+   "status": "machine-translated"
+  },
+  "new": {
+   "text": "Uus",
+   "source": "18fdd549",
+   "status": "machine-translated"
+  },
+  "new_document": {
+   "text": "Uus dokument",
+   "source": "1b268440",
+   "status": "machine-translated"
+  },
+  "editor_back": {
+   "text": "Tagasi",
+   "source": "76900f1b",
+   "status": "machine-translated"
+  },
+  "editor_read": {
+   "text": "Loe",
+   "source": "9b9a8d05",
+   "status": "machine-translated"
+  },
+  "editor_write": {
+   "text": "Kirjuta",
+   "source": "3f00927a",
+   "status": "machine-translated"
+  },
+  "editor_read_f4": {
+   "text": "Loe · F4",
+   "source": "453b537a",
+   "status": "machine-translated"
+  },
+  "editor_write_f4": {
+   "text": "Kirjuta · F4",
+   "source": "c93439ad",
+   "status": "machine-translated"
+  },
+  "editor_cancel": {
+   "text": "Tühista",
+   "source": "19766ed6",
+   "status": "machine-translated"
+  },
+  "editor_save": {
+   "text": "Salvesta",
+   "source": "1509f561",
+   "status": "machine-translated"
+  },
+  "editor_cancel_save": {
+   "text": "Tühista salvestamine",
+   "source": "766fb085",
+   "status": "machine-translated"
+  },
+  "editor_rename": {
+   "text": "Nimeta ümber",
+   "source": "3064d79a",
+   "status": "machine-translated"
+  },
+  "editor_organize": {
+   "text": "Korrasta",
+   "source": "29cc2fca",
+   "status": "machine-translated"
+  },
+  "editor_history": {
+   "text": "Ajalugu",
+   "source": "0e769600",
+   "status": "machine-translated"
+  },
+  "editor_rename_hint": {
+   "text": "Nimeta ümber · F2",
+   "source": "29eee5bc",
+   "status": "machine-translated"
+  },
+  "editor_history_hint": {
+   "text": "Versiooniajalugu · Alt+H",
+   "source": "68b46241",
+   "status": "machine-translated"
+  },
+  "editor_actions": {
+   "text": "Dokumenditoimingud",
+   "source": "97fa0725",
+   "status": "machine-translated"
+  },
+  "editor_open_actions": {
+   "text": "Ava dokumenditoimingud",
+   "source": "6d00dc1d",
+   "status": "machine-translated"
+  },
+  "editor_document": {
+   "text": "Dokument",
+   "source": "d6bd8c0a",
+   "status": "machine-translated"
+  },
+  "editor_name": {
+   "text": "Dokumendi nimi",
+   "source": "380b3582",
+   "status": "machine-translated"
+  },
+  "editor_name_taken": {
+   "text": "Nimi on kasutusel. Vali teine",
+   "source": "11d5ab1a",
+   "status": "machine-translated"
+  },
+  "editor_select_all": {
+   "text": "Vali kõik",
+   "source": "1fc9a387",
+   "status": "machine-translated"
+  },
+  "editor_on_device": {
+   "text": "Selles seadmes",
+   "source": "38b9d88c",
+   "status": "machine-translated"
+  },
+  "editor_read_mode": {
+   "text": "Lugemisvaade",
+   "source": "ded8bbe4",
+   "status": "machine-translated"
+  },
+  "editor_edit_mode": {
+   "text": "Loe ja muuda",
+   "source": "03b53d7b",
+   "status": "machine-translated"
+  },
+  "editor_read_only": {
+   "text": "Ainult lugemiseks",
+   "source": "8ac76735",
+   "status": "machine-translated"
+  },
+  "editor_revision": {
+   "text": "Redaktsioon",
+   "source": "2e516d68",
+   "status": "machine-translated"
+  },
+  "editor_discard": {
+   "text": "Hülga muudatused",
+   "source": "f9bfa3dc",
+   "status": "machine-translated"
+  },
+  "editor_unsaved": {
+   "text": "Salvestamata muudatused",
+   "source": "a710c2b9",
+   "status": "machine-translated"
+  },
+  "editor_close_app": {
+   "text": "Sule rakendus",
+   "source": "2e99a1bc",
+   "status": "machine-translated"
+  },
+  "editor_save_or_discard": {
+   "text": "Salvesta või hülga muudatused.",
+   "source": "74fd68a2",
+   "status": "machine-translated"
+  },
+  "editor_save_or_return": {
+   "text": "Salvesta muudatused või mine tagasi.",
+   "source": "69bd26bc",
+   "status": "machine-translated"
+  },
+  "fs_unreadable_name": {
+   "text": "Loetamatu nimi",
+   "source": "b46c42ed",
+   "status": "machine-translated"
+  },
+  "fs_item": {
+   "text": "Dokument · Selles seadmes",
+   "source": "28868869",
+   "status": "machine-translated"
+  },
+  "fs_view_versions": {
+   "text": "Kuva versioonid",
+   "source": "f243c308",
+   "status": "machine-translated"
+  },
+  "fs_no_matches": {
+   "text": "Tulemusi pole",
+   "source": "a43619f3",
+   "status": "machine-translated"
+  },
+  "fs_change_query": {
+   "text": "Muuda otsingut või tühjenda see.",
+   "source": "b736990e",
+   "status": "machine-translated"
+  },
+  "fs_change_query_short": {
+   "text": "Muuda otsingut.",
+   "source": "74973ac5",
+   "status": "machine-translated"
+  },
+  "fs_create_short": {
+   "text": "Loo oma esimene dokument.",
+   "source": "3ed50b45",
+   "status": "machine-translated"
+  },
+  "fs_recent": {
+   "text": "Hiljuti kustutatud",
+   "source": "90a0c00f",
+   "status": "machine-translated"
+  },
+  "fs_recent_short": {
+   "text": "Kustutatud",
+   "source": "b48ff39c",
+   "status": "machine-translated"
+  },
+  "fs_recent_hint": {
+   "text": "Hiljuti kustutatud · Alt+R",
+   "source": "089d6020",
+   "status": "machine-translated"
+  },
+  "fs_deleted_empty": {
+   "text": "Hiljuti kustutatud faile pole.",
+   "source": "676a099d",
+   "status": "machine-translated"
+  },
+  "fs_restore": {
+   "text": "Taasta",
+   "source": "a76e13b9",
+   "status": "machine-translated"
+  },
+  "fs_purge": {
+   "text": "Kustuta jäädavalt",
+   "source": "280b10c8",
+   "status": "machine-translated"
+  },
+  "fs_purge_short": {
+   "text": "Kustuta jäädavalt",
+   "source": "42b4896d",
+   "status": "machine-translated"
+  },
+  "fs_erase": {
+   "text": "Hävita",
+   "source": "511a2da0",
+   "status": "machine-translated"
+  },
+  "fs_delete": {
+   "text": "Kustuta",
+   "source": "e2d0a549",
+   "status": "machine-translated"
+  },
+  "fs_moved_to_deleted": {
+   "text": "Teisaldatud Hiljuti kustutatute hulka.",
+   "source": "7538e269",
+   "status": "machine-translated"
+  },
+  "fs_undeleted": {
+   "text": "Taastatud.",
+   "source": "54fb6e45",
+   "status": "machine-translated"
+  },
+  "fs_purge_refresh_failed": {
+   "text": "Hävitatud. Värskendamine nurjus.",
+   "source": "a80eddc0",
+   "status": "machine-translated"
+  },
+  "fs_purged": {
+   "text": "Jäädavalt kustutatud.",
+   "source": "4065b223",
+   "status": "machine-translated"
+  },
+  "fs_deleted_help": {
+   "text": "Enter taastab. Shift+Delete küsib, kas hävitada.",
+   "source": "69609dbf",
+   "status": "machine-translated"
+  },
+  "fs_purge_title": {
+   "text": "Kas kustutada jäädavalt?",
+   "source": "c1b15a37",
+   "status": "machine-translated"
+  },
+  "fs_purge_warning": {
+   "text": "See hävitab faili ja kõik versioonid.",
+   "source": "e6a6c6d2",
+   "status": "machine-translated"
+  },
+  "fs_refresh": {
+   "text": "Värskenda",
+   "source": "0e916101",
+   "status": "machine-translated"
+  },
+  "fs_previous": {
+   "text": "Eelmised failid",
+   "source": "49d103d4",
+   "status": "machine-translated"
+  },
+  "fs_next": {
+   "text": "Järgmised failid",
+   "source": "1e90d3a7",
+   "status": "machine-translated"
+  },
+  "editor_previous": {
+   "text": "Eelmine versioon",
+   "source": "21d886b7",
+   "status": "machine-translated"
+  },
+  "editor_earlier": {
+   "text": "Varasem versioon",
+   "source": "e12fd2a2",
+   "status": "machine-translated"
+  },
+  "editor_content": {
+   "text": "Varasem sisu",
+   "source": "d7bb1401",
+   "status": "machine-translated"
+  },
+  "editor_all": {
+   "text": "Kõik dokumendid",
+   "source": "68a6651b",
+   "status": "machine-translated"
+  },
+  "editor_return": {
+   "text": "Tagasi muutmata",
+   "source": "6cb8ee48",
+   "status": "machine-translated"
+  },
+  "editor_restore": {
+   "text": "Taasta uue versioonina",
+   "source": "0323dd89",
+   "status": "machine-translated"
+  },
+  "editor_apply_name": {
+   "text": "Rakenda nimi",
+   "source": "7528a48f",
+   "status": "machine-translated"
+  },
+  "editor_apply": {
+   "text": "Rakenda",
+   "source": "31e392d1",
+   "status": "machine-translated"
+  },
+  "editor_rename_title": {
+   "text": "Anna dokumendile nimi",
+   "source": "1760fc08",
+   "status": "machine-translated"
+  },
+  "editor_rename_help": {
+   "text": "Nimi salvestatakse koos tekstiga.",
+   "source": "970690f0",
+   "status": "machine-translated"
+  },
+  "editor_versions": {
+   "text": "Versiooniajalugu",
+   "source": "a6df11e7",
+   "status": "machine-translated"
+  },
+  "editor_restore_help": {
+   "text": "Taastamine salvestab varasema teksti uue redaktsioonina.",
+   "source": "00253f1d",
+   "status": "machine-translated"
+  },
+  "editor_no_preview": {
+   "text": "Täielik eelvaade pole saadaval. Midagi ei taastatud.",
+   "source": "9b783f12",
+   "status": "machine-translated"
+  },
+  "editor_lines": {
+   "text": "Read",
+   "source": "3b26a542",
+   "status": "machine-translated"
+  },
+  "editor_of": {
+   "text": "/",
+   "source": "28391d3b",
+   "status": "machine-translated"
+  },
+  "editor_truncated": {
+   "text": "Osaline eelvaade",
+   "source": "f8be2372",
+   "status": "machine-translated"
+  },
+  "search_files": {
+   "text": "Otsi nime või sisu järgi",
+   "source": "e75ef3d6",
+   "status": "machine-translated"
+  },
+  "search_hint": {
+   "text": "Otsi nime või sisu järgi · Ctrl+F",
+   "source": "c8a35b16",
+   "status": "machine-translated"
+  },
+  "device": {
+   "text": "See seade",
+   "source": "d052579c",
+   "status": "machine-translated"
+  },
+  "ready": {
+   "text": "Sinu failid selles seadmes.",
+   "source": "e05ffbf7",
+   "status": "machine-translated"
+  },
+  "empty": {
+   "text": "Dokumente veel pole",
+   "source": "93e0ee61",
+   "status": "machine-translated"
+  },
+  "create_first": {
+   "text": "Alustamiseks loo dokument.",
+   "source": "bc5d2664",
+   "status": "machine-translated"
+  },
+  "load_failed": {
+   "text": "Sinu faile ei saanud laadida.",
+   "source": "cfd115ac",
+   "status": "machine-translated"
+  },
+  "loading": {
+   "text": "Sinu failide laadimine…",
+   "source": "13d6145b",
+   "status": "machine-translated"
+  },
+  "choose_project": {
+   "text": "Vali projekt",
+   "source": "8ba607b1",
+   "status": "machine-translated"
+  },
+  "back_files": {
+   "text": "Tagasi Failidesse",
+   "source": "a428b8ae",
+   "status": "machine-translated"
+  },
+  "move_project": {
+   "text": "Lisa projekti · Ctrl+G",
+   "source": "23ccae7d",
+   "status": "machine-translated"
+  },
+  "project_name": {
+   "text": "Projekti nimi",
+   "source": "25498193",
+   "status": "machine-translated"
+  },
+  "new_project": {
+   "text": "Uus projekt",
+   "source": "a41eb2bf",
+   "status": "machine-translated"
+  },
+  "no_project": {
+   "text": "Projektita",
+   "source": "f34c2be0",
+   "status": "machine-translated"
+  },
+  "save_project": {
+   "text": "Salvesta projekti",
+   "source": "fa09ff8c",
+   "status": "machine-translated"
+  },
+  "saved_project": {
+   "text": "Dokument salvestati projekti.",
+   "source": "d514d2b2",
+   "status": "machine-translated"
+  },
+  "assignment_failed": {
+   "text": "Projekt salvestati. Dokument on muutmata. Enne uut katset ava see uuesti.",
+   "source": "639756a9",
+   "status": "machine-translated"
+  },
+  "pick_project": {
+   "text": "Vali projekt või anna uuele nimi.",
+   "source": "4e053d70",
+   "status": "machine-translated"
+  },
+  "organize": {
+   "text": "Korrasta faile",
+   "source": "c5a5761c",
+   "status": "machine-translated"
+  },
+  "browse": {
+   "text": "Vaata kõiki faile, projektita dokumente või projekti.",
+   "source": "82f03d3d",
+   "status": "machine-translated"
+  },
+  "empty_files": {
+   "text": "Dokumente veel pole. Loo mõni Failides.",
+   "source": "b585480d",
+   "status": "machine-translated"
+  },
+  "open_files": {
+   "text": "Kogu laadimiseks ava Failid.",
+   "source": "3ce7ec68",
+   "status": "machine-translated"
+  },
+  "search_prompt": {
+   "text": "Otsi…",
+   "source": "7336265a",
+   "status": "machine-translated"
+  },
+  "desktop_title": {
+   "text": "Baryon OS · Töölaud",
+   "source": "6d9304e3",
+   "status": "machine-translated"
+  },
+  "resume_desktop": {
+   "text": "Jätka sealt, kus pooleli jäi",
+   "source": "dfbc51e0",
+   "status": "machine-translated"
+  },
+  "vm_guest": {
+   "text": "Külaline · VM-i test",
+   "source": "4ea85478",
+   "status": "machine-translated"
+  },
+  "device_documents": {
+   "text": "Dokumendid selles seadmes",
+   "source": "09b14eaa",
+   "status": "machine-translated"
+  },
+  "library": {
+   "text": "Sinu kogu",
+   "source": "1ad84286",
+   "status": "machine-translated"
+  },
+  "open_action": {
+   "text": "Ava",
+   "source": "ed077f3d",
+   "status": "machine-translated"
+  },
+  "storage_error": {
+   "text": "Salvestusruumi tõrge",
+   "source": "a1645367",
+   "status": "machine-translated"
+  },
+  "no_space": {
+   "text": "Ruumi pole",
+   "source": "3f5f3b0e",
+   "status": "machine-translated"
+  },
+  "failed": {
+   "text": "Nurjus.",
+   "source": "794548f2",
+   "status": "machine-translated"
+  },
+  "no_matching_documents": {
+   "text": "Otsingule vastavaid dokumente pole.",
+   "source": "1b6c5ce1",
+   "status": "machine-translated"
+  },
+  "empty_short": {
+   "text": "Tühi",
+   "source": "c6c094bc",
+   "status": "machine-translated"
+  },
+  "open_app": {
+   "text": "Ava rakendus",
+   "source": "e51c6b48",
+   "status": "machine-translated"
+  },
+  "document_ready": {
+   "text": "Dokument valmis",
+   "source": "9fbbc58e",
+   "status": "machine-translated"
+  },
+  "no_app_found": {
+   "text": "Rakendust ei leitud",
+   "source": "543446ee",
+   "status": "machine-translated"
+  },
+  "short_weekdays": {
+   "text": "E T K N R L P",
+   "source": "b83cdf69",
+   "status": "machine-translated"
+  },
+  "short_months": {
+   "text": "jaan veebr märts apr mai juuni juuli aug sept okt nov dets",
+   "source": "4864b416",
+   "status": "machine-translated"
+  },
+  "minimized": {
+   "text": "Minimeeritud",
+   "source": "9960a4ce",
+   "status": "machine-translated"
+  },
+  "not_installed": {
+   "text": "Seda rakendust selles tõmmises pole.",
+   "source": "87b02e8d",
+   "status": "machine-translated"
+  },
+  "not_responding": {
+   "text": "Aken ei reageeri",
+   "source": "3278cbc5",
+   "status": "machine-translated"
+  },
+  "window_unavailable": {
+   "text": "Aken pole saadaval",
+   "source": "83fc6616",
+   "status": "machine-translated"
+  },
+  "switch_unavailable": {
+   "text": "Pole saadaval",
+   "source": "ca184496",
+   "status": "machine-translated"
+  },
+  "switch_selected": {
+   "text": "Valitud",
+   "source": "57fd7a0c",
+   "status": "machine-translated"
+  },
+  "switch_open": {
+   "text": "Avatud aken",
+   "source": "14fc93d0",
+   "status": "machine-translated"
+  },
+  "switch_hint": {
+   "text": "Tab valib · Vabasta Alt või vajuta Enter · Esc tühistab",
+   "source": "e1be1f04",
+   "status": "machine-translated"
+  },
+  "windows_hint": {
+   "text": "Tab valib · Enter avab · Esc tühistab",
+   "source": "633715cd",
+   "status": "machine-translated"
+  },
+  "no_windows": {
+   "text": "Avatud aknaid pole.",
+   "source": "69c36b9c",
+   "status": "machine-translated"
+  },
+  "dismiss_notice": {
+   "text": "Eemalda",
+   "source": "48845bff",
+   "status": "machine-translated"
+  },
+  "no_notifications": {
+   "text": "Teavitusi pole",
+   "source": "cbce2040",
+   "status": "machine-translated"
+  },
+  "notice_hint": {
+   "text": "Tab valib · Delete eemaldab · Esc sulgeb",
+   "source": "d00a72a7",
+   "status": "machine-translated"
+  },
+  "minimize_window": {
+   "text": "Minimeeri",
+   "source": "d72e311c",
+   "status": "machine-translated"
+  },
+  "arrange_windows": {
+   "text": "Paiguta aknad",
+   "source": "6f0c2063",
+   "status": "machine-translated"
+  },
+  "show_windows": {
+   "text": "Kuva kõik aknad",
+   "source": "b21204a4",
+   "status": "machine-translated"
+  },
+  "focus_window": {
+   "text": "Aktiveeri see aken",
+   "source": "7b31e9bd",
+   "status": "machine-translated"
+  },
+  "close_window": {
+   "text": "Sule · Alt+F4",
+   "source": "ad20cd6b",
+   "status": "machine-translated"
+  },
+  "move_window": {
+   "text": "Teisalda · Alt+F7",
+   "source": "70edf120",
+   "status": "machine-translated"
+  },
+  "resume_work": {
+   "text": "AVATUD AKNAD",
+   "source": "3bb2bc5a",
+   "status": "machine-translated"
+  },
+  "find_window": {
+   "text": "Otsi avatud aknaid",
+   "source": "4b8b95fb",
+   "status": "machine-translated"
+  },
+  "no_matching_window": {
+   "text": "Sobivaid aknaid pole",
+   "source": "5b344083",
+   "status": "machine-translated"
+  },
+  "enter_key": {
+   "text": "Enter",
+   "source": "dc8659db",
+   "status": "machine-translated"
+  },
+  "choose_window": {
+   "text": "Nooleklahvid valivad · Enter avab",
+   "source": "7bd031b9",
+   "status": "machine-translated"
+  },
+  "internet_unverified": {
+   "text": "Internetiühendus pole kinnitatud.",
+   "source": "9c18d887",
+   "status": "machine-translated"
+  },
+  "closed": {
+   "text": "See rakendus on suletud.",
+   "source": "edea68ef",
+   "status": "machine-translated"
+  },
+  "theme_changed": {
+   "text": "Välimus muudeti selleks seansiks.",
+   "source": "0a9c0c7d",
+   "status": "machine-translated"
+  },
+  "rights_error": {
+   "text": "Õigusi ei saa praegu hankida.",
+   "source": "ec2b2e30",
+   "status": "machine-translated"
+  },
+  "recovery_error": {
+   "text": "Taastesätted pole praegu saadaval.",
+   "source": "b524a5a0",
+   "status": "machine-translated"
+  },
+  "lock_welcome": {
+   "text": "Tere tulemast",
+   "source": "0e2226b5",
+   "status": "machine-translated"
+  },
+  "clock_utc": {
+   "text": "Süsteemiaeg · UTC",
+   "source": "4dae7b3f",
+   "status": "machine-translated"
+  },
+  "clock_missing": {
+   "text": "Kuupäev ja kellaaeg pole veel saadaval",
+   "source": "19e68387",
+   "status": "machine-translated"
+  },
+  "locked": {
+   "text": "Lukus",
+   "source": "a424e33d",
+   "status": "machine-translated"
+  },
+  "long_weekdays": {
+   "text": "esmaspäev teisipäev kolmapäev neljapäev reede laupäev pühapäev",
+   "source": "a951045c",
+   "status": "machine-translated"
+  },
+  "long_months": {
+   "text": "jaanuar veebruar märts aprill mai juuni juuli august september oktoober november detsember",
+   "source": "61f6e4e0",
+   "status": "machine-translated"
+  },
+  "select_user": {
+   "text": "Kes logib sisse?",
+   "source": "a515b637",
+   "status": "machine-translated"
+  },
+  "sign_in": {
+   "text": "Logi sisse",
+   "source": "bfd402b2",
+   "status": "machine-translated"
+  },
+  "session": {
+   "text": "Seanss",
+   "source": "6959b415",
+   "status": "machine-translated"
+  },
+  "pick_local_profile": {
+   "text": "Vali selle seadme profiil.",
+   "source": "696d24b4",
+   "status": "machine-translated"
+  },
+  "guest_no_keys": {
+   "text": "Avalik VM-i külaline · isiklikke võtmeid pole",
+   "source": "23a5584e",
+   "status": "machine-translated"
+  },
+  "local_profile": {
+   "text": "Kohalik profiil selles seadmes",
+   "source": "221311ae",
+   "status": "machine-translated"
+  },
+  "no_account_service": {
+   "text": "Kontoteenust veel pole. Ära sisesta parooli.",
+   "source": "abda1fbc",
+   "status": "machine-translated"
+  },
+  "public_session": {
+   "text": "Avalik VM-i testseanss",
+   "source": "0d7836bd",
+   "status": "machine-translated"
+  },
+  "guest_entry": {
+   "text": "VM-i külaline · avalik testseanss",
+   "source": "227f33c9",
+   "status": "machine-translated"
+  },
+  "no_linked_user": {
+   "text": "Kohalik kasutaja · veel sidumata",
+   "source": "88837962",
+   "status": "machine-translated"
+  },
+  "new_profile": {
+   "text": "Uus profiil",
+   "source": "fcf4f3f4",
+   "status": "machine-translated"
+  },
+  "back_to_lock": {
+   "text": "Tagasi lukustuskuvale",
+   "source": "58ea0b11",
+   "status": "machine-translated"
+  },
+  "open_guest": {
+   "text": "Ava testseanss",
+   "source": "253e1dc2",
+   "status": "machine-translated"
+  },
+  "password": {
+   "text": "Parool",
+   "source": "e7cf3ef4",
+   "status": "machine-translated"
+  },
+  "fingerprint_missing": {
+   "text": "Sõrmejälg · andur pole saadaval",
+   "source": "88e02894",
+   "status": "machine-translated"
+  },
+  "fido_missing": {
+   "text": "FIDO2-võti · teenus pole saadaval",
+   "source": "9da2b82d",
+   "status": "machine-translated"
+  },
+  "sign_in_unavailable": {
+   "text": "Sisselogimine pole praegu saadaval.",
+   "source": "d52a6813",
+   "status": "machine-translated"
+  },
+  "checking": {
+   "text": "Kontrollimine…",
+   "source": "ec963ffc",
+   "status": "machine-translated"
+  },
+  "wrong_password": {
+   "text": "Vale parool",
+   "source": "14b55f3d",
+   "status": "machine-translated"
+  },
+  "sign_in_timeout": {
+   "text": "See võttis liiga kaua. Proovi uuesti.",
+   "source": "36bb331f",
+   "status": "machine-translated"
+  },
+  "enter_password": {
+   "text": "Sisesta oma parool.",
+   "source": "f0d4a579",
+   "status": "machine-translated"
+  },
+  "method_unavailable": {
+   "text": "Pole saadaval. Sinu seanss jääb lukku.",
+   "source": "a60664e1",
+   "status": "machine-translated"
+  },
+  "retry_prefix": {
+   "text": "Liiga palju katseid. Proovi uuesti ",
+   "source": "021db289",
+   "status": "machine-translated"
+  },
+  "retry_suffix": {
+   "text": " s pärast.",
+   "source": "5ec0e2ef",
+   "status": "machine-translated"
+  },
+  "device_storage": {
+   "text": "Salvestusruum: selles seadmes",
+   "source": "2a50db42",
+   "status": "machine-translated"
+  },
+  "language_input": {
+   "text": "Keel: eesti · klaviatuur ja hiir",
+   "source": "d21fd426",
+   "status": "machine-translated"
+  },
+  "setup_language": {
+   "text": "Keel ja sisend",
+   "source": "c1c53072",
+   "status": "machine-translated"
+  },
+  "profile_name": {
+   "text": "Profiili nimi",
+   "source": "d3663280",
+   "status": "machine-translated"
+  },
+  "setup_storage": {
+   "text": "Salvestusruum",
+   "source": "a69c4dec",
+   "status": "machine-translated"
+  },
+  "summary": {
+   "text": "Kokkuvõte",
+   "source": "8e76a94a",
+   "status": "machine-translated"
+  },
+  "create_here": {
+   "text": "Loo selles seadmes kohalik profiil.",
+   "source": "0a465e95",
+   "status": "machine-translated"
+  },
+  "single_language": {
+   "text": "Keel ja sisend on selles versioonis fikseeritud.",
+   "source": "effa35a8",
+   "status": "machine-translated"
+  },
+  "name_prompt": {
+   "text": "Vali sellele profiilile nimi.",
+   "source": "8b4c62a8",
+   "status": "machine-translated"
+  },
+  "choose_password": {
+   "text": "Vali parool ja kinnita see.",
+   "source": "d94ffe63",
+   "status": "machine-translated"
+  },
+  "no_vendor": {
+   "text": "Tootja kontot pole vaja.",
+   "source": "930ec51f",
+   "status": "machine-translated"
+  },
+  "verify_choices": {
+   "text": "Kontrolli valikuid ja loo profiil.",
+   "source": "64c39600",
+   "status": "machine-translated"
+  },
+  "enter_profile_name": {
+   "text": "Sisesta profiili nimi.",
+   "source": "0147df87",
+   "status": "machine-translated"
+  },
+  "set_password": {
+   "text": "Sisesta parool.",
+   "source": "f88a41ed",
+   "status": "machine-translated"
+  },
+  "password_mismatch": {
+   "text": "Paroolid ei kattu",
+   "source": "b6eb82cd",
+   "status": "machine-translated"
+  },
+  "profile_prefix": {
+   "text": "Profiili nimi: ",
+   "source": "dcf8411a",
+   "status": "machine-translated"
+  },
+  "profile_created": {
+   "text": "Profiil loodud. Logi sisse.",
+   "source": "a68678f0",
+   "status": "machine-translated"
+  },
+  "setup_unavailable": {
+   "text": "Profiili loomine pole selles versioonis saadaval.",
+   "source": "7bf68e78",
+   "status": "machine-translated"
+  },
+  "setup_failed": {
+   "text": "Profiili ei saanud luua.",
+   "source": "375ca828",
+   "status": "machine-translated"
+  },
+  "setup_next": {
+   "text": "Edasi",
+   "source": "1ff57a29",
+   "status": "machine-translated"
+  },
+  "confirm_password": {
+   "text": "Kinnita parool",
+   "source": "5ac265f3",
+   "status": "machine-translated"
+  },
+  "create_profile": {
+   "text": "Loo profiil",
+   "source": "61d30d99",
+   "status": "machine-translated"
+  },
+  "permission_example": {
+   "text": "Näidistaotlus. Juurdepääsu ei anta.",
+   "source": "b9fb3f95",
+   "status": "machine-translated"
+  },
+  "broker_missing": {
+   "text": "Anna juurdepääs · teenus pole saadaval",
+   "source": "590b58bc",
+   "status": "machine-translated"
+  },
+  "animations_off": {
+   "text": "Selles vaates pole animatsioone.",
+   "source": "7e9e0d19",
+   "status": "machine-translated"
+  },
+  "service_missing": {
+   "text": "Süsteemiteenus pole saadaval.",
+   "source": "e0d7ef7d",
+   "status": "machine-translated"
+  },
+  "settings_defaulted": {
+   "text": "Salvestatud sätteid ei leitud. Kasutusel on vaikesätted.",
+   "source": "238ec84b",
+   "status": "machine-translated"
+  },
+  "reset_settings": {
+   "text": "Taasta vaikesätted",
+   "source": "602f8e63",
+   "status": "machine-translated"
+  },
+  "undo_reset": {
+   "text": "Võta lähtestamine tagasi",
+   "source": "c4961cf5",
+   "status": "machine-translated"
+  },
+  "settings_already_default": {
+   "text": "Vaikesätted on juba kasutusel.",
+   "source": "066830b2",
+   "status": "machine-translated"
+  },
+  "settings_reset": {
+   "text": "Vaikesätted taastatud.",
+   "source": "3f680033",
+   "status": "machine-translated"
+  },
+  "settings_restored": {
+   "text": "Eelmised sätted taastatud.",
+   "source": "23c8accf",
+   "status": "machine-translated"
+  },
+  "settings_not_saved": {
+   "text": "Sätet ei saanud salvestada.",
+   "source": "9202743e",
+   "status": "machine-translated"
+  },
+  "welcome": {
+   "text": "Tere tulemast Baryon OS-i",
+   "source": "75205b82",
+   "status": "machine-translated"
+  },
+  "product": {
+   "text": "Baryon OS",
+   "source": "231248e6",
+   "status": "machine-translated"
+  },
+  "settings": {
+   "text": "Sätted",
+   "source": "74a883a0",
+   "status": "machine-translated"
+  },
+  "orbit": {
+   "text": "Orbit, dokk",
+   "source": "5a3b8210",
+   "status": "machine-translated"
+  },
+  "haven": {
+   "text": "Haven",
+   "source": "a7a60ab4",
+   "status": "machine-translated"
+  },
+  "calculator": {
+   "text": "Kalkulaator",
+   "source": "668b8045",
+   "status": "machine-translated"
+  },
+  "photos": {
+   "text": "Fotod",
+   "source": "5e3147ab",
+   "status": "machine-translated"
+  },
+  "sheets": {
+   "text": "Arvutustabelid",
+   "source": "fdae6602",
+   "status": "machine-translated"
+  },
+  "diagnostics": {
+   "text": "Diagnostika",
+   "source": "268f14bb",
+   "status": "machine-translated"
+  },
+  "tools": {
+   "text": "Tööriistad",
+   "source": "ea93d6a2",
+   "status": "machine-translated"
+  },
+  "downloads": {
+   "text": "Allalaadimised",
+   "source": "d5fdc1af",
+   "status": "machine-translated"
+  },
+  "move_hint": {
+   "text": "Teisalda · Nooled 16 px · Shift+nooled 1 px · Enter kinnitab · Esc tühistab",
+   "source": "fee82110",
+   "status": "machine-translated"
+  },
+  "move_hint_short": {
+   "text": "Teisalda · Enter kinnitab · Esc tühistab",
+   "source": "3c4871ff",
+   "status": "machine-translated"
+  },
+  "quantum_run": {
+   "text": "Käivita kohalik kvantsimulatsioon",
+   "source": "33cd31bf",
+   "status": "machine-translated"
+  },
+  "quantum_running": {
+   "text": "Kvantsimulatsioon käivitatud",
+   "source": "83cecb02",
+   "status": "machine-translated"
+  },
+  "quantum_busy": {
+   "text": "Kvantsimulatsioon juba käib",
+   "source": "e9ce97c4",
+   "status": "machine-translated"
+  },
+  "quantum_result": {
+   "text": "Simulatsioon",
+   "source": "45314e97",
+   "status": "machine-translated"
+  },
+  "quantum_failed": {
+   "text": "Simulatsioon pole saadaval",
+   "source": "fa67388a",
+   "status": "machine-translated"
+  },
+  "launcher_hint": {
+   "text": "Vali rakendus või tipi otsimiseks.",
+   "source": "06e68b4b",
+   "status": "machine-translated"
+  },
+  "search_empty": {
+   "text": "Vasteid pole. Proovi teist nime.",
+   "source": "85053df3",
+   "status": "machine-translated"
+  },
+  "cover_screen": {
+   "text": "Kata ekraan",
+   "source": "0f033ab7",
+   "status": "machine-translated"
+  },
+  "cover_preview": {
+   "text": "Kata ekraan · VM-i eelvaade",
+   "source": "e4a25ef5",
+   "status": "machine-translated"
+  },
+  "back_desktop": {
+   "text": "Tagasi Töölauale",
+   "source": "1ed51374",
+   "status": "machine-translated"
+  },
+  "open_desktop": {
+   "text": "Töölaua avamine",
+   "source": "26958abc",
+   "status": "machine-translated"
+  },
+  "desktop_ready": {
+   "text": "Kuvatakse sinu kohalik töölaud.",
+   "source": "e11a19da",
+   "status": "machine-translated"
+  },
+  "search_detail": {
+   "text": "Rakendused, sätted ja toimingud",
+   "source": "5d7d852c",
+   "status": "machine-translated"
+  },
+  "search_apps": {
+   "text": "Otsi rakendusi, sätteid või toiminguid",
+   "source": "e8df0b03",
+   "status": "machine-translated"
+  },
+  "open_documents": {
+   "text": "Ava dokumendid",
+   "source": "eadd61ba",
+   "status": "machine-translated"
+  },
+  "files_access": {
+   "text": "Juurdepääs failidele",
+   "source": "4f503dc5",
+   "status": "machine-translated"
+  },
+  "app_files": {
+   "text": "Rakendus · Failid",
+   "source": "014484dc",
+   "status": "machine-translated"
+  },
+  "selected_file": {
+   "text": "Failid · Valitud dokument",
+   "source": "3c68c967",
+   "status": "machine-translated"
+  },
+  "read_action": {
+   "text": "Lugemine · See seade",
+   "source": "2386c6fe",
+   "status": "machine-translated"
+  },
+  "once": {
+   "text": "Ainult see toiming · Tagasivõetav",
+   "source": "0b939c85",
+   "status": "machine-translated"
+  },
+  "network_unavailable": {
+   "text": "Võrk pole saadaval",
+   "source": "5ad358de",
+   "status": "machine-translated"
+  },
+  "network_down": {
+   "text": "Võrku pole",
+   "source": "a5b3016a",
+   "status": "machine-translated"
+  },
+  "network_wait": {
+   "text": "Aadressi hankimine",
+   "source": "8a1c2cef",
+   "status": "machine-translated"
+  },
+  "network_up": {
+   "text": "Võrk ühendatud",
+   "source": "579d3f46",
+   "status": "machine-translated"
+  },
+  "notifications": {
+   "text": "Teavitused · Alt+N",
+   "source": "048f0339",
+   "status": "machine-translated"
+  },
+  "clipboard_cleared": {
+   "text": "Lõikelaud tühjendatud",
+   "source": "23ad8291",
+   "status": "machine-translated"
+  },
+  "clipboard_copy": {
+   "text": "Tekst kopeeritud",
+   "source": "d87c6a16",
+   "status": "machine-translated"
+  },
+  "paste_offered": {
+   "text": "Kleepimine pakutud",
+   "source": "136de965",
+   "status": "machine-translated"
+  },
+  "no_copy": {
+   "text": "Kopeeritud teksti pole",
+   "source": "b1171355",
+   "status": "machine-translated"
+  },
+  "clipboard_cancelled": {
+   "text": "Lõikelaua toiming aegus",
+   "source": "044da89a",
+   "status": "machine-translated"
+  },
+  "switch_window": {
+   "text": "VAHETA AKENT",
+   "source": "7ebda006",
+   "status": "machine-translated"
+  },
+  "system_notifications": {
+   "text": "Süsteemiteavitused",
+   "source": "7a9c359c",
+   "status": "machine-translated"
+  },
+  "clipboard_title": {
+   "text": "Lõikelaud · See seade",
+   "source": "a89fe553",
+   "status": "machine-translated"
+  },
+  "system": {
+   "text": "Süsteem",
+   "source": "6725e7bb",
+   "status": "machine-translated"
+  },
+  "settings_device": {
+   "text": "Seade",
+   "source": "6ba0bdec",
+   "status": "machine-translated"
+  },
+  "settings_connections": {
+   "text": "Ühendused ja andmed",
+   "source": "84a67c00",
+   "status": "machine-translated"
+  },
+  "settings_workspace": {
+   "text": "Tööruum",
+   "source": "87bb59ba",
+   "status": "machine-translated"
+  },
+  "settings_maintenance": {
+   "text": "Hooldus",
+   "source": "17ccfa5b",
+   "status": "machine-translated"
+  },
+  "devices": {
+   "text": "Seadmed",
+   "source": "4ba5121d",
+   "status": "machine-translated"
+  },
+  "internet": {
+   "text": "Võrk ja internet",
+   "source": "fc9fde7d",
+   "status": "machine-translated"
+  },
+  "display": {
+   "text": "Ekraan",
+   "source": "34e108c0",
+   "status": "machine-translated"
+  },
+  "users": {
+   "text": "Kasutajad",
+   "source": "6b0cc904",
+   "status": "machine-translated"
+  },
+  "storage": {
+   "text": "Salvestusruum ja NAS",
+   "source": "3ccca546",
+   "status": "machine-translated"
+  },
+  "time_language": {
+   "text": "Kellaaeg ja keel",
+   "source": "263180e3",
+   "status": "machine-translated"
+  },
+  "accessibility": {
+   "text": "Hõlbustus",
+   "source": "d3368cbf",
+   "status": "machine-translated"
+  },
+  "privacy": {
+   "text": "Privaatsus ja turvalisus",
+   "source": "c4443d04",
+   "status": "machine-translated"
+  },
+  "find_settings": {
+   "text": "Otsi sätteid",
+   "source": "255b076d",
+   "status": "machine-translated"
+  },
+  "about": {
+   "text": "Baryon OS-i teave",
+   "source": "4195dcee",
+   "status": "machine-translated"
+  },
+  "about_alias": {
+   "text": "BaryonOS-i teave",
+   "source": "8257ef48",
+   "status": "machine-translated"
+  },
+  "dark": {
+   "text": "Sätted · Tume",
+   "source": "74795198",
+   "status": "machine-translated"
+  },
+  "light": {
+   "text": "Sätted · Hele",
+   "source": "a3530f13",
+   "status": "machine-translated"
+  },
+  "contrast": {
+   "text": "Sätted · Suur kontrastsus",
+   "source": "6d012bb4",
+   "status": "machine-translated"
+  },
+  "reduce_on": {
+   "text": "Vähenda liikumist · Sees",
+   "source": "906e5a68",
+   "status": "machine-translated"
+  },
+  "reduce": {
+   "text": "Vähenda liikumist · Väljas",
+   "source": "31bd6aee",
+   "status": "machine-translated"
+  },
+  "pointer_standard": {
+   "text": "Kursori suurus · Tavaline",
+   "source": "a3ffec7f",
+   "status": "machine-translated"
+  },
+  "pointer_large": {
+   "text": "Kursori suurus · Suur",
+   "source": "893487cd",
+   "status": "machine-translated"
+  },
+  "pointer_extra_large": {
+   "text": "Kursori suurus · Eriti suur",
+   "source": "e7e1de4c",
+   "status": "machine-translated"
+  },
+  "keep_pointer_on": {
+   "text": "Hoia kursor nähtaval · Sees",
+   "source": "712b720b",
+   "status": "machine-translated"
+  },
+  "keep_pointer": {
+   "text": "Hoia kursor nähtaval · Väljas",
+   "source": "95bea7df",
+   "status": "machine-translated"
+  },
+  "primary_left": {
+   "text": "Hiire põhinupp · Vasak",
+   "source": "8abf8376",
+   "status": "machine-translated"
+  },
+  "primary_right": {
+   "text": "Hiire põhinupp · Parem",
+   "source": "8fe90e25",
+   "status": "machine-translated"
+  },
+  "blank_never": {
+   "text": "Tühi ekraan · Mitte kunagi",
+   "source": "c32ef2fe",
+   "status": "machine-translated"
+  },
+  "blank_1": {
+   "text": "Tühi ekraan · 1 minuti pärast",
+   "source": "b8876d32",
+   "status": "machine-translated"
+  },
+  "blank_5": {
+   "text": "Tühi ekraan · 5 minuti pärast",
+   "source": "0fe11b73",
+   "status": "machine-translated"
+  },
+  "blank_15": {
+   "text": "Tühi ekraan · 15 minuti pärast",
+   "source": "b74cd493",
+   "status": "machine-translated"
+  },
+  "blank_60": {
+   "text": "Tühi ekraan · 60 minuti pärast",
+   "source": "9dd6a50a",
+   "status": "machine-translated"
+  },
+  "lock_1": {
+   "text": "Automaatne lukustus · 1 minuti pärast",
+   "source": "26dd3d5c",
+   "status": "machine-translated"
+  },
+  "lock_5": {
+   "text": "Automaatne lukustus · 5 minuti pärast",
+   "source": "08b55873",
+   "status": "machine-translated"
+  },
+  "lock_15": {
+   "text": "Automaatne lukustus · 15 minuti pärast",
+   "source": "82036a42",
+   "status": "machine-translated"
+  },
+  "lock_60": {
+   "text": "Automaatne lukustus · 60 minuti pärast",
+   "source": "374969e6",
+   "status": "machine-translated"
+  },
+  "pointer_changed": {
+   "text": "Kursori sätet muudeti.",
+   "source": "732e2e95",
+   "status": "machine-translated"
+  },
+  "permissions": {
+   "text": "Kuva õigused",
+   "source": "92f9bdbd",
+   "status": "machine-translated"
+  },
+  "recovery": {
+   "text": "Taastesätted",
+   "source": "ce275bcf",
+   "status": "machine-translated"
+  },
+  "lock": {
+   "text": "Lukusta ekraan",
+   "source": "f59d9abe",
+   "status": "machine-translated"
+  },
+  "switch_user": {
+   "text": "Vaheta kasutajat",
+   "source": "4f899129",
+   "status": "machine-translated"
+  },
+  "unavailable": {
+   "text": "Rakendus pole saadaval",
+   "source": "cdcdd07a",
+   "status": "machine-translated"
+  },
+  "shutdown": {
+   "text": "Lülita välja",
+   "source": "a4193461",
+   "status": "machine-translated"
+  },
+  "restart": {
+   "text": "Taaskäivita",
+   "source": "6b983a81",
+   "status": "machine-translated"
+  },
+  "storage_not_ready": {
+   "text": "Salvestusruum pole valmis. Esc viib tagasi.",
+   "source": "5db85f31",
+   "status": "machine-translated"
+  },
+  "app_stop_timeout": {
+   "text": "Rakendus ei sulgunud. Esc viib tagasi.",
+   "source": "13bdf513",
+   "status": "machine-translated"
+  },
+  "close": {
+   "text": "Sule",
+   "source": "7d9eb7ac",
+   "status": "machine-translated"
+  },
+  "choose_category": {
+   "text": "Vali kategooria või muuda otsingut.",
+   "source": "5b8d0bf6",
+   "status": "machine-translated"
+  },
+  "session_controls": {
+   "text": "Selle seansi juhtelemendid.",
+   "source": "c13d056a",
+   "status": "machine-translated"
+  },
+  "display_scope": {
+   "text": "Hele ja suur kontrastsus kehtivad töölaual ja toetatud rakendustes.",
+   "source": "f8ccf93b",
+   "status": "machine-translated"
+  },
+  "apps_scope": {
+   "text": "Selle käivitustõmmise rakendused.",
+   "source": "8a88b375",
+   "status": "machine-translated"
+  },
+  "profile_scope": {
+   "text": "Profiile saab avada ainult kontoteenus.",
+   "source": "be881c81",
+   "status": "machine-translated"
+  },
+  "storage_scope": {
+   "text": "Ava oma dokumendid Failides.",
+   "source": "51a3c778",
+   "status": "machine-translated"
+  },
+  "input_scope": {
+   "text": "Eesti · Klaviatuur ja hiir",
+   "source": "27da79e9",
+   "status": "machine-translated"
+  },
+  "temporary": {
+   "text": "Need valikud kaovad pärast taaskäivitust.",
+   "source": "268b5aaa",
+   "status": "machine-translated"
+  },
+  "saved": {
+   "text": "Need valikud säilivad pärast taaskäivitust.",
+   "source": "8db08d78",
+   "status": "machine-translated"
+  },
+  "no_access": {
+   "text": "Juurdepääsuteave pole saadaval.",
+   "source": "70028601",
+   "status": "machine-translated"
+  },
+  "identity": {
+   "text": "Baryon OS · Orbital v2 · Native Rust",
+   "source": "431239f4",
+   "status": "machine-translated"
+  },
+  "no_settings": {
+   "text": "Need sätted pole saadaval.",
+   "source": "e79d3234",
+   "status": "machine-translated"
+  },
+  "unsaved": {
+   "text": "Pärast taaskäivitust ei säili.",
+   "source": "341361fd",
+   "status": "machine-translated"
+  },
+  "no_results": {
+   "text": "Sätteid ei leitud.",
+   "source": "6e42a971",
+   "status": "machine-translated"
+  },
+  "language": {
+   "text": "Keel · Eesti",
+   "source": "c3294449",
+   "status": "machine-translated"
+  },
+  "input": {
+   "text": "Klaviatuur ja hiir",
+   "source": "91f8fd1b",
+   "status": "machine-translated"
+  },
+  "guest_warning": {
+   "text": "VM-i eelvaade · Ekraani juhtelemendid ei kaitse kontot",
+   "source": "6f3f31dd",
+   "status": "machine-translated"
+  },
+  "search_actions": {
+   "text": "Otsing ja toimingud",
+   "source": "c34e2978",
+   "status": "machine-translated"
+  },
+  "on_screen_keyboard": {
+   "text": "Ekraaniklaviatuur",
+   "source": "8dc08a0c",
+   "status": "machine-translated"
+  },
+  "system_keyboard": {
+   "text": "Süsteemiklaviatuur",
+   "source": "8e706c4b",
+   "status": "machine-translated"
+  },
+  "space": {
+   "text": "Tühik",
+   "source": "20eac5aa",
+   "status": "machine-translated"
+  },
+  "hide_keyboard": {
+   "text": "Peida klaviatuur",
+   "source": "f6b0718e",
+   "status": "machine-translated"
+  },
+  "move_left": {
+   "text": "Vasakule",
+   "source": "6c94221e",
+   "status": "machine-translated"
+  },
+  "move_right": {
+   "text": "Paremale",
+   "source": "8d60decd",
+   "status": "machine-translated"
+  },
+  "shift": {
+   "text": "Shift",
+   "source": "2e544a29",
+   "status": "machine-translated"
+  },
+  "backspace": {
+   "text": "Backspace",
+   "source": "292fffe3",
+   "status": "machine-translated"
+  },
+  "keyboard_letters": {
+   "text": "Tähed",
+   "source": "0b438c8a",
+   "status": "machine-translated"
+  },
+  "keyboard_numbers": {
+   "text": "Numbrid",
+   "source": "b0640f0f",
+   "status": "machine-translated"
+  },
+  "keyboard_symbols": {
+   "text": "Sümbolid",
+   "source": "9491fc41",
+   "status": "machine-translated"
+  },
+  "power": {
+   "text": "Toide",
+   "source": "848e9656",
+   "status": "machine-translated"
+  }
+ }
+}
