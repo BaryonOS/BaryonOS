@@ -339,20 +339,34 @@ fn a_sender_leaves_a_place_for_each_other_sender() {
     run(|e| {
         setup(e, 4);
         let root = e.create_endpoint(4).unwrap();
-        let [a, b, c] = [1, 2, 3].map(|pid| e.bootstrap_delegate(4, root, pid, SEND).unwrap());
+        let middle = e.derive(4, root, ALL_RIGHTS & !RECV).unwrap();
+        let [a, b] = [1, 2].map(|pid| e.bootstrap_delegate(4, root, pid, SEND).unwrap());
+        let c = e.bootstrap_delegate(4, middle, 3, SEND | DERIVE).unwrap();
         for _ in 0..QUEUE_CAPACITY - 2 {
             e.send(1, a, &Message::new()).unwrap();
         }
+        // The owner reads the queue, so it takes no place that others need.
+        assert_atomic(e, Error::Again, |e| e.send(4, root, &Message::new()));
         assert_atomic(e, Error::Again, |e| e.send(1, a, &Message::new()));
         assert_eq!(e.endpoint_queue_ready(1, a, SEND), Ok(false));
         assert_eq!(e.capless_endpoint_ready(1, a, SEND), Ok(false));
         assert_eq!(e.endpoint_queue_ready(2, b, SEND), Ok(true));
         e.send(2, b, &Message::new()).unwrap();
         assert_atomic(e, Error::Again, |e| e.send(2, b, &Message::new()));
-        // A process that can no longer send keeps no place.
-        let mut left = e.clone();
-        left.close(3, c).unwrap();
-        left.send(1, a, &Message::new()).unwrap();
+        // A process that can no longer send keeps no place, for each way to lose the right.
+        let ways: [&dyn Fn(&mut Engine); 3] = [
+            &|e| e.close(3, c).unwrap(),
+            &|e| e.revoke(4, middle).unwrap(),
+            &|e| {
+                e.derive(3, c, DERIVE).unwrap();
+                e.close(3, c).unwrap();
+            },
+        ];
+        for lose in ways {
+            let mut left = e.clone();
+            lose(&mut left);
+            left.send(1, a, &Message::new()).unwrap();
+        }
         e.send(3, c, &Message::new()).unwrap();
         assert_eq!(e.stats().queued_messages, QUEUE_CAPACITY);
         assert_atomic(e, Error::Again, |e| e.send(3, c, &Message::new()));
@@ -368,18 +382,20 @@ fn a_sender_without_a_message_can_always_send() {
         setup(e, 5);
         let root = e.create_endpoint(5).unwrap();
         let handles = [1, 2, 3, 4].map(|pid| e.bootstrap_delegate(5, root, pid, SEND).unwrap());
-        let mut queued = [0_u32; 4];
+        let mut queued = [0_u32; 5];
         let mut seed = 0x9E37_79B9_7F4A_7C15_u64;
         for _ in 0..20_000 {
             seed ^= seed << 13;
             seed ^= seed >> 7;
             seed ^= seed << 17;
-            // Three of five steps send, so the queue is mostly full.
-            let sender = (seed >> 8) as usize % 4;
+            // Three of five steps send, so the queue is mostly full. The owner sends too.
+            let sender = (seed >> 8) as usize % 5;
             if seed % 5 < 2 {
                 if let Ok(message) = e.receive(5, root) {
                     queued[message.sender_pid as usize - 1] -= 1;
                 }
+            } else if sender == 4 {
+                queued[4] += u32::from(e.send(5, root, &Message::new()).is_ok());
             } else {
                 let sent = e.send(sender as u64 + 1, handles[sender], &Message::new());
                 assert!(sent.is_ok() || queued[sender] != 0);

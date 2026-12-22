@@ -1967,9 +1967,10 @@ impl Engine {
         }
         Ok(())
     }
-    /// Whether `pid` may put a message in the queue. A sender that already has one there
-    /// leaves a free place for each other process that may send and has none. So no sender
-    /// can keep the others out, and a sender that is alone has the whole queue.
+    /// Whether `pid` may put a message in the queue. A sender that already has one there, or
+    /// that owns the endpoint, leaves a free place for each other process that may send and
+    /// has none. So while the rights stay the same no sender can keep the others out, and a
+    /// sender that is alone has the whole queue.
     fn place_for(&self, ep: usize, pid: u64) -> bool {
         let endpoint = &self.endpoints[ep];
         let free = QUEUE_CAPACITY - usize::from(endpoint.len);
@@ -2002,7 +2003,8 @@ impl Engine {
                 && !waiting(process.pid)
                 && may_send(process)
         };
-        !waiting(pid) || free > self.processes.iter().filter(others).count()
+        let first = pid != endpoint.owner && !waiting(pid);
+        first || free > self.processes.iter().filter(others).count()
     }
     /// Read-only queue condition, not a reservation or a promise that the next
     /// operation succeeds: message validation, transfer quotas and usercopy
