@@ -67,6 +67,9 @@ pub struct Service<'a, K: Keys, V: Volume> {
     question: Option<Question>,
     /// The shell has not heard yet how the question stands.
     tell: bool,
+    /// Number of the message that the shell has not confirmed yet. One at most,
+    /// so that the client cannot fill the endpoint of the shell.
+    unread: Option<u32>,
     asked: u32,
 }
 
@@ -199,6 +202,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             open: None,
             question: None,
             tell: false,
+            unread: None,
             asked: 0,
         }
     }
@@ -461,13 +465,20 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             self.end();
         } else {
             self.withdraw();
-            self.tell = false;
+            (self.tell, self.unread) = (false, None);
         }
+    }
+    /// Another process is the shell from now on. It knows no question, and what
+    /// the old one allowed ends with it.
+    pub fn replace_shell(&mut self, shell: u64) {
+        self.undelivered(self.shell);
+        self.shell = shell;
     }
     /// The next message for the shell, if there is one. Look after `handle`, and
     /// again until it was sent and `told` was called. Never wait for the shell.
     pub fn question(&self) -> Option<Outgoing> {
-        let q = self.question.as_ref().filter(|_| self.tell)?;
+        let news = self.tell && self.unread.is_none();
+        let q = self.question.as_ref().filter(|_| news)?;
         let mut h = Header {
             op: op::QUESTION,
             total: q.number,
@@ -487,10 +498,21 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     }
     pub fn told(&mut self) {
         self.tell = false;
+        self.unread = self.question.as_ref().map(|q| q.number);
+    }
+    /// The number of the question that waits for the user, or 0.
+    pub fn asking(&self) -> u32 {
+        (self.question.as_ref())
+            .filter(|q| q.outcome == outcome::WAITING)
+            .map_or(0, |q| q.number)
     }
     /// Send the state of a question that still counts once more. A shell that
-    /// has ended is only found by sending something. Call this now and then.
+    /// has ended is only found by sending something. Call this some time after
+    /// `told`: a shell that has confirmed nothing by then cannot answer either.
     pub fn remind(&mut self) {
+        if self.unread.is_some() {
+            return self.withdraw();
+        }
         self.tell |= matches!(&self.question,
             Some(q) if matches!(q.outcome, outcome::WAITING | outcome::ALLOWED));
     }
@@ -504,6 +526,9 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         }
     }
     fn answered(&mut self, h: &Header) {
+        if h.part == outcome::WAITING {
+            self.unread.take_if(|number| *number == h.total);
+        }
         let Some(q) = &mut self.question else { return };
         if q.outcome != outcome::WAITING || q.number != h.total {
             return;

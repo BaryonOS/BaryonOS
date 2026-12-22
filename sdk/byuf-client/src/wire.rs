@@ -65,10 +65,12 @@ pub mod op {
     /// question `total` no longer stands. `object`, `revision`, `version` and
     /// `offset` = how many saves that version lies back. data = the
     /// authenticated name, or nothing when it could not be verified. The same
-    /// number may come again and is the same question.
+    /// number may come again and is the same question. The service sends no other
+    /// one before the shell has confirmed this one.
     pub const QUESTION: u8 = 21;
     /// Shell to service, without a reply: `total` = number of the question,
-    /// `part` = its `outcome`.
+    /// `part` = its `outcome`. `WAITING` only confirms that the shell has read
+    /// one QUESTION, and is due for each of them.
     pub const ANSWER: u8 = 22;
 }
 /// What the user is asked to allow.

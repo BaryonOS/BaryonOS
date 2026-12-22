@@ -202,7 +202,7 @@ impl<T: Transport> Client<T> {
     /// next one starts. The part is complete at the end of `bytes`.
     pub fn put(&mut self, part: u8, bytes: &[u8], offset: usize) -> Result<usize> {
         let (_, h) = self.current(op::PUT)?;
-        let end = bytes.len().min(offset + DATA);
+        let end = bytes.len().min(offset.saturating_add(DATA));
         let h = Header {
             part,
             total: u32::try_from(bytes.len()).map_err(|_| Error::TooLarge)?,

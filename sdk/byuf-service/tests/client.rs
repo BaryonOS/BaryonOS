@@ -212,6 +212,8 @@ fn files_can_do_everything_with_a_project() {
             c.read(wire::part::PNG, &mut out[..n - 1]),
             Err(Error::TooLarge)
         );
+        let far = c.put(wire::part::MARKDOWN, b"a", usize::MAX);
+        assert_eq!(far, Err(Error::TooLarge));
         assert_eq!(c.search(24, b"a"), Ok(false));
         let e = c.list(24).unwrap().unwrap();
         assert_eq!((e.object, e.revision, e.version), (24, 4, 4));

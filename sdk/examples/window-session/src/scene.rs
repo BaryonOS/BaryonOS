@@ -2086,6 +2086,14 @@ impl Scene {
         Ok(AckDecision::Forward(event))
     }
 
+    /// Every pixel is on the screen, which can be black.
+    pub fn question_painted(&mut self, now: u64) {
+        let visible = !self.blanked;
+        if let Some(questions) = self.shell.questions() {
+            questions.painted(now, visible);
+        }
+    }
+
     /// The press that wakes a black screen must not act on content the user
     /// could not see. A lone modifier acts on nothing and keeps its chord.
     fn absorb_waking_press(&mut self, event: Event) -> bool {
@@ -2164,6 +2172,33 @@ impl Scene {
             self.revoke_cover_input(damage, owners, queues, clipboard)?;
         }
         Ok(true)
+    }
+
+    /// Hand over a message of the project service, or only look whether the open
+    /// question can still be answered. Like every other cover, a question takes
+    /// all input from the apps when it comes and when it goes.
+    pub fn project_question(
+        &mut self,
+        message: Option<(u64, usize, u64, &[u8])>,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        // Files (slot zero) is the only client of that service.
+        let active = self.focused == 0 && self.focused_visible() && !self.shell.closed[0];
+        let changed = match message {
+            Some((sender, caps, tag, payload)) => {
+                let shell = &mut self.shell;
+                shell.project_message(sender, caps, tag, payload, active)
+            }
+            None => self.shell.check_question(active),
+        };
+        if changed {
+            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
+        Ok(())
     }
 
     /// Files (slot zero) is the first STOP recipient. Its unsaved-work

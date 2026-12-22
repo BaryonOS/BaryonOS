@@ -21,7 +21,7 @@ use nieuw_os_document_session::{
 use nieuw_os_keyring_client::{KeyIndex, Operation, Reply, Session, State};
 use nieuw_os_keyring_random_client as random;
 use nieuw_os_project_service::{
-    command, peer_gone, refuse, report, Command, Config, CONTROL, KEYS_READY,
+    command, peer_gone, refuse, report, shell, Command, Config, CONTROL, KEYS_READY, SHELL_LINK,
 };
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_sdk_runtime::{native, NativeTransport, Outgoing, WaitCondition};
@@ -32,6 +32,9 @@ use process::{fail, receive, send, support, wait};
 const ARENA_BYTES: usize = 3 << 19;
 const POLLS: usize = 1_000_000;
 const KEYS: u16 = 3;
+/// After this time the shell hears a question again. When it has not confirmed
+/// the last message by then, the question ends and nothing is allowed.
+const SHELL_SECONDS: u64 = 10;
 
 fn count(word: u64) {
     support::put(word, support::word(word).wrapping_add(1));
@@ -77,7 +80,9 @@ fn index(i: u8) -> Option<KeyIndex> {
 }
 
 fn main() -> ! {
-    let config = Config::read(support::word).unwrap_or_else(|| fail(10));
+    // Before the words that it covers, so that a later change is always seen.
+    let mut link = support::word(SHELL_LINK);
+    let mut config = Config::read(support::word).unwrap_or_else(|| fail(10));
     let mut keys = Session::new(
         NativeTransport,
         config.keys.peer,
@@ -140,7 +145,17 @@ fn main() -> ! {
                 report::REFUSED
             },
         );
+        let asking = service.as_ref().map_or(0, |s| s.asking());
+        support::put(report::ASKING, asking.into());
         wait(&conditions, if pending { 10 } else { 1000 });
+        // After the wait, so that no message is taken under the old link.
+        if support::word(SHELL_LINK) != link {
+            link = support::word(SHELL_LINK);
+            config.shell = shell(support::word);
+            if let Some(service) = &mut service {
+                service.replace_shell(config.shell.map_or(0, |(_, peer)| peer));
+            }
+        }
         // Init has nothing more to say in this version.
         while receive(config.init.receive).is_some() {
             count(report::DROPPED);
@@ -163,22 +178,27 @@ fn main() -> ! {
                 None => count(report::DROPPED),
             }
         }
-        if let (Some(service), Some((shell, peer))) = (&mut service, config.shell) {
-            // Every ten seconds, whatever Files sends in the meantime.
+        if let (Some(service), Some((to, peer))) = (&mut service, config.shell) {
+            // Whatever Files sends in the meantime.
             let now = native::monotonic_ticks().unwrap_or_else(|_| fail(18));
-            if now.saturating_sub(reminded) >= 10 * MONOTONIC_HZ {
+            if now.saturating_sub(reminded) >= SHELL_SECONDS * MONOTONIC_HZ {
                 reminded = now;
                 service.remind();
             }
             // One attempt. The others are served while the shell is busy.
-            let sent = service.question().map(|q| native::send(shell, &q));
+            let sent = service.question().map(|q| native::send(to, &q));
             pending = matches!(&sent, Some(Err(e)) if e.is_again());
             match sent {
-                Some(Ok(())) => service.told(),
+                Some(Ok(())) => {
+                    reminded = now;
+                    service.told();
+                }
                 Some(Err(e)) if peer_gone(e) => {
                     count(report::DROPPED);
                     service.undelivered(peer);
                 }
+                // The kernel closed this handle after the check above.
+                Some(Err(_)) if support::word(SHELL_LINK) != link => pending = true,
                 Some(Err(e)) if !e.is_again() => fail(19),
                 _ => {}
             }
