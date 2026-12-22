@@ -212,7 +212,7 @@ were free. The budget stays 176 KiB. Two changes to existing code return most of
 it: the semantic tree passes the fields of a node to one shared function
 instead of a closure that stored them twice at each call, and the layout is
 borrowed where it was copied. The app now measures
-179,466 bytes, which leaves 758. The next change to this app that needs more
+179,546 bytes, which leaves 678. The next change to this app that needs more
 than that has to save code first. Counted per function as return address, saved
 registers and frame, the deepest path over direct calls is 24,608 bytes;
 indirect calls are not followed, so this figure is not comparable with the count
