@@ -4967,7 +4967,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
-        self.assertEqual(len(below_any), 38)
+        # signed-updates#b03-product-boot runs beside b03-native-update, below the gate.
+        self.assertEqual(len(below_any), 39)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
