@@ -1980,6 +1980,147 @@ fn collection_table_io_failure_is_unknown_without_retry() {
     });
 }
 
+/// The text of an object as a fresh session reads it from the volume.
+fn stored(host: &Rc<RefCell<Host>>, object: u64) -> Vec<u8> {
+    let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+    let mut e = editor(
+        host,
+        EditMode::ReadOnly,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    e.open(object).unwrap();
+    e.draft().unwrap().contents.to_vec()
+}
+
+/// The draft "mine" of revision 1 meets revision 2 "theirs", named "Reis".
+fn conflicted(check: fn(&Rc<RefCell<Host>>, &mut DocumentSession<'_, Port>)) {
+    run(move || {
+        let host = Host::new();
+        host.borrow_mut().seed(0, b"base");
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let (mut d2, mut o2, mut s2) = ([0; 64], [0; 64], [0; 64]);
+        let mut e = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        e.open(0).unwrap();
+        e.replace_contents(b"mine").unwrap();
+        // Nothing to decide before the stored version was read.
+        assert_eq!(e.keep_draft(), Err(Error::InvalidRequest));
+        assert_eq!(e.use_stored(), Err(Error::InvalidRequest));
+        let mut other = editor(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d2,
+                original: &mut o2,
+                staging: &mut s2,
+            },
+        );
+        other.open(0).unwrap();
+        other.replace_contents(b"theirs").unwrap();
+        other.rename_draft(b"Reis").unwrap();
+        other.save().unwrap();
+        assert_eq!(e.save(), Err(Error::Conflict));
+        let writes = host.borrow().disk.writes;
+        assert_eq!(e.view_stored(), Ok(2));
+        assert_eq!(e.viewed_history(), Some("theirs"));
+        assert_eq!(e.stored_name(), Some(&b"Reis"[..]));
+        assert_eq!(e.draft().unwrap().contents, b"mine");
+        // Looking decides nothing: the save stays refused.
+        assert_eq!(e.save(), Err(Error::Conflict));
+        assert_eq!(host.borrow().disk.writes, writes);
+        check(&host, &mut e);
+        drop(e);
+        assert_eq!(s, [0; 64]);
+    });
+}
+
+#[test]
+fn keeping_the_draft_puts_it_on_top_of_the_version_that_was_read() {
+    conflicted(|host, e| {
+        e.keep_draft().unwrap();
+        assert!(e.is_dirty() && !e.is_conflicted());
+        assert_eq!(e.viewed_history(), None);
+        // The name was not changed here, so the other rename stays.
+        assert_eq!(e.draft().unwrap().name, b"Reis");
+        assert_eq!(e.keep_draft(), Err(Error::InvalidRequest));
+        e.save().unwrap();
+        assert_eq!(stored(host, 0), b"mine");
+        let mut text = [0; 64];
+        let version = e.read_history_prefix(3, 1, &mut text).unwrap();
+        assert_eq!(&text[..version.copied], b"theirs");
+        e.forget_history();
+    });
+}
+
+#[test]
+fn a_still_newer_version_refuses_the_kept_draft() {
+    conflicted(|host, e| {
+        let (mut d, mut o, mut s) = ([0; 64], [0; 64], [0; 64]);
+        let mut other = editor(
+            host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        other.open(0).unwrap();
+        other.replace_contents(b"newest").unwrap();
+        other.save().unwrap();
+        e.keep_draft().unwrap();
+        assert_eq!(e.save(), Err(Error::Conflict));
+        assert_eq!(stored(host, 0), b"newest");
+        assert_eq!(e.draft().unwrap().contents, b"mine");
+        assert_eq!(e.view_stored(), Ok(3));
+        assert_eq!(e.viewed_history(), Some("newest"));
+        e.forget_history();
+    });
+}
+
+#[test]
+fn using_the_stored_version_replaces_the_draft_without_a_write() {
+    conflicted(|host, e| {
+        let writes = host.borrow().disk.writes;
+        e.use_stored().unwrap();
+        assert!(!e.is_dirty() && !e.is_conflicted());
+        let draft = e.draft().unwrap();
+        assert_eq!(
+            (draft.contents, draft.name, draft.loaded_revision),
+            (&b"theirs"[..], &b"Reis"[..], 2)
+        );
+        assert_eq!(host.borrow().disk.writes, writes);
+    });
+}
+
+#[test]
+fn keeping_both_makes_a_new_document_and_leaves_the_stored_one_alone() {
+    conflicted(|host, e| {
+        // An occupied slot is refused and the draft stays with its document.
+        assert_eq!(e.keep_both(0, b"Mine"), Err(Error::Conflict));
+        assert_eq!(e.draft().unwrap().contents, b"mine");
+        assert_eq!(e.viewed_history(), Some("theirs"));
+        e.keep_both(1, b"Mine").unwrap();
+        assert!(e.is_dirty() && !e.is_conflicted());
+        assert_eq!(e.draft().unwrap().contents, b"mine");
+        e.save().unwrap();
+        assert_eq!(stored(host, 1), b"mine");
+        assert_eq!(stored(host, 0), b"theirs");
+        assert_eq!(host.borrow().service.table().entries[0].revision, 2);
+    });
+}
+
 #[test]
 fn a_restorable_version_tells_its_name_and_leaves_no_text_behind() {
     run(|| {

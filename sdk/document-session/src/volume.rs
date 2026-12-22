@@ -677,6 +677,8 @@ pub struct DocumentSession<'a, T> {
     /// Object, current revision and length of the verified historical text
     /// in `staging`.
     viewed: Option<(u64, u64, usize)>,
+    /// The version of another writer that `viewed` shows instead.
+    stored: Option<Stat>,
     conflict: bool,
     uncertain: bool,
     /// The next commit leaves the history as it is.
@@ -710,6 +712,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             upload: None,
             replace: false,
             viewed: None,
+            stored: None,
             conflict: false,
             uncertain: false,
         })
@@ -838,6 +841,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        self.stage(object, expected)
+    }
+
+    fn stage(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
+        self.available()?;
+        self.idle()?;
         let stat = self.session.stat(object)?;
         if expected.is_some_and(|revision| stat.revision != revision) {
             return Err(Error::Conflict);
@@ -870,11 +879,97 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let stat = self.stage_read(object, expected)?;
         #[cfg(feature = "projects")]
         self.leave_project();
+        self.place_staged(object, &stat);
+        Ok(())
+    }
+
+    fn place_staged(&mut self, object: u64, stat: &Stat) {
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.buffers.original[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
-        self.place(object, &stat, stat.length);
+        self.place(object, stat, stat.length);
+    }
+
+    /// Read the version that another writer stored while the draft stays as it
+    /// is, and return its revision. `viewed_history` then holds its text, for a
+    /// decision between the two. Nothing is written.
+    pub fn view_stored(&mut self) -> Result<u64, Error> {
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stat = self.stage(loaded.object, None)?;
+        if core::str::from_utf8(&self.buffers.staging[..stat.length]).is_err() {
+            self.forget_history();
+            return Err(Error::InvalidUtf8);
+        }
+        self.viewed = Some((loaded.object, loaded.revision, stat.length));
+        let revision = stat.revision;
+        self.stored = Some(stat);
+        Ok(revision)
+    }
+
+    /// The name of the version that `view_stored` read.
+    pub fn stored_name(&self) -> Option<&[u8]> {
+        let stat = self.stored.as_ref()?;
+        Some(&stat.name[..stat.name_length])
+    }
+
+    /// The decision for the draft: it becomes a change of exactly the version
+    /// that `view_stored` read, so the next save puts it on top and that
+    /// version stays in the history. A name that the draft did not change
+    /// follows the stored one. A still newer version refuses the save again.
+    pub fn keep_draft(&mut self) -> Result<(), Error> {
+        self.idle()?;
+        if self.mode == EditMode::ReadOnly {
+            return Err(Error::ReadOnly);
+        }
+        let stat = self.stored.take().ok_or(Error::InvalidRequest)?;
+        let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
+        if loaded.name[..loaded.name_length] == loaded.original_name[..loaded.original_name_length]
+        {
+            loaded.name = stat.name;
+            loaded.name_length = stat.name_length;
+        }
+        loaded.original_name = stat.name;
+        loaded.original_name_length = stat.name_length;
+        loaded.revision = stat.revision;
+        loaded.original_length = stat.length;
+        loaded.created = false;
+        self.buffers.original.copy_from_slice(self.buffers.staging);
+        self.conflict = false;
+        self.forget_history();
+        Ok(())
+    }
+
+    /// The decision for the stored version: exactly the text that
+    /// `view_stored` read replaces the draft, which is gone afterwards.
+    pub fn use_stored(&mut self) -> Result<(), Error> {
+        self.idle()?;
+        let stat = self.stored.take().ok_or(Error::InvalidRequest)?;
+        let object = self.loaded.ok_or(Error::NotLoaded)?.object;
+        self.place_staged(object, &stat);
+        self.forget_history();
+        Ok(())
+    }
+
+    /// The decision for both: the draft becomes a new, unsaved document in the
+    /// free slot `object`, and the stored version is left alone.
+    pub fn keep_both(&mut self, object: u64, name: &[u8]) -> Result<(), Error> {
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        self.available()?;
+        self.idle()?;
+        if self.mode == EditMode::ReadOnly {
+            return Err(Error::ReadOnly);
+        }
+        self.start_draft(object, name, true, loaded.length)?;
+        self.forget_history();
         Ok(())
     }
 
@@ -919,6 +1014,17 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        self.start_draft(object, name, reserve_deleted, 0)
+    }
+
+    /// `keep` bytes of the present draft become the text of the new one.
+    fn start_draft(
+        &mut self,
+        object: u64,
+        name: &[u8],
+        reserve_deleted: bool,
+        keep: usize,
+    ) -> Result<(), Error> {
         if name.len() > NAME || !volume_core::valid_name(name) {
             return Err(Error::InvalidRequest);
         }
@@ -940,7 +1046,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.leave_project();
         let mut title = [0; NAME];
         title[..name.len()].copy_from_slice(name);
-        self.buffers.draft.fill(0);
+        self.buffers.draft[keep..].fill(0);
         self.buffers.original.fill(0);
         self.loaded = Some(Loaded {
             object,
@@ -949,7 +1055,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             name_length: name.len(),
             original_name: title,
             original_name_length: name.len(),
-            length: 0,
+            length: keep,
             original_length: 0,
             created: true,
         });
@@ -1235,6 +1341,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     #[inline(never)]
     pub fn forget_history(&mut self) {
         self.viewed = None;
+        self.stored = None;
         self.buffers.staging.fill(0);
     }
 
