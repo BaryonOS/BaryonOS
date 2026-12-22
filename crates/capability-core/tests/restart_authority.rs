@@ -8,6 +8,7 @@
 //! time. Handles in messages are covered by `exhaustive_revocation.rs`. The
 //! kernel code that calls the engine is not covered.
 use capability_core::*;
+use std::collections::BTreeSet;
 
 const DEPTH: usize = 5;
 const PASSED: u64 = DERIVE | TRANSFER | REVOKE;
@@ -167,8 +168,8 @@ impl State {
         let (pid, held) = (self.pids[i], self.held(i));
         match (op, held) {
             (Create(_), None) => {
-                let mut roots: Vec<_> = self.ledger.iter().filter(|g| g.works).collect();
-                roots.dedup_by_key(|g| g.root);
+                let live = self.ledger.iter().filter(|g| g.works);
+                let roots: BTreeSet<_> = live.map(|g| g.root).collect();
                 let free = roots.len() < kind.max;
                 let child = if kind.right == KILL {
                     self.register()
