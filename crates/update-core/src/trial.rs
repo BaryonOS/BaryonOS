@@ -348,6 +348,18 @@ pub struct Observation {
     pub hint: u8,
 }
 
+impl AnchorRead {
+    /// What a read must return once `write` has succeeded.
+    pub fn apply(&mut self, write: Write) {
+        match write {
+            Write::UefiFloor(_) => {}
+            Write::Floor(floor) => self.floor = Some(floor.encode()),
+            Write::IncrementGen { expect } => self.generation = Some(expect),
+            Write::Trial(trial) => self.trial = Some(trial.encode()),
+        }
+    }
+}
+
 /// One persistent write, in plan order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Write {

@@ -1187,6 +1187,24 @@ jobs:
           echo "settings-full=$full_status settings-write-fail=$fault_status"
           if [ "$full_status" -ne 0 ]; then exit "$full_status"; fi
           exit "$fault_status"
+      - name: Project keys through power cuts and the Projects service end (TEST profiles)
+        if: ${{ success() && matrix.scale == 2 }}
+        timeout-minutes: 12
+        # Scale 2 has room for these two builds; scale 1 is the longer leg.
+        run: |
+          set -eo pipefail
+          export CARGO_NET_OFFLINE=true
+          for case in projects projects-end; do
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/$case"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case"
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case-host"
+            python3 -B -u tools/build.py --kernel-feature "test-window-session-$case" \
+              2>&1 | tee "$CI_EVIDENCE_DIR/$case-build.txt"
+            python3 -B -u tools/run_window_projects.py \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              2>&1 | tee "$CI_EVIDENCE_DIR/$case.txt"
+          done
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1378,6 +1396,10 @@ jobs:
           required-paths: |
             build/window-session-ci/evidence/source.json
             build/window-session-ci/normal/manifest.json
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects/manifest.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects/test-window-session-projects-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/manifest.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/test-window-session-projects-end-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
@@ -1429,3 +1451,11 @@ jobs:
             build/window-session-ci/net-settings-fault/run/*/boot-1/serial.txt
             build/window-session-ci/net-settings-fault/run/*/boot-1/stderr.txt
             build/window-session-ci/normal/product-cold/
+            build/window-session-ci/projects/manifest.json
+            build/window-session-ci/projects/test-window-session-projects-report.json
+            build/window-session-ci/projects/run/*/*/serial.txt
+            build/window-session-ci/projects/run/*/*/stderr.txt
+            build/window-session-ci/projects-end/manifest.json
+            build/window-session-ci/projects-end/test-window-session-projects-end-report.json
+            build/window-session-ci/projects-end/run/*/*/serial.txt
+            build/window-session-ci/projects-end/run/*/*/stderr.txt

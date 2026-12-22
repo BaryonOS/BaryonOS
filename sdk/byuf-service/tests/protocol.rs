@@ -67,6 +67,7 @@ fn host() -> Shared {
         volume: VolumeService::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
         stop: None,
@@ -773,6 +774,14 @@ fn a_restore_needs_the_users_permission() {
     assert!(c.raw(SHELL, TAG, &yes.encode()[..HEADER - 1]).is_none());
     let long = [&yes.encode()[..], b"x"].concat();
     assert!(c.raw(SHELL, TAG, &long).is_none());
+    let odd = Header { offset: 1, ..yes };
+    assert!(c.raw(SHELL, TAG, &odd.encode()).is_none());
+    let odd = Header {
+        total: n,
+        offset: 1,
+        ..header(op::ASKED, 0, 0)
+    };
+    assert_eq!(c.exact(odd, b""), no(Status::Invalid));
     for (number, answer) in [
         (n + 1, outcome::ALLOWED),
         (0, outcome::ALLOWED),
@@ -923,6 +932,9 @@ fn a_question_ends_with_what_it_is_about() {
             // Allowed and not used yet.
             if i != 5 {
                 let n = c.allow(kind, FIRST, c.revision, version);
+                // A reminder names it, so that a shell that has ended is found.
+                c.service.remind();
+                assert_eq!(c.question(), Some((0, n, [0; 3], 0, vec![])), "end {i}");
                 end(&mut c);
                 assert_eq!(c.asked(n), outcome::WITHDRAWN, "end {i}");
                 assert_eq!(c.question(), None);
@@ -989,8 +1001,26 @@ fn without_a_shell_nobody_can_allow_anything() {
         revision: 0,
     };
     c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let older = c.list(0).3[0];
     let refused = Err(Status::NotApproved as u8);
     assert_eq!(c.ask(ask::EXPORT, 0, 0, 0), refused);
+    assert_eq!(c.ask(ask::RESTORE, 0, 0, older), refused);
+    // No answer counts, and the restore itself is refused. The runtime
+    // delivers no message without a sender.
+    let yes = Header {
+        total: 1,
+        ..header(op::ANSWER, outcome::ALLOWED, 0)
+    };
+    assert!(c.raw(SHELL, TAG, &yes.encode()).is_none());
+    let restore = Header {
+        version: older,
+        ..header(op::RESTORE, 0, 0)
+    };
+    assert_eq!(c.call(restore, b""), no(Status::NotApproved));
+    let revision = c.revision;
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.ask(ask::RECOVER, 0, revision, older), refused);
     assert!(c.service.question().is_none());
 }
 
@@ -1084,6 +1114,55 @@ fn an_unreadable_current_version_can_be_replaced_by_an_older_one() {
     let mut c = Client::start(&host, &mut mem, 2, true);
     c.open(0).unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
+}
+
+/// A restore can be stored when a later step fails. Files must then not hear
+/// that nothing changed.
+#[test]
+fn a_stored_restore_is_never_reported_as_refused() {
+    for op in [op::UNTRASH, op::RECOVER] {
+        let mut uncertain = 0;
+        for limit in 0.. {
+            let host = host();
+            let mut mem = buffers();
+            let mut c = Client::projects(&host, &mut mem);
+            c.create(FIRST, b"one");
+            c.save(b"two").unwrap();
+            c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+            let mut h = Header {
+                revision: 3,
+                ..header(op, 0, FIRST)
+            };
+            if op == op::UNTRASH {
+                assert!(c.on(op::TRASH, FIRST, 2, b"").is_ok());
+            } else {
+                let mut other = buffers();
+                let mut files = document_in(&host, &mut other, PROJECT_DOMAIN);
+                files.open(FIRST).unwrap();
+                files.replace_contents(b"garbage").unwrap();
+                files.save().unwrap();
+                h.version = 2;
+                c.allow(ask::RECOVER, FIRST, 3, 2);
+            }
+            {
+                let mut host = host.borrow_mut();
+                host.unseal_limit = host.unsealed.len() + limit;
+            }
+            let result = c.exact(h, b"").map(|(r, _)| r.revision);
+            host.borrow_mut().unseal_limit = usize::MAX;
+            let stored = c.list(FIRST).1 == 4;
+            match result {
+                Ok(new) => {
+                    assert!(stored && new == 4);
+                    break;
+                }
+                Err(e) => assert_eq!(stored, e == Status::Uncertain as u8, "{op} {limit} {e}"),
+            }
+            uncertain += usize::from(stored);
+            assert!(c.open(FIRST).is_ok() || !stored);
+        }
+        assert!(uncertain > 0, "{op}");
+    }
 }
 
 /// The disk damaged the current version. Recovery does not read it.

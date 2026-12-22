@@ -34,6 +34,7 @@ fn roundtrip() {
         volume: Service::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
         stop: None,
