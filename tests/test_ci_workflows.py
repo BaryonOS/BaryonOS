@@ -1591,6 +1591,10 @@ python3() {
         for step in init:
             self.assertEqual(step["with"]["build-mode"], "none")
             self.assertEqual(step["with"]["languages"], "${{ matrix.language }}")
+        # Every Rust scan sees the same joined workspace, so alerts do not differ per event.
+        join = [step for step in job["steps"] if "codeql_one_workspace.py" in step.get("run", "")]
+        self.assertEqual([step["if"] for step in join], ["matrix.language == 'rust'"])
+        self.assertLess(job["steps"].index(join[0]), job["steps"].index(fast))
 
     def test_node_consumers_share_one_exact_runtime(self):
         """Keep UI, NAS, TLS peer and hosted development on the same release."""
