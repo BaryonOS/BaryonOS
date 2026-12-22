@@ -132,7 +132,8 @@ decision.
   Files, Settings and Search are translated, as the Dutch text already does.
 - Key names follow the keyboards of the language, for example `Strg` and `Entf`
   in German.
-- Portuguese uses the implicit formal third person; the other translations address the user informally, as the Dutch text does.
+- French addresses the user formally and Portuguese uses the implicit formal third
+  person; the other translations are informal, as the Dutch text is.
 
 ## Known gaps
 
