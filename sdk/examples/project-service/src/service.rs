@@ -20,8 +20,11 @@ use nieuw_os_document_session::{
 };
 use nieuw_os_keyring_client::{KeyIndex, Operation, Reply, Session, State};
 use nieuw_os_keyring_random_client as random;
-use nieuw_os_project_service::{command, refuse, report, Command, Config, CONTROL, KEYS_READY};
-use nieuw_os_sdk_runtime::{NativeTransport, Outgoing, WaitCondition};
+use nieuw_os_project_service::{
+    command, peer_gone, refuse, report, Command, Config, CONTROL, KEYS_READY,
+};
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+use nieuw_os_sdk_runtime::{native, NativeTransport, Outgoing, WaitCondition};
 use process::{fail, receive, send, support, wait};
 
 /// Measured on the host for the largest project: 0.85 MiB, and 192 KiB for the
@@ -117,19 +120,16 @@ fn main() -> ! {
         // `select` binds the object of every request before the keys are used.
         let broker = Broker::new(keys, config.key_domain, 0, metadata, index(0), index(2))
             .unwrap_or_else(|_| fail(16));
-        // No process has PID 0, so nobody can approve without a shell.
-        let shell = config.shell.map_or(0, |s| s.peer);
+        // No process has PID 0, so nobody can answer without a shell.
+        let shell = config.shell.map_or(0, |(_, peer)| peer);
         Service::new(config.files.peer, shell, config.epoch, true, broker, doc)
     });
 
-    let channels = [Some(config.files), config.shell];
-    let mut conditions = vec![WaitCondition::receive(config.init.receive)];
-    conditions.extend(
-        channels
-            .iter()
-            .flatten()
-            .map(|c| WaitCondition::receive(c.receive)),
-    );
+    let conditions = [
+        WaitCondition::receive(config.init.receive),
+        WaitCondition::receive(config.files.receive),
+    ];
+    let (mut reminded, mut pending) = (0, false);
     loop {
         let serving = service.as_ref().is_some_and(|s| !s.is_spent());
         support::put(
@@ -140,32 +140,47 @@ fn main() -> ! {
                 report::REFUSED
             },
         );
-        wait(&conditions, 1000);
+        wait(&conditions, if pending { 10 } else { 1000 });
         // Init has nothing more to say in this version.
         while receive(config.init.receive).is_some() {
             count(report::DROPPED);
         }
-        for channel in channels.iter().flatten() {
-            let Some(message) = receive(channel.receive) else {
-                continue;
-            };
-            // Each peer is heard only on its own endpoint.
-            let reply = if message.sender() != channel.peer {
-                None
-            } else if let Some(service) = &mut service {
-                service.handle(&message, &mut rng)
-            } else {
-                refuse(&message, channel.peer)
+        if let Some(message) = receive(config.files.receive) {
+            let reply = match &mut service {
+                Some(service) => service.handle(&message, &mut rng),
+                None => refuse(&message, config.files.peer),
             };
             match reply {
-                Some(reply) if send(channel.send, &reply) => count(report::ANSWERED),
+                Some(reply) if send(config.files.send, &reply) => count(report::ANSWERED),
                 Some(_) => {
                     count(report::DROPPED);
                     if let Some(service) = &mut service {
-                        service.undelivered(channel.peer);
+                        service.undelivered(config.files.peer);
                     }
                 }
+                // An answer of the shell.
+                None if config.shell.is_some_and(|(_, p)| p == message.sender()) => {}
                 None => count(report::DROPPED),
+            }
+        }
+        if let (Some(service), Some((shell, peer))) = (&mut service, config.shell) {
+            // Every ten seconds, whatever Files sends in the meantime.
+            let now = native::monotonic_ticks().unwrap_or_else(|_| fail(17));
+            if now.saturating_sub(reminded) >= 10 * MONOTONIC_HZ {
+                reminded = now;
+                service.remind();
+            }
+            // One attempt. The others are served while the shell is busy.
+            let sent = service.question().map(|q| native::send(shell, &q));
+            pending = matches!(&sent, Some(Err(e)) if e.is_again());
+            match sent {
+                Some(Ok(())) => service.told(),
+                Some(Err(e)) if peer_gone(e) => {
+                    count(report::DROPPED);
+                    service.undelivered(peer);
+                }
+                Some(Err(e)) if !e.is_again() => fail(18),
+                _ => {}
             }
         }
     }

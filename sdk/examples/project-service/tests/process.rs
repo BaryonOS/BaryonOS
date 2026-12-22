@@ -66,11 +66,11 @@ fn every_startup_word_is_required_except_the_shell() {
         w.remove(at);
         assert!(read(&w).is_none(), "word {at}");
     }
-    let shell = [(72, (1 << 32) | 72), (80, (1 << 32) | 80), (160, 9)];
-    for present in 1..8 {
+    let shell = [(80, (1 << 32) | 80), (160, 9)];
+    for present in 1..4 {
         let mut w = all.clone();
-        w.extend((0..3).filter(|i| present & (1 << i) != 0).map(|i| shell[i]));
-        assert_eq!(read(&w).is_some(), present == 7, "shell words {present}");
+        w.extend((0..2).filter(|i| present & (1 << i) != 0).map(|i| shell[i]));
+        assert_eq!(read(&w).is_some(), present == 3, "shell words {present}");
     }
     // System key domains, a long epoch, a shared handle and a shared process.
     for (at, value) in [

@@ -7,7 +7,7 @@
 pub mod wire;
 
 use nieuw_os_sdk_runtime::{Outgoing, ReceiveEndpoint, SendEndpoint, Transport, MAX_PAYLOAD};
-use wire::{op, part, Header, Listed, Status, DATA, HEADER, TAG};
+use wire::{ask, op, part, Header, Listed, Status, DATA, HEADER, TAG};
 
 /// Longest object name in the volume.
 pub const NAME: usize = 32;
@@ -118,8 +118,8 @@ impl<T: Transport> Client<T> {
     pub fn untrash(&mut self, object: u64, revision: u64) -> Result<u64> {
         self.start(at(op::UNTRASH, object, revision), &[])
     }
-    /// Replace the unreadable current version. The user must have confirmed
-    /// exactly these three numbers in the shell, directly before this call.
+    /// Replace the unreadable current version. The user must have allowed
+    /// exactly this, see `ask_recover`.
     pub fn recover(&mut self, object: u64, revision: u64, version: u64) -> Result<u64> {
         let h = Header {
             version,
@@ -127,12 +127,36 @@ impl<T: Transport> Client<T> {
         };
         self.start(h, &[])
     }
-    /// Make an older version of the open project the current one. Needs the
-    /// same confirmation as `recover`.
+    /// Make an older version of the open project the current one. The user
+    /// must have allowed exactly this, see `ask`.
     pub fn restore(&mut self, version: u64) -> Result<u64> {
         let (object, h) = self.current(op::RESTORE)?;
         let (r, _) = self.exchange(Header { version, ..h }, &[], &mut [])?;
         Ok(self.follow(object, &r))
+    }
+    /// Have the trusted shell ask the user about the open project. `kind` is
+    /// `ask::RESTORE` with a version, or `ask::EXPORT` with 0. Returns the
+    /// number for `asked` without waiting for the user.
+    pub fn ask(&mut self, kind: u8, version: u64) -> Result<u32> {
+        let (_, h) = self.current(op::ASK)?;
+        self.question(Header { version, ..h }, kind)
+    }
+    /// The same for a project that cannot be opened.
+    pub fn ask_recover(&mut self, object: u64, revision: u64, version: u64) -> Result<u32> {
+        let h = at(op::ASK, object, revision);
+        self.question(Header { version, ..h }, ask::RECOVER)
+    }
+    fn question(&mut self, h: Header, part: u8) -> Result<u32> {
+        let (r, _) = self.exchange(Header { part, ..h }, &[], &mut [])?;
+        Ok(r.total)
+    }
+    /// One of `wire::outcome`. An allowed export is reported once.
+    pub fn asked(&mut self, number: u32) -> Result<u8> {
+        let h = Header {
+            total: number,
+            ..at(op::ASKED, 0, 0)
+        };
+        Ok(self.exchange(h, &[], &mut [])?.0.part)
     }
     pub fn trash(&mut self, object: u64, revision: u64) -> Result<u64> {
         self.change(op::TRASH, object, revision)

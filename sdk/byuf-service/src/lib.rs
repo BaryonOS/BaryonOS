@@ -2,7 +2,8 @@
 #![forbid(unsafe_code)]
 //! Request handling of the confined BYUF project service
 //! (ADR-BYUF-PROJECT-SERVICE-20261222). One client, one open project, and the
-//! trusted shell that confirms a restore. The process around this crate owns the endpoints, the wait loop and restarts.
+//! trusted shell that asks the user before a restore, a recovery or an export.
+//! The process around this crate owns the endpoints and the wait loop.
 extern crate alloc;
 pub use byuf_client::wire;
 
@@ -17,7 +18,9 @@ use nieuw_os_document_session::{
 use nieuw_os_keyring_client::Transport as Keys;
 use nieuw_os_sdk_runtime::{Outgoing, Received, MAX_PAYLOAD};
 use volume_core::Status as Disk;
-use wire::{op, part, state, Header, Listed, Status, DATA, HEADER, LISTED, TAG};
+use wire::{
+    ask, op, outcome, part, state, Header, Listed, Status, DATA, HEADER, LISTED, REFUSALS, TAG,
+};
 
 type Core<T> = core::result::Result<T, Format>;
 type Result<T> = core::result::Result<T, Status>;
@@ -39,6 +42,18 @@ struct Open {
     /// The authenticated part that READ is returning in chunks.
     reading: Option<(u8, Bytes)>,
 }
+/// What the user is asked in the shell. The facts are from the volume and from
+/// the project itself, never from the client.
+struct Question {
+    number: u32,
+    kind: u8,
+    grant: RecoveryGrant,
+    /// How many saves the wanted version lies back.
+    back: u32,
+    /// Empty when it could not be authenticated.
+    name: String,
+    outcome: u8,
+}
 
 pub struct Service<'a, K: Keys, V: Volume> {
     client: u64,
@@ -50,9 +65,12 @@ pub struct Service<'a, K: Keys, V: Volume> {
     broker: Broker<K>,
     doc: DocumentSession<'a, V>,
     open: Option<Open>,
-    /// The restore that the user confirmed in the shell. The next message of
-    /// the client or the shell uses it up, whatever it is.
-    approval: Option<RecoveryGrant>,
+    /// The last question. It ends with the version that it is about.
+    question: Option<Question>,
+    /// The shell has not heard yet how the question stands.
+    tell: bool,
+    asked: u32,
+    refusals: u8,
 }
 
 fn readable(p: u8) -> Result<Part> {
@@ -158,12 +176,6 @@ fn grant(object: u64, h: &Header) -> RecoveryGrant {
         version: h.version,
     }
 }
-/// The confirmation must be for exactly this request.
-fn confirmed(approval: Option<RecoveryGrant>, object: u64, h: &Header) -> Result<RecoveryGrant> {
-    approval
-        .filter(|a| *a == grant(object, h))
-        .ok_or(Status::NotApproved)
-}
 /// The stored bytes themselves are damaged or not authentic. Every other error
 /// may pass, so it must never lead to a recovery.
 fn unreadable(e: &Error) -> bool {
@@ -196,7 +208,10 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             broker,
             doc,
             open: None,
-            approval: None,
+            question: None,
+            tell: false,
+            asked: 0,
+            refusals: 0,
         }
     }
 
@@ -206,36 +221,31 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         self.locked || self.doc.is_closed() || self.doc.is_uncertain()
     }
 
-    /// Answer one message. `None` drops a message from any other sender.
+    /// Answer one message. `None` drops a message from any other sender, and an
+    /// answer of the shell gets no reply.
     pub fn handle(
         &mut self,
         message: &Received,
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Option<Outgoing> {
         let sender = message.sender();
-        let from_client = sender == self.client;
-        if !(from_client || sender == self.shell)
-            || message.tag() != TAG
-            || message.cap_count() != 0
-        {
+        if message.tag() != TAG || message.cap_count() != 0 {
             return None;
         }
-        let approval = self.approval.take();
         let frame = message.payload();
         let (request, data) = Header::decode(frame)?;
+        if sender != self.client {
+            if sender == self.shell && request.op == op::ANSWER && request.is_request(frame) {
+                self.answered(&request);
+            }
+            return None;
+        }
         let mut out = [0; MAX_PAYLOAD];
-        // The client cannot approve. The shell can only list and approve.
-        let allowed = match request.op {
-            op::LIST => true,
-            op::APPROVE_RESTORE => !from_client,
-            _ => from_client,
-        };
-        let result = if !allowed || !request.is_request(frame) {
-            Err(Status::Invalid)
-        } else if request.op == op::APPROVE_RESTORE {
-            self.approve(&request).map(|()| (Header::default(), 0))
+        // The client cannot answer for the user: `dispatch` refuses that.
+        let result = if request.is_request(frame) {
+            self.dispatch(&request, data, &mut out[HEADER..], rng)
         } else {
-            self.dispatch(&request, data, approval, &mut out[HEADER..], rng)
+            Err(Status::Invalid)
         };
         let (mut reply, n) = match result {
             Ok(x) => x,
@@ -257,7 +267,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         &mut self,
         h: &Header,
         data: &[u8],
-        approval: Option<RecoveryGrant>,
         out: &mut [u8],
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<(Header, usize)> {
@@ -277,6 +286,15 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 self.done(opened)?;
                 let draft = self.doc.draft().ok_or(Status::Unavailable)?;
                 self.issue(h.object, draft.loaded_revision)?;
+                self.refusals = 0;
+            }
+            op::ASK => {
+                reply.total = self.ask(h)?;
+                return Ok((reply, 0));
+            }
+            op::ASKED => {
+                reply.part = self.outcome(h.total);
+                return Ok((reply, 0));
             }
             op::LIST => return self.list(h.object, out),
             op::TRASH | op::PURGE => {
@@ -329,9 +347,12 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 reply.total = self.search(&word(data)?)?.into();
             }
             op::RESTORE => {
+                let allowed = self.allowed(ask::RESTORE);
                 let object = self.stored(h)?.object;
                 self.keep()?;
-                let grant = confirmed(approval, object, h)?;
+                let grant = allowed
+                    .filter(|a| *a == grant(object, h))
+                    .ok_or(Status::NotApproved)?;
                 // The user went back to an older text, not to an older name.
                 let name = self.stored(h)?.name.clone();
                 let restored = self.broker.restore(&mut self.doc, grant, Some(&name), rng);
@@ -339,9 +360,12 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 self.follow(object, revision, name)?;
             }
             op::RECOVER => {
+                let allowed = self.allowed(ask::RECOVER);
                 self.vacant()?;
                 self.keep()?;
-                let grant = confirmed(approval, h.object, h)?;
+                let grant = allowed
+                    .filter(|a| *a == grant(h.object, h))
+                    .ok_or(Status::NotApproved)?;
                 self.broker.select(h.object);
                 match self.broker.open(&mut self.doc, h.object) {
                     Err(e) if unreadable(&e) => {}
@@ -408,6 +432,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     }
     /// Replace the handle. Every new revision gets a new one.
     fn follow(&mut self, object: u64, revision: u64, name: String) -> Result<()> {
+        self.withdraw();
         self.open = None;
         self.issued = self.issued.checked_add(1).ok_or(Status::Unavailable)?;
         self.open = Some(Open {
@@ -443,16 +468,140 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             status
         })
     }
-    /// Forget the project, its handle and all plaintext.
-    /// `peer` did not get its reply, so it cannot know the current handle or
-    /// whether its confirmation stands. Nothing stored changes.
+    /// `peer` did not get the last message. The client then cannot know its
+    /// handle, and without the shell nobody can answer. Nothing stored changes.
     pub fn undelivered(&mut self, peer: u64) {
-        self.approval = None;
         if peer == self.client {
             self.end();
+        } else {
+            self.withdraw();
+            self.tell = false;
         }
     }
+    /// The next message for the shell, if there is one. Look after `handle`, and
+    /// again until it was sent and `told` was called. Never wait for the shell.
+    pub fn question(&self) -> Option<Outgoing> {
+        let q = self.question.as_ref().filter(|_| self.tell)?;
+        let mut h = Header {
+            op: op::QUESTION,
+            total: q.number,
+            ..Header::default()
+        };
+        let mut name = "";
+        if q.outcome == outcome::WAITING {
+            h.part = q.kind;
+            (h.object, h.revision, h.version) = (q.grant.object, q.grant.current, q.grant.version);
+            (h.offset, name) = (q.back, &q.name);
+        }
+        let mut out = [0; HEADER + byuf_client::NAME];
+        let n = HEADER + name.len();
+        out[..HEADER].copy_from_slice(&h.encode());
+        out[HEADER..n].copy_from_slice(name.as_bytes());
+        Outgoing::new(TAG, &out[..n]).ok()
+    }
+    pub fn told(&mut self) {
+        self.tell = false;
+    }
+    /// Send the state of a question that still counts once more. A shell that
+    /// has ended is only found by sending something. Call this now and then.
+    pub fn remind(&mut self) {
+        self.tell |= matches!(&self.question,
+            Some(q) if matches!(q.outcome, outcome::WAITING | outcome::ALLOWED));
+    }
+    /// What the question was about has changed, or nobody can answer it.
+    fn withdraw(&mut self) {
+        if let Some(q) = &mut self.question {
+            self.tell |= q.outcome == outcome::WAITING;
+            if q.outcome != outcome::REFUSED {
+                q.outcome = outcome::WITHDRAWN;
+            }
+        }
+    }
+    fn answered(&mut self, h: &Header) {
+        let Some(q) = &mut self.question else { return };
+        if q.outcome != outcome::WAITING || q.number != h.total {
+            return;
+        }
+        match h.part {
+            outcome::REFUSED => self.refusals += 1,
+            outcome::ALLOWED | outcome::WITHDRAWN => {}
+            _ => return,
+        }
+        q.outcome = h.part;
+        self.tell = false;
+    }
+    fn outcome(&mut self, number: u32) -> u8 {
+        let Some(q) = self.question.as_mut().filter(|q| q.number == number) else {
+            return outcome::WITHDRAWN;
+        };
+        let now = q.outcome;
+        if now == outcome::ALLOWED && q.kind == ask::EXPORT {
+            q.outcome = outcome::WITHDRAWN;
+        }
+        now
+    }
+    /// What the user allowed. Every attempt uses it up, also one that asks for
+    /// something else.
+    fn allowed(&mut self, kind: u8) -> Option<RecoveryGrant> {
+        let q = self.question.take_if(|q| q.outcome == outcome::ALLOWED)?;
+        (q.kind == kind).then_some(q.grant)
+    }
+    fn ask(&mut self, h: &Header) -> Result<u32> {
+        let object = match h.part {
+            ask::RECOVER if h.handle == 0 => {
+                self.vacant()?;
+                h.object
+            }
+            ask::RESTORE | ask::EXPORT if h.object == 0 => self.stored(h)?.object,
+            _ => return Err(Status::Invalid),
+        };
+        let export = h.part == ask::EXPORT;
+        if export != (h.version == 0) {
+            return Err(Status::Invalid);
+        }
+        if !export {
+            self.keep()?;
+        }
+        if self.shell == 0 || self.refusals >= REFUSALS {
+            return Err(Status::NotApproved);
+        }
+        // The client cannot change a question that the user is looking at.
+        if matches!(&self.question, Some(q) if q.outcome == outcome::WAITING) {
+            return Err(Status::Busy);
+        }
+        let slot = self.doc.slot(object);
+        let stat = match self.apart(slot)? {
+            Slot::Stored(s) if s.revision == h.revision => s,
+            _ => return Err(Status::Stale),
+        };
+        let older = &stat.history[..stat.history_count];
+        let back = match older.iter().position(|v| v.revision == h.version) {
+            Some(i) => i as u32 + 1,
+            None if export => 0,
+            None => return Err(Status::Missing),
+        };
+        let name = match &self.open {
+            Some(o) => o.name.clone(),
+            None => match self.broker.stored_name(&mut self.doc, object, &stat) {
+                Err(e) if unreadable(&e) => String::new(),
+                name => name.map_err(status)?,
+            },
+        };
+        self.asked = self.asked.checked_add(1).ok_or(Status::Unavailable)?;
+        self.question = Some(Question {
+            number: self.asked,
+            kind: h.part,
+            grant: grant(object, h),
+            back,
+            name,
+            outcome: outcome::WAITING,
+        });
+        self.tell = true;
+        Ok(self.asked)
+    }
+    /// Forget the project, its handle and all plaintext.
     fn end(&mut self) {
+        self.withdraw();
         self.open = None;
         let _ = self.doc.discard_changes();
         let _ = self.doc.release();
@@ -461,19 +610,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         self.locked = true;
         self.end();
         self.broker.lock().map_err(|_| Status::Unavailable)
-    }
-
-    fn approve(&mut self, h: &Header) -> Result<()> {
-        if self.locked {
-            return Err(Status::Locked);
-        }
-        if let Some(o) = &self.open {
-            if o.object != h.object || o.revision != h.revision || !o.stored {
-                return Err(Status::Stale);
-            }
-        }
-        self.approval = Some(grant(h.object, h));
-        Ok(())
     }
 
     /// Like `done` for a request that does not concern the open project, which
@@ -536,6 +672,9 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     fn manage(&mut self, h: &Header) -> Result<u64> {
         if self.open.as_ref().is_some_and(|o| o.object == h.object) {
             return Err(Status::Busy);
+        }
+        if matches!(&self.question, Some(q) if q.grant.object == h.object) {
+            self.withdraw();
         }
         let changed = match h.op {
             op::TRASH => self.doc.delete_closed(h.object, h.revision),
