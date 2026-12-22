@@ -379,8 +379,19 @@ fn run() -> ! {
                 gone |= 1 << i;
             }
         }
+        #[cfg(feature = "test-document-close")]
+        let before = tick();
         #[cfg(feature = "document-apps")]
         documents.end_rights(gone, tick());
+        #[cfg(feature = "test-document-close")]
+        if documents.ended() != 0 && support::word(728) == 0 {
+            // For the kernel's report: the ended rights, how closing went and
+            // how long both together took.
+            support::put(720, u64::from(documents.ended()));
+            let closed = documents.close();
+            support::put(736, tick() - before);
+            support::put(728, if closed { 1 } else { 2 });
+        }
         if !running && !recovering && (mask | u16::from(gone)) == boot.ready_mask() {
             for i in 0..boot.app_count {
                 send_app(&boot, gone, i, 2);

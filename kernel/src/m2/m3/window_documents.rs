@@ -10,7 +10,10 @@ compile_error!("the volume service has no endpoint left for document apps and th
 
 /// The document apps in the order in which the volume service numbers them, as
 /// places in `APPS`: Sheets. The image viewer cannot open a document yet.
+#[cfg(not(feature = "test-window-session-documents"))]
 const PLACES: &[usize] = &[3];
+#[cfg(feature = "test-window-session-documents")]
+const PLACES: &[usize] = &[3, 2];
 
 static CLOSED: AtomicBool = AtomicBool::new(false);
 
@@ -67,10 +70,65 @@ pub(super) fn manifest(s: &State) {
 }
 
 pub(super) fn poll(s: &State) {
+    #[cfg(feature = "test-window-session-documents")]
+    probe::poll(s);
     if s.processes[VOLUME].status != Status::Dead
         && word(s, VOLUME, 192) == 2
         && !CLOSED.swap(true, Relaxed)
     {
         serial::write(b"WINDOW:VOLUME:CLOSED\n");
+    }
+}
+
+/// TEST: one fixture (sdk/examples/volume-docs, document-probe) runs in the
+/// place of Files and of both document apps. The kernel shows each of them how
+/// far the others are, and reports; the fixture does every check itself.
+#[cfg(feature = "test-window-session-documents")]
+pub(super) mod probe {
+    use super::*;
+
+    pub(in super::super) const ELF: &[u8] = include_bytes!(env!("NOS_DOCUMENT_PROBE_ELF"));
+    pub(in super::super) const ROLES: [usize; 3] = [MATERIAL, APPS[PLACES[0]], APPS[PLACES[1]]];
+    /// A change of one of the first `STEPS` words reports them all.
+    const STEPS: usize = 8;
+    const WORDS: [(&[u8], usize, u64); 13] = [
+        (b"WINDOW:DOCUMENTS:FILES:", ROLES[0], 480),
+        (b"WINDOW:DOCUMENTS:FIRST:", ROLES[1], 480),
+        (b"WINDOW:DOCUMENTS:SECOND:", ROLES[2], 480),
+        (b"WINDOW:DOCUMENTS:FILES_FAILED:", ROLES[0], 488),
+        (b"WINDOW:DOCUMENTS:FIRST_FAILED:", ROLES[1], 488),
+        (b"WINDOW:DOCUMENTS:SECOND_FAILED:", ROLES[2], 488),
+        (b"WINDOW:DOCUMENTS:RIGHTS_ENDED:", INIT, 720),
+        (b"WINDOW:DOCUMENTS:CLOSE:", INIT, 728),
+        (b"WINDOW:DOCUMENTS:INIT_TICKS:", INIT, 736),
+        (b"WINDOW:DOCUMENTS:SAVE_TICKS:", ROLES[0], 496),
+        (b"WINDOW:DOCUMENTS:SENT:", ROLES[1], 496),
+        (b"WINDOW:DOCUMENTS:FULL:", ROLES[1], 504),
+        (b"WINDOW:DOCUMENTS:DROPPED_SAVES:", VOLUME, 360),
+    ];
+    static mut REPORT: [u64; WORDS.len()] = [0; WORDS.len()];
+
+    pub(super) fn poll(s: &State) {
+        // SAFETY: KERNEL held, IF=0, nonreentrant poll; the borrow ends before
+        // any scheduling.
+        let last = unsafe { &mut *ptr::addr_of_mut!(REPORT) };
+        let alive = |slot: usize| s.processes[slot].status != Status::Dead;
+        let mut now = *last;
+        for (value, (_, slot, at)) in now.iter_mut().zip(WORDS) {
+            if alive(slot) {
+                *value = word(s, slot, at);
+            }
+        }
+        for slot in ROLES.into_iter().filter(|slot| alive(*slot)) {
+            for (at, value) in [(800, now[0]), (808, now[1]), (816, now[2]), (824, now[7])] {
+                put(s, slot, at, value);
+            }
+        }
+        if now[..STEPS] != last[..STEPS] {
+            for ((label, ..), value) in WORDS.into_iter().zip(now) {
+                print_number(label, value);
+            }
+            *last = now;
+        }
     }
 }

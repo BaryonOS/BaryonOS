@@ -471,6 +471,18 @@ half of the token counter, what STAT leaves out, a read-only and an uncertain
 service, and the end of a right whose answer was lost
 (`sdk/document-session/tests/volume.rs`).
 
+### 7.2 Document grants (native)
+
+`tools/run_window_documents.py` with kernel feature
+`test-window-session-documents` starts the desktop with one fixture in the place
+of Files and of two document apps, on the links of 5.2. An app opens and saves
+the document it got and is refused everything else, also after the right ended
+and after Files opened another document in it. While it fills its queue without
+a pause, Files saves, init ends the right of the other app, which ended during a
+save, and init closes the volume, each within a bound. The runner then compares
+the disk with the saved versions. A restart of an app or of the volume service
+is not tested, because no image can do either yet (5.3).
+
 ## 8. Route
 
 1. This specification; independent AI security reviews 1 to 4 (section 9);

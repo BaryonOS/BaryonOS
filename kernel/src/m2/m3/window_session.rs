@@ -364,6 +364,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         MATERIAL => projects::PROBE_ELF,
         #[cfg(feature = "test-window-session-projects")]
         projects::SLOT => projects::ELF,
+        #[cfg(feature = "test-window-session-documents")]
+        n if documents::probe::ROLES.contains(&n) => documents::probe::ELF,
         #[cfg(any(
             not(feature = "test-window-session-projects"),
             feature = "test-window-session-projects-files"

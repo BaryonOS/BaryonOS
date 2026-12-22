@@ -1,5 +1,6 @@
 //! One request at a time from init to another service, over the endpoints on
 //! init's startup page. No exchange waits longer than the bound of its link.
+//! The document fixture of sdk/examples/volume-docs uses this file too.
 use super::{handle, support, tick};
 use nieuw_os_sdk_runtime::{native, Outgoing, ReceiveEndpoint, SendEndpoint};
 use volume_core::{client::Transport, wire as vw, Status};
