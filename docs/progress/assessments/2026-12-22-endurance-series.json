@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "e9f759fe83ad97c13c62963ca107ca984183e27c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/endurance-series",
+  "task": "Record that the endurance test is a series of intensive runs instead of one long run",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documents only: a decision record and the texts of FR-R02, RC-09, the test strategy and the physical test package. Nothing of the series is built or run, and no criterion is accepted. The rows of R02 in the register still name the 24-hour run; their owner updates them."
+}
