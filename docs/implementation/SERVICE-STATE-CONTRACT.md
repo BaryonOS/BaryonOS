@@ -127,18 +127,26 @@ and on time. Every other party is optional.**
   the wait starts. When the limit passes, the step goes on without that party and
   treats it as "does not answer". The party learns the new generation later through
   rule 4, or its own contract ends it.
+- **No answer is a refusal.** Where the step asked for a permission or a decision,
+  "does not answer" means refused. A silent policy service may delay or deny a
+  request; it never lets one through.
 - **A limit does not escalate.** A limit that passes never ends the session and
   never restarts the machine. Only a failure of the step itself may do that, and
   such a failure counts as an attempt under rule 7.
 - **A full queue is silence.** A send that finds the queue of another process full
   counts as "does not answer" for that process. It is no failure of the sender.
 - **One budget.** A step has one time budget, and the waits inside it stay within
-  the recovery time of its component. The budget also holds while another process
-  takes all the processor time that it can get: the participants of a step run
-  before ordinary work for as long as the step lasts.
+  the recovery time that the project owner set for its component: 2 seconds for
+  the display and 5 seconds for a single service, binding after the baseline. No
+  wait brings a limit of its own on top of that. The budget also holds while
+  another process takes all the processor time that it can get; how the scheduler
+  achieves that is the choice of the kernel.
 - **No unwatched party.** A party whose answer a step cannot do without, such as a
-  replacement that has to report ready, or init, is under the hang signs above. The
-  start of a session has a deadline like every other step.
+  replacement that has to report ready, is under the hang signs above. The start of
+  a session has a deadline like every other step.
+- **The kernel acts for a silent init.** Init cannot run a deadline on itself. When
+  init is the silent party, the kernel ends the session and restarts it, as one
+  counted attempt under rule 7.
 - **The record does not wait.** The incident record of a step is written without
   waiting for its reader. While the reader is away the loss is bounded and counted.
 
