@@ -311,8 +311,8 @@ class MergeGroupTests(TestCase):
     QUEUE = [entry(1, 7, "e" * 40, HEAD), entry(2, 8, GROUP, OTHER),
              entry(3, 9, "f" * 40, "9" * 40)]
 
-    def test_a_conversation_opened_after_queueing_blocks_its_group_and_those_behind_it(self):
-        for ahead, own, code in (((True, True), (True,), 0), ((), (True, False), 1), ((False,), (), 1)):
+    def test_a_conversation_opened_after_queueing_blocks_only_its_own_group(self):
+        for ahead, own, code in (((True, True), (True,), 0), ((), (True, False), 1), ((False,), (), 0)):
             with self.subTest(ahead=ahead, own=own):
                 result, out, _ = self.run_group([entry(1, 7, "e" * 40, HEAD, threads=ahead),
                                                  entry(2, 8, GROUP, OTHER, threads=own),
@@ -778,6 +778,8 @@ class MergeGroupTests(TestCase):
         self.assertIn(f"#7: Already merged into main at {E}", out)
         self.assertIn("#8:", out)
         self.assertEqual(sum(c.endswith("/pulls/7") for c in calls), 1)
+        later = [entry(1, 8, GROUP, OTHER, threads=(True,))]  # a remark between the two queue reads
+        self.assertEqual(self.run_group(self.QUEUE, **dict(args, remaining=later))[0], 0)
         for change in ({"number": 6}, {"merged": False}, {"merged": 1}, {"merge_commit_sha": GROUP},
                        {"head": {"sha": OTHER}}, {"base": dict(landed["base"], ref="release")},
                        {"base": dict(landed["base"], repo={"full_name": "fork/r"})}):
