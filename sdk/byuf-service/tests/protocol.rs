@@ -1541,7 +1541,7 @@ fn search_finds_a_piece_of_the_stored_text_in_any_case() {
         assert_eq!(c.search(0, word), Err(Status::Invalid as u8), "{word:?}");
     }
     // Another project is searched while this one is open with unsaved text,
-    // and that text is not stored yet. The trash is not searched.
+    // and that text is not stored yet. A free place is not searched.
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     c.create(1, b"plum");
     c.put(part::MARKDOWN, b"cherry");
@@ -1552,6 +1552,9 @@ fn search_finds_a_piece_of_the_stored_text_in_any_case() {
     assert_eq!(c.search(1, b"cherry"), Ok(true));
     assert_eq!(c.search(2, b"plum"), Err(Status::Missing as u8));
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    // Neither is a project in the trash.
+    assert_eq!(c.on(op::TRASH, 1, 2, b""), Ok(3));
+    assert_eq!(c.search(1, b"cherry"), Err(Status::Missing as u8));
     c.open(0).unwrap();
     // It follows every save, and a text without words is allowed.
     for text in ["pear", "", "---\n"] {
