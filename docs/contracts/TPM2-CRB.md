@@ -298,6 +298,17 @@ needs an amendment of that condition first. No kernel code calls this module
 yet. `services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
 against a disposable swtpm (TEST evidence, no hosted job yet).
 
+Two limits must be resolved before a release uses these operations:
+
+- **One account.** The device has one epoch index, and its write policy belongs
+  to the key of one account. Enrolling a second account replaces the index, and
+  the first account then opens only with its recovery key. The caller refuses
+  an enrolment while a complete set of any account exists.
+- **Empty owner password.** `CreateSrk`, define and undefine use it. After the
+  M1-HAUTH provisioning, which only TEST loaders contain, both enrolment and
+  unlock are refused with `0x9a2`. Unlock then needs a persistent storage root
+  key that the loader creates before it sets the owner password.
+
 ### O2 recovery codecs (B, #1060 c7583190128)
 
 The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK

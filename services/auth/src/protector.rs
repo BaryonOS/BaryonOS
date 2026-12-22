@@ -174,8 +174,10 @@ fn sign(
 }
 
 /// First enrolment. The caller has shown `rk` and compared the copy that the
-/// user typed (item 5), and has found no complete set. Nothing is stored: the
-/// caller commits the returned set, and until then the account does not exist.
+/// user typed (item 5), and has found no complete set of any account: this
+/// replaces the one epoch index of the device, and an earlier account would
+/// open only with its recovery key. Nothing is stored: the caller commits the
+/// returned set, and until then the account does not exist.
 /// `branch` names the PCR 13 state of the running boot.
 pub fn enrol(
     tpm: &mut impl Tpm,
