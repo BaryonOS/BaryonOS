@@ -4829,3 +4829,21 @@ fn clipped_focus_matches_an_interior_crop() {
         assert_eq!(tile(0), interior, "{scale:?}");
     }
 }
+#[cfg(test)]
+mod tests {
+    use super::Label;
+
+    #[test]
+    fn a_label_holds_whole_pieces_and_every_number() {
+        for value in [0, 9, 10, 1_000_000, u64::MAX] {
+            assert_eq!(Label::new().number(value).as_str(), value.to_string());
+        }
+        let exact = "é".repeat(56);
+        let mut label = Label::new();
+        assert_eq!(label.text(&exact).as_str(), exact);
+        // A piece without room ends the label; nothing is cut in half.
+        let mut label = Label::new();
+        label.text("a").text(&exact).text("b");
+        assert_eq!(label.as_str(), "a");
+    }
+}
