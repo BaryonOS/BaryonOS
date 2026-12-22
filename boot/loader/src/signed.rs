@@ -18,10 +18,10 @@
 //! A verified bootstrap or newer policy is anchored on sight, before any slot
 //! is tried; the image floor is raised only after a verified, bound, loadable
 //! image.
-use super::{aligned, check, serial, Firmware, Result, PAGE_SIZE};
+use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::trial::TrialHandoff;
+use boot_protocol::{session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{arch::asm, ffi::c_void, ptr};
@@ -384,11 +384,14 @@ struct Context {
     device: efi::Handle,
     scratch: u64,
     file_address: u64,
+    #[cfg(feature = "product-boot-test")]
+    session: *const Option<Session>,
     result: Result<Loaded>,
 }
 
-/// Bytes of the verified image in the file buffer, and the trial it starts.
-type Loaded = (usize, Option<TrialHandoff>);
+/// Bytes of the verified image in the file buffer, the trial it starts, and its
+/// name in the session record.
+type Loaded = (usize, Option<TrialHandoff>, u64);
 
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
@@ -398,9 +401,12 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     let fw = unsafe { &*context.fw };
     #[cfg(not(feature = "product-boot-test"))]
     let selected = select(fw, context.device, context.scratch, context.file_address)
-        .map(|length| (length, None));
+        .map(|(length, image)| (length, None, image));
     #[cfg(feature = "product-boot-test")]
-    let selected = product(fw, context.device, context.scratch, context.file_address);
+    // SAFETY: Like the firmware handle, it outlives `load` and is not written.
+    let session = unsafe { &*context.session }.as_ref();
+    #[cfg(feature = "product-boot-test")]
+    let selected = product(fw, context.device, context.scratch, context.file_address, session);
     context.result = selected;
 }
 
@@ -408,7 +414,12 @@ extern "efiapi" fn trampoline(context: *mut Context) {
 /// buffer and the floor covers its version. Every other outcome stops the
 /// boot: structural firmware errors propagate, missing or invalid stores
 /// end in `BOOT:FAIL:*`.
-pub fn load(fw: &Firmware, device: efi::Handle, file_address: u64) -> Result<Loaded> {
+pub fn load(
+    fw: &Firmware,
+    device: efi::Handle,
+    file_address: u64,
+    _session: &Option<Session>,
+) -> Result<Loaded> {
     let scratch = fw.pages(1, efi::LOADER_DATA, None)?;
     let stack = fw.pages(STACK_PAGES, efi::LOADER_DATA, None)?;
     let mut context = Context {
@@ -416,6 +427,8 @@ pub fn load(fw: &Firmware, device: efi::Handle, file_address: u64) -> Result<Loa
         device,
         scratch,
         file_address,
+        #[cfg(feature = "product-boot-test")]
+        session: _session,
         result: Err(b"SIGNED_SELECT"),
     };
     let top = stack + STACK_PAGES as u64 * PAGE_SIZE;
@@ -443,7 +456,7 @@ pub fn load(fw: &Firmware, device: efi::Handle, file_address: u64) -> Result<Loa
 }
 
 #[cfg(not(feature = "product-boot-test"))]
-fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -> Result<usize> {
+fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -> Result<(usize, u64)> {
     serial::init();
     #[cfg(feature = "signed-policy-probe-test")]
     {
@@ -546,7 +559,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                     raise_floor(fw, FLOOR_NAME, manifest.version)?;
                 }
                 serial::write(b"BOOT:SIGNED:OK\n");
-                return Ok(length);
+                return Ok((length, image_name(&manifest.image_sha256, false)));
             }
             Err(reject) => {
                 report(slot, reject, &mut printed);
@@ -568,7 +581,13 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
 ///   (REL-05 sections 7.2 and 7.3).
 /// - PCR 13 is extended last; a failed extend halts (`BOOT:FAIL:TPM_EXTEND`).
 #[cfg(feature = "product-boot-test")]
-fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -> Result<Loaded> {
+fn product(
+    fw: &Firmware,
+    device: efi::Handle,
+    scratch: u64,
+    file_address: u64,
+    session: Option<&Session>,
+) -> Result<Loaded> {
     use core::fmt::Write;
     use update_core::test_policy::verify_recovery;
     use update_core::trial::{
@@ -602,6 +621,20 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
         match verified(&store, slot, false, scratch, file_address) {
             Ok(m) => manifests[usize::from(slot)] = Some(m),
             Err(reject) => report(slot, reject, &mut printed),
+        }
+    }
+    // A release that failed soon after every automatic restart: prefer the other
+    // release or recovery, and come back to it when neither can start.
+    let mut exhausted = [None; 2];
+    for slot in 0..2 {
+        let id = manifests[slot]
+            .as_ref()
+            .map(|m| image_name(&m.image_sha256, false));
+        if id.is_some_and(|id| session.is_some_and(|s| s.exhausted(id))) {
+            exhausted[slot] = manifests[slot].take();
+            serial::write(b"BOOT:SLOT:");
+            serial::write(slot_name(slot as u8));
+            serial::write(b":SKIPPED:RESTART_LIMIT\n");
         }
     }
     let mut recovery: Option<[Option<Manifest>; 2]> = None;
@@ -649,6 +682,12 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
             recovery = Some(slots);
             continue;
         }
+        if halts && exhausted.iter().any(Option::is_some) {
+            for (slot, exhausted) in manifests.iter_mut().zip(&mut exhausted) {
+                *slot = slot.take().or(exhausted.take());
+            }
+            continue;
+        }
         if let (true, Some(version), Some(slots)) = (install_open, held, recovery.as_mut()) {
             install_open = false;
             match install(&store, slots, uefi_floor, version, scratch, file_address) {
@@ -667,6 +706,7 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
         }
         let mut length = 0;
         let mut trial = None;
+        let mut id = 0;
         if let Outcome::Handover(Handover {
             slot, mode, ..
         }) = plan.outcome
@@ -692,7 +732,7 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
             };
             // The file buffer holds the last slot verified: read and verify again.
             match image(&store, sector, &m, file_address) {
-                Ok(len) => length = len,
+                Ok(len) => (length, id) = (len, image_name(&m.image_sha256, from_recovery)),
                 Err(reject) => {
                     slots[usize::from(slot)] = None;
                     if from_recovery {
@@ -763,7 +803,7 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
             serial::exit(0x11);
         }
         serial::write(b"BOOT:SIGNED:OK\n");
-        return Ok((length, trial));
+        return Ok((length, trial, id));
     }
 }
 
