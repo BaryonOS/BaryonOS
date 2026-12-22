@@ -502,9 +502,12 @@ pub(super) fn manifest(s: &mut State) {
     let disk = Disk::Unavailable;
     let start = disk.volume_start(m5::device(), 4 + sectors);
     if disk != Disk::Unavailable {
-        serial::write(match start {
-            Some(_) => b"DISK:CAPTURED\n",
-            None => b"DISK:REJECTED\n",
+        serial::write(match (disk, start) {
+            (_, Some(_)) => b"DISK:CAPTURED\n",
+            // The loader has written its reason.
+            (Disk::Rejected, None) => b"DISK:REJECTED\n",
+            // Another device than the recorded disk, or too few sectors.
+            _ => b"DISK:REJECTED:MISMATCH\n",
         });
     }
     let mut grant = |first, sector_count, rights| {
