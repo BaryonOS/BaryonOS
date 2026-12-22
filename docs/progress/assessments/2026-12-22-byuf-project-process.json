@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "3974628cc1ac0268b41490cab69d671b260def70",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-project-process",
+  "task": "Add the native BYUF project service process and its test client",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Both programs build for the native target and the client passes against the real service on the host. No boot profile starts them yet."
+}

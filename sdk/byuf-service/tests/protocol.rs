@@ -612,6 +612,37 @@ fn restore_and_export_need_the_users_confirmation() {
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
 }
 
+#[test]
+fn a_lost_reply_closes_only_what_that_peer_had_open() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let approve = Header {
+        version: 1,
+        revision: 2,
+        ..header(op::APPROVE_RESTORE, 0, 0)
+    };
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    // The shell: its confirmation is void, the project stays open.
+    assert_eq!(c.approve(approve, b""), 0);
+    c.service.undelivered(SHELL);
+    assert_eq!(c.call(restore, b""), no(Status::NotApproved));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    // The client: its handle and what it had not saved are gone.
+    c.put(part::MARKDOWN, b"unsaved");
+    c.service.undelivered(CLIENT);
+    assert_eq!(c.read(part::MARKDOWN), Err(Status::Stale as u8));
+    assert!(!c.service.is_spent());
+    c.open(0).unwrap();
+    assert_eq!(c.revision, 2);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+}
+
 /// Heap of the service for the largest project, without the three volume
 /// buffers of 64 KiB and without the stack. Includes the host fixtures.
 #[test]
