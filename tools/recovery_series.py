@@ -274,6 +274,9 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
                 _, status, usage = os.wait4(process.pid, 0)
                 process.returncode = os.waitstatus_to_exitcode(status)
                 process.stdout.close()
+                if screen and points.outcome is None and (directory / "screen.ppm").exists():
+                    # The last picture shows why a display run got no T4.
+                    shutil.copyfile(directory / "screen.ppm", logs / f"{case['case']}-{run}.ppm")
     second = os.sysconf("SC_CLK_TCK")
     elapsed, own = (time.monotonic() - began) * second * len(cores), (usage.ru_utime + usage.ru_stime) * second
     if cause is None and points.replacements > 1 and points.outcome == "recovered":
@@ -343,7 +346,8 @@ def series(plan_path: Path, runs_path: Path, cores: list[int], per_run: int) -> 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("plan", type=Path)
-    parser.add_argument("runs", type=Path, help="new file; raw logs go to a directory beside it")
+    parser.add_argument("runs", type=Path,
+                        help="new file; raw logs and the last picture of a failed display run go to a directory beside it")
     parser.add_argument("--cores", type=lambda t: [int(c) for c in t.split(",")], required=True,
                         help="host cores for the series, such as 8,9,10,11")
     parser.add_argument("--cores-per-run", type=int, default=2)
