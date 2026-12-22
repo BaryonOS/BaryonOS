@@ -399,6 +399,18 @@ class Diff(unittest.TestCase):
         self.assertEqual(lines, [("a.txt", 0, "a.txt"), ("a.txt", 2, f"new {MAC}"), ("b.txt", 0, "b.txt"),
                                  ("b.txt", 1, "one"), ("b.txt", 2, "two")])
 
+    def test_a_large_repetitive_change_is_scanned_in_full_between_its_unchanged_ends(self):
+        def write(middle):
+            (self.repo / "a.txt").write_text("\n".join(["first", *middle, "last"]) + "\n", encoding="utf-8")
+            self.git("commit", "-q", "-am", "generated")
+        write(["old", *["0,"] * 1100, "old"])
+        changed = [f"new {MAC}", *["0,"] * 1100, "new"]
+        write(changed)
+        self.assertEqual(scan.added_lines("HEAD~1", "HEAD", self.repo),
+                         [("a.txt", 0, "a.txt"), *(("a.txt", n, text) for n, text in enumerate(changed, 2))])
+        write([f"new {MAC}", *["0,"] * 1100, "again"])
+        self.assertEqual(scan.added_lines("HEAD~1", "HEAD", self.repo), [("a.txt", 0, "a.txt"), ("a.txt", 1103, "again")])
+
     def test_a_moved_file_is_scanned_in_full(self):
         (self.repo / "evidence").mkdir()
         self.git("mv", "a.txt", "evidence/a.txt")
