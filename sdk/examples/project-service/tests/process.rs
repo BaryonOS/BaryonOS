@@ -231,6 +231,7 @@ fn the_probe_continues_after_every_restart_and_power_cut() {
         volume: VolumeService::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
         ticks: 0,
