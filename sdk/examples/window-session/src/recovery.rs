@@ -10,6 +10,28 @@ pub struct Group {
     pub surface_epoch: u64,
     pub input_epoch: u64,
 }
+/// Restarts of one service (K05 9.2, rule 3). Past the limit the caller ends the
+/// session, and the kernel restarts the machine or starts recovery.
+#[derive(Default)]
+pub struct Attempts {
+    count: u8,
+    last: u64,
+}
+impl Attempts {
+    pub const MAX: u8 = 3;
+    /// Ten quiet minutes at 100 Hz end a series, as for the whole machine
+    /// (`boot_protocol::session`).
+    pub const QUIET: u64 = 60_000;
+
+    pub fn allow(&mut self, now: u64) -> bool {
+        if now.saturating_sub(self.last) >= Self::QUIET {
+            self.count = 0;
+        }
+        self.last = now;
+        self.count = self.count.saturating_add(1);
+        self.count <= Self::MAX
+    }
+}
 impl Group {
     fn valid(self) -> bool {
         self.generation != 0 && self.surface_epoch != 0 && self.input_epoch != 0
