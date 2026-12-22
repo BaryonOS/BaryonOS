@@ -480,8 +480,15 @@ pub(super) fn manifest(s: &mut State) {
             BlockScope {
                 device: 0,
                 first_sector: 4,
-                // Volume table v4 adds the system-domain extension (#1198).
-                sector_count: if SETTINGS_LINK == 1 { 676 } else { 580 },
+                // Volume table v4 adds the system-domain extension (#1198),
+                // v5 the project domain.
+                sector_count: if cfg!(feature = "test-window-session-projects") {
+                    3908
+                } else if SETTINGS_LINK == 1 {
+                    676
+                } else {
+                    580
+                },
             },
             if readonly {
                 BLOCK_READ

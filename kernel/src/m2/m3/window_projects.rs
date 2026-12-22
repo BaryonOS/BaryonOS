@@ -1,9 +1,9 @@
 //! TEST profile: the resident project service and its key state. The service
-//! is the only client of the first volume domain and the only KEY1 client
+//! is the only client of the project volume domain and the only KEY1 client
 //! (key domain 2), with RANDOM in the same domain. Init alone holds the Key
 //! Service's management ingress and the second volume domain. The probe runs
-//! in the place of Files: of the document links it holds only the one to the
-//! service, and it keeps the general links of an app slot (init, compositor).
+//! in the place of Files, with a link to the service and the general links of
+//! that slot: init, the compositor and the first volume domain.
 //! An end of the service makes only projects unavailable
 //! (WINDOW:PROJECTS:ENDED).
 use super::*;
@@ -31,43 +31,45 @@ fn alive(s: &State) -> bool {
 /// and gives the Key Service an unused ingress, so those handles are replaced.
 pub(super) fn manifest(s: &State, registry_root: u64) {
     for va in (STACK..STACK_END).step_by(8) {
-        write_word(s.processes[SLOT].physical(va), WATERMARK);
+        for slot in [SLOT, VOLUME] {
+            write_word(s.processes[slot].physical(va), WATERMARK);
+        }
     }
     let [init, key, volume, probe, service] =
         [INIT, KEY, VOLUME, MATERIAL, SLOT].map(|slot| s.processes[slot].pid);
     let e = m4::engine();
-    for (slot, at) in [
-        (KEY, 80),
-        (VOLUME, 56),
-        (VOLUME, 80),
-        (VOLUME, 88),
-        (MATERIAL, 72),
-        (MATERIAL, 80),
-    ] {
+    for (slot, at) in [(KEY, 80), (VOLUME, 80), (VOLUME, 88), (MATERIAL, 72)] {
         let closed = e.close(s.processes[slot].pid, word(s, slot, at));
         require(closed.is_ok(), b"PROJECT_REWIRE");
         put(s, slot, at, 0);
     }
-    put(s, MATERIAL, 168, 0);
     // Each pair: the callee's receive and the caller's send, then the answer.
     let pair = |e: &mut Engine, callee: u64, caller: u64| {
         let (ingress, request) = channel(e, callee, caller);
         let (receive, reply) = channel(e, caller, callee);
         [ingress, reply, request, receive]
     };
-    let client = pair(e, service, probe);
+    // A process owns at most four endpoints. One that calls two services in
+    // turn gets both answers on one endpoint, through separate handles.
+    let answers = |e: &mut Engine, owner: u64, callees: [u64; 2]| {
+        let root = e.create_endpoint(owner).unwrap();
+        let links = callees.map(|callee| {
+            let receive = e.derive(owner, root, RECV).unwrap();
+            let reply = e.bootstrap_delegate(owner, root, callee, SEND).unwrap();
+            [receive, reply]
+        });
+        e.close(owner, root).unwrap();
+        links
+    };
+    let (ingress, request) = channel(e, service, probe);
+    let [files, client] = answers(e, probe, [volume, service]);
+    let client = [ingress, client[1], request, client[0]];
     let documents = pair(e, volume, service);
     let state = pair(e, volume, init);
-    // A process owns at most four endpoints. The service has one call open at a
-    // time, so KEY1 and RANDOM answers share one, through separate handles.
-    let answers = e.create_endpoint(service).unwrap();
-    let [keys, random] = [(); 2].map(|()| {
+    let [keys, random] = answers(e, service, [key, key]).map(|[receive, reply]| {
         let (ingress, request) = channel(e, key, service);
-        let receive = e.derive(service, answers, RECV).unwrap();
-        let reply = e.bootstrap_delegate(service, answers, key, SEND).unwrap();
         [ingress, reply, request, receive]
     });
-    e.close(service, answers).unwrap();
     let admin = pair(e, key, init);
     let (from_init, to_service) = channel(e, service, init);
     let to_init = e
@@ -75,9 +77,10 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         .unwrap();
     let epoch = word(s, VOLUME, 32);
     for (slot, at, value) in [
-        (VOLUME, 56, documents[0]),
-        (VOLUME, 88, documents[1]),
-        (VOLUME, 160, service),
+        (VOLUME, 88, files[1]),
+        (VOLUME, 264, documents[0]),
+        (VOLUME, 272, documents[1]),
+        (VOLUME, 280, service),
         (VOLUME, 80, state[0]),
         (VOLUME, 72, state[1]),
         (KEY, 80, keys[0]),
@@ -118,6 +121,7 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         (SLOT, 176, volume),
         (SLOT, 184, key),
         (SLOT, 192, SERVICE_EPOCH),
+        (MATERIAL, 72, files[0]),
         (MATERIAL, 56, client[3]),
         (MATERIAL, 64, client[2]),
         (MATERIAL, 176, service),
@@ -126,7 +130,9 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
     }
     let held = [56, 64, 88, 96, 104, 112, 120, 128, 136, 144].map(|at| word(s, SLOT, at));
     settings::least_privilege(e, service, &held);
-    settings::least_privilege(e, probe, &[client[2], client[3]]);
+    // The probe keeps the volume connection of Files, which it never uses.
+    let held = [56, 64, 72, 80].map(|at| word(s, MATERIAL, at));
+    settings::least_privilege(e, probe, &held);
 }
 
 pub(super) fn poll(s: &State) {
@@ -159,8 +165,8 @@ pub(super) fn poll(s: &State) {
 }
 
 /// The probe's result: status, then the revision it found and the one it
-/// saved. Numbers only, never project content. Then the service's stack use:
-/// everything above its lowest changed word.
+/// saved. Numbers only, never project content. Then the stack use of the
+/// project and the volume service: everything above the lowest changed word.
 pub(super) fn probe_exit(s: &State) {
     for (label, at) in [
         (b"WINDOW:PROJECTS:PROBE:STATUS:".as_slice(), 496),
@@ -169,12 +175,17 @@ pub(super) fn probe_exit(s: &State) {
     ] {
         print_number(label, word(s, MATERIAL, at));
     }
-    if alive(s) {
-        let untouched = (STACK..STACK_END)
-            .step_by(8)
-            .take_while(|va| read_word(s.processes[SLOT].physical(*va)) == WATERMARK)
-            .count() as u64;
-        print_number(b"WINDOW:PROJECTS:STACK:", STACK_END - STACK - untouched * 8);
+    for (label, slot) in [
+        (b"WINDOW:PROJECTS:STACK:".as_slice(), SLOT),
+        (b"WINDOW:PROJECTS:VOLUME_STACK:", VOLUME),
+    ] {
+        if s.processes[slot].status != Status::Dead {
+            let untouched = (STACK..STACK_END)
+                .step_by(8)
+                .take_while(|va| read_word(s.processes[slot].physical(*va)) == WATERMARK)
+                .count() as u64;
+            print_number(label, STACK_END - STACK - untouched * 8);
+        }
     }
 }
 

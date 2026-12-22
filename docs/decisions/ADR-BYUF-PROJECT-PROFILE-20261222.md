@@ -6,10 +6,10 @@
 
 ## Process and grants
 
-- The service has its own slot before the settings slot. It is the only client of volume domain 0 and of key domain 2. Init alone manages keys and is the only client of volume domain 1.
+- The service has its own slot before the settings slot. It is the only client of volume domain 3 ([ADR-VOLUME-PROJECT-DOMAIN-20261222](ADR-VOLUME-PROJECT-DOMAIN-20261222.md)) and of key domain 2. Init alone manages keys and is the only client of volume domain 1.
 - A process may own four endpoints, and only the owner can receive on one. The service owns one each for client requests, volume answers and init, and one shared by key and random answers. It has one call open at a time and checks the request number of every answer.
 - The trusted shell therefore gets no endpoint of its own later. It must share the client endpoint with Files. The service tells them apart by the sender that the kernel reports, never by a message field.
-- A windowless probe takes the place of Files, because a volume domain accepts one client.
+- A windowless probe takes the place of Files. It keeps the link of Files to volume domain 0. Files already owns four endpoints, so it receives the answers of the volume and of the project service on one, through separate handles, and must check the sender of each answer.
 - The desktop does not wait for the probe. An end of the service makes only projects unavailable.
 - Init restores the keys before its loop and stores new keys inside it. A Key Service or volume service that does not answer delays the desktop by at most 30 seconds for each exchange. A product profile needs a step that does not hold up init.
 - Init gives up its key management and volume links when the key state is settled. It cannot export, replace or delete the key state after that.
@@ -36,7 +36,6 @@ The gate cuts writes in the order in which the device received them. It does not
 
 - **Secret and freshness.** This profile uses a public TEST secret and a generation number compiled into init. A sealed secret and the TPM anchor of ADR-B02-T3-ANCHOR-20261127 must replace both. Until then, rollback of the whole disk is not detected.
 - **Vanished key state.** The service must refuse to make keys while its domain holds a project.
-- **Storage.** Projects need a volume domain of their own and a larger quota. That is a volume format change with its own decision.
 - **Read errors.** An unreadable sector must affect only the object that holds it.
 - **Ending.** Init or the shell must be able to end the service on lock and sign-out.
 

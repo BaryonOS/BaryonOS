@@ -5,8 +5,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-import run_settings
 import run_window_projects as gate
+import test_volume_disk_v5 as v5
 import volume_disk
 
 
@@ -27,7 +27,9 @@ class WindowProjects(unittest.TestCase):
 
     def test_project_without_key_state_is_refused(self):
         blank = volume_disk.empty_image_bytes(gate.SCOPE)
-        final = run_settings.system_image((gate.PROJECT, b"sealed"))
+        volume = v5.rust_volume()
+        v5.put(volume, 4, v5.upgraded({gate.PROJECT: v5.PROJECT}))
+        final = v5.image(volume)
         self.assertEqual(gate.objects(final), (0, 1))
         with self.assertRaisesRegex(ValueError, "write 1 left a project without a key state"):
             gate.cuts(blank, [(0, final)], final)
@@ -41,8 +43,11 @@ class WindowProjects(unittest.TestCase):
         line = "WINDOW:PROJECTS:{}:{:020}\n".format
         serial = "".join(line("KEY_STATE", n) for n in (0, 1, 1, 3)).encode()
         self.assertEqual(gate.outcome(serial)["key_state"], [1, 3])
-        with self.assertRaisesRegex(ValueError, "bytes of stack"):
-            gate.stack_use(line("STACK", (48 << 10) + 1).encode())
+        used = lambda project, volume: (line("STACK", project) + line("VOLUME_STACK", volume)).encode()
+        self.assertEqual(gate.stack_use(used(48 << 10, 56 << 10)), [48 << 10, 56 << 10])
+        for bad in (used((48 << 10) + 1, 1), used(1, (56 << 10) + 1), used(1, 0), line("STACK", 1).encode()):
+            with self.assertRaisesRegex(ValueError, "stack use"):
+                gate.stack_use(bad)
 
     def test_a_stopped_desktop_is_refused(self):
         def serial(*lines):

@@ -42,8 +42,10 @@ import volume_disk as v
 
 FEATURE = "test-window-session-projects"
 FAULT = FEATURE + "-end"
-PROJECT, KEYS, SETTINGS = 5, 8, 16
-SCOPE = v.VOLUME_SECTORS_V4
+PROJECT, KEYS, SETTINGS = 24, 8, 16
+SCOPE = v.VOLUME_SECTORS_V5
+# Bytes of its 64 KiB stack that each service may use.
+STACKS = {b"PROJECTS:STACK": 48 << 10, b"PROJECTS:VOLUME_STACK": 56 << 10}
 LINE = re.compile(rb"WINDOW:((?:PROJECTS:)?[A-Z_:]+):([0-9]{20})")
 LOG = "driver=raw,file.driver=blklogwrites,file.file.filename=volume.img,file.log.filename=writes.log"
 DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
@@ -83,12 +85,12 @@ class InputAfterFault(net.SettingsInput):
             super().__call__(serial, process)
 
 
-def stack_use(serial: bytes) -> int:
-    """Bytes of its 64 KiB stack that the service used; 16 KiB must stay free."""
-    used, = (int(value) for name, value in LINE.findall(normalise_serial(serial)) if name == b"PROJECTS:STACK")
-    if not 0 < used <= 48 << 10:
-        raise ValueError(f"the project service used {used} bytes of stack")
-    return used
+def stack_use(serial: bytes) -> list[int]:
+    """Bytes of stack that the project service and the volume service used."""
+    found = [(name, int(value)) for name, value in LINE.findall(normalise_serial(serial)) if name in STACKS]
+    if [name for name, _ in found] != list(STACKS) or any(not 0 < used <= STACKS[name] for name, used in found):
+        raise ValueError(f"unexpected stack use {found}")
+    return [used for _, used in found]
 
 
 def expected(keys: list[int], serving: int, status: int, found: int, saved: int, step: int = 0) -> dict:
@@ -162,7 +164,7 @@ def edit(image: bytes, index: int, change=None) -> bytes:
     """Commit `change(entry, clocks)` on object `index`. Without it, damage its data and
     repair every volume checksum, so that only the owner can notice."""
     base, volume = v.FIRST * v.SECTOR, bytearray(image)
-    table = v.choose(image[base:base + SCOPE * v.SECTOR], allow_v4=True)
+    table = v.choose(image[base:base + SCOPE * v.SECTOR], allow_v5=True)
     entry = table["entries"][index]
     if change:
         change(entry, table["clocks"])
@@ -200,7 +202,7 @@ def damaged_disks(image: bytes) -> dict[str, bytes]:
         entry.update(v.empty_entry())
 
     base = v.FIRST * v.SECTOR
-    chunk = v.choose(image[base:base + SCOPE * v.SECTOR], allow_v4=True)["entries"][KEYS]["current"]["chunks"][0]
+    chunk = v.choose(image[base:base + SCOPE * v.SECTOR], allow_v5=True)["entries"][KEYS]["current"]["chunks"][0]
     unreadable = bytearray(image)
     unreadable[base + (v.DATA_START + chunk * v.CHUNK_SECTORS) * v.SECTOR] ^= 1
     return {"keys-damaged": edit(image, KEYS), "keys-unreadable": bytes(unreadable),
