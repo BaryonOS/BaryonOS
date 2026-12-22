@@ -10,7 +10,7 @@ No new registry dependency, kernel ABI, runtime or rights layer.
 ## Usage and format
 
 ```sh
-cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < input.csv > output.csv
+cargo +1.100.0 run --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --bin table-csv -- --set 2 3 '€ 42,50' < input.csv > output.csv
 ```
 
 The host CLI reports errors in English by default. Use
@@ -67,10 +67,10 @@ Content is not logged in error messages.
 ## Checks
 
 ```sh
-cargo +1.90.0 test --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli
-cargo +1.90.0 clippy --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --all-targets -- -D warnings
-cargo +1.90.0 fmt --manifest-path sdk/examples/table-editor/Cargo.toml -- --check
-cargo +1.90.0 build --offline --locked --release --lib --manifest-path sdk/examples/table-editor/Cargo.toml --target x86_64-unknown-none
+cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli
+cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/table-editor/Cargo.toml --features host-cli --all-targets -- -D warnings
+cargo +1.100.0 fmt --manifest-path sdk/examples/table-editor/Cargo.toml -- --check
+cargo +1.100.0 build --offline --locked --release --lib --manifest-path sdk/examples/table-editor/Cargo.toml --target x86_64-unknown-none
 ```
 
 Host tests cover real CLI processes, import/edit/export/reopen,
@@ -90,7 +90,7 @@ Column kinds are app state only; the CSV file does not store them yet.
 Refusals (not a number, number too large, row/column/cell/text limit,
 last column) change nothing and are shown as `REFUSED: ...`.
 `editor::NATIVE_LIMITS` (256 rows, 16 columns, 32-byte cells, 32 KiB text)
-bounds the table inside the app's private 512 KiB arena.
+bounds the table inside the app's private 1 MiB arena.
 
 Arrow keys move one cell. Home and End select the first and last column
 of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
@@ -106,7 +106,8 @@ to prevent a data row from becoming a label. Other Ctrl/Alt/Super
 combinations are ignored.
 
 `render::Frame` draws the table with the project's 5x7 font (read back from
-`ui_core::Canvas`) into SUR1 tiles. `src/app.rs` (feature `native`,
+`ui_core::Canvas`); `document_view::View` puts the title of an open file
+around it and fills the SUR1 tiles. `src/app.rs` (feature `native`,
 `build.py`, `linker.ld`) runs it in the window-session calculator slot via
 `NOS_FORMAT_APP=table-editor python3 -B tools/build.py --kernel-feature
 native-window-session-probe`, with the slot's six endpoint grants unchanged.
@@ -115,8 +116,54 @@ native-window-session-probe`, with the slot's six endpoint grants unchanged.
 check), types a fixed key script after F6 focus, requires the kernel slot
 snapshot to show the exact outcome and the edited body, then F10 and raw exit 33.
 
-**Not done in this step:** the table is a built-in sample labelled
-`SAMPLE TABLE - NOT SAVED`; open, save and reopen through document-session,
-persisted column kinds, conflict and I/O-error handling, mouse input,
-detach/rebind on compositor recovery, accessibility and hardware runs.
-FR-A14 remains open.
+This test slot has no document, so `tools/build.py` passes `--sample` to
+`build.py`: only that build has the built-in table, labelled
+`SAMPLE TABLE - NOT SAVED`. Every other build starts empty.
+
+**Not done in this step:** the wiring of the right in init and the kernel
+(see below), so no native run opens a file yet; persisted column kinds, mouse
+input in the grid, accessibility and hardware runs. FR-A14 remains open.
+
+## A file opened from Files
+
+`document::Document` holds the one file that Files opened here. Init gives the
+right; Sheets cannot choose a file. Decision:
+[ADR-OPEN-DOCUMENT-20261222](../../../docs/decisions/ADR-OPEN-DOCUMENT-20261222.md).
+The wiring in `src/app.rs` needs these calls only:
+
+| Call | When |
+|---|---|
+| `Document::new(app, buffers)` | At the start. `app` is the number of this app in the volume service; three buffers of `volume_core::MAX_LENGTH`. |
+| `connect(VolumeSession)` | Init gave the endpoints, or a new pair after the old one was lost. |
+| `open(object, revision, write)` | After `connect`, for each notice that a file was opened here. Also when init renews the right to the file that is still open here, for example after an unlock or a lost connection. |
+| `right_ended()` | Init says that the right ended, for example at a lock. |
+| `request_close()` | The person closes the file or its window. |
+| `is_open()` | False after a close is complete. The window can go then. |
+| `step()`, `is_saving()` | One part of a save per turn; do not wait for input while saving. Already in `src/app.rs`. |
+
+Keys and clicks go through `key` and `choose`. Ctrl+S saves, also from a cell
+that is still being typed.
+
+- **Refused files.** Content that is not UTF-8, not a valid table or over
+  `NATIVE_LIMITS` is not opened. The title says why, the right ends and nothing
+  stays loaded, so nothing can be saved over it.
+- **Conflict.** If Files saved a newer version, nothing is written. The cells
+  stay, and the person keeps them open or reads the new version.
+- **Ended right.** This can happen between two parts of a save. The cells stay,
+  the stored file is the old version, and the title says to open it again from
+  Files. Reopening the same file keeps the cells and their old revision, so a
+  version saved in the meantime is a conflict.
+- **Unknown result.** If the answer to the last part of a save is lost, the
+  title says that the result is unknown. After `connect` and `open` the stored
+  file is read again, and only then Sheets says saved, not saved or conflict.
+- **Close.** Unsaved cells are asked about first. A close during a save waits
+  for its result. Every close ends the right.
+- **Another file** does not replace unsaved cells. The new right is given back,
+  and the person opens that file again after closing this one.
+
+Saving keeps the file as it was: BOM, LF or CRLF per line, quotes that were not
+needed and a missing last line ending. A changed cell keeps its quotes if it
+had them. Normalised are only new and changed cells: they get quotes where the
+text needs them. A new row takes the line ending of the row above it. An edit
+that is undone by hand gives the same bytes, and then nothing is sent.
+`Table::export_kept` does this; the host CLI still writes canonically.

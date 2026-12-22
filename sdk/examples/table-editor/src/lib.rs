@@ -5,6 +5,8 @@
 
 extern crate alloc;
 
+pub mod document;
+pub mod document_view;
 pub mod editor;
 pub mod render;
 
@@ -74,9 +76,27 @@ fn text(value: &str, limit: usize) -> Result<String, Error> {
     Ok(result)
 }
 
+/// A cell, and whether its file wrote it in quotes.
+#[derive(Clone, Debug, Default)]
+struct Cell {
+    text: String,
+    quoted: bool,
+}
+
+#[derive(Debug)]
+struct Row {
+    cells: Vec<Cell>,
+    crlf: bool,
+}
+
+/// The cells, with just enough of the spelling of the file to write every
+/// unchanged byte back: a quoted cell has only one valid spelling.
 #[derive(Debug)]
 pub struct Table {
-    rows: Vec<Vec<String>>,
+    rows: Vec<Row>,
+    bom: bool,
+    /// The last record has no line ending.
+    open_end: bool,
     columns: usize,
     text_bytes: usize,
     limits: Limits,
@@ -102,13 +122,18 @@ impl Table {
         if input.len() > limits.input_bytes {
             return Err(Error::InputLimit);
         }
-        let input = input.strip_prefix(b"\xef\xbb\xbf").unwrap_or(input);
+        let (bom, input) = match input.strip_prefix(BOM) {
+            Some(rest) => (true, rest),
+            None => (false, input),
+        };
         core::str::from_utf8(input).map_err(|_| Error::InvalidUtf8)?;
         if input.contains(&0) {
             return Err(Error::InvalidText);
         }
         let mut table = Self {
             rows: Vec::new(),
+            bom,
+            open_end: false,
             columns: 0,
             text_bytes: 0,
             limits,
@@ -123,6 +148,7 @@ impl Table {
                 if row.len() == limits.columns {
                     return Err(Error::ColumnLimit);
                 }
+                let quoted = input.get(cursor) == Some(&b'"');
                 let field = parse_field(input, &mut cursor, limits.field_bytes)?;
                 table.text_bytes = table
                     .text_bytes
@@ -132,7 +158,10 @@ impl Table {
                     return Err(Error::TextLimit);
                 }
                 reserve(&mut row, 1)?;
-                row.push(field);
+                row.push(Cell {
+                    text: field,
+                    quoted,
+                });
                 if input.get(cursor) == Some(&b',') {
                     cursor += 1;
                 } else {
@@ -144,15 +173,24 @@ impl Table {
             } else if row.len() != table.columns {
                 return Err(Error::RaggedRow);
             }
-            reserve(&mut table.rows, 1)?;
-            table.rows.push(row);
-            match input.get(cursor) {
-                None => {}
-                Some(b'\n') => cursor += 1,
-                Some(b'\r') if input.get(cursor + 1) == Some(&b'\n') => cursor += 2,
+            let crlf = match input.get(cursor) {
+                None => {
+                    table.open_end = true;
+                    table.rows.last().is_none_or(|row| row.crlf)
+                }
+                Some(b'\n') => {
+                    cursor += 1;
+                    false
+                }
+                Some(b'\r') if input.get(cursor + 1) == Some(&b'\n') => {
+                    cursor += 2;
+                    true
+                }
                 Some(b'\r') => return Err(Error::BareCarriageReturn),
                 _ => return Err(Error::TrailingQuotedText),
-            }
+            };
+            reserve(&mut table.rows, 1)?;
+            table.rows.push(Row { cells: row, crlf });
         }
         Ok(table)
     }
@@ -166,7 +204,8 @@ impl Table {
     }
 
     pub fn cell(&self, row: usize, column: usize) -> Option<&str> {
-        self.rows.get(row)?.get(column).map(String::as_str)
+        let cell = self.rows.get(row)?.cells.get(column)?;
+        Some(&cell.text)
     }
 
     /// Failed edits preserve the old cell, text budget and exported contents.
@@ -179,7 +218,7 @@ impl Table {
             .filter(|bytes| *bytes <= self.limits.text_bytes)
             .ok_or(Error::TextLimit)?;
         let replacement = text(value, self.limits.field_bytes)?;
-        self.rows[row][column] = replacement;
+        self.rows[row].cells[column].text = replacement;
         self.text_bytes = next_bytes;
         Ok(())
     }
@@ -200,9 +239,14 @@ impl Table {
         self.export_size(3 * columns + 1)?;
         let mut row = Vec::new();
         reserve(&mut row, columns)?;
-        row.resize(columns, String::new());
+        row.resize(columns, Cell::default());
         reserve(&mut self.rows, 1)?;
-        self.rows.insert(at, row);
+        // The line ending of the row above, or of the first row.
+        let crlf = self
+            .rows
+            .get(at.saturating_sub(1))
+            .is_none_or(|row| row.crlf);
+        self.rows.insert(at, Row { cells: row, crlf });
         self.columns = columns;
         Ok(())
     }
@@ -213,7 +257,7 @@ impl Table {
             return Err(Error::CellOutOfBounds);
         }
         let row = self.rows.remove(at);
-        self.text_bytes -= row.iter().map(String::len).sum::<usize>();
+        self.text_bytes -= row.cells.iter().map(|cell| cell.text.len()).sum::<usize>();
         Ok(())
     }
 
@@ -229,10 +273,10 @@ impl Table {
         // Every existing record gains a comma and a quoted empty field.
         self.export_size(3 * self.rows.len())?;
         for row in &mut self.rows {
-            reserve(row, 1)?;
+            reserve(&mut row.cells, 1)?;
         }
         for row in &mut self.rows {
-            row.insert(at, String::new());
+            row.cells.insert(at, Cell::default());
         }
         self.columns += 1;
         Ok(())
@@ -247,7 +291,7 @@ impl Table {
             return Err(Error::ColumnLimit);
         }
         for row in &mut self.rows {
-            self.text_bytes -= row.remove(at).len();
+            self.text_bytes -= row.cells.remove(at).text.len();
         }
         self.columns -= 1;
         Ok(())
@@ -256,7 +300,7 @@ impl Table {
     fn export_size(&self, additional: usize) -> Result<usize, Error> {
         let mut size = additional;
         for row in &self.rows {
-            for (index, field) in row.iter().enumerate() {
+            for (index, Cell { text: field, .. }) in row.cells.iter().enumerate() {
                 let quoted = needs_quotes(field);
                 let escapes = if quoted {
                     field.bytes().filter(|byte| *byte == b'"').count()
@@ -288,27 +332,70 @@ impl Table {
             .try_reserve_exact(size)
             .map_err(|_| Error::OutOfMemory)?;
         for row in &self.rows {
-            for (index, field) in row.iter().enumerate() {
+            for (index, Cell { text: field, .. }) in row.cells.iter().enumerate() {
                 if index != 0 {
                     output.push(b',');
                 }
-                if needs_quotes(field) {
-                    output.push(b'"');
-                    for byte in field.bytes() {
-                        output.push(byte);
-                        if byte == b'"' {
-                            output.push(byte);
-                        }
-                    }
-                    output.push(b'"');
-                } else {
-                    output.extend_from_slice(field.as_bytes());
-                }
+                push_field(&mut output, field, needs_quotes(field));
             }
             output.extend_from_slice(b"\r\n");
         }
         Ok(output)
     }
+
+    /// The imported file with only the edits applied: its BOM, line endings,
+    /// quotes and missing last line ending stay. A new or changed cell gets
+    /// quotes only where its text needs them.
+    pub fn export_kept(&self) -> Result<Vec<u8>, Error> {
+        let mut output = Vec::new();
+        if self.bom {
+            reserve(&mut output, BOM.len())?;
+            output.extend_from_slice(BOM);
+        }
+        for (index, row) in self.rows.iter().enumerate() {
+            let open = self.open_end && index + 1 == self.rows.len();
+            for (column, Cell { text, quoted }) in row.cells.iter().enumerate() {
+                // At most every byte doubled, two quotes, a comma and a line ending.
+                reserve(&mut output, 2 * text.len() + 5)?;
+                if column != 0 {
+                    output.push(b',');
+                }
+                let quoted = *quoted
+                    || text
+                        .bytes()
+                        .any(|byte| matches!(byte, b',' | b'"' | b'\r' | b'\n'))
+                    // Read back, these would be a BOM and no record at all.
+                    || output.is_empty() && text.starts_with('\u{feff}')
+                    || open && self.columns == 1 && text.is_empty();
+                push_field(&mut output, text, quoted);
+            }
+            if !open {
+                output.extend_from_slice(if row.crlf { b"\r\n" } else { b"\n" });
+            }
+            if output.len() > self.limits.output_bytes {
+                return Err(Error::OutputLimit);
+            }
+        }
+        Ok(output)
+    }
+}
+
+const BOM: &[u8] = b"\xef\xbb\xbf";
+
+/// The caller has reserved the space.
+fn push_field(output: &mut Vec<u8>, field: &str, quoted: bool) {
+    if !quoted {
+        output.extend_from_slice(field.as_bytes());
+        return;
+    }
+    output.push(b'"');
+    for byte in field.bytes() {
+        output.push(byte);
+        if byte == b'"' {
+            output.push(byte);
+        }
+    }
+    output.push(b'"');
 }
 
 fn needs_quotes(field: &str) -> bool {

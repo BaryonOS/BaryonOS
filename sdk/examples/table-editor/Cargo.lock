@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "capability-core"
+version = "0.1.0"
+
+[[package]]
 name = "catalog-core"
 version = "0.1.0"
 
@@ -19,6 +23,20 @@ dependencies = [
  "catalog-core",
  "nieuw-os-sdk-runtime",
 ]
+
+[[package]]
+name = "nieuw-os-document-session"
+version = "0.1.0"
+dependencies = [
+ "catalog-core",
+ "nieuw-os-catalog-client",
+ "nieuw-os-sdk-runtime",
+ "volume-core",
+]
+
+[[package]]
+name = "nieuw-os-graphics"
+version = "0.1.0"
 
 [[package]]
 name = "nieuw-os-heap-allocator"
@@ -66,11 +84,16 @@ dependencies = [
 name = "nieuw-os-table-editor"
 version = "0.1.0"
 dependencies = [
+ "capability-core",
+ "nieuw-os-catalog-client",
+ "nieuw-os-document-session",
+ "nieuw-os-graphics",
  "nieuw-os-heap-allocator",
  "nieuw-os-input-client",
  "nieuw-os-sdk-runtime",
  "nieuw-os-surface-protocol",
  "ui-core",
+ "volume-core",
 ]
 
 [[package]]
@@ -80,6 +103,13 @@ version = "0.1.0"
 [[package]]
 name = "ui-core"
 version = "0.1.0"
+
+[[package]]
+name = "volume-core"
+version = "0.1.0"
+dependencies = [
+ "catalog-core",
+]
 
 [[package]]
 name = "zeroize"

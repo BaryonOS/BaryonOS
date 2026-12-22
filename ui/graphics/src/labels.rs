@@ -470,6 +470,14 @@ keyboard_labels! {
     keyboard_symbols: "Symbols", "Symbolen";
 }
 
+// Files has the other words of Sheets: `fs_*` and `editor_*`.
+keyboard_labels! {
+    sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
+    sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
+    sheets_keep: "Keep my text open", "Mijn tekst open houden";
+    sheets_read_new: "Discard and read new version", "Verwerpen en opnieuw lezen";
+}
+
 #[cfg(feature = "locale-nl")]
 pub use DUTCH as UI;
 #[cfg(not(feature = "locale-nl"))]

@@ -2,10 +2,10 @@
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
 //! A-FMT-1 table editor: the native format-app shell around the host-tested
-//! table model. It runs in the existing window-session app slot with the same
-//! six endpoint grants as the calculator: no document, volume, key, network,
-//! raw-input or display authority. The table is a built-in sample labelled
-//! "NOT SAVED"; open/save/reopen through document-session is not done yet.
+//! `Document`. It runs in the existing window-session app slot with the same
+//! six endpoint grants as the calculator: no volume, key, network, raw-input
+//! or display authority. It starts empty; init does not hand it the endpoints
+//! of a document yet. Only the `sample` test profile has a built-in table.
 extern crate alloc;
 
 #[path = "../../system/src/support.rs"]
@@ -19,20 +19,21 @@ use bootstrap::{
     Bootstrap,
 };
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
+use nieuw_os_document_session::volume::Buffers;
 use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_input_client::{AckOutcome, Event, Peek};
-use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
-use nieuw_os_table_editor::{editor::Editor, render::Frame};
+use nieuw_os_sdk_runtime::{native, NativeTransport, Outgoing, Received, SendEndpoint};
+use nieuw_os_table_editor::{document::Document, document_view::View};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
-const ARENA_BYTES: usize = 512 * 1024;
+const ARENA_BYTES: usize = 1024 * 1024;
 
 #[global_allocator]
 static ALLOCATOR: UserAllocator = UserAllocator::new();
 // shortcut: fixed private BSS arena because this profile has no heap-growth
-// syscall; NATIVE_LIMITS keep the table well inside it. Move to heap_grow
-// when the profile has it.
+// syscall; it holds three document buffers, two tables within NATIVE_LIMITS
+// and one export. Move to heap_grow when the profile has it.
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 
 core::arch::global_asm!(
@@ -135,7 +136,18 @@ pub extern "C" fn table_main() -> ! {
         mut surface,
         mut geometry,
     } = open(&config, window_session, POLLS).unwrap_or_else(|step| fail(step as u64));
-    let mut editor = Editor::sample().unwrap_or_else(|_| fail(8));
+    let buffer = || alloc::vec![0; volume_core::MAX_LENGTH].leak();
+    let buffers = Buffers {
+        draft: buffer(),
+        original: buffer(),
+        staging: buffer(),
+    };
+    let mut editor: Document<'_, NativeTransport> = if cfg!(feature = "sample") {
+        Document::sample(buffers).unwrap_or_else(|| fail(8))
+    } else {
+        // shortcut: app 0 without endpoints; the start-up words of init give both.
+        Document::new(0, buffers)
+    };
     let (mut frame, mut next_tile, mut presented) = (0u64, 0u64, 0u64);
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
@@ -224,7 +236,15 @@ pub extern "C" fn table_main() -> ! {
                             keys += 1;
                             editor.key(key);
                         }
-                        Event::Mouse { .. } => mice += 1,
+                        Event::Mouse { input, x, y } => {
+                            mice += 1;
+                            if input.changed.left() && input.buttons.left() {
+                                let view = View::new(&editor, width, height, config.scale);
+                                if let Some(action) = view.hit(x, y) {
+                                    editor.choose(action);
+                                }
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -241,6 +261,7 @@ pub extern "C" fn table_main() -> ! {
                 Err(_) => fail(31),
             }
         }
+        editor.step();
         // At most eight tile transactions; a frame counts only after every
         // tile of the same generation got its real COMMIT reply.
         if frame != editor.generation() {
@@ -248,7 +269,7 @@ pub extern "C" fn table_main() -> ! {
             next_tile = 0;
         }
         if !lost && presented != frame {
-            let view = Frame::new(&editor, width, height, config.scale);
+            let view = View::new(&editor, width, height, config.scale);
             for _ in 0..8 {
                 let r = geometry.rectangle(next_tile).unwrap_or_else(|_| fail(40));
                 let mut pixels = [0u32; 256];
@@ -283,7 +304,8 @@ pub extern "C" fn table_main() -> ! {
                 }
             }
         }
-        let (row, column) = editor.cursor();
+        let cells = editor.cells();
+        let (row, column) = cells.cursor();
         // Slot evidence words read by the kernel observer (calculator layout,
         // printed under its field names); diagnostics only, never authority.
         support::put(400, 0);
@@ -294,20 +316,22 @@ pub extern "C" fn table_main() -> ! {
             (432, mice),
             (440, acks),
             (456, presented),
-            (464, editor.edits()),
-            (472, editor.refusals()),
+            (464, cells.edits()),
+            (472, cells.refusals()),
             (488, row as u64),
             (504, column as u64),
-            (512, u64::from(editor.draft().is_some())),
-            (520, editor.table().rows() as u64),
-            (528, editor.table().columns() as u64),
+            (512, u64::from(cells.draft().is_some())),
+            (520, cells.table().rows() as u64),
+            (528, cells.table().columns() as u64),
             (632, u64::from(config.scale)),
         ] {
             support::put(at, value);
         }
         let ready = !lost && presented == editor.generation();
         support::put(400, u64::from(ready));
-        end_turn(ready && input_empty, config.control).unwrap_or_else(|_| fail(97));
+        // A running save needs the next turn at once.
+        let idle = ready && input_empty && !editor.is_saving();
+        end_turn(idle, config.control).unwrap_or_else(|_| fail(97));
     }
 }
 

@@ -1,0 +1,464 @@
+//! The one file that Files opened here: loading, saving and closing it. The
+//! cells live in [`Editor`]; [`DocumentSession`] holds the bytes as they were
+//! read or last sent. Every refusal keeps the cells.
+use crate::{
+    editor::{Editor, Kind, NATIVE_LIMITS},
+    Error as TableError, Table,
+};
+use alloc::vec;
+use nieuw_os_catalog_client::Transport;
+use nieuw_os_document_session::{
+    volume::{Buffers, DocumentSession, Error, ListEntry, SaveProgress, VolumeSession},
+    EditMode,
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use volume_core::Status;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// The built-in table of the test profile. No file belongs to it.
+    Sample,
+    Empty,
+    Open,
+}
+
+/// What the title says about the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Notice {
+    ReadOnly,
+    Unsaved,
+    Saving,
+    Saved,
+    /// The right ended, or the file is not the one that was granted.
+    Reopen,
+    Conflict,
+    /// The last save may or may not be stored.
+    Uncertain,
+    NotText,
+    TooLarge,
+    Damaged,
+    Failed(Error),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    Close,
+    Conflict,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Save,
+    /// Changes nothing.
+    Keep,
+    Discard,
+    ReadNew,
+}
+
+pub struct Document<'a, T> {
+    cells: Editor,
+    session: Option<DocumentSession<'a, T>>,
+    /// Until the first `connect`.
+    buffers: Option<Buffers<'a>>,
+    app: usize,
+    phase: Phase,
+    write: bool,
+    /// `Editor::edits` when the cells were equal to the draft of the session.
+    sent: u64,
+    notice: Option<Notice>,
+    ask: Option<Ask>,
+    focus: Action,
+    /// Close when the running save is stored.
+    closing: bool,
+    changes: u64,
+}
+
+fn read(bytes: &[u8]) -> Result<Editor, Notice> {
+    let table = Table::import(bytes, NATIVE_LIMITS).map_err(|error| match error {
+        TableError::InvalidUtf8 => Notice::NotText,
+        TableError::InputLimit
+        | TableError::TextLimit
+        | TableError::FieldLimit
+        | TableError::RowLimit
+        | TableError::ColumnLimit
+        | TableError::OutOfMemory => Notice::TooLarge,
+        _ => Notice::Damaged,
+    })?;
+    // Text keeps every cell as it was typed; a number would be rewritten.
+    let kinds = vec![Kind::Text; table.columns()];
+    Editor::new(table, kinds).map_err(|_| Notice::Damaged)
+}
+
+impl<'a, T: Transport> Document<'a, T> {
+    /// Nothing is open. `app` is the number of this app in the volume service.
+    pub fn new(app: usize, buffers: Buffers<'a>) -> Self {
+        Self {
+            cells: read(b"").unwrap_or_else(|_| unreachable!("an empty table is valid")),
+            session: None,
+            buffers: Some(buffers),
+            app,
+            phase: Phase::Empty,
+            write: false,
+            sent: 0,
+            notice: None,
+            ask: None,
+            focus: Action::Keep,
+            closing: false,
+            changes: 0,
+        }
+    }
+
+    /// The built-in table of the test profile, drawn without a title of ours.
+    pub fn sample(buffers: Buffers<'a>) -> Option<Self> {
+        Some(Self {
+            cells: Editor::sample().ok()?,
+            phase: Phase::Sample,
+            write: true,
+            ..Self::new(0, buffers)
+        })
+    }
+
+    pub fn cells(&self) -> &Editor {
+        &self.cells
+    }
+    pub fn is_sample(&self) -> bool {
+        self.phase == Phase::Sample
+    }
+    pub fn is_open(&self) -> bool {
+        self.phase == Phase::Open
+    }
+    pub fn is_saving(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| s.is_saving())
+    }
+    pub fn name(&self) -> Option<&str> {
+        let draft = self.session.as_ref()?.draft()?;
+        core::str::from_utf8(draft.name).ok()
+    }
+    pub fn ask(&self) -> Option<Ask> {
+        self.ask
+    }
+    pub fn focus(&self) -> Action {
+        self.focus
+    }
+    /// Starts at 1 and changes with every visible change.
+    pub fn generation(&self) -> u64 {
+        self.changes + self.cells.generation()
+    }
+
+    pub fn is_unsaved(&self) -> bool {
+        self.is_open()
+            && (self.cells.draft().is_some()
+                || self.cells.edits() != self.sent
+                || self
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.is_dirty() || s.is_uncertain() || s.is_conflicted()))
+    }
+
+    pub fn can_save(&self) -> bool {
+        self.is_unsaved()
+            && self.write
+            && self.notice != Some(Notice::Reopen)
+            && self.session.as_ref().is_some_and(|s| {
+                !(s.is_saving() || s.is_closed() || s.is_uncertain() || s.is_conflicted())
+            })
+    }
+
+    pub fn notice(&self) -> Option<Notice> {
+        match self.notice {
+            _ if self.is_saving() => Some(Notice::Saving),
+            None | Some(Notice::Saved) if self.is_unsaved() => Some(Notice::Unsaved),
+            None if self.is_open() && !self.write => Some(Notice::ReadOnly),
+            notice => notice,
+        }
+    }
+
+    /// The choices on the screen: those of the question, or else Save.
+    pub fn actions(&self) -> &'static [Action] {
+        use Action::*;
+        match self.ask {
+            Some(Ask::Close) if self.can_save() => &[Save, Keep, Discard],
+            Some(Ask::Close) => &[Keep, Discard],
+            Some(Ask::Conflict) => &[Keep, ReadNew],
+            None if self.can_save() => &[Save],
+            None => &[],
+        }
+    }
+
+    /// The granted endpoints, or new ones after the old pair closed. `open`
+    /// follows, also for a file that is still open here.
+    pub fn connect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        if let Some(old) = self.session.as_mut() {
+            old.reconnect(session);
+        } else {
+            let buffers = self.buffers.take().ok_or(Error::InvalidConfiguration)?;
+            self.session = Some(DocumentSession::new(session, EditMode::ReadWrite, buffers)?);
+        }
+        Ok(())
+    }
+
+    /// Files opened `object` here as it is at `revision`, or init renewed the
+    /// right to the file that is still open here.
+    pub fn open(&mut self, object: u64, revision: u64, write: bool) {
+        // A new right ends the upload of a running save: its next part fails.
+        while self.is_saving() {
+            self.step();
+        }
+        let unsaved = self.is_unsaved();
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        self.changes += 1;
+        if !unsaved {
+            self.write = write;
+            return self.load(object, Some(revision));
+        }
+        if session.draft().is_none_or(|draft| draft.object != object) {
+            // The unsaved cells go first. Their right is gone, and the new
+            // one is not used.
+            let _ = session.end_in_app(self.app);
+            self.notice = Some(Notice::Reopen);
+            return;
+        }
+        // The old revision still decides about a conflict.
+        self.write = write;
+        self.notice = None;
+        self.ask = self.ask.filter(|ask| *ask != Ask::Conflict);
+        match session.settle() {
+            Ok(()) if !session.is_dirty() => self.notice = Some(Notice::Saved),
+            Ok(()) => {}
+            Err(error) => self.failed(error),
+        }
+    }
+
+    /// Init says that the right ended, for example at a lock.
+    pub fn right_ended(&mut self) {
+        if self.is_open() && !self.is_saving() {
+            self.notice = Some(Notice::Reopen);
+            self.changes += 1;
+        }
+    }
+
+    /// The person closes the file. `is_open` is false when that is done.
+    pub fn request_close(&mut self) {
+        self.changes += 1;
+        if self.is_saving() {
+            self.closing = true;
+        } else if self.is_unsaved() {
+            self.question(Ask::Close);
+        } else if self.is_open() {
+            self.empty(None);
+        }
+    }
+
+    /// At most one part of a save. Input is served between two parts.
+    pub fn step(&mut self) {
+        let Some(session) = self.session.as_mut().filter(|s| s.is_saving()) else {
+            return;
+        };
+        match session.save_next() {
+            Ok(SaveProgress::Writing { .. }) => return,
+            Ok(SaveProgress::Saved { .. }) => self.saved(),
+            Err(error) => self.failed(error),
+        }
+        self.changes += 1;
+    }
+
+    pub fn key(&mut self, event: KeyboardEvent) {
+        use PhysicalKey::*;
+        let press = event.action == KeyAction::Press;
+        let m = event.modifiers;
+        if self.ask.is_some() {
+            let actions = self.actions();
+            let at = actions.iter().position(|a| *a == self.focus).unwrap_or(0);
+            let next = match event.key {
+                _ if !press => return,
+                Enter | KeypadEnter | Space => return self.choose(self.focus),
+                Escape => return self.choose(Action::Keep),
+                Up => at + actions.len() - 1,
+                Tab if m.shift() => at + actions.len() - 1,
+                Down | Tab => at + 1,
+                _ => return,
+            };
+            self.focus = actions[next % actions.len()];
+            self.changes += 1;
+        } else if self.is_open()
+            && event.key == S
+            && m.control()
+            && !(m.shift() || m.alt() || m.super_key())
+        {
+            if press {
+                self.save();
+            }
+        } else if self.phase != Phase::Empty
+            && (self.write || matches!(event.key, Up | Down | Left | Right | Home | End))
+        {
+            self.cells.key(event);
+        }
+    }
+
+    /// One of `actions`, by key or pointer.
+    pub fn choose(&mut self, action: Action) {
+        if !self.actions().contains(&action) {
+            return;
+        }
+        self.changes += 1;
+        let ask = self.ask.take();
+        match action {
+            Action::Keep => {}
+            Action::Discard => self.empty(None),
+            Action::Save => {
+                self.closing = ask.is_some();
+                self.save();
+                self.closing &= self.is_saving();
+            }
+            Action::ReadNew => {
+                let Some(session) = self.session.as_mut() else {
+                    return;
+                };
+                let object = session.draft().map(|draft| draft.object);
+                if let (Some(object), Ok(())) = (object, session.discard_changes()) {
+                    // Until the new version is here, the cells match nothing.
+                    self.sent = u64::MAX;
+                    self.load(object, None);
+                }
+            }
+        }
+    }
+
+    fn save(&mut self) {
+        self.changes += 1;
+        if self.session.as_ref().is_some_and(|s| s.is_conflicted()) {
+            return self.question(Ask::Conflict);
+        }
+        if !self.can_save() {
+            return;
+        }
+        if self.cells.draft().is_some() {
+            // The person sees this text as part of the table.
+            self.cells.key(KeyboardEvent {
+                key: PhysicalKey::Enter,
+                action: KeyAction::Press,
+                modifiers: KeyboardModifiers::default(),
+            });
+            if self.cells.draft().is_some() {
+                return;
+            }
+        }
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let sent = match self.cells.table().export_kept() {
+            Ok(bytes) => session.replace_contents(&bytes),
+            Err(_) => Err(Error::ContentTooLarge),
+        };
+        if let Err(error) = sent {
+            return self.failed(error);
+        }
+        self.sent = self.cells.edits();
+        if !session.is_dirty() {
+            return self.saved();
+        }
+        match session.begin_save() {
+            Ok(()) => self.notice = None,
+            Err(error) => self.failed(error),
+        }
+    }
+
+    fn saved(&mut self) {
+        self.notice = Some(Notice::Saved);
+        if core::mem::take(&mut self.closing) {
+            // Cells can change during the save.
+            self.request_close();
+        }
+    }
+
+    fn failed(&mut self, error: Error) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let error = match error {
+            // The right ended, or Files took the upload for a save of its own.
+            Error::Service(Status::Access) => match session.settle() {
+                Ok(()) if !session.is_dirty() => return self.saved(),
+                Ok(()) => Error::Busy,
+                Err(error) => error,
+            },
+            error => error,
+        };
+        self.closing = false;
+        self.notice = Some(match error {
+            Error::Conflict => Notice::Conflict,
+            _ if session.is_uncertain() => Notice::Uncertain,
+            _ if session.is_closed() => Notice::Failed(Error::Closed),
+            Error::Service(Status::Access) => Notice::Reopen,
+            Error::ContentTooLarge => Notice::TooLarge,
+            error => Notice::Failed(error),
+        });
+        if error == Error::Conflict {
+            self.question(Ask::Conflict);
+        }
+    }
+
+    fn question(&mut self, ask: Ask) {
+        self.ask = Some(ask);
+        self.focus = Action::Keep;
+    }
+
+    fn load(&mut self, object: u64, revision: Option<u64>) {
+        let Some(session) = self.session.as_mut() else {
+            return;
+        };
+        let loaded = match revision {
+            Some(revision) => session.open_listed(&ListEntry {
+                object,
+                revision,
+                ..ListEntry::EMPTY
+            }),
+            None => session.open(object),
+        };
+        if let Err(error) = loaded {
+            if self.is_unsaved() {
+                return self.failed(error);
+            }
+            return self.empty(Some(match error {
+                Error::ContentTooLarge => Notice::TooLarge,
+                Error::Service(Status::Corrupt) | Error::Protocol { .. } => Notice::Damaged,
+                Error::Service(Status::Io) => Notice::Failed(error),
+                _ => Notice::Reopen,
+            }));
+        }
+        match read(session.draft().map_or(b"", |draft| draft.contents)) {
+            Ok(cells) => {
+                self.replace(cells);
+                self.phase = Phase::Open;
+                self.notice = None;
+            }
+            // Nothing stays loaded, so nothing can be saved over this file.
+            Err(notice) => self.empty(Some(notice)),
+        }
+    }
+
+    /// End the right and keep nothing of the file.
+    fn empty(&mut self, notice: Option<Notice>) {
+        if let Some(session) = self.session.as_mut() {
+            // Init ends the right as well, also when this connection is lost.
+            let _ = session.end_in_app(self.app);
+            let _ = session.discard_changes();
+            let _ = session.release();
+        }
+        if let Ok(cells) = read(b"") {
+            self.replace(cells);
+        }
+        self.phase = Phase::Empty;
+        self.notice = notice;
+        self.ask = None;
+        self.closing = false;
+    }
+
+    fn replace(&mut self, cells: Editor) {
+        self.changes += self.cells.generation();
+        self.cells = cells;
+        self.sent = 0;
+    }
+}

@@ -802,7 +802,9 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         from build_users import inspect_user
         binary = format_apps[format_app]
         app_target = TARGET / f"format-{format_app}"
-        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py")],
+        # The product table editor starts empty; this test slot has no document.
+        sample = ["--sample"] if format_app == "table-editor" else []
+        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"), *sample],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
         app_elf.parent.mkdir(parents=True, exist_ok=True)
