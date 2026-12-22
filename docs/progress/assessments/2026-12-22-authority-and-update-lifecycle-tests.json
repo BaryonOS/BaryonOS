@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "8b12b98e2c5c540ca5c168ced950894bc68b5d64",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/authority-restart-model",
+  "task": "Check authority across the replacement of a process and updates from start to start",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Two host tests cover gaps that planted faults showed: authority of every object kind after exit, replacement, close and revocation, and updates followed through their stored records. Host evidence only; the kernel and the loader that call this code are not covered. No criterion or acceptance requirement changes."
+}

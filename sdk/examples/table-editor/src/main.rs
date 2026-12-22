@@ -1,4 +1,4 @@
-//! Host-only file interoperability consumer, not a native Nieuw OS executable.
+//! Host-only file interoperability consumer, not a native Baryon OS executable.
 use std::io::{self, Read, Write};
 
 use nieuw_os_table_editor::{Limits, Table};

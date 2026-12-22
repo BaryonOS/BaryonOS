@@ -209,7 +209,7 @@ function toolScreen() {
 function ownNasPanel() {
   const condition = state.nas.state;
   const descriptions = {
-    unpaired: 'Nieuw OS begeleidt de koppeling met je eigen opslag. Begin met het vergelijken van de identiteit.',
+    unpaired: 'Baryon OS begeleidt de koppeling met je eigen opslag. Begin met het vergelijken van de identiteit.',
     verifying: 'Vergelijk deze voorbeeldidentiteit met de code op je NAS via een vertrouwd kanaal. Er is geen echt apparaat verbonden.',
     online: 'Je eigen opslag blijft in dezelfde omgeving beschikbaar. Alleen de dataset Huis is geselecteerd.',
     offline: state.nas.network === 'internet' && !state.nas.internetIdentity
@@ -251,7 +251,7 @@ function offerNasPanel() {
   const reserved = guests.reduce((sum, guest) => sum + guest.quotaGiB, 0);
   let content;
   if (paired && !ready) content = `${notice('Je bereikt deze NAS via internet. Extern beheer is nog niet beschikbaar; beheer ruimte lokaal op de NAS.', 'warning')}<p>De datakoppeling geeft geen beheerrechten. Lokale beheerders kunnen gastopslag zonder gasttoestemming intrekken en wissen.</p>`;
-  else if (!ready) content = `<p>Koppel eerst je eigen NAS lokaal. Dezelfde Nieuw OS-omgeving begeleidt vervolgens het aanbieden en beheren van ruimte.</p><div class="actions">${button('Ga naar Mijn NAS', 'nasView', 'primary', 'data-view="own"')}</div>`;
+  else if (!ready) content = `<p>Koppel eerst je eigen NAS lokaal. Dezelfde Baryon OS-omgeving begeleidt vervolgens het aanbieden en beheren van ruimte.</p><div class="actions">${button('Ga naar Mijn NAS', 'nasView', 'primary', 'data-view="own"')}</div>`;
   else if (!host.enabled || host.adminRole !== 'local-demo') content = `<p>Activeer de lokale voorbeeldbeheerrol voordat je ruimte aanbiedt. Je beheert quota en toegang; de datakoppeling zelf verleent geen beheerrechten.</p><p class="meta section-gap">Deze browserdemo simuleert een lokale beheerder. Echte beheeridentiteit en OS-authenticatie zijn nog te integreren.</p><div class="actions">${button('Activeer lokaal voorbeeldbeheer', 'enableNasHosting', 'primary')}</div>`;
   else content = `${status('Beheer op mijn NAS · simulatie')}<p class="section-gap"><strong>${host.capacityGiB - reserved} van ${host.capacityGiB} GiB</strong> beschikbaar om toe te wijzen.</p><div class="nas-invite-form"><label class="field">Naam van de gast<input id="nas-guest-label" maxlength="40" placeholder="Fictieve gastnaam" autocomplete="off"></label><label class="field">Aanbod in GiB<input id="nas-guest-quota" type="number" min="1" max="${host.capacityGiB - reserved}" value="${Math.min(10, host.capacityGiB - reserved)}" step="1"></label>${button('Maak voorbeelduitnodiging', 'inviteNasGuest', 'primary', reserved >= host.capacityGiB ? 'disabled' : '')}</div><ul class="grants-list nas-guests">${guests.map((guest) => {
     const record = host.guests.find((item) => item.id === guest.id);

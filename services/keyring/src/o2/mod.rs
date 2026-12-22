@@ -9,6 +9,7 @@
 //! model, not a native run.
 
 pub mod epoch;
+pub mod policy;
 pub mod records;
 pub mod recovery;
 pub mod rk;
