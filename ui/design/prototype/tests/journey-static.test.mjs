@@ -53,6 +53,7 @@ test('every animation of journey.css has its Reduced and contrast rule (ADR-MOTI
     assert.ok(rest.includes(rule), rule);
     rest = rest.replace(rule, '');
   }
+  assert.match(rest, /@media \(prefers-reduced-motion: reduce\) \{\s*\}/); // the two device rules stood in it
   assert.match(rd('../system/components.css'), /@keyframes ds-fade \{ from \{ opacity: 0; \} \}/);
   // Whatever else animates must be one of these classes, with a time from the tokens.
   const known = [...fades.split(', '), ...still.split(', '), boot];
