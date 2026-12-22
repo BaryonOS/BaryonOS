@@ -5,7 +5,7 @@ mod common;
 use common::{controller, Host, Port, INPUT_EPOCH};
 use nieuw_os_document_session::volume::ListEntry;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
-use nieuw_os_graphics::{blend, theme::rgb, tokens::light};
+use nieuw_os_graphics::{blend, probe, text::labels::UI, theme::rgb, tokens::light};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{
@@ -1420,5 +1420,42 @@ fn a_replayed_older_appearance_envelope_cannot_revert_the_contrast() {
         assert!(ui.view().high_contrast);
         assert_eq!(ui.deliver(appearance(1, false)), Err(Error::StaleInput));
         assert!(ui.view().high_contrast);
+    });
+}
+
+/// Every state above in every theme: each text is drawn whole and can be read.
+/// The shell has the same test in `window-session/tests/screen_matrix.rs`.
+#[test]
+fn every_text_is_whole_and_readable() {
+    // Remove an entry with the repair of its issue: #1634 and #1635.
+    let known = [UI.fs_item, UI.resume_desktop];
+    with_theme_controller(move |ui| {
+        ui.system_theme(false, true).unwrap();
+        let light = ui.view().workspace;
+        let mut wrong = std::collections::BTreeMap::<String, String>::new();
+        // The last size is the one before it at twice the scale.
+        for viewport in viewports().take(5) {
+            exercise_states(viewport, |name, dark| {
+                for theme in ["dark", "light", "contrast"] {
+                    let mut state = dark;
+                    state.high_contrast = theme == "contrast";
+                    if theme == "light" {
+                        state.workspace = light;
+                    }
+                    let texts = probe::record(|| drop(pixels(state)));
+                    assert!(!texts.is_empty(), "{name} draws no text");
+                    for t in texts {
+                        if t.lost > 0 || t.contrast < 450 {
+                            let place = format!("{name} {theme} {viewport:?}: {t:?}");
+                            wrong.insert(t.text, place);
+                        }
+                    }
+                }
+            });
+        }
+        for text in known {
+            assert!(wrong.remove(text).is_some(), "repaired: {text}");
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     });
 }
