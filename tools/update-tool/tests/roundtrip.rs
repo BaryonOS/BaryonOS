@@ -6,7 +6,9 @@ use std::{
     path::PathBuf,
     process::{Command, Output},
 };
-use update_core::{Header, MANIFEST_LEN, SECTOR, SLOT_A_IMAGE, SLOT_A_MANIFEST, STORE_SECTORS};
+use update_core::{
+    Header, HEADER_COPY_SECTOR, MANIFEST_LEN, SECTOR, SLOT_A_IMAGE, SLOT_A_MANIFEST, STORE_SECTORS,
+};
 
 fn tool(args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_update-tool"))
@@ -258,6 +260,10 @@ fn keygen_sign_verify_pack_round_trip() {
     );
     let bytes = fs::read(&store).unwrap();
     assert_eq!(bytes.len(), STORE_SECTORS as usize * SECTOR);
+    assert_eq!(
+        bytes[..SECTOR],
+        bytes[HEADER_COPY_SECTOR as usize * SECTOR..]
+    );
     let header = Header::decode(bytes[..SECTOR].try_into().unwrap()).unwrap();
     assert_eq!(
         header,

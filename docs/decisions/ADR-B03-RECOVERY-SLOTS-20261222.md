@@ -25,19 +25,35 @@ profiles only: no product profile, production key or real disk uses it.
 2. **Store layout version 2.** The header version becomes 2 and its table names
    six regions, in this order: slot A, slot B, inbox, recovery inbox, recovery
    slot 0, recovery slot 1. Each has 7 manifest sectors and 32768 image sectors
-   (16 MiB). The store has 196651 sectors (about 96 MiB). This replaces the slot
-   size and storage cost recorded in ADR-049.
-3. **No conversion.** A store of version 1 is refused, never reinterpreted. Only
-   disposable TEST stores of version 1 exist.
+   (16 MiB). A copy of the header follows recovery slot 1. The store has 196652
+   sectors (about 96 MiB). This replaces the slot size and storage cost recorded
+   in ADR-049.
+3. **No conversion.** The update service refuses a header of version 1. The loader
+   treats it like any header it cannot use: it reports the header as rejected and
+   tries slot A first. Slot A starts at the same sectors in both versions, so a
+   version 1 store can still start a verified slot A. Only disposable TEST stores
+   of version 1 exist.
 4. **Only the loader writes recovery slots.** The block grant of the update
    service ends at the first recovery slot (`SERVICE_SECTORS`). The service can
    place a new recovery image in the recovery inbox; the loader verifies it and
-   copies it when it raises the floor.
+   copies it when it raises the floor. The loader finds the store by sector 0, which
+   the service may write, or else by the header copy, which it may not. The service
+   or one damaged sector can therefore not make the recovery slots unreachable.
 5. **Read on need.** The loader reads recovery slots only when no release slot may
    run. A damaged recovery slot cannot delay or stop an ordinary boot. The
    selected image is read and verified again immediately before handover.
 6. **Lowest accepted version.** The recovery floor stays the maximum of the UEFI
    floor and a minimum compiled into the loader. The TEST loader uses 2.
+
+7. **Policy and bindings belong in this store.** The TEST policy ingress reads
+   the signed policy and the image bindings from files on the EFI partition,
+   which no process of the system can write. In the product they get regions in
+   this store, under the same split: the service writes a policy inbox, and only
+   the loader writes the two policy slots behind the grant. A recovery image is
+   checked against the signer table of the policy in force and needs no binding,
+   because a new policy must not make the existing recovery image unusable. The
+   regions are added together with their first reader and raise the header version
+   again; as in item 3, nothing is converted.
 
 **Not decided or built here:**
 
@@ -52,5 +68,6 @@ profiles only: no product profile, production key or real disk uses it.
 **Consequences:** a device needs about 96 MiB for system images. Release tooling
 must sign a recovery image of its own version with every release.
 
-**Rollback:** revert the change. Version 2 stores are then refused by the version
-1 reader; no user data is stored in this area.
+**Rollback:** revert the change. The version 1 update service refuses a version 2
+header. The version 1 loader rejects that header too, but still starts a verified
+slot A of at most 2 MiB. No user data is stored in this area.

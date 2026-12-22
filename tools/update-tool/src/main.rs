@@ -15,9 +15,9 @@ use std::{
 use update_core::{
     image_sector, manifest_for, manifest_sector, recovery_image_sector, recovery_manifest_sector,
     verify_image, verify_manifest, verify_role, Header, Manifest, SigningKeys, TrustAnchors,
-    ED25519_PUBLIC, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MAX_IMAGE_LEN, MLDSA65_PUBLIC,
-    RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, STORE_SECTORS, TARGET_KERNEL,
-    TARGET_RECOVERY,
+    ED25519_PUBLIC, HEADER_COPY_SECTOR, HEADER_SECTOR, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN,
+    MAX_IMAGE_LEN, MLDSA65_PUBLIC, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR,
+    STORE_SECTORS, TARGET_KERNEL, TARGET_RECOVERY,
 };
 
 type Options = BTreeMap<String, String>;
@@ -338,7 +338,8 @@ fn pack(options: &Options) -> Result<(), String> {
         generation: number(options, "generation", Some(1))?,
     };
     let mut store = vec![0u8; STORE_SECTORS as usize * SECTOR];
-    place(&mut store, 0, &header.encode());
+    place(&mut store, HEADER_SECTOR, &header.encode());
+    place(&mut store, HEADER_COPY_SECTOR, &header.encode());
     for (name, manifest_at, image_at, target) in [
         ("slot-a", manifest_sector(0), image_sector(0), TARGET_KERNEL),
         ("slot-b", manifest_sector(1), image_sector(1), TARGET_KERNEL),

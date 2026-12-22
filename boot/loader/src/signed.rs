@@ -27,7 +27,7 @@ use update_core::{choose, Choice};
 use update_core::{recovery_image_sector, recovery_manifest_sector};
 use update_core::{
     image_sector, image_sectors, manifest_sector, verify_image,
-    Header, Manifest, Reject, SlotResult, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
+    Header, Manifest, Reject, SlotResult, HEADER_COPY_SECTOR, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
     STORE_MAGIC, STORE_SECTORS,
 };
 
@@ -126,7 +126,10 @@ fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
         return Err(b"LOCATE_BLOCK_IO");
     }
     let mut found = None;
-    for index in 0..count.min(MAX_HANDLES) {
+    // Every device is tried for the first header before any for the copy.
+    let headers = [HEADER_SECTOR, HEADER_COPY_SECTOR];
+    let count = count.min(MAX_HANDLES);
+    for (sector, index) in headers.into_iter().flat_map(|s| (0..count).map(move |i| (s, i))) {
         // SAFETY: The firmware filled `count` handles into the pool buffer.
         let handle = unsafe { *handles.add(index) };
         let Ok(protocol) = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)
@@ -150,7 +153,7 @@ fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
             protocol,
             media_id: media.media_id,
         };
-        if store.read(HEADER_SECTOR, 1, scratch).is_err() {
+        if store.read(sector, 1, scratch).is_err() {
             continue;
         }
         // SAFETY: The firmware wrote one sector into our scratch page.
@@ -213,11 +216,12 @@ fn raise_floor<const N: usize>(fw: &Firmware, mut name: [u16; N], version: u64) 
     check(status, b"FLOOR_WRITE")
 }
 
-/// The store header is a hint only; a bad one reads as slot A first.
-fn header(scratch: u64) -> Header {
-    // SAFETY: `locate` left the matching header sector in the scratch page.
+/// The store header is a hint only; a bad or unreadable one reads as slot A first.
+fn header(store: &Store, scratch: u64) -> Header {
+    let read = store.read(HEADER_SECTOR, 1, scratch);
+    // SAFETY: One sector of our own scratch page, initialised by `locate`.
     let header_bytes = unsafe { &*(scratch as *const [u8; SECTOR]) };
-    Header::decode(header_bytes).unwrap_or_else(|_| {
+    read.and_then(|()| Header::decode(header_bytes)).unwrap_or_else(|_| {
         serial::write(b"BOOT:HEADER:REJECTED:FORMAT\n");
         Header {
             active: 0,
@@ -248,7 +252,7 @@ fn image(
     store.read(sector, sectors, file_address)?;
     let length = manifest.image_length as usize;
     // SAFETY: The file buffer is a dedicated MAX_FILE_SIZE allocation (at least
-    // MAX_IMAGE_LEN, asserted above); the firmware wrote sectors * 512 >= length bytes; no other view exists.
+    // MAX_IMAGE_LEN, asserted below); the firmware wrote sectors * 512 >= length bytes; no other view exists.
     let bytes = unsafe { core::slice::from_raw_parts(file_address as *const u8, length) };
     verify_image(manifest, bytes)?;
     // A correctly signed image the loader cannot load is still not a valid
@@ -411,7 +415,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
         // An unsigned ESP kernel is never an alternative for this loader.
         fail(b"NO_STORE");
     };
-    let header = header(scratch);
+    let header = header(&store, scratch);
     serial::write(b"BOOT:FLOOR:");
     serial::decimal(floor);
     serial::write(b"\n");
@@ -510,7 +514,7 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
     let Some(store) = locate(fw, scratch)? else {
         fail(b"NO_STORE");
     };
-    let header = header(scratch);
+    let header = header(&store, scratch);
     let uefi_floor = floor(fw, FLOOR_NAME)?;
     let (tpm, tcg2) = super::tpm_probe::classify(fw);
     // `SlotView` means manifest and image verified, so verify both images.

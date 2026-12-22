@@ -83,6 +83,12 @@ CASES = {
     "recovery-unused": dict(loader="product", slots=("a",), active="A", mutate=[("flip_image", "recovery-1", 1000)],
                             floor=1, tpm=False, recovery=("r3", "r2"),
                             lines=(EMPTY_B, "BOOT:TPM:ABSENT", *FLOOR_1), boots=True),
+    # The first header, which the update service may write, is lost: its copy still leads to recovery.
+    "recovery-header-lost": dict(loader="product", slots=("a",), active="A",
+                                 mutate=[("flip_header",), ("flip_image", "A", 1000)], floor=1, tpm=False,
+                                 recovery=("r2",),
+                                 lines=("BOOT:HEADER:REJECTED:FORMAT", LOST_A, EMPTY_B, EMPTY_R1, "BOOT:TPM:ABSENT",
+                                        "BOOT:FAIL:NO_VALID_SLOT", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
     # Below the compiled-in minimum, which an NVRAM reset cannot lower.
     "recovery-old": dict(loader="product", slots=("a",), active="A", mutate=[], floor=None, tpm=False,
                          recovery=("r1",),
