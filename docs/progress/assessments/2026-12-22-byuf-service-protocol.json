@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "a5d99333703ba718381a7725851223f439794614",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-service",
+  "task": "Add the request handling of the BYUF project service",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The typed protocol passes host tests on the real key and volume handlers. No native process, grants or Files integration exist, so FR-A01 and FR-A02 stay open."
+}
