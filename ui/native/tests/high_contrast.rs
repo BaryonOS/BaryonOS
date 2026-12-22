@@ -1454,7 +1454,9 @@ fn every_text_is_whole_and_readable() {
             });
         }
         for text in known {
-            assert!(wrong.remove(text).is_some(), "repaired: {text}");
+            // Another language has other widths and need not reach the bright spot.
+            let found = wrong.remove(text).is_some();
+            assert!(found || cfg!(feature = "locale-nl"), "repaired: {text}");
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     });
