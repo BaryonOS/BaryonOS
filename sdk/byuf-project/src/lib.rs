@@ -4,7 +4,7 @@
 //! No global handles, key caching, automatic format conversion or fallback.
 extern crate alloc;
 mod keys;
-use alloc::vec::Vec;
+use alloc::{vec, vec::Vec};
 use baryon_format::{Bytes, Domain, Error as Format, Head, Project, Storage, IMAGE, INDEX, TEXT};
 use keys::Bound;
 pub use keys::{fill, Broker};
@@ -163,7 +163,15 @@ impl<T: Transport> Broker<T> {
         if draft.loaded_revision != stat.revision {
             return Err(StorageError::Conflict.into());
         }
-        let b = draft.contents;
+        self.authenticated(draft.contents, stat.version_revision, f)
+    }
+    /// Open project bytes that the volume stored as content revision `version`.
+    fn authenticated<R>(
+        &mut self,
+        b: &[u8],
+        version: u64,
+        f: impl FnOnce(&Project, &mut Buffer<'_>, &mut Bound<'_, T>) -> Core<R>,
+    ) -> Result<R> {
         if identify(b) != Some(Kind::Project) || b[13] != 3 {
             return Err(Error::Unsupported);
         }
@@ -176,7 +184,7 @@ impl<T: Transport> Broker<T> {
         };
         let mut keys = Bound {
             broker: self,
-            version: stat.version_revision,
+            version,
             head: Some(head),
             rng: None,
         };
@@ -261,6 +269,65 @@ impl<T: Transport> Broker<T> {
         } else {
             false
         };
+        self.commit(doc, parts, parity, rng)
+    }
+
+    /// Restore an older version of the open document. `selector` 1 is the most
+    /// recent retained version. The old bytes are bound to their own revision,
+    /// so authenticate all of them there and seal the parts as a new revision.
+    /// The current version may be damaged and stays in the history. The v7
+    /// RESTORE operation must not be used: its copy cannot be opened.
+    pub fn restore<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        selector: usize,
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
+        self.permit(Domain::Content)?;
+        self.permit(Domain::Search)?;
+        if doc.is_dirty() {
+            return Err(StorageError::UnsavedChanges.into());
+        }
+        let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
+        let loaded = draft.loaded_revision;
+        self.check_object(draft.object)?;
+        let stat = doc.metadata()?;
+        let mut old = vec![0; MAX_BYTES];
+        let n = doc.read_history(loaded, selector, &mut old)?;
+        // The read above proved that `loaded` is current and `selector` exists.
+        if stat.revision != loaded {
+            return Err(StorageError::Conflict.into());
+        }
+        let version = stat.history[selector - 1].revision;
+        let (markdown, png, index, parity) =
+            self.authenticated(&old[..n], version, |p, s, k| {
+                p.verify(s, k)?;
+                let png = match p.blocks(IMAGE) {
+                    0 => Bytes::default(),
+                    _ => p.read(s, k, IMAGE, 0)?,
+                };
+                Ok((
+                    p.read(s, k, TEXT, 0)?,
+                    png,
+                    p.read(s, k, INDEX, 0)?,
+                    p.has_parity(),
+                ))
+            })?;
+        let parts = Parts {
+            markdown: &markdown,
+            png: &png,
+            index: &index,
+        };
+        self.commit(doc, parts, parity, rng)
+    }
+
+    fn commit<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        parts: Parts<'_>,
+        parity: bool,
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
         let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
         self.check_object(draft.object)?;
         if !doc.has_saved_document() && !draft.contents.is_empty() {

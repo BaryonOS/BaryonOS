@@ -353,6 +353,64 @@ fn roundtrip() {
     editor
         .with_part(&mut check, Part::Markdown, |x| assert_eq!(x, b"pending"))
         .unwrap();
+    // Revisions 1 to 4 are Draft (no image), text, retained and pending.
+    // An unused selector, a missing grant and failed entropy change nothing.
+    let pending = check.draft().unwrap().contents.to_vec();
+    for selector in [0, 4, usize::MAX] {
+        assert!(editor.restore(&mut check, selector, &mut rng).is_err());
+    }
+    for (content, search) in [(Some(0), None), (None, Some(2)), (Some(3), Some(2))] {
+        assert_eq!(
+            broker(&host, content, search).restore(&mut check, 2, &mut rng),
+            Err(Error::Format(Format::Authorization))
+        );
+    }
+    assert_eq!(
+        editor.restore(&mut check, 2, &mut |_| Err(Format::Locked)),
+        Err(Error::Format(Format::Locked))
+    );
+    assert!(!check.is_dirty());
+    assert_eq!(check.draft().unwrap().contents, pending);
+    // Selector 2 is revision 2. It becomes revision 5 and opens in a new session.
+    assert_eq!(
+        editor.restore(&mut check, 2, &mut rng),
+        Ok(SaveOutcome::Saved { revision: 5 })
+    );
+    let mut later_mem = buffers();
+    let mut later = document(&host, &mut later_mem);
+    editor.open(&mut later, 0).unwrap();
+    for (part, expected) in [(Part::Markdown, text.as_slice()), (Part::Png, PNG)] {
+        editor
+            .with_part(&mut later, part, |x| assert_eq!(x, expected))
+            .unwrap();
+    }
+    assert!(editor.search(&mut later, "orchard").unwrap());
+    // The replaced version is kept and can be restored too.
+    assert_eq!(
+        editor.restore(&mut later, 1, &mut rng),
+        Ok(SaveOutcome::Saved { revision: 6 })
+    );
+    editor
+        .with_part(&mut later, Part::Markdown, |x| assert_eq!(x, b"pending"))
+        .unwrap();
+    // The other session is stale now and cannot restore over the newer revision.
+    assert_eq!(
+        editor.restore(&mut check, 1, &mut rng),
+        Err(Error::Volume(VolumeError::Conflict))
+    );
+    // The volume's own RESTORE copies bytes that are bound to another revision.
+    later.restore_history(6, 1).unwrap();
+    assert!(editor.open(&mut check, 0).is_err());
+    // The broker recovers from that unreadable current version.
+    assert_eq!(
+        editor.restore(&mut later, 1, &mut rng),
+        Ok(SaveOutcome::Saved { revision: 8 })
+    );
+    editor
+        .with_part(&mut later, Part::Markdown, |x| assert_eq!(x, b"pending"))
+        .unwrap();
+    check.release().unwrap();
+    editor.open(&mut check, 0).unwrap();
     host.borrow_mut().keys = Keys::new();
     assert!(editor.search(&mut check, "orchard").is_err());
     assert!(editor
