@@ -274,7 +274,7 @@ def build_users(kind="probe", *, short_poll=False, sdk_runtime=False, document_s
         manifest["document_session"] = document_session
         if sdk_runtime:
             manifest["sdk_dependency"] = {"package_id": SDK_DEPENDENCY_ID,
-                                          "source_artifact": str(selected),
+                                          "source_artifact": selected.relative_to(BUILD).as_posix(),
                                           "artifact_sha256": sha256(zeroize_library)}
             manifest["module_sha256"]["userspace/sdk_probe_runtime.rs"] = sha256(ROOT / "userspace/sdk_probe_runtime.rs")
             for module in sorted((ROOT / "sdk/runtime/src").glob("*.rs")):

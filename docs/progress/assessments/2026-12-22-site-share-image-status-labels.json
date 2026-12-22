@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "ba8400a27d79aec7303a664ed86da08d29d68bae",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/site-share-image-status-labels",
+  "task": "Sharing image and the form of the four status labels for the website",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Two design parts for the visitor site: a 1200 by 630 sharing image built from the existing lockup and first-light ground, and a shape mark for the four states of a claim in site.css. Documented in BRAND.md. No criterion or acceptance requirement gains points: website design only, checked in a browser, no native evidence."
+}

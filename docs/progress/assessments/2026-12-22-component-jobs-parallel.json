@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "66910b9107ca709c455b4624cb4fbb6b9f8d57b2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/component-jobs-parallel",
+  "task": "Let the component tests of a merge group start at once and count as waiting work (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The limit of four parallel component jobs is removed; tests, names and required checks do not change."
+}

@@ -111,7 +111,7 @@ export function initShell(ctx) {
     ctx.live(ok ? J.access.edited(files.get(d)?.name ?? d) : J.access.refused)
     if (ok) {
       refresh('notities')
-      // metaphor: the key turns (the chip slides out of where Bewerken was); reduced motion: duration tokens are 0 ms
+      // metaphor: the key turns (the chip slides out of where Bewerken was); Reduced: it only fades; None: 0 ms
       const chip = nodes.get(id)?.node.querySelector('.jr-edit-on')
       if (chip) { chip.dataset.anim = ''; setTimeout(() => chip.removeAttribute('data-anim'), 400) }
       nodes.get(id)?.node.querySelector('#jr-note')?.focus()

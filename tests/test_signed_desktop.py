@@ -37,6 +37,26 @@ class SignedDesktop(TestCase):
                     mock.patch.object(build, "ensure_lockfile"), mock.patch.object(build, "source_hash", return_value="a"):
                 build.build(build.SIGNED_DESKTOP_LOADER, kernel)
 
+    def test_a_display_fault_waits_until_the_new_compositor_took_over(self):
+        faults = rsd.DisplayFaults(Path("."), 0, connect=lambda *_: (mock.Mock(), None))
+        shown = b"WINDOW:SETTINGS:SHOWN:%d\n" % rsd.net.RELINK_SHOWN
+        restart, recovered = b"WINDOW:RESTART_GENERATION:0002\n", b"WINDOW:RECOVERIES:0001\n"
+        for serial, sent in ((b"", 0), (shown, 1), (shown + restart, 1), (shown + restart + shown, 1),
+                             (shown + restart + shown + recovered, 2), (shown + restart + shown + recovered, 2)):
+            faults(serial, None)
+            self.assertEqual(len(faults.actions), sent)
+
+    def test_the_display_case_needs_all_restarts_and_the_reason(self):
+        fault, restart = b"WINDOW:FAULT_SLOT:0004\n", b"WINDOW:RESTART_GENERATION:2\n"
+        first = b"SESSION:RESTARTS=0:TOTAL=0:PREVIOUS=NONE\n" + (fault + restart) * 3 + fault + b"SESSION:RESTART\n"
+        second = b"SESSION:RESTARTS=1:TOTAL=1:PREVIOUS=FAILED:CODE=INIT_EXIT:SECONDS=7\n"
+        serial = rsd.SIGNED + first + rsd.SIGNED + second
+        with mock.patch.object(rsd.net, "evaluate_product", return_value=(True, None)):
+            self.assertTrue(rsd.display_verdict(serial)[0])
+            for wrong in (serial.replace(fault, b"", 1), serial.replace(restart, b"", 1), serial.replace(b"INIT_EXIT", b""),
+                          serial + rsd.SIGNED, serial.replace(b"SESSION:RESTART\n", b"")):
+                self.assertFalse(rsd.display_verdict(wrong)[0])
+
 
 if __name__ == "__main__":
     main()

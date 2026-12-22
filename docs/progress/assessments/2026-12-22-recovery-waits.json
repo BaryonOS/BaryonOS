@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "18efca14ffd3c89ad97245d145181c52b40dcd01",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/recovery-waits",
+  "task": "State one rule for waits during recovery in the service recovery contract",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The contract gains one rule: a recovery step depends only on the kernel, the processes it replaces and time. Native runs with one looping process showed steps that do not meet it yet; nothing is implemented and no criterion is accepted."
+}
