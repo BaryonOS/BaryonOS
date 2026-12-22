@@ -117,7 +117,7 @@ class Layout(unittest.TestCase):
         before = bytearray(disk.STORE_SIZE)
         before[:8] = disk.STORE_MAGIC
         struct.pack_into("<IIQ", before, 8, disk.STORE_VERSION, 0, 1)
-        struct.pack_into("<18I", before, 24, *disk.TABLE)
+        struct.pack_into(f"<{len(disk.TABLE)}I", before, 24, *disk.TABLE)
         after = bytearray(before)
         struct.pack_into("<IIQ", after, 8, disk.STORE_VERSION, 1, 2)
         at = disk.SLOT_B_MANIFEST * disk.SECTOR
@@ -161,7 +161,7 @@ class Layout(unittest.TestCase):
         header = bytearray(disk.SECTOR)
         header[:8] = disk.STORE_MAGIC
         struct.pack_into("<IIQ", header, 8, disk.STORE_VERSION, 1, 7)
-        struct.pack_into("<18I", header, 24, *disk.TABLE)
+        struct.pack_into(f"<{len(disk.TABLE)}I", header, 24, *disk.TABLE)
         self.assertEqual(disk.parse_header(bytes(header)), {"active": 1, "generation": 7})
         wrong = bytearray(header)
         struct.pack_into("<I", wrong, 28, disk.SLOT_A_IMAGE + 1)
@@ -190,7 +190,7 @@ class Layout(unittest.TestCase):
         store = bytearray(disk.STORE_SIZE)
         store[:8] = disk.STORE_MAGIC
         struct.pack_into("<IIQ", store, 8, disk.STORE_VERSION, 0, 1)
-        struct.pack_into("<18I", store, 24, *disk.TABLE)
+        struct.pack_into(f"<{len(disk.TABLE)}I", store, 24, *disk.TABLE)
         image = bytes(range(256)) * 20  # 5120 bytes
         import hashlib
         manifest = bytearray(disk.MANIFEST_LEN)

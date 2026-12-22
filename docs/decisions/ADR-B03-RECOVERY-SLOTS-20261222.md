@@ -39,6 +39,16 @@ profiles only: no product profile, production key or real disk uses it.
 6. **Lowest accepted version.** The recovery floor stays the maximum of the UEFI
    floor and a minimum compiled into the loader. The TEST loader uses 2.
 
+7. **Policy and bindings belong in this store.** The TEST policy ingress reads
+   the signed policy and the image bindings from files on the EFI partition,
+   which no process of the system can write. In the product they get regions in
+   this store, under the same split: the service writes a policy inbox, and only
+   the loader writes the two policy slots behind the grant. A recovery image is
+   checked against the signer table of the policy in force and needs no binding,
+   because a new policy must not make the existing recovery image unusable. The
+   regions are added together with their first reader and raise the header version
+   again; as in item 3, nothing is converted.
+
 **Not decided or built here:**
 
 - The loader still writes nothing: installing a recovery image, raising the

@@ -47,7 +47,7 @@ def fixture_store():
     store = bytearray(disk.STORE_SIZE)
     store[:8] = disk.STORE_MAGIC
     struct.pack_into("<IIQ", store, 8, disk.STORE_VERSION, 0, 1)
-    struct.pack_into("<18I", store, 24, *disk.TABLE)
+    struct.pack_into(f"<{len(disk.TABLE)}I", store, 24, *disk.TABLE)
     start = disk.SLOT_A_MANIFEST * disk.SECTOR
     store[start:start + len(manifest)] = manifest
     start = disk.SLOT_A_IMAGE * disk.SECTOR
