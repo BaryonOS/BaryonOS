@@ -1597,64 +1597,6 @@ impl<'a> Frame<'a> {
         Ok(count)
     }
 
-    // One shared copy; a closure stores all its arguments twice at every call.
-    #[inline(never)]
-    #[allow(clippy::too_many_arguments)]
-    fn push_node(
-        &self,
-        visit: &mut dyn FnMut(SemanticNode<'a>),
-        id: SemanticId,
-        parent: Option<SemanticId>,
-        role: Role,
-        label: &'a str,
-        value: Option<&'a str>,
-        bounds: Rect,
-        focus: Option<Focus>,
-        enabled: bool,
-    ) {
-        visit(SemanticNode {
-            id,
-            parent,
-            role,
-            label,
-            value,
-            bounds: if id == SemanticId::Window {
-                // The viewport is already in physical pixels; layout
-                // rectangles below are logical and need one conversion.
-                bounds
-            } else {
-                bounds.physical(self.view.viewport.scale())
-            },
-            focused: focus == Some(self.view.focus),
-            enabled,
-            masked: None,
-            actions: SemanticActions {
-                activate: enabled && matches!(role, Role::Button | Role::ListItem),
-                set_value: enabled
-                    && role == Role::TextEditor
-                    && (self.view.editable || id == SemanticId::LibrarySearch),
-            },
-            read_only: (role == Role::TextEditor
-                && !self.view.editable
-                && id != SemanticId::LibrarySearch)
-                || (role == Role::ListItem && value.is_some()),
-            selection: if id == SemanticId::Document {
-                Some((self.view.anchor, self.view.caret))
-            } else {
-                None
-            },
-            progress: if role == Role::Status {
-                if let Status::Saving { completed, total } = self.view.status {
-                    Some((completed, total))
-                } else {
-                    None
-                }
-            } else {
-                None
-            },
-        });
-    }
-
     // Share one traversal between sizing and emission in the bounded native executable.
     #[inline(never)]
     fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
@@ -1714,67 +1656,28 @@ impl<'a> Frame<'a> {
             }
             return;
         }
-        if let Some(menu) = self
-            .view
-            .document_menu
-            .filter(|_| self.view.screen == Screen::Editor && !self.view.saving)
-        {
-            visit(SemanticNode {
-                id: SemanticId::Window,
-                role: Role::Window,
-                label: UI.files,
-                bounds: self.view.viewport.bounds(),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
-            visit(SemanticNode {
-                id: SemanticId::DocumentMenuDialog,
-                parent: Some(SemanticId::Window),
-                role: Role::Dialog,
-                label: UI.editor_actions,
-                bounds: menu.bounds.physical(self.view.viewport.scale()),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
-            // Reading order; Verwijderen sits left of Annuleren on the last row.
-            for (index, id) in [
-                (0, SemanticId::SelectAll),
-                (1, SemanticId::DocumentTool),
-                (2, SemanticId::Save),
-                (4, SemanticId::DeleteDocument),
-                (3, SemanticId::CancelDocumentMenu),
-            ] {
-                let enabled = self.view.menu_enabled(index);
-                visit(SemanticNode {
-                    id,
-                    parent: Some(SemanticId::DocumentMenuDialog),
-                    role: Role::Button,
-                    label: menu_label(index, self.view.tool),
-                    bounds: menu.item(index).physical(self.view.viewport.scale()),
-                    enabled,
-                    focused: menu.selected == index,
-                    actions: SemanticActions {
-                        activate: enabled,
-                        set_value: false,
-                    },
-                    ..SemanticNode::EMPTY
-                });
-            }
-            visit(SemanticNode {
-                id: SemanticId::Status,
-                parent: Some(SemanticId::Window),
-                role: Role::Status,
-                label: self.status_text(),
-                bounds: self.status_area().physical(self.view.viewport.scale()),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
-            return;
-        }
+        let mut out = Nodes {
+            view: &self.view,
+            visit,
+        };
+        // The first four are constant for most nodes, so the call takes one
+        // reference to read-only data for them.
         macro_rules! push {
-            ($($field:expr),* $(,)?) => { self.push_node(visit, $($field),*) };
+            ($id:expr, $parent:expr, $role:expr, $label:expr, $value:expr, $bounds:expr, $focus:expr, $enabled:expr $(,)?) => {
+                out.push(
+                    &NodeKind {
+                        id: $id,
+                        parent: $parent,
+                        role: $role,
+                        focus: $focus,
+                    },
+                    $label,
+                    $value,
+                    $bounds,
+                    $enabled,
+                )
+            };
         }
-        let l = &self.layout;
         push!(
             SemanticId::Window,
             None,
@@ -1785,6 +1688,53 @@ impl<'a> Frame<'a> {
             None,
             true,
         );
+        if let Some(menu) = self
+            .view
+            .document_menu
+            .filter(|_| self.view.screen == Screen::Editor && !self.view.saving)
+        {
+            push!(
+                SemanticId::DocumentMenuDialog,
+                Some(SemanticId::Window),
+                Role::Dialog,
+                UI.editor_actions,
+                None,
+                menu.bounds,
+                None,
+                true,
+            );
+            // Reading order; Verwijderen sits left of Annuleren on the last row.
+            for (index, id) in [
+                (0, SemanticId::SelectAll),
+                (1, SemanticId::DocumentTool),
+                (2, SemanticId::Save),
+                (4, SemanticId::DeleteDocument),
+                (3, SemanticId::CancelDocumentMenu),
+            ] {
+                push!(
+                    id,
+                    Some(SemanticId::DocumentMenuDialog),
+                    Role::Button,
+                    menu_label(index, self.view.tool),
+                    None,
+                    menu.item(index),
+                    // The open menu has its own selection.
+                    (menu.selected == index).then_some(self.view.focus),
+                    self.view.menu_enabled(index),
+                );
+            }
+            (out.visit)(SemanticNode {
+                id: SemanticId::Status,
+                parent: Some(SemanticId::Window),
+                role: Role::Status,
+                label: self.status_text(),
+                bounds: self.status_area().physical(self.view.viewport.scale()),
+                enabled: true,
+                ..SemanticNode::EMPTY
+            });
+            return;
+        }
+        let l = &self.layout;
         match self.view.screen {
             Screen::Material => {
                 push!(
@@ -2067,7 +2017,7 @@ impl<'a> Frame<'a> {
             | Screen::Deleted
             | Screen::ConfirmPurge => {
                 let workspace = self.view.workspace;
-                let parent = Some(SemanticId::Window);
+                const PARENT: Option<SemanticId> = Some(SemanticId::Window);
                 let heading = match self.view.screen {
                     Screen::Rename => Some((rename_heading(self.view), None)),
                     Screen::History => Some((UI.editor_versions, Some(UI.editor_restore_help))),
@@ -2078,7 +2028,7 @@ impl<'a> Frame<'a> {
                 if let Some((title, warning)) = heading {
                     push!(
                         SemanticId::Heading,
-                        parent,
+                        PARENT,
                         Role::Heading,
                         title,
                         warning,
@@ -2098,7 +2048,7 @@ impl<'a> Frame<'a> {
                     {
                         push!(
                             SemanticId::DeletedItem(entry.object),
-                            parent,
+                            PARENT,
                             Role::Button,
                             workspace.deleted_labels[i].as_str(),
                             None,
@@ -2110,7 +2060,7 @@ impl<'a> Frame<'a> {
                     if workspace.deleted().is_empty() {
                         push!(
                             SemanticId::HistoryPreview,
-                            parent,
+                            PARENT,
                             Role::Status,
                             UI.fs_deleted_empty,
                             None,
@@ -2123,7 +2073,7 @@ impl<'a> Frame<'a> {
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
                     push!(
                         SemanticId::FormInput,
-                        parent,
+                        PARENT,
                         Role::TextEditor,
                         if self.view.screen == Screen::Rename {
                             UI.editor_name
@@ -2142,7 +2092,7 @@ impl<'a> Frame<'a> {
                             .unwrap_or(UI.fs_unreadable_name);
                         push!(
                             SemanticId::CollectionSlot(i),
-                            parent,
+                            PARENT,
                             Role::Button,
                             if name.is_empty() {
                                 UI.new_project
@@ -2161,7 +2111,7 @@ impl<'a> Frame<'a> {
                     if page.top > 0 || page.more() {
                         push!(
                             SemanticId::PreviousPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.compare_previous,
                             None,
@@ -2171,7 +2121,7 @@ impl<'a> Frame<'a> {
                         );
                         push!(
                             SemanticId::NextPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.compare_next,
                             None,
@@ -2184,7 +2134,7 @@ impl<'a> Frame<'a> {
                         for i in 1..=stat.history_count.min(volume_core::HISTORY) {
                             push!(
                                 SemanticId::HistoryVersion(i),
-                                parent,
+                                PARENT,
                                 Role::Button,
                                 if i == 1 {
                                     UI.editor_previous
@@ -2206,7 +2156,7 @@ impl<'a> Frame<'a> {
                         .map(|proposed| (self.view.contents.unwrap_or(""), proposed));
                     push!(
                         SemanticId::HistoryPreview,
-                        parent,
+                        PARENT,
                         Role::Text,
                         UI.compare,
                         Some(match texts {
@@ -2222,7 +2172,7 @@ impl<'a> Frame<'a> {
                         for (side, label) in workspace.comparison_sides.iter().enumerate() {
                             push!(
                                 SemanticId::Comparison(2 * LINES + side),
-                                parent,
+                                PARENT,
                                 Role::Text,
                                 label.as_str(),
                                 None,
@@ -2251,7 +2201,7 @@ impl<'a> Frame<'a> {
                             Line::Whole | Line::Caption(_) => {
                                 push!(
                                     SemanticId::Comparison(at * 2),
-                                    parent,
+                                    PARENT,
                                     Role::Heading,
                                     match line {
                                         Line::Whole => UI.compare_whole,
@@ -2275,7 +2225,7 @@ impl<'a> Frame<'a> {
                             };
                             push!(
                                 SemanticId::Comparison(at * 2 + side),
-                                parent,
+                                PARENT,
                                 Role::Text,
                                 match side {
                                     _ if same => UI.compare_same,
@@ -2310,7 +2260,7 @@ impl<'a> Frame<'a> {
                         };
                         push!(
                             SemanticId::FilterSlot(i),
-                            parent,
+                            PARENT,
                             Role::Button,
                             label,
                             None,
@@ -2324,7 +2274,7 @@ impl<'a> Frame<'a> {
                     let any = self.view.editable && !workspace.deleted().is_empty();
                     push!(
                         SemanticId::RestoreDeleted,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.fs_restore,
                         None,
@@ -2334,7 +2284,7 @@ impl<'a> Frame<'a> {
                     );
                     push!(
                         SemanticId::FormConfirm,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.fs_purge_short,
                         None,
@@ -2347,7 +2297,7 @@ impl<'a> Frame<'a> {
                         let top = workspace.deleted_scroll();
                         push!(
                             SemanticId::PreviousPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.fs_previous,
                             None,
@@ -2357,7 +2307,7 @@ impl<'a> Frame<'a> {
                         );
                         push!(
                             SemanticId::NextPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.fs_next,
                             None,
@@ -2369,7 +2319,7 @@ impl<'a> Frame<'a> {
                 }
                 push!(
                     SemanticId::FormCancel,
-                    parent,
+                    PARENT,
                     Role::Button,
                     match self.view.screen {
                         Screen::ConfirmPurge => UI.editor_cancel,
@@ -2384,7 +2334,7 @@ impl<'a> Frame<'a> {
                 if self.view.screen == Screen::ConfirmPurge {
                     push!(
                         SemanticId::FormConfirm,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.fs_purge,
                         workspace
@@ -2400,7 +2350,7 @@ impl<'a> Frame<'a> {
                 if self.view.screen == Screen::History {
                     push!(
                         SemanticId::RestoreHistory,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.editor_restore,
                         None,
@@ -2412,7 +2362,7 @@ impl<'a> Frame<'a> {
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
                     push!(
                         SemanticId::FormConfirm,
-                        parent,
+                        PARENT,
                         Role::Button,
                         if self.view.screen == Screen::Rename {
                             UI.editor_apply_name
@@ -2483,6 +2433,79 @@ impl<'a> Frame<'a> {
             None,
             true,
         );
+    }
+}
+
+/// What a semantic node is; `Nodes::push` adds what it shows now.
+struct NodeKind {
+    id: SemanticId,
+    parent: Option<SemanticId>,
+    role: Role,
+    focus: Option<Focus>,
+}
+struct Nodes<'f, 'a> {
+    view: &'f View<'a>,
+    visit: &'f mut dyn FnMut(SemanticNode<'a>),
+}
+impl<'a> Nodes<'_, 'a> {
+    // One shared copy; a closure stores all its arguments twice at every call.
+    #[inline(never)]
+    fn push(
+        &mut self,
+        kind: &NodeKind,
+        label: &'a str,
+        value: Option<&'a str>,
+        bounds: Rect,
+        enabled: bool,
+    ) {
+        let &NodeKind {
+            id,
+            parent,
+            role,
+            focus,
+        } = kind;
+        let view = self.view;
+        (self.visit)(SemanticNode {
+            id,
+            parent,
+            role,
+            label,
+            value,
+            bounds: if id == SemanticId::Window {
+                // The viewport is already in physical pixels; layout
+                // rectangles are logical and need one conversion.
+                bounds
+            } else {
+                bounds.physical(view.viewport.scale())
+            },
+            focused: focus == Some(view.focus),
+            enabled,
+            masked: None,
+            actions: SemanticActions {
+                activate: enabled && matches!(role, Role::Button | Role::ListItem),
+                set_value: enabled
+                    && role == Role::TextEditor
+                    && (view.editable || id == SemanticId::LibrarySearch),
+            },
+            read_only: (role == Role::TextEditor
+                && !view.editable
+                && id != SemanticId::LibrarySearch)
+                || (role == Role::ListItem && value.is_some()),
+            selection: if id == SemanticId::Document {
+                Some((view.anchor, view.caret))
+            } else {
+                None
+            },
+            progress: if role == Role::Status {
+                if let Status::Saving { completed, total } = view.status {
+                    Some((completed, total))
+                } else {
+                    None
+                }
+            } else {
+                None
+            },
+        });
     }
 }
 
