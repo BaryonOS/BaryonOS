@@ -532,6 +532,7 @@ def check_messages(code, english, errors, notices):
         status = message.get("status")
         if not isinstance(status, str) or status not in STATUSES:
             errors.append(f"{name}: {key}: unknown status {status!r}")
+            continue
         if key not in english:
             notices.append(f"{name}: {key}: obsolete key, ignored")
             continue
