@@ -1,0 +1,18 @@
+<!-- source: b4e699bc status: ai-verified -->
+<h2>Wo sollte die tägliche Arbeit liegen?</h2>
+<p>Kernaufgaben sollen auf lokalem Speicher funktionieren. Dokumente, Sammlungen, Metadaten und Revisionen gehören zum Material-Modell. Bestätigte Änderungen brauchen ein ausdrücklich festgelegtes Verhalten für Dauerhaftigkeit und Wiederherstellung; ein Schreibvorgang mit ungewissem Ergebnis darf nicht als sicher gespeichert gemeldet werden.</p>
+
+<h2>Wie lässt sich ein persönliches oder gemeinsames NAS nutzen?</h2>
+<p>Der Entwurf lässt Nutzer ein persönliches NAS ausdrücklich koppeln oder Speicherplatz von Familie oder Freunden erhalten; die authentifizierte Kopplung zwischen Geräten ist noch nicht verfügbar. Der Client ist dafür ausgelegt, Inhalte, Namen und sensible Metadaten vor der Übertragung zu verschlüsseln. Der NAS-Administrator kann Kontingente festlegen, Zugriff widerrufen und gehostete Kopien entfernen, sollte aber weder Inhaltsschlüssel noch die Erlaubnis erhalten, die lokalen Kopien des Nutzers zu löschen.</p>
+
+<h2>Kann ein externer Speicheranbieter ausgewählt werden?</h2>
+<p>Der Entwurf lässt das als optionale, opake Speicherschicht zu; eine Integration mit einem Anbieter gibt es noch nicht. Der Anbieter würde verschlüsselte Objekte sowie notwendige Speicher- und Verbindungsmetadaten erhalten, etwa Kontonutzung, Objektgrößen, Zeitpunkte und IP-Adresse, nicht aber Inhaltsschlüssel von Baryon OS oder automatischen Zugriff auf andere Daten. Er ist weder eine stillschweigende Ausweichlösung noch eine Stelle für die Hinterlegung von Schlüsseln. Verfügbarkeit, Rollback und der Abfluss von Metadaten bleiben Teil des Bedrohungsmodells.</p>
+
+<h2>Wie sollte sich die Synchronisierung verhalten?</h2>
+<p>Bereits autorisierte Geräte sollten die Synchronisierung innerhalb des ausgewählten Umfangs fortsetzen, einen verfügbaren lokalen Weg bevorzugen, wo es sinnvoll ist, und offline erledigte Arbeit bewahren. Gleichzeitige Änderungen, unterbrochene Übertragungen, ausgeschöpfte Kontingente, Widerruf und Identitätsänderungen erfordern ausdrücklich festgelegte Ergebnisse für Konflikte oder Wiederherstellung. Die native Integration mehrerer Geräte ist weiterhin offen.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Entwurf für NAS und Internet <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/ENCRYPTED-OBJECT-STORAGE.md">Verschlüsselter Objektspeicher <span aria-hidden="true">↗</span></a>
+  <a href="/docs/privacy/">Datenschutz und Datenkontrolle <span aria-hidden="true">→</span></a>
+</div>

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "bc9699154958e95222e5939def53c4e555955913",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/o2-record-store",
+  "task": "Store the sign-in records as one volume object per side",
+  "previous_score": 49,
+  "summary": "The four records of a sign-in set fit in one object, so one atomic write replaces a whole side. The settings service can read, write and delete a side for the sign-in service, tested on the host with lost and refused writes. The service loop does not use it yet, and nothing ran natively. No criterion is accepted and the score stays 49."
+}
