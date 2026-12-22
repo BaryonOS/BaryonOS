@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "5087100c3432ab0efb596e0fd07ff273c6cdabde",
+  "assessment_basis": "parent_commit",
+  "branch": "fix/test-text-product-name",
+  "task": "Remove the written former product name from product code and from test text on native screens",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test text, comments and two prototype strings carry the product name, and an existing check stops new mentions. No criterion or behaviour changes."
+}
