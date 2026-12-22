@@ -3782,6 +3782,11 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     let request = r.lanes[index].policy.request().unwrap();
     if r.lanes[index].policy.timeout(now) {
         r.timeouts += 1;
+        block_timeout_diagnostic(
+            &request,
+            now.saturating_sub(r.lanes[index].published_at),
+            r.lanes[index].device.as_ref().unwrap(),
+        );
         let code = if request.operation.is_mutating() {
             -16
         } else {

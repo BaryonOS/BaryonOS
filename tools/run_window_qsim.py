@@ -126,6 +126,18 @@ def serial(path: Path, *, live: bool = False) -> str:
         return data[:error.start].decode("utf-8", "strict")
 
 
+def settled(sample, deadline: float, pause: float = 1.0) -> bytes:
+    """Sample until two consecutive samples are equal; a row that keeps changing is an error."""
+    previous = sample()
+    while time.monotonic() < deadline:
+        time.sleep(pause)
+        current = sample()
+        if current == previous:
+            return current
+        previous = current
+    raise TimeoutError("Result pixels kept changing")
+
+
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     private_path(BUILD).mkdir(parents=True, exist_ok=True)
     latest = private_path(BUILD / "native-window-qsim-result.json")
@@ -227,10 +239,13 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 raise ValueError("Result before the first user action")
             results = []
             for number in (1, 2):
+                pressed = time.monotonic()
                 keys("ret")
                 wait_for(f"QSIMJOB:DESKTOP:{number:020d}")
-                time.sleep(3)
-                results.append(capture(f"result-{number}"))
+                # The marker precedes the repaint. A slow runner paints later, so scale the pause with
+                # the time this guest took for the job, then wait until the row stops changing.
+                time.sleep(max(3, 3 * (time.monotonic() - pressed)))
+                results.append(settled(lambda: capture(f"result-{number}"), deadline))
             if results[0] == before or results[0] != results[1]:
                 raise ValueError("Missing or inconsistent repeated result pixels")
             keys("esc", "f10")

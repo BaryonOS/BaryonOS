@@ -1659,6 +1659,7 @@ fn timeout_diagnostic(r: &Runtime, request: &Request, now: u64) {
     );
     number(b"M6B:TIMEOUT:OBSERVATIONS:", r.observations);
     number(b"M6B:TIMEOUT:LARGEST_STEP:", r.largest_step);
+    queue_diagnostic(r.device.as_ref().unwrap());
 }
 fn number(label: &[u8], mut value: u64) {
     let mut digits = [b'0'; 20];

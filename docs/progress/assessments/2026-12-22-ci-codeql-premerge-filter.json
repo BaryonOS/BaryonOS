@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "6215cb0a66ba4b3877faf7fee0728d482accc68a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/codeql-premerge-filter",
+  "task": "Leave CodeQL's own consistency counts out of the pre-merge Rust scan",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Pre-merge CodeQL scans skip six Rust diagnostic queries that report no alerts; main and scheduled scans are unchanged. No criterion or acceptance requirement changes."
+}
