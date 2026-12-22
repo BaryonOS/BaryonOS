@@ -288,8 +288,24 @@ fn roundtrip() {
         Err(Error::Volume(VolumeError::Conflict))
     );
     // The volume's own RESTORE copies bytes that are bound to another revision.
-    later.restore_history(6, 1).unwrap();
+    // The document session refuses it, but another volume client could do it.
+    assert_eq!(
+        later.restore_history(6, 1),
+        Err(VolumeError::ProtectedProject)
+    );
+    let mut raw = wire::Header::new(wire::RESTORE, 1 << 40, 17, 0);
+    raw.revision = 6;
+    raw.aux = 1;
+    {
+        let host = &mut *host.borrow_mut();
+        let body = upload::wrap(wire::encode(&raw, &[]), 0);
+        let reply = host.volume.handle_for(0, 1, &body, &mut host.disk);
+        let reply = wire::header(&reply);
+        assert_eq!((reply.status, reply.revision), (0, 7));
+    }
     assert!(editor.open(&mut check, 0).is_err());
+    later.release().unwrap();
+    later.open(0).unwrap();
     // The broker recovers from that unreadable current version.
     assert_eq!(
         editor.restore(&mut later, grant(7, 6), &mut rng),

@@ -1,0 +1,10 @@
+Check,Scenario,Expected outcome
+XC01,Autosave and backup,Make a change and let one storage destination go away. Only return what comes back after opening the correct version if stored safely.
+XC02,Recovery after failure,Interrupt just before storage and just before export. Recover an unsaved change after cold restart without overwriting the last good release.
+XC03,Workspace per task,Store panels and windows by working method. Keep all controls accessible at a missing second screen or a smaller resolution.
+XC04,Commands and Shortcuts,"Find the action by name, operate it without a mouse and change a key combination with check for collisions and set back."
+XC05,Trusted key format,Provide a trusted key format and local import with a list of non-translatable actions where relevant.
+XC06,Accessible and multilingual,"Complete the main task via keyboard and screen reader, with magnification, high contrast and limited movement. Also check the exported result."
+XC07,Learning in the app,Find offline explanation from the action itself. Work out a small example and understand what has changed after an error.
+XC08,Education and shared use,Share an empty preview or a command with another user. Let everyone's completed work and history be separated.
+XC09,Revocation permission,"Work locally with the smallest required range. Also pull access to a stopped app and check previews, restart, export and waiting actions."
