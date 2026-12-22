@@ -605,11 +605,11 @@ class FrO03Chain(unittest.TestCase):
         stored = {(7,): d.TEXT, (8,): d.OTHER}
         read = lambda v: stored[tuple(v["chunks"])]
         before = self.table(self.entry(True, self.version(1, [7])))
-        good = self.entry(True, self.version(5, [7]), [self.version(4, [8]), self.version(3, [7])])
-        self.assertEqual(d.fr_o03_check("versions", before, self.table(good), read, read)["revisions"], [5, 4, 3])
+        good = self.entry(True, self.version(5, [7]), [self.version(4, [8]), self.version(1, [7])])
+        self.assertEqual(d.fr_o03_check("versions", before, self.table(good), read, read)["revisions"], [5, 4, 1])
         for bad in (self.entry(True, self.version(3, [7]), [self.version(2, [8]), self.version(1, [7])]),  # nothing restored
-                    self.entry(True, self.version(5, [7]), [self.version(4, [8])]),  # replaced version lost
-                    self.entry(True, self.version(5, [8]), [self.version(4, [8]), self.version(3, [7])])):  # wrong text
+                    self.entry(True, self.version(5, [7]), [self.version(4, [8])]),  # first version lost
+                    self.entry(True, self.version(5, [8]), [self.version(4, [8]), self.version(1, [7])])):  # wrong text
             with self.assertRaisesRegex(ValueError, "did not keep"):
                 d.fr_o03_check("versions", before, self.table(bad), read, read)
         with self.assertRaisesRegex(ValueError, "Another object"):

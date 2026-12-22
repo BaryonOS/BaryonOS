@@ -382,13 +382,15 @@ def fr_o03_check(case: str, before: dict, after: dict, read_before, read_after) 
     old, new = before["entries"][0], after["entries"][0]
     others = [i for i in range(1, len(after["entries"])) if after["entries"][i] != before["entries"][i]]
     if case == "versions":
-        # Both restores are new versions; the text they replaced is still there.
+        # A restore is a new version. It takes the restored version out of the
+        # history and puts the replaced one in, so the first text of revision 1
+        # is still there after two restores, beside the replaced revision 4.
         kept = [new["current"], *new["history"]]
-        require(old["present"] and new["present"] and [v["revision"] for v in kept] == [5, 4, 3]
+        require(old["present"] and new["present"] and [v["revision"] for v in kept] == [5, 4, 1]
                 and [read_after(v) for v in kept] == [TEXT, OTHER, TEXT] and read_before(old["current"]) == TEXT
                 and all(v["name"] == old["current"]["name"] for v in kept), "Restore did not keep the replaced version")
         require(not others, "Another object changed")
-        return {"case": case, "revisions": [5, 4, 3], "sha256": hashlib.sha256(TEXT).hexdigest()}
+        return {"case": case, "revisions": [5, 4, 1], "sha256": hashlib.sha256(TEXT).hexdigest()}
     if case == "delete":
         require(old["present"] and not new["present"] and new["history"]
                 and read_after(new["history"][0]) == read_before(old["current"]) == TEXT
