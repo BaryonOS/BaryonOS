@@ -790,6 +790,18 @@ fn projects(system: bool) -> (Service, SimDisk) {
     (service, disk)
 }
 
+/// The sum `RUST_VOLUME` in tests/test_volume_disk_v5.py, which rebuilds this
+/// volume with the independent encoder.
+#[test]
+fn v5_volume_matches_the_independent_reader() {
+    let sum = projects(true)
+        .1
+        .settled()
+        .iter()
+        .fold(FNV_OFFSET, |sum, sector| checksum_update(sum, sector));
+    assert_eq!(sum, 0x192f_e0ea_bbc0_efd5);
+}
+
 /// The first domain-3 write upgrades a v2 and a v4 volume to v5 without
 /// touching what the other domains hold; later commits of all stay v5.
 #[test]
