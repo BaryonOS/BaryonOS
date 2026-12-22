@@ -596,7 +596,8 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
 Source: Builder workstream, with the record store of the sign-in service
 (`sdk/examples/settings-volume/src/records.rs`, issue #564). It replaces the
 storage form in item 6. The records, the digests, `set_seq`, `d1_revision`, the
-selection, the resume or abort and everything about domain 1 stay as they are.
+selection, the steps of a resume or abort and everything about domain 1 stay as
+they are.
 
 - **One object per side.** The four records of a set are one object of at most
   4,096 bytes: object 19 for side A and object 20 for side B. A set write is one
@@ -607,8 +608,12 @@ selection, the resume or abort and everything about domain 1 stay as they are.
   writes and deletes a side only for the sign-in service, which the kernel names
   to it as the sender. Init writes no record. The sign-in service gets no access
   to the volume.
-- **Freeze.** In domain 2 it covers the two sides. The settings and the incident
-  log are other objects and stay writable.
+- **Freeze and order.** In domain 2 the freeze, and the rule that a resume or
+  abort comes before any other write, cover the two sides only. The settings and
+  the incident log are other objects and stay writable, also before the first
+  unlock. This holds while they leave room: two settings records and the log
+  take at most four chunks (the log at most two of 4,096 bytes), the two sides
+  two, and a write in progress one or two.
 - **What a read means.** Only an absent object is an empty side. A damaged side
   counts as an incomplete set and can be replaced at its revision. A side that
   cannot be read now, that a newer release wrote, or that is longer than this
@@ -618,6 +623,9 @@ selection, the resume or abort and everything about domain 1 stay as they are.
   anyone who can write to the disk can make them. An enrolment also needs proof
   from the TPM that none exists. The change that connects the sign-in service
   must enforce this.
+- **Trial start of an update.** Until its trial is confirmed, a new release does
+  not write a longer side or a newer version of the records. Otherwise the
+  previous release cannot sign in after a fallback.
 
 **Rollback of this amendment:** no release has stored sign-in records, so a
 return to four objects needs no migration.
