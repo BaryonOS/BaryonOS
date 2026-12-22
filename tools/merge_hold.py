@@ -197,9 +197,10 @@ RUST_SCAN_UNAFFECTED = re.compile(
     r"|[^/]+\.md|(tests|tools/tests|userspace/tests)/.+\.(md|py)|tools/(run|test)_[^/]+\.py"
     r"|tools/windows-qemu/.+\.(md|ps1)")
 # Cargo configuration, vendored code and build scripts run the scan also below docs/ or tests/, and so do the
-# runners that a build script imports to compile programs.
+# runners that a build script imports, directly or through another tool.
 RUST_SCAN_INPUT = re.compile(
-    r"(.*/)?(\.cargo|vendor|build\.py)(/.*)?|tools/run_(ai_artifact|display_probe|fpu|memory)\.py")
+    r"(.*/)?(\.cargo|vendor|build\.py)(/.*)?|tools/run_(ai_artifact|display_probe|fpu|graphics|memory|net_link"
+    r"|net_system|sleep|system|usb_hid|virtio_snd|volume)\.py")
 
 
 def decide(labels, comments, head_sha):

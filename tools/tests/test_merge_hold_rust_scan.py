@@ -130,13 +130,16 @@ class RepositoryInputTests(unittest.TestCase):
     def test_every_tool_that_a_build_script_imports_runs_the_scan(self):
         listed = subprocess.run(["git", "ls-files", "-z", "tools/build*.py", "*/build.py"], cwd=ROOT, check=True,
                                 capture_output=True, text=True)
-        scripts = list(filter(None, listed.stdout.split("\0")))
-        used = set(scripts)
-        for name in scripts:
-            for node in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))):
-                names = ([node.module or ""] if isinstance(node, ast.ImportFrom)
-                         else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
-                used |= {path for path in (f"tools/{module}.py" for module in names) if (ROOT / path).is_file()}
+        unread = list(filter(None, listed.stdout.split("\0")))
+        used = set(unread)
+        while unread:  # also what an imported tool imports
+            for node in ast.walk(ast.parse((ROOT / unread.pop()).read_text(encoding="utf-8"))):
+                names = [alias.name for alias in node.names] if isinstance(node, (ast.Import, ast.ImportFrom)) else []
+                names += [node.module or ""] if isinstance(node, ast.ImportFrom) else []
+                found = {path for path in (f"tools/{module.removeprefix('tools.')}.py" for module in names)
+                         if (ROOT / path).is_file()} - used
+                used |= found
+                unread += found
         self.assertIn("tools/run_memory.py", used)
         for path in sorted(used):
             with self.subTest(path=path):
