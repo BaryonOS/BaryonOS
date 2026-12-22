@@ -4,14 +4,12 @@ import struct
 import sys
 import tempfile
 import unittest
-import uuid
 import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hw_inventory_image as esp
 import install_disk as disk
 
-STORE_TYPE, DATA_TYPE = uuid.UUID(int=1), uuid.UUID(int=2)
 SIZE = 256 * 1024 * 1024
 TOTAL = SIZE // 512
 
@@ -23,10 +21,10 @@ class InstallDiskTests(unittest.TestCase):
         cls.addClassCleanup(scratch.cleanup)
         cls.path = Path(scratch.name) / "target.img"
         cls.store = b"synthetic store".ljust(disk.STORE_SECTORS * 512, b"\x5a")
-        disk.write(cls.path, STORE_TYPE, DATA_TYPE, cls.store, esp.product_image(b"kernel", b"loader"), SIZE)
+        disk.write(cls.path, cls.store, esp.product_image(b"kernel", b"loader"), SIZE)
 
     def check(self):
-        return disk.check(self.path, STORE_TYPE, DATA_TYPE, self.store)
+        return disk.check(self.path, self.store)
 
     def refused(self, changes, reason):
         """Apply {offset: bytes}, expect a refusal, and restore the disk."""
@@ -128,7 +126,7 @@ class InstallDiskTests(unittest.TestCase):
         other = self.path.with_name("other.img")
         other.write_bytes(esp.product_image(b"kernel", b"loader"))
         with self.assertRaisesRegex(ValueError, "not firmware, store and data"):
-            disk.check(other, STORE_TYPE, DATA_TYPE, self.store)
+            disk.check(other, self.store)
 
 
 if __name__ == "__main__":

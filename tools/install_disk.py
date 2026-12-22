@@ -3,8 +3,7 @@
 Three partitions in this order: firmware volume, update store, data volume. The
 runner uses `check` on the target after an installer run. `write` makes the same
 disk without an installer, for the first start from the target alone and as the
-fixture of the check. The type GUIDs of the store and the data volume are not
-fixed yet, so the caller passes them.
+fixture of the check.
 
 Not checked here: the files on the firmware volume and the signatures in the
 store. A start from the disk proves both.
@@ -18,6 +17,9 @@ import zlib
 import hw_inventory_image as esp
 from update_disk import SECTOR, STORE_SECTORS
 
+# Issue #1623. The type of the data volume is the permission to format it.
+STORE_TYPE = uuid.UUID("631a289b-50fb-4104-9a79-1d4ccc867fd9")
+DATA_TYPE = uuid.UUID("15348463-c8c8-4571-8db1-66969b99edfd")
 MIB = 1024 * 1024 // SECTOR
 FIRMWARE = 64 * MIB
 STORE = -(-STORE_SECTORS // MIB) * MIB
@@ -50,7 +52,7 @@ def _table(file, at: int, other: int, entries_at: int, total: int) -> tuple[byte
     return disk, entries, first, last
 
 
-def check(path: Path, store_type: uuid.UUID, data_type: uuid.UUID, store: bytes) -> dict:
+def check(path: Path, store: bytes) -> dict:
     """The disk has exactly the installed layout, the expected store and an unused data volume."""
     total, rest = divmod(path.stat().st_size, SECTOR)
     if rest:
@@ -67,7 +69,7 @@ def check(path: Path, store_type: uuid.UUID, data_type: uuid.UUID, store: bytes)
         _, entries, usable, last_usable = primary
         parts = [struct.unpack_from("<16s16sQQQ", entries, at) for at in range(0, len(entries), 128)]
         types = [uuid.UUID(bytes_le=part[0]) for part in parts]
-        if types[:3] != [esp.ESP_TYPE, store_type, data_type] or any(entries[3 * 128:]):
+        if types[:3] != [esp.ESP_TYPE, STORE_TYPE, DATA_TYPE] or any(entries[3 * 128:]):
             raise ValueError("the partitions are not firmware, store and data")
         if NIL in (names := [part[1] for part in parts[:3]]) or len(set(names)) != 3:
             raise ValueError("a partition has no name of its own")
@@ -89,7 +91,7 @@ def check(path: Path, store_type: uuid.UUID, data_type: uuid.UUID, store: bytes)
     return dict(firmware=firmware, store=held, data=data)
 
 
-def write(path: Path, store_type: uuid.UUID, data_type: uuid.UUID, store: bytes, image: bytes, size: int) -> None:
+def write(path: Path, store: bytes, image: bytes, size: int) -> None:
     """A new regular file. `image` is a disk of `hw_inventory_image`; its firmware volume is copied."""
     total = size // SECTOR
     last_usable = total - 2 - TABLE
@@ -98,7 +100,7 @@ def write(path: Path, store_type: uuid.UUID, data_type: uuid.UUID, store: bytes,
     ends = (starts[1] - 1, starts[2] - 1, (last_usable + 1) // MIB * MIB - 1)
     entries = b"".join(
         struct.pack("<16s16sQQQ72s", kind.bytes_le, uuid.uuid4().bytes_le, start, end, 0, name.encode("utf-16-le"))
-        for kind, start, end, name in zip((esp.ESP_TYPE, store_type, data_type), starts, ends,
+        for kind, start, end, name in zip((esp.ESP_TYPE, STORE_TYPE, DATA_TYPE), starts, ends,
                                           ("Firmware", "Update store", "Data")))
     entries = entries.ljust(TABLE * SECTOR, b"\0")
     disk = uuid.uuid4().bytes_le
