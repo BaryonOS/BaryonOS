@@ -710,3 +710,105 @@ fn both_languages_find_the_timers_under_display() {
         );
     }
 }
+
+fn category_rows(query: &str) -> Vec<usize> {
+    use nieuw_os_window_session::settings::{PointerSize, Settings, Target, View};
+    let view = View {
+        query,
+        focus: 0,
+        reduced_motion: false,
+        pointer: (PointerSize::Standard, false),
+        app_count: 2,
+        network_detail: "",
+        persistent: true,
+    };
+    let entries = Settings::new().controls(Rect::new(0, 0, 960, 690), 1, view);
+    let rows: Vec<_> = entries
+        .iter()
+        .flatten()
+        .filter_map(|entry| match entry.target {
+            Target::Category(index) => Some(index),
+            Target::About => Some(11),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(Settings::new().first_match(query), rows.first().copied());
+    rows
+}
+
+#[test]
+fn every_synonym_leads_to_its_own_page_in_either_language() {
+    use nieuw_os_window_session::settings::SYNONYMS;
+    let mut seen = Vec::new();
+    for (page, words) in SYNONYMS {
+        for word in words.split(',') {
+            assert!(word.len() >= 2 && !seen.contains(&(page, word)), "{word}");
+            // The search field can produce only these characters.
+            assert!(word
+                .bytes()
+                .all(|b| b == b' ' || b.is_ascii_lowercase() || b.is_ascii_digit()));
+            seen.push((page, word));
+            assert_eq!(category_rows(word), [page], "{word}");
+            assert_eq!(category_rows(&word.to_ascii_uppercase()), [page], "{word}");
+        }
+    }
+}
+
+#[test]
+fn synonyms_match_from_the_start_after_names_and_once_per_page() {
+    for (query, rows) in [
+        ("wi", &[8, 2, 5][..]), // "Aanwijzergrootte" by name, then "wifi" and "wisselen"
+        ("wif", &[2]),
+        ("ifi", &[]),          // Inside "wifi"
+        ("wifis", &[]),        // Longer than the synonym
+        ("dark", &[8]),        // The action name and "dark mode"
+        ("donker", &[8]),      // The action name and "donkere modus"
+        ("app", &[1, 4, 8]),   // "Apparaten", "Apps", then "appearance"
+        ("th", &[8]),          // "theme" and "thema" give one row
+        ("pr", &[9, 8, 4, 5]), // Names "Privacy" and "Primary", then synonyms
+    ] {
+        assert_eq!(category_rows(query), rows, "{query}");
+    }
+    assert_eq!(category_rows("w"), [2, 3, 9, 8]); // Names only, no synonym
+    assert_eq!(category_rows(""), [0, 3, 1, 2, 6, 4, 5, 9, 8, 7, 10, 11]);
+}
+
+#[test]
+fn a_word_without_a_setting_gives_no_page_and_enter_opens_nothing() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[1];
+    for keys in [&[V, O, L, U, M, E][..], &[G, E, L, U, I, D]] {
+        let mut shell = enter(d);
+        let category = shell.settings().category();
+        for &k in keys {
+            key(&mut shell, d, k);
+        }
+        assert_eq!(category_rows(shell.query()), []);
+        assert_eq!(controls(&shell, d).len(), 2, "search and close only");
+        assert_eq!(key(&mut shell, d, Enter), Command::None);
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(shell.settings().category(), category);
+        assert_eq!(
+            shell.notice(),
+            expected("No settings found.", "Geen instellingen gevonden.")
+        );
+    }
+}
+
+#[test]
+fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[1];
+    for global in [false, true] {
+        let mut shell = enter(d);
+        if global {
+            shell.open(Page::Search);
+        }
+        for k in [W, I, F, I, Enter] {
+            key(&mut shell, d, k);
+        }
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(shell.settings().category(), 2);
+        assert_eq!(shell.query(), "");
+    }
+}

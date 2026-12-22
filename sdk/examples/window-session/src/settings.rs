@@ -411,8 +411,38 @@ fn name_matches(label: &str, query: &str) -> bool {
         query,
     )
 }
-/// Direct titles, including Dutch "Over", precede indirect action matches.
+/// Other words for a page, comma-separated, English before Dutch. Lowercase
+/// letters, digits and spaces only: the search field accepts nothing else.
+/// Pages without a setting or status have no words. Theme words follow "dark"
+/// to Accessibility.
+pub const SYNONYMS: [(usize, &str); 8] = [
+    (0, "power off,shut down,shutdown,restart,reboot,afsluiten,uitschakelen,uitzetten,opnieuw opstarten,herstarten"),
+    (2, "wifi,wi fi,ethernet,connections,ip address,verbindingen,ip adres"),
+    (DISPLAY, "monitor,beeldscherm"),
+    (4, "applications,programs,toepassingen,programmas"),
+    (5, "accounts,profiles,switch user,profielen,wisselen"),
+    (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
+    (PRIVACY, "safety,veiligheid"),
+    (CATEGORIES.len(), "information,informatie"),
+];
+/// A synonym matches from its start, so short queries do not list every page.
+fn synonym_matches(index: usize, query: &str) -> bool {
+    query.len() >= 2
+        && SYNONYMS
+            .iter()
+            .filter(|&&(page, _)| page == index)
+            .flat_map(|(_, words)| words.split(','))
+            .filter_map(|word| word.as_bytes().get(..query.len()))
+            .any(|start| start.eq_ignore_ascii_case(query.as_bytes()))
+}
+/// Name matches come first; a page that already matched by name is not repeated.
 fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
+    named_matches(query).chain((0..=CATEGORIES.len()).filter(move |&index| {
+        synonym_matches(index, query) && !named_matches(query).any(|named| named == index)
+    }))
+}
+/// Direct titles, including Dutch "Over", precede indirect action matches.
+fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
     let extra_display = !category_matches(DISPLAY, query)
         && [&ENGLISH, &DUTCH]
             .into_iter()
