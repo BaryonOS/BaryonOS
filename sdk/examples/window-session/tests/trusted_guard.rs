@@ -1194,3 +1194,152 @@ fn show_desktop_reserves_live_focus_if_the_active_leaf_exits_while_hidden() {
         assert!(!scene.visible(gone));
     }
 }
+
+#[test]
+fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_content() {
+    use ui_core::{MouseButtons, MouseEvent};
+    const MINUTE: u64 = FIVE_MINUTES / 5;
+    let mouse = |dx, buttons, changed| Event::Mouse {
+        input: MouseEvent {
+            dx,
+            dy: 0,
+            buttons: MouseButtons::checked(buttons).unwrap(),
+            changed: MouseButtons::checked(changed).unwrap(),
+            x_overflow: false,
+            y_overflow: false,
+        },
+        x: 10,
+        y: 10,
+    };
+    let key = |key, action| {
+        Event::Key(KeyboardEvent {
+            action,
+            ..plain(key)
+        })
+    };
+    let black = |scene: &Scene| {
+        let backing = vec![0x00ff_00ff; 1_750_000];
+        let mut pixels = vec![1; 64 * 64];
+        let area = nieuw_os_graphics::Rect::new(0, 0, 64, 64);
+        scene.render(area, &mut pixels, &backing).unwrap();
+        pixels.iter().all(|&pixel| pixel == 0)
+    };
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut idle = |scene: &mut Scene, now| {
+        scene
+            .lock_if_idle(
+                now,
+                &mut damage,
+                [&mut None, &mut None],
+                &mut [],
+                &mut Broker::new(),
+            )
+            .unwrap()
+    };
+    let start = |blank, lock| {
+        use nieuw_os_graphics::text::labels::UI;
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        scene.shell.open(Page::Settings);
+        let mut click = |label: &str| {
+            let control = scene
+                .shell
+                .controls(1280, 720, 1)
+                .into_iter()
+                .flatten()
+                .find(|c| c.label.split(" · ").next() == label.split(" · ").next())
+                .unwrap();
+            for down in [true, false] {
+                let at = center(control.bounds);
+                scene.shell.mouse(at, down, down, 1280, 720, 1);
+            }
+        };
+        click(UI.display);
+        for _ in 0..blank {
+            click(UI.blank_never);
+        }
+        for _ in 0..lock {
+            click(UI.lock_5);
+        }
+        scene
+    };
+
+    // Default: never blank, lock after five minutes.
+    let mut scene = start(0, 0);
+    assert!(!idle(&mut scene, 0));
+    assert!(!idle(&mut scene, FIVE_MINUTES - 1));
+    assert!(!black(&scene));
+    assert!(idle(&mut scene, FIVE_MINUTES));
+    assert!(!idle(&mut scene, 100 * FIVE_MINUTES));
+    assert!(!black(&scene));
+
+    // Blank after one minute, lock after fifteen. Wake before the deadline.
+    let mut scene = start(1, 1);
+    assert!(!idle(&mut scene, 0));
+    assert!(!idle(&mut scene, MINUTE - 1));
+    assert!(!black(&scene));
+    assert!(!idle(&mut scene, MINUTE));
+    assert!(black(&scene));
+    assert_ne!(scene.shell.page(), Page::Lock);
+    // Input that is not activity leaves the screen black.
+    let release = key(PhysicalKey::B, KeyAction::Release);
+    assert_eq!(ack(&mut scene, MINUTE + 1, release), Some(release));
+    assert!(black(&scene));
+    // The waking key does nothing else until it is pressed again.
+    for action in [KeyAction::Press, KeyAction::Repeat, KeyAction::Release] {
+        let event = key(PhysicalKey::Enter, action);
+        assert_eq!(ack(&mut scene, MINUTE + 2, event), None);
+        assert!(!black(&scene));
+    }
+    let again = key(PhysicalKey::Enter, KeyAction::Press);
+    assert_eq!(ack(&mut scene, MINUTE + 3, again), Some(again));
+    // The waking click is dropped with its release; the next click counts.
+    assert!(!idle(&mut scene, 2 * MINUTE + 3));
+    assert!(black(&scene));
+    assert_eq!(ack(&mut scene, 2 * MINUTE + 4, mouse(0, 1, 1)), None);
+    assert!(!black(&scene));
+    assert_eq!(ack(&mut scene, 2 * MINUTE + 5, mouse(0, 0, 1)), None);
+    let click = mouse(0, 1, 1);
+    assert_eq!(ack(&mut scene, 2 * MINUTE + 6, click), Some(click));
+    // The app that already owns a held button still gets its release.
+    assert!(!idle(&mut scene, 3 * MINUTE + 6));
+    assert!(black(&scene));
+    let release = mouse(0, 0, 1);
+    assert_eq!(ack(&mut scene, 3 * MINUTE + 7, release), Some(release));
+    assert!(!black(&scene));
+    // Motion and a lone modifier wake without losing the chord.
+    for event in [
+        mouse(1, 0, 0),
+        key(PhysicalKey::LeftSuper, KeyAction::Press),
+    ] {
+        let now = 20 * MINUTE;
+        scene = start(1, 1);
+        assert!(!idle(&mut scene, now));
+        assert!(!idle(&mut scene, now + MINUTE));
+        assert!(black(&scene));
+        assert_eq!(ack(&mut scene, now + MINUTE, event), Some(event));
+        assert!(!black(&scene));
+    }
+
+    // Blanking does not extend the lock deadline; waking later shows the lock.
+    let mut scene = start(1, 1);
+    assert!(!idle(&mut scene, 0));
+    assert!(!idle(&mut scene, 15 * MINUTE - 1));
+    assert!(black(&scene));
+    assert!(idle(&mut scene, 15 * MINUTE));
+    assert!(black(&scene));
+    scene.input_drained();
+    assert_eq!(ack(&mut scene, 16 * MINUTE, again), None);
+    assert!(!black(&scene));
+    assert_eq!(scene.shell.page(), Page::Lock);
+    // The lock screen blanks as well.
+    assert!(!idle(&mut scene, 17 * MINUTE));
+    assert!(black(&scene));
+
+    // Lock first, blank later.
+    let mut scene = start(3, 0);
+    assert!(!idle(&mut scene, 0));
+    assert!(idle(&mut scene, FIVE_MINUTES));
+    assert!(!black(&scene));
+    assert!(!idle(&mut scene, 15 * MINUTE));
+    assert!(black(&scene));
+}

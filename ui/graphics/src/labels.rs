@@ -388,6 +388,15 @@ catalog! {
     keep_pointer: "Keep pointer visible · Off", "Aanwijzer altijd tonen · Uit";
     primary_left: "Primary mouse button · Left", "Primaire muisknop · Links";
     primary_right: "Primary mouse button · Right", "Primaire muisknop · Rechts";
+    blank_never: "Blank screen · Never", "Zwart scherm · Nooit";
+    blank_1: "Blank screen · After 1 minute", "Zwart scherm · Na 1 minuut";
+    blank_5: "Blank screen · After 5 minutes", "Zwart scherm · Na 5 minuten";
+    blank_15: "Blank screen · After 15 minutes", "Zwart scherm · Na 15 minuten";
+    blank_60: "Blank screen · After 60 minutes", "Zwart scherm · Na 60 minuten";
+    lock_1: "Automatic lock · After 1 minute", "Automatisch vergrendelen · Na 1 minuut";
+    lock_5: "Automatic lock · After 5 minutes", "Automatisch vergrendelen · Na 5 minuten";
+    lock_15: "Automatic lock · After 15 minutes", "Automatisch vergrendelen · Na 15 minuten";
+    lock_60: "Automatic lock · After 60 minutes", "Automatisch vergrendelen · Na 60 minuten";
     pointer_changed: "Pointer setting changed.", "Aanwijzerinstelling aangepast.";
     permissions: "View permissions", "Toegangsrechten bekijken";
     recovery: "Recovery settings", "Herstelinstellingen";

@@ -183,6 +183,8 @@ pub struct Scene {
     last_activity: Option<u64>,
     revoked_keys: u128,
     drain_after_lock: bool,
+    /// Every pixel is black until the next input. This never replaces the lock.
+    blanked: bool,
     discard_button_tail: bool,
     pub width: u32,
     pub height: u32,
@@ -361,6 +363,7 @@ impl Scene {
             last_activity: None,
             revoked_keys: 0,
             drain_after_lock: false,
+            blanked: false,
             discard_button_tail: false,
             width,
             height,
@@ -1950,17 +1953,15 @@ impl Scene {
             && !self.switcher_is_open()
     }
 
-    fn idle_due(&self, now: u64) -> bool {
-        const FIVE_MINUTES: u64 = 300 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
-        self.shell.page() != crate::shell::Page::Lock
-            && self.last_activity.is_some_and(|last| {
-                now.checked_sub(last)
-                    .is_none_or(|elapsed| elapsed >= FIVE_MINUTES)
-            })
+    fn idle_for(&self, now: u64, minutes: u8) -> bool {
+        let limit = u64::from(minutes) * 60 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        self.last_activity
+            .is_some_and(|last| now.checked_sub(last).is_none_or(|elapsed| elapsed >= limit))
     }
 
     /// Begin counting at compositor readiness. A backwards tick covers the
     /// session too. This uses the same VM guest boundary as manual locking.
+    /// The blank timer runs beside the lock timer and also on the lock screen.
     pub fn lock_if_idle(
         &mut self,
         now: u64,
@@ -1970,7 +1971,15 @@ impl Scene {
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
         self.last_activity.get_or_insert(now);
-        if !self.idle_due(now) {
+        let timers = self.shell.settings().timers;
+        let blank = timers.blank_minutes();
+        if !self.blanked && blank != 0 && self.idle_for(now, blank) {
+            self.blanked = true;
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
+        if self.shell.page() == crate::shell::Page::Lock
+            || !self.idle_for(now, timers.lock_minutes())
+        {
             return Ok(false);
         }
         self.shell.lock();
@@ -2057,8 +2066,46 @@ impl Scene {
         };
         if activity {
             self.last_activity = Some(now);
+            if core::mem::take(&mut self.blanked) {
+                damage.mark(Rect::new(0, 0, self.width, self.height));
+                if self.absorb_waking_press(event) {
+                    return Ok(AckDecision::Ignored);
+                }
+            }
         }
         Ok(AckDecision::Forward(event))
+    }
+
+    /// The press that wakes a black screen must not act on content the user
+    /// could not see. A lone modifier acts on nothing and keeps its chord.
+    fn absorb_waking_press(&mut self, event: Event) -> bool {
+        use PhysicalKey::*;
+        match event {
+            Event::Key(key)
+                if !matches!(
+                    key.key,
+                    LeftAlt
+                        | RightAlt
+                        | LeftControl
+                        | RightControl
+                        | LeftSuper
+                        | RightSuper
+                        | LeftShift
+                        | RightShift
+                ) =>
+            {
+                self.revoked_keys |= 1u128 << key.key as u8;
+                true
+            }
+            // A gesture that was already held keeps its owner until release.
+            Event::Mouse { input, .. }
+                if input.changed.bits() != 0 && input.buttons == input.changed =>
+            {
+                self.discard_button_tail = true;
+                true
+            }
+            _ => false,
+        }
     }
 
     /// Old input has no timestamp. Wait for the service to report an empty
@@ -2549,6 +2596,10 @@ impl Scene {
             {
                 return Err(Invalid);
             }
+        }
+        if self.blanked {
+            pixels.fill(0);
+            return Ok(());
         }
         // Every non-desktop shell page covers the entire viewport opaquely.
         // Keep the destination/backing validation above and the original

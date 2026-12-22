@@ -52,6 +52,7 @@ pub fn encode(settings: Settings) -> u64 {
         | (settings.pointer_size() as u64) << 40
         | u64::from(settings.keep_pointer_visible()) << 48
         | u64::from(settings.right_primary()) << 49
+        | u64::from(settings.timers().bits()) << 50
 }
 
 /// Per-domain fixture values, distinct so the host can tell the domains apart.
