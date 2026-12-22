@@ -35,9 +35,7 @@
 - The table in memory grows the volume service object from 28,392 to 36,152 bytes, on a stack of 64 KiB. The native profile must measure the stack in recovery and in the deepest commit before a product image uses v5.
 - The installer plan still reserves 680 sectors. It grows with the product scope.
 
-## Rollback
-
-Before a volume holds a project, the change can be reverted: v2, v3 and v4 tables and scopes are unchanged. After the first project save, older code refuses the volume, so a rollback restores a copy from before that save. Projects saved since then are lost with it.
+**Rollback:** Before a volume holds a project, the change can be reverted: v2, v3 and v4 tables and scopes are unchanged. After the first project save, older code refuses the volume, so a rollback restores a copy from before that save. Projects saved since then are lost with it.
 
 ## Evidence
 
