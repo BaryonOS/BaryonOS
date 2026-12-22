@@ -45,10 +45,13 @@ time. The kernel enforces limits even if init asks for more.
    new PID, new endpoints and a new epoch, and copies nothing from old memory.
 2. **Epochs.** Request epochs come from a kernel counter per service. They are the
    constant 1 today, so a replacement would accept its predecessor's numbering.
+   The surface and input epochs of the compositor group already advance.
 3. **Transaction.** Preflight reserves every process, frame, endpoint, node and
    handle slot before anything is closed. It succeeds completely or changes
    nothing. The resources for one replacement stay reserved from boot, so that
-   recovery also works when memory is full.
+   recovery also works when memory is full. The reservation covers the largest
+   single service, not the sum. The compositor group is outside it until its size
+   is measured, because its buffers would hold a second copy of the screen memory.
 4. **Connections.** A client learns of a replacement only from init or a
    kernel-written generation word, never from the service. It closes its old
    handles before using new ones.
@@ -64,12 +67,17 @@ time. The kernel enforces limits even if init asks for more.
    whole, with a growing delay. A failure during start counts. After the limit the
    service stays off and the system is limited. A failure of a service that the
    limited state needs leads to a controlled restart. The count of such restarts is
-   kept across a reset, in the same way as the attempt record of a trial update,
-   and leads to recovery.
+   kept in one reserved page of memory that a reset preserves and a power cut
+   clears. The loader counts per image and over all images. After the limit it
+   prefers another valid release or a recovery slot, and it stops only when no
+   verified image can run. `ADR-AUTOMATIC-RESET-20261222`, which comes with the
+   reset change, defines this record.
 8. **Integrity.** A replacement starts only from an image that the running system
    already trusts. Service images are embedded in the kernel image today, so in a
    signed start they are verified with it, and a replacement needs no disk and no
-   new trust decision. This does not cover a
+   new trust decision. This must stay true if images move to disk later: a
+   replacement never depends on the service that failed, so the storage path keeps
+   its own copy in memory. This does not cover a
    changed kernel: that needs a verified restart.
 9. **Component replacement.** Installing a new version of a service uses this same
    path. It also needs a signed image with the correct role, a version that is not
@@ -78,8 +86,12 @@ time. The kernel enforces limits even if init asks for more.
 
 ### Hang detection
 
-A hang needs a sign of progress that the kernel can see: a service answers a
-kernel or init probe within its period. Processor load alone is no hang. A service
+A hang needs a sign of progress that the kernel can see. Two signs are needed: a
+service answers a kernel or init probe within its period, and its oldest accepted
+request does not pass its deadline. A probe alone misses a service that answers
+while its device requests never finish. A wrong but well-formed answer is not
+detected by either; the client checks what it can, such as revision, length and
+checksum. Processor load alone is no hang. A service
 gets its share of processor time before a missed probe counts, and the period and
 the number of missed probes are measured under load first. A false detection is a
 defect with its own count.
@@ -288,7 +300,8 @@ permission. It cannot act on it.
   result. It holds no user content, names of documents, keys or memory contents.
 - The record of a fatal failure must survive the reset. A failed kernel does not
   use the user volume for it. It uses a reserved area that the next start checks,
-  copies to the journal and clears.
+  copies to the journal and clears. The automatic reset provides that area; the
+  copy to the journal is a later step.
 - The record is bounded and cannot be silently changed by an application. Old
   entries are removed first; the first entry of a repeated incident is kept.
 - The user can read, export and erase it. It never leaves the device by itself.
@@ -309,9 +322,15 @@ permission. It cannot act on it.
   recovery medium made by the user, and a recovery copy on another device or disk.
 - The loader selects recovery and does not depend on init or the kernel that failed.
   Today's record lets it read a recovery slot only when no release slot may run.
-  Starting recovery after the restart limit, or because the user asks for it
-  ([RECOVERY-UX](../design/RECOVERY-UX.md) already has that action), needs an addition
-  to ADR-B03-RECOVERY-SLOTS-20261222 and its own review.
+  `ADR-AUTOMATIC-RESET-20261222` adds the start of recovery after the restart limit.
+  Starting it because the user asks for it
+  ([RECOVERY-UX](../design/RECOVERY-UX.md) already has that action) still needs an
+  addition to ADR-B03-RECOVERY-SLOTS-20261222 and its own review.
+- The order in which recovery sources are tried is fixed in the verified loader or
+  recovery image. It is not read from settings or a volume that may be damaged, and
+  it never selects a version below the security floor.
+- Before recovery overwrites an image or state that failed verification, it keeps a
+  bounded copy or at least its digest and the reason, where space allows.
 
 ### Recovery copies
 

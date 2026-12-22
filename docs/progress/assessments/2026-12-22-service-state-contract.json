@@ -5,5 +5,5 @@
   "branch": "claude/service-state-contract",
   "task": "Record the service recovery decision, recovery contract, driver boundary and recovery criteria",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Documentation only: owner decision record, one recovery contract, driver isolation boundary, recovery environment conditions, measurement method and rows RC-01 to RC-10. All rows are open. No code, native run or acceptance."
+  "summary": "49/100 unchanged. Documentation only: owner decision record, one recovery contract, driver isolation boundary, recovery environment conditions, measurement method, baseline plan and rows RC-01 to RC-10. All rows are open. No code, native run or acceptance."
 }

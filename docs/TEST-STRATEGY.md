@@ -67,6 +67,97 @@ How to measure and report:
   p99 are explained. The baseline confirms or changes this. The storage criterion has no percentile: one lost confirmed
   transaction fails the release.
 
+### Baseline plan
+
+The baseline describes the system before limits become binding. It is not an
+acceptance run. Nothing below has been run.
+
+**Fixed before the first run.** A budget file in a new `docs/verification/`
+directory, in the form of the
+[FR-R02 budget](verification/fr-r02-budget-20261209/BUDGET.json): source commit,
+image digests, machine arguments, cases, loads, run counts, time-outs, seed and
+stop rules. A later change gets a new dated file.
+
+**Images.** The injection image is the product profile plus one test feature. The
+same series without a fault runs on the injection image and on the unchanged
+product image. Start time and message latency must agree within the spread of the
+product image; otherwise the injection changes what is measured. Injection images
+never count as release evidence.
+
+**Measurement points**
+
+| Point | Meaning | Source |
+|---|---|---|
+| T0 | Fault or hang starts | Kernel marker directly before the injected action |
+| T1 | Detected | Kernel records the end, the missed probe or the late request |
+| T2 | Old authority revoked and device reset acknowledged | Kernel marker |
+| T3 | Replacement reports ready | Service or init marker with the new generation |
+| T4 | Useful again | Display: first correct frame in a screen capture after input. Service: first correct answer to a client request |
+| T5 | Stable | Latency back within the range measured before the fault |
+
+Detection is T1 − T0 and recovery is T4 − T0; T1 to T2, T2 to T3 and T3 to T4 are
+reported apart. For an automatic reset, T1 is the reset request, T2 the `RESET`
+event of the virtual machine, T3 the first loader output and T4 the ready marker of
+the FR-R02 budget. The 30 s limit applies to T2 − T0, and T4 − T0 is reported too.
+Guest ticks have a resolution of 10 ms and stop at a reset, so the host's monotonic
+clock is the reference and guest ticks are a check within one start.
+
+**Cases.** Each service that has a recovery path, and the kernel reset:
+
+| Injection | How |
+|---|---|
+| Exit | The service ends itself |
+| Processor exception | Invalid instruction, as the present display test does |
+| Hang without answers | Endless loop with interrupts on |
+| Hang with answers | Probes are answered, one accepted request never finishes |
+| Device request pending | Fault after the device has accepted a request |
+| Fault at every start | Until the restart limit |
+| Kernel | Panic, exception, and a loop with interrupts off |
+
+Exception and hang without answers are the main cases. They run idle and under a
+fixed load of processor, graphics, memory and storage. The moment of injection is
+drawn from a recorded seed, so that it does not always fall at the same point of a
+timer period or commit. Each run is a new start from the same disk image with one
+injected fault, except the case that fails at every start. Several faults in one
+start are a separate series, because the restart count and memory state carry over.
+
+**Hardware classes and runs**
+
+| Class | Runs per main case | Runs per other case | Use |
+|---|---|---|---|
+| Virtual machine, emulation | 100 | 20 | Correct behaviour; times are not a user limit |
+| Virtual machine, KVM | 1000 | 100 | p95 and p99; regression limit |
+| Physical reference system, each model apart | 100 | 20 | p95; the binding limit for users |
+
+A p99 on a physical system needs 1000 runs and follows only if p95 is close to the
+limit. At an assumed 30 s per run, 1000 runs take about 8 hours on one virtual
+machine, or 2 hours on four that do not share processor cores.
+
+**Virtual machine.** Disposable images only. For reset cases the debug-exit device
+and the `-no-reboot` option are left out, otherwise a reset ends the machine. The
+machine is pinned to its own cores and the FR-R02 rule for foreign load applies: a
+series above it is repeated as a whole, and single runs are never filtered.
+
+**Evaluation.** Percentiles are nearest-rank, as in `tools/run_fr_r02_cold.py`. A
+run without T4 within ten times the target is a failure and ranks above every
+measured time. Next to the percentile, report its upper 95% confidence limit
+without an assumed distribution: the 99th of 100 sorted values for p95 and the
+996th of 1000 for p99. After each storage case the stopped image is checked with
+`tools/soak_check.py` against the saves that the guest confirmed before T0. Raw
+logs stay local with their digests in the report.
+
+**Order.** Display first, because its recovery and a fault test exist; the present
+result for every other service is that the session stops. Then the kernel reset,
+then network, volume and keyring as each gets its recovery path. After each series
+the owner decision on binding limits can be taken for that component and class.
+
+**Division, proposed.** Kernel work supplies the injection feature and the markers
+T0 to T3. CI supplies the runner, by extending the FR-R02 runner, and the local
+schedule. The recovery research supplies the budget file, the evaluation and the
+report. The implementer does not judge its own result.
+
+### Criteria per step
+
 Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEMENT.md#93-proposed-order)):
 
 | Step | Criterion | Test form |
@@ -78,7 +169,7 @@ Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEME
 | A: incident record | After a reset the previous failure is readable, bounded and free of user content | Virtual-machine reset with record check; host tests for damaged records |
 | B: network | A new connection works within the limit after a fault; applications and unsaved work survive; old handles fail | Virtual-machine fault injection during transfer |
 | B: volume, keyring | No confirmed write is lost; no key leaves the service; old handles fail | Fault injection before, during and after commit; independent disk check |
-| B: hang detection | Each injected hang is detected within the configured period; false detections are counted under load | Virtual-machine hang and load tests |
+| B: hang detection | Each injected hang, also one where probes are still answered, is detected within the configured period; false detections are counted under load | Virtual-machine hang and load tests |
 | B: memory access protection | The kernel refuses to start in the product profile when a required processor protection is absent or off | Virtual machine with and without the processor feature |
 
 Further cases: failure of init; two services at once and all restartable services;

@@ -36,7 +36,7 @@ The rows extend the FR rows that they name and do not lower or replace them. All
 | RC-02 | FR-K02, FR-O04 | Each restartable service returns within its limit while other applications keep working. | Exit, fault, hang, failure during replacement, no free resources |
 | RC-03 | FR-K03 | Authority and connections of the failed instance end and the replacement gets only its manifest rights. | Old handle, old epoch, old process identity, delayed reply |
 | RC-04 | FR-O01, FR-O04 | No confirmed storage transaction is lost. An unknown result is reported as unknown and resolved by reading. | Fault before, during and after commit |
-| RC-05 | FR-K02 | Several failures at once, or a failed recovery manager, end in a working, limited or restarted system, never in a stopped one. | Pairs of services, all restartable services, init |
+| RC-05 | FR-K02 | Several failures at once, or a failed recovery manager, end in a working, limited or restarted system, never in a stopped one while a verified image can still run. | Pairs of services, all restartable services, init |
 | RC-06 | FR-O04, FR-B03 | Attempts are bounded, also across restarts. After the limit the limited state or recovery starts. | Crash loop during start, input that fails every time |
 | RC-07 | FR-B04 | After a sign of compromise, recovery uses verified images and new authority and does not trust the old state. | Altered image, altered state, failed authentication, false alarm |
 | RC-08 | FR-B03, FR-O06 | Recovery starts and works without the desktop, and recovery copies survive a compromised desktop. | Damaged release slots, damaged volume, attempt to erase copies |

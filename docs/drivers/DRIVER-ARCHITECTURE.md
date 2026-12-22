@@ -214,6 +214,12 @@ driver; no fallback that turns translation off; a removed mapping counts as remo
 only after the invalidation has completed; devices that cannot be separated share
 one domain and one trust level; an IOMMU fault stops the device and is recorded.
 Interrupts need remapping before a device outside the kernel's trust may send them.
+Prefer a fixed pool of DMA buffers that stays mapped for the life of the lease over
+a mapping per request. Published measurements show that waiting for each
+invalidation is expensive under load and that a pool avoids most of it
+([K05, section 9.4](../implementation/K05-PROCESS-MANAGEMENT.md#94-published-evidence-and-its-limits)).
+The pool holds only driver buffers. User and key memory is copied in or out and is
+never mapped for a device.
 Today only an opt-in Intel VT-d test exists. AMD support is
 [#886](https://github.com/BaryonOS/BaryonOS/issues/886).
 
