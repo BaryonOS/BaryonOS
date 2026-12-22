@@ -234,6 +234,9 @@ jobs:
             python3 -B -m unittest discover -s tests -p 'test_ci_evidence*.py'
             coverage run --parallel-mode -m unittest discover -s tests -p 'test_ci_workflows.py'
             python3 -B -m unittest discover -s tests -p 'test_security_alerts_summary.py'
+            # The visitor site: generated pages match their sources, and its navigation checks.
+            python3 -B docs/pages-source/build_docs.py --check
+            python3 -B -m unittest discover -s tests -p 'test_pages_site.py'
             python3 -B -m unittest discover -s tests -p 'test_tokenguard*.py'
             python3 -B tools/package_token_guard.py
             coverage run --parallel-mode -m unittest discover -s tests -p 'test_document_session_*.py'
