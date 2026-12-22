@@ -15,7 +15,8 @@ command of that report with another fault, on a fresh disk and fresh firmware va
              T0 is the ready session and T1 any fault, hang or replacement that is reported;
              such a report before the ready session ends the run as "stopped", "early-report"
   load       "idle", "processor" (the calculator app loops from tick LOAD_TICK) or "loop-SLOT"
-             (the process in slot 0 to 9 does; not the slot that gets the fault)
+             (the process in slot 0 to 9 does; not one that the fault replaces). A run in which
+             the loop did not start first ends as "stopped", "no-load"
   T0..T3     host monotonic time at which these serial lines arrive: RECOVERY:T0,
              WINDOW:FAULT_SLOT or EXIT_SLOT, then for the network SERVICE:RESTART_SLOT and
              the new NIC record, for the display PRESENTATION_RETIRED and the ready report
@@ -23,6 +24,8 @@ command of that report with another fault, on a fresh disk and fresh firmware va
   T4         network: the line of the new lease, which stands for the first correct answer;
              no client request is made. Display: the menu is on the screen again after its
              key, equal to a capture before the fault except for SAME of the pixels (clock and settings notice)
+  cause      of a recovered run: "repeated-replacement", or "other-fault" for a report about
+             a process that got no fault
 
 Other tasks and saves are not checked, so tasks are 0 of 0 and lost_confirmed is null.
 With more than one core group, the seed fixes neither which runs overlap nor which
@@ -64,15 +67,20 @@ LOAD_TICK = 900
 LOADS = {"idle": [], "processor": [f"7 2 {LOAD_TICK} 1"],
          **{f"loop-{slot}": [f"{slot} 2 {LOAD_TICK} 1"] for slot in range(10)}}
 REPORTS = (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT", b"SERVICE:SILENT")
-# Each of these in a run without a fault is a false one.
-DETECTIONS = (*REPORTS, b"SERVICE:RESTART_SLOT", b"WINDOW:RESTART_GENERATION")
 FAILURE = net.FAILURE
 MENU = "meta_l"
-# Share of the pixels that may differ: far below one row of the menu (2 %), above the
-# clock and the settings notice (0.13 %), which may come and go with the display.
+# Share of the pixels that may differ: above the clock and the settings notice (0.13 %),
+# which may come and go with the display.
+# shortcut: T4 can be early by the last 10 of the 800 tiles of the menu; compare the
+# clock and the notice apart when that matters.
 SAME = 0.003
-# The key also closes the menu, so a second one waits longer than a slow desktop needs.
-KEY_S = 20
+# A picture that is still being drawn changes within this time.
+STILL_S = 0.5
+
+
+def loops(case: dict) -> set[int]:
+    """The slots of the processes that loop as the load."""
+    return {int(load.split()[0]) for load in LOADS[case["load"]]}
 
 
 def fault(seed: int, case: dict, run: int) -> str:
@@ -89,8 +97,10 @@ def fault(seed: int, case: dict, run: int) -> str:
 class Points:
     """Turns timed serial lines of one start into the points and the outcome."""
 
-    def __init__(self, component: str = "network"):
+    def __init__(self, component: str = "network", load: set[int] = frozenset()):
         self.slot, self.display = SLOTS[component], component == "display"
+        # The loops that did not start yet, and the slots that may be reported.
+        self.missing, self.known = set(load), {self.slot, *load}
         self.times: dict[str, int] = {}
         self.outcome = None
         self.cause = None
@@ -108,22 +118,34 @@ class Points:
                 self.times.setdefault("T0", now)
             elif self.display and self.replacements:
                 self.times.setdefault("T3", now)
-        if name == b"RECOVERY:T0" and value == self.slot:
+        # A report about a process that got no fault, or a replacement of another part.
+        other = (name in REPORTS and value not in self.known
+                 or name == b"SERVICE:RESTART_SLOT" and value != self.slot
+                 or name == b"WINDOW:RESTART_GENERATION" and not self.display)
+        if name == b"RECOVERY:T0" and value != self.slot:
+            self.missing.discard(value)
+        elif name == b"RECOVERY:T0":
             self.times.setdefault("T0", now)
+            if self.missing:
+                self.outcome, self.cause = "stopped", "no-load"
+        elif other and self.slot is not None:
+            self.cause = "other-fault"
+        elif other and "T0" not in self.times:
+            self.outcome, self.cause = "stopped", "early-report"
+        elif other:
+            self.times.setdefault("T1", now)
         elif "T0" not in self.times:
-            if self.slot is None and name in DETECTIONS:
-                self.outcome, self.cause = "stopped", "early-report"
-        elif self.slot is None:
-            if name in DETECTIONS:
-                self.times.setdefault("T1", now)
+            return
         elif name in REPORTS and value == self.slot:
             self.times.setdefault("T1", now)
         elif self.display:
             if name == b"WINDOW:PRESENTATION_RETIRED":
                 self.times.setdefault("T2", now)
             elif name == b"WINDOW:RESTART_GENERATION" and "T2" in self.times:
-                self.replacements += 1
                 self.ready = False
+                self.times.pop("T3", None)
+                # Last: the screen thread waits for the T3 that follows this number.
+                self.replacements += 1
         elif name == b"SERVICE:RESTART_SLOT" and value == self.slot:
             self.times.setdefault("T2", now)
             self.replacements += 1
@@ -161,7 +183,6 @@ class Screen(threading.Thread):
         self.directory, self.process, self.points, self.end = directory, process, points, end
         self.found: int | None = None
         self.cause = None
-        self.presses = 0
         # Set by the run when it is over; the thread never asks the process itself.
         self.stopped = threading.Event()
 
@@ -200,31 +221,37 @@ class Screen(threading.Thread):
                 raise InterruptedError
             time.sleep(pause)
 
+    def still(self, old: bytes = b"") -> bytes:
+        """The first picture other than `old` that STILL_S does not change; any one after the fault."""
+        last = self.capture()
+        while True:
+            if self.stopped.wait(STILL_S):
+                raise InterruptedError
+            now = self.capture()
+            if "T0" in self.points.times or now == last and not same(old, now):
+                return now
+            last = now
+
     def measure(self) -> None:
         self.until(lambda: self.points.ready, 0.05)
-        time.sleep(1)
-        before = self.capture()
+        before = self.still()
         self.key(MENU)
-        time.sleep(1)
-        menu = self.capture()
+        menu = self.still(before)
         self.key("esc")
-        if same(before, menu) or "T0" in self.points.times:
+        if "T0" in self.points.times:
             self.cause = "no-reference"
             return
-        # One press when the programs report ready, because the key also closes the menu.
-        # That report never sets T4; a wrong one costs this run at least KEY_S.
-        self.until(lambda: "T3" in self.points.times and self.points.ready, 0.002)
-        pressed = 0.0
+        pressed = 0
         while not self.stopped.is_set():
-            if time.monotonic() - pressed > KEY_S:
+            if pressed != self.points.replacements or not pressed:
+                self.until(lambda: "T3" in self.points.times, 0.002)
+                pressed = self.points.replacements
+                # Once per display, because the key also closes the menu. A lost key ends as a timeout.
                 self.key(MENU)
-                self.presses += 1
-                pressed = time.monotonic()
             # Captures without a pause double the time the guest needs to draw the menu.
             time.sleep(0.05)
-            now = time.monotonic_ns()
             if same(menu, self.capture()):
-                self.found = now
+                self.found = time.monotonic_ns()
                 return
 
 
@@ -248,7 +275,7 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
         plan = fault(seed, case, run)
         at = base["fault"] + 2
         command[at:at + 2] = ["-fw_cfg", "name=opt/baryonos/fault,string=" + plan] if plan else []
-        points, log, rest = Points(case["component"]), bytearray(), b""
+        points, log, rest = Points(case["component"], loops(case)), bytearray(), b""
         screen = None
         cause = None
         if points.display:
@@ -269,7 +296,10 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
                         quiet = case["component"] == "system"
                         end = began + START_S if t0 is None else t0 / 1e9 + (QUIET_S if quiet else RECOVERY_S)
                         if time.monotonic() >= end and quiet and t0:
-                            points.outcome = "undisturbed"
+                            if points.missing:
+                                cause = "no-load"
+                            else:
+                                points.outcome = "undisturbed"
                             break
                         if time.monotonic() >= end:
                             cause = "no-fault" if t0 is None else "timeout"
@@ -325,13 +355,16 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
     own = (usage.ru_utime + usage.ru_stime) * second if usage else 0
     if cause is None and points.replacements > 1 and points.outcome == "recovered":
         cause = "repeated-replacement"
-    if cause is None and screen and screen.presses > 1 and points.outcome == "recovered":
-        # The first key did not open the menu, so T4 is KEY_S or more late.
-        cause = "repeated-key"
+    return record(case, run, logs, bytes(log), points.outcome or "stopped", points.times, cause,
+                  round(min(1, max(0, total - own) / elapsed), 6))
+
+
+def record(case: dict, run: int, logs: Path, log: bytes, outcome: str, times: dict, cause: str | None,
+           foreign: float) -> dict:
     (logs / f"{case['case']}-{run}.txt").write_bytes(log)
-    return {"case": case["case"], "run": run, "outcome": points.outcome or "stopped", "times": points.times,
-            "cause": cause, "lost_confirmed": None, "tasks_ok": 0, "tasks_total": 0,
-            "foreign_load": round(min(1, max(0, total - own) / elapsed), 6), "log_sha256": sha256_bytes(bytes(log))}
+    return {"case": case["case"], "run": run, "outcome": outcome, "times": times, "cause": cause,
+            "lost_confirmed": None, "tasks_ok": 0, "tasks_total": 0, "foreign_load": foreign,
+            "log_sha256": sha256_bytes(log)}
 
 
 def load_base(plan: dict) -> dict:
@@ -359,9 +392,8 @@ def check_cases(plan: dict) -> None:
                 or repeated and (case["component"] == "display" or injection == "hang-repeated")
                 or case["expected"] != ("undisturbed" if quiet else "limited" if repeated else "recovered")):
             raise ValueError(f"this runner cannot perform case {case['case']}")
-        slots = [int(load.split()[0]) for load in LOADS[case["load"]]]
-        if SLOTS[case["component"]] in slots:
-            raise ValueError(f"case {case['case']}: load {case['load']} loops the slot that gets the fault")
+        if loops(case) & ({4, 5, 6} if case["component"] == "display" else {SLOTS[case["component"]]}):
+            raise ValueError(f"case {case['case']}: load {case['load']} loops a process that the fault replaces")
 
 
 def series(plan_path: Path, runs_path: Path, cores: list[int], per_run: int) -> None:
@@ -383,6 +415,8 @@ def series(plan_path: Path, runs_path: Path, cores: list[int], per_run: int) -> 
         group = groups.get()
         try:
             return start(item[0], item[1], plan["seed"], base, group, logs)
+        except Exception as error:  # a run that the host could not do is a result too
+            return record(item[0], item[1], logs, b"", "stopped", {}, "host-" + type(error).__name__.lower(), 1)
         finally:
             groups.put(group)
 

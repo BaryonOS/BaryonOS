@@ -1,4 +1,5 @@
 """The recovery series records the points in order and picks the same moments again."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -18,9 +19,9 @@ CASE = {"case": "network-exit", "component": "network", "injection": "exit", "lo
 POPEN = subprocess.Popen
 
 
-def start(component: str, script: str, after=lambda process: None):
+def start(component: str, script: str, after=lambda process: None, load="idle", commands=None):
     """One run in which a Python child stands for the virtual machine."""
-    case = CASE | {"component": component}
+    case = CASE | {"component": component, "load": load}
     if component == "system":
         case |= {"injection": "none", "expected": "undisturbed"}
     with tempfile.TemporaryDirectory() as name:
@@ -32,6 +33,8 @@ def start(component: str, script: str, after=lambda process: None):
             (base / rom).touch()
 
         def child(command, **options):
+            if commands is not None:
+                commands.append(command)
             process = POPEN([sys.executable, "-c", script], **options)
             after(process)
             return process
@@ -45,6 +48,29 @@ def start(component: str, script: str, after=lambda process: None):
                 mock.patch.object(series.subprocess, "Popen", child):
             return series.start(case, 1, 7, {"directory": base, "command": command, "fault": 3, "feature": None},
                                 [min(os.sched_getaffinity(0))], logs)
+
+
+class Desktop(series.Screen):
+    """A screen of 100 by 20 pixels. From the third capture on it draws a part of its menu per capture."""
+
+    def __init__(self, parts: int = 4):
+        super().__init__(None, None, series.Points("display"), 0)
+        self.parts, self.drawn, self.open, self.keys = parts, 0, False, []
+        self.points.ready = True
+
+    def key(self, name: str) -> None:
+        self.keys.append(name)
+        self.open, self.drawn = name == series.MENU and not self.open, 0
+
+    def until(self, done, pause: float) -> None:
+        for line in () if done() else (b"RECOVERY:T0:4", b"WINDOW:PRESENTATION_RETIRED:1",
+                                       b"WINDOW:RESTART_GENERATION:2", b"WINDOW:INITMASK:31"):
+            self.points.line(line + b"\n", 1)
+
+    def capture(self) -> bytes:
+        done = min(self.parts, max(0, self.drawn - 2)) if self.open else 0
+        self.drawn += 1
+        return b"P6\n100 20\n255\n" + b"\7" * (6000 * done // self.parts) + bytes(6000 - 6000 * done // self.parts)
 
 
 def points(*lines: str) -> series.Points:
@@ -78,6 +104,85 @@ class RecoverySeries(unittest.TestCase):
         # T3 is the ready report of the replacement, not the line that says it was built.
         self.assertEqual((found.ready, found.outcome, found.times), (True, None, {"T0": 2, "T1": 3, "T2": 4, "T3": 7}))
         self.assertRegex(series.fault(7, CASE | {"component": "display"}, 1), r"^4 0 ")
+
+    def test_a_second_display_replacement_starts_its_ready_time_again(self):
+        found = series.Points("display")
+        for now, line in enumerate((b"RECOVERY:T0:4", b"WINDOW:PRESENTATION_RETIRED:1", b"WINDOW:RESTART_GENERATION:2",
+                                    b"WINDOW:INITMASK:31", b"WINDOW:RESTART_GENERATION:3"), 1):
+            found.line(line + b"\n", now)
+        self.assertEqual((found.replacements, found.times), (2, {"T0": 1, "T2": 2}))
+        found.line(b"WINDOW:INITMASK:31\n", 9)
+        self.assertEqual(found.times["T3"], 9)
+
+    def test_the_menu_counts_only_when_it_is_complete(self):
+        with mock.patch.object(series, "STILL_S", 0):
+            screen = Desktop()
+            screen.measure()
+            # Opened and closed for the reference, then opened once on the new display.
+            self.assertEqual((screen.keys, screen.drawn, screen.cause), ([series.MENU, "esc", series.MENU], 7, None))
+            self.assertIsNotNone(screen.found)
+            early = Desktop()
+            early.points.line(b"RECOVERY:T0:4\n", 1)
+            early.measure()
+            self.assertEqual((early.found, early.cause), (None, "no-reference"))
+
+    def test_a_fault_elsewhere_is_marked(self):
+        for line in ("WINDOW:EXIT_SLOT:4", "SERVICE:SILENT:9", "SERVICE:RESTART_SLOT:9", "WINDOW:RESTART_GENERATION:2"):
+            found = points("RECOVERY:T0:8", line, "SERVICE:RESTART_SLOT:8", "NET:STATUS:NIC:1", "NET:STATUS:LEASES:1")
+            self.assertEqual((found.outcome, found.cause), ("recovered", "other-fault"), line)
+        display = series.Points("display")
+        for line in (b"RECOVERY:T0:4", b"SERVICE:RESTART_SLOT:8"):
+            display.line(line + b"\n", 1)
+        self.assertEqual(display.cause, "other-fault")
+
+    def test_the_load_must_run_before_the_fault(self):
+        for lines, cause in (((b"RECOVERY:T0:7", b"RECOVERY:T0:8"), None), ((b"RECOVERY:T0:8", b"RECOVERY:T0:7"), "no-load")):
+            found = series.Points("network", {7})
+            for line in lines:
+                found.line(line + b"\n", 1)
+            self.assertEqual((found.outcome, found.cause), ("stopped" if cause else None, cause))
+        with mock.patch.object(series, "QUIET_S", 0.2):
+            for line, expected in (("", ("stopped", "no-load")), ("RECOVERY:T0:7", ("undisturbed", None))):
+                found = start("system", f"import time; print('WINDOW:INITMASK:31\\n{line}', flush=True); time.sleep(30)",
+                              load="processor")
+                self.assertEqual((found["outcome"], found["cause"]), expected)
+
+    def test_the_run_keeps_its_cores_and_its_cause(self):
+        lines = "RECOVERY:T0:8 SERVICE:RESTART_SLOT:8 NET:STATUS:NIC:1 SERVICE:RESTART_SLOT:8 NET:STATUS:NIC:1 NET:STATUS:LEASES:1"
+        script = "import time; print({!r}, flush=True); time.sleep(30)"
+        commands = []
+        for ticks, expected in ((0, 0), (10 ** 9, 1)):
+            with mock.patch.object(series, "busy", side_effect=(0, ticks)):
+                found = start("network", script.format(lines.replace(" ", "\n")), commands=commands)
+            self.assertEqual((found["outcome"], found["cause"], found["foreign_load"]),
+                             ("recovered", "repeated-replacement", expected))
+        self.assertEqual(commands[0][:3], ["taskset", "-c", str(min(os.sched_getaffinity(0)))])
+        found = start("network", script.format("RECOVERY:T0:8\nWINDOW:FAIL:CRITICAL_SERVICE_EXIT"))
+        self.assertEqual((found["outcome"], found["cause"]), ("stopped", "kernel-failure"))
+
+    def test_every_planned_run_is_written_in_a_mixed_order(self):
+        def run(case, number, seed, base, cores, logs):
+            if number == 3:
+                raise OSError
+            return series.record(case, number, logs, b"log", "recovered", {}, None, 0)
+
+        with tempfile.TemporaryDirectory() as name, mock.patch.object(series, "load_base"), \
+                mock.patch.object(series, "start", side_effect=run) as started:
+            plan, runs = Path(name) / "plan.json", Path(name) / "runs.jsonl"
+            plan.write_text(json.dumps({"seed": 1, "cases": [CASE | {"runs": 9}]}))
+            series.series(plan, runs, [4, 5, 6, 7], 2)
+            found = [json.loads(line) for line in runs.read_text().splitlines()[1:]]
+        numbers = [run["run"] for run in found]
+        self.assertEqual(sorted(numbers), list(range(1, 10)))
+        self.assertNotEqual(numbers, sorted(numbers))
+        self.assertEqual([run["cause"] for run in found if run["outcome"] == "stopped"], ["host-oserror"])
+        self.assertLessEqual({tuple(call.args[4]) for call in started.call_args_list}, {(4, 5), (6, 7)})
+
+    def test_a_plan_for_another_kernel_is_refused(self):
+        with mock.patch.object(series.net, "source_hash"), \
+                mock.patch.object(series.net, "validate_build", return_value={"kernel": {"sha256": "a"}}), \
+                self.assertRaisesRegex(ValueError, "another kernel"):
+            series.load_base({"kernel_sha256": "b"})
 
     def test_the_screen_thread_ends_with_its_run(self):
         # No process is asked: the run tells the thread that it is over.
@@ -150,8 +255,8 @@ class RecoverySeries(unittest.TestCase):
 
     def test_any_report_in_a_quiet_run_is_a_false_one(self):
         for line, times in ((b"NET:STATUS:NIC:1", {"T0": 1}), (b"SERVICE:SILENT:2", {"T0": 1, "T1": 2}),
-                            (b"SERVICE:RESTART_SLOT:8", {"T0": 1, "T1": 2})):
-            found = series.Points("system")
+                            (b"SERVICE:RESTART_SLOT:8", {"T0": 1, "T1": 2}), (b"SERVICE:SILENT:9", {"T0": 1})):
+            found = series.Points("system", {9})
             found.line(b"WINDOW:INITMASK:31\n", 1)
             found.line(line + b"\n", 2)
             self.assertEqual(found.times, times)
@@ -167,8 +272,8 @@ class RecoverySeries(unittest.TestCase):
         looped = CASE | {"load": "loop-3"}
         series.check_cases({"cases": [looped]})
         self.assertRegex(series.fault(7, looped, 1), r"^3 2 900 1;8 0 \d{4} 1$")
-        for change in ({"load": "loop-8"}, {"component": "display", "load": "loop-4"}):
-            with self.assertRaisesRegex(ValueError, "loops the slot"):
+        for change in ({"load": "loop-8"}, *({"component": "display", "load": f"loop-{slot}"} for slot in (4, 5, 6))):
+            with self.assertRaisesRegex(ValueError, "that the fault replaces"):
                 series.check_cases({"cases": [CASE | change]})
         with self.assertRaises(ValueError):
             series.check_cases({"cases": [CASE | {"load": "loop-10"}]})
