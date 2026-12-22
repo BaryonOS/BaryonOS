@@ -46,7 +46,7 @@ catalog! {
     clipboard_empty: "Clipboard is empty.", "Het klembord is leeg.";
     clipboard_selection: "Select text first.", "Selecteer eerst tekst.";
     clipboard_too_long: "Selection too large for the clipboard.", "Selectie te groot voor het klembord.";
-    clipboard_unavailable: "Copy or paste failed. Try again.", "Kopiëren of plakken mislukt. Probeer opnieuw.";
+    clipboard_unavailable: "Copy or paste failed. Try again.", "Klembordactie mislukt. Probeer opnieuw.";
     language_tag: "en", "nl";
     esc_back: "Back · Esc", "Esc terug";
     search_compact: "Name/content", "Naam/inhoud";
