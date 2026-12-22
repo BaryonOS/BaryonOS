@@ -304,6 +304,7 @@ pub(super) fn classify(
     fw: &Firmware,
     enrollment: Option<&core::result::Result<update_core::enroll::Enrollment, update_core::Reject>>,
 ) -> (update_core::trial::Tpm, Option<*mut Tcg2>) {
+    use tpm_session::Error;
     use update_core::trial::{Identity, Tpm};
     let protocol = match locate::<Tcg2>(fw, TCG2_GUID) {
         Ok(Some(protocol)) => protocol,
@@ -334,7 +335,8 @@ pub(super) fn classify(
             Some(Ok(record)) => match prove(fw, protocol, record) {
                 Ok((digest, anchor)) if digest == [0; 32] => Tpm::Ready(anchor),
                 Ok(_) => Tpm::PcrDirty,
-                Err(tpm) => tpm,
+                Err(Error::Transport(_) | Error::Entropy) => Tpm::Fault,
+                Err(_) => unproven(Identity::Mismatch),
             },
         },
         Ok(Response::Pcr { .. }) => Tpm::PcrDirty,
@@ -356,34 +358,27 @@ const fn unproven(identity: update_core::trial::Identity) -> update_core::trial:
     })
 }
 
-/// The EK proof: PCR 13 and the anchors, read in one session of the enrolled
-/// TPM. `Err`: how to classify a TPM that did not prove itself; a failing
-/// transport is a `Fault`, like any other dead TPM.
+/// The EK proof: PCR 13 and the anchors, read in one session of the enrolled TPM.
 #[cfg(feature = "product-boot-test")]
 pub(super) fn prove(
     fw: &Firmware,
     protocol: *mut Tcg2,
     record: &update_core::enroll::Enrollment,
-) -> Result<([u8; 32], update_core::trial::AnchorRead), update_core::trial::Tpm> {
+) -> Result<([u8; 32], update_core::trial::AnchorRead), tpm_session::Error<Fail>> {
     use tpm_session::{identify, Error, ENTROPY};
-    use update_core::trial::{Identity, Tpm};
     use update_core::trial_tpm::PCR_PHASE;
     // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-    let submit = unsafe { (*protocol).submit_command }.ok_or(Tpm::Fault)?;
+    let submit = unsafe { (*protocol).submit_command }
+        .ok_or(Error::Transport((b"TCG2_TABLE" as &[u8], 0)))?;
     let mut bytes = [0u8; ENTROPY];
     if entropy(fw, &mut bytes) != Some(true) {
-        return Err(Tpm::Fault);
+        return Err(Error::Entropy);
     }
     let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
         exchange(protocol, submit, command, response)
     };
     // `identify` wipes the entropy.
-    identify(&mut submit, &mut bytes, &record.ek_name, PCR_PHASE as u8, anchors).map_err(
-        |error| match error {
-            Error::Transport(_) | Error::Entropy => Tpm::Fault,
-            _ => unproven(Identity::Mismatch),
-        },
-    )
+    identify(&mut submit, &mut bytes, &record.ek_name, PCR_PHASE as u8, anchors)
 }
 
 /// The update indices of the proven TPM. One that is missing, has another
