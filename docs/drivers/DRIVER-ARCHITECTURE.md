@@ -169,3 +169,76 @@ paths are integrated; no general BAR/MMIO, interrupt or DMA resource broker yet
 exists. The current PCI code is not yet a complete plug-and-play chain. This
 status makes no claim of physical hardware support, DMA isolation, hotplug,
 USB, GPU acceleration or recovery from a crashed driver.
+
+## Driver isolation boundary
+
+Binding under [ADR-SERVICE-RECOVERY-20261222](../decisions/ADR-SERVICE-RECOVERY-20261222.md),
+22 December 2026. Drivers move out of the kernel in phases. The boundary below
+applies to each new driver now, also while it still runs in the kernel. Nothing in
+this section is implemented unless it says so.
+
+### Rules for each driver
+
+1. **Logic apart from access.** The protocol and state machine live in a `no_std`
+   crate without kernel imports, as the present driver crates do. Registers,
+   configuration space, DMA memory and interrupts come in through an interface.
+2. **One owner of hardware access.** The kernel issues a device lease with bounded
+   BAR ranges, DMA pages and one interrupt. `kernel_core::device_execution`
+   (`LeaseRegistry`, `DeviceLease`, `DmaGrant`, `InterruptGrant`) is the model to
+   use. It is policy only: it enforces nothing by itself and only xHCI and the
+   VT-d fixture use it today.
+3. **No physical addresses in the driver interface.** The driver names a granted
+   buffer and an offset. The kernel or the IOMMU translates.
+4. **A service interface that can be a message.** Requests and answers are bounded
+   values without shared pointers or callbacks into the kernel, so that the same
+   interface works across a process boundary.
+5. **Restartable.** The driver can start on a device in an unknown state, resets it
+   with a deadline, and reports the result. No DMA memory is reused before the
+   reset is acknowledged; otherwise the device stays in quarantine.
+6. **Device input is untrusted.** Lengths, indices and descriptors from the device
+   are checked, also for a virtual device.
+7. **Least authority.** A driver process gets its device, its memory and its client
+   channel, and no file, key, network or process rights.
+
+### What isolation may be claimed
+
+| Situation | Result |
+|---|---|
+| Driver in the kernel | No isolation |
+| Driver in a process, device can reach all memory | A software fault is contained. A wrong or malicious DMA address is not. |
+| Driver in a process, IOMMU limits the device to its granted pages | Fault and DMA are contained within the limits of the IOMMU, its set-up and the device group |
+| IOMMU absent, off or not understood | The system reports it. The driver runs only under the policy of the hardware profile and no DMA isolation is claimed. |
+
+IOMMU rules: deny by default before a device may use the bus; a separate domain per
+driver; no fallback that turns translation off; a removed mapping counts as removed
+only after the invalidation has completed; devices that cannot be separated share
+one domain and one trust level; an IOMMU fault stops the device and is recorded.
+Interrupts need remapping before a device outside the kernel's trust may send them.
+Today only an opt-in Intel VT-d test exists. AMD support is
+[#886](https://github.com/BaryonOS/BaryonOS/issues/886).
+
+Processor protection is a condition for this boundary: the kernel does not execute
+user memory and reads it only through the checked copy path, user code has no
+direct hardware or port access, and pages are never writable and executable at the
+same time. The kernel checks the required processor functions at start and does not
+silently continue without them in the product profile.
+
+### Order
+
+The order follows security risk, chance of faults, recoverability, hardware support
+and measured cost. The first four columns are a judgement from the source, not a
+measurement.
+
+| Phase | Driver | Exposure | State to recover | Reason |
+|---|---|---|---|---|
+| 1 | Network | High: data from outside | Little | Best ratio of risk to effort; the network service is already a process |
+| 2 | USB and input | High: any connected device | Little, but input is needed for recovery | Needs a kernel-side path for the recovery key combination |
+| 3 | Audio | Medium | Little | Low consequence if it fails |
+| 4 | Block | Medium | Requests in flight | Highest consequence; needs the volume contract and proven unknown-result handling first |
+| 5 | Graphics hardware | High, large code | Much | No hardware driver yet; design it outside the kernel from the start |
+| Stay for now | Entropy, TPM, clock, interrupt and power control | Low or part of the trust base | Small | Moving them gives little and adds trust paths |
+
+A phase starts when its measured cost is known: messages per operation, processor
+time, latency at p95 and p99, throughput and energy, with and without the IOMMU.
+A driver that is new, such as a physical network or storage driver, follows the
+rules from its first version and is not first built into the kernel structure.

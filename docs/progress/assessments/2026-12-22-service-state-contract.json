@@ -3,7 +3,7 @@
   "source_commit": "37fa5c378072a00bc7c3b0289e044ca6b4eb55ee",
   "assessment_basis": "parent_commit",
   "branch": "claude/service-state-contract",
-  "task": "Propose the state contract for restarting network, volume and keyring",
+  "task": "Record the service recovery decision, recovery contract, driver boundary and recovery criteria",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Documentation only: proposed state, authority and request rules per service, code prerequisites and native cases. No code, test, criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. Documentation only: owner decision record, one recovery contract, driver isolation boundary, recovery environment conditions, measurement method and rows RC-01 to RC-10. All rows are open. No code, native run or acceptance."
 }

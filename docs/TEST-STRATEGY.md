@@ -31,13 +31,17 @@ Use tools such as Miri/sanitizers only for components/targets they support; do n
 - Do not change a test merely to make a bug pass without a requirements decision.
 - Bounded, reproducible inputs; timeouts; no real personal data.
 
-## Service recovery (proposal, not a release criterion)
-Measure before setting limits. The project owner decides whether any value below becomes binding.
+## Service recovery
 
-| Measure | How | Bound in source today | Proposed target |
+Release criteria under [ADR-SERVICE-RECOVERY-20261222](decisions/ADR-SERVICE-RECOVERY-20261222.md)
+(rows RC-01 to RC-10). The targets are provisional until a reproducible baseline
+exists. They then become binding per component and hardware class. A target may be
+made stricter after that, but it is not relaxed without an owner decision.
+
+| Measure | How | Bound in source today | Provisional target |
 |---|---|---|---|
 | Detection time | Fault or hang injected, to first recovery action | None for a hang | From baseline |
-| Compositor recovery time | Fault to first usable frame | 60 s deadline | 2 s |
+| Display recovery time | Fault to first usable frame | 60 s deadline | 2 s |
 | Service recovery time | Fault to first correct answer | None | 5 s |
 | Automatic reset | Fatal failure to restart | None; the system halts | 30 s |
 | Lost confirmed writes | Independent disk check after recovery | Existing storage contract | 0 |
@@ -45,6 +49,23 @@ Measure before setting limits. The project owner decides whether any value below
 | Recovery without a restart | Recovered runs over injected faults | Not measured | From baseline |
 | Availability during partial failure | Share of other user tasks that still complete | Not measured | From baseline |
 | Affected trust domain | Processes and grants lost per fault | Not measured | From baseline |
+
+How to measure and report:
+
+- **Baseline first.** Same image, versions, machine, load and injection points for
+  each run. The scenario and the number of runs are fixed before the first run.
+- **Separate results** per component, kind of fault and hardware class: virtual
+  machine with emulation, virtual machine with KVM, and each physical reference
+  system. Results of one class are not used for another.
+- **Report** the number of runs, mean, p50, p95, p99, maximum, each exception with
+  its cause, and the share of successful recoveries with a 95% interval. A failed or
+  timed-out recovery counts as a failure and is not left out of the times.
+- **Sample size.** p95 needs at least 100 runs per case and p99 at least 1000. With
+  fewer runs, report the maximum instead. No failure in *n* runs still allows a
+  failure rate of about 3/*n*.
+- **Decision.** Proposed: the limit applies to p95 per case and values above it at
+  p99 are explained. The baseline confirms or changes this. The storage criterion has no percentile: one lost confirmed
+  transaction fails the release.
 
 Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEMENT.md#93-proposed-order)):
 
@@ -59,6 +80,18 @@ Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEME
 | B: volume, keyring | No confirmed write is lost; no key leaves the service; old handles fail | Fault injection before, during and after commit; independent disk check |
 | B: hang detection | Each injected hang is detected within the configured period; false detections are counted under load | Virtual-machine hang and load tests |
 | B: memory access protection | The kernel refuses to start in the product profile when a required processor protection is absent or off | Virtual machine with and without the processor feature |
+
+Further cases: failure of init; two services at once and all restartable services;
+failure during a replacement; recovery under processor, graphics, memory and storage
+load; full memory and handle tables; false alarms of the protection rules; a changed
+image or state; and an attempt by the desktop to erase recovery copies.
+
+Endurance runs last 24, 72 and 168 hours on a frozen image. The 24-hour run is the
+one that FR-R02 requires. The longer runs use the same workload with injected faults
+at a fixed rate and compare memory, handles, message latency and recovery time at the
+start and the end. They run locally under KVM or on the reference hardware, outside
+the merge queue, and are not a pull request check. A run that was interrupted starts
+again.
 
 Inject exit, fault, hang and repeated failure per service, in disposable virtual machines only. Also check that old handles fail after recovery and that the restart limit holds. Process termination alone does not represent real driver defects.
 

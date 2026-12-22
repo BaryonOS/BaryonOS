@@ -1,31 +1,77 @@
-# State contract for restarting network, volume and keyring
+# Recovery contract for system services
 
-Status: **proposal** for the implementer, 22 December 2026. Nothing here is
-implemented or accepted. Source: reading of main `53f31dec4`, profile
-`native-window-session-net`. No build, native run or fault injection was done.
-Open pull requests change the volume protocol and add TPM sign-in keys, so this
-page fixes invariants, not table layouts or key formats.
+Status: **architecture contract** under
+[ADR-SERVICE-RECOVERY-20261222](../decisions/ADR-SERVICE-RECOVERY-20261222.md),
+22 December 2026. The rules are binding. The mechanism, the order of the code
+changes and the numbers marked as proposed are for the implementer. Nothing here
+is implemented yet, except where the text says so.
 
-A fault in any of these three services stops the session today. The contract says
-what must hold before each may be replaced instead.
+Source: reading of main `53f31dec4`, profile `native-window-session-net`. No
+build, native run or fault injection was done. Open pull requests change the
+volume protocol and add TPM sign-in keys, so this page fixes invariants, not table
+layouts or key formats.
 
-## Rules for all three
+## One mechanism
 
-1. The kernel replaces a service only after the old process is dead, its
-   authority is revoked and its device requests have ended. The replacement gets
-   a new PID, new endpoints and a new epoch, and copies nothing from old memory.
-2. Request epochs come from a kernel counter per service. They are the constant 1
-   today, so a replacement would accept its predecessor's numbering.
-3. Preflight reserves every process, frame, endpoint, node and handle slot before
-   anything is closed, as `restart_checked` does for the compositor group. A
-   failed preflight changes nothing.
-4. A client learns of a replacement only from init or a kernel-written generation
-   word, never from the service. It closes its old handles before using new ones.
-5. A request without a valid reply is `Unknown` if it could have changed state.
-   It is checked by reading and never sent again automatically.
-6. Restarts are limited per service. A failure during start counts, so input that
-   makes the service fail at every start ends in the limited state, not in a loop.
-   The limit and period are Builder's choice and need a measurement.
+There is one recovery path for all services. It extends what exists:
+
+| Part | Task | Exists today |
+|---|---|---|
+| Kernel | Detects an end or hang, revokes authority, resets the device, counts attempts, performs the replacement as one transaction | `Engine::exit`, `restart_checked` for the compositor group |
+| Service table | One fixed entry per service: image, grants, clients, dependencies, state class, limits | Spread over `manifest`, `survivable_fault` and `restart_checked` |
+| Init | Asks for the replacement, tells clients, chooses the limited state | `restart_service_group`, pause and resume messages |
+| Service | Starts from durable or empty state and reports ready | Volume mount, network start |
+| Client | Closes old handles, connects again, resolves unknown results | Compositor and settings clients |
+
+A new service needs a table entry and a contract section, not its own restart
+code. The table is part of the verified kernel image and cannot be changed at run
+time. The kernel enforces limits even if init asks for more.
+
+### Rules
+
+1. **Order.** The kernel replaces a service only after the old process is dead, its
+   authority is revoked and its device requests have ended. The replacement gets a
+   new PID, new endpoints and a new epoch, and copies nothing from old memory.
+2. **Epochs.** Request epochs come from a kernel counter per service. They are the
+   constant 1 today, so a replacement would accept its predecessor's numbering.
+3. **Transaction.** Preflight reserves every process, frame, endpoint, node and
+   handle slot before anything is closed. It succeeds completely or changes
+   nothing. The resources for one replacement stay reserved from boot, so that
+   recovery also works when memory is full.
+4. **Connections.** A client learns of a replacement only from init or a
+   kernel-written generation word, never from the service. It closes its old
+   handles before using new ones.
+5. **Unknown results.** A request without a valid reply is `Unknown` if it could
+   have changed state. It is checked by reading and never sent again automatically.
+   A request that only reads also returns an error if the service failed on it; an
+   input that fails every time must not start a loop. During a replacement, clients
+   get "not available" at once and do not wait without a limit.
+6. **State classes.** Each kind of state is *rebuilt*, *held by the client*, or
+   *durable*. State that is in none of these classes is lost and the contract says
+   so. A replacement never reads the memory of the failed instance.
+7. **Repeated failure.** Attempts are bounded per service and for the system as a
+   whole, with a growing delay. A failure during start counts. After the limit the
+   service stays off and the system is limited. A failure of a service that the
+   limited state needs leads to a controlled restart. The count of such restarts is
+   kept across a reset, in the same way as the attempt record of a trial update,
+   and leads to recovery.
+8. **Integrity.** A replacement starts only from an image that the running system
+   already trusts. Service images are embedded in the kernel image today, so in a
+   signed start they are verified with it, and a replacement needs no disk and no
+   new trust decision. This does not cover a
+   changed kernel: that needs a verified restart.
+9. **Component replacement.** Installing a new version of a service uses this same
+   path. It also needs a signed image with the correct role, a version that is not
+   below the floor, a compatible contract version, and the old image kept until the
+   new one reports ready. It is not part of the first release.
+
+### Hang detection
+
+A hang needs a sign of progress that the kernel can see: a service answers a
+kernel or init probe within its period. Processor load alone is no hang. A service
+gets its share of processor time before a missed probe counts, and the period and
+the number of missed probes are measured under load first. A false detection is a
+defect with its own count.
 
 ### How old authority ends
 
@@ -135,7 +181,7 @@ Resetting or initialising a device again must keep the present rule: no memory i
 reused before the device acknowledges the reset. Exact capability quotas at a
 replacement were not measured; preflight has to check them.
 
-## Order and acceptance
+## Order of implementation
 
 1. **Network.** Smallest contract and no clients. Needs the first two items.
 2. **Volume.** Protects user work and is needed for FR-O04 in
@@ -155,8 +201,126 @@ Each step needs these native cases in a disposable virtual machine:
 | Service faults at every start | Limit reached, limited state, no loop |
 | Preflight lacks one resource | Nothing changed |
 
-The rules cover accidental faults. After suspected compromise the session is not
-continued: a verified restart with new authority is required.
+## When recovery itself fails
+
+| Situation | Rule |
+|---|---|
+| Init, the recovery manager, ends or hangs | Init keeps no state that only it knows. First step: the kernel performs a controlled restart, because confirmed writes are already durable. Later step: the kernel replaces init from the service table, and the new init reads the live services from the kernel. A second init failure in one boot always restarts. |
+| A service fails while another is being replaced | The kernel finishes or refuses the current transaction, then handles the next. Transactions do not nest. |
+| Several services fail together | Replace in dependency order: keyring, volume, then settings and project service, then the compositor group. Network is independent. All count toward the system limit. |
+| A dependency is gone | A dependent service waits in its limited state and keeps running. It is not replaced for the fault of another. |
+| No free processor time | Kernel detection and init run before applications while a recovery is active. |
+| No free memory or handles | The reservation in rule 3 is used. It is refilled before the next replacement is allowed. |
+| Graphics load or a graphics fault | The compositor group already has its own path. Software drawing is the fallback. |
+| Storage saturated or stuck | A lane reset has a deadline. Without an acknowledgement storage stays off and the system is limited. |
+| Kernel failure | Restart. A failed kernel does not write to user storage and does not repair itself. |
+
+Partial availability is the normal result: every task that does not need the
+failed service continues, and the shell names what is not available.
+
+## Fault or compromise
+
+| | Ordinary software fault | Suspected compromise |
+|---|---|---|
+| Signs | Exit, processor exception, missed progress | Image or state fails verification, a signature or version floor fails, authenticated system or key state fails to open, a rule that correct code cannot break is broken. One damaged document is a storage error of that document, not a sign for the whole service |
+| Affected part | Replaced automatically | Stopped and contained; not replaced automatically in this boot |
+| State | Durable state that passes its checks, client drafts | Not trusted. Kept for examination, not loaded |
+| Authority | New, from the manifest | New, only after a verified restart |
+| Keys and sessions | Locked if the key service was involved | Locked; new sign-in |
+| User data | Continues | Read from a verified copy or an earlier revision that passes verification; the user chooses |
+| System state | Normal or limited | Limited or recovery |
+
+- A repeated ordinary fault is not proof of an attack, but it ends in the limited
+  state and not in more attempts.
+- A component does not judge its own integrity. The verified loader and the TPM
+  state do that for the system; the kernel does it for a service.
+- Client drafts from a contained application are shown as text or data to the
+  user. They are not executed and do not restore rights.
+- If the kind of failure is not clear and an integrity check failed, the right-hand
+  column applies.
+
+## Automatic protection
+
+Detection uses fixed, explainable rules on events that the kernel and services
+already see: refused capabilities, stale epochs, failed authentication, crashes,
+exceeded quotas and failed integrity checks. It works locally and sends nothing.
+
+| Allowed automatically | Not allowed automatically |
+|---|---|
+| Stop or replace one component within the limits above | Lower the Security Floor |
+| Withdraw rights of one component, reversibly | Delete user data, keys or recovery copies |
+| Refuse new network connections of one component | Lock the user out of data that is intact |
+| Record an incident and tell the user when it matters | Restart the system for a warning |
+| Slow repeated requests of one component | Extend its own rules or rights |
+
+To keep protection from causing an outage:
+
+- One rule acts on one component. Two or more components at the same time, or a
+  component that the desktop or recovery needs, requires a confirmed integrity
+  failure.
+- Each measure has a stated reason, a fixed end condition and a way back in
+  Settings or recovery.
+- Measures share the attempt limit of the recovery path, so that protection and
+  recovery cannot keep undoing each other.
+- If the detector fails, existing protection stays and the system continues
+  without new measures. The detector is not a precondition for starting.
+- A new rule first only records. It may act after its false alarms are measured in
+  the endurance runs.
+
+AI may read the incident record, explain it and propose a step, under the user's
+permission. It cannot act on it.
+
+## Crash and incident record
+
+- `crates/system-journal` defines the bounded record types. There is no second log.
+- Each record holds time, build, service, kind of fault, attempt number, action and
+  result. It holds no user content, names of documents, keys or memory contents.
+- The record of a fatal failure must survive the reset. A failed kernel does not
+  use the user volume for it. It uses a reserved area that the next start checks,
+  copies to the journal and clears.
+- The record is bounded and cannot be silently changed by an application. Old
+  entries are removed first; the first entry of a repeated incident is kept.
+- The user can read, export and erase it. It never leaves the device by itself.
+
+## Independent recovery environment
+
+- It is its own signed image with the recovery role, in two slots that only the
+  loader writes
+  ([ADR-B03-RECOVERY-SLOTS-20261222](../decisions/ADR-B03-RECOVERY-SLOTS-20261222.md)).
+- It needs no desktop, no user settings, no user volume and no network to start. A
+  network is optional and off at first.
+- It uses the same kernel, capability rules and Security Floor. It is not a second
+  operating system or a lower layer of supervision.
+- It opens the user volume read-only. Writing, restoring and erasing are separate
+  actions that the user confirms. Protected content needs the recovery code or
+  sign-in.
+- Three sources are independent of the running desktop: the two recovery slots, a
+  recovery medium made by the user, and a recovery copy on another device or disk.
+- The loader selects recovery after the restart limit, when no release slot is
+  valid, or when the user asks for it. It does not depend on init or the kernel that
+  failed.
+
+### Recovery copies
+
+- The desktop may add a recovery copy but has no right to change or delete an
+  existing one. Removal is a separate, confirmed action with its own right.
+- At least one copy is outside the write access of the running system: a
+  disconnected disk, or a NAS that keeps earlier versions and refuses deletion by
+  the client key.
+- Copies are encrypted and authenticated before they leave the device. The key for
+  opening them is not stored next to them.
+- A copy counts only after a test restore was verified. Restoring makes a new
+  revision and does not overwrite the present one.
+- After a suspected compromise, copies made since the first sign are marked, and an
+  older one is offered first.
+
+## Overhead
+
+Recovery functions must cost little when nothing is wrong. Measure with and
+without them, on the same workload: idle processor time and wake-ups, reserved
+memory, message latency, storage writes, start time, and energy on the reference
+hardware. Probes use an existing timer tick and do not wake an idle processor by
+themselves. Limits follow from the baseline.
 
 Related work: [#697](https://github.com/BaryonOS/BaryonOS/issues/697),
 [#1539](https://github.com/BaryonOS/BaryonOS/issues/1539),

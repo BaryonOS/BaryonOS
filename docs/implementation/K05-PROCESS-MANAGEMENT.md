@@ -162,7 +162,9 @@ process; a system-wide service manager with policy follows later.
 
 ## 9. Recovery of product services: state and proposed order (22 December 2026)
 
-Status: **assessment and proposal**, not an implementation or an acceptance.
+Status: the direction and order were approved on 22 December 2026
+([ADR-SERVICE-RECOVERY-20261222](../decisions/ADR-SERVICE-RECOVERY-20261222.md)).
+This is not an implementation or an acceptance.
 Source: main `516700627`, by source reading and existing hosted virtual-machine
 runs. No fault injection was run for this section and no physical hardware was
 used. The desktop session does not use the K05 supervisor for its own services.
@@ -199,7 +201,7 @@ FR-O04 in [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md) requires service restart
 on storage errors while other applications stay responsive. A volume-service
 fault does not meet that in the desktop session.
 
-### 9.2 Proposed rules
+### 9.2 Rules
 
 1. Before a service becomes restartable, its contract states which state may be
    lost, who holds the rest, and how requests in flight end. An unknown write
@@ -230,7 +232,7 @@ fault does not meet that in the desktop session.
 
 Network comes before volume and keyring because it holds the least state that
 must survive. Measurable criteria for steps A and B are in
-[TEST-STRATEGY](../TEST-STRATEGY.md#service-recovery-proposal-not-a-release-criterion).
+[TEST-STRATEGY](../TEST-STRATEGY.md#service-recovery).
 
 No step needs a second kernel, a hypervisor or a new supervision layer. Costs of
 moving drivers out of the kernel are unmeasured. User-facing text for the states
@@ -238,22 +240,31 @@ recovered, limited, restart needed and recovery belongs to the design owner.
 
 ### 9.4 Published evidence and its limits
 
-These results support the direction and prove nothing about this system.
+These results support the direction and prove nothing about this system. Their
+numbers come from other architectures, hardware and fault models, so they are not
+targets for, or comparisons with, Baryon OS. The full papers were read for the rows
+marked F; P means selected parts.
 
-| Source | Shown | Limit that matters here |
+| Source | Shown, with test conditions | Limit that matters here |
 |---|---|---|
-| [MINIX 3, 2010](https://download.vusec.net/papers/login-2010.pdf) | 2.4 million faults injected into drivers, thousands of driver crashes, the system kept running in all trials | Only stateless drivers and servers recovered transparently; components with much internal state did not |
-| [MINIX 3, 2006](https://www.usenix.org/system/files/login/articles/618-herder.pdf) | Restart with exponential delay; 5 to 10% overhead against its predecessor with in-kernel drivers | Old hardware, untuned system; killing a component is not a representative fault |
-| [CuriOS, 2008](https://www.usenix.org/conference/osdi-08/curios-improving-reliability-through-operating-system-structure) | 87 to 100% of manifested errors recovered by keeping client state outside the server | One injected fault per run in an emulator; malicious modules are not considered |
-| [seL4 assumptions](https://sel4.systems/Verification/assumptions.html) | Formal proof of a small kernel | Assumes correct hardware, boot code and assembly, and DMA devices that are absent or behave; excludes timing channels |
-| [NIST SP 800-193](https://csrc.nist.gov/pubs/sp/800/193/final) | Separate roots of trust for update, detection and recovery | Covers platform firmware, so it guides the loader and recovery route, not service restart |
-| [NIST SP 800-160 Vol. 2 Rev. 1](https://csrc.nist.gov/pubs/sp/800/160/v2/r1/final) | Goals: anticipate, withstand, recover, adapt | Guidance to select from, not a measured result |
-| [Asterinas, 2025](https://www.usenix.org/conference/atc25/presentation/peng-yuke) | A small privileged Rust framework limits what memory safety depends on (abstract and search summary only) | Services share one kernel address space; it reduces memory errors and does not replace process restart |
+| [MINIX 3, 2010](https://download.vusec.net/papers/login-2010.pdf) (F) | 2.4 million faults injected into drivers, thousands of driver crashes, the system kept running in all trials | Only stateless drivers and servers recovered transparently; components with much internal state did not |
+| [MINIX 3, 2007](https://www.usenix.org/system/files/login/articles/618-herder.pdf) (F) | Restart with exponential delay; 5 to 10% overhead against its predecessor with in-kernel drivers | Old hardware, untuned system; killing a component is not a representative fault |
+| [CuriOS, 2008](https://www.usenix.org/legacy/event/osdi08/tech/full_papers/david/david.pdf) (F) | 87 to 100% of manifested errors recovered by keeping client state outside the server; restart of a stateful server without that state left existing clients broken in all systems compared | Of the recovered network register faults, 45% ended one client connection; 3 to 13% of register faults were not detected or not recovered, depending on the service; malicious modules are not considered |
+| [OSIRIS, 2016](https://download.vusec.net/papers/dsn-2016-2.pdf) (F) | Restart of stateful core servers on a microkernel, only when consistency can be shown; otherwise a controlled shutdown. 757 fail-stop faults, one per run in a virtual machine, 5.4% overhead on a base system that was itself about 4 times slower than Linux in the same benchmark. In its best mode about 32% of the runs continued, 66% ended in a controlled shutdown and 2% crashed | Assumes one fail-stop fault at a time and trusted recovery code; faults during start were left out. An input that always fails gets an error and is not run again. It shows that restart alone does not recover a stateful service |
+| [Shadow drivers, 2004](https://www.usenix.org/legacy/event/osdi04/tech/swift/swift_html/index.html) (P) | Applications continued through failures of Linux sound, network and disk drivers without driver changes | Only transient, fail-stop failures; exactly-once requests are not guaranteed; 35% of 390 failures were not detected automatically and recovery was started by hand |
+| [Microreboot, 2004](https://www.usenix.org/legacy/event/osdi04/tech/full_papers/candea/candea.pdf) (P) | Restarting small parts of a Java internet service is much faster than restarting all of it | Requires that important state is kept outside the component and that requests can be repeated; not an operating system |
+| [Lightweight execution domains, 2019](https://www.usenix.org/system/files/atc19-narayanan.pdf) (P) | Isolated Linux drivers with 448 to 533 cycles per call between cores, against 834 to 1005 for seL4 on one core | Needs a processor core per isolated driver thread and manual interface definitions; the product profile uses one core |
+| [IOMMU scaling, 2015](https://www.usenix.org/system/files/conference/atc15/atc15-paper-peleg.pdf) (P) | With better mapping management, 88.5 to 100% of the throughput without IOMMU, on 16 cores under Linux | The high result uses delayed invalidation, which leaves a short time in which an old mapping still works; strict invalidation cost much more |
+| [Asterinas, 2025](https://www.usenix.org/system/files/atc25-peng-yuke.pdf) (P) | About 14% of a Rust kernel has to be trusted for memory safety, with performance near Linux | All services share one kernel address space; it reduces memory errors and does not replace process restart |
+| [seL4 assumptions](https://sel4.systems/Verification/assumptions.html) (F) | Formal proof of a small kernel | Assumes correct hardware, boot code and assembly, and DMA devices that are absent or behave; excludes timing channels |
+| [NIST SP 800-193](https://csrc.nist.gov/pubs/sp/800/193/final) (P) | Separate roots of trust for update, detection and recovery; protected copies of critical data | Covers platform firmware, so it guides the loader and recovery route, not service restart |
+| [NIST SP 800-160 Vol. 2 Rev. 1](https://csrc.nist.gov/pubs/sp/800/160/v2/r1/final) (P) | Goals: anticipate, withstand, recover, adapt | Guidance to select from, not a measured result |
 
-Recovery evidence of this kind covers accidental faults. After suspected
-compromise, a restart from a verified image with fresh authority is required.
-The Asterinas result supports keeping `unsafe` kernel code small; it does not
-change the order above.
+Conclusions for the design: recover services with little state first; keep important
+state outside the process that can fail; stop in a controlled way when consistency
+is unknown; and measure detection separately from recovery. This evidence covers
+accidental faults. After suspected compromise, a verified restart with new authority
+is required.
 
 ### 9.5 Reproducible builds
 
