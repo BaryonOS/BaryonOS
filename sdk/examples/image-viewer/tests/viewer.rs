@@ -959,3 +959,296 @@ fn rebind_clamps_pan_only_when_a_larger_viewport_requires_it() {
     assert_eq!(viewer.semantics().zoom, Zoom::Percent(100));
     assert_eq!(viewer.selection(), Some(selection()));
 }
+
+type Matrix = Vec<Vec<u32>>;
+
+/// Oracle for the four view keys, on rows of pixels and without viewer or codec code.
+const TURNS: [(PhysicalKey, bool, fn(&Matrix) -> Matrix); 4] = [
+    (PhysicalKey::R, false, |m| {
+        let column = |x: usize| m.iter().rev().map(|row| row[x]).collect();
+        (0..m[0].len()).map(column).collect()
+    }),
+    (PhysicalKey::R, true, |m| {
+        let column = |x: usize| m.iter().map(|row| row[x]).collect();
+        (0..m[0].len()).rev().map(column).collect()
+    }),
+    (PhysicalKey::H, false, |m| {
+        m.iter()
+            .map(|row| row.iter().rev().copied().collect())
+            .collect()
+    }),
+    (PhysicalKey::V, false, |m| m.iter().rev().cloned().collect()),
+];
+const MATTE: u32 = 0xabcdef;
+
+fn press(viewer: &mut Viewer, (physical, shift, _): (PhysicalKey, bool, fn(&Matrix) -> Matrix)) {
+    viewer
+        .input(Event::Key(KeyboardEvent {
+            key: physical,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                right_shift: shift,
+                ..Default::default()
+            },
+        }))
+        .unwrap();
+}
+
+/// Every pixel is opaque and names its raw position, so it never equals the matte.
+fn numbered(width: usize, height: usize, orientation: Option<Orientation>) -> Image<'static> {
+    let pixels = (0..width * height)
+        .flat_map(|n| [(n % width) as u8, (n / width) as u8, 1, 255])
+        .collect();
+    let mut image = image(width, height, Pixels::Rgba8(pixels));
+    let shown = orientation.unwrap_or(Orientation::Normal);
+    (image.display_width, image.display_height) = shown.display_dimensions(width, height);
+    image.orientation = orientation;
+    image
+}
+
+fn showing(image: Image<'static>, width: u16, height: u16) -> Viewer<'static> {
+    let mut viewer = Viewer::new(geometry(width, height), 1).unwrap();
+    let load = viewer.begin(selection()).unwrap();
+    viewer.decoded(load, selection(), image).unwrap();
+    viewer
+}
+
+fn frame(viewer: &Viewer, width: u16, height: u16) -> Matrix {
+    let mut frame = vec![vec![0; width.into()]; height.into()];
+    let mut tile = [0; 256];
+    for index in 0..geometry(width, height).tiles() {
+        let r = viewer
+            .render_tile(index, MATTE, &mut tile)
+            .unwrap()
+            .rectangle();
+        for (y, row) in tile[..r.bytes() / 4].chunks(r.width.into()).enumerate() {
+            frame[r.y as usize + y][r.x as usize..][..row.len()].copy_from_slice(row);
+        }
+    }
+    frame
+}
+
+fn without_matte(frame: Matrix) -> Matrix {
+    let picture = |row: Vec<u32>| row.into_iter().filter(|p| *p != MATTE).collect();
+    let rows = frame.into_iter().map(picture);
+    rows.filter(|row: &Vec<u32>| !row.is_empty()).collect()
+}
+
+#[test]
+fn view_keys_follow_a_matrix_oracle_from_every_exif_orientation_and_keep_the_image() {
+    let starts = ORIENTATIONS.map(|(orientation, width, _, order)| {
+        let pixel = |n: &u32| (((n - 1) % 3) << 16) | (((n - 1) / 3) << 8) | 1;
+        let rows = order.chunks(width.into());
+        let rows: Matrix = rows.map(|row| row.iter().map(pixel).collect()).collect();
+        (Some(orientation), rows)
+    });
+    let plain = (None, starts[0].1.clone());
+    for (orientation, start) in starts.into_iter().chain([plain]) {
+        for first in TURNS {
+            for second in TURNS {
+                let mut viewer = showing(numbered(3, 2, orientation), 5, 5);
+                viewer.command(Command::Actual).unwrap();
+                let address = match &viewer.image().unwrap().pixels {
+                    Pixels::Rgba8(pixels) => pixels.as_ptr(),
+                    Pixels::Rgba16(_) => unreachable!(),
+                };
+                let mut expected = start.clone();
+                assert_eq!(without_matte(frame(&viewer, 5, 5)), expected);
+                for turn in [first, second] {
+                    press(&mut viewer, turn);
+                    expected = turn.2(&expected);
+                    assert_eq!(
+                        without_matte(frame(&viewer, 5, 5)),
+                        expected,
+                        "{orientation:?}, {:?} then {:?}",
+                        (first.0, first.1),
+                        (second.0, second.1)
+                    );
+                    assert_eq!(
+                        viewer.semantics().image_size,
+                        Some((expected[0].len(), expected.len()))
+                    );
+                }
+                let (kept, original) = (viewer.image().unwrap(), numbered(3, 2, orientation));
+                assert_eq!(kept.source, original.source);
+                assert_eq!(kept.orientation, original.orientation);
+                assert_eq!(
+                    (
+                        kept.width,
+                        kept.height,
+                        kept.display_width,
+                        kept.display_height
+                    ),
+                    (3, 2, original.display_width, original.display_height)
+                );
+                match (&kept.pixels, &original.pixels) {
+                    (Pixels::Rgba8(kept), Pixels::Rgba8(original)) => {
+                        assert_eq!((kept.as_ptr(), kept), (address, original));
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn opposite_turns_restore_the_exact_view_and_every_turn_keeps_its_middle() {
+    let [right, left, sideways, upside_down] = TURNS;
+    for (orientation, ..) in ORIENTATIONS {
+        // An odd difference between the view sides would show a rounding drift.
+        for (width, height) in [(31, 23), (31, 24)] {
+            let mut viewer = showing(numbered(60, 50, Some(orientation)), width, height);
+            viewer.command(Command::Actual).unwrap();
+            viewer.command(Command::Pan { x: 2, y: -3 }).unwrap();
+            let (pan, start) = (viewer.pan(), frame(&viewer, width, height));
+            for turns in [
+                &[right, right, right, right][..],
+                &[right, left],
+                &[left, right],
+                &[sideways, sideways],
+                &[upside_down, upside_down],
+            ] {
+                for turn in turns {
+                    press(&mut viewer, *turn);
+                    if height == 23 {
+                        assert_eq!(frame(&viewer, width, height)[11][15], start[11][15]);
+                    }
+                }
+                assert_eq!(viewer.pan(), pan);
+                assert_eq!(frame(&viewer, width, height), start, "{orientation:?}");
+            }
+        }
+    }
+    // The middle would need pan (20, 11), but the turned picture ends at x = 9.
+    let mut viewer = showing(numbered(40, 40, None), 31, 9);
+    viewer.command(Command::Actual).unwrap();
+    let to_corner = Command::Pan {
+        x: i32::MIN,
+        y: i32::MIN,
+    };
+    viewer.command(to_corner).unwrap();
+    press(&mut viewer, right);
+    assert_eq!(viewer.pan(), (9, 11));
+    assert!(!frame(&viewer, 31, 9).concat().contains(&MATTE));
+}
+
+#[test]
+fn a_quarter_turn_fits_again_and_zooms_from_the_turned_size() {
+    let mut viewer = showing(numbered(8, 2, None), 16, 4);
+    assert!(!frame(&viewer, 16, 4).concat().contains(&MATTE));
+    press(&mut viewer, TURNS[0]);
+    assert_eq!(viewer.semantics().zoom, Zoom::Fit);
+    assert_eq!(viewer.pan(), (0, 0));
+    let shown = frame(&viewer, 16, 4);
+    for row in &shown {
+        let at: Vec<_> = (0..16).filter(|x| row[*x] != MATTE).collect();
+        assert_eq!(at, [7], "2x8 fits as 1x4 in the middle of 16x4");
+    }
+    viewer.command(Command::ZoomIn).unwrap();
+    assert_eq!(viewer.semantics().zoom, Zoom::Percent(100));
+
+    for (width, height) in [(200, 1), (1, 200)] {
+        let mut viewer = showing(numbered(width, height, None), 32, 8);
+        for turn in TURNS {
+            press(&mut viewer, turn);
+            let (w, h) = viewer.semantics().image_size.unwrap();
+            assert_eq!(w * h, 200);
+            let picture = without_matte(frame(&viewer, 32, 8));
+            let expected = if w > h { (32, 1) } else { (1, 8) };
+            assert_eq!((picture[0].len(), picture.len()), expected);
+        }
+    }
+}
+
+#[test]
+fn a_turn_withdraws_the_frame_and_stays_with_its_own_picture() {
+    let mut viewer = viewer();
+    let empty = viewer.generation();
+    let mut untouched = [0xdeadbeef; 256];
+    for turn in TURNS {
+        press(&mut viewer, turn);
+    }
+    assert_eq!(viewer.command(Command::TurnRight), Err(Error::NoImage));
+    assert_eq!(viewer.generation(), empty);
+    let load = viewer.begin(selection()).unwrap();
+    for turn in TURNS {
+        press(&mut viewer, turn);
+    }
+    assert_eq!(
+        viewer.render_tile(0, 0, &mut untouched),
+        Err(Error::NoImage)
+    );
+    assert_eq!(untouched, [0xdeadbeef; 256]);
+    // Keys during loading neither ended the ticket nor turned the picture beforehand.
+    viewer
+        .decoded(load, selection(), numbered(3, 2, None))
+        .unwrap();
+    assert_eq!(viewer.semantics().image_size, Some((3, 2)));
+
+    let mut tile = [0; 256];
+    for turn in TURNS {
+        let stale = viewer.render_tile(0, 0, &mut tile).unwrap();
+        for index in 0..geometry(128, 96).tiles() {
+            let shown = viewer.render_tile(index, 0, &mut tile).unwrap();
+            viewer.acknowledge(shown).unwrap();
+        }
+        let before = viewer.generation();
+        for ignored in [
+            KeyboardModifiers {
+                left_control: true,
+                ..Default::default()
+            },
+            KeyboardModifiers {
+                right_alt: true,
+                ..Default::default()
+            },
+            KeyboardModifiers {
+                left_super: true,
+                right_shift: true,
+                ..Default::default()
+            },
+        ] {
+            let chord = KeyboardEvent {
+                key: turn.0,
+                action: KeyAction::Press,
+                modifiers: ignored,
+            };
+            viewer.input(Event::Key(chord)).unwrap();
+        }
+        viewer.input(key(turn.0, KeyAction::Release)).unwrap();
+        assert!(viewer.semantics().presented);
+        assert_eq!(viewer.generation(), before);
+        press(&mut viewer, turn);
+        assert!(!viewer.semantics().presented);
+        assert_eq!(viewer.generation(), before + 1);
+        assert_eq!(viewer.acknowledge(stale), Err(Error::ObsoleteFrame));
+    }
+
+    // Right, left and both mirrors make a half turn; a repeat adds a quarter.
+    viewer
+        .input(key(PhysicalKey::R, KeyAction::Repeat))
+        .unwrap();
+    assert_eq!(viewer.semantics().image_size, Some((2, 3)));
+    let turned = without_matte(frame(&viewer, 128, 96));
+    assert_eq!(
+        viewer.decoded(load, selection(), numbered(3, 2, None)),
+        Err(Error::ObsoleteLoad)
+    );
+    viewer.detach_presentation().unwrap();
+    let mut next = geometry(128, 96);
+    next.epoch += 1;
+    viewer.rebind_presentation(next).unwrap();
+    assert_eq!(without_matte(frame(&viewer, 128, 96)), turned);
+
+    for (orientation, size) in [(None, (3, 2)), (Some(Orientation::Rotate90), (2, 3))] {
+        let load = viewer.begin(selection()).unwrap();
+        viewer
+            .decoded(load, selection(), numbered(3, 2, orientation))
+            .unwrap();
+        assert_eq!(viewer.semantics().image_size, Some(size));
+        let fresh = showing(numbered(3, 2, orientation), 128, 96);
+        assert_eq!(frame(&viewer, 128, 96), frame(&fresh, 128, 96));
+        press(&mut viewer, TURNS[0]);
+    }
+}
