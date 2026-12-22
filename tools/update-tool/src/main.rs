@@ -13,9 +13,11 @@ use std::{
     process::ExitCode,
 };
 use update_core::{
-    image_sector, manifest_for, manifest_sector, verify_image, verify_manifest, Header, Manifest,
-    SigningKeys, TrustAnchors, ED25519_PUBLIC, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN,
-    MAX_IMAGE_LEN, MLDSA65_PUBLIC, SECTOR, STORE_SECTORS,
+    image_sector, manifest_for, manifest_sector, recovery_image_sector, recovery_manifest_sector,
+    verify_image, verify_manifest, verify_role, Header, Manifest, SigningKeys, TrustAnchors,
+    ED25519_PUBLIC, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MAX_IMAGE_LEN, MLDSA65_PUBLIC,
+    RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, STORE_SECTORS, TARGET_KERNEL,
+    TARGET_RECOVERY,
 };
 
 type Options = BTreeMap<String, String>;
@@ -32,12 +34,16 @@ fn main() -> ExitCode {
 
 const USAGE: &str = "usage:
   update-tool keygen --dir DIR --label LABEL
-  update-tool sign --keys DIR --label LABEL --image FILE --version N [--min-version M] --out FILE
+  update-tool sign --keys DIR --label LABEL --image FILE --version N [--min-version M]
+       [--role release|recovery] --out FILE
   update-tool verify --keys DIR --label LABEL --manifest FILE [--image FILE]
   update-tool verify-pinned --manifest FILE [--image FILE]
   update-tool pack --out FILE --active A|B [--generation N]
        [--slot-a-manifest FILE --slot-a-image FILE] [--slot-b-manifest FILE --slot-b-image FILE]
        [--inbox-manifest FILE --inbox-image FILE]
+       [--recovery-inbox-manifest FILE --recovery-inbox-image FILE]
+       [--recovery-0-manifest FILE --recovery-0-image FILE]
+       [--recovery-1-manifest FILE --recovery-1-image FILE]
   update-tool header --active A|B [--generation N]
   update-tool inspect --manifest FILE
   update-tool policy-test --keys DIR --signers LABEL[:revoked],... --version N
@@ -103,6 +109,14 @@ fn slot(options: &Options) -> Result<u8, String> {
         "A" | "a" | "0" => Ok(0),
         "B" | "b" | "1" => Ok(1),
         other => Err(format!("--active must be A or B, found {other}")),
+    }
+}
+
+fn role(options: &Options) -> Result<u32, String> {
+    match options.get("role").map(String::as_str) {
+        None | Some("release") => Ok(TARGET_KERNEL),
+        Some("recovery") => Ok(TARGET_RECOVERY),
+        Some(other) => Err(format!("--role must be release or recovery, found {other}")),
     }
 }
 
@@ -242,17 +256,19 @@ fn sign(options: &Options) -> Result<(), String> {
     let version = number(options, "version", None)?;
     let min_version = number(options, "min-version", Some(0))?;
     let anchors = keys.anchors();
-    let manifest = manifest_for(&image, version, min_version, &anchors).map_err(|r| {
+    let mut manifest = manifest_for(&image, version, min_version, &anchors).map_err(|r| {
         format!(
             "manifest rejected: {r:?} (image {} bytes, max {MAX_IMAGE_LEN})",
             image.len()
         )
     })?;
+    manifest.target = role(options)?;
     let bytes = keys
         .sign(&manifest)
         .map_err(|r| format!("signing failed: {r:?}"))?;
     // Self-check with the verifier path the loader uses.
-    verify_manifest(&bytes, &anchors).map_err(|r| format!("self-check failed: {r:?}"))?;
+    verify_role(&bytes, &anchors, manifest.target)
+        .map_err(|r| format!("self-check failed: {r:?}"))?;
     verify_image(&manifest, &image).map_err(|r| format!("self-check failed: {r:?}"))?;
     let out = PathBuf::from(required(options, "out")?);
     fs::write(&out, bytes).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -323,10 +339,28 @@ fn pack(options: &Options) -> Result<(), String> {
     };
     let mut store = vec![0u8; STORE_SECTORS as usize * SECTOR];
     place(&mut store, 0, &header.encode());
-    for (name, manifest_at, image_at) in [
-        ("slot-a", manifest_sector(0), image_sector(0)),
-        ("slot-b", manifest_sector(1), image_sector(1)),
-        ("inbox", INBOX_MANIFEST, INBOX_IMAGE),
+    for (name, manifest_at, image_at, target) in [
+        ("slot-a", manifest_sector(0), image_sector(0), TARGET_KERNEL),
+        ("slot-b", manifest_sector(1), image_sector(1), TARGET_KERNEL),
+        ("inbox", INBOX_MANIFEST, INBOX_IMAGE, TARGET_KERNEL),
+        (
+            "recovery-inbox",
+            RECOVERY_INBOX_MANIFEST,
+            RECOVERY_INBOX_IMAGE,
+            TARGET_RECOVERY,
+        ),
+        (
+            "recovery-0",
+            recovery_manifest_sector(0),
+            recovery_image_sector(0),
+            TARGET_RECOVERY,
+        ),
+        (
+            "recovery-1",
+            recovery_manifest_sector(1),
+            recovery_image_sector(1),
+            TARGET_RECOVERY,
+        ),
     ] {
         let manifest_path = options.get(&format!("{name}-manifest"));
         let image_path = options.get(&format!("{name}-image"));
@@ -334,8 +368,9 @@ fn pack(options: &Options) -> Result<(), String> {
             (None, None) => continue,
             (Some(manifest_path), Some(image_path)) => {
                 let manifest_bytes = read_exact(Path::new(manifest_path), MANIFEST_LEN)?;
-                let manifest = Manifest::decode(manifest_bytes.as_slice().try_into().unwrap())
-                    .map_err(|r| format!("{name}: manifest {}", reject_name(r)))?;
+                let manifest =
+                    Manifest::decode_role(manifest_bytes.as_slice().try_into().unwrap(), target)
+                        .map_err(|r| format!("{name}: manifest {}", reject_name(r)))?;
                 let image = fs::read(image_path).map_err(|e| format!("{image_path}: {e}"))?;
                 verify_image(&manifest, &image)
                     .map_err(|r| format!("{name}: image {}", reject_name(r)))?;

@@ -69,8 +69,8 @@ In the inequalities below, `huidige` denotes the current version and `vloer` the
 |---|---|
 | 0 | magic `NOSMAN01` |
 | 8 | `format_version` u32 = 1 |
-| 12 | `target` u32 (1 = kernel) |
-| 16 | `image_length` u32 (≤ 2 MiB) |
+| 12 | `target` u32 (1 = release, 2 = recovery image; a slot accepts one role only) |
+| 16 | `image_length` u32 (≤ 16 MiB) |
 | 20 | `version` u64 |
 | 28 | `min_version` u64 (lower bound asserted by the signer) |
 | 36 | `image_sha256` [32] |
@@ -89,15 +89,23 @@ signature.
 
 | Sector | Content |
 |---|---|
-| 0 | header: magic, `format_version` u32, `active` u32 (0/1), `generation` u64, for slot A and B each `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; `inbox_manifest_sector` u32, `inbox_image_sector` u32, `inbox_capacity_sectors` u32; rest zero |
+| 0 | header: magic, `format_version` u32 = 2, `active` u32 (0/1), `generation` u64, then for each region below, in this order, `manifest_sector` u32, `image_sector` u32, `image_capacity_sectors` u32; rest zero |
 | 1–7 | slot A manifest (3 500 B in 7 sectors) |
-| 8–4103 | slot A image (2 MiB; a kernel image with embedded ring-3 programs is approx. 1.5 MiB) |
-| 4104–4110 | slot B manifest |
-| 4111–8206 | slot B image |
-| 8207–8213 | inbox manifest |
-| 8214–12309 | inbox image |
+| 8–32775 | slot A image (16 MiB; the desktop image is approx. 5.5 MiB) |
+| 32776–32782 | slot B manifest |
+| 32783–65550 | slot B image |
+| 65551–65557 | inbox manifest |
+| 65558–98325 | inbox image |
+| 98326–98332 | recovery inbox manifest |
+| 98333–131100 | recovery inbox image |
+| 131101–131107 | recovery slot 0 manifest |
+| 131108–163875 | recovery slot 0 image |
+| 163876–163882 | recovery slot 1 manifest |
+| 163883–196650 | recovery slot 1 image |
 
-Total 12 310 sectors (approx. 6 MiB).
+Total 196 651 sectors (approx. 96 MiB). The update service's block grant ends
+at sector 131 100, so only the loader can write a recovery slot
+(ADR-B03-RECOVERY-SLOTS-20261222). A store with header version 1 is refused.
 
 The header carries no signature; it is a hint. Fixed positions are
 checked by loader and service against this table (no trust in
@@ -224,7 +232,8 @@ source-bound evidence report; this section is the contract, not the verdict.
 - **Slot size 2 MiB.** A kernel image with embedded ring-3 programs is
   approx. 1.5 MiB (mostly initialized kernel data); the slots are
   therefore 4096 sectors and `image_length` ≤ 2 MiB. The table in §3 has been
-  updated.
+  updated. On 22 December 2026 layout version 2 raised this to 32768 sectors
+  (16 MiB), because the desktop image is approx. 5.5 MiB.
 - **No separate observer app.** The profile `native-update` starts only the
   update service (one ring-3 process). The three independent parties of the
   acceptance are the loader (verification on the next boot), the service

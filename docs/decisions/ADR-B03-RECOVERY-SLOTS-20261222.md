@@ -1,0 +1,56 @@
+# ADR-B03-RECOVERY-SLOTS-20261222 — Signed recovery role and store layout version 2
+
+**Status:** accepted within ADR-B03-PRODUCT-TPM-20261217 (first part of its
+slice P2); independent review in the pull request that adds this file. TEST
+profiles only: no product profile, production key or real disk uses it.
+
+**Context:**
+
+- ADR-B03-PRODUCT-TPM-20261217 requires two recovery slots and a recovery image
+  that verifies against the pinned anchors. The store had no place for them, so
+  the product loader halted in every restricted case.
+- A recovery image and a release image were signed as the same kind of object.
+  A signed release that a health check had rejected could therefore have been
+  copied into a recovery slot and started from there.
+- A slot held 2 MiB. The desktop image is about 5.5 MiB, so the product could not
+  be updated through this store.
+
+**Decision:**
+
+1. **Signed role.** Manifest field `target` is 1 for a release and 2 for a
+   recovery image. It lies inside the bytes that both signatures cover. A
+   release slot and the update inbox accept only role 1, a recovery slot only
+   role 2; the other role is `REJECTED:FORMAT`. Signers, key lifecycle and
+   signature checks are the same for both.
+2. **Store layout version 2.** The header version becomes 2 and its table names
+   six regions, in this order: slot A, slot B, inbox, recovery inbox, recovery
+   slot 0, recovery slot 1. Each has 7 manifest sectors and 32768 image sectors
+   (16 MiB). The store has 196651 sectors (about 96 MiB). This replaces the slot
+   size and storage cost recorded in ADR-049.
+3. **No conversion.** A store of version 1 is refused, never reinterpreted. Only
+   disposable TEST stores of version 1 exist.
+4. **Only the loader writes recovery slots.** The block grant of the update
+   service ends at the first recovery slot (`SERVICE_SECTORS`). The service can
+   place a new recovery image in the recovery inbox; the loader verifies it and
+   copies it when it raises the floor.
+5. **Read on need.** The loader reads recovery slots only when no release slot may
+   run. A damaged recovery slot cannot delay or stop an ordinary boot. The
+   selected image is read and verified again immediately before handover.
+6. **Lowest accepted version.** The recovery floor stays the maximum of the UEFI
+   floor and a minimum compiled into the loader. The TEST loader uses 2.
+
+**Not decided or built here:**
+
+- The loader still writes nothing: installing a recovery image, raising the
+  floor, Retire and the power cuts between those steps follow in the next part of
+  P2. A retire that a power cut left unfinished is therefore not completed yet.
+- The recovery environment. The TEST recovery image is the ordinary M1 test
+  kernel under the recovery role; it proves the boot path and nothing about
+  repair functions or restricted permissions.
+- The place of this store on a real disk, which belongs to the installer.
+
+**Consequences:** a device needs about 96 MiB for system images. Release tooling
+must sign a recovery image of its own version with every release.
+
+**Rollback:** revert the change. Version 2 stores are then refused by the version
+1 reader; no user data is stored in this area.
