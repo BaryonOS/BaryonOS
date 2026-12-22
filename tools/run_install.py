@@ -33,7 +33,7 @@ import volume_disk
 SIZE = 256 * 1024 * 1024
 FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATURES["gpt"],
             "unknown": volume_disk.FOREIGN_SIGNATURES["unknown"],
-            "volume": ((0, 0, volume_disk.format_marker()),)}
+            "baryon": ((0, 0, volume_disk.format_marker()),)}
 FIRST_SLOT = 0xA  # after the store
 
 
