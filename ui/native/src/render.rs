@@ -934,10 +934,11 @@ impl<'a> Frame<'a> {
                         paint.file_action(action, self.view.focus == action.focus);
                     }
                 }
+                let (heading, _) = self.view.workspace.list_heading();
                 if viewport.logical_height() < 360 {
-                    paint.medium(layout.content_left, 12, UI.files, p.text);
+                    paint.medium(layout.content_left, 12, heading, p.text);
                 } else {
-                    paint.title(layout.content_left, layout.title_y, UI.files);
+                    paint.title(layout.content_left, layout.title_y, heading);
                 }
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
                     paint.page_arrows(
@@ -1742,7 +1743,7 @@ impl<'a> Frame<'a> {
                     SemanticId::Heading,
                     Some(SemanticId::Window),
                     Role::Heading,
-                    UI.files,
+                    self.view.workspace.list_heading().1,
                     None,
                     Rect {
                         x: l.content_left,
@@ -1830,7 +1831,7 @@ impl<'a> Frame<'a> {
                     {
                         UI.fs_no_matches
                     } else {
-                        UI.files
+                        self.view.workspace.list_heading().1
                     },
                     None,
                     Rect {
@@ -2488,6 +2489,7 @@ pub fn status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => UI.fs_preview_unavailable,
         Status::SearchNamesOnly => UI.fs_search_names_only,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only,
+        Status::ProtectedNamesVisible => UI.fs_protected_names_visible,
         Status::NotForProtected => UI.fs_not_for_protected,
         Status::Cancelled => UI.fs_cancelled,
         Status::InputLost => UI.fs_input_lost,
@@ -2554,6 +2556,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
         Status::SearchNamesOnly => UI.fs_search_names_only_compact,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only_compact,
+        Status::ProtectedNamesVisible => UI.fs_protected_names_visible_compact,
         Status::NotForProtected => UI.fs_not_for_protected_compact,
         Status::Cancelled => UI.fs_cancelled_compact,
         Status::InputLost => UI.fs_input_lost_compact,

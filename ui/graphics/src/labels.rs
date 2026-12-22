@@ -67,6 +67,8 @@ catalog! {
     fs_clipboard_unavailable: "Copy or paste interrupted. Try again.", "Kopiëren of plakken onderbroken. Probeer opnieuw.";
     fs_protected_project: "Files cannot open or restore this project yet.", "Bestanden kan dit project nog niet openen of terugzetten.";
     fs_protected: "Protected files", "Beveiligde bestanden";
+    fs_protected_title: "Protected", "Beveiligd";
+    fs_protected_names_visible: "The contents are protected. The names stay readable on the disk.", "De inhoud is beveiligd. De namen blijven leesbaar op de schijf.";
     fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
     fs_not_for_protected: "Not possible for protected files yet. Nothing changed.", "Kan nog niet bij beveiligde bestanden. Er is niets gewijzigd.";
     fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
@@ -100,6 +102,7 @@ catalog! {
     fs_clipboard_too_long_compact: "Selection too large for clipboard.", "Selectie te groot voor klembord.";
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
+    fs_protected_names_visible_compact: "Protected, except the names.", "Beveiligd, behalve de namen.";
     fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
     fs_not_for_protected_compact: "Not for protected files yet.", "Nog niet bij beveiligde bestanden.";
     fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligd: niet beschikbaar.";

@@ -110,6 +110,15 @@ impl Workspace {
             ListFilter::Projects => Some(PROTECTED_SLOT),
         }
     }
+    /// The heading of the list and its full name. A new file goes where the
+    /// heading says.
+    pub(crate) fn list_heading(&self) -> (&'static str, &'static str) {
+        if self.filter == ListFilter::Projects {
+            (UI.fs_protected_title, UI.fs_protected)
+        } else {
+            (UI.files, UI.files)
+        }
+    }
     /// The label of one choice, or `None` when there is no such choice now.
     pub(crate) fn filter_label(&self, slot: usize) -> Option<&str> {
         match slot {
