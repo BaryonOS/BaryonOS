@@ -360,11 +360,17 @@ document apps (`native-window-session-apps` and the profiles on top of it):
 | Document app | 720, 728, 736, 744, 752 | request, answer, number of the service, epoch, its number as a document app |
 | Files | 720 | one bit for each document app of this image |
 
-Every ingress of the service refuses a message that carries a capability, in the
-kernel. An answer reaches an app on an endpoint of its own, to which only the
-service can send. With these four ingresses the service owns as many endpoints
-as one process may, so an image cannot hold document apps and the key state of
-protected projects; the build refuses it.
+An answer reaches an app on an endpoint of its own, to which only the service
+can send. An app cannot pass its link on: the kernel refuses to transfer these
+handles. A message that carries another capability does reach the service, which
+closes what it received and answers `Invalid`. An ingress at which the kernel
+itself refuses such a message exists, but the project owner has allowed it for
+the four private audio endpoints only (H03-T3b, 27 November 2026,
+docs/DECISIONS.md); using it here needs a new decision.
+
+With these four ingresses the service owns as many endpoints as one process may,
+so an image cannot hold document apps and the key state of protected projects;
+the build refuses it.
 
 Init ends the right of an app when it sees that the app has ended, and closes
 the volume before the power goes off. Both wait at most two seconds for an

@@ -185,6 +185,7 @@ fn first() {
     }
     check!(d.ask(wire::END_GRANT, 0, 0, 1, 0) == Status::Access);
     check!(d.ask(wire::SHUTDOWN, 0, 0, 0, 0) == Status::Access);
+    // Nor can it pass its link on.
     let mut carrier = Outgoing::new(wire::TAG, &[0; wire::SIZE]).unwrap_or_else(|_| fail(line!()));
     let own = Capability {
         handle: send.handle(),

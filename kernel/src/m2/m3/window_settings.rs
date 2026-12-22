@@ -64,7 +64,7 @@ pub(super) fn least_privilege(e: &Engine, pid: u64, handles: &[u64]) {
 pub(super) fn manifest(s: &State) {
     let [volume, settings] = [VOLUME, SLOT].map(|slot| s.processes[slot].pid);
     let e = m4::engine();
-    let (ingress, request) = plain_channel(e, volume, settings);
+    let (ingress, request) = channel(e, volume, settings);
     let (receive, reply) = channel(e, settings, volume);
     // Volume words 144/152/184: the third ingress, its reply and its only client.
     for (at, value) in [(144, ingress), (152, reply), (184, settings)] {

@@ -25,10 +25,10 @@ pub(super) fn manifest(s: &State) {
     let e = m4::engine();
     let closed = e.close(volume, word(s, VOLUME, 80));
     require(closed.is_ok(), b"DOCUMENT_REWIRE");
-    let (ingress, request) = plain_channel(e, volume, init);
-    let (receive, reply) = plain_channel(e, init, volume);
+    let (ingress, request) = channel(e, volume, init);
+    let (receive, reply) = channel(e, init, volume);
     settings::least_privilege(e, init, &[request, receive]);
-    let apps = e.create_capless_endpoint(volume).unwrap();
+    let apps = e.create_endpoint(volume).unwrap();
     let from_apps = e.derive(volume, apps, RECV).unwrap();
     for (slot, at, value) in [
         (VOLUME, 80, ingress),
@@ -48,7 +48,7 @@ pub(super) fn manifest(s: &State) {
         let slot = APPS[place];
         let pid = s.processes[slot].pid;
         let request = e.bootstrap_delegate(volume, apps, pid, SEND).unwrap();
-        let (receive, reply) = plain_channel(e, pid, volume);
+        let (receive, reply) = channel(e, pid, volume);
         settings::least_privilege(e, pid, &[request, receive]);
         for (slot, at, value) in [
             (VOLUME, 400 + 16 * app, reply),
