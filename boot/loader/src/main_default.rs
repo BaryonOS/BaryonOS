@@ -318,6 +318,8 @@ impl Firmware {
         let status =
             unsafe { ((*root).open)(root, &mut kernel, name.as_mut_ptr(), file::MODE_READ, 0) };
         if status == efi::Status::NOT_FOUND {
+            // A missing optional file is normal, so its volume handle must not stay open.
+            self.close(root)?;
             return Err(FILE_ABSENT);
         }
         check(status, b"FILE_OPEN")?;
@@ -369,7 +371,6 @@ impl Firmware {
         }
     }
 
-    #[cfg_attr(feature = "signed-boot", allow(dead_code))]
     fn close(&self, file: *mut file::Protocol) -> Result<()> {
         // SAFETY: Caller passes its live open handle exactly once, before freeze.
         check(unsafe { ((*file).close)(file) }, b"FILE_CLOSE")
