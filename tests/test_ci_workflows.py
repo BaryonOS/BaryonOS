@@ -2207,7 +2207,7 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         for job in workflow.get("job", []))]
         # #494: exact, so adding or removing a gated workflow is a deliberate edit; no other
         # workflow runs on the queue commit.
-        self.assertEqual(len(gated), 26)
+        self.assertEqual(len(gated), 27)
         self.assertEqual({path for path, workflow in self.workflows.items()
                           if isinstance(workflow.get("on"), dict) and "merge_group" in workflow["on"]},
                          set(gated))
@@ -2281,9 +2281,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertGreater(filtered, 0)
         self.assertEqual(nonnative, NONNATIVE_WORKFLOWS)
 
-        # Every native workflow keeps a metadata-only filter, except the two documented
-        # allowlists (#494 C1; their coverage of the native input set is pinned in
-        # tools/tests/test_ci_impact.py). Only the volume gate also runs on main.
+        # Every native workflow keeps a metadata-only filter, except the three documented
+        # allowlists (#494 C1, #1262; their coverage of the native input set is pinned in
+        # tools/tests/test_ci_impact.py). Only storage-resilience does not run on main.
         catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
         allowlists, backstopped = set(), set()
         for entry in catalogue["workflow"]:
@@ -2299,8 +2299,8 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
                     self.assertIn(trigger["paths-ignore"], (METADATA_PATHS_IGNORE, NONNATIVE_PATHS_IGNORE))
-        self.assertEqual(allowlists, {"storage-resilience", "volume-acceptance"})
-        self.assertEqual(backstopped, {"volume-acceptance"})
+        self.assertEqual(allowlists, {"reproducibility", "storage-resilience", "volume-acceptance"})
+        self.assertEqual(backstopped, {"reproducibility", "volume-acceptance"})
 
         def ignored(changed, patterns):
             return any(github_path_filter_matches(p, changed) for p in patterns)
@@ -2753,7 +2753,18 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                 self.assertTrue(product["run"].rstrip().endswith(
                     'cmp "$RUNNER_TEMP/product-0.zip" "$RUNNER_TEMP/product-1.zip"'))
         compare = workflow["jobs"]["compare"]
-        self.assertEqual(compare["if"], "${{ !cancelled() }}")
+        # #1262: merge-hold waits for both builds and the verdict. A failed build skips compare, and
+        # merge-hold fails on both, because each is an expected gate.
+        gates = ["build-ubuntu-24-04", "build-ubuntu-26-04", "compare"]
+        self.assertEqual(as_needs(compare), gates[:2])
+        self.assertEqual(compare["if"], below_gate_condition(gates[:2]))
+        for name in ("ci-impact.toml", "ci-impact.candidate.toml"):
+            with self.subTest(catalogue=name):
+                catalogue = tomllib.loads((ROOT / ".github" / name).read_text(encoding="utf-8"))
+                entry, = [entry for entry in catalogue["workflow"]
+                          if entry["path"] == ".github/workflows/reproducibility.yml"]
+                self.assertEqual([job["id"] for job in entry["job"]
+                                  if job["class"] == "rwa" and job["input_sets"] == ["native"]], gates)
         run = next(step["run"] for step in compare["steps"] if step.get("name") == "Compare builds across runners")
         for host in ("24-04", "26-04"):
             label = "ubuntu-" + host.replace("-", ".")
@@ -5002,7 +5013,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     and any(job["class"] == "rwa" for job in entry["job"])
                     and {"paths", "paths_ignore"} & set(entry.get("trigger", {}).get("pull_request", {}))}
         self.assertEqual(self.gated, leavable)
-        self.assertEqual(len(self.gated), 20)
+        self.assertEqual(len(self.gated), 21)
         for path in (".github/workflows/ci.yml", ".github/workflows/merge-hold.yml", ".github/workflows/codeql.yml",
                      ".github/workflows/component-leaves.yml", ".github/workflows/app-management-quality.yml",
                      ".github/workflows/net-tls-quality.yml"):
@@ -5025,7 +5036,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
         # signed-updates#b03-product-boot runs beside b03-native-update, below the gate.
-        self.assertEqual(len(below_any), 39)
+        # reproducibility (#1262) adds its two builds and compare below the gate.
+        self.assertEqual(len(below_any), 42)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
@@ -5281,7 +5293,7 @@ class MergeGroupGateTests(unittest.TestCase):
                                           ("kernel", "kernel/src/lib.rs"), ("selector", "tools/ci_impact.py"))}
         self.assertEqual(left_out["docs"], self.gated)
         self.assertEqual(left_out["licence"], self.gated - self.STARTED_BY_LICENSE)
-        self.assertEqual(len(left_out["licence"]), 17)
+        self.assertEqual(len(left_out["licence"]), 18)
         self.assertNotIn(".github/workflows/native-foundation.yml", left_out["kernel"])
         self.assertEqual(left_out["selector"], set())  # always_full
         plain = tomllib.loads(self.catalogue_text)
@@ -5302,7 +5314,7 @@ class MergeGroupGateTests(unittest.TestCase):
                     gated = self.plan(tomllib.loads(self.catalogue_text), event, [changed])
                     ungated = self.plan(plain, event, [changed])
                     gate_rows = [row for row in gated["excluded"] if row["job"] == GATE_JOB]
-                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 20))
+                    self.assertEqual(({row["reason"] for row in gate_rows}, len(gate_rows)), ({"operational"}, 21))
                     gated["excluded"] = [row for row in gated["excluded"] if row not in gate_rows]
                     for plan in (gated, ungated):
                         plan.pop("plan_id")

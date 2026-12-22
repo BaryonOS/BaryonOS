@@ -60,6 +60,13 @@ job does this today.
 `experimental-m3-m4-smp` in `native-smp.yml` is automatic and blocking despite
 its name, so it is registered as `rwa`. `windows-qemu-test-version.yml` is
 registered as `advisory`; the project owner may promote it.
+`reproducibility.yml` was promoted from `advisory` to `rwa` in #1262, on N = 199
+first-attempt successes in the last 200 completed push runs on `main` (18 to 22
+December 2026). The one failure,
+[run 50377844830](https://github.com/BaryonOS/BaryonOS/actions/runs/50377844830),
+was a network error at GitHub during checkout in the compare job, not a
+difference between builds. A failed build skips the comparison; merge-hold then
+fails on both. Nothing in the workflow retries a build or a comparison.
 `native-network-slirp` in `net-broker-quality.yml` depends on the runner's real
 DNS and internet access and is non-required by design, so it is registered as
 `advisory` too.
@@ -580,7 +587,9 @@ clears on a re-run. The two allowlist workflows without a push
 backstop (`storage-resilience`, `volume-acceptance`) keep their `paths` list,
 because the 2026-11-08 verification reads it; central paths outside that list and
 new top-level paths therefore still do not start them. Closing that needs a push
-backstop or a filter change with its own verification (#494).
+backstop or a filter change with its own verification (#494). `reproducibility`
+also has a `paths` list (#1262): its earlier paths, the `native` input set and
+the Cargo configuration. Its `"@metadata"` push run on `main` is the backstop.
 
 **Results.** merge-hold lists the Actions runs for the pull request head
 (`/actions/runs?head_sha=<head>&event=pull_request`, every page, by id, with a
@@ -1076,8 +1085,9 @@ on `pull_request` but not on `push`, by its own condition or a `needs`
 prerequisite.
 `native-hid-input` and `native-xhci` (which execute `plugins/**` through
 `tools/tokenguard.py`), the PR-only `resource-pressure`, `storage-resilience`
-and `volume-acceptance`, and the advisory `windows-qemu-test-version` keep
-their filters. A host-quality test follows an over-approximate execution
+and `volume-acceptance`, `reproducibility` with its `paths` list, and the
+advisory `windows-qemu-test-version` keep their filters.
+A host-quality test follows an over-approximate execution
 closure from every pull-request job of the native workflows and fails when a
 reached file is, or names, a `core_only` path that the catalogue does not
 register as that job's input. Activation check before the change: of the last

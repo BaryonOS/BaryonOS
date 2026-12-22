@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 44
+revision = 45
 
 [policy]
 mode = "select"
@@ -1652,35 +1652,52 @@ evidence = []
 path = ".github/workflows/reproducibility.yml"
 owner = "ci-owner"
 granularity = "job"
-events = ["workflow_dispatch", "pull_request", "push"]
+events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "tools/repro_compare.py:2", anchor = "Compare tools/repro_check.py reports from separate hosts" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = [".github/workflows/reproducibility.yml", "tools/repro_check.py", "tools/repro_compare.py", "tools/package_windows_qemu.py", "tools/hw_inventory_image.py", "tools/windows-qemu/**", ".github/actions/fetch-locked-deps/**", ".github/actions/preserve-evidence/**", ".github/actions/setup-python/**", ".github/actions/setup-qemu/**", "tools/build_users.py", "tools/common.py", "tools/volume_disk.py"] }
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = [".github/workflows/reproducibility.yml", "tools/repro_check.py", "tools/repro_compare.py", "tools/package_windows_qemu.py", "tools/hw_inventory_image.py", "tools/windows-qemu/**", ".github/actions/fetch-locked-deps/**", ".github/actions/merge-group-gate/**", ".github/actions/preserve-evidence/**", ".github/actions/setup-python/**", ".github/actions/setup-qemu/**", "tools/build_users.py", "tools/common.py", "tools/volume_disk.py", "kernel/**", "boot/**", "crates/**", "drivers/**", "services/**", "sdk/**", "ui/**", "userspace/**", "experiments/**", "tools/**", "tests/**", ".cargo/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml"] }
 trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
+trigger.merge_group = { types = ["checks_requested"] }
+
+[[workflow.job]]
+id = "merge-group-gate"
+name = "reproducibility merge-group gate"
+class = "operational"
+activation = "automatic"
+condition = "${{ github.event_name == 'merge_group' }}"
+timeout_minutes = 20
+evidence = []
 
 [[workflow.job]]
 id = "build-ubuntu-24-04"
 name = "reproducibility build (ubuntu-24.04)"
-class = "advisory"
+class = "rwa"
 activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 40
+input_sets = ["native"]
 evidence = ["reproducibility-ubuntu-24-04"]
 
 [[workflow.job]]
 id = "build-ubuntu-26-04"
 name = "reproducibility build (ubuntu-26.04)"
-class = "advisory"
+class = "rwa"
 activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
 timeout_minutes = 40
+input_sets = ["native"]
 evidence = ["reproducibility-ubuntu-26-04"]
 
 [[workflow.job]]
 id = "compare"
 name = "reproducibility compare"
-class = "advisory"
+class = "rwa"
 activation = "automatic"
 needs = ["build-ubuntu-24-04", "build-ubuntu-26-04"]
-condition = "${{ !cancelled() }}"
+condition = "${{ !cancelled() && needs.build-ubuntu-24-04.result == 'success' && needs.build-ubuntu-26-04.result == 'success' }}"
 timeout_minutes = 10
+input_sets = ["native"]
 evidence = ["reproducibility-comparison"]
 
 [[workflow]]

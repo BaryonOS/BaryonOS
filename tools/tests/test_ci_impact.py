@@ -1372,8 +1372,9 @@ class CatalogueValidationTests(TestCase):
         native = [x for x in ci_impact.executions(catalogue) if "native" in x["job"].get("input_sets", [])]
         allowlists = {x["workflow"]["path"] for x in native
                       if "paths" in x["workflow"].get("trigger", {}).get("pull_request", {})}
-        # The documented C1 exception: allowlists without a push backstop (docs/CI-CONTRACT.md).
-        self.assertEqual(allowlists, {".github/workflows/storage-resilience.yml",
+        # The documented C1 exception: allowlists (docs/CI-CONTRACT.md).
+        self.assertEqual(allowlists, {".github/workflows/reproducibility.yml",
+                                      ".github/workflows/storage-resilience.yml",
                                       ".github/workflows/volume-acceptance.yml"})
         self.assertEqual(len({x["workflow"]["path"] for x in native
                               if x["workflow"]["trigger"]["pull_request"].get("paths_ignore") == "@nonnative"}), 14)
@@ -1385,7 +1386,7 @@ class CatalogueValidationTests(TestCase):
                 blocked = {x["workflow"]["path"] for x in native if planner.blocked(x, [path], policy)}
                 self.assertLessEqual(blocked, allowlists)
         # N1/N2 on the real catalogue: a kernel change and an unknown path start every native
-        # workflow apart from the two documented allowlists.
+        # workflow apart from the documented allowlists.
         for path in ("kernel/src/lib.rs", "newdir/x.py"):
             with self.subTest(path=path):
                 blocked = {x["workflow"]["path"] for x in native if planner.blocked(x, [path], policy)}
@@ -1411,7 +1412,7 @@ class CatalogueValidationTests(TestCase):
             checked += 1
             with self.subTest(workflow=workflow["path"]):
                 self.assertEqual([glob for glob in native if glob not in paths], [])
-        self.assertEqual(checked, 2)
+        self.assertEqual(checked, 3)
 
     def test_cli_validate_exit_codes(self):
         with contextlib.redirect_stdout(io.StringIO()):
