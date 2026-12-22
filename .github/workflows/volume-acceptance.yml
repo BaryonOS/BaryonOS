@@ -31,12 +31,17 @@ on:
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
     types: [checks_requested]
+  # An independent TCG run on main, beside the pre-merge gate (#494).
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py']
 
 permissions:
   contents: read
 
 concurrency:
-  group: volume-acceptance-${{ github.ref }}
+  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
+  group: volume-acceptance-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
   cancel-in-progress: true
 
 jobs:
