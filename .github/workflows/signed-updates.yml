@@ -150,7 +150,7 @@ jobs:
         run: python3 -B tools/preflight.py --strict
       - name: Fetch every locked app dependency before offline builders
         uses: ./.github/actions/fetch-locked-deps
-      - name: Product TPM modes and signed recovery slots in the loader (15 cases, emulated TPM)
+      - name: Product TPM modes and signed recovery slots in the loader (emulated TPM)
         # The runner clears build/run/product-boot. Every store takes about 100 MB; df shows what is left.
         timeout-minutes: 15
         run: |
