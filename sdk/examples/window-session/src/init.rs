@@ -207,7 +207,7 @@ fn run() -> ! {
     let mut start = tick();
     let mut restarts = 0u64;
     // The network service, or none in a build without one (window_services.rs).
-    let mut network = Handle::from_raw(support::word(656))
+    let mut network = Handle::from_raw(support::word(672))
         .ok()
         .map(ChildProcess::from_handle);
     let mut rejected = 0u64;
