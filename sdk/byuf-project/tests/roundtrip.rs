@@ -1,6 +1,6 @@
 //! Real KEY1 and v7 handlers. Only transport, entropy source and disk are host fixtures.
 use baryon_format::Error as Format;
-use byuf_project::{Broker, Error, Part, Parts};
+use byuf_project::{Broker, Error, Part, Parts, RecoveryGrant};
 use capability_core::Message;
 use keyring_core::{wire as key, EntropySource, Service as Keys};
 use nieuw_os_document_session::{
@@ -353,6 +353,99 @@ fn roundtrip() {
     editor
         .with_part(&mut check, Part::Markdown, |x| assert_eq!(x, b"pending"))
         .unwrap();
+    // Revisions 1 to 4 are Draft (no image), text, retained and pending.
+    // A grant for another object, version or current revision changes nothing.
+    // Neither does a missing key grant or failed entropy.
+    let grant = |current, version| RecoveryGrant {
+        object: 0,
+        current,
+        version,
+    };
+    let pending = check.draft().unwrap().contents.to_vec();
+    for (object, current, version) in [
+        (1, 4, 2),
+        (0, 3, 2),
+        (0, 5, 2),
+        (0, 4, 0),
+        (0, 4, 1),
+        (0, 4, 4),
+        (0, 4, u64::MAX),
+    ] {
+        let wrong = RecoveryGrant {
+            object,
+            current,
+            version,
+        };
+        assert!(editor.restore(&mut check, wrong, &mut rng).is_err());
+    }
+    for (content, search) in [(Some(0), None), (None, Some(2)), (Some(3), Some(2))] {
+        assert_eq!(
+            broker(&host, content, search).restore(&mut check, grant(4, 2), &mut rng),
+            Err(Error::Format(Format::Authorization))
+        );
+    }
+    assert_eq!(
+        editor.restore(&mut check, grant(4, 2), &mut |_| Err(Format::Locked)),
+        Err(Error::Format(Format::Locked))
+    );
+    assert!(!check.is_dirty());
+    assert_eq!(check.draft().unwrap().contents, pending);
+    // The approved revision 2 becomes revision 5 and opens in a new session.
+    assert_eq!(
+        editor.restore(&mut check, grant(4, 2), &mut rng),
+        Ok(SaveOutcome::Saved { revision: 5 })
+    );
+    let mut later_mem = buffers();
+    let mut later = document(&host, &mut later_mem);
+    editor.open(&mut later, 0).unwrap();
+    for (part, expected) in [(Part::Markdown, text.as_slice()), (Part::Png, PNG)] {
+        editor
+            .with_part(&mut later, part, |x| assert_eq!(x, expected))
+            .unwrap();
+    }
+    assert!(editor.search(&mut later, "orchard").unwrap());
+    // The replaced version is kept and can be restored too.
+    assert_eq!(
+        editor.restore(&mut later, grant(5, 4), &mut rng),
+        Ok(SaveOutcome::Saved { revision: 6 })
+    );
+    editor
+        .with_part(&mut later, Part::Markdown, |x| assert_eq!(x, b"pending"))
+        .unwrap();
+    // The other session is stale now and cannot restore over the newer revision.
+    assert_eq!(
+        editor.restore(&mut check, grant(5, 4), &mut rng),
+        Err(Error::Volume(VolumeError::Conflict))
+    );
+    // The volume's own RESTORE copies bytes that are bound to another revision.
+    // The document session refuses it, but another volume client could do it.
+    assert_eq!(
+        later.restore_history(6, 1),
+        Err(VolumeError::ProtectedProject)
+    );
+    let mut raw = wire::Header::new(wire::RESTORE, 1 << 40, 17, 0);
+    raw.revision = 6;
+    raw.aux = 1;
+    {
+        let host = &mut *host.borrow_mut();
+        let body = upload::wrap(wire::encode(&raw, &[]), 0);
+        let reply = host.volume.handle_for(0, 1, &body, &mut host.disk);
+        let reply = wire::header(&reply);
+        assert_eq!((reply.status, reply.revision), (0, 7));
+    }
+    assert!(editor.open(&mut check, 0).is_err());
+    later.release().unwrap();
+    later.open(0).unwrap();
+    // The broker recovers from that unreadable current version.
+    assert_eq!(
+        editor.restore(&mut later, grant(7, 6), &mut rng),
+        Ok(SaveOutcome::Saved { revision: 8 })
+    );
+    editor
+        .with_part(&mut later, Part::Markdown, |x| assert_eq!(x, b"pending"))
+        .unwrap();
+    check.release().unwrap();
+    editor.open(&mut check, 0).unwrap();
     host.borrow_mut().keys = Keys::new();
     assert!(editor.search(&mut check, "orchard").is_err());
     assert!(editor
