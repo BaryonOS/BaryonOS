@@ -9,7 +9,7 @@ use std::{cell::RefCell, rc::Rc};
 use volume_core::{
     service::Service,
     table::{self, Table},
-    Status, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+    upload, wire, Status, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
 
 fn project(markdown: &[u8]) -> Parts<'_> {
