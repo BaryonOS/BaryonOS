@@ -1264,11 +1264,12 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
         scene
     };
 
-    // Default: never blank, lock after five minutes.
+    // Default: never dim or blank, lock after five minutes.
     let mut scene = start(0, 0);
+    let lit = pixels(&scene);
     assert!(!idle(&mut scene, 0));
     assert!(!idle(&mut scene, FIVE_MINUTES - 1));
-    assert!(!black(&scene));
+    assert_eq!(pixels(&scene), lit);
     assert!(idle(&mut scene, FIVE_MINUTES));
     assert!(!idle(&mut scene, 100 * FIVE_MINUTES));
     assert!(!black(&scene));

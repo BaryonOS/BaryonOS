@@ -152,6 +152,30 @@ including an inactive slot. Keep the compatible reader during rollback.
 A failed flush with these timers, physical displays and human
 accessibility were not tested.
 
+### Candidate idle dimming (FR-S05, product task 346)
+
+[cc0a1b4bf](https://github.com/BaryonOS/BaryonOS/commit/cc0a1b4bfadea02fdb443590645a27cfe0815157)
+used a new ordinary boot disk with SHA-256
+`8c532634922e5d4573118a5d30ae55f5b61e2fcea00ccb7d8a83bcb801cd3bc8`,
+with the guest, profile and Settings path of task 310. **Blank screen** was
+set to one minute.
+
+1. The screen dimmed after 46 seconds without input: sampled pixels below
+   the header had half their brightness. A click over a document opened it
+   at once and restored the screen.
+2. Without input the screen dimmed again after 46 seconds and turned black
+   after 61. Pointer motion restored full brightness.
+3. The three paths of task 310 were repeated on this disk. Blanking, waking
+   and the lock deadline kept their results.
+
+Dimming starts fifteen seconds before the screen turns black and has no
+setting of its own. With **Blank screen** off the screen never dims. It
+darkens the picture and does not control a backlight, so it shows no power
+saving. A host test covers unchanged blank and lock deadlines. Holding the
+screen on during a presentation needs product task 115, which does not
+exist yet, so that part of task 346 stays open. Physical displays and human
+accessibility were not tested.
+
 ### Candidate primary mouse button (FR-S03, case 085)
 
 [9af28f3a8](https://github.com/BaryonOS/BaryonOS/commit/9af28f3a842293d6e862a96dec80b97972a5cf5d)
