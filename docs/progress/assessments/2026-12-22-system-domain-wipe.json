@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "f87139555bda1b9e6a91affe8bc6b5d4dad72651",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/system-domain-wipe",
+  "task": "Keep no earlier versions in the system domain of the volume and overwrite freed space",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The storage rule that the sign-in records need is in place for the settings domain. Durable sign-in is not built yet, so no criterion changes."
+}
