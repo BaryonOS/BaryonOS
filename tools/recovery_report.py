@@ -179,7 +179,7 @@ def load_runs(raw: bytes, plan: dict, plan_sha256: str) -> dict[str, list[dict]]
         need(run["run"] not in runs[run["case"]], f"{where}: recorded twice")
         need(run["outcome"] in (*EXPECTED, "stopped"), f"{where}: outcome")
         times = run["times"]
-        need(isinstance(times, dict) and set(times) <= set(POINTS) and all(is_count(v) for v in times.values()),
+        need(isinstance(times, dict) and set(times) <= set(POINTS) and all(is_count(v) and v < 2**63 for v in times.values()),
              f"{where}: times")
         seen = [times[p] for p in POINTS if p in times]
         need(seen == sorted(seen), f"{where}: times out of order")

@@ -62,6 +62,8 @@ class ImageCheck(unittest.TestCase):
         self.assertEqual(self.check(changed=["compositor"])["changed"], ["compositor"])
         with self.assertRaisesRegex(ValueError, "named as changed but equal"):
             self.check(changed=["compositor", "files"])
+        with self.assertRaisesRegex(ValueError, "not a process"):
+            self.check(changed=["apps"])
 
     def test_marker_and_kernel_binding(self):
         for product, injection, reason in ((KERNELS[1], KERNELS[1], "product kernel contains"),

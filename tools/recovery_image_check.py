@@ -25,11 +25,10 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import re
 import tomllib
 
 from common import ROOT, save_json, sha256_bytes
-from recovery_report import HARDWARE_CLASSES, MIN_RUNS, is_hex, is_id, is_number, need
+from recovery_report import HARDWARE_CLASSES, MIN_RUNS, is_id, is_number, need
 from run_fr_r02_cold import nearest_rank
 
 MARKER = b"RECOVERY:T0:"
@@ -69,13 +68,16 @@ def flatten(value: object, path: str = "") -> dict[str, object]:
 
 
 def check_build(product: dict, injection: dict, changed: list[str]) -> None:
+    processes = {app["name"] for app in product["materiaal"]["apps"]}
+    need(processes.issuperset(changed), f"not a process of the product: {sorted(set(changed) - processes)}")
+
     def rest(manifest: dict) -> dict[str, object]:
         return flatten({k: v for k, v in manifest.items() if k not in MAY_DIFFER})
     a, b = rest(product), rest(injection)
     paths = {p for p in a.keys() | b.keys() if p not in a or p not in b or a[p] != b[p]}
-    unexpected = sorted(p for p in paths if not set(p.split("/")) & set(changed))
+    unexpected = sorted(p for p in paths if not any(p.startswith(f"/materiaal/apps/{name}/") for name in changed))
     need(not unexpected, f"images differ outside the injection: {unexpected[:5]}")
-    unused = sorted(name for name in changed if not any(name in p.split("/") for p in paths))
+    unused = sorted(name for name in changed if not any(p.startswith(f"/materiaal/apps/{name}/") for p in paths))
     need(not unused, f"named as changed but equal: {unused}")
 
 

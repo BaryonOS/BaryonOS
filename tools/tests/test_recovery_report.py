@@ -151,6 +151,7 @@ class Format(unittest.TestCase):
                            "order": [disordered, run(2)], "field": [run(1, extra=1), run(2)],
                            "path in cause": [run(1, cause="logs/run-1.txt"), run(2)],
                            "float time": [run(1, times={"T0": 1.5}), run(2)],
+                           "huge time": [run(1, times={"T0": 10**400}), run(2)],
                            "nan load": [run(1, foreign_load=float("nan")), run(2)],
                            "tasks": [run(1, tasks_ok=4), run(2)],
                            "case": [run(1, name="other"), run(2)]}.items():
