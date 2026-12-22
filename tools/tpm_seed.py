@@ -92,7 +92,11 @@ class Tpm:
     def __init__(self, path):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(10)
-        self.sock.connect(str(path))
+        try:
+            self.sock.connect(str(path))
+        except OSError:
+            self.sock.close()
+            raise
 
     def read(self, size):
         data = b""
@@ -415,10 +419,17 @@ def server(binary, env, directory: Path):
                 time.sleep(0.01)
         try:
             yield tpm
-        finally:
+        except BaseException:
             tpm.sock.close()
-            shutdown(control)
-            stopped = True
+            try:
+                shutdown(control)
+                stopped = True
+            except OSError:
+                pass  # the caller's error is the one to report; the emulator is stopped below
+            raise
+        tpm.sock.close()
+        shutdown(control)
+        stopped = True
     finally:
         if stopped:
             try:

@@ -2,6 +2,7 @@
 
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -36,6 +37,21 @@ class SeedServerTests(TestCase):
         self.binary.write_text(STAND_IN, encoding="utf-8")
         self.binary.chmod(self.binary.stat().st_mode | stat.S_IXUSR)
 
+        # Every started stand-in, to check afterwards that none is left running.
+        self.started = []
+        real = subprocess.Popen
+
+        def start(*args, **kwargs):
+            self.started.append(real(*args, **kwargs))
+            return self.started[-1]
+
+        patch = mock.patch.object(tpm_seed.subprocess, "Popen", side_effect=start)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def tearDown(self):
+        self.assertEqual([process.poll() is None for process in self.started], [False])
+
     def server(self, listen_after):
         return tpm_seed.server(self.binary, {**os.environ, "LISTEN_AFTER": str(listen_after)}, self.directory)
 
@@ -45,7 +61,7 @@ class SeedServerTests(TestCase):
 
     def test_a_server_that_never_listens_is_reported_as_not_started_and_is_stopped_at_once(self):
         started = time.monotonic()
-        with mock.patch.object(tpm_seed, "START_SECONDS", 0.2), \
+        with mock.patch.object(tpm_seed, "START_SECONDS", 1), \
                 self.assertRaisesRegex(RuntimeError, "did not start"):
             with self.server(60):
                 self.fail("no connection can exist")
@@ -53,6 +69,12 @@ class SeedServerTests(TestCase):
 
     def test_an_error_in_the_caller_is_not_replaced_by_a_stop_error(self):
         with self.assertRaisesRegex(ValueError, "from the caller"):
+            with self.server(0):
+                raise ValueError("from the caller")
+
+    def test_an_error_in_the_caller_is_kept_when_the_shutdown_fails_too(self):
+        with mock.patch.object(tpm_seed, "shutdown", side_effect=ConnectionRefusedError), \
+                self.assertRaisesRegex(ValueError, "from the caller"):
             with self.server(0):
                 raise ValueError("from the caller")
 
