@@ -1,16 +1,20 @@
 //! TEST leaf (`test-window-session-net-recovery`, ADR-SERVICE-RECOVERY-20261222):
-//! ends or hangs one ring-3 process of the product net profile at a chosen tick.
+//! ends or hangs ring-3 processes of the product net profile at a chosen tick.
 //!
-//! The host chooses the fault per start through the fw_cfg item
-//! `opt/baryonos/fault`: "SLOT KIND TICK COUNT" in decimal. KIND is 0 for an
-//! exit, 1 for an invalid instruction and 2 for a loop that never answers. COUNT
-//! is how many successive processes in that slot get the fault. Without the item
+//! The host chooses the faults per start through the fw_cfg item
+//! `opt/baryonos/fault`: one to four times "SLOT KIND TICK COUNT" in decimal, with
+//! ";" between them. KIND is 0 for an exit, 1 for an invalid instruction and 2 for
+//! a loop that never answers. COUNT is how many successive processes in that slot
+//! get the fault. Equal ticks give failures at the same time. Without the item
 //! no fault happens, and only a virtual machine has it. The item outlives a reset,
 //! so after an automatic restart the same fault comes again at the same tick.
 //!
 //! No code page is written (W^X holds): the saved instruction pointer moves to a
 //! fitting instruction that the process already contains. `RECOVERY:T0:` is
 //! printed directly before that. The later points are lines of the product itself.
+//!
+//! `RECOVERY:SILENT:slot:ticks` records how much processor time a process used
+//! since it last called the kernel. It only records; nothing acts on it.
 use super::*;
 use core::arch::asm;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -28,8 +32,11 @@ const NAME: &[u8] = b"opt/baryonos/fault";
 const ALL_CONDITIONS: u64 = 0x8c5;
 
 static LOADED: AtomicBool = AtomicBool::new(false);
-static PLAN: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
-static LAST_PID: AtomicU64 = AtomicU64::new(0);
+/// Slot, kind, tick, processes left and the last process that got the fault.
+static PLANS: [[AtomicU64; 5]; 4] = [const { [const { AtomicU64::new(0) }; 5] }; 4];
+/// Per slot: processor time at the last kernel call, and the longest time without one.
+static CALLED: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
+static SILENT: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 
 /// Next byte of the selected fw_cfg item; zero after its end.
 fn byte() -> u8 {
@@ -64,12 +71,19 @@ fn load() {
     });
     let Some((size, key)) = found else { return };
     select(key);
-    let text: [u8; 64] = bytes();
-    let plan = text.get(..size as usize).and_then(parse);
-    let [slot, kind, tick, count] = plan.unwrap_or_else(|| fail(b"FAULT_PLAN"));
-    require(slot < SLOTS as u64 && kind <= 2, b"FAULT_PLAN");
-    for (cell, value) in PLAN.iter().zip([slot, kind, tick, count]) {
-        cell.store(value, Relaxed);
+    let text: [u8; 128] = bytes();
+    let text = text
+        .get(..size as usize)
+        .unwrap_or_else(|| fail(b"FAULT_PLAN"));
+    let mut cells = PLANS.iter();
+    for part in text.split(|b| *b == b';') {
+        let plan = parse(part).filter(|[slot, kind, ..]| *slot < SLOTS as u64 && *kind <= 2);
+        let (Some(plan), Some(cell)) = (plan, cells.next()) else {
+            fail(b"FAULT_PLAN")
+        };
+        for (cell, value) in cell.iter().zip(plan) {
+            cell.store(value, Relaxed);
+        }
     }
 }
 
@@ -104,17 +118,50 @@ fn find(s: &State, slot: usize, fits: fn(u8, u8) -> bool) -> Option<(u64, u8)> {
         })
 }
 
+/// Prints only when a process reaches a next step, so that a hang does not flood the log.
+fn record_silence(s: &State) {
+    for (slot, p) in s.processes[..SLOTS].iter().enumerate() {
+        let called = CALLED[slot].load(Relaxed);
+        // Vector 128 is a kernel call; a lower count means a new process in this slot.
+        if p.context[15] == 128 || p.cpu_ticks < called || p.status == Status::Dead {
+            CALLED[slot].store(p.cpu_ticks, Relaxed);
+            continue;
+        }
+        let silent = p.cpu_ticks - called;
+        if silent <= SILENT[slot].load(Relaxed) {
+            continue;
+        }
+        SILENT[slot].store(silent, Relaxed);
+        if [1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000].contains(&silent) {
+            let mut line = serial::Line::new();
+            line.push(b"RECOVERY:SILENT:")
+                .decimal(slot as u64)
+                .push(b":")
+                .decimal(silent)
+                .push(b"\n");
+            serial::write(line.as_bytes());
+        }
+    }
+}
+
 pub(super) fn poll(s: &mut State) {
     if !LOADED.swap(true, Relaxed) {
         load();
     }
-    let [slot, kind, tick, left] = [0, 1, 2, 3].map(|i| PLAN[i].load(Relaxed));
+    record_silence(s);
+    for plan in &PLANS {
+        inject(s, plan);
+    }
+}
+
+fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
+    let [slot, kind, tick, left, last_pid] = [0, 1, 2, 3, 4].map(|i| plan[i].load(Relaxed));
     let slot = slot as usize;
     // Only a Ready process has a saved context that its next dispatch uses.
     if left == 0
         || s.ticks < tick
         || s.processes[slot].status != Status::Ready
-        || s.processes[slot].pid == LAST_PID.load(Relaxed)
+        || s.processes[slot].pid == last_pid
     {
         return;
     }
@@ -128,8 +175,8 @@ pub(super) fn poll(s: &mut State) {
     };
     // A build without the instruction must stop the test, not skip the fault.
     let (address, opcode) = target.unwrap_or_else(|| fail(b"FAULT_INSTRUCTION"));
-    LAST_PID.store(s.processes[slot].pid, Relaxed);
-    PLAN[3].store(left - 1, Relaxed);
+    plan[4].store(s.processes[slot].pid, Relaxed);
+    plan[3].store(left - 1, Relaxed);
     print_number(b"RECOVERY:T0:", slot as u64);
     let context = &mut s.processes[slot].context;
     context[17] = address;
