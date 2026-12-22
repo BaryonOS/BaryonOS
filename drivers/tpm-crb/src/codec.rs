@@ -28,6 +28,8 @@ const ALG_NULL: u16 = 0x0010;
 const RH_NULL: u32 = 0x4000_0007;
 const RH_OWNER: u32 = 0x4000_0001;
 const RH_LOCKOUT: u32 = 0x4000_000a;
+const RH_ENDORSEMENT: u32 = 0x4000_000b;
+const SE_HMAC: u8 = 0x00;
 const SE_POLICY: u8 = 0x01;
 const SE_TRIAL: u8 = 0x03;
 const ALG_KEYEDHASH: u16 = 0x0008;
@@ -53,6 +55,22 @@ const SRK_HEAD: [u8; 22] = [
     0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
 ];
 const SRK_PUBLIC: usize = 90;
+/// TCG EK Credential Profile, template L-2 (ECC NIST P-256): fixedTPM |
+/// fixedParent | sensitiveDataOrigin | adminWithPolicy | restricted | decrypt,
+/// authPolicy `PolicySecret(TPM_RH_ENDORSEMENT)`, AES-128-CFB, NULL scheme and
+/// KDF. The unique field follows as two 32 B zero coordinates.
+const EK_HEAD: [u8; 54] = [
+    0x00, 0x23, 0x00, 0x0b, 0x00, 0x03, 0x00, 0xb2, 0x00, 0x20, 0x83, 0x71, 0x97, 0x67, 0x44, 0x84,
+    0xb3, 0xf8, 0x1a, 0x90, 0xcc, 0x8d, 0x46, 0xa5, 0xd7, 0x24, 0xfd, 0x52, 0xd7, 0x6e, 0x06, 0x52,
+    0x0b, 0x64, 0xf2, 0xa1, 0xda, 0x1b, 0x33, 0x14, 0x69, 0xaa, 0x00, 0x06, 0x00, 0x80, 0x00, 0x43,
+    0x00, 0x10, 0x00, 0x03, 0x00, 0x10,
+];
+/// `TPMT_PUBLIC` of the endorsement key as `CreateEk` returns it.
+pub const EK_PUBLIC: usize = 122;
+/// Session attributes of an audited read: continueSession | audit.
+pub const AUDIT_SESSION: u8 = 0x81;
+/// `auditExclusive`, which only the TPM sets, in a response.
+const AUDIT_EXCLUSIVE: u8 = 0x02;
 /// O2 epoch counter (#1060 @afcee9a3: K C5 with B's NO_DA amendment, K GO
 /// #1080 c7584774170): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA. The
 /// index authValue stays empty and writes stay policy-only (K's condition).
@@ -94,6 +112,8 @@ pub enum Error {
     Length,
     Protocol,
     Tpm(u32),
+    /// The caller refused the HMAC of an audited response.
+    Unauthenticated,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NvIndex(u32);
@@ -158,6 +178,22 @@ impl ObjectHandle {
         self.0
     }
 }
+/// HMAC session handle (Part 2: HR_HMAC_SESSION) returned by
+/// `StartSaltedSession`; its nonces are always 32 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HmacSession(u32);
+impl HmacSession {
+    pub fn new(value: u32) -> Result<Self, Error> {
+        if value >> 24 == 0x02 {
+            Ok(Self(value))
+        } else {
+            Err(Error::Input)
+        }
+    }
+    pub const fn raw(self) -> u32 {
+        self.0
+    }
+}
 /// SHA-256 object name: nameAlg `0x000b` followed by the 32 B digest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name([u8; 34]);
@@ -205,6 +241,13 @@ pub fn pak_point(public: &[u8; PAK_PUBLIC]) -> ([u8; DIGEST], [u8; DIGEST]) {
     let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
     x.copy_from_slice(&public[22..54]);
     y.copy_from_slice(&public[56..88]);
+    (x, y)
+}
+/// The EK's public point, from a public area `CreateEk` returned.
+pub fn ek_point(public: &[u8; EK_PUBLIC]) -> ([u8; DIGEST], [u8; DIGEST]) {
+    let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
+    x.copy_from_slice(&public[56..88]);
+    y.copy_from_slice(&public[90..]);
     (x, y)
 }
 /// Class of a TPM response code from [`Error::Tpm`] that an O2 caller must
@@ -462,6 +505,22 @@ pub enum Request<'a> {
     CreateSrk {
         owner_auth: Password<'a>,
     },
+    /// `CreatePrimary` of the ECC endorsement key ([`EK_HEAD`]) with an empty
+    /// endorsementAuth. The response public area must match the template and
+    /// is returned whole: the caller computes the Name from it.
+    CreateEk,
+    /// `StartAuthSession` of an HMAC session salted to `key`, unbound, without
+    /// parameter encryption, SHA-256. `ephemeral` is the caller's public point
+    /// (x, y); its secret and `nonce_caller` need real entropy.
+    StartSaltedSession {
+        key: ObjectHandle,
+        nonce_caller: &'a [u8; DIGEST],
+        ephemeral: &'a ([u8; DIGEST], [u8; DIGEST]),
+    },
+    /// `FlushContext` of a salted session.
+    FlushSalted {
+        session: HmacSession,
+    },
     /// `Create` of an O2 sealed keyedHash object under `parent` (empty parent
     /// authValue): `auth_value` and `data` are written into the command buffer
     /// in clear, so the caller wipes it. The response decodes only through
@@ -572,6 +631,9 @@ pub(crate) enum Tail {
     /// nonce size, attributes 0, empty HMAC (swtpm transcript
     /// `docs/verification/b03-rel05-probe-20261125/transcript-u1u7.txt`).
     Policy(u8),
+    /// Salted HMAC session: 32 B nonceTPM, the sent attributes with or without
+    /// `auditExclusive`, 32 B HMAC. Only [`AuditedCommand::decode`] uses it.
+    Hmac,
 }
 #[derive(Clone, Copy)]
 pub(crate) enum Expectation {
@@ -581,6 +643,8 @@ pub(crate) enum Expectation {
     SessionEmpty,
     Counter,
     Session { nonce_len: u8 },
+    Salted,
+    Endorsement,
     NullTicket,
     Data { size: u16 },
     Secret,
@@ -718,7 +782,7 @@ fn created<'r>(
         return Err(Error::Protocol);
     }
     r.tpm2b()?;
-    creation_tail(&mut r)?;
+    creation_tail(&mut r, RH_OWNER)?;
     r.end()?;
     Ok((wrapped, area))
 }
@@ -744,7 +808,7 @@ fn template_created(
     }
     check(area)?;
     r.tpm2b()?;
-    creation_tail(&mut r)?;
+    creation_tail(&mut r, RH_OWNER)?;
     r.end()?;
     Ok((wrapped, area))
 }
@@ -835,12 +899,12 @@ impl<'a> Reader<'a> {
         }
     }
 }
-/// creationHash (SHA-256) and the owner-hierarchy creation ticket, whose
+/// creationHash (SHA-256) and the creation ticket of `hierarchy`, whose
 /// HMAC uses the TPM's own context hash (libtpms: SHA-512, 64 B).
-fn creation_tail(r: &mut Reader<'_>) -> Result<(), Error> {
+fn creation_tail(r: &mut Reader<'_>, hierarchy: u32) -> Result<(), Error> {
     if r.tpm2b()?.len() != DIGEST
         || r.u16()? != ST_CREATION
-        || u32at(r.take(4)?, 0) != RH_OWNER
+        || u32at(r.take(4)?, 0) != hierarchy
         || !(1..=MAX_DIGEST).contains(&r.tpm2b()?.len())
     {
         return Err(Error::Protocol);
@@ -1136,9 +1200,9 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             Expectation::PublicArea { index: *index },
             false,
         ),
-        Request::FlushContext { .. } | Request::FlushObject { .. } => {
-            (14, 0x165, Tail::None, Expectation::Empty, false)
-        }
+        Request::FlushContext { .. }
+        | Request::FlushObject { .. }
+        | Request::FlushSalted { .. } => (14, 0x165, Tail::None, Expectation::Empty, false),
         Request::StartTrialSession { nonce_caller } => {
             if !(16..=DIGEST).contains(&nonce_caller.len()) {
                 return Err(Error::Input);
@@ -1165,6 +1229,14 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             (len, 0x171, Tail::None, Expectation::Empty, false)
         }
         Request::PolicyGetDigest { .. } => (14, 0x189, Tail::None, Expectation::Digest, false),
+        Request::CreateEk => (
+            41 + EK_PUBLIC,
+            0x131,
+            Tail::Password,
+            Expectation::Endorsement,
+            false,
+        ),
+        Request::StartSaltedSession { .. } => (127, 0x176, Tail::None, Expectation::Salted, false),
         Request::CreateSrk { owner_auth } => (
             131 + owner_auth.0.len(),
             0x131,
@@ -1441,6 +1513,33 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
         Request::NvReadPublicArea { index } => w.u32(index.0),
         Request::FlushContext { session } => w.u32(session.0),
         Request::FlushObject { handle } => w.u32(handle.0),
+        Request::FlushSalted { session } => w.u32(session.0),
+        Request::CreateEk => {
+            w.u32(RH_ENDORSEMENT);
+            w.auth(Password(&[]));
+            w.put(&[0, 4, 0, 0, 0, 0]);
+            w.u16(EK_PUBLIC as u16);
+            w.put(&EK_HEAD);
+            w.tpm2b(&[0; DIGEST]);
+            w.tpm2b(&[0; DIGEST]);
+            w.u16(0);
+            w.u32(0);
+        }
+        Request::StartSaltedSession {
+            key,
+            nonce_caller,
+            ephemeral: (x, y),
+        } => {
+            w.u32(key.0);
+            w.u32(RH_NULL);
+            w.tpm2b(nonce_caller);
+            w.u16(4 + 2 * DIGEST as u16);
+            w.tpm2b(x);
+            w.tpm2b(y);
+            w.put(&[SE_HMAC]);
+            w.u16(ALG_NULL);
+            w.u16(ALG_SHA256);
+        }
         Request::StartTrialSession { nonce_caller } => {
             w.u32(RH_NULL);
             w.u32(RH_NULL);
@@ -1687,6 +1786,15 @@ pub enum Response {
         handle: PolicySession,
         nonce_tpm: [u8; DIGEST],
     },
+    Salted {
+        handle: HmacSession,
+        nonce_tpm: [u8; DIGEST],
+    },
+    /// `CreateEk`; the Name the TPM reports is not returned.
+    Endorsement {
+        handle: ObjectHandle,
+        public: [u8; EK_PUBLIC],
+    },
     Data {
         len: u8,
         bytes: [u8; MAX_NV_DATA],
@@ -1763,8 +1871,15 @@ pub(crate) fn validate(
     ) {
         return Err(Error::Input);
     }
-    let handles = usize::from(matches!(expect, Expectation::Object { .. }));
+    let handles = usize::from(matches!(
+        expect,
+        Expectation::Object { .. } | Expectation::Endorsement
+    ));
     let body = envelope_at(sessions, handles, bytes)?;
+    parameters(expect, bytes, body)
+}
+/// Decode the response parameters `body` of the complete response `bytes`.
+fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response, Error> {
     match expect {
         Expectation::Empty | Expectation::SessionEmpty => {
             if !body.is_empty() {
@@ -1826,7 +1941,7 @@ pub(crate) fn validate(
                     return Err(Error::Protocol);
                 }
                 r.tpm2b()?;
-                creation_tail(&mut r)?;
+                creation_tail(&mut r, RH_OWNER)?;
             }
             let name = r.tpm2b()?;
             r.end()?;
@@ -1836,6 +1951,34 @@ pub(crate) fn validate(
             let mut out = [0; 34];
             out.copy_from_slice(name);
             Ok(Response::Object { handle, name: out })
+        }
+        Expectation::Endorsement => {
+            let handle = ObjectHandle::new(u32at(bytes, 10)).map_err(|_| Error::Protocol)?;
+            let mut r = Reader::new(body);
+            let area = r.tpm2b()?;
+            if area.len() != EK_PUBLIC
+                || area[..54] != EK_HEAD
+                || u16at(area, 54) != DIGEST as u16
+                || u16at(area, 88) != DIGEST as u16
+            {
+                return Err(Error::Protocol);
+            }
+            r.tpm2b()?;
+            creation_tail(&mut r, RH_ENDORSEMENT)?;
+            r.tpm2b()?;
+            r.end()?;
+            let mut public = [0; EK_PUBLIC];
+            public.copy_from_slice(area);
+            Ok(Response::Endorsement { handle, public })
+        }
+        Expectation::Salted => {
+            if body.len() != 6 + DIGEST || u16at(body, 4) != DIGEST as u16 {
+                return Err(Error::Length);
+            }
+            let handle = HmacSession::new(u32at(body, 0)).map_err(|_| Error::Protocol)?;
+            let mut nonce_tpm = [0; DIGEST];
+            nonce_tpm.copy_from_slice(&body[6..]);
+            Ok(Response::Salted { handle, nonce_tpm })
         }
         Expectation::Counter => {
             if body.len() != 10 || u16at(body, 0) != 8 {
@@ -1998,6 +2141,125 @@ pub(crate) fn validate(
         }
     }
 }
+/// A read whose response the TPM authenticates in a salted HMAC session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AuditedRead {
+    /// `PCR_Read` of one PCR in the SHA-256 bank.
+    Pcr { pcr: u8 },
+    /// `NV_ReadPublic`.
+    NvPublic { index: NvIndex },
+    /// `NV_Read` of 1..=64 bytes at offset 0 with `authHandle` = the index
+    /// (AUTHREAD, empty authValue).
+    Nv { index: NvIndex, size: u16 },
+}
+/// What the response HMAC covers, plus the HMAC itself. This codec has no
+/// crypto primitive, so the caller checks it.
+pub struct Trailer<'a> {
+    pub command_code: u32,
+    pub parameters: &'a [u8],
+    pub nonce_tpm: &'a [u8; DIGEST],
+    pub attributes: u8,
+    pub hmac: &'a [u8; DIGEST],
+}
+/// An encoded [`AuditedRead`]. Its response decodes only through
+/// [`AuditedCommand::decode`], which demands the HMAC verdict.
+pub struct AuditedCommand<'a> {
+    bytes: &'a [u8],
+    command_code: u32,
+    expect: Expectation,
+}
+/// Encode `read` in `session`. `hmac` gets the command code, the number of
+/// handles (each the index) and the parameters, and returns the command HMAC.
+pub fn encode_audited<'a>(
+    read: AuditedRead,
+    session: HmacSession,
+    nonce_caller: &[u8; DIGEST],
+    hmac: impl FnOnce(u32, usize, &[u8]) -> [u8; DIGEST],
+    out: &'a mut [u8],
+) -> Result<AuditedCommand<'a>, Error> {
+    let (command_code, index, handles, expect) = match read {
+        AuditedRead::Pcr { pcr } => {
+            check_pcr(pcr)?;
+            (0x17e, 0, 0, Expectation::Pcr { pcr })
+        }
+        AuditedRead::NvPublic { index } => (0x169, index.0, 1, Expectation::PublicArea { index }),
+        AuditedRead::Nv { index, size } => {
+            if !(1..=MAX_NV_DATA as u16).contains(&size) {
+                return Err(Error::Input);
+            }
+            (0x14e, index.0, 2, Expectation::Data { size })
+        }
+    };
+    let mut parameters = [0; 10];
+    let parameters: &[u8] = match read {
+        AuditedRead::Pcr { pcr } => {
+            parameters = selection(pcr, ALG_SHA256);
+            &parameters
+        }
+        AuditedRead::NvPublic { .. } => &[],
+        AuditedRead::Nv { size, .. } => {
+            parameters[..2].copy_from_slice(&size.to_be_bytes());
+            &parameters[..4]
+        }
+    };
+    let len = 10 + 4 * handles + 4 + 73 + parameters.len();
+    if out.len() < len {
+        return Err(Error::Length);
+    }
+    let mut w = Writer {
+        bytes: &mut out[..len],
+        at: 0,
+    };
+    w.u16(SESSIONS);
+    w.u32(len as u32);
+    w.u32(command_code);
+    for _ in 0..handles {
+        w.u32(index);
+    }
+    w.u32(73);
+    w.u32(session.0);
+    w.tpm2b(nonce_caller);
+    w.put(&[AUDIT_SESSION]);
+    w.tpm2b(&hmac(command_code, handles, parameters));
+    w.put(parameters);
+    debug_assert_eq!(w.at, len);
+    Ok(AuditedCommand {
+        bytes: &out[..len],
+        command_code,
+        expect,
+    })
+}
+impl AuditedCommand<'_> {
+    pub fn bytes(&self) -> &[u8] {
+        self.bytes
+    }
+    /// Decode a complete response. Nothing is returned, and no parameter is
+    /// interpreted, unless `verify` accepted the HMAC. A TPM error carries no
+    /// session, so [`Error::Tpm`] is never authenticated.
+    pub fn decode(
+        &self,
+        response: &[u8],
+        verify: impl FnOnce(&Trailer<'_>) -> bool,
+    ) -> Result<Response, Error> {
+        let body = envelope_at(Tail::Hmac, 0, response)?;
+        let t: &[u8; HMAC_TRAILER] = response[response.len() - HMAC_TRAILER..]
+            .try_into()
+            .unwrap();
+        let trailer = Trailer {
+            command_code: self.command_code,
+            parameters: body,
+            nonce_tpm: t[2..34].try_into().unwrap(),
+            attributes: t[34],
+            hmac: t[37..].try_into().unwrap(),
+        };
+        if !verify(&trailer) {
+            return Err(Error::Unauthenticated);
+        }
+        parameters(self.expect, response, body)
+    }
+}
+/// nonceTPM, attributes and HMAC of one salted-session response.
+const HMAC_TRAILER: usize = 2 + DIGEST + 1 + 2 + DIGEST;
 /// Header, response code and authorization trailer; returns the parameters.
 fn envelope(sessions: Tail, bytes: &[u8]) -> Result<&[u8], Error> {
     envelope_at(sessions, 0, bytes)
@@ -2029,6 +2291,7 @@ fn envelope_at(sessions: Tail, handles: usize, bytes: &[u8]) -> Result<&[u8], Er
         Tail::None => 0,
         Tail::Password => 5,
         Tail::Policy(n) => 5 + usize::from(n),
+        Tail::Hmac => HMAC_TRAILER,
     };
     let start = 10 + 4 * handles;
     let body = if trailer == 0 {
@@ -2050,6 +2313,11 @@ fn envelope_at(sessions: Tail, handles: usize, bytes: &[u8]) -> Result<&[u8], Er
             // TPM_RS_PW responses have empty nonce/HMAC and continueSession=1.
             Tail::Password => t == [0, 0, 1, 0, 0],
             Tail::Policy(n) => u16at(t, 0) == u16::from(n) && t[2 + usize::from(n)..] == [0, 0, 0],
+            Tail::Hmac => {
+                u16at(t, 0) == DIGEST as u16
+                    && t[34] & !AUDIT_EXCLUSIVE == AUDIT_SESSION
+                    && u16at(t, 35) == DIGEST as u16
+            }
             Tail::None => false,
         };
         if !ok {
