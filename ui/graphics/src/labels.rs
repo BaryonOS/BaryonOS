@@ -66,6 +66,14 @@ catalog! {
     fs_clipboard_too_long: "This selection does not fit the clipboard yet.", "Deze selectie past nog niet op het klembord.";
     fs_clipboard_unavailable: "Copy or paste interrupted. Try again.", "Kopiëren of plakken onderbroken. Probeer opnieuw.";
     fs_protected_project: "Files cannot open or restore this project yet.", "Bestanden kan dit project nog niet openen of terugzetten.";
+    fs_protected: "Protected files", "Beveiligde bestanden";
+    fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
+    fs_not_for_protected: "Not possible for protected files yet. Nothing changed.", "Kan nog niet bij beveiligde bestanden. Er is niets gewijzigd.";
+    fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
+    fs_protected_read_only: "This device cannot save protected files yet. Text stays open.", "Dit apparaat kan nog geen beveiligde bestanden bewaren. Tekst blijft open.";
+    fs_protected_full: "No room for a protected file. Empty its Recently deleted.", "Geen plaats voor een beveiligd bestand. Leeg Recent verwijderd.";
+    fs_protected_damaged: "This protected file is damaged. It was not opened.", "Dit beveiligde bestand is beschadigd. Het is niet geopend.";
+    fs_name_too_long: "This name is too long.", "Deze naam is te lang.";
     fs_invalid_utf8: "This file is not valid UTF-8 text.", "Dit bestand is geen geldige UTF-8-tekst.";
     fs_no_free_object: "No space for a new document.", "Er is geen ruimte voor een nieuw document.";
     fs_readonly_change_denied: "Read-only. Changes are not allowed.", "Alleen lezen: wijzigen is niet toegestaan.";
@@ -92,6 +100,12 @@ catalog! {
     fs_clipboard_too_long_compact: "Selection too large for clipboard.", "Selectie te groot voor klembord.";
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
+    fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
+    fs_not_for_protected_compact: "Not for protected files yet.", "Nog niet bij beveiligde bestanden.";
+    fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligd: niet beschikbaar.";
+    fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd bewaren kan nog niet.";
+    fs_protected_full_compact: "Full. Empty Recently deleted.", "Vol. Leeg Recent verwijderd.";
+    fs_protected_damaged_compact: "Damaged. File not opened.", "Beschadigd. Niet geopend.";
     fs_invalid_utf8_compact: "Not valid UTF-8 text.", "Geen geldige UTF-8-tekst.";
     fs_no_free_object_compact: "No space for new document.", "Geen ruimte voor nieuw document.";
     fs_readonly_change_denied_compact: "Read-only. Cannot change.", "Alleen lezen: wijzigen kan niet.";

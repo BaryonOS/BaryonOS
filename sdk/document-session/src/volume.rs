@@ -3,6 +3,9 @@
 //! document-sized stack allocation, block capability or new kernel ABI.
 use core::ops::Range;
 
+#[cfg(feature = "projects")]
+mod projects;
+
 use crate::{EditMode, SaveOutcome};
 use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
 use nieuw_os_sdk_runtime::{Error as RuntimeError, Outgoing, ReceiveEndpoint, SendEndpoint};
@@ -19,6 +22,8 @@ pub enum ListFilter {
     All,
     Uncollected,
     Collection(u8),
+    /// Protected projects. They are not part of the volume domain.
+    Projects,
 }
 
 impl ListFilter {
@@ -29,7 +34,7 @@ impl ListFilter {
             Self::Collection(index) if (1..=volume_core::COLLECTIONS as u8).contains(&index) => {
                 Ok(u32::from(index) + 1)
             }
-            Self::Collection(_) => Err(Error::InvalidRequest),
+            Self::Collection(_) | Self::Projects => Err(Error::InvalidRequest),
         }
     }
 }
@@ -62,6 +67,16 @@ pub enum Error {
     /// RESTORE would give unchanged project bytes a new revision, which their
     /// revision-bound keys reject. Refused before anything is written.
     ProtectedProject,
+    /// No project service answers. Documents are not affected.
+    ProjectsUnavailable,
+    /// This system cannot keep the keys of projects, so nothing is stored.
+    ProjectsReadOnly,
+    /// Every place is taken. Projects in the trash keep theirs.
+    ProjectsFull,
+    /// The name and the suffix of a project do not fit together.
+    NameTooLong,
+    /// The stored project is damaged or not authentic. It was not opened.
+    ProjectDamaged,
     Interrupted {
         delivery: Delivery,
         transport: Option<RuntimeError>,
@@ -648,6 +663,12 @@ pub enum SaveProgress {
 /// Local editor state over the real volume service, independent of UI.
 /// ReadWrite is an app policy; only kernel/service capabilities grant access.
 pub struct DocumentSession<'a, T> {
+    #[cfg(feature = "projects")]
+    projects: Option<byuf_client::Client<T>>,
+    /// A change to the loaded project may or may not have been stored. That
+    /// says nothing about the documents.
+    #[cfg(feature = "projects")]
+    unsure: bool,
     session: VolumeSession<T>,
     mode: EditMode,
     buffers: Buffers<'a>,
@@ -673,6 +694,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             return Err(Error::InvalidConfiguration);
         }
         Ok(Self {
+            #[cfg(feature = "projects")]
+            projects: None,
+            #[cfg(feature = "projects")]
+            unsure: false,
             session,
             mode,
             buffers,
@@ -714,6 +739,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.conflict
     }
     pub fn is_uncertain(&self) -> bool {
+        #[cfg(feature = "projects")]
+        if self.is_project() && self.unsure {
+            return true;
+        }
         self.uncertain
     }
     pub fn is_saving(&self) -> bool {
@@ -826,7 +855,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     fn load(&mut self, object: u64, expected: Option<u64>) -> Result<(), Error> {
+        #[cfg(feature = "projects")]
+        if self.routes(object) {
+            return self.load_project(object, expected);
+        }
         let stat = self.stage_read(object, expected)?;
+        #[cfg(feature = "projects")]
+        self.leave_project();
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
@@ -893,6 +928,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         {
             return Err(Error::Conflict);
         }
+        #[cfg(feature = "projects")]
+        self.leave_project();
         let mut title = [0; NAME];
         title[..name.len()].copy_from_slice(name);
         self.buffers.draft.fill(0);
@@ -958,6 +995,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if name.len() > NAME || !volume_core::valid_name(name) {
             return Err(Error::InvalidRequest);
         }
+        #[cfg(feature = "projects")]
+        let project = if self.is_project() {
+            Some(projects::object_name(name)?)
+        } else {
+            None
+        };
+        #[cfg(feature = "projects")]
+        let name = project.as_ref().map_or(name, |(n, length)| &n[..*length]);
         let loaded = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
         loaded.name.fill(0);
         loaded.name[..name.len()].copy_from_slice(name);
@@ -980,6 +1025,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     pub fn metadata(&mut self) -> Result<Stat, Error> {
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return self.project_metadata();
+        }
         self.available()?;
         self.idle()?;
         self.session
@@ -995,6 +1044,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         filter: ListFilter,
         out: &mut [ListEntry; PER_DOMAIN],
     ) -> Result<usize, Error> {
+        #[cfg(feature = "projects")]
+        if filter == ListFilter::Projects {
+            return self.list_projects(out);
+        }
         self.available()?;
         self.idle()?;
         self.session.list_filtered(filter, out)
@@ -1229,6 +1282,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn delete(&mut self, expected_revision: u64) -> Result<u64, Error> {
         self.clean_write()?;
         let loaded = self.expected_document(expected_revision)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return self.trash_project(loaded.object, expected_revision);
+        }
         self.delete_revision(loaded.object, expected_revision)
     }
 
@@ -1238,6 +1295,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.clean_write()?;
         if entry.revision == u64::MAX {
             return Err(Error::InvalidRequest);
+        }
+        #[cfg(feature = "projects")]
+        if self.routes(entry.object) {
+            return self.trash_project(entry.object, entry.revision);
         }
         let stat = self.session.stat(entry.object)?;
         if stat.revision != entry.revision {
@@ -1280,6 +1341,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        #[cfg(feature = "projects")]
+        self.leave_project();
         self.loaded = None;
         self.buffers.draft.fill(0);
         self.buffers.original.fill(0);
@@ -1418,6 +1481,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// DELETE pushed) and load it. Like `restore_history`, a lost reply is
     /// sticky uncertainty and a failed reload is CommittedRefreshFailed.
     pub fn undelete(&mut self, deleted: &Deleted) -> Result<u64, Error> {
+        #[cfg(feature = "projects")]
+        if self.routes(deleted.object) {
+            return self.untrash_project(deleted);
+        }
         self.check_deleted(deleted)?;
         self.session
             .refuse_project(deleted.object, deleted.revision, 1)
@@ -1440,6 +1507,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// and space are released and it can no longer be undeleted. A present
     /// object is refused, because PURGE would drop only its history.
     pub fn purge(&mut self, deleted: &Deleted) -> Result<u64, Error> {
+        #[cfg(feature = "projects")]
+        if self.routes(deleted.object) {
+            return self.purge_project(deleted);
+        }
         self.check_deleted(deleted)?;
         let mut h = self.session.header(wire::PURGE, deleted.object)?;
         h.revision = deleted.revision;
@@ -1471,6 +1542,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if loaded.revision == u64::MAX {
             return Err(Error::InvalidRequest);
         }
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return self.begin_project_save(loaded);
+        }
         let mut h = self.session.header(wire::BEGIN, loaded.object)?;
         h.revision = loaded.revision;
         h.length = loaded.name_length as u32;
@@ -1498,6 +1573,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.available()?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         let upload = self.upload.ok_or(Error::InvalidRequest)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return self.save_project_next(loaded, upload);
+        }
         let committing = upload.offset == loaded.length;
         let mut h = wire::Header::new(
             if committing {
@@ -1547,6 +1626,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.available()?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;
         let upload = self.upload.ok_or(Error::InvalidRequest)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return self.cancel_project_save(upload);
+        }
         let mut h = wire::Header::new(wire::ABORT, upload.id, self.session.epoch, loaded.object);
         h.revision = loaded.revision;
         match self.session.exchange_upload(&h, &[], upload.token) {
@@ -1585,6 +1668,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// upload does not imply rollback; no COMMIT is sent by close/drop.
     pub fn close(&mut self) -> Result<(), RuntimeError> {
         self.upload = None;
+        #[cfg(feature = "projects")]
+        if let Some(client) = self.projects.as_mut() {
+            client.close();
+        }
         self.session.close()
     }
 }

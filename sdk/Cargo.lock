@@ -477,6 +477,7 @@ dependencies = [
 name = "nieuw-os-document-session"
 version = "0.1.0"
 dependencies = [
+ "byuf-client",
  "capability-core",
  "catalog-core",
  "nieuw-os-catalog-client",

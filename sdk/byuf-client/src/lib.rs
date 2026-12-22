@@ -54,6 +54,8 @@ pub struct Client<T> {
     gone: bool,
     /// Object, handle and revision of the open project.
     open: Option<(u64, u64, u64)>,
+    /// The save that was sent, its object and the polls that are left.
+    saving: Option<(u64, Header, usize)>,
 }
 
 impl<T: Transport> Client<T> {
@@ -75,6 +77,7 @@ impl<T: Transport> Client<T> {
             request: 0,
             gone: service == 0,
             open: None,
+            saving: None,
         }
     }
     /// Object and revision. The revision is 0 until the first save.
@@ -169,34 +172,60 @@ impl<T: Transport> Client<T> {
             }
         }
     }
-    /// Store the text, and the image when there is a new one. An image that is
-    /// already in the project stays. The caller keeps its text until `Ok`.
+    /// Send the piece of `part` that starts at `offset` and return where the
+    /// next one starts. The part is complete at the end of `bytes`.
+    pub fn put(&mut self, part: u8, bytes: &[u8], offset: usize) -> Result<usize> {
+        let (_, h) = self.current(op::PUT)?;
+        let end = bytes.len().min(offset + DATA);
+        let h = Header {
+            part,
+            total: u32::try_from(bytes.len()).map_err(|_| Error::TooLarge)?,
+            offset: offset as u32,
+            ..h
+        };
+        let piece = bytes.get(offset..end).ok_or(Error::TooLarge)?;
+        self.exchange(h, piece, &mut [])?;
+        Ok(end)
+    }
+    /// Ask the service to store the complete parts, without waiting for it. An
+    /// image that is already in the project stays when none was sent. The
+    /// caller keeps its text until `committed` gives a revision.
+    pub fn commit(&mut self) -> Result<()> {
+        let (object, mut h) = self.current(op::SAVE)?;
+        self.post(&mut h, &[])?;
+        self.saving = Some((object, h, self.budget));
+        Ok(())
+    }
+    /// The new revision, or `None` while the service is still busy.
+    pub fn committed(&mut self) -> Result<Option<u64>> {
+        let (object, h, polls) = self.saving.take().ok_or(Error::Refused(Status::Stale))?;
+        match self.answer(&h, &mut []) {
+            Some(reply) => reply.map(|(r, _)| Some(self.follow(object, &r))),
+            None if polls == 0 || self.transport.yield_now().is_err() => Err(self.lost(h.op)),
+            None => {
+                self.saving = Some((object, h, polls - 1));
+                Ok(None)
+            }
+        }
+    }
+    /// All steps of a save at once.
     pub fn save(&mut self, markdown: &str, png: Option<&[u8]>) -> Result<u64> {
-        let (object, save) = self.current(op::SAVE)?;
         for (part, bytes) in [
             (part::MARKDOWN, Some(markdown.as_bytes())),
             (part::PNG, png),
         ] {
             let Some(bytes) = bytes else { continue };
-            let mut offset = 0;
-            loop {
-                let end = bytes.len().min(offset + DATA);
-                let h = Header {
-                    op: op::PUT,
-                    part,
-                    total: u32::try_from(bytes.len()).map_err(|_| Error::TooLarge)?,
-                    offset: offset as u32,
-                    ..save
-                };
-                self.exchange(h, &bytes[offset..end], &mut [])?;
-                offset = end;
-                if offset == bytes.len() {
-                    break;
-                }
+            let mut offset = self.put(part, bytes, 0)?;
+            while offset < bytes.len() {
+                offset = self.put(part, bytes, offset)?;
             }
         }
-        let (r, _) = self.exchange(save, &[], &mut [])?;
-        Ok(self.follow(object, &r))
+        self.commit()?;
+        loop {
+            if let Some(revision) = self.committed()? {
+                return Ok(revision);
+            }
+        }
     }
     /// `true` when the open, stored project contains this one word.
     pub fn search(&mut self, word: &str) -> Result<bool> {
@@ -238,11 +267,24 @@ impl<T: Transport> Client<T> {
         self.open = None;
         Error::Gone
     }
-    /// One request and its reply. Never repeats a request. A missing or
-    /// malformed reply ends the use of the service.
-    fn exchange(&mut self, mut h: Header, data: &[u8], out: &mut [u8]) -> Result<(Header, usize)> {
+    /// The reply to `op` is missing or malformed. That ends the use of the
+    /// service, and a change may or may not have been stored.
+    fn lost(&mut self, op: u8) -> Error {
+        let gone = self.broken();
+        match op {
+            op::SAVE | op::RESTORE | op::RECOVER | op::RENAME..=op::UNTRASH => {
+                Error::Refused(Status::Uncertain)
+            }
+            _ => gone,
+        }
+    }
+    /// Send one request. Never repeats one that was sent.
+    fn post(&mut self, h: &mut Header, data: &[u8]) -> Result<()> {
         if self.gone {
             return Err(Error::Gone);
+        }
+        if self.saving.is_some() {
+            return Err(Error::Refused(Status::Busy));
         }
         self.request = self.request.wrapping_add(1);
         h.request = self.request;
@@ -265,47 +307,50 @@ impl<T: Transport> Client<T> {
                 None => return Err(Error::Refused(Status::Busy)),
             };
         }
-        for _ in 0..self.budget {
-            let reply = match self.transport.receive(self.receive) {
-                Ok(reply) => reply,
-                Err(e) if e.is_again() && self.transport.yield_now().is_ok() => continue,
-                Err(_) => break,
-            };
-            for cap in (0..reply.cap_count()).filter_map(|i| reply.cap(i)) {
-                let _ = self.transport.close(cap.handle);
-            }
-            // Files gets the replies of the volume service on the same endpoint.
-            // One that arrives late is not ours and says nothing about ours.
-            if reply.sender() != self.service {
-                continue;
-            }
-            if reply.tag() != TAG || reply.cap_count() != 0 {
-                break;
-            }
-            let Some((r, body)) = Header::decode(reply.payload()) else {
-                break;
-            };
-            if (r.op, r.request) != (h.op, h.request) {
-                break;
-            }
-            if let Some(status) = Status::from_code(r.status) {
-                if status != Status::Ok {
-                    return Err(Error::Refused(status));
-                }
-                if let Some(out) = out.get_mut(..body.len()) {
-                    out.copy_from_slice(body);
-                    return Ok((r, body.len()));
-                }
-            }
-            break;
+        Ok(())
+    }
+    /// Look once for the reply to `h`.
+    fn answer(&mut self, h: &Header, out: &mut [u8]) -> Option<Result<(Header, usize)>> {
+        let reply = match self.transport.receive(self.receive) {
+            Ok(reply) => reply,
+            Err(e) if e.is_again() => return None,
+            Err(_) => return Some(Err(self.lost(h.op))),
+        };
+        for cap in (0..reply.cap_count()).filter_map(|i| reply.cap(i)) {
+            let _ = self.transport.close(cap.handle);
         }
-        let gone = self.broken();
-        Err(match h.op {
-            op::SAVE | op::RESTORE | op::RECOVER | op::RENAME..=op::UNTRASH => {
-                Error::Refused(Status::Uncertain)
+        // Files gets the replies of the volume service on the same endpoint.
+        // One that arrives late is not ours and says nothing about ours.
+        if reply.sender() != self.service {
+            return None;
+        }
+        let valid = Header::decode(reply.payload()).filter(|(r, body)| {
+            reply.tag() == TAG
+                && reply.cap_count() == 0
+                && (r.op, r.request) == (h.op, h.request)
+                && (r.status != Status::Ok as u8 || body.len() <= out.len())
+        });
+        let checked = valid.and_then(|(r, body)| Some((Status::from_code(r.status)?, r, body)));
+        Some(match checked {
+            Some((Status::Ok, r, body)) => {
+                out[..body.len()].copy_from_slice(body);
+                Ok((r, body.len()))
             }
-            _ => gone,
+            Some((status, ..)) => Err(Error::Refused(status)),
+            None => Err(self.lost(h.op)),
         })
+    }
+    fn exchange(&mut self, mut h: Header, data: &[u8], out: &mut [u8]) -> Result<(Header, usize)> {
+        self.post(&mut h, data)?;
+        for _ in 0..self.budget {
+            if let Some(reply) = self.answer(&h, out) {
+                return reply;
+            }
+            if self.transport.yield_now().is_err() {
+                break;
+            }
+        }
+        Err(self.lost(h.op))
     }
 }
 fn at(op: u8, object: u64, revision: u64) -> Header {

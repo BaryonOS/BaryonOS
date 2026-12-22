@@ -18,6 +18,8 @@ use volume_core::{
     upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS,
 };
 
+pub mod projects;
+
 pub const EPOCH: u64 = 17;
 pub const INPUT_EPOCH: u64 = 31;
 pub struct MemoryDisk {
@@ -68,6 +70,8 @@ pub struct Host {
     pub deny_list: bool,
     pub write_between_list_pages: Option<u64>,
     pub wrong_reply: bool,
+    /// A stand-in for the project service, on its own two handles.
+    pub projects: projects::Fake,
     pub requests: Vec<wire::Header>,
     pub sends: usize,
     pub closed: Vec<u64>,
@@ -107,6 +111,7 @@ impl Host {
             deny_list: false,
             write_between_list_pages: None,
             wrong_reply: false,
+            projects: Default::default(),
             requests: Vec::new(),
             sends: 0,
             closed: Vec::new(),
@@ -187,9 +192,12 @@ impl CoreTransport for Direct<'_> {
         Ok(self.0.handle(0, request, self.1))
     }
 }
-pub struct Port(Rc<RefCell<Host>>);
+pub struct Port(pub Rc<RefCell<Host>>);
 impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
+        if endpoint.handle().raw() == projects::SEND_HANDLE {
+            return self.0.borrow_mut().projects.send(message);
+        }
         let mut host = self.0.borrow_mut();
         host.sends += 1;
         host.engine
@@ -201,6 +209,9 @@ impl Transport for Port {
             .map_err(|e| RuntimeError::Kernel(e.code()))
     }
     fn receive(&mut self, endpoint: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        if endpoint.handle().raw() == projects::RECEIVE_HANDLE {
+            return self.0.borrow_mut().projects.receive();
+        }
         let mut h = self.0.borrow_mut();
         h.pump();
         let message = h

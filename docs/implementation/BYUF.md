@@ -145,6 +145,17 @@ release acceptance retain their separate evidence requirements.
   without a reply is reported as uncertain and is never repeated. The answers
   of the volume service and the project service may arrive on one endpoint. The
   kernel stamps the sender, and each client drops the answers of the other one.
+- Files shows projects as **Protected files**, one more choice of its filter,
+  because "Projects" already names the groups of documents. The choice exists
+  only when init gave Files the channel to the service. The object number alone
+  decides who stores the open file: a project goes to the service in every way
+  to save, and the volume session of Files refuses project objects itself. A
+  save runs in steps, so the window stays responsive. Until the text is with
+  the service it can be cancelled. When the service has ended, the list says
+  that protected files are unavailable, unsaved text stays open, and documents
+  keep working. Versions, groups and search in the text are not available for
+  protected files yet. The name keeps its suffix and has at most 27 bytes
+  before it.
 - The service does not export. Files writes the exported copy itself after the
   user confirmed in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,

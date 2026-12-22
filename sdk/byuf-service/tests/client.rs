@@ -6,6 +6,13 @@ use byuf_client::{wire, wire::Status, Client, Error};
 use byuf_service::Service;
 use common::{broker, document_in, random, Host, Memory, Noise, Port, Shared};
 use keyring_core::Service as Keys;
+use nieuw_os_document_session::{
+    volume::{
+        Buffers, Deleted, DocumentSession, Error as Storage, ListEntry, ListFilter, SaveProgress,
+        VolumeSession,
+    },
+    EditMode,
+};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint, Transport,
 };
@@ -13,7 +20,7 @@ use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
+    wire as volume, MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
 };
 
 const FILES: u64 = 7;
@@ -124,6 +131,12 @@ impl Transport for Wire<'_> {
 }
 
 fn run(test: impl FnOnce(&mut Client<Wire>, &Wire)) {
+    run_on(|link, _| {
+        let mut client = Client::new(link.clone(), SERVICE, common::send(), common::receive(), 10);
+        test(&mut client, link);
+    });
+}
+fn run_on(test: impl FnOnce(&Wire, &Shared)) {
     let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize]);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
@@ -151,8 +164,7 @@ fn run(test: impl FnOnce(&mut Client<Wire>, &Wire)) {
         foreign: 0,
         handled: 0,
     })));
-    let mut client = Client::new(link.clone(), SERVICE, common::send(), common::receive(), 10);
-    test(&mut client, &link);
+    test(&link, &host);
 }
 fn approve(link: &Wire, object: u64, revision: u64, version: u64) {
     let h = wire::Header {
@@ -357,5 +369,256 @@ fn without_a_service_nothing_is_sent() {
         let mut c = Client::new(link.clone(), 0, common::send(), common::receive(), 10);
         assert_eq!(c.list(24), Err(Error::Gone));
         assert_eq!(link.0.borrow().handled, 0);
+    });
+}
+
+/// The two channels of Files, and what it sent to the volume service.
+#[allow(clippy::large_enum_variant)]
+enum Both<'a> {
+    Volume(Port, Rc<RefCell<Vec<Vec<u8>>>>),
+    Projects(Wire<'a>),
+}
+impl Transport for Both<'_> {
+    fn send(&mut self, to: SendEndpoint, out: &Outgoing) -> Result<(), RuntimeError> {
+        match self {
+            Self::Volume(port, sent) => {
+                sent.borrow_mut().push(payload(out));
+                port.send(to, out)
+            }
+            Self::Projects(wire) => wire.send(to, out),
+        }
+    }
+    fn receive(&mut self, from: ReceiveEndpoint) -> Result<Received, RuntimeError> {
+        match self {
+            Self::Volume(port, _) => port.receive(from),
+            Self::Projects(wire) => wire.receive(from),
+        }
+    }
+    fn yield_now(&mut self) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+    fn close(&mut self, _: Handle) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+}
+type Files<'a, 'b> = DocumentSession<'a, Both<'b>>;
+type Sent = Rc<RefCell<Vec<Vec<u8>>>>;
+fn files(test: impl FnOnce(&mut Files, &Wire, &Sent)) {
+    run_on(|link, host| {
+        let sent = Sent::default();
+        let mut mem: [Vec<u8>; 3] = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
+        let [draft, original, staging] = &mut mem;
+        let port = Both::Volume(Port(host.clone(), None), sent.clone());
+        let v = VolumeSession::new(port, 17, 2, 0, common::send(), common::receive(), 4).unwrap();
+        let buffers = Buffers {
+            draft,
+            original,
+            staging,
+        };
+        let mut doc = DocumentSession::new(v, EditMode::ReadWrite, buffers).unwrap();
+        doc.attach_projects(Client::new(
+            Both::Projects(link.clone()),
+            SERVICE,
+            common::send(),
+            common::receive(),
+            10,
+        ));
+        test(&mut doc, link, &sent);
+    });
+}
+fn projects(doc: &mut Files) -> Result<Vec<ListEntry>, Storage> {
+    let mut out = [ListEntry::EMPTY; PER_DOMAIN];
+    let n = doc.list_filtered(ListFilter::Projects, &mut out)?;
+    Ok(out[..n].to_vec())
+}
+fn trash(doc: &mut Files) -> Vec<Deleted> {
+    let mut out = [Deleted::EMPTY; PER_DOMAIN];
+    let n = doc.deleted_projects(&mut out).unwrap();
+    out[..n].to_vec()
+}
+const SECRET: &str = "Orchard secret ";
+/// Nothing of a project went to the volume service: no text, and no request
+/// that names one of its objects.
+fn only_documents(sent: &Sent) {
+    for m in sent.borrow().iter() {
+        let text = SECRET.as_bytes();
+        assert!(!m.windows(text.len()).any(|w| w == text));
+        let h = volume::header(&m[..volume::SIZE].try_into().unwrap());
+        assert!(h.object < 24, "{h:?}");
+    }
+}
+
+#[test]
+fn a_project_is_edited_like_a_document_and_never_reaches_its_volume() {
+    files(|doc, _, sent| {
+        assert_eq!(projects(doc), Ok(vec![]));
+        doc.create_project(b"Orchard").unwrap();
+        assert!(doc.is_project() && doc.is_dirty() && !doc.has_saved_document());
+        let text = SECRET.repeat(500);
+        doc.replace_contents(text.as_bytes()).unwrap();
+        // One request for each step, so that the window stays responsive.
+        doc.begin_save().unwrap();
+        let mut steps = 0;
+        let revision = loop {
+            steps += 1;
+            match doc.save_next().unwrap() {
+                SaveProgress::Saved { revision } => break revision,
+                SaveProgress::Writing { completed, total } => {
+                    assert!(completed <= total && total == text.len());
+                }
+            }
+        };
+        assert_eq!((revision, steps), (1, text.len().div_ceil(wire::DATA) + 1));
+        assert!(!doc.is_dirty() && doc.has_saved_document());
+        assert_eq!(doc.metadata().unwrap().revision, 1);
+
+        // A document replaces it in the editor, and it comes back unchanged.
+        doc.create_available(3, b"note").unwrap();
+        assert!(!doc.is_project());
+        doc.replace_contents(b"plain").unwrap();
+        doc.save().unwrap();
+        let listed = projects(doc).unwrap();
+        assert_eq!((listed.len(), listed[0].object), (1, 24));
+        assert_eq!(&listed[0].name[..listed[0].name_length], b"Orchard.byuf");
+        doc.open_listed(&listed[0]).unwrap();
+        assert_eq!(doc.draft().unwrap().contents, text.as_bytes());
+
+        // Text and name in one save, then only a name, then text again.
+        doc.replace_range(0..0, b"New ").unwrap();
+        doc.rename_draft(b"Pears").unwrap();
+        assert_eq!(doc.draft().unwrap().name, b"Pears.byuf");
+        doc.save().unwrap();
+        doc.rename_draft(b"Plums.byuf").unwrap();
+        doc.save().unwrap();
+        doc.replace_range(0..4, b"").unwrap();
+        doc.save().unwrap();
+        assert!(!doc.is_dirty());
+        assert_eq!(doc.rename_draft(&[b'x'; 28]), Err(Storage::NameTooLong));
+        let listed = projects(doc).unwrap();
+        assert_eq!(&listed[0].name[..listed[0].name_length], b"Plums.byuf");
+        assert_eq!(doc.draft().unwrap().loaded_revision, listed[0].revision);
+
+        // The trash, and back.
+        doc.delete(listed[0].revision).unwrap();
+        assert!(doc.draft().is_none());
+        assert_eq!(projects(doc), Ok(vec![]));
+        let gone = trash(doc);
+        assert_eq!((gone.len(), gone[0].name()), (1, &b"Plums.byuf"[..]));
+        doc.undelete(&gone[0]).unwrap();
+        doc.open(24).unwrap();
+        assert_eq!(doc.draft().unwrap().contents, text.as_bytes());
+        doc.release().unwrap();
+        let listed = projects(doc).unwrap();
+        doc.delete_listed(&listed[0]).unwrap();
+        let gone = trash(doc);
+        doc.purge(&gone[0]).unwrap();
+        assert!(trash(doc).is_empty());
+        assert!(!sent.borrow().is_empty());
+        only_documents(sent);
+    });
+}
+
+#[test]
+fn a_cancelled_or_refused_project_save_keeps_the_text() {
+    files(|doc, link, sent| {
+        doc.create_project(b"Orchard").unwrap();
+        doc.replace_contents(SECRET.repeat(500).as_bytes()).unwrap();
+        doc.begin_save().unwrap();
+        doc.save_next().unwrap();
+        doc.cancel_save().unwrap();
+        assert!(doc.is_dirty() && !doc.is_saving());
+        assert_eq!(projects(doc), Ok(vec![]));
+        // The service was asked to store it, so cancelling is too late.
+        doc.replace_contents(SECRET.as_bytes()).unwrap();
+        doc.begin_save().unwrap();
+        doc.save_next().unwrap();
+        assert_eq!(doc.cancel_save(), Err(Storage::Busy));
+        assert_eq!(doc.save_next(), Ok(SaveProgress::Saved { revision: 1 }));
+
+        // Another program stored a version. The text is not lost or stored.
+        let old = projects(doc).unwrap()[0];
+        doc.release().unwrap();
+        doc.open(24).unwrap();
+        doc.replace_contents(b"mine").unwrap();
+        doc.begin_save().unwrap();
+        doc.cancel_save().unwrap();
+        let mut other = Client::new(link.clone(), SERVICE, common::send(), common::receive(), 10);
+        other.open(24).unwrap();
+        other.save("theirs", None).unwrap();
+        other.close();
+        assert_eq!(doc.save(), Err(Storage::Conflict));
+        assert!(doc.is_conflicted() && doc.is_dirty());
+        assert_eq!(doc.draft().unwrap().contents, b"mine");
+        doc.discard_changes().unwrap();
+        assert_eq!(doc.open_listed(&old), Err(Storage::Conflict));
+        doc.open(24).unwrap();
+        assert_eq!(doc.draft().unwrap().contents, b"theirs");
+        only_documents(sent);
+    });
+}
+
+#[test]
+fn documents_keep_working_when_the_project_service_ends() {
+    for fault in [Fault::EndedOnSend, Fault::EndedOnReceive, Fault::Silent] {
+        files(|doc, link, sent| {
+            doc.create_project(b"Orchard").unwrap();
+            doc.replace_contents(SECRET.as_bytes()).unwrap();
+            doc.save().unwrap();
+            doc.replace_contents(b"changed").unwrap();
+            link.0.borrow_mut().fault = fault;
+            assert_eq!(doc.save(), Err(Storage::ProjectsUnavailable));
+            assert_eq!(doc.draft().unwrap().contents, b"changed");
+            assert!(doc.is_dirty() && !doc.is_uncertain());
+            assert_eq!(doc.open(3), Err(Storage::UnsavedChanges));
+            doc.discard_changes().unwrap();
+
+            assert_eq!(projects(doc), Err(Storage::ProjectsUnavailable));
+            doc.create_available(3, b"note").unwrap();
+            doc.replace_contents(b"plain").unwrap();
+            doc.save().unwrap();
+            doc.open(3).unwrap();
+            assert_eq!(doc.draft().unwrap().contents, b"plain");
+            only_documents(sent);
+        });
+    }
+}
+
+#[test]
+fn an_uncertain_project_save_does_not_block_the_documents() {
+    files(|doc, link, _| {
+        doc.create_project(b"Orchard").unwrap();
+        doc.replace_contents(SECRET.as_bytes()).unwrap();
+        doc.save().unwrap();
+        doc.replace_contents(b"changed").unwrap();
+        link.0.borrow_mut().fault = Fault::LosesChange;
+        assert_eq!(doc.save(), Err(Storage::Uncertain));
+        assert!(doc.is_uncertain() && doc.is_dirty());
+        assert_eq!(doc.save(), Err(Storage::Uncertain));
+        doc.discard_changes().unwrap();
+        assert!(doc.is_uncertain());
+        doc.create_available(3, b"note").unwrap();
+        assert!(!doc.is_uncertain());
+        doc.replace_contents(b"plain").unwrap();
+        doc.save().unwrap();
+    });
+}
+
+#[test]
+fn eight_projects_fill_the_space_and_the_trash_counts() {
+    files(|doc, _, _| {
+        for i in 0..PER_DOMAIN {
+            doc.create_project(format!("p{i}").as_bytes()).unwrap();
+            doc.save().unwrap();
+        }
+        assert_eq!(projects(doc).unwrap().len(), PER_DOMAIN);
+        assert_eq!(doc.create_project(b"more"), Err(Storage::ProjectsFull));
+        let first = projects(doc).unwrap()[0];
+        doc.delete_listed(&first).unwrap();
+        assert_eq!(doc.create_project(b"more"), Err(Storage::ProjectsFull));
+        let gone = trash(doc);
+        doc.purge(&gone[0]).unwrap();
+        doc.create_project(b"more").unwrap();
+        doc.save().unwrap();
+        assert_eq!(projects(doc).unwrap()[0].name[..9], *b"more.byuf");
     });
 }
