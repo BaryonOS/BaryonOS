@@ -54,7 +54,7 @@ pub mod op {
     /// or export names the open project by its `handle`, a recovery names
     /// `object` and `revision` -> `total` = number of the question. It does not
     /// wait. `Busy` while the last one has no answer, `NotApproved` without a
-    /// shell, and after `REFUSALS` refusals until a project opens.
+    /// shell, and after `REFUSALS` refusals until the next successful OPEN.
     pub const ASK: u8 = 19;
     /// `total` = number of the question -> `part` = its `outcome`. An allowed
     /// export is reported once.

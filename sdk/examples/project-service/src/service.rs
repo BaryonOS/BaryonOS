@@ -165,7 +165,7 @@ fn main() -> ! {
         }
         if let (Some(service), Some((shell, peer))) = (&mut service, config.shell) {
             // Every ten seconds, whatever Files sends in the meantime.
-            let now = native::monotonic_ticks().unwrap_or_else(|_| fail(17));
+            let now = native::monotonic_ticks().unwrap_or_else(|_| fail(18));
             if now.saturating_sub(reminded) >= 10 * MONOTONIC_HZ {
                 reminded = now;
                 service.remind();
@@ -179,7 +179,7 @@ fn main() -> ! {
                     count(report::DROPPED);
                     service.undelivered(peer);
                 }
-                Some(Err(e)) if !e.is_again() => fail(18),
+                Some(Err(e)) if !e.is_again() => fail(19),
                 _ => {}
             }
         }

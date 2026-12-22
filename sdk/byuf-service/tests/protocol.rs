@@ -131,6 +131,8 @@ fn prose(length: usize) -> Vec<u8> {
     });
     words.flatten().take(length).collect()
 }
+/// Kind, number, object with both versions, saves back and the name.
+type Shown = (u8, u32, [u64; 3], u32, Vec<u8>);
 impl<'a> Client<'a> {
     /// A new service process. The keys and the volume outlive it.
     fn start(host: &Shared, mem: &'a mut [Vec<u8>; 3], epoch: u32, durable: bool) -> Self {
@@ -210,8 +212,8 @@ impl<'a> Client<'a> {
         };
         self.exact(h, b"").unwrap().0.part
     }
-    /// What the shell gets: kind, number, the restored version and the name.
-    fn question(&mut self) -> Option<(u8, u32, [u64; 3], u32, Vec<u8>)> {
+    /// What the shell gets.
+    fn question(&mut self) -> Option<Shown> {
         let out = self.service.question()?;
         self.service.told();
         assert!(self.service.question().is_none());

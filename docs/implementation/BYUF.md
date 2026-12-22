@@ -174,7 +174,7 @@ release acceptance retain their separate evidence requirements.
   profile connects the shell yet, so all three are refused in every image, and
   Files does not offer them.
 - The service does not export. Files writes the exported copy itself after the
-  user allowed it in the shell. That permission is a conscious choice by the
+  user confirmed it in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,
   because Files can then read every part.
 - The trusted caller must restrict the broker to one authorised principal,
