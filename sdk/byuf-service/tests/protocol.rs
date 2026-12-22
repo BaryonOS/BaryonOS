@@ -14,12 +14,15 @@ use nieuw_os_sdk_runtime::Received;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     cell::{Cell, RefCell},
+    panic::{catch_unwind, AssertUnwindSafe},
     rc::Rc,
 };
 use volume_core::{
+    checksum_update,
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
+    CHUNK, CHUNK_SECTORS, DATA_START, FNV_OFFSET, MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR,
+    VOLUME_SECTORS_V5,
 };
 
 /// Heap use per test thread: in use now, and the peak.
@@ -69,6 +72,7 @@ fn host() -> Shared {
         unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }))
@@ -151,7 +155,7 @@ impl<'a> Client<'a> {
     ) -> Self {
         let keys = broker(host, Some(0), Some(2));
         Self {
-            rng: Box::new(random(host)),
+            rng: Box::new(random(host, epoch)),
             service: Service::new(CLIENT, SHELL, epoch, durable, keys, doc),
             handle: 0,
             revision: 0,
@@ -583,22 +587,200 @@ fn damaged_sectors_are_refused() {
     c.save(b"three").unwrap();
 }
 
-/// The random service refuses request numbers that it has seen, and a new
-/// session starts at 1. A restarted project service can therefore read but
-/// not save while the key service keeps running. Nothing is damaged.
+/// The random service refuses request numbers that it has seen. A new process
+/// starts above them only in a higher epoch; without one it can read but not
+/// save. Nothing is damaged.
 #[test]
-fn a_restart_beside_a_running_key_service_is_read_only() {
+fn a_restart_beside_a_running_key_service_needs_a_higher_epoch() {
     let host = host();
     {
         let mut mem = buffers();
         Client::start(&host, &mut mem, 1, true).create(0, b"text");
     }
     let mut mem = buffers();
-    let mut c = Client::start(&host, &mut mem, 2, true);
+    let mut c = Client::start(&host, &mut mem, 1, true);
     c.open(0).unwrap();
     assert_eq!(c.save(b"new"), no(Status::Locked));
     c.open(0).unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+    drop(c);
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(0).unwrap();
+    c.save(b"new").unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"new");
+}
+
+/// The process ends at any request to the volume or the key service, just
+/// before or just after it was handled. The next process finds the old project
+/// or the new one, never a mixture, and nothing of the previous session.
+#[test]
+fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
+    type Prepare = fn(&Shared, &mut Client);
+    type Act = fn(&mut Client) -> Result<u64, u8>;
+    fn close(c: &mut Client) {
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    }
+    fn restore(c: &mut Client) -> Result<u64, u8> {
+        let h = Header {
+            version: 1,
+            ..header(op::RESTORE, 0, 0)
+        };
+        c.call(h, b"").map(|r| r.0.revision)
+    }
+    fn recover(c: &mut Client) -> Result<u64, u8> {
+        let h = Header {
+            revision: 3,
+            version: 2,
+            ..header(op::RECOVER, 0, FIRST)
+        };
+        c.exact(h, b"").map(|r| r.0.revision)
+    }
+    let gone = Err(Status::Missing as u8);
+    // The text that opens before and after each change.
+    type Text = Result<&'static [u8], u8>;
+    let changes: [(&str, Prepare, Act, Text, Text); 8] = [
+        (
+            "save",
+            |_, _| {},
+            |c| c.save(b"new").map(|r| r.0.revision),
+            Ok(b"two"),
+            Ok(b"new"),
+        ),
+        (
+            "rename",
+            |_, _| {},
+            |c| {
+                c.call(header(op::SAVE, 0, 0), b"Pears")
+                    .map(|r| r.0.revision)
+            },
+            Ok(b"two"),
+            Ok(b"two"),
+        ),
+        (
+            "restore",
+            |_, c| {
+                c.allow(ask::RESTORE, FIRST, 2, 1);
+            },
+            restore,
+            Ok(b"two"),
+            Ok(b"one"),
+        ),
+        (
+            "recover",
+            |host, c| {
+                close(c);
+                let mut other = buffers();
+                let mut files = document_in(host, &mut other, PROJECT_DOMAIN);
+                files.open(FIRST).unwrap();
+                files.replace_contents(b"garbage").unwrap();
+                files.save().unwrap();
+                c.allow(ask::RECOVER, FIRST, 3, 2);
+            },
+            recover,
+            Err(Status::Unsupported as u8),
+            Ok(b"two"),
+        ),
+        (
+            "trash",
+            |_, c| close(c),
+            |c| c.on(op::TRASH, FIRST, 2, b""),
+            Ok(b"two"),
+            gone,
+        ),
+        (
+            "restore from the trash",
+            |_, c| {
+                close(c);
+                c.on(op::TRASH, FIRST, 2, b"").unwrap();
+            },
+            |c| c.on(op::UNTRASH, FIRST, 3, b""),
+            gone,
+            Ok(b"two"),
+        ),
+        (
+            "purge",
+            |_, c| {
+                close(c);
+                c.on(op::TRASH, FIRST, 2, b"").unwrap();
+            },
+            |c| c.on(op::PURGE, FIRST, 3, b""),
+            gone,
+            gone,
+        ),
+        (
+            "create",
+            |_, c| {
+                close(c);
+                c.on(op::TRASH, FIRST, 2, b"").unwrap();
+                c.on(op::PURGE, FIRST, 3, b"").unwrap();
+            },
+            |c| {
+                c.call(header(op::NEW, 0, FIRST), b"Quince")?;
+                c.save(b"first").map(|r| r.0.revision)
+            },
+            gone,
+            Ok(b"first"),
+        ),
+    ];
+    for (change, prepare, act, before, after) in changes {
+        let mut seen = Vec::new();
+        for stop in 0.. {
+            let host = host();
+            let (mut mem, mut mem2) = (buffers(), buffers());
+            let mut c = Client::projects(&host, &mut mem);
+            c.create(FIRST, b"one");
+            c.save(b"two").unwrap();
+            prepare(&host, &mut c);
+            host.borrow_mut().stop = Some(stop);
+            let result = catch_unwind(AssertUnwindSafe(|| act(&mut c)));
+            let finished = host.borrow_mut().stop.take().is_some();
+            assert_eq!(finished, matches!(result, Ok(Ok(_))), "{change} {stop}");
+            drop(c);
+            // What the kernel has to report to the volume service.
+            host.borrow_mut().volume.detach(1);
+
+            let doc = document_in(&host, &mut mem2, PROJECT_DOMAIN);
+            let mut c = Client::on_document(&host, doc, 2, true);
+            assert!(c.question().is_none());
+            assert_eq!(recover(&mut c), refused(Status::NotApproved));
+            let project = c.list(FIRST);
+            let mut parts = Vec::new();
+            match c.open(FIRST) {
+                Err(e) => parts.push(Err(e)),
+                Ok(_) => {
+                    // A handle of the old process with the same count differs
+                    // in the epoch alone.
+                    let new = c.handle;
+                    c.handle = 1 << 32 | new & u64::from(u32::MAX);
+                    assert_eq!(c.read(part::MARKDOWN), refused(Status::Stale));
+                    c.handle = new;
+                    parts.push(c.read(part::MARKDOWN));
+                    parts.push(c.read(part::PNG));
+                    for version in project.3.into_iter().filter(|v| *v != 0) {
+                        let h = Header {
+                            version,
+                            ..header(op::READ, part::MARKDOWN, 0)
+                        };
+                        parts.push(c.call(h, b"").map(|r| r.1));
+                    }
+                    assert_eq!(restore(&mut c), refused(Status::NotApproved));
+                    c.save(b"after").unwrap();
+                }
+            }
+            seen.push((project, parts));
+            if finished {
+                break;
+            }
+        }
+        let new = seen.iter().position(|s| Some(s) == seen.last()).unwrap();
+        assert!(new > 0, "{change}");
+        assert!(seen[..new].iter().all(|s| *s == seen[0]), "{change}");
+        assert!(seen[new..].iter().all(|s| *s == seen[new]), "{change}");
+        let text = |s: &(_, Vec<Result<Vec<u8>, u8>>)| s.1[0].clone();
+        assert_eq!(text(&seen[0]), before.map(<[u8]>::to_vec), "{change}");
+        assert_eq!(text(&seen[new]), after.map(<[u8]>::to_vec), "{change}");
+        println!("{change}: {} stops, new from {new}", seen.len() - 1);
+    }
 }
 
 #[test]
@@ -692,6 +874,61 @@ fn a_restore_needs_the_users_permission() {
         assert!(c.raw(SHELL, TAG, &h.encode()).is_none());
     }
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
+}
+
+/// An older version is authenticated under its own revision before any of it
+/// is returned. A damaged one leaves the open project as it is.
+#[test]
+fn an_older_version_can_be_read_without_a_change() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    let long = "one ".repeat(200);
+    c.create(0, long.as_bytes());
+    let before = host.borrow().disk.0.clone();
+    c.save(b"two").unwrap();
+    let second: Vec<usize> = (volume_core::DATA_START as usize..before.len())
+        .filter(|i| before[*i] != host.borrow().disk.0[*i])
+        .collect();
+    c.save(b"three").unwrap();
+    let old = |version, part, offset| Header {
+        version,
+        offset,
+        ..header(op::READ, part, 0)
+    };
+    let (r, first) = c.call(old(1, part::MARKDOWN, 0), b"").unwrap();
+    assert_eq!((r.total as usize, first.len()), (long.len(), DATA));
+    // The next piece must be of the same version and part.
+    let next = DATA as u32;
+    for other in [old(2, part::MARKDOWN, next), old(1, part::PNG, next)] {
+        assert_eq!(c.call(other, b""), no(Status::Invalid));
+    }
+    assert_eq!(
+        c.call(old(0, part::MARKDOWN, next), b""),
+        no(Status::Invalid)
+    );
+    let (_, more) = c.call(old(1, part::MARKDOWN, next), b"").unwrap();
+    assert_eq!([first, more].concat(), &long.as_bytes()[..2 * DATA]);
+    assert_eq!(c.call(old(1, part::PNG, 0), b"").unwrap().1, PNG);
+    // The current version is not an older one, and neither is one that is gone.
+    for version in [3, 9] {
+        let r = c.call(old(version, part::MARKDOWN, 0), b"");
+        assert_eq!(r, no(Status::Missing));
+    }
+    assert_eq!((c.revision, stored(&host)), (3, 3));
+    // Another object takes the place in the volume cache first.
+    for i in second {
+        host.borrow_mut().disk.0[i][0] ^= 1;
+    }
+    let mut fresh = buffers();
+    let mut other = document(&host, &mut fresh);
+    other.create_available(1, b"note").unwrap();
+    other.replace_contents(&[b'x'; 5000]).unwrap();
+    other.save().unwrap();
+    let r = c.call(old(2, part::MARKDOWN, 0), b"");
+    assert_eq!(r, no(Status::Damaged));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
+    c.save(b"four").unwrap();
 }
 
 /// The shell learns that a question no longer stands, and a late answer or an
@@ -805,7 +1042,7 @@ fn without_a_shell_nobody_can_allow_anything() {
     let doc = document(&host, &mut mem);
     let keys = broker(&host, Some(0), Some(2));
     let mut c = Client {
-        rng: Box::new(random(&host)),
+        rng: Box::new(random(&host, 1)),
         service: Service::new(CLIENT, 0, 1, true, keys, doc),
         handle: 0,
         revision: 0,
@@ -1014,6 +1251,124 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
     assert_eq!(c.list(0).4, b"Orchard.byuf");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     assert_eq!(c.list(0).4, b"Orchard.byuf");
+}
+
+/// Someone changed stored bytes and also corrected the sums of the volume, which
+/// are no protection against that. Only the service can find it.
+#[test]
+fn a_forged_change_anywhere_can_be_recovered() {
+    let mut sectors = 0;
+    let (mut open, mut name, mut text) = (0, 0, 0);
+    for at in 0.. {
+        let host = host();
+        let mut mem = buffers();
+        let mut c = Client::start(&host, &mut mem, 1, true);
+        c.create(0, b"one");
+        c.save(b"two").unwrap();
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        let mut bytes = {
+            let mut other = buffers();
+            let mut files = document(&host, &mut other);
+            files.open(0).unwrap();
+            files.draft().unwrap().contents.to_vec()
+        };
+        if at * SECTOR >= bytes.len() {
+            break;
+        }
+        sectors += 1;
+        {
+            let host = &mut *host.borrow_mut();
+            let mut table = *host.volume.table();
+            let current = &mut table.entries[0].current;
+            let (chunk, sector) = (at / (CHUNK / SECTOR), at % (CHUNK / SECTOR));
+            let place = DATA_START + u64::from(current.chunks[chunk]) * CHUNK_SECTORS;
+            let stored = &mut host.disk.0[place as usize + sector];
+            assert_eq!(stored[..], bytes[at * SECTOR..][..SECTOR]);
+            stored[0] ^= 1;
+            bytes[at * SECTOR] ^= 1;
+            let sum = |b: &[u8]| checksum_update(FNV_OFFSET, b);
+            current.sums[chunk] = sum(bytes.chunks(CHUNK).nth(chunk).unwrap());
+            current.content_sum = sum(&bytes);
+            for i in 0..table::copy_sectors(table.format) {
+                let to = table::address(Table::slot(table.generation), i);
+                host.disk.0[to as usize] = table.encode_sector(i);
+            }
+            host.volume = VolumeService::new(17, table, false);
+        }
+        match (c.open(0).is_ok(), c.list(0).4.is_empty()) {
+            (true, false) => {
+                text += usize::from(c.read(part::MARKDOWN) == Err(Status::Damaged as u8));
+                let _ = c.call(header(op::CLOSE, 0, 0), b"");
+            }
+            (false, false) => open += 1,
+            (false, true) => name += 1,
+            (true, true) => panic!("opened without a name"),
+        }
+        let recover = Header {
+            revision: 2,
+            version: 1,
+            ..header(op::RECOVER, 0, 0)
+        };
+        c.allow(ask::RECOVER, 0, 2, 1);
+        let (r, _) = c
+            .exact(recover, b"")
+            .unwrap_or_else(|e| panic!("{at}: {e}"));
+        (c.handle, c.revision) = (r.handle, r.revision);
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
+        assert_eq!(c.list(0).3, [2, 1]);
+    }
+    println!("{sectors} sectors: {open} open, {name} name, {text} text");
+    assert!(name > 0 && text > 0);
+}
+
+/// One request, key answer or disk read fails, at every place in turn, while the
+/// user allowed the recovery of a version that is whole.
+#[test]
+fn a_passing_fault_never_replaces_a_whole_version() {
+    use common::{Fault, FAULT};
+    use keyring_core::Status as Key;
+    for kind in [
+        Fault::Lost,
+        Fault::Unanswered,
+        Fault::Key(Key::Degraded),
+        Fault::Key(Key::Quota),
+        Fault::Key(Key::NotReady),
+        Fault::Disk,
+    ] {
+        for n in 0.. {
+            let host = host();
+            let (mut mem, mut mem2) = (buffers(), buffers());
+            let mut c = Client::start(&host, &mut mem, 1, true);
+            c.create(0, b"one");
+            c.save(b"two").unwrap();
+            c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+            c.allow(ask::RECOVER, 0, 2, 1);
+            {
+                // An empty cache, so the disk is really read.
+                let host = &mut *host.borrow_mut();
+                let table = *host.volume.table();
+                host.volume = VolumeService::new(17, table, false);
+            }
+            let recover = Header {
+                revision: 2,
+                version: 1,
+                ..header(op::RECOVER, 0, 0)
+            };
+            FAULT.with(|f| f.set(Some((kind, n))));
+            let result = c.exact(recover, b"");
+            let fired = FAULT.with(Cell::take).is_none();
+            assert_eq!(stored(&host), 2);
+            if !fired {
+                assert!(n > 0);
+                assert_eq!(result, no(Status::Invalid));
+                break;
+            }
+            assert!(result.is_err());
+            let mut c = Client::start(&host, &mut mem2, 2, true);
+            c.open(0).unwrap();
+            assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+        }
+    }
 }
 
 /// Another program replaced the project. Returns the client that made it.
@@ -1644,4 +1999,204 @@ fn a_burst_of_saves_is_refused_without_closing_the_project() {
     host.borrow_mut().ticks += 100;
     c.save(b"later").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"later");
+}
+
+/// Long random sessions of Files, the shell and a program that damages stored
+/// projects. A small model knows what every revision contained and what the
+/// user allowed. The service may refuse anything, but it never returns other
+/// text and never replaces a version without a matching permission.
+#[test]
+fn random_sessions_follow_the_model() {
+    let mut done = [0; 5];
+    for seed in 1..=RANDOM_SESSIONS {
+        random_session(seed, &mut done);
+    }
+    // The sessions did reach what they are about.
+    assert!(done.iter().all(|n| *n > 0), "{done:?}");
+}
+const RANDOM_SESSIONS: u64 = 12;
+fn random_session(mut seed: u64, done: &mut [u32; 5]) {
+    seed = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut below = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 20) % n
+    };
+    let host = host();
+    let (mut mem, mut other) = (buffers(), buffers());
+    let mut c = Client::projects(&host, &mut mem);
+    // The text of every revision that the service wrote. A damaged one is not here.
+    let mut texts = std::collections::BTreeMap::<(u64, u64), Vec<u8>>::new();
+    let mut open = None::<u64>;
+    // Number, kind, object, revision and version of the last question.
+    let mut asked = (0, 0, [0; 3]);
+    let mut allowed = false;
+    let mut next = None;
+    for step in 0..400 {
+        // Mostly plausible requests, or no permission is ever used.
+        let object = match below(3) {
+            0 => open.unwrap_or(FIRST),
+            1 if asked.0 != 0 => asked.2[0],
+            _ => FIRST + below(3),
+        };
+        let (_, stored, _, older, _) = c.list(object);
+        let version = [older[0], older[0], older[1], stored, below(9)][below(5) as usize];
+        let text = format!("text {step} of {object}").into_bytes();
+        let current = c.revision;
+        // Usually go on with the last question.
+        let choice = below(16);
+        match next.take().filter(|_| below(4) > 0).unwrap_or(choice) {
+            0 | 1 => {
+                if c.open(object).is_ok() {
+                    (open, allowed) = (Some(object), false);
+                }
+            }
+            2 => {
+                if c.call(header(op::NEW, 0, object), b"Plums").is_ok() {
+                    (open, allowed) = (None, false);
+                    if c.save(&text).is_ok() {
+                        open = Some(object);
+                        texts.insert((object, c.revision), text);
+                    }
+                }
+            }
+            3 | 4 => {
+                if let Some(object) = open {
+                    if c.save(&text).is_ok() {
+                        allowed = false;
+                        texts.insert((object, c.revision), text);
+                    }
+                }
+            }
+            5 => {
+                if let Some(object) = open {
+                    if c.call(header(op::SAVE, 0, 0), b"Pears").is_ok() {
+                        allowed = false;
+                        let same = texts[&(object, current)].clone();
+                        texts.insert((object, c.revision), same);
+                    }
+                }
+            }
+            6 => {
+                if c.call(header(op::CLOSE, 0, 0), b"").is_ok() {
+                    (open, allowed) = (None, false);
+                }
+            }
+            7 | 8 => {
+                let kind = match below(4) {
+                    0 => 1 + below(3) as u8,
+                    1 => ask::EXPORT,
+                    _ if open.is_some() => ask::RESTORE,
+                    _ => ask::RECOVER,
+                };
+                let version = if kind == ask::EXPORT { 0 } else { version };
+                if let Ok(n) = c.ask(kind, object, stored, version) {
+                    allowed = false;
+                    let about = match open {
+                        Some(object) if kind != ask::RECOVER => [object, current, version],
+                        _ => [object, stored, version],
+                    };
+                    let shown = c.question().unwrap();
+                    assert_eq!((shown.0, shown.1, shown.2), (kind, n, about));
+                    asked = (n, kind, about);
+                    next = Some(9);
+                }
+            }
+            9 | 10 => {
+                let wrong = below(4) == 0;
+                let answer = 1 + (below(6) as u8).saturating_sub(3);
+                let waiting = c.asked(asked.0) == outcome::WAITING;
+                c.answer(asked.0 + u32::from(wrong), answer);
+                if waiting && !wrong {
+                    allowed = answer == outcome::ALLOWED;
+                    next = Some(if asked.1 == ask::EXPORT { 15 } else { 11 });
+                }
+            }
+            11 | 12 => {
+                let recover = open.is_none();
+                let version = if below(4) > 0 { asked.2[2] } else { version };
+                let mut h = header(if recover { op::RECOVER } else { op::RESTORE }, 0, 0);
+                h.version = version;
+                let (object, kind, before) = match open {
+                    Some(object) => (object, ask::RESTORE, current),
+                    None => (object, ask::RECOVER, stored),
+                };
+                let result = if recover {
+                    (h.object, h.revision) = (object, stored);
+                    c.exact(h, b"")
+                } else {
+                    c.call(h, b"")
+                };
+                if let Ok((r, _)) = result {
+                    (c.handle, c.revision) = (r.handle, r.revision);
+                    assert!(allowed, "step {step}");
+                    assert_eq!((kind, [object, before, version]), (asked.1, asked.2));
+                    assert_eq!(recover, !texts.contains_key(&(object, before)));
+                    let same = texts[&(object, version)].clone();
+                    texts.insert((object, c.revision), same);
+                    open = Some(object);
+                    done[usize::from(recover)] += 1;
+                }
+                allowed = false;
+            }
+            13 => {
+                let op = [op::TRASH, op::UNTRASH, op::PURGE][below(3) as usize];
+                let h = Header {
+                    revision: stored,
+                    ..header(op, 0, object)
+                };
+                if let Ok((r, _)) = c.exact(h, b"") {
+                    if op == op::UNTRASH {
+                        (c.handle, c.revision) = (r.handle, r.revision);
+                        (open, allowed) = (Some(object), false);
+                        let last = texts.range(..(object, stored)).next_back().unwrap();
+                        let same = (*last.0, last.1.clone());
+                        assert_eq!(same.0 .0, object);
+                        texts.insert((object, c.revision), same.1);
+                        done[2] += 1;
+                    }
+                }
+            }
+            14 => {
+                // Another program writes over a project that is not open.
+                let mut files = document_in(&host, &mut other, PROJECT_DOMAIN);
+                if open != Some(object) && files.open(object).is_ok() {
+                    files.replace_contents(b"garbage").unwrap();
+                    files.save().unwrap();
+                    done[3] += 1;
+                }
+            }
+            _ => {
+                let state = c.asked(asked.0);
+                if state == outcome::ALLOWED {
+                    assert!(allowed, "step {step}");
+                    // An allowed export is reported once.
+                    allowed = asked.1 != ask::EXPORT;
+                    next = Some(15);
+                }
+            }
+        }
+        if let Some(object) = open {
+            let read = |c: &mut Client, version| {
+                let h = Header {
+                    version,
+                    ..header(op::READ, part::MARKDOWN, 0)
+                };
+                c.call(h, b"").map(|(_, text)| text)
+            };
+            match read(&mut c, 0) {
+                Ok(text) => assert_eq!(text, texts[&(object, c.revision)], "step {step}"),
+                Err(_) => open = None,
+            }
+            if open.is_some() {
+                if let Ok(text) = read(&mut c, version) {
+                    let version = if version == 0 { c.revision } else { version };
+                    assert_eq!(text, texts[&(object, version)], "step {step}");
+                    done[4] += 1;
+                }
+            }
+        }
+        assert!(!c.service.is_spent(), "step {step}");
+    }
 }

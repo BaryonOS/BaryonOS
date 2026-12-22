@@ -94,8 +94,6 @@ QUEUE_SECONDS = 120  # Leave room for an in-flight read/retry and checkout in th
 # Actions has no job priority: queued, never-started pull_request runs are deferred
 # (cancelled) while a merge-group job waits for a runner, and re-run afterwards.
 PRIORITY_WAIT = timedelta(minutes=5)
-# Its max-parallel holds jobs back, so their wait does not show a shortage of runners.
-SELF_LIMITED = {".github/workflows/component-leaves.yml"}
 RESUME_AFTER = timedelta(minutes=30)  # anti-starvation: resume even while the queue waits
 MARKER_PREFIX = "merge-queue-deferred-"  # actions/cache keys saved on main by the cleanup workflow
 MARKER_KEY = re.compile(r"merge-queue-deferred-([1-9][0-9]{0,19}(?:-[1-9][0-9]{0,19}){0,19})")
@@ -612,8 +610,6 @@ def queue_wait(get, repo, runs, now):
     for run in sorted(runs, key=lambda run: (when(run["created_at"]), run["id"])):
         if now - when(run["created_at"]) <= PRIORITY_WAIT:
             break  # oldest first: no later run can hold a job that waited longer
-        if run["path"] in SELF_LIMITED:
-            continue
         for job in run_jobs(get, repo, run["id"])[0]:
             if job.get("status") == "queued" and never_started(job):
                 longest = max(longest, now - when(job.get("created_at")))
