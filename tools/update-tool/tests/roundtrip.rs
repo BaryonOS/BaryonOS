@@ -559,3 +559,32 @@ fn policy_lineage_and_bindings_round_trip_under_the_test_root() {
     assert!(!bad.status.success());
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn enroll_writes_a_record_the_signer_table_accepts() {
+    use update_core::{policy::TrustPolicy, test_policy};
+    let out = scratch("enroll").join("ENROLL");
+    let out = out.to_str().unwrap();
+    let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/../update-keys");
+    let name = format!("000b{}", "5a".repeat(32));
+    let run = |name: &str, serial: &str| {
+        let numbers = ["--serial", serial, "--min-floor", "2", "--out", out];
+        let who = ["enroll", "--keys", keys, "--label", "TEST"];
+        tool(&[&who[..], &["--ek-name", name], &numbers].concat())
+    };
+    for (name, serial) in [
+        (&name[2..], "1"),                    // too short
+        (&name.replace("000b", "000c"), "1"), // not SHA-256
+        (&name.replace("5a", "+a"), "1"),
+        (&name, "0"),
+        (&name, "4294967296"),
+    ] {
+        assert!(!run(name, serial).status.success(), "{name} {serial}");
+        assert!(!PathBuf::from(out).exists());
+    }
+    assert!(run(&name, "1").status.success());
+    let policy = TrustPolicy::new(&test_policy::SIGNERS).unwrap();
+    let record = policy.verify_enrollment(&fs::read(out).unwrap()).unwrap();
+    assert_eq!((record.serial, record.min_floor), (1, 2));
+    assert_eq!(record.ek_name[..3], [0x00, 0x0b, 0x5a]);
+}

@@ -622,7 +622,7 @@ halts with authenticated recovery (option B as the fail-closed fallback).
 - **Enrollment record** `ENROLL` on the ESP: magic `NOSENR01`, format, EK name
   (`nameAlg ‖ SHA-256(EK public)`, TCG default EK template, U13a), enrollment
   serial (`u32`, section 6.2), minimum floor at enrollment. It is signed with the update signature
-  scheme and verified against the trust anchors compiled into the loader, so
+  scheme and verified against the signer table compiled into the loader, so
   its protection is independent of the TPM, the UEFI variables and the disk
   (the *independently protected trust anchor*). In the TEST profile the
   signer is the public TEST key; production custody is B04.
@@ -704,8 +704,11 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   N04 rejects its store and re-anchors from genesis (agreed with N, 25 Nov);
   network grants are not restored.
 - **Status:** host model implemented (`Identity` in `update-core::trial`,
-  invariants and tests); enrollment tool, EK session, recovery and native
-  tests C23–C30 are steps S3b/S5b (section 13).
+  invariants and tests). S3b host libraries implemented: record codec and
+  signature check (`update-core::enroll`), signing command
+  (`update-tool enroll`) and the salted EK session (`crates/tpm-session`),
+  tested against a disposable swtpm. No loader uses them. The recovery record,
+  the accepted-serial store and native tests C23–C30 are open (S5b, section 13).
 
 ## 11. Test matrix (planned native QEMU + swtpm cases; none executed)
 
@@ -825,8 +828,9 @@ named marker (TEST hook markers emitted before each write in a test feature).
 - U11 Free BootInfo range for the trial extension.
 - U12 Reset/watchdog behaviour on non-QEMU hardware after a failed health check.
 - U13 **Decided (owner, C665, 25 Nov 2026):** TPM identity binding, section
-  10.5; open sub-questions: EK template and certificate availability in swtpm
-  (U13a), choice and review of the salted-session crypto crate (U13b).
+  10.5. U13a and U13b are decided in
+  [ADR-B03-TPM-IDENTITY-20261222](../decisions/ADR-B03-TPM-IDENTITY-20261222.md);
+  the accepted-serial store (U13c) is not implemented.
 - U14 Release versioning: versions must never be reused (6.4); to be added to
   the production release policy (B03-PRODUCTION-POLICY-PROPOSAL).
 - U15 The legacy `signed-boot` profile retains the REL-05 hazard until S10.

@@ -62,6 +62,31 @@ buffers; no new external crate, feature or build script. This does not prove
 cleanup of registers, compiler copies, crash memory or copies outside the
 SDK-owned envelopes.
 
+### TPM identity: p256 (22 December 2026)
+
+`crates/tpm-session` is the only user. No kernel, service or loader links it yet.
+
+| Crate (exact pin) | Provenance/licence | Selection |
+|---|---|---|
+| `p256 =0.14.0` | RustCrypto/elliptic-curves; Apache-2.0 OR MIT | `default-features = false`, `ecdh` only |
+| `hmac =0.13.0` | the reviewed copy in `services/keyring/vendor/`; MIT OR Apache-2.0 | `zeroize`; the same copy as `services/net-tls` |
+| `sha2 =0.11.3`, `zeroize 1.9.2` | already in the root lockfile | no new version |
+
+New in the root `Cargo.lock` through `p256`: `elliptic-curve` 0.14.3,
+`primeorder`, `primefield`, `ff` and `group` 0.14.0, `wnaf` 0.14.1,
+`crypto-bigint` 0.7.10, `sec1` 0.8.1, `der` 0.8.3, `base16ct` 1.0.0, `const-oid`
+0.10.3, `cpubits` 0.1.1, and the unmodified `hkdf` and `hmac` 0.13.0, which the
+`ecdh` feature requires and this crate does not call. All are MIT, Apache-2.0 or
+both. None has a build script or is a procedural macro. The highest minimum Rust
+version is 1.87. The crate builds for `x86_64-unknown-uefi` without `std`.
+
+Checked on 22 December 2026: `cargo deny check licenses` passes and
+`cargo audit` reports no known vulnerability in the root lockfile. Limits: the
+upstream project states that the curve arithmetic has never been independently
+audited. The secret scalar, shared secret, salt and session key are wiped on
+drop; hash state and compiler copies on the stack are not. **Removal plan:**
+replace this one crate; no ABI or disk format depends on the library.
+
 ### Network services: smoltcp, rustls and spin (30 October 2026)
 
 These external crates are confined to the independent workspaces of ring-3
