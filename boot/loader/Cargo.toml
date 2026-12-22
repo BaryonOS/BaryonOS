@@ -31,9 +31,9 @@ tpm-hauth-verify-test = ["tpm-loader-probe-test", "dep:update-core"]
 # and hierarchy auth (no release keys or anchors).
 tpm-hauth-provision-test = ["tpm-hauth-verify-test"]
 # B03 P1 (ADR-B03-PRODUCT-TPM-20261217): the product trial decision
-# (`update_core::trial::product_step`) with TEST anchors. Classifies the TPM
-# read-only, boots only the slot at the UEFI floor and writes no floor, no TPM NV
-# and no store; the only TPM change is the planned PCR 13 CLOSED extend.
+# (`update_core::trial::product_step`) with TEST anchors. Only an enrolled TPM
+# that proves its identity lets it write: recovery slots, the UEFI floor and the
+# update indices. Every other class writes nothing except an unfinished Retire.
 product-boot-test = ["signed-boot-test", "dep:nieuw-os-tpm-crb", "dep:tpm-session"]
 # The product boot decision in front of the desktop: product-boot-test with the
 # display mode selection of the product images. TEST anchors only.
@@ -41,6 +41,10 @@ signed-desktop-test = ["desktop-product", "product-boot-test"]
 # TEST fault injection for product-boot-test: TCG2 is present, but every TPM
 # command and the PCR 13 extend fail (a malfunctioning TPM).
 product-tpm-fault-test = ["product-boot-test"]
+# TEST faults for product-boot-test: the ESP file `\CUT` holds N and a letter.
+# After its Nth persistent write the loader leaves QEMU (`P`, a power cut), or
+# the next TPM writes are refused (`F`) or lost without an error (`L`).
+product-cut-test = ["product-boot-test"]
 # B04 TEST policy ingress: the signer table comes from a `\policy.bin` envelope on
 # the ESP, verified against the pinned synthetic TEST root; a version floor in
 # UEFI NV refuses policy rollback. TEST anchors only.

@@ -1013,7 +1013,7 @@ class MergeGroupTests(TestCase):
             with self.subTest(why=why), mock.patch.object(merge_hold, "WAIT_SECONDS", 0):
                 code, out, calls = self.run_group(self.ONE, group_runs={GROUP: listed})
                 self.assertEqual(code, 1, out)
-                self.assertIn(f"did not complete in time: ['applicable gate runs on {GROUP}", out)
+                self.assertIn(f"did not complete in time: ['{merge_hold.GATE_OPEN}{LEAVES} on {GROUP}", out)
                 self.assertFalse([url for url in calls if url.endswith("/labels") or "/jobs?" in url])
 
     def test_gate_wait_reads_holds_and_withdrawals_after_the_gates_finish(self):
@@ -1036,6 +1036,26 @@ class MergeGroupTests(TestCase):
                 self.assertLabelsReadAfterWait(calls)
                 if expected:
                     self.assertIn(f"#{hold or withdraw}: ::error::", out)
+
+    def test_the_wait_polls_faster_only_while_few_gate_runs_are_open(self):
+        extra = [f".github/workflows/extra{index}.yml" for index in range(merge_hold.TAIL_RUNS)]
+        plan = group_plan()
+        plan["selected"] += [row(f"extra{index}#e", path, "e") for index, path in enumerate(extra)]
+        for still_open, seconds in ((extra, merge_hold.TAIL_POLL_SECONDS), (extra + [LEAVES], merge_hold.POLL_SECONDS)):
+            with self.subTest(still_open=len(still_open)):
+                def listed(done):
+                    return [group_run(1, CI)] + [
+                        group_run(index, path, **({} if done or path not in still_open
+                                                  else {"status": "in_progress", "conclusion": None}))
+                        for index, path in enumerate([LEAVES] + extra, 2)]
+
+                listing = {GROUP: listed(False)}
+                code, out, calls = self.run_group(
+                    self.ONE, plan=plan, group_runs=listing,
+                    group_jobs={**GOOD_JOBS, **{index: [job(index * 10, index, "e")] for index in (3, 4)}},
+                    on_sleep=lambda labels, comments, nodes: listing.update({GROUP: listed(True)}))
+                self.assertEqual(code, 0, out)
+                self.assertEqual((calls.count("sleep"), self.clock[0]), (1, seconds))
 
     def test_the_newest_queue_run_and_attempt_decide(self):
         older = group_run(2, LEAVES, created_at="2026-11-24T19:00:00Z")
@@ -1069,7 +1089,7 @@ class MergeGroupTests(TestCase):
                 code, out, calls = self.run_group(
                     self.ONE, group_runs={GROUP: [group_run(1, CI), group_run(2, LEAVES, **over)]})
                 self.assertEqual(code, 1, out)
-                self.assertIn(f"applicable gate runs on {GROUP} are still open or have not started", out)
+                self.assertIn(f"{merge_hold.GATE_OPEN}{LEAVES} on {GROUP}", out)
                 self.assertFalse([url for url in calls if url.endswith("/labels")])
 
     def test_concurrent_entries_count_only_this_group_commit(self):
@@ -1087,7 +1107,7 @@ class MergeGroupTests(TestCase):
         with mock.patch.object(merge_hold, "WAIT_SECONDS", 0):
             code, out, _ = self.run_group(queue, group_runs={GROUP: [group_run(1, CI)] + own_e[1:]}, group_jobs=jobs)
         self.assertEqual(code, 1, out)
-        self.assertIn(f"applicable gate runs on {GROUP}", out)
+        self.assertIn(f"{merge_hold.GATE_OPEN}{LEAVES} on {GROUP}", out)
 
     def test_pull_request_success_on_the_queue_commit_does_not_count(self):
         stale = wf_run(2, LEAVES, head_sha=GROUP, head_branch=QUEUE_BRANCH)
@@ -1824,7 +1844,7 @@ class MergeGroupTests(TestCase):
                 rereads={2: per_read({"run_attempt": 2, "status": "completed", "conclusion": "failure"},
                                      {"run_attempt": 3, "status": "queued", "conclusion": None})})
         self.assertEqual(code, 1, out)
-        self.assertIn(f"did not complete in time: ['applicable gate runs on {GROUP}", out)
+        self.assertIn(f"did not complete in time: ['{merge_hold.GATE_OPEN}{LEAVES} on {GROUP}", out)
         self.assertNotIn("Failed:", out)
         self.assertFalse([url for url in calls if url.endswith("/labels")])
 

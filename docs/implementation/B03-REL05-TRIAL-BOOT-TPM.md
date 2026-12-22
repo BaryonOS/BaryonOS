@@ -711,12 +711,35 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   tested against a disposable swtpm. The product loader of the TEST profile
   reads `ENROLL` and runs the proof (ADR-B03-TPM-IDENTITY-20261222 item 7);
   `tools/run_product_boot.py` covers the identity part of C23 and C24. The
-  recovery record, the accepted-serial store, every loader write and the rest of
-  C23–C30 are open (S5b, section 13).
+  recovery record, the accepted-serial store and the rest of C23–C30 are open
+  (S5b, section 13).
 
 ## 11. Test matrix (planned native QEMU + swtpm cases)
 
-Executed: only the identity part of C23 and C24, by `tools/run_product_boot.py`.
+Executed by `tools/run_product_boot.py` with the product loader of the TEST
+profile, in QEMU with a disposable swtpm. This is the loader side (S6); the
+kernel side (S7) is open:
+
+- C23 and the identity part of C24;
+- C2 and C7 with `CONFIRM` written by the harness in place of the trial kernel;
+- C3 without the kernel panic: three attempts that are never confirmed;
+- C5 after T1 and T2. The cut after T3 is the same durable state as after T2;
+- a power cut after each of the four writes of the starting boot and the four of
+  the finalizing boot (Install image, Install manifest, T1, T2; F1, Retire, F2,
+  F3), and a refused TPM write in place of T1, T2, F2 and F3. Every variant ends
+  with the same slots, floors and records as the uninterrupted update;
+- a TPM write that is lost although it reports success, for T2 and for F2 with
+  F3: the read in the new proven session differs and the boot continues as a TPM
+  fault;
+- a power cut after the write that records the exhaustion;
+- a TPM that is absent after the commit point: the floor slot runs, Retire is
+  completed, and the TPM records follow when the TPM returns;
+- the heal of C25 on the enrolled TPM: an old variable store is raised to `FLOOR`;
+- C27 up to the halt: a lost variable store after Retire stops a verified device,
+  and an unenrolled one runs the new recovery image, never the retired one.
+
+The cut is a loader hook that leaves QEMU after the flushed write. It shows the
+order of the writes, not the behaviour of a disk that loses a flushed write.
 
 Each case uses one persistent swtpm state directory, one `OVMF_VARS` copy and
 one slot store across its boots, with a new QEMU and swtpm process per cold

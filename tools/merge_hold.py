@@ -140,6 +140,10 @@ WAIT_CHECKS = ("host-quality", "qemu-smoke")
 AHEAD_CHECKS = WAIT_CHECKS + ("merge-hold",)
 ACTIONS_APP_ID = 15368
 POLL_SECONDS = 60
+# Near the end of a merge_group wait: with at most TAIL_RUNS gate workflows open, a poll (about
+# three REST requests) every 15 s shortens each merge and stays far below 1,000 requests/hour.
+TAIL_RUNS, TAIL_POLL_SECONDS = 2, 15
+GATE_OPEN = "gate run still open or not started: "
 # Seconds before the 2nd and 3rd attempt of one API request (#936: one dropped
 # connection after a 24-minute wait cost a queue slot). Worst case per request:
 # 3 x 20 s timeout + 7 s; a run that still overruns hits the job timeout and fails closed.
@@ -459,8 +463,8 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
     if plan.get("policy_mode") != "shadow":
         newest = newest_gate_runs(token, repo, None, sha, plan, queue_branch)
         end_on_failed_gate(token, repo, sha, plan, queue_branch, done, newest, judged)
-        if gates_open(newest, plan):
-            return [f"applicable gate runs on {sha} are still open or have not started"]
+        if waiting := open_gates(newest, plan):
+            return [f"{GATE_OPEN}{workflow} on {sha}" for workflow in sorted(waiting)]
     ahead = [node for node in nodes if node["position"] < position]
     for node in sorted(ahead, key=lambda node: node["position"], reverse=True):
         oid = commit_oid(node)
@@ -511,7 +515,8 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
             return None
         if time.monotonic() >= deadline:
             raise ValueError(f"required checks did not complete in time: {pending}")
-        time.sleep(POLL_SECONDS)
+        tail = len(pending) <= TAIL_RUNS and pending[0].startswith(GATE_OPEN)
+        time.sleep(TAIL_POLL_SECONDS if tail else POLL_SECONDS)
 
 
 def git(*args):
@@ -734,7 +739,7 @@ def runs_open(token, repo, pull, head_sha, plan, queue_branch=None):
         # next full report (at the latest at the deadline) fails closed on it.
         print(f"::warning::merge-hold wait poll failed ({error}); still waiting", file=sys.stderr)
         return True
-    return gates_open(newest, plan)
+    return bool(open_gates(newest, plan))
 
 
 def newest_gate_runs(token, repo, pull, head_sha, plan, queue_branch=None):
@@ -752,10 +757,10 @@ def newest_gate_runs(token, repo, pull, head_sha, plan, queue_branch=None):
     return newest
 
 
-def gates_open(newest, plan):
-    """True while one of these newest gate runs is open or an expected gate's workflow has no run."""
-    return (any(run.get("status") != "completed" for run in newest.values())
-            or any(row["workflow"] not in newest for row in expected_gates(plan)))
+def open_gates(newest, plan):
+    """The workflows whose newest gate run is open, or whose expected gate has no run."""
+    return ({workflow for workflow, run in newest.items() if run.get("status") != "completed"}
+            | {row["workflow"] for row in expected_gates(plan)} - newest.keys())
 
 
 def discover_unlisted_runs(token, repo, head_sha, listed):
