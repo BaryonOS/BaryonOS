@@ -1,0 +1,45 @@
+<!-- source: a183cd04 status: ai-verified -->
+<div class="wrap standalone-layout">
+  <article class="guide-topic section-divider" aria-labelledby="guide-title">
+    <h2>Ist Baryon OS bereit zur Installation?</h2>
+    <p><strong>Nein.</strong> Baryon OS ist Software in aktiver Forschung und Entwicklung. Es gibt kein unterstütztes Release für den Produktiveinsatz, keinen Installer für PCs und kein abgenommenes Hardwareprofil für den täglichen Einsatz. Der dokumentierte Weg zur Ausführung ist eine isolierte virtuelle QEMU-Maschine.</p>
+
+    <a class="roadmap-progress" href="https://github.com/BaryonOS/BaryonOS#progress-toward-a-complete-independent-os">
+      <span class="roadmap-heading"><strong>Abgenommener Fortschritt im Fahrplan</strong><span>Den an den Quellstand gebundenen Status öffnen <span aria-hidden="true">↗</span></span></span>
+      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Gewichtete Abnahmepunkte im Fahrplan von Baryon OS" width="960" height="256" referrerpolicy="no-referrer">
+    </a>
+    <p>Der feste Fahrplan vergibt Punkte nur, wenn für ein vollständiges Kriterium die erforderlichen Nachweise vorliegen. Er ist kein Zeitplan, kein Prozentwert für Sicherheit und keine Vorhersage des Release-Zeitpunkts.</p>
+
+    <h2>Was wurde nachgewiesen?</h2>
+    <ul class="status-facts">
+      <li><strong>Unabhängiges Fundament</strong><span>Ein eigener Loader und Rust-Kernel des Projekts, mit nativen Arbeiten zu Prozessen, Capabilities und Diensten.</span></li>
+      <li><strong>Native QEMU-Pfade</strong><span>Für ausgewählte Verhaltensweisen von Datenspeicher, Netzwerk, UI, SDK und Wiederherstellung gibt es an Quellstände gebundene Nachweise aus dem Gastsystem.</span></li>
+      <li><strong>Quantensimulator</strong><span>Ein nativer Software-Simulator für Quantenschaltkreise in QEMU mit begrenzter Abnahme; keine physische QPU und keine Behauptung einer Beschleunigung.</span></li>
+    </ul>
+    <p>Diese Aussagen beschreiben getrennt abgenommene Pfade, die alle in der virtuellen QEMU-Maschine gemessen wurden. Sie bedeuten nicht, dass alle Komponenten zusammen ein vollständiges, unterstütztes Systemimage bilden.</p>
+
+    <h2>Was ist entworfen, aber noch nicht nachgewiesen?</h2>
+    <ul class="status-facts">
+      <li><strong>Produktrichtung</strong><span>Ein vertrauter Desktop, das Datenmodell Material, ausdrückliche Rechte für Apps und ein vernetztes Nutzungserlebnis, bei dem lokal zuerst gilt; noch nicht End-to-End nachgewiesen.</span></li>
+      <li><strong>Forschungsstränge</strong><span>Zu lokaler KI und Post-Quanten-Transport gibt es Arbeiten auf dem Host oder Teilarbeiten; ihre native Abnahme ist weiterhin offen.</span></li>
+    </ul>
+
+    <h2>Was ist vor dem täglichen Einsatz noch offen?</h2>
+    <p>Zu den offenen Arbeiten gehören die Unterstützung physischer Hardware, barrierefreie durchgängige Desktop-Aufgaben, alltägliche Anwendungen, die native Installation von Apps, verschlüsselter Speicher für mehrere Geräte, die Abnahme der lokalen KI, die für ein Release geforderte vollständige Wiederherstellung, der Dauerbetrieb, die Evaluation mit Nutzern und ein wartbarer Vertriebsweg. Die verbindliche Release-Matrix enthält weiterhin für jede Produktaufgabe Normal- und Fehlerszenarien.</p>
+
+    <h2>Wie sollte eine Statusaussage überprüft werden?</h2>
+    <p>Maßgeblich sind die festen Kriterien für die formale Abnahme, das Protokoll zum Projektstand für die aktuelle Integration und die Verifizierungsprotokolle für an Quellstände gebundene Nachweise. Ein grüner Build, ein Screenshot eines Prototyps oder ein Test auf dem Host beantwortet eine engere Frage als ein nativer QEMU-Lauf, ein Versuch auf physischer Hardware oder eine Evaluation durch Menschen.</p>
+    <div class="guide-links">
+      <a href="/docs/progress/">Wie der Fahrplan funktioniert <span aria-hidden="true">→</span></a>
+      <a href="/docs/testing/">Tests und Nachweise <span aria-hidden="true">→</span></a>
+      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Aktueller Projektstand <span aria-hidden="true">↗</span></a>
+      <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Abnahmematrix für das Release <span aria-hidden="true">↗</span></a>
+    </div>
+  </article>
+  <aside class="standalone-aside" aria-label="Nächste Schritte zum Status">
+    <h2>Wähle deinen nächsten Schritt</h2>
+    <p>Lies den Leitfaden zur Eignung, bevor du entscheidest, ob du das Projekt verfolgen oder Feedback geben möchtest. Wer Baryon OS bauen oder ausführen will, benötigt eine schriftliche Lizenz des Projektinhabers.</p>
+    <a class="button button-primary" href="/docs/fit/">Ist es etwas für mich? <span aria-hidden="true">→</span></a>
+    <a class="button button-secondary" href="/docs/try/">Der Entwicklungs-Build <span aria-hidden="true">→</span></a>
+  </aside>
+</div>

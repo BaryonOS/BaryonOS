@@ -1,0 +1,24 @@
+<!-- source: 7e540087 status: ai-verified -->
+<h2>Warum sind die Nachweisstufen getrennt?</h2>
+<p>Jedes Ergebnis beantwortet eine begrenzte Frage für einen Quellstand, eine Konfiguration und eine Umgebung. Würde man ungleiche Ergebnisse unter einem vagen Etikett „getestet“ zusammenfassen, erschiene das Wissen größer, als es ist.</p>
+<ul class="status-facts">
+  <li><strong>Host-Test</strong><span>Prüft ausgewählten Code oder einen Prototyp unter dem Entwicklungsbetriebssystem; er belegt keine Ausführung unter dem Kernel von Baryon OS.</span></li>
+  <li><strong>Build-Prüfung</strong><span>Zeigt, dass ausgewählte Quelltexte kompilieren; sie belegt kein Laufzeitverhalten.</span></li>
+  <li><strong>Natives QEMU</strong><span>Prüft das Verhalten des Gastsystems in einem dokumentierten virtuellen Profil; es belegt keine Unterstützung für physische Geräte.</span></li>
+  <li><strong>Physisch oder durch Menschen</strong><span>Gilt für die benannte Hardware oder den Umfang der Prüfung oder Aufgabe und lässt sich nicht stillschweigend verallgemeinern.</span></li>
+</ul>
+
+<h2>Was macht Nachweise nachvollziehbar?</h2>
+<p>Ein brauchbares Protokoll nennt den Quell-Commit, Befehle, Exit-Status, Profil, erwartete Marker, Logs und Einschränkungen. Die Abnahme eines nativen Smoke-Tests erfordert die dokumentierten Marker des Gastsystems und das dokumentierte Exit-Verhalten, nicht bloß einen Prozess, der ohne sichtbare Fehler endete.</p>
+
+<h2>Wie wirken sich Nachweise auf den Fahrplan aus?</h2>
+<p>Ein festes Kriterium bringt erst dann Punkte, wenn jede Teilbedingung und jede erforderliche Nachweisstufe abgenommen ist. Eine teilweise Implementierung, mehr Testfälle oder eine zweite KI-Prüfung bringen keine Teilpunkte. Eine Regression kann ein Kriterium wieder öffnen.</p>
+
+<h2>Was beweist eine Prüfung nicht?</h2>
+<p>Eine automatisierte Prüfung kann Fehler finden; sie ist kein unabhängiges, von Menschen durchgeführtes Audit der Sicherheit oder Barrierefreiheit. Eine Simulation kann Erkenntnisse für das Interaktionsdesign liefern, aber keine native Durchsetzung beweisen. Fehlende Nachweise bleiben offen und werden nicht aus einer ähnlichen Komponente abgeleitet.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Teststrategie <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/tree/main/docs/verification">Verifizierungsprotokolle <span aria-hidden="true">↗</span></a>
+  <a href="/docs/progress/">Fahrplan und Nachweise <span aria-hidden="true">→</span></a>
+</div>

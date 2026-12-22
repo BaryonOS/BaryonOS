@@ -1,0 +1,18 @@
+<!-- source: 68975a21 status: ai-verified -->
+<h2>Welke omgeving is de basis voor de ontwikkeling?</h2>
+<p>Het eerste doel is x86_64 met UEFI-firmware in QEMU. Een vaste virtuele configuratie maakt native gedrag reproduceerbaar terwijl de kernel, de diensten en het product worden geïntegreerd. Ze toont geen ondersteuning aan voor een willekeurige laptop, desktopcomputer, gpu, wifi-adapter of voedingsregelaar.</p>
+
+<h2>Waarom wordt fysieke installatie niet ondersteund?</h2>
+<p>De release-eisen omvatten nog steeds een matrix van ondersteunde hardware, veilige installatie en herstel, bruikbaar beeld en geluid, netwerkhardware, slaapstand en ontwaken, warmte- en accugedrag, DMA/IOMMU-grenzen en herhaalde gecombineerde werkbelasting. Die functies kunnen falen op manieren die een virtuele machine niet nabootst.</p>
+
+<h2>Wat zou een ondersteund apparaat nodig hebben?</h2>
+<p>Van een met naam genoemde referentieconfiguratie moeten de exacte firmware en onderdelen worden vastgelegd, de normale paden en de foutpaden worden getest en de beperkingen worden gepubliceerd. Bewijs voor één apparaat betekent niet dat elke pc wordt ondersteund. Voor installatie op een echte schijf of firmwarebewerkingen zijn afzonderlijke, expliciete toestemming en herstelbare procedures nodig.</p>
+
+<h2>Waar ligt de grens voor een release?</h2>
+<p>Een release is meer dan een opstartbaar image. Nodig zijn reproduceerbare artefacten, licenties en herkomst, toegankelijk herstel, afspraken over patches en onderhoud, een verantwoorde manier van melden, bewijs onder langdurige werkbelasting en voltooide producttaken op de uiteindelijke geïntegreerde broncode.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Volledige release-eisen <span aria-hidden="true">↗</span></a>
+  <a href="/docs/try/">De ontwikkelbuild <span aria-hidden="true">→</span></a>
+  <a href="/status/">Huidige gereedheid <span aria-hidden="true">→</span></a>
+</div>

@@ -1,0 +1,30 @@
+<!-- source: dc86a55f status: ai-verified -->
+<h2>Quelles applications sont prévues ?</h2>
+<p>Il est prévu que la première version publiée fournisse l’ensemble d’applications propre au projet, au moyen d’une distribution signée gérée par le projet. L’installation générale d’applications d’autres développeurs est une étape ultérieure.</p>
+<p>Les exigences de publication comprennent un éditeur de texte, une visionneuse d’images, un lecteur de PDF, un navigateur, des lecteurs audio et vidéo, une calculatrice, un outil de capture d’écran, un outil de tableaux et un outil de présentation. Le périmètre de la version publiée exige également le courrier électronique, le calendrier et les contacts, ainsi qu’une application de création dotée d’une ligne de temps vidéo et audio.</p>
+<p><strong class="status-mark" data-status="planned">État : prévu en tant qu’ensemble complet.</strong> La modification d’un document et l’utilisation d’une calculatrice ont été démontrées dans une machine virtuelle. Les exigences de publication relatives à l’ensemble complet restent des points ouverts.</p>
+
+<h2>Qu’est-ce que le format .byuf ?</h2>
+<p>Baryon Universal Format, avec l’extension de fichier <code>.byuf</code>, est le format de fichier propre au projet pour les documents et les projets. Un projet est un fichier unique qui contient plusieurs parties, telles que du texte, une image et un index de recherche. Le contenu des parties est chiffré. L’en-tête qui identifie le format peut être lu sans clé.</p>
+<p>Le lecteur traite un fichier uniquement comme des données. Il n’exécute ni macros, ni code intégré, ni décodeur fourni par le fichier, et il authentifie une partie avant de la restituer.</p>
+<p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Le format ne fait pas encore partie d’une image de publication. Les affirmations faites ici reposent sur des tests sur l’hôte, qui s’exécutent sur un ordinateur de développement.</p>
+
+<h2>Qu’advient-il des fichiers existants ?</h2>
+<p><strong class="status-mark" data-status="planned">État : prévu.</strong> Les exigences de publication fixent les règles suivantes :</p>
+<ul>
+  <li>Les nouveaux documents et projets utilisent <code>.byuf</code> par défaut dès le premier enregistrement.</li>
+  <li>Les fichiers existants conservent leur propre format. Ouvrir un fichier ne le convertit jamais.</li>
+  <li>La conversion écrit une copie distincte et conserve l’original.</li>
+  <li>L’exportation vers un format ordinaire, tel que Markdown ou PNG, est une action distincte et explicite.</li>
+  <li>Si un enregistrement protégé échoue, le brouillon reste disponible et n’est jamais enregistré sans chiffrement à la place.</li>
+</ul>
+
+<h2>Quelle est l’orientation à plus long terme ?</h2>
+<p>La conception vise un fichier de projet unique qui puisse aussi réunir des tableaux, des diapositives, des images à calques, des dessins vectoriels, des lignes de temps, de l’audio, de la vidéo et des éléments 3D. Ce sont des objectifs, et non des fonctions. Chacun nécessite un profil documenté, une voie de migration et un bénéfice mesuré avant d’être utilisé.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Décision sur le périmètre de la version publiée <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Applications et autorisations <span aria-hidden="true">→</span></a>
+  <a href="/docs/capabilities/">Fonctionnalités <span aria-hidden="true">→</span></a>
+  <a href="/docs/storage/">Stockage, synchronisation et NAS <span aria-hidden="true">→</span></a>
+</div>

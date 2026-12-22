@@ -1,0 +1,18 @@
+<!-- source: 3266e0b7 status: ai-verified -->
+<h2>Was ist eine Capability?</h2>
+<p>Eine Capability ist eine begrenzte Befugnis über eine Ressource und eine Operation. Der Entwurf verwendet vom Kernel geprüfte Handles, statt einem beliebigen Namen oder Zeiger zu vertrauen. IPC überträgt begrenzte Anfragen zwischen isolierten Prozessen; der empfangende Dienst muss Eingaben und delegierte Rechte trotzdem prüfen.</p>
+
+<h2>Was ist der Security Floor?</h2>
+<p>Datenschutzeinstellungen dürfen Erklärungen oder ausgewählte Freigaben ändern, aber sie dürfen Prozessisolation, Durchsetzung von Capabilities, Schlüsselisolation, Speicherschutz, die Authentizität von Paketen und Updates oder den Schutz nicht betroffener Daten nicht abschalten. Die Installation einer App oder die Auswahl von Remote-Speicher schafft keine weitreichenden stillschweigenden Befugnisse. Der Security Floor ist eine verbindliche Entwurfsanforderung; seine native Implementierung ist noch in Arbeit.</p>
+
+<h2>Welche Bedrohungen werden berücksichtigt?</h2>
+<p>Die Vorgaben decken bösartige oder fehlerhafte Apps, ungültige IPC, Ressourcenerschöpfung, Ausfälle des Datenspeichers, Paketmanipulation, die Verweigerung des Netzwerkzugriffs sowie ausgewählte Schlüssel- und Wiederherstellungspfade ab. Andere Grenzen erfordern eigene Nachweise: Ein kompromittierter Kernel oder vertrauenswürdiger Dienst, physische Angriffe, Firmware, Lieferkette, Rollback, Seitenkanäle und nicht unterstützte Hardware lassen sich nicht mit einem einzelnen Test eines Teilsystems abtun.</p>
+
+<h2>Ist das Betriebssystem nachweislich sicher?</h2>
+<p>Nein. Abgenommene Kriterien belegen nur ihre dokumentierten Konfigurationen und Fälle. Das vollständige Release erfordert weiterhin eine breitere native Integration, Nachweise auf physischer Hardware und gezielte unabhängige Prüfungen durch Fachleute. Sicherheitsprobleme sollten vertraulich gemeldet und nicht in öffentlichen Projektkanälen offengelegt werden.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Kernel- und Sicherheitsvorgaben <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Sicherheitsrichtlinie <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">Sicherheitslücke vertraulich melden <span aria-hidden="true">↗</span></a>
+</div>

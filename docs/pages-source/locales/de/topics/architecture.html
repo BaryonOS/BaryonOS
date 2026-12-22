@@ -1,0 +1,23 @@
+<!-- source: d16f5b63 status: ai-verified -->
+<h2>Wie greifen die Teile ineinander?</h2>
+<p>Das erste Entwicklungsziel ist x86_64 in einer virtuellen QEMU-Maschine mit UEFI-Firmware. Dieser vereinfachte Weg hilft, die Schichten zu erklären; er bedeutet nicht, dass jeder geplante Dienst und jede geplante App integriert ist.</p>
+<ol class="guide-flow">
+  <li><strong>UEFI-Firmware</strong><span>OVMF stellt die Boot-Schnittstelle innerhalb der virtuellen Maschine bereit.</span></li>
+  <li><strong>Projekteigener Loader</strong><span>Der Loader von Baryon OS bereitet den Kernel vor und übergibt ihm die Boot-Informationen.</span></li>
+  <li><strong>Kernel</strong><span>Der unabhängig entwickelte Rust-Kernel verwaltet privilegierte Ressourcen und Prozessgrenzen.</span></li>
+  <li><strong>Prozesse und Dienste</strong><span>Isolierte Komponenten erledigen begrenzte Aufgaben über definierte Schnittstellen.</span></li>
+  <li><strong>SDK, Apps und UI</strong><span>Die Schnittstellen für Anwendungen und der Desktop liegen über diesen Grenzen; ihre Integration ist noch in Arbeit.</span></li>
+</ol>
+
+<h2>Was macht den Kernel unabhängig?</h2>
+<p>Das native System verwendet weder Linux, BSD, XNU noch einen anderen vorhandenen Betriebssystem-Kernel als Grundlage. Entwicklungswerkzeuge, UEFI-Firmware, öffentliche Standards und geprüfte Bibliotheken können dennoch verwendet werden. Ein Entwicklungsrechner mit Linux macht das Gastbetriebssystem nicht zu einer Linux-Distribution.</p>
+
+<h2>Wie sollen Berechtigungen über Schichten hinweg wirken?</h2>
+<p>Eine <a href="/docs/glossary/">Capability</a> ist ein vom Kernel geprüftes Recht auf eine bestimmte Ressource und Operation. Der Entwurf sieht begrenzte Anfragen zwischen Prozessen vor: Wird für eine App ein Dokument ausgewählt, sollte das keinen Zugriff auf jede Datei gewähren. Das <a href="/docs/privacy/">Kapitel zum Datenschutz</a> und das <a href="/docs/security/">Sicherheitsmodell</a> erläutern die vorgesehenen Grenzen; die Seite <a href="/docs/progress/">Fahrplan und Nachweise</a> trennt implementierte Pfade von der vollständigen Release-Abnahme.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/README.md">Projektübersicht <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Kernel- und Sicherheitsvorgaben <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Aktueller Integrationsstand <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Architecture-Overview.md">Leseleitfaden zur Architektur <span aria-hidden="true">↗</span></a>
+</div>
