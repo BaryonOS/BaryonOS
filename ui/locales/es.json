@@ -243,16 +243,6 @@
    "source": "b0ed2633",
    "status": "ai-verified"
   },
-  "fs_protected_names_only": {
-   "text": "En archivos protegidos solo se busca por nombre.",
-   "source": "cb248629",
-   "status": "ai-verified"
-  },
-  "fs_not_for_protected": {
-   "text": "Aún no es posible con archivos protegidos. No ha cambiado nada.",
-   "source": "abe470e4",
-   "status": "ai-verified"
-  },
   "fs_protected_unavailable": {
    "text": "Archivos protegidos no disponibles. Los demás siguen funcionando.",
    "source": "a9382c2f",
@@ -406,16 +396,6 @@
   "fs_protected_project_compact": {
    "text": "Proyecto aún no compatible.",
    "source": "9e44ada8",
-   "status": "ai-verified"
-  },
-  "fs_protected_names_only_compact": {
-   "text": "Protegidos: búsqueda solo por nombre.",
-   "source": "f4f34492",
-   "status": "ai-verified"
-  },
-  "fs_not_for_protected_compact": {
-   "text": "Aún no con archivos protegidos.",
-   "source": "e40b48dd",
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
@@ -784,8 +764,8 @@
    "status": "ai-verified"
   },
   "fs_purge_refresh_failed": {
-   "text": "Borrado. Error al actualizar.",
-   "source": "a80eddc0",
+   "text": "Eliminado. Error al actualizar.",
+   "source": "e7ae4dd4",
    "status": "ai-verified"
   },
   "fs_purged": {
@@ -804,8 +784,8 @@
    "status": "ai-verified"
   },
   "fs_purge_warning": {
-   "text": "Esto borra el archivo y todas sus versiones.",
-   "source": "e6a6c6d2",
+   "text": "Elimina todas las versiones. Pueden quedar rastros en el disco.",
+   "source": "03e73dc0",
    "status": "ai-verified"
   },
   "fs_refresh": {
@@ -2176,6 +2156,106 @@
   "power": {
    "text": "Encendido",
    "source": "848e9656",
+   "status": "ai-verified"
+  },
+  "fs_answer_question": {
+   "text": "Responde a la pregunta de la pantalla.",
+   "source": "51cf134b",
+   "status": "ai-verified"
+  },
+  "fs_not_allowed": {
+   "text": "No permitido. No ha cambiado nada.",
+   "source": "108aba6f",
+   "status": "ai-verified"
+  },
+  "editor_export": {
+   "text": "Exportar",
+   "source": "36648955",
+   "status": "ai-verified"
+  },
+  "editor_export_hint": {
+   "text": "Exportar copia sin protección · Ctrl+G",
+   "source": "4a6b2dc5",
+   "status": "ai-verified"
+  },
+  "fs_damaged_not_searched": {
+   "text": "No se ha buscado en un archivo dañado.",
+   "source": "c8f67ee3",
+   "status": "ai-verified"
+  },
+  "fs_ask_later": {
+   "text": "Demasiadas peticiones. Inténtalo de nuevo en unos minutos.",
+   "source": "8b3d35b7",
+   "status": "ai-verified"
+  },
+  "fs_damaged_not_searched_compact": {
+   "text": "No se buscó en un archivo dañado.",
+   "source": "c8f67ee3",
+   "status": "ai-verified"
+  },
+  "fs_ask_later_compact": {
+   "text": "Demasiadas peticiones. Prueba luego.",
+   "source": "668139c9",
+   "status": "ai-verified"
+  },
+  "ask_restore": {
+   "text": "¿Restaurar una versión antigua?",
+   "source": "aba86fcc",
+   "status": "ai-verified"
+  },
+  "ask_recover": {
+   "text": "¿Recuperar un archivo dañado?",
+   "source": "d3cf3094",
+   "status": "ai-verified"
+  },
+  "ask_export": {
+   "text": "¿Exportar sin protección?",
+   "source": "bde1c8fb",
+   "status": "ai-verified"
+  },
+  "ask_detail": {
+   "text": "La app Archivos te pide permiso para esta única acción.",
+   "source": "03f1d68e",
+   "status": "ai-verified"
+  },
+  "ask_unverified": {
+   "text": "Archivo protegido · nombre no verificado",
+   "source": "f0c5fe04",
+   "status": "ai-verified"
+  },
+  "ask_restore_effect": {
+   "text": "La versión actual sigue disponible como versión antigua.",
+   "source": "04981f60",
+   "status": "ai-verified"
+  },
+  "ask_recover_effect": {
+   "text": "La versión más reciente no se puede leer.",
+   "source": "98edda0b",
+   "status": "ai-verified"
+  },
+  "ask_export_effect": {
+   "text": "Cualquiera que reciba la copia puede leerla.",
+   "source": "11c9ea46",
+   "status": "ai-verified"
+  },
+  "ask_export_original": {
+   "text": "El archivo protegido no cambia.",
+   "source": "4e7ca86d",
+   "status": "ai-verified"
+  },
+  "ask_allow_restore": {
+   "text": "Restaurar esta versión",
+   "source": "0570daa1",
+   "status": "ai-verified"
+  },
+  "ask_allow_recover": {
+   "text": "Recuperar esta versión",
+   "source": "c7a03e32",
+   "status": "ai-verified"
+  },
+  "ask_allow_export": {
+   "text": "Exportar sin protección",
+   "source": "61386ea2",
    "status": "ai-verified"
   }
  }
