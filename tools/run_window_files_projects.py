@@ -8,6 +8,8 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 * it gets a new name: one that is too long is refused with a message, the next one is saved as
   revision 3 and is in the list after a cold start. The volume only has a neutral name for each
   protected file, and no name that was typed occurs on the disk;
+* a search for a piece of the text of the second file finds and opens it, one for other words finds
+  nothing, and with the first file damaged the same search finds the second and names the damage;
 * its older version is shown. The shell asks the user before it comes back: after a refusal nothing
   has changed, after an allowance the older text is saved as revision 4;
 * with that file damaged, it is listed under its neutral name and only that file reports the damage.
@@ -85,6 +87,7 @@ SAYS = {
     "not allowed": "9304c9b7d97e7511",  # Not allowed. Nothing changed.
     "no export": "1f750d0f38763353",  # The same, under the editor.
     "restored": "877245240813114a",  # Earlier content saved as a new revision.
+    "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
@@ -217,6 +220,10 @@ class Desktop:
     def rows(self) -> bytes:
         return lit(self.frame(), ROWS)
 
+    def search(self, text: str) -> None:
+        self.keys("ctrl+f")
+        self.type(text)
+
     def new(self, text: str) -> None:
         self.keys("ret")
         self.says("unsaved")
@@ -327,6 +334,15 @@ def works(start, report: dict) -> None:
     expect("older versions", [x["revision"] for x in entries(saved)[1][FIRST]["history"]], [1])
     absent(saved, "orchard notes", "winter plan", "moved", "meadow")
     neutral(saved)
+    with start("search", saved) as files:
+        files.ready(1)
+        files.protected()
+        files.search("zebra")
+        files.until("no file", lambda: not any(files.rows()))
+        files.keys(*("backspace",) * 5)
+        files.search("nter pl")
+        files.opens(second)  # Enter opens the first file that was found.
+        expect("disk after the search", files.stop() == saved, True)
     with start("renamed", saved) as files:
         files.ready(1)
         files.protected()
@@ -390,6 +406,13 @@ def works(start, report: dict) -> None:
            v.content(was, before_it[FIRST]["current"]))
     expect("the exported text", bytes(v.content(volume, found[0]["current"])).strip(), b"winter plan")
     absent(recovered, "orchard notes", "moved", "meadow")
+    with start("damaged-search", damaged) as files:
+        files.ready(1)
+        files.protected()
+        files.search("nter pl")
+        files.says("not searched")
+        files.opens(second)
+        expect("disk after a search with a damaged file", files.stop() == damaged, True)
     refused = projects.damaged_disks(saved)["keys-damaged"]
     with start("damaged-keys", refused) as files:
         files.ready(2)

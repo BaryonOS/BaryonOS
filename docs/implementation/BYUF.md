@@ -136,9 +136,13 @@ release acceptance retain their separate evidence requirements.
   project that is not open are not. A damaged project has an empty name.
 - The service makes the search index from the text at every save: each word
   once, in lower case. The two therefore always belong together. If the project
-  only fits without the index, the service stores a marker in its place and a
-  search reads the text. The index therefore never makes a save fail. A search
-  takes one whole word in any case.
+  only fits without the index, the service stores a marker in its place. The
+  index therefore never makes a save fail.
+- A search from Files names one project and finds any piece of its stored text
+  in any case, like the search in documents. The service reads the text for it
+  and answers only yes or no. It does not use the index, which holds whole
+  words only. Another project can stay open, and its unsaved text is not
+  searched. The index remains for a reader that may search but not read.
 - [`byuf-client`](../../sdk/byuf-client/src/lib.rs) is the side of Files. It has
   no cryptography, keys or allocation. When the service has ended or was never
   there, every call returns `Gone` and Files keeps its own list. A change
@@ -153,8 +157,9 @@ release acceptance retain their separate evidence requirements.
   save runs in steps, so the window stays responsive. Until the text is with
   the service it can be cancelled. When the service has ended, the list says
   that protected files are unavailable, unsaved text stays open, and documents
-  keep working. Groups and search in the text are not available for
-  protected files yet. The name keeps its suffix and has at most 27 bytes
+  keep working. A search shows the protected files whose name or text matches.
+  When a damaged file could not be searched, Files says so. Groups are not
+  available for protected files yet. The name keeps its suffix and has at most 27 bytes
   before it.
   The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
   drives the real app by keyboard: make, save, cold start, reopen and change,
