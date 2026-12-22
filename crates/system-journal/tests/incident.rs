@@ -40,6 +40,9 @@ fn every_fault_service_and_outcome_survives_its_bytes() {
             Some(Input),
             Some(Compositor),
             Some(Update),
+            Some(Policy),
+            Some(Settings),
+            Some(Authentication),
         ] {
             for restart in [NotAttempted, Restarted(3), SuppressedByPolicy, Failed] {
                 let incident = Incident {
@@ -53,7 +56,7 @@ fn every_fault_service_and_outcome_survives_its_bytes() {
         }
     }
     let valid = incident(b'X', 5).to_bytes();
-    for (at, value) in [(0, 9), (1, 10), (2, 4), (3, 1), (12, 1), (56, 1), (63, 1)] {
+    for (at, value) in [(0, 9), (1, 13), (2, 4), (3, 1), (12, 1), (56, 1), (63, 1)] {
         let mut bytes = valid;
         bytes[at] = value;
         assert_eq!(Incident::from_bytes(&bytes), None, "byte {at}");

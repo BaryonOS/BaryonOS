@@ -584,7 +584,8 @@ def recovery_log(case: str, image: bytes) -> list[dict]:
     """The stopped disk holds one entry per service and kind of fault, with the time of the run."""
     entries = incident_log.read(image)
     limit = case == "service-limit"
-    fault = "ProcessExit" if case == "service-exit" else "InvalidInstruction"
+    # After a device error the service ends by itself, so that it gets the device back.
+    fault = "ProcessExit" if case in ("service-exit", "service-device") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
     wanted = [network] + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]

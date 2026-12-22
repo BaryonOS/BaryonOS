@@ -24,7 +24,8 @@ const FAULTS: [FaultClass; 9] = [
     FaultClass::ServiceFailure,
     FaultClass::KernelPanic,
 ];
-const SERVICES: [ServiceIdentity; 9] = [
+/// The stored number of a service is its place here: add new ones at the end.
+const SERVICES: [ServiceIdentity; 12] = [
     ServiceIdentity::Supervisor,
     ServiceIdentity::BlockStorage,
     ServiceIdentity::ObjectStore,
@@ -34,6 +35,9 @@ const SERVICES: [ServiceIdentity; 9] = [
     ServiceIdentity::Input,
     ServiceIdentity::Compositor,
     ServiceIdentity::Update,
+    ServiceIdentity::Policy,
+    ServiceIdentity::Settings,
+    ServiceIdentity::Authentication,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
