@@ -230,6 +230,14 @@ fn upgrade_from_v3_keeps_installed_provenance() {
         (2, 90)
     );
     assert_eq!(recover(disk.settled()), Ok(upgraded));
+    // An install keeps several versions, which the system domain never has.
+    assert_eq!(
+        client(&mut service, &mut disk, 2, 300)
+            .install(21, &manifest, (0, 0, 0), |_, _, _| {})
+            .unwrap_err(),
+        Status::Access
+    );
+    assert_eq!(recover(disk.settled()), Ok(upgraded));
 }
 
 // ------------------------------------------------------------ required test 4
@@ -788,6 +796,37 @@ fn domain_2_keeps_no_earlier_version_and_never_runs_full() {
     assert!(c.restore(16, 4, 1).is_err());
     assert_eq!(service.table().domain_chunks(2), 6);
     assert_eq!(system_content(&disk), 6 * CHUNK_SECTORS as usize);
+}
+
+/// A chunk keeps old content when its wipe fails or when the upload that wrote
+/// it never completes. A shorter record that takes the chunk clears the rest.
+#[test]
+fn a_short_record_leaves_nothing_behind_it_in_a_chunk_that_held_more() {
+    for upload_fails in [false, true] {
+        let (mut service, mut disk) = volume(SimDisk::v4(), true);
+        let kept = system_content(&disk);
+        let long = |service: &mut Service, disk: &mut SimDisk| {
+            client(service, disk, 2, 400).write(17, 0, b"secret", CHUNK, fill(17, 1))
+        };
+        if upload_fails {
+            // Eight data sectors, then the flush of the commit.
+            disk.fail_once_at = Some(disk.mutating_ops + CHUNK_SECTORS as usize);
+            assert_eq!(long(&mut service, &mut disk).unwrap_err(), Status::Io);
+        } else {
+            long(&mut service, &mut disk).unwrap();
+            // The delete is one table copy and one flush; its wipe then fails.
+            disk.fail_once_at =
+                Some(disk.mutating_ops + table::copy_sectors(VERSION_V4) as usize + 1);
+            client(&mut service, &mut disk, 2, 500)
+                .delete(17, 1)
+                .unwrap();
+        }
+        assert_eq!(system_content(&disk), kept + CHUNK_SECTORS as usize);
+        let mut c = client(&mut service, &mut disk, 2, 600);
+        let revision = c.stat(17).map_or_else(|e| e.1, |s| s.revision);
+        c.write(17, revision, b"short", 100, fill(17, 2)).unwrap();
+        assert_eq!(system_content(&disk), kept + 1, "upload: {upload_fails}");
+    }
 }
 
 #[test]

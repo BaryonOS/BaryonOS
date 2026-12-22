@@ -700,6 +700,17 @@ fn verify_system_domain(image: Vec<[u8; SECTOR]>) {
     let image = disk.settled();
     for entry in &table.entries[SYSTEM_DOMAIN * PER_DOMAIN..][..PER_DOMAIN] {
         assert_eq!(entry.history_count, 0);
+        // Nothing behind a record in its last chunk.
+        let version = &entry.current;
+        let used = version.length.div_ceil(SECTOR);
+        if entry.present && used % CHUNK_SECTORS as usize != 0 {
+            let last = u64::from(version.chunks[version.chunk_count - 1]);
+            let end = (DATA_START + (last + 1) * CHUNK_SECTORS) as usize;
+            let rest = CHUNK_SECTORS as usize - used % CHUNK_SECTORS as usize;
+            assert!(image[end - rest..end]
+                .iter()
+                .all(|sector| *sector == [0; SECTOR]));
+        }
     }
     for chunk in volume_core::pool(SYSTEM_DOMAIN).filter(|chunk| !table.references(*chunk)) {
         let first = (DATA_START + u64::from(chunk) * CHUNK_SECTORS) as usize;
