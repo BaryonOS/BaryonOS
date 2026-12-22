@@ -176,28 +176,34 @@ pub(super) fn codec_fail(error: nieuw_os_tpm_crb::codec::Error) -> Fail {
     }
 }
 
-/// U25 observation: does firmware supply EFI_RNG_PROTOCOL in this profile?
-fn random(fw: &Firmware) -> &'static [u8] {
+/// Fill `bytes` from `EFI_RNG_PROTOCOL`: `None` without that protocol, else
+/// whether the firmware filled them. All zero counts as a failure.
+fn entropy(fw: &Firmware, bytes: &mut [u8]) -> Option<bool> {
     let protocol = match locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID) {
         Ok(Some(protocol)) => protocol,
-        Ok(None) => return b"ABSENT",
-        Err(_) => return b"FAIL",
+        Ok(None) => return None,
+        Err(_) => return Some(false),
     };
-    let mut bytes = [0u8; 32];
     // SAFETY: Firmware RNG call before EBS; null selects the default algorithm
-    // and the length bounds the live local buffer.
+    // and the length bounds the live buffer of the caller.
     let status = unsafe {
         ((*protocol).get_rng)(protocol, ptr::null_mut(), bytes.len(), bytes.as_mut_ptr())
     };
-    let filled = status == efi::Status::SUCCESS && bytes.iter().any(|byte| *byte != 0);
+    Some(status == efi::Status::SUCCESS && bytes.iter().any(|byte| *byte != 0))
+}
+
+/// U25 observation: does firmware supply EFI_RNG_PROTOCOL in this profile?
+fn random(fw: &Firmware) -> &'static [u8] {
+    let mut bytes = [0u8; 32];
+    let filled = entropy(fw, &mut bytes);
     for byte in &mut bytes {
         // SAFETY: Valid exclusive byte of a live local; volatile keeps the wipe.
         unsafe { ptr::write_volatile(byte, 0) };
     }
-    if filled {
-        b"PASS"
-    } else {
-        b"FAIL"
+    match filled {
+        None => b"ABSENT",
+        Some(true) => b"PASS",
+        Some(false) => b"FAIL",
     }
 }
 
@@ -281,16 +287,24 @@ impl boot_protocol::acpi::PhysicalRead for Physical {
 /// - an ACPI `TPM2` table without TCG2, unreadable ACPI, or any TCG2 failure:
 ///   `Fault` (absence is never inferred);
 /// - `PCR_Read(13) != 0`: `PcrDirty`;
-/// - otherwise `Ready` with `Identity::Unenrolled`: the `ENROLL` reader and the
-///   EK proof (REL-05 §10.5, step S3b) do not exist yet, so no identity is
-///   verified. `trial::step` decides on the identity before it reads any
-///   anchor field, so the anchor fields stay "not read".
+/// - no `ENROLL` record: `Ready` with `Identity::Unenrolled`;
+/// - a record that is unreadable or not signed, or a TPM that does not prove
+///   that it holds the recorded endorsement key: `Identity::Mismatch`;
+/// - an enrolled device without firmware entropy: `Fault`. The proof needs a
+///   fresh secret, and there is no fallback (ADR-B03-TPM-IDENTITY-20261222);
+/// - a proven TPM: `Identity::Verified` with the update indices, read in the
+///   proven session.
+///
+/// `trial::step` decides on the identity before it reads any anchor field.
 ///
 /// `product-tpm-fault-test` injects a malfunctioning TPM: TCG2 is present and
 /// every command fails.
 #[cfg(feature = "product-boot-test")]
-pub(super) fn classify(fw: &Firmware) -> (update_core::trial::Tpm, Option<*mut Tcg2>) {
-    use update_core::trial::{AnchorRead, Identity, Tpm};
+pub(super) fn classify(
+    fw: &Firmware,
+    enrollment: Option<&core::result::Result<update_core::enroll::Enrollment, update_core::Reject>>,
+) -> (update_core::trial::Tpm, Option<*mut Tcg2>) {
+    use update_core::trial::{Identity, Tpm};
     let protocol = match locate::<Tcg2>(fw, TCG2_GUID) {
         Ok(Some(protocol)) => protocol,
         Ok(None) => {
@@ -314,16 +328,99 @@ pub(super) fn classify(fw: &Firmware) -> (update_core::trial::Tpm, Option<*mut T
         return (Tpm::Fault, Some(protocol));
     };
     let tpm = match command(protocol, submit, Request::PcrRead { pcr: 13 }) {
-        Ok(Response::Pcr { digest, .. }) if digest == [0; 32] => Tpm::Ready(AnchorRead {
-            public_ok: false,
-            trial: None,
-            confirm: None,
-            floor: None,
-            generation: None,
-            identity: Identity::Unenrolled,
-        }),
+        Ok(Response::Pcr { digest, .. }) if digest == [0; 32] => match enrollment {
+            None => unproven(Identity::Unenrolled),
+            Some(Err(_)) => unproven(Identity::Mismatch),
+            Some(Ok(record)) => match prove(fw, protocol, record) {
+                Ok((digest, anchor)) if digest == [0; 32] => Tpm::Ready(anchor),
+                Ok(_) => Tpm::PcrDirty,
+                Err(tpm) => tpm,
+            },
+        },
         Ok(Response::Pcr { .. }) => Tpm::PcrDirty,
         _ => Tpm::Fault,
     };
     (tpm, Some(protocol))
+}
+
+/// A TPM whose identity is not proven: no anchor is read.
+#[cfg(feature = "product-boot-test")]
+const fn unproven(identity: update_core::trial::Identity) -> update_core::trial::Tpm {
+    update_core::trial::Tpm::Ready(update_core::trial::AnchorRead {
+        public_ok: false,
+        trial: None,
+        confirm: None,
+        floor: None,
+        generation: None,
+        identity,
+    })
+}
+
+/// The EK proof: PCR 13 and the anchors, read in one session of the enrolled
+/// TPM. `Err`: how to classify a TPM that did not prove itself; a failing
+/// transport is a `Fault`, like any other dead TPM.
+#[cfg(feature = "product-boot-test")]
+pub(super) fn prove(
+    fw: &Firmware,
+    protocol: *mut Tcg2,
+    record: &update_core::enroll::Enrollment,
+) -> Result<([u8; 32], update_core::trial::AnchorRead), update_core::trial::Tpm> {
+    use tpm_session::{identify, Error, ENTROPY};
+    use update_core::trial::{Identity, Tpm};
+    use update_core::trial_tpm::PCR_PHASE;
+    // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
+    let submit = unsafe { (*protocol).submit_command }.ok_or(Tpm::Fault)?;
+    let mut bytes = [0u8; ENTROPY];
+    if entropy(fw, &mut bytes) != Some(true) {
+        return Err(Tpm::Fault);
+    }
+    let mut submit = |command: &[u8], response: &mut [u8; MAX_RESPONSE]| {
+        exchange(protocol, submit, command, response)
+    };
+    // `identify` wipes the entropy.
+    identify(&mut submit, &mut bytes, &record.ek_name, PCR_PHASE as u8, anchors).map_err(
+        |error| match error {
+            Error::Transport(_) | Error::Entropy => Tpm::Fault,
+            _ => unproven(Identity::Mismatch),
+        },
+    )
+}
+
+/// The update indices of the proven TPM. One that is missing, has another
+/// public area or refuses the read makes `public_ok` false: anchor loss.
+#[cfg(feature = "product-boot-test")]
+fn anchors<F>(
+    session: &mut tpm_session::Session<'_, F>,
+) -> Result<update_core::trial::AnchorRead, tpm_session::Error<Fail>>
+where
+    F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, Fail>,
+{
+    use nieuw_os_tpm_crb::codec::{NvIndex, ALG_SHA256};
+    use update_core::trial::{AnchorRead, Identity};
+    use update_core::trial_tpm::{NvSpec, NV_CONFIRM, NV_FLOOR, NV_GEN, NV_TRIAL};
+    let mut public_ok = true;
+    let mut read = |spec: &NvSpec| match session.index(NvIndex::new(spec.handle)?) {
+        Ok((area, data))
+            if spec.matches(ALG_SHA256, area.attributes, area.auth_policy(), area.size) =>
+        {
+            Ok(data.map(|(bytes, _)| bytes))
+        }
+        Ok(_) | Err(tpm_session::Error::Tpm(_)) => {
+            public_ok = false;
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    };
+    let trial = read(&NV_TRIAL)?;
+    let confirm = read(&NV_CONFIRM)?;
+    let floor = read(&NV_FLOOR)?;
+    let generation = read(&NV_GEN)?.map(|b| u64::from_be_bytes(b[..8].try_into().unwrap()));
+    Ok(AnchorRead {
+        public_ok,
+        trial,
+        confirm,
+        floor,
+        generation,
+        identity: Identity::Verified,
+    })
 }

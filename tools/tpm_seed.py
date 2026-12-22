@@ -1,4 +1,5 @@
-"""Pre-seeded disposable swtpm states for M1-HAUTH and S7 anchor cases of run_tpm.py (TEST only).
+"""Pre-seeded disposable swtpm states for the M1-HAUTH and S7 anchor cases of run_tpm.py and the
+enrolled cases of run_product_boot.py (TEST only).
 
 Raw TPM 2.0 commands over a short-lived swtpm `--server` socket on a state
 directory under the build tree, while PCR 13 is at its reset value (the
@@ -20,16 +21,19 @@ import subprocess
 import time
 
 HAUTH, LREC = 0x0100B304, 0x0100B305
+TRIAL, CONFIRM, FLOOR, GEN = 0x0100B300, 0x0100B301, 0x0100B302, 0x0100B303
 # LoaderRecord BOUND (crates/update-core/src/trial.rs): magic, 40 zero bytes, SHA-256(HAUTH)[:16].
 LREC_MAGIC, LREC_BINDING_LEN = b"NOSLRC01", 16
 # TEST scratch index for the DA seed; defined and undefined within that seed.
 SCRATCH = 0x0100B3DA
 RH_LOCKOUT = 0x4000000A
 RH_OWNER, RH_NULL, RS_PW, RH_PLATFORM = 0x40000001, 0x40000007, 0x40000009, 0x4000000C
+RH_ENDORSEMENT = 0x4000000B
 CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace": 0x12A,
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
       "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126,
-      "NV_Extend": 0x136, "DictionaryAttackParameters": 0x13A}
+      "NV_Extend": 0x136, "DictionaryAttackParameters": 0x13A, "CreatePrimary": 0x131,
+      "NV_Increment": 0x134, "PolicySecret": 0x151}
 # TPM_PT_PERMANENT and TPM_PT_LOCKOUT_COUNTER, as the loader reads them.
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
@@ -45,6 +49,11 @@ ATTR_LREC = POLICYWRITE | WRITEALL | AUTHREAD | NO_DA
 POLICY_READ = bytes.fromhex("339de5436134b5c65b80a51f1efae32ed9d89f664bf5e132551e35c7ad82ae82")
 POLICY_WRITE = bytes.fromhex("088d4acf1b7ad7d6a53a44d97668736524219be4e7148b45be4dcc3d00462816")
 PCR13 = struct.pack(">IHB3s", 1, 0x000B, 3, b"\x00\x20\x00")
+# The update indices of trial_tpm.rs: GEN is a counter, CONFIRM is written only by a trial kernel (PCR 13 = OPEN).
+TPM_NT_COUNTER = 1 << 4
+ATTR_GEN = TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA
+POLICY_CONFIRM = bytes.fromhex("3388962f1cf962f3b6397ea05edaa3161e98bf935ae15f1248f19ef2efb33129")
+POLICY_INCREMENT = bytes.fromhex("e4f2860805e292f3712a85c063722fb7ad6f475889cef9c59667aba424db1bd1")
 # Cold-freshness anchor domain 0: anchor_domain(0) of trial_tpm.rs (TPM_NT_EXTEND, empty authValue, no policy).
 ANCHOR0, TPM_NT_EXTEND = 0x0100B310, 4 << 4
 ATTR_ANCHOR = TPM_NT_EXTEND | AUTHWRITE | AUTHREAD | NO_DA
@@ -136,24 +145,42 @@ class Tpm:
         return struct.unpack(">I", r[-4:])[0]
 
     def lrec(self):
-        r = self.ok("NV_Read", struct.pack(">II", LREC, LREC), password(), struct.pack(">HH", 64, 0))
-        return r[16:80]
+        return self.value(LREC)
 
     def anchor(self):
         """The 32-byte chain value of ANCHOR0, read with its own empty authValue (AUTHREAD)."""
         r = self.ok("NV_Read", struct.pack(">II", ANCHOR0, ANCHOR0), password(), struct.pack(">HH", 32, 0))
         return r[16:48]
 
-    def write_lrec(self, data):
-        """Loader-only policy write of LREC: PolicyPCR(13 = 0) + PolicyCommandCode(NV_Write)."""
+    def loader_nv(self, cc, index, params=b""):
+        """A loader-only policy command on an index: PolicyPCR(13 = 0) + PolicyCommandCode(cc)."""
         r = self.ok("StartAuthSession", struct.pack(">II", RH_NULL, RH_NULL), None,
                     b2(os.urandom(16)) + b2(b"") + b"\x01" + struct.pack(">HH", 0x0010, 0x000B))
         session = struct.pack(">I", struct.unpack(">I", r[10:14])[0])
         self.ok("PolicyPCR", session, None, b2(b"") + PCR13)
-        self.ok("PolicyCommandCode", session, None, struct.pack(">I", CC["NV_Write"]))
+        self.ok("PolicyCommandCode", session, None, struct.pack(">I", CC[cc]))
         auth = session + b2(b"") + b"\x00" + b2(b"")
-        self.ok("NV_Write", struct.pack(">II", LREC, LREC), struct.pack(">I", len(auth)) + auth,
-                b2(data) + struct.pack(">H", 0))
+        self.ok(cc, struct.pack(">II", index, index), struct.pack(">I", len(auth)) + auth, params)
+
+    def write_record(self, index, data):
+        self.loader_nv("NV_Write", index, b2(data) + struct.pack(">H", 0))
+
+    def value(self, index, size=64):
+        """The bytes of a written AUTHREAD index with an empty authValue."""
+        r = self.ok("NV_Read", struct.pack(">II", index, index), password(), struct.pack(">HH", size, 0))
+        return r[16:16 + size]
+
+    def ek_name(self):
+        """Name of the ECC P-256 endorsement key (TCG EK Credential Profile, template L-2),
+        computed here from the public area and the TPM 2.0 policy rules, apart from the Rust code."""
+        step = hashlib.sha256(bytes(32) + struct.pack(">II", CC["PolicySecret"], RH_ENDORSEMENT)).digest()
+        policy = hashlib.sha256(step).digest()  # PolicySecret(endorsement) with an empty policyRef
+        template = (struct.pack(">HHI", 0x0023, 0x000B, 0x000300B2) + b2(policy)
+                    + struct.pack(">6H", 0x0006, 128, 0x0043, 0x0010, 0x0003, 0x0010) + b2(bytes(32)) * 2)
+        r = self.ok("CreatePrimary", struct.pack(">I", RH_ENDORSEMENT), password(),
+                    b2(bytes(4)) + b2(template) + b2(b"") + struct.pack(">I", 0))
+        size, = struct.unpack(">H", r[18:20])
+        return struct.pack(">H", 0x000B) + hashlib.sha256(r[20:20 + size]).digest()
 
 
 def squat(tpm):
@@ -192,7 +219,7 @@ def unbound(tpm):
     """After a real provisioning boot: one flipped binding byte of a well-formed LREC."""
     record = bytearray(tpm.lrec())
     record[48] ^= 0x01
-    tpm.write_lrec(bytes(record))
+    tpm.write_record(LREC, bytes(record))
 
 
 # Power cuts after each step of the loader's provisioning sequence, in order.
@@ -218,7 +245,7 @@ def lrec_written(tpm, secret=None):
     """Power cut after writing LREC: HAUTH and a BOUND LREC, ownerAuth still empty."""
     secret = secret or os.urandom(64)
     cut(tpm, secret)
-    tpm.write_lrec(LREC_MAGIC + bytes(40) + hashlib.sha256(secret).digest()[:LREC_BINDING_LEN])
+    tpm.write_record(LREC, LREC_MAGIC + bytes(40) + hashlib.sha256(secret).digest()[:LREC_BINDING_LEN])
 
 
 def foreign_planted(tpm):
@@ -286,7 +313,25 @@ def clear(tpm):
     tpm.ok("Clear", struct.pack(">I", RH_PLATFORM), password())
 
 
-SEEDS = {"squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_squat,
+def update_provisioned(tpm):
+    """The update indices as REL-05 section 10.3 provisions them: floor 1, no trial, generation 1."""
+    tpm.define(RH_OWNER, TRIAL, ATTR_LREC, POLICY_WRITE)
+    tpm.define(RH_OWNER, CONFIRM, ATTR_LREC, POLICY_CONFIRM)
+    tpm.define(RH_OWNER, FLOOR, ATTR_LREC, POLICY_WRITE)
+    tpm.define(RH_OWNER, GEN, ATTR_GEN, POLICY_INCREMENT, size=8)
+    tpm.write_record(TRIAL, b"NOSTRL01" + bytes(56))
+    tpm.write_record(FLOOR, b"NOSFLR01" + struct.pack("<QQQ", 0, 1, 0) + bytes(32))
+    tpm.loader_nv("NV_Increment", GEN)
+
+
+def update_cleared(tpm):
+    """A provisioned TPM after TPM2_Clear: the same endorsement key, no update indices."""
+    update_provisioned(tpm)
+    clear(tpm)
+
+
+SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_cleared,
+         "squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_squat,
          "owner-squat-empty": owner_squat_empty, "da-counted": da_counted,
          "unbound": unbound, "hauth-defined": hauth_defined, "hauth-written": hauth_written,
          "cut": cut, "lrec-written": lrec_written, "lockout-cut": lockout_cut, "da-cut": da_cut,
@@ -298,8 +343,8 @@ SEEDS = {"squat": squat, "foreign-owner": foreign_owner, "owner-squat": owner_sq
 
 
 def observe(tpm):
-    """Public facts only: PERMANENT, the DA lockout counter, the HAUTH, LREC and ANCHOR0 public areas, and
-    digests of the non-secret LREC and anchor chain values."""
+    """Public facts only: PERMANENT, the DA lockout counter, the HAUTH, LREC, ANCHOR0 and update index
+    public areas, and digests of the non-secret values."""
     facts = {"permanent": tpm.property(PT_PERMANENT),
              "lockout_counter": tpm.property(PT_LOCKOUT_COUNTER)}
     for label, index in (("hauth", HAUTH), ("lrec", LREC), ("anchor", ANCHOR0)):
@@ -310,6 +355,12 @@ def observe(tpm):
         facts["lrec"]["sha256"] = hashlib.sha256(tpm.lrec()).hexdigest()
     if facts["anchor"].get("attributes", 0) & WRITTEN:
         facts["anchor"]["sha256"] = hashlib.sha256(tpm.anchor()).hexdigest()
+    for label, index in (("trial", TRIAL), ("confirm", CONFIRM), ("floor", FLOOR), ("gen", GEN)):
+        public = tpm.public(index)
+        if not isinstance(public, int):
+            facts[label] = {"attributes": public[0], "name": public[1].hex()}
+            if public[0] & WRITTEN:
+                facts[label]["value"] = tpm.value(index, 8 if index == GEN else 64).hex()
     return facts
 
 
@@ -364,6 +415,11 @@ def seed(binary, env, directory, name):
     with server(binary, env, directory) as tpm:
         SEEDS[name](tpm)
         return observe(tpm)
+
+
+def ek_name(binary, env, directory):
+    with server(binary, env, directory) as tpm:
+        return tpm.ek_name()
 
 
 def snapshot(binary, env, directory):

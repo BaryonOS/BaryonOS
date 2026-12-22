@@ -12,7 +12,9 @@ variable store is seeded by a real boot of the TEST loader (`signed-boot-test`)
 on slot A v1; `nvram-reset` keeps the fresh template. Each case passes only on
 the exact ordered loader/kernel markers and the raw exit, plus three no-write
 oracles: the store bytes, the floor-variable records in OVMF_VARS and, where a
-swtpm is attached, the `tpm_seed.observe` NV facts before and after.
+swtpm is attached, the `tpm_seed.observe` NV facts before and after, with the
+contents of the update indices. The endorsement key Name in an `ENROLL` record
+is computed by `tpm_seed`, not by the loader's code.
 Public TEST keys only; QEMU/TCG only."""
 from __future__ import annotations
 import argparse
@@ -46,8 +48,11 @@ FLOOR_1 = ("BOOT:FLOOR:1", "BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1")
 # signed but broken release); active: header hint; mutate: host tampering;
 # recovery: recovery slots 0 and 1 (r1 to r3; m2 is the broken release k2, which
 # must never run from there);
-# floor: seeded floor (None = fresh template); tpm: attach a swtpm; lines:
-# exact loader lines; boots: whether the healthy v1 kernel must run.
+# floor: seeded floor (None = fresh template); tpm: attach a swtpm, or the name
+# of its `tpm_seed` seed; enroll: the ENROLL record on the ESP, naming this TPM
+# ("own"), another one ("other") or with one changed signature byte ("forged");
+# rng: a virtio-rng device; lines: exact loader lines; boots: whether the healthy
+# v1 kernel must run.
 CASES = {
     "absent": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=False,
                    lines=(EMPTY_B, "BOOT:TPM:ABSENT", *FLOOR_1), boots=True),
@@ -107,6 +112,32 @@ CASES = {
                                  floor=1, tpm=True, recovery=("r2",),
                                  lines=(LOST_A, EMPTY_B, EMPTY_R1, "BOOT:TPM:FAULT", "BOOT:FAIL:NO_VALID_SLOT",
                                         "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
+    # REL-05 section 10.5: an ENROLL record on the ESP, and the proof that this TPM is the enrolled one.
+    "enrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
+                     enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
+    # Only a verified identity may start a trial, and not without an installed recovery image.
+    "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
+                                tpm="update-provisioned", enroll="own", rng=True,
+                                lines=(*FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:2"), boots=True),
+    "enrolled-cleared": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-cleared",
+                             enroll="own", rng=True, recovery=("r2",),
+                             lines=(EMPTY_B, EMPTY_R1, "BOOT:TPM:ANCHOR_LOST", "BOOT:FAIL:TPM_ANCHOR",
+                                    "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # The replacement TPM holds the same indices with the same contents: they are no evidence of identity.
+    "enrolled-replaced": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
+                              enroll="other", rng=True, recovery=("r2",),
+                              lines=(EMPTY_B, EMPTY_R1, "BOOT:FAIL:TPM_IDENTITY",
+                                     "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    "enrolled-forged": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
+                            enroll="forged", rng=True,
+                            lines=("BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_B, EMPTY_R0, EMPTY_R1,
+                                   "BOOT:FAIL:TPM_IDENTITY", REQUIRED), boots=False),
+    # Without firmware entropy there is no proof; the TPM is not used and no trial starts.
+    "enrolled-no-rng": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
+                            tpm="update-provisioned", enroll="own",
+                            lines=("BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1), boots=True),
+    "enrolled-absent": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=False, enroll="other",
+                            lines=(EMPTY_B, "BOOT:TPM:ABSENT:ENROLLED", *FLOOR_1), boots=True),
 }
 # Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
 DESKTOP_IMAGE = 6 * 1024 * 1024
@@ -198,12 +229,29 @@ def place(store: bytearray, region: str, name: str) -> None:
         store[start:start + size] = (OUT / file).read_bytes().ljust(size, b"\0")
 
 
-def boot(name, loader, state_dir, qemu, env, tpm_control=None):
+def enroll(env, state_dir, which: str, directory) -> bytes:
+    """A signed ENROLL record for the TPM in `directory`, or for another one."""
+    own = directory is not None and which != "other"
+    name = tpm_seed.ek_name(*run_tpm.swtpm(), directory if own else run_tpm.fresh_state())
+    path = state_dir / "ENROLL"
+    ru.update_tool(env, "enroll", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST",
+                   "--ek-name", name.hex(), "--serial", "1", "--min-floor", "1", "--out", str(path))
+    record = bytearray(path.read_bytes())
+    if which == "forged":
+        record[-1] ^= 1
+    return bytes(record)
+
+
+def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
     shutil.copy2(firmware()[0], run_dir / "OVMF_CODE.fd")
+    if enrollment is not None:
+        (run_dir / "esp/ENROLL").write_bytes(enrollment)
     args = ru.qemu_command(qemu, run_dir, state_dir)
+    if rng:
+        args += ["-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0"]
     if tpm_control is not None:
         args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
                  "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
@@ -253,14 +301,19 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
         timezone.utc).isoformat(), source_sha256=frozen, expected=expected_lines(case["lines"], case["boots"]),
         floor_records_before=[[s, a, d.hex()] for s, a, d in floor_records(vars_before)], passed=False)
     try:
+        directory = run_tpm.fresh_state() if case["tpm"] else None
+        if isinstance(case["tpm"], str):
+            tpm_seed.seed(*run_tpm.swtpm(), directory, case["tpm"])
+        options = dict(rng=case.get("rng", False))
+        if "enroll" in case:
+            options["enrollment"] = enroll(env, state_dir, case["enroll"], directory)
         if case["tpm"]:
-            directory = run_tpm.fresh_state()
             report["tpm_before"] = tpm_seed.snapshot(*run_tpm.swtpm(), directory)
             with run_tpm.backend(report, directory) as control:
-                report.update(boot(name, case["loader"], state_dir, qemu, env, control))
+                report.update(boot(name, case["loader"], state_dir, qemu, env, control, **options))
             report["tpm_after"] = tpm_seed.snapshot(*run_tpm.swtpm(), directory)
         else:
-            report.update(boot(name, case["loader"], state_dir, qemu, env))
+            report.update(boot(name, case["loader"], state_dir, qemu, env, **options))
         after, vars_after = (state_dir / "store.img").read_bytes(), vars_path.read_bytes()
         report.update(store_sha256=disk.sha256(after), store_unchanged=after == bytes(store),
                       floor_records_after=[[s, a, d.hex()] for s, a, d in floor_records(vars_after)])

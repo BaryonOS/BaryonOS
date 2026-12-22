@@ -650,6 +650,7 @@ dependencies = [
  "elf-loader-core",
  "nieuw-os-tpm-crb",
  "r-efi",
+ "tpm-session",
  "update-core",
 ]
 

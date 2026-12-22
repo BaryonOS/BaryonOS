@@ -1,8 +1,9 @@
 # ADR-B03-TPM-IDENTITY-20261222 — Proof that a TPM is the enrolled one
 
 **Status:** accepted within ADR-B03-PRODUCT-TPM-20261217 and REL-05 section 10.5
-(step S3b); independent review in the pull request that adds this file. Host
-libraries only: no loader, kernel or product profile uses them yet.
+(step S3b); independent review in the pull request that adds this file. The
+product loader of the TEST profile uses the proof (item 7). The kernel and the
+default loader do not.
 
 **Context:**
 
@@ -59,6 +60,27 @@ libraries only: no loader, kernel or product profile uses them yet.
    decides on this record: a revoked key is refused, and the version window of
    the key applies to the minimum floor in the record.
 
+7. **Loader.** `product-boot-test` reads `\ENROLL` from the ESP root before it
+   asks the TPM anything else than PCR 13, and gives `trial::product_step` one
+   of these observations:
+
+   | Observation | Class |
+   |---|---|
+   | no record | `UNENROLLED`; without a TPM `ABSENT` |
+   | record present, no TPM | `ABSENT:ENROLLED` |
+   | record unreadable or not signed | `MISMATCH`, with `BOOT:ENROLL:REJECTED:<reason>` |
+   | the TPM does not prove that it holds the recorded EK | `MISMATCH` |
+   | no `EFI_RNG_PROTOCOL`, or it fails | `FAULT`: the TPM is present but not usable, so only the slot at the UEFI floor boots and no trial starts |
+   | proven, PCR 13 not zero | `FAULT:PCR_DIRTY` |
+   | proven, an update index missing, refused or with another public area | `ANCHOR_LOST` |
+   | proven, all update indices as specified | the decision of REL-05 section 7 |
+
+   The update indices are read in the proven session, so their contents carry
+   the HMAC of the enrolled TPM. After the `CLOSED` extend the loader runs the
+   proof again and hands over only if PCR 13 then has the `CLOSED` value;
+   otherwise it stops with `BOOT:FAIL:TPM_EXTEND`. The loader still writes nothing; a plan with a
+   write stops with `BOOT:FAIL:PRODUCT_WRITE`.
+
 **Consequences:**
 
 - A replaced TPM, a TPM that only copies the enrolled public key, a changed
@@ -74,7 +96,12 @@ libraries only: no loader, kernel or product profile uses them yet.
 
 **Verification:** `crates/tpm-session/examples/swtpm.rs` runs the protocol on a
 disposable swtpm; `crates/tpm-session/tests/transcript.rs` replays that exchange
-and changes its bytes. Native cases C23 to C30 are not executed.
+and changes its bytes. `tools/run_product_boot.py` boots seven enrolled cases in
+QEMU with a disposable swtpm: proven, trial held, cleared, replaced by a TPM with
+the same index contents, forged record, no entropy and no TPM. In every case the
+store, the UEFI floor and the update indices are the same before and after. They
+cover the identity part of C23 and C24. The writes of C23, the higher and lower
+floors of C25 and C26, and C27 to C30 are not executed.
 
 **Rejected:**
 
@@ -85,5 +112,7 @@ and changes its bytes. Native cases C23 to C30 are not executed.
 - *The cryptography as an optional feature of `drivers/tpm-crb`:* feature
   unification could bring it into the kernel.
 
-**Rollback:** remove `crates/tpm-session`, the `enroll` module and command and
-the salted-session codecs. No stored data, NV index or boot path uses them yet.
+**Rollback:** remove the `ENROLL` reader and `prove` from the product loader,
+then `crates/tpm-session`, the `enroll` module and command and the
+salted-session codecs. Without a record on the ESP the loader behaves as before,
+and no NV index changes.
