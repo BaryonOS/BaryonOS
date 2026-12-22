@@ -412,7 +412,8 @@ def server(binary, env, directory: Path):
             shutdown(control)
     finally:
         try:
-            status = process.wait(timeout=5)
+            # A loaded runner needed more than five seconds once; the state is written before the exit.
+            status = process.wait(timeout=30)
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait(timeout=5)
