@@ -191,7 +191,7 @@ fn builders_and_bounds_cover_every_record_length_and_preserve_legacy_operations(
         (4, (40, 168)),
         (5, (0, 0)),
         (6, (0, 0)),
-        (7, (108, 108)),
+        (7, (112, 112)),
     ] {
         assert_eq!(wire::body_bounds(op), Some(expected));
     }

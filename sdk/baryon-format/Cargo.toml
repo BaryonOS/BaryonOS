@@ -8,6 +8,6 @@ publish = false
 blake3 = { version = "=1.8.9", default-features = false, features = ["pure","zeroize"] }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["zeroize"] }
-miniz_oxide = { version = "=0.8.9", default-features = false, features = ["with-alloc"] }
+miniz_oxide = { version = "=0.9.1", default-features = false, features = ["with-alloc"] }
 [target.'cfg(target_os = "none")'.dependencies]
 blake3 = { version = "=1.8.9", default-features = false, features = ["pure","no_sse2","no_sse41","no_avx2","no_avx512","no_neon","zeroize"] }

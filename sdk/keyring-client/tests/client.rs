@@ -113,7 +113,7 @@ impl Host {
                 &wire::status_body(
                     self.service.state() as u8,
                     self.service.reason() as u8,
-                    [self.service.keys_created(0), self.service.keys_created(1)],
+                    std::array::from_fn(|domain| self.service.keys_created(domain)),
                     self.service.counters.entropy_bytes,
                 ),
             ),
@@ -163,7 +163,8 @@ impl Host {
                 response[wire::HEADER] = 0x42;
             }
             Fault::ZeroStatusKeys => response[wire::HEADER + 2..wire::HEADER + 6].fill(0),
-            Fault::DecreasingEntropy => response[wire::HEADER + 6..wire::HEADER + 14]
+            Fault::DecreasingEntropy => response
+                [wire::HEADER + wire::STATUS_BODY - 8..wire::HEADER + wire::STATUS_BODY]
                 .copy_from_slice(&1024u64.to_le_bytes()),
             _ => {}
         }

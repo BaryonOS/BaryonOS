@@ -1,0 +1,105 @@
+# ADR-BYUF-PROJECT-SERVICE-20261222 — Confined project service for BYUF in the native release
+
+**Status:** The project owner allowed the service in the native release on 22 December 2026, under the conditions below. Builder decided items 1 to 11, the key domains and the restart behaviour the same day; this text is proposed for Builder's review. The open items are not decided. No native service exists yet.
+
+**Decision:** One confined ring-3 process holds the project keys and performs every cryptographic project operation. Files and other applications use projects only through it. The earlier limit to a local integration branch ends.
+
+## Owner conditions
+
+- Files and other unauthorised applications get no direct access to cryptographic keys.
+- Key management, storage, access control and cryptographic operations go through the confined service.
+- Least privilege, process isolation and explicit authorisation apply.
+- Protection against unauthorised access, key loss, data corruption, tampering and unintended disclosure is verified.
+- Recovery is safe and understandable, without back doors or weaker encryption.
+- Tests also cover crashes, power loss, restart, concurrent access, damaged files and an unavailable service.
+- Existing proven cryptographic primitives are used and the Security Floor holds.
+- Saving, opening, editing and restoring projects is verified inside the native OS.
+- The service enters the final release only after all applicable security and acceptance gates pass.
+
+Regular implementation within these conditions needs no further owner approval.
+
+## Architecture
+
+1. **Process.** A resident ring-3 process of its own, not code inside Files, the volume service or the key service. The kernel side follows `kernel/src/m2/m3/window_settings.rs`: an own slot after the existing ones and exact grants. A fault ends only this process. The core is `sdk/byuf-project`.
+2. **Client.** Files is the only client at first. Its identity is the endpoint minted by the kernel plus the process ID that init names, never a message field. Another client needs a separate decision.
+3. **Interface.** A typed protocol: create, open, read part, save with expected revision, search, export, close and lock. It has no generic seal, unseal, sign or key operation. It never returns keys, key indexes, nonces or key records.
+4. **Handles.** A handle is bound to sender, session epoch, object and revision. It ends on lock, close, service restart or a revision change.
+5. **Keys.** The service has its own exclusive KEY1 session and entropy endpoint. It does not share the volume service's ingress. Project keys stay separate from volume keys.
+6. **Durability.** Without durable key state the service refuses to create or save a project and states the reason. No desktop profile has durable key state today: `native-window-session-keylock` only adds the lock, and the profiles that store key state use a public test secret. The first profile is an additive test profile on `native-window-session-net`. Only that labelled profile may create projects without durable key state, with synthetic data, the public test secret and no confidentiality claim. Durable key state on the desktop is a prerequisite for the product profile. Builder owns it.
+7. **Data transfer.** Chunked IPC with the framing style of the existing volume session. The total length is bounded before the first chunk. Every chunk is bound to the handle and revision. No byte of a part is returned before the whole part is authenticated.
+8. **Failure.** When the service is absent, crashed or locked, Files shows the project as a locked item and offers a retry. The stored bytes stay unchanged. There is no fallback to plaintext or to the text editor.
+9. **Kernel ABI.** No change, unless a need is demonstrated.
+10. **Authorisation.** Files never issues its own rights. Init grants the Files endpoint for each signed-in session, for that user's project domain only. Restoring an older version, exporting plaintext and admitting a second client each need a one-use grant confirmed in the trusted shell, which reaches the service over its own endpoint. A restore grant names the object, its current revision and the version to restore. Search-only is a separate right that cannot read parts.
+11. **Restart.** The first version has no restart within a session, like `window_settings`. Files shows the project as locked and says that the system must be restarted. Unsaved text stays in the client, a staged upload is discarded and no old handle works again.
+
+## Key domains
+
+The key service has two domains with 16 key indexes each. An index is never reissued. Every endpoint of a domain can use every index in it, so a shared domain gives no separation of authority.
+
+| Option | Key-state blob | Recovery blob | Consequence |
+|---|---|---|---|
+| Reuse an existing domain | 120 bytes, unchanged | 76 bytes, unchanged | The project service and that domain's present user can use each other's keys. This conflicts with item 5. |
+| Three domains | 124 bytes | 78 bytes | Separate project keys, but two users would share the project domain. |
+| **Four domains (chosen)** | 128 bytes | 80 bytes | Separate project keys for each of two users. |
+
+Domains 0 and 1 stay as they are. Domains 2 and 3 hold the project keys of the first and second user. The sizes follow from the constants in `services/keyring/src/lib.rs` and `persistent.rs`. Key derivation includes the domain number, so existing keys keep their values.
+
+There is no migration reader. Builder found no product image that writes key-state version 1, only test profiles. The blob version is raised and version 1 is refused. If a shipped package that wrote version 1 is found, this decision must be reviewed first.
+
+One key per project does not fit. A project uses three keys (content, metadata and search), so 16 indexes would allow five projects over the lifetime of a domain, including deleted ones. Each user therefore has three fixed indexes. Every save creates three new random secrets, sealed under those indexes and bound to project, object and revision. The remaining indexes allow four later key rotations. After that the service refuses a rotation and says so.
+
+## Conditions for the integration
+
+- **Confirmation.** The shell reads the object's name and version from the volume before it asks the user to confirm a restore or export. It never shows text that Files supplies.
+- **Ending the service.** Only Files can send the lock request. A screen lock or sign-out must not depend on Files, so init or the shell must be able to end the service. In the first profile this ends the process.
+
+## Verified limits of the current services
+
+- **The volume service cannot limit an endpoint to one existing object.** Its bindings (`Full`, `ReadOnly` and `CreateOnly` in `services/volume/src/service.rs`) apply to a whole domain of eight objects. The project service must therefore enforce the granted object itself, on every request.
+- **Files can still overwrite or delete the stored project bytes**, because it holds a volume endpoint for the same domain. The project's encryption keeps the contents confidential, and authentication detects changed bytes. Neither preserves availability. The rule that Files only lists, renames, moves to Recently deleted and deletes a project is a rule in Files, not an enforced boundary. Enforcing it needs a change in the volume service.
+- **Space.** One object holds at most 65,536 bytes. The quota is 40 chunks (163,840 bytes) per domain, shared with the user's other documents and their older versions. The volume keeps two older versions and needs room for the new one beside them. Four versions of 40,960 bytes fit exactly.
+- **Messages.** One IPC payload is 256 bytes. The volume protocol carries 160 data bytes in each, so 64 KiB needs 410 messages.
+
+## Open items
+
+### A. Transfer performance
+
+A 64 KiB part must be measured natively before any faster mechanism is considered.
+
+### B. Recovery after key loss
+
+Project keys derive from the key service's master key, so the existing account recovery also restores access to projects. A separate copy of project keys would add another way in and is not proposed. If the device state and the recovery key are both lost, projects are unreadable. The product must say so before the first project is created. An exported copy remains usable on its own terms. The native recovery path and its wording are undecided.
+
+### C. Protection of the stored bytes against Files
+
+Files can overwrite or delete project bytes, as described above. This must be closed before the product profile includes the service. The costs below are estimates from the source; nothing has been built or measured.
+
+| Option in the volume service | Effect | Cost |
+|---|---|---|
+| A volume domain for projects, with an endpoint for the project service only | Files has no access to the bytes. Listing, renaming and deleting go through the project service. | One more domain changes the object table and its on-disk layout. The service protocol gains list, rename and delete. Files must combine two lists. |
+| A protected mark on an object, set only through the project service's endpoint | Files can list, rename and delete, but not write or restore contents. | A new field or bit in the object table, a new binding type and a check on every write path. Deletion by Files remains possible. |
+| A content check that refuses writes by Files to objects that start with the project signature | The smallest change, without a layout change. | The volume service must recognise a file format. Any program can create a file with that signature, so the check protects by content, not by authority. |
+
+The first option gives the clearest boundary. The choice belongs to Builder.
+
+**Condition for the product profile:** a corrupt read reported by the volume service must affect only that object. Today it closes the volume client and ends the service instance, so one damaged object makes every project unavailable until a restart. The test profile may keep this behaviour. A project that only fails authentication or format checks already refuses itself alone.
+
+### D. Space for larger projects
+
+Builder decided for the first test profile:
+
+- The service refuses a project above 40,960 stored bytes at create, save and restore.
+- If other documents take the remaining room, the save is refused. The stored project stays intact and open, and Files keeps the user's edits.
+- The service does not drop the oldest version when space is short, because that removes a recovery option without the user knowing.
+
+Host tests in `sdk/byuf-service` cover the first two points. A larger quota is a condition for the product profile. It needs a volume format change with its own ADR, owned by Builder.
+
+### E. Restart within a session
+
+If a later version restarts the service, one limit of the current code needs a solution. The random service refuses request numbers that it has already seen, and a new client session starts at 1. A restarted project service can then open projects but not save them while the key service keeps running. A host test in `sdk/byuf-service` records this.
+
+## Verification
+
+Host tests cannot replace the native acceptance cases in [BYUF.md](../implementation/BYUF.md). Before the product profile includes the service, the evidence must cover every owner condition above in a packaged guest, including power loss before and after a commit, a service crash with an open project, a second client, a forged or stale handle, and a cold restart followed by reopening.
+
+**Rollback:** Remove the service from the profile. Projects then appear as locked items with their bytes unchanged. Reverting the key domains makes key state of the raised version unreadable for the older code, which refuses it. Test images must then be created again.

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "bc75f45b03bcef071d291723bef9bf973a70e144",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/fr-s05-display-timeout",
+  "task": "Set screen blanking and automatic lock independently in Settings",
+  "criteria": [
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S05 product task 310. The packaged guest blanked and locked on separate timers, kept both choices across a cold start and showed only the lock screen when woken after the lock deadline. See docs/implementation/FR-R01-R04-INPUTS.md for the limits. Display power control, hardware and human evaluation remain open."
+}

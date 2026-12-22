@@ -1,8 +1,9 @@
 use super::*;
+mod golden;
 
 // In-memory, deterministic test doubles. The CLI exercises the service separately.
 #[derive(Default)]
-struct Ram(Vec<u8>);
+pub(crate) struct Ram(pub(crate) Vec<u8>);
 impl Storage for Ram {
     fn extent(&self) -> Result<u64> {
         Ok(self.0.len() as u64)
@@ -234,7 +235,7 @@ fn damaged_confirmed_prefix_is_never_trimmed() {
     assert_eq!(s.0, before);
 }
 
-fn portable() -> (Ram, Secret) {
+pub(crate) fn portable() -> (Ram, Secret) {
     let mut store = Ram::default();
     let mut rng = Ring::default();
     let mut parts = [
