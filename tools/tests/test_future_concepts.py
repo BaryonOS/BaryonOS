@@ -4,7 +4,7 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SIZES = {"A": 9, "B": 12, "C": 13, "D": 5, "E": 17, "F": 5, "G": 6, "H": 16, "I": 11, "J": 3}
 
 
@@ -16,7 +16,8 @@ class FutureConceptsTest(unittest.TestCase):
         self.assertEqual(ids, [f"{part}{n:02}" for part, size in SIZES.items() for n in range(1, size + 1)])
         for concept in concepts:
             with self.subTest(concept["id"]):
-                self.assertTrue(all(concept.values()))
+                self.assertTrue(all(value for key, value in concept.items() if key != "refs"))
+                self.assertEqual([ref for ref in concept["refs"] if not (ROOT / ref).exists()], [])
                 self.assertIn(concept["group"], data["groups"])
                 for field in ("fits_vision", "evidence", "feasible", "class", "decision", "priority"):
                     self.assertIn(concept[field], terms[field])
@@ -29,6 +30,7 @@ class FutureConceptsTest(unittest.TestCase):
             self.assertLessEqual(set(group["sources"]), set(data["sources"]))
         for foundation in data["foundations"]:
             self.assertLessEqual(set(foundation["serves"]), set(ids))
+            self.assertTrue(foundation["refs"] and all((ROOT / ref).exists() for ref in foundation["refs"]))
 
 
 if __name__ == "__main__":
