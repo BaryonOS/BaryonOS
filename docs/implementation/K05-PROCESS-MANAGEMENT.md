@@ -159,3 +159,110 @@ process; a system-wide service manager with policy follows later.
 - **Start word 0** carries, besides the mode, also the PID of the starter (from
   bit 8), so that worker and client accept control messages only from their
   supervisor. This is app protocol, not kernel authority.
+
+## 9. Recovery of product services: state and proposed order (22 December 2026)
+
+Status: **assessment and proposal**, not an implementation or an acceptance.
+Source: main `516700627`, by source reading and existing hosted virtual-machine
+runs. No fault injection was run for this section and no physical hardware was
+used. The desktop session does not use the K05 supervisor for its own services.
+
+### 9.1 What happens today
+
+The table covers the resident system services of `native-window-session-net`
+(`kernel/src/m2/m3/window_session.rs`: `observe_exit`, `observe_fault`,
+`survivable_fault`). Applications are contained and are not listed.
+
+| Service | After its own fault | Recovery class |
+|---|---|---|
+| Compositor | Replaced together with input source and policy; applications and unsaved work survive | Session preserved |
+| Settings | Ends; the compositor keeps local defaults; not restarted | One function interrupted |
+| Init, keyring, volume, input source, policy, network | Session stops | None: manual power cycle |
+| Kernel and linked drivers | System stops | None: manual power cycle |
+
+One of eight services recovers after its own fault, one may be lost and six stop
+the system. Three further facts limit recovery:
+
+- A fatal failure ends in `cli; hlt` (`serial::exit`). `power::reset` is used
+  only for a requested restart. No runtime watchdog was found.
+- Compositor recovery has a deadline of 6000 ticks (60 s), but no restart limit
+  or delay, and it detects an exit or fault, not a hang.
+- `crates/system-journal` defines bounded crash records; the desktop session does
+  not fill them and nothing persists them.
+
+A trial update that stops the kernel does not stay selected: `trial::step` plans
+the attempt record before handover and allows three attempts. Each such attempt
+needs a manual power cycle until a reset path exists (U12 in
+[B03-REL05-TRIAL-BOOT-TPM](B03-REL05-TRIAL-BOOT-TPM.md)).
+
+FR-O04 in [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md) requires service restart
+on storage errors while other applications stay responsive. A volume-service
+fault does not meet that in the desktop session.
+
+### 9.2 Proposed rules
+
+1. Before a service becomes restartable, its contract states which state may be
+   lost, who holds the rest, and how requests in flight end. An unknown write
+   result is never acknowledged or replayed.
+2. A replacement gets a new process identity and new epochs. Authority from the
+   failed instance is revoked, never copied from its memory.
+3. Restarts are bounded per service and per period. Past the limit the system
+   goes to a limited state or a controlled restart, not to another attempt.
+4. A kernel failure always leads to a controlled restart. A failed kernel does
+   not write to user storage. Repeated resets lead to the recovery route, so the
+   count must survive a reset.
+5. The Security Floor is identical in the normal, limited and recovery states.
+   Those three states are preferred over a ladder of security levels: each is a
+   fixed, testable set of permissions.
+6. A possibly compromised component does not judge its own integrity. The
+   verified loader and the TPM state decide what may start.
+7. An AI component may explain or suggest. It holds no recovery, launch or kernel
+   authority, and recovery works without it.
+
+### 9.3 Proposed order
+
+| Step | Work | Existing basis |
+|---|---|---|
+| A, first | Bounded reset after a fatal failure with a watchdog; restart limits; state contracts; persistent incident record | `power::reset`, `system-journal`, U12 |
+| B, extend | Restartable network, then volume and keyring; hang detection; kernel code cannot execute or silently access user memory, checked at boot | Service-group restart, K05, [#697](https://github.com/BaryonOS/BaryonOS/issues/697), [#1539](https://github.com/BaryonOS/BaryonOS/issues/1539) |
+| C, phased | Recovery environment; drivers outside the kernel with IOMMU; authenticated storage | [RECOVERY-UX](../design/RECOVERY-UX.md), FR-O05 |
+| D, research | Formal models of small state machines; hardware capabilities; kernel update without restart | None in the product |
+
+Network comes before volume and keyring because it holds the least state that
+must survive. Measurable criteria for steps A and B are in
+[TEST-STRATEGY](../TEST-STRATEGY.md#service-recovery-proposal-not-a-release-criterion).
+
+No step needs a second kernel, a hypervisor or a new supervision layer. Costs of
+moving drivers out of the kernel are unmeasured. User-facing text for the states
+recovered, limited, restart needed and recovery belongs to the design owner.
+
+### 9.4 Published evidence and its limits
+
+These results support the direction and prove nothing about this system.
+
+| Source | Shown | Limit that matters here |
+|---|---|---|
+| [MINIX 3, 2010](https://download.vusec.net/papers/login-2010.pdf) | 2.4 million faults injected into drivers, thousands of driver crashes, the system kept running in all trials | Only stateless drivers and servers recovered transparently; components with much internal state did not |
+| [MINIX 3, 2006](https://www.usenix.org/system/files/login/articles/618-herder.pdf) | Restart with exponential delay; 5 to 10% overhead against its predecessor with in-kernel drivers | Old hardware, untuned system; killing a component is not a representative fault |
+| [CuriOS, 2008](https://www.usenix.org/conference/osdi-08/curios-improving-reliability-through-operating-system-structure) | 87 to 100% of manifested errors recovered by keeping client state outside the server | One injected fault per run in an emulator; malicious modules are not considered |
+| [seL4 assumptions](https://sel4.systems/Verification/assumptions.html) | Formal proof of a small kernel | Assumes correct hardware, boot code and assembly, and DMA devices that are absent or behave; excludes timing channels |
+| [NIST SP 800-193](https://csrc.nist.gov/pubs/sp/800/193/final) | Separate roots of trust for update, detection and recovery | Covers platform firmware, so it guides the loader and recovery route, not service restart |
+| [NIST SP 800-160 Vol. 2 Rev. 1](https://csrc.nist.gov/pubs/sp/800/160/v2/r1/final) | Goals: anticipate, withstand, recover, adapt | Guidance to select from, not a measured result |
+| [Asterinas, 2025](https://www.usenix.org/conference/atc25/presentation/peng-yuke) | A small privileged Rust framework limits what memory safety depends on (abstract and search summary only) | Services share one kernel address space; it reduces memory errors and does not replace process restart |
+
+Recovery evidence of this kind covers accidental faults. After suspected
+compromise, a restart from a verified image with fresh authority is required.
+The Asterinas result supports keeping `unsafe` kernel code small; it does not
+change the order above.
+
+### 9.5 Reproducible builds
+
+`reproducibility.yml` builds the default profile and the product image twice on
+each of two runner images. The product package must be byte-identical within a
+runner, and its payload must match across runners except for declared firmware
+inputs. The [run on main `53f31dec4`](https://github.com/BaryonOS/BaryonOS/actions/runs/51103681027)
+passed. This makes an unexpected change in a release detectable. It covers one
+checkout path on one hosting provider, so an independent party has not confirmed
+it, and it says nothing about whether the source or compiler is trustworthy.
+Extending it needs an independent rebuild of the release image, not a new
+mechanism.
