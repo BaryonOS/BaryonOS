@@ -5,5 +5,5 @@
   "branch": "claude/smp-two-jobs",
   "task": "Balance the two SMP jobs and shorten the lock contention test",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The M3 process profiles run in the second SMP job, and the lock contention test uses as many threads as the machine has cores. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. The M3 process profiles run in the second SMP job, and waiting threads of the lock contention test yield. No criterion or acceptance requirement changes."
 }

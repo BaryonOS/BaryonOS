@@ -283,17 +283,17 @@ mod tests {
 
     #[test]
     fn mutual_exclusion_under_contention() {
-        // No more threads than cores: a waiter then rarely spins for a ticket holder that is
-        // not running. Eight threads on the four cores of a hosted runner took minutes.
-        let threads = thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 8));
-        const ROUNDS: u64 = 40_000;
+        const THREADS: usize = 8;
+        const ROUNDS: u64 = 20_000;
         let lock = Arc::new(TicketLock::new((0u64, 0u32)));
-        let workers: Vec<_> = (0..threads)
+        let workers: Vec<_> = (0..THREADS)
             .map(|_| {
                 let lock = Arc::clone(&lock);
                 thread::spawn(move || {
                     for round in 0..ROUNDS {
-                        let mut guard = lock.lock();
+                        // Yield while waiting: with fewer cores than threads, the next ticket
+                        // holder may not be running, and a pure spin then takes minutes.
+                        let mut guard = lock.lock_with(thread::yield_now);
                         guard.1 += 1;
                         assert_eq!(guard.1, 1, "two holders inside the lock");
                         // Split read/write widens the window a broken lock would lose.
@@ -308,7 +308,7 @@ mod tests {
             })
             .collect();
         workers.into_iter().for_each(|w| w.join().unwrap());
-        assert_eq!(lock.lock().0, threads as u64 * ROUNDS);
+        assert_eq!(lock.lock().0, THREADS as u64 * ROUNDS);
     }
 
     #[test]
