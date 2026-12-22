@@ -255,7 +255,9 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
         (run_dir / "esp/ENROLL").write_bytes(enrollment)
     args = ru.qemu_command(qemu, run_dir, state_dir)
     if rng:
-        args += ["-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0"]
+        # A fixed slot, so that the boot disk stays where the seed boot found it (OVMF 2024.02 tries its shell first).
+        args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
+                 "-device", "virtio-rng-pci,rng=rng0,addr=0x6"]
     if tpm_control is not None:
         args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
                  "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
