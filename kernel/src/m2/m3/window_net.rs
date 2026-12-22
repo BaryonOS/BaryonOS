@@ -111,7 +111,9 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
 
 /// Samples the service's lease report when it is consistent (even sequence)
 /// and prints the record on every change. Untrusted words may only change
-/// what is displayed; they never select a grant, PID or kernel action.
+/// what is displayed and the address offered to a replacement of the same
+/// service, which it could request itself; they never select a grant, PID or
+/// kernel action.
 pub(super) fn poll(s: &mut State) {
     tick(s);
     if s.processes[NET].status == Status::Dead {

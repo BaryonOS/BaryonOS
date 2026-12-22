@@ -29,7 +29,7 @@ The kernel stops the network device after a device error, such as a transmit tim
 A replacement of the network service asks the DHCP server for the address of the service before it (the request of RFC 2131 section 4.3.2 for a client that knows its address). It does not search again and does not wait the random one to ten seconds of a first start, because that wait spreads machines that start together.
 
 - The kernel hands the address over in the start record of the service. It is a request and grants nothing: the server and the conflict probe decide.
-- The kernel hands over only an address that was reported on the link generation that was current while the device still ran. Another network must not learn the address. The device is stopped between the two services, so a change of network in that gap is not seen.
+- The kernel hands over only an address that was reported on the link generation that was current while the device still ran. Another network must not learn the address. The device is stopped between the two services, so a change of network in that gap is not seen. The gap is at most the two seconds of the table; a later change that lengthens it must drop the address, because it would then be sent once on a network that may be another one (RFC 7844, section 3).
 - The service uses the address for its first link only. A refusal, or two seconds without an answer, leads to a normal start at once.
 - The conflict probe of RFC 5227 is not shortened. In the virtual machine the address was in use again 5.3 seconds after the request (4 to 7 seconds by design), so the target of five seconds for one service is not met by this.
 
