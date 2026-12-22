@@ -319,29 +319,31 @@ Security Floor and enqueue autonomy unchanged.
   before a push, an enqueue or a repair. No continuous polling and no waiting
   subagents.
 - Who reads a pull request before its owner queues it (working agreement of
-  the project coordinator, 22 December 2026; not an owner decision; `AGENTS.md`
-  and the ADRs prevail where they differ):
+  the project coordinator, 22 December 2026, within the existing rules; not an
+  owner decision on this text). The project owner's instructions of that day,
+  maximum autonomous and parallel progress and subagents per workstream, set
+  aside the soft default of one reviewer, as `AGENTS.md` (Collaboration)
+  allows:
   - An ordinary pull request: one subagent of the owning workstream with a
     clean context. It receives the diff, the requirements and the rules, not
     the author's explanation or conclusion. It only reads, looks for faults and
-    changes nothing. The owner repairs or answers each finding and posts the
-    outcome as one comment, which says that the reader was a subagent of the
-    same workstream. That reading is not an independent review. A routine
-    correction afterwards needs no new reading (`AGENTS.md`, Collaboration).
+    changes nothing.
   - A pull request that changes a protected file: the review by someone other
-    than the merging workstream stays as `AGENTS.md` requires it (Progress on
-    GitHub, Limits), with the exceptions named there. The subagent's reading
-    does not replace it.
+    than the merging workstream, as `AGENTS.md` requires it (Progress on
+    GitHub, Limits), with the exceptions named there. A subagent may read it
+    as well; that does not replace the review.
   - A pull request that changes behaviour in the kernel, security,
     cryptography, a storage format or a shared interface: the subagent and one
-    other workstream, in any order. The owner asks the interface owner where
-    ADR-DOMAINS-COLLABORATION-20261203 names one, otherwise another
-    workstream. This is one reader more than the soft default in `AGENTS.md`
-    (Collaboration) and applies to these areas only.
+    other workstream, in any order. One outside reader serves this and a
+    protected file together. The decision right of an interface owner under
+    ADR-DOMAINS-COLLABORATION-20261203 is unchanged.
 
-  No check verifies a reading and no workstream waits for another one's
-  subagent. Required checks, acceptance gates and merge conditions are
-  unchanged.
+  The pull-request owner repairs or answers each finding of each reader and
+  posts the outcome as one comment. For a subagent the comment says that the
+  reader belonged to the same workstream; that reading is not an independent
+  review. A routine correction afterwards needs no new reading. No check
+  enforces a reading: required checks, acceptance gates and merge conditions
+  are unchanged.
 - Never idle on the merge queue or on reviews (project owner, 2 December 2026
   16:30Z,
   [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
