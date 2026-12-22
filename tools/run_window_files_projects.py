@@ -18,7 +18,9 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 * on the same damaged disk an allowance brings the older version back, the damaged one stays in the
   history, and an export that is allowed saves an ordinary document with the text of the other file;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
-  and still saves an ordinary document.
+  and still saves an ordinary document;
+* the language is changed in Settings while a changed text is open. Files says in Dutch that it is
+  not saved, the text is the same, and it is saved. The next start is in Dutch and shows that text.
 
 With kernel feature test-window-session-projects-files-end the service faults after it has the text
 of a first save and before it stores it. The text must stay on screen, no protected file may exist,
@@ -39,7 +41,8 @@ With kernel feature test-window-session-projects-files-closed the service closes
 the handle that gives a new shell its link, and the shell ends. The desktop comes back, that question
 and an export are refused without a dialog, and the file and a setting can still be saved.
 
-What the screen says is compared with stored fingerprints of the status line (English, 1280x720).
+What the screen says is compared with stored fingerprints of the status line (1280x720; English, and
+Dutch after the change of language).
 A shown text is compared with the screen on which it was typed. Power cuts are in
 run_window_projects.py; pointer input, other languages and sizes, and hardware are outside this gate."""
 from __future__ import annotations
@@ -90,15 +93,15 @@ SAYS = {
     "no export now": "8dac61647e4c9b71",  # The same, under the editor.
     "restored": "877245240813114a",  # Earlier content saved as a new revision.
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
-    "unsaved nl": "",  # Niet-opgeslagen wijzigingen.
-    "saved nl": "",  # Opgeslagen op dit apparaat.
+    "unsaved nl": "0d83ba599d37346c",  # Niet-opgeslagen wijzigingen.
+    "saved nl": "680e8c76a3bc7522",  # Opgeslagen op dit apparaat.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
 ROWS = (110, 226, 440, 250)  # the first name in the list
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
-PROTECTED_NL = ""  # The same heading in Dutch.
+PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "cde53aceb4c2550f"  # orchard notes
 
 
@@ -438,6 +441,7 @@ def language(start, image: bytes) -> None:
         files.protected()
         files.keys("tab", "ret")
         files.says("opened")
+        files.keys("end")
         files.type(" later")
         text = line(files.says("unsaved"))
         files.keys(*run_settings.LANGUAGE_KEYS, "esc")
@@ -452,6 +456,8 @@ def language(start, image: bytes) -> None:
         files.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
         files.until("protected files", lambda: fingerprint(files.frame(), HEADING) == PROTECTED_NL)
         files.keys("tab", "ret")
+        files.until("the open document", lambda: fingerprint(files.frame(), HEADING) != PROTECTED_NL)
+        files.keys("end")  # the caret hides part of a letter elsewhere
         files.until("the same text", lambda: line(files.frame()) == text)
         files.stop()
 

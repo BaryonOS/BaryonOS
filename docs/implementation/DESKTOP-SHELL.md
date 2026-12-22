@@ -142,6 +142,8 @@ every open window follows without a restart ([#1625](https://github.com/BaryonOS
   being edited, the caret, open files and questions that wait for an answer stay.
 - The reset of the settings keeps the language, so that the person can still read
   the screen.
+- The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
+  changes the language with an unsaved text open, saves it and starts again.
 - The image holds English and Dutch at first. Texts in a rendered PDF page and in
   the command-line examples still follow the image. The table editor is always in
   English until its texts are in the shared list.
