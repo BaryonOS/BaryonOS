@@ -53,7 +53,10 @@ impl Iterator for Side<'_> {
     type Item = Span;
     fn next(&mut self) -> Option<Span> {
         let start = self.next?;
-        let end = self.text[start..].find('\n').map(|at| start + at);
+        let end = self.text.as_bytes()[start..]
+            .iter()
+            .position(|byte| *byte == b'\n')
+            .map(|at| start + at);
         self.next = end.map(|end| end + 1);
         self.number += 1;
         Some((start, end.unwrap_or(self.text.len())))
@@ -94,7 +97,7 @@ impl Rows<'_> {
                 };
                 let line = self.current.line(x);
                 // Blank lines are everywhere and do not show where texts meet.
-                if !line.trim().is_empty() && line == self.proposed.line(y) {
+                if line.bytes().any(|byte| byte > b' ') && line == self.proposed.line(y) {
                     self.changed = a.min(b);
                     self.only_current = a - self.changed;
                     self.only_proposed = b - self.changed;
@@ -108,52 +111,44 @@ impl Rows<'_> {
 impl Iterator for Rows<'_> {
     type Item = Row;
     fn next(&mut self) -> Option<Row> {
+        let mut kind = Kind::Changed;
         if self.changed + self.only_current + self.only_proposed == 0 {
             let (mut current, mut proposed) = (self.current, self.proposed);
             match (current.next(), proposed.next()) {
                 (None, None) => return None,
                 (Some(_), None) => self.only_current = 1,
                 (None, Some(_)) => self.only_proposed = 1,
-                (Some(a), Some(b)) if current.line(a) == proposed.line(b) => {
-                    (self.current, self.proposed) = (current, proposed);
-                    return Some(Row {
-                        kind: Kind::Same,
-                        number: current.number,
-                        current: Some(a),
-                        proposed: Some(b),
-                    });
-                }
+                (Some(a), Some(b)) if current.line(a) == proposed.line(b) => kind = Kind::Same,
                 _ => self.meet(),
             }
         }
-        if self.changed > 0 {
+        if kind == Kind::Same {
+        } else if self.changed > 0 {
             self.changed -= 1;
-            let (current, proposed) = (self.current.next(), self.proposed.next());
-            Some(Row {
-                kind: Kind::Changed,
-                number: self.current.number,
-                current,
-                proposed,
-            })
         } else if self.only_current > 0 {
             self.only_current -= 1;
-            let current = self.current.next();
-            Some(Row {
-                kind: Kind::OnlyCurrent,
-                number: self.current.number,
-                current,
-                proposed: None,
-            })
+            kind = Kind::OnlyCurrent;
         } else {
             self.only_proposed -= 1;
-            let proposed = self.proposed.next();
-            Some(Row {
-                kind: Kind::OnlyProposed,
-                number: self.proposed.number,
-                current: None,
-                proposed,
-            })
+            kind = Kind::OnlyProposed;
         }
+        let (mut current, mut proposed) = (None, None);
+        if kind != Kind::OnlyProposed {
+            current = self.current.next();
+        }
+        if kind != Kind::OnlyCurrent {
+            proposed = self.proposed.next();
+        }
+        Some(Row {
+            kind,
+            number: if current.is_some() {
+                self.current.number
+            } else {
+                self.proposed.number
+            },
+            current,
+            proposed,
+        })
     }
 }
 
@@ -272,33 +267,16 @@ impl Page {
                     page.push(Line::Caption(row), rows);
                 }
                 let mut left = wrap(current, row.current, metrics);
-                let mut right = wrap(proposed, row.proposed, metrics);
-                if stacked {
-                    for current in left {
-                        page.push(
-                            Line::Text {
-                                row,
-                                current: Some(current),
-                                proposed: None,
-                            },
-                            rows,
-                        );
-                    }
-                    // An equal line needs no second copy below the first.
-                    for proposed in right.filter(|_| !same) {
-                        page.push(
-                            Line::Text {
-                                row,
-                                current: None,
-                                proposed: Some(proposed),
-                            },
-                            rows,
-                        );
-                    }
-                    continue;
-                }
+                // An equal line needs no second copy below the first.
+                let below = if stacked && same { None } else { row.proposed };
+                let mut right = wrap(proposed, below, metrics);
                 loop {
-                    let (current, proposed) = (left.next(), right.next());
+                    let current = left.next();
+                    let proposed = if stacked && current.is_some() {
+                        None
+                    } else {
+                        right.next()
+                    };
                     if current.is_none() && proposed.is_none() {
                         break;
                     }
@@ -337,7 +315,11 @@ fn wrap(
             .find(|cell| cell.position.row > 0)
             .map(|cell| start + cell.start)
             // After the last space, unless one word fills the whole line.
-            .map(|cut| text[start..cut].rfind(' ').map_or(cut, |at| start + at + 1));
+            .map(|cut| {
+                let spaces = &text.as_bytes()[start..cut];
+                let space = spaces.iter().rposition(|byte| *byte == b' ');
+                space.map_or(cut, |at| start + at + 1)
+            });
         rest = cut.map(|cut| (cut, end));
         Some((start, cut.unwrap_or(end)))
     })
