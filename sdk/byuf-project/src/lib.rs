@@ -69,6 +69,17 @@ impl Part {
     }
 }
 
+/// The user's approval to replace one exact version by one exact older version.
+/// Construct it only after an explicit choice. It is consumed by one attempt.
+#[derive(Debug, PartialEq, Eq)]
+pub struct RecoveryGrant {
+    pub object: u64,
+    /// The object revision that was current when the user chose.
+    pub current: u64,
+    /// The content revision of the retained version to restore.
+    pub version: u64,
+}
+
 struct Buffer<'a> {
     source: &'a [u8],
     encoded: Vec<u8>,
@@ -272,15 +283,14 @@ impl<T: Transport> Broker<T> {
         self.commit(doc, parts, parity, rng)
     }
 
-    /// Restore an older version of the open document. `selector` 1 is the most
-    /// recent retained version. The old bytes are bound to their own revision,
-    /// so authenticate all of them there and seal the parts as a new revision.
-    /// The current version may be damaged and stays in the history. The v7
-    /// RESTORE operation must not be used: its copy cannot be opened.
+    /// Restore an older version of the open document. The old bytes are bound to
+    /// their own revision, so authenticate all of them there and seal the parts
+    /// as a new revision. The current version may be damaged and stays in the
+    /// history. The v7 RESTORE operation must not be used: its copy cannot be opened.
     pub fn restore<V: Volume>(
         &mut self,
         doc: &mut DocumentSession<'_, V>,
-        selector: usize,
+        grant: RecoveryGrant,
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<SaveOutcome> {
         self.permit(Domain::Content)?;
@@ -291,16 +301,24 @@ impl<T: Transport> Broker<T> {
         let draft = doc.draft().ok_or(StorageError::NotLoaded)?;
         let loaded = draft.loaded_revision;
         self.check_object(draft.object)?;
+        self.check_object(grant.object)?;
         let stat = doc.metadata()?;
-        let mut old = vec![0; MAX_BYTES];
-        let n = doc.read_history(loaded, selector, &mut old)?;
-        // The read above proved that `loaded` is current and `selector` exists.
-        if stat.revision != loaded {
+        if stat.revision != loaded || grant.current != loaded {
             return Err(StorageError::Conflict.into());
         }
-        let version = stat.history[selector - 1].revision;
+        let retained = &stat.history[..stat.history_count];
+        let selector = retained
+            .iter()
+            .position(|v| v.revision == grant.version)
+            .ok_or(StorageError::NotFound {
+                object: grant.object,
+                revision: grant.version,
+            })?
+            + 1;
+        let mut old = vec![0; MAX_BYTES];
+        let n = doc.read_history(loaded, selector, &mut old)?;
         let (markdown, png, index, parity) =
-            self.authenticated(&old[..n], version, |p, s, k| {
+            self.authenticated(&old[..n], grant.version, |p, s, k| {
                 p.verify(s, k)?;
                 let png = match p.blocks(IMAGE) {
                     0 => Bytes::default(),

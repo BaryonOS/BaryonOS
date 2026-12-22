@@ -89,10 +89,12 @@ release acceptance retain their separate evidence requirements.
   on failure and continue to reject unapproved rollback. A service restart
   on the same revision does not exercise this case.
 - [`Broker::restore`](../../sdk/byuf-project/src/lib.rs) is that path for
-  the history of an open project. It authenticates every part under the
-  original revision and seals a new revision. A host test covers reopening,
-  missing grants, failed entropy, a stale session and an unreadable current
-  version. Files cannot reach it before the project service exists.
+  the history of an open project. A one-use grant names the object, its
+  current revision and the version to restore. The operation authenticates
+  every part under the original revision and seals a new revision. A host
+  test covers reopening, wrong or missing grants, failed entropy, a stale
+  session and an unreadable current version. Files cannot reach it before
+  the project service exists.
   Recovery from Recently deleted still lacks an equivalent operation.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
