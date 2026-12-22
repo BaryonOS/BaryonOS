@@ -34,6 +34,11 @@ FEATURE = "native-window-session-probe"
 KEYLOCK_FEATURE = "native-window-session-keylock"
 AUTH_FEATURE = "native-window-session-auth"
 AUTH_QUERY = b"WINDOW:AUTH:EPOCH_QUERY:PASS"
+# TEST leaf: the AUTH process enrols and unlocks over syscall 0x94 and a disposable swtpm.
+AUTH_TPM_FEATURE = "test-window-session-auth-tpm"
+AUTH_TPM_CASES = tuple(f"WINDOW:AUTHTPM:{case}:PASS".encode()
+                       for case in ("ENROL", "UNLOCK", "WRONG_SECRET", "WRONG_LENGTH", "UNKNOWN_OPERATION",
+                                    "BUSY", "FOREIGN_CALLER"))
 # U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
 ASSIST_FEATURE = "test-window-session-assist"
 ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
@@ -587,6 +592,16 @@ def check_auth_shutdown(raw: bytes, status: int) -> None:
         raise ValueError("Missing, repeated or out-of-order AUTH epoch query")
 
 
+def check_auth_tpm(raw: bytes) -> None:
+    """Every case once, over a TPM that the kernel found usable and never gave up."""
+    lines = raw.split(b"\n")[:-1]
+    for line in (b"TPMCRB:READY", *AUTH_TPM_CASES):
+        if lines.count(line) != 1:
+            raise ValueError(f"Missing or repeated AUTH_TPM case {line.decode()}")
+    if b"TPMCRB:UNAVAILABLE:" in raw:
+        raise ValueError("The kernel gave up the TPM")
+
+
 def check_assist_shutdown(raw: bytes, status: int) -> None:
     """Require every kernel-judged 0xD5 case before LOCK and the broker's end by
     session retirement before cleanup. Never the mask, key or broker PID (C5)."""
@@ -618,7 +633,8 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
         if scale != 1:
             raise ValueError("The read-only profile requires the 100% profile")
         loader = "desktop-mode"
-    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE, ASSIST_FEATURE):
+    elif feature in ("native-session-route", XHCI_SESSION_FEATURE, KEYLOCK_FEATURE, AUTH_FEATURE, AUTH_TPM_FEATURE,
+                     ASSIST_FEATURE):
         if scale != 1:
             raise ValueError("This session profile requires 100% scale")
         loader = "desktop-mode"
@@ -634,7 +650,7 @@ def validate_build(frozen: str, feature: str = FEATURE, scale: int = 1) -> dict:
                          f"manifest fields that differ: {', '.join(mismatched)}")
     check_esp(BUILD / "esp", manifest)
     apps = manifest.get("materiaal", {}).get("apps", [])
-    expected_apps = (NAMES | {"window-auth"} if feature == AUTH_FEATURE else
+    expected_apps = (NAMES | {"window-auth"} if feature in (AUTH_FEATURE, AUTH_TPM_FEATURE) else
                      NAMES | {"window-assist"} if feature == ASSIST_FEATURE else NAMES)
     if len(apps) != len(expected_apps) or {a["name"] for a in apps} != expected_apps:
         raise ValueError("Wrong native app set")
@@ -673,7 +689,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
         readonly_parent: Path | None = None, readonly_mode: bool = False, av: bool = False,
         xhci_session: bool = False, leaf_loss: bool = False, keylock_shutdown: bool = False,
         auth_shutdown: bool = False, assist_shutdown: bool = False, foreign_disk: str | None = None,
-        foreign_marked: bool = False) -> dict:
+        foreign_marked: bool = False, tpm: Path | None = None) -> dict:
+    if tpm is not None and (not smoke or foreign_disk or keylock_shutdown or auth_shutdown or assist_shutdown):
+        raise ValueError("The AUTH_TPM cases are a plain smoke leg")
     if foreign_disk is not None and (not smoke or foreign_disk not in volume_disk.FOREIGN_SIGNATURES
                                      or xhci_session or readonly or library
                                      or keylock_shutdown or auth_shutdown or assist_shutdown):
@@ -718,7 +736,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     calculator = calculator_recall or calculator_undo or calculator_result
     width, height, body, calculator_body = profile_geometry(scale)
     switcher_bounds = switcher_geometry(scale)[4]
-    feature = (AUTH_FEATURE if auth_shutdown else ASSIST_FEATURE if assist_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
+    feature = (AUTH_TPM_FEATURE if tpm else AUTH_FEATURE if auth_shutdown else ASSIST_FEATURE if assist_shutdown else KEYLOCK_FEATURE if keylock_shutdown else XHCI_SESSION_FEATURE if xhci_session else "native-session-route" if session_route else READONLY_MODE_FEATURE if readonly_mode else
                READONLY_FEATURE if readonly else
                "native-window-session-hidpi-probe" if scale == 2 else FEATURE)
     diagnostic = smoke or recovery_handshake or session_route or library or readonly
@@ -778,6 +796,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if av:
         # Opt-in FR-H01/FR-H02 devices at fixed slots 00:09/00:08; the default line is unchanged.
         command += session_av_devices(".")
+    if tpm is not None:
+        from run_window_session_net import tpm_args
+        command += tpm_args(tpm, directory)
     if parent is not None and (parent["qemu_sha256"] != qemu_hash or parent["command"] != command):
         raise ValueError("Cold library emulator or configuration differs from parent")
     start = time.monotonic()
@@ -951,7 +972,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 move(x, y); button(True); button(False)
                 observe("mouse focus", lambda raw: comp(raw).get("GENERATION") == group_generation[0] and comp(raw).get("FOCUSED") == index)
 
-            initial = None if recovery_handshake or session_route or library or readonly or keylock_shutdown else wait("boot", lambda raw, s: all(s.values()) and 31 in numbers(raw, "WINDOW:INITMASK"))
+            initial = None if recovery_handshake or session_route or library or readonly or keylock_shutdown or tpm else wait("boot", lambda raw, s: all(s.values()) and 31 in numbers(raw, "WINDOW:INITMASK"))
             if library or readonly:
                 observe("library app frames", lambda raw:
                     all(snapshots(raw, role) for role in ("MATERIAL", "CALCULATOR"))
@@ -1044,6 +1065,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 report["handshake"] = {"before": before, "after": comp(raw),
                                        "seconds": time.monotonic() - start,
                                        "scope": "actual group rebind only; no full-frame, work, disk or cleanup acceptance"}
+                control.command("quit")
+            elif tpm is not None:
+                observe("AUTH_TPM cases", lambda raw: all(case + b"\n" in raw for case in AUTH_TPM_CASES))
                 control.command("quit")
             elif keylock_shutdown:
                 raw = observe("window init readiness", lambda raw: 31 in numbers(raw, "WINDOW:INITMASK")
@@ -1900,6 +1924,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             elif diagnostic:
                 if process.returncode != 0:
                     raise ValueError("Smoke QEMU quit failed")
+                if tpm is not None:
+                    check_auth_tpm(raw)
+                    report["auth_tpm_cases"] = [case.decode() for case in AUTH_TPM_CASES]
             else:
                 if process.returncode != 33 or not raw.endswith(b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n"):
                     raise ValueError("Missing actual cleanup/normal exit")
@@ -2012,6 +2039,17 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     return report
 
 
+def run_auth_tpm(**options) -> dict:
+    from run_tpm import backend  # only this path needs swtpm
+    record: dict = {}
+    with backend(record) as control:
+        report = run(smoke=True, tpm=control, **options)
+    report["tpm"] = record["backend"]
+    publish_json(BUILD / "window-session-report.json", report)
+    print("\n".join(report.get("auth_tpm_cases", [])), flush=True)
+    return report
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timeout", type=int, default=600)
@@ -2024,6 +2062,8 @@ if __name__ == "__main__":
                         help="With --foreign-disk: the scope also carries the Baryon format marker; the volume must serve")
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
+    parser.add_argument("--auth-tpm", action="store_true",
+                        help="TEST enrolment, unlock and refusals over syscall 0x94 with a disposable swtpm; no shutdown claim")
     parser.add_argument("--assist-shutdown", action="store_true",
                         help="With --smoke-only, require the kernel-judged 0xD5 ASSIST cases and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",
@@ -2050,6 +2090,9 @@ if __name__ == "__main__":
         parser.error("--leaf-loss needs --workspace")
     if args.foreign_marked and args.foreign_disk is None:
         parser.error("--foreign-marked needs --foreign-disk")
+    if args.auth_tpm:
+        raise SystemExit(0 if run_auth_tpm(timeout=args.timeout, bios_rom=args.bios_rom,
+                                           vga_rom=args.vga_rom)["passed"] else 1)
     raise SystemExit(0 if run(timeout=args.timeout, bios_rom=args.bios_rom, vga_rom=args.vga_rom,
                             smoke=args.smoke_only, recovery_handshake=args.recovery_handshake_only,
                             clipboard=args.clipboard, workspace=args.workspace,

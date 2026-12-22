@@ -1,0 +1,546 @@
+//! The decisions behind syscall `0x94 AUTH_TPM(op, pointer, length, 0, phase, 0)`,
+//! pure so the host tests them. The kernel file `tpm_auth.rs` only copies
+//! memory and moves the commands of the operation to the TPM.
+//!
+//! Phase 0 submits the request, phase 1 collects the reply. The result is 0,
+//! the positive response code of a TPM that refused, or a [`Denied`] code.
+//! Lengths are fixed per operation. There is one operation at a time; it
+//! belongs to one AUTH instance in one lock epoch and is over at its deadline,
+//! collected or not.
+use crate::auth_signal::Holder;
+
+/// 10 s at 100 Hz, from the submit to the collected reply.
+pub const TOTAL_TICKS: u64 = 1_000;
+
+/// The values are those of the kernel's call errors (`capability_core::Error`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i64)]
+pub enum Denied {
+    /// Unknown operation or phase, a non-zero unused argument, or a request
+    /// that no TPM can take.
+    Invalid = -1,
+    /// The user memory is not the caller's.
+    Fault = -3,
+    /// Nothing of this caller to collect.
+    Nothing = -4,
+    /// Not the AUTH instance, or no enrolment right.
+    Access = -5,
+    Busy = -7,
+    /// Not finished: collect again.
+    Again = -8,
+    /// The TPM is absent or quarantined, or did not finish in time. The
+    /// operation can have taken effect.
+    Unavailable = -9,
+    Length = -11,
+}
+
+/// The fixed lengths of one operation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lengths {
+    pub request: usize,
+    pub reply: usize,
+}
+
+/// What the kernel must copy, in full or not at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Copy {
+    Request,
+    Reply,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Reply,
+    Refused(u32),
+    Unavailable,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    Queued,
+    Running,
+    Done(Outcome),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Operation {
+    number: u64,
+    /// None: discarded, runs only to its end.
+    holder: Option<Holder>,
+    deadline: u64,
+    stop: bool,
+    stage: Stage,
+}
+
+/// Creating the keys, defining the epoch counter and sealing: operations 2, 3,
+/// 4 and 7. The kernel checks these numbers against the driver.
+pub const fn enrols(number: u64) -> bool {
+    matches!(number, 2 | 3 | 4 | 7)
+}
+
+#[derive(Default)]
+pub struct AuthTpm {
+    enroller: Option<u64>,
+    operation: Option<Operation>,
+}
+
+impl AuthTpm {
+    pub const fn new() -> Self {
+        Self {
+            enroller: None,
+            operation: None,
+        }
+    }
+
+    /// Kernel launch path of AUTH: the only source of the enrolment right. A
+    /// launch without it takes the right from the earlier instance.
+    pub fn launched(&mut self, pid: u64, enrol: bool) {
+        self.enroller = enrol.then_some(pid);
+    }
+
+    /// The whole call. `holder` is the calling process if it is the AUTH
+    /// instance, `lengths` those of operation `args[0]` if it exists. State
+    /// changes only after `copy` succeeded.
+    pub fn call(
+        &mut self,
+        holder: Option<Holder>,
+        args: [u64; 6],
+        lengths: Option<Lengths>,
+        now: u64,
+        copy: impl FnOnce(Copy) -> Result<(), Denied>,
+    ) -> i64 {
+        self.checked(holder, args, lengths, now, copy)
+            .unwrap_or_else(|denied| denied as i64)
+    }
+
+    fn checked(
+        &mut self,
+        holder: Option<Holder>,
+        args: [u64; 6],
+        lengths: Option<Lengths>,
+        now: u64,
+        copy: impl FnOnce(Copy) -> Result<(), Denied>,
+    ) -> Result<i64, Denied> {
+        // First: another process gets one answer, whatever it passes.
+        let holder = holder.ok_or(Denied::Access)?;
+        let [number, _, length, 0, phase @ (0 | 1), 0] = args else {
+            return Err(Denied::Invalid);
+        };
+        let lengths = lengths.ok_or(Denied::Invalid)?;
+        if enrols(number) && self.enroller != Some(holder.pid) {
+            return Err(Denied::Access);
+        }
+        let expected = if phase == 0 {
+            lengths.request
+        } else {
+            lengths.reply
+        };
+        if length != expected as u64 {
+            return Err(Denied::Length);
+        }
+        if phase == 0 {
+            if self.operation.is_some() {
+                return Err(Denied::Busy);
+            }
+            copy(Copy::Request)?;
+            self.operation = Some(Operation {
+                number,
+                holder: Some(holder),
+                deadline: now.saturating_add(TOTAL_TICKS),
+                stop: false,
+                stage: Stage::Queued,
+            });
+            return Ok(0);
+        }
+        let operation = self
+            .operation
+            .filter(|o| o.holder == Some(holder) && o.number == number)
+            .ok_or(Denied::Nothing)?;
+        let result = match operation.stage {
+            Stage::Queued | Stage::Running => return Err(Denied::Again),
+            Stage::Done(Outcome::Reply) => copy(Copy::Reply).map(|()| 0)?,
+            Stage::Done(Outcome::Refused(code)) => i64::from(code),
+            Stage::Done(Outcome::Unavailable) => Denied::Unavailable as i64,
+        };
+        self.operation = None;
+        Ok(result)
+    }
+
+    /// Before every selection of a process: an operation whose AUTH instance
+    /// or lock epoch is gone is discarded, one past its deadline is over. One
+    /// that runs must first take its keys out of the TPM, see [`Self::stop`].
+    pub fn supervise(&mut self, current: Option<Holder>, now: u64) {
+        let Some(operation) = &mut self.operation else {
+            return;
+        };
+        if operation.holder != current {
+            operation.holder = None;
+        }
+        if operation.holder.is_some() && now < operation.deadline {
+            return;
+        }
+        operation.stop = true;
+        if operation.stage != Stage::Running {
+            self.finish(Outcome::Unavailable);
+        }
+    }
+
+    /// An operation waits for the TPM.
+    pub fn queued(&self) -> bool {
+        self.stage() == Some(Stage::Queued)
+    }
+
+    /// The TPM works on the queued operation from here on.
+    pub fn begin(&mut self) {
+        if let Some(operation) = &mut self.operation {
+            operation.stage = Stage::Running;
+        }
+    }
+
+    /// The running operation must send nothing more than its flushes.
+    pub fn stop(&self) -> bool {
+        self.operation.is_none_or(|operation| operation.stop)
+    }
+
+    pub fn deadline(&self) -> u64 {
+        self.operation.map_or(0, |operation| operation.deadline)
+    }
+
+    /// Nothing of the operation is left in the TPM, or the TPM is lost.
+    pub fn finish(&mut self, outcome: Outcome) {
+        self.operation = self.operation.filter(|o| o.holder.is_some());
+        if let Some(operation) = &mut self.operation {
+            operation.stage = Stage::Done(if operation.stop {
+                Outcome::Unavailable
+            } else {
+                outcome
+            });
+        }
+    }
+
+    /// Whether the kernel still needs the request and the reply. If not, it
+    /// erases them at once.
+    pub fn needs_data(&self) -> bool {
+        matches!(
+            self.stage(),
+            Some(Stage::Queued | Stage::Running | Stage::Done(Outcome::Reply))
+        )
+    }
+
+    fn stage(&self) -> Option<Stage> {
+        self.operation.map(|operation| operation.stage)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth_signal::{auth_slot, AuthSignal, Caller, KEY_SLOT};
+    extern crate std;
+    use std::vec::Vec;
+
+    const PCRS: u64 = 1;
+    const SEAL: u64 = 7;
+    const UNSEAL: u64 = 9;
+    const SLOT: usize = auth_slot(false);
+    const AUTH: Caller = Caller {
+        slot: SLOT,
+        pid: 40,
+        live: true,
+    };
+    const NEXT: Caller = Caller { pid: 41, ..AUTH };
+
+    /// The kernel's state and what it copied.
+    struct Machine {
+        signal: AuthSignal,
+        tpm: AuthTpm,
+        copies: Vec<Copy>,
+        fault: bool,
+    }
+    impl Machine {
+        fn new(enrol: bool) -> Self {
+            let mut signal = AuthSignal::new(SLOT);
+            signal.launched(KEY_SLOT, 2);
+            signal.launched(SLOT, AUTH.pid);
+            let mut tpm = AuthTpm::new();
+            tpm.launched(AUTH.pid, enrol);
+            Self {
+                signal,
+                tpm,
+                copies: Vec::new(),
+                fault: false,
+            }
+        }
+        fn call(&mut self, caller: Caller, args: [u64; 6], now: u64) -> i64 {
+            let lengths = match args[0] {
+                PCRS => Some((0, 64)),
+                SEAL => Some((96, 370)),
+                UNSEAL => Some((865, 32)),
+                _ => None,
+            }
+            .map(|(request, reply)| Lengths { request, reply });
+            let (copies, fault) = (&mut self.copies, self.fault);
+            let holder = self.signal.held_by(caller);
+            self.tpm.call(holder, args, lengths, now, |copy| {
+                if fault {
+                    return Err(Denied::Fault);
+                }
+                copies.push(copy);
+                Ok(())
+            })
+        }
+        fn submit(&mut self, now: u64) -> i64 {
+            self.call(AUTH, [UNSEAL, 4096, 865, 0, 0, 0], now)
+        }
+        fn collect(&mut self, caller: Caller, now: u64) -> i64 {
+            self.call(caller, [UNSEAL, 4096, 32, 0, 1, 0], now)
+        }
+        fn supervise(&mut self, now: u64) {
+            self.tpm.supervise(self.signal.holder(), now);
+        }
+        /// An unseal that runs since tick 0.
+        fn running() -> Self {
+            let mut m = Self::new(false);
+            assert_eq!(m.submit(0), 0);
+            assert!(m.tpm.queued());
+            m.tpm.begin();
+            m
+        }
+    }
+
+    #[test]
+    fn a_reply_is_delivered_once() {
+        let mut m = Machine::running();
+        assert_eq!(m.collect(AUTH, 1), Denied::Again as i64);
+        m.supervise(1);
+        assert!(!m.tpm.stop());
+        m.tpm.finish(Outcome::Reply);
+        assert!(m.tpm.needs_data());
+        assert_eq!(m.collect(AUTH, 2), 0);
+        assert_eq!(m.copies, [Copy::Request, Copy::Reply]);
+        assert!(!m.tpm.needs_data());
+        assert_eq!(m.collect(AUTH, 3), Denied::Nothing as i64);
+        assert_eq!(m.submit(4), 0);
+    }
+
+    #[test]
+    fn only_the_live_auth_instance_may_call() {
+        let others = [
+            Caller {
+                slot: KEY_SLOT,
+                pid: 2,
+                live: true,
+            },
+            Caller {
+                slot: 0,
+                pid: 1,
+                live: true,
+            },
+            Caller { slot: 0, ..AUTH },
+            Caller {
+                live: false,
+                ..AUTH
+            },
+            NEXT,
+        ];
+        for caller in others {
+            let mut m = Machine::new(true);
+            // One answer for a good call and for nonsense.
+            for args in [[UNSEAL, 4096, 865, 0, 0, 0], [99, 0, 1, 2, 3, 4]] {
+                assert_eq!(m.call(caller, args, 0), Denied::Access as i64);
+            }
+            assert!(!m.tpm.queued() && m.copies.is_empty());
+            // Nor may it take the result of the AUTH instance.
+            let mut m = Machine::running();
+            m.tpm.finish(Outcome::Reply);
+            assert_eq!(m.collect(caller, 1), Denied::Access as i64);
+            assert_eq!(m.copies, [Copy::Request]);
+        }
+    }
+
+    #[test]
+    fn malformed_calls_change_nothing() {
+        let mut m = Machine::new(true);
+        for (args, denied) in [
+            ([0, 4096, 0, 0, 0, 0], Denied::Invalid),
+            ([10, 4096, 0, 0, 0, 0], Denied::Invalid),
+            ([u64::MAX, 4096, 0, 0, 0, 0], Denied::Invalid),
+            ([UNSEAL, 4096, 865, 1, 0, 0], Denied::Invalid),
+            ([UNSEAL, 4096, 865, 0, 2, 0], Denied::Invalid),
+            ([UNSEAL, 4096, 865, 0, 0, 1], Denied::Invalid),
+            ([UNSEAL, 4096, 864, 0, 0, 0], Denied::Length),
+            ([UNSEAL, 4096, 866, 0, 0, 0], Denied::Length),
+            ([UNSEAL, 4096, (1 << 32) + 865, 0, 0, 0], Denied::Length),
+            ([UNSEAL, 4096, 865, 0, 1, 0], Denied::Length),
+            ([PCRS, 4096, 1, 0, 0, 0], Denied::Length),
+        ] {
+            assert_eq!(m.call(AUTH, args, 0), denied as i64, "{args:?}");
+        }
+        assert!(!m.tpm.queued() && m.copies.is_empty());
+    }
+
+    #[test]
+    fn a_second_submit_is_busy_until_the_first_is_collected() {
+        let mut m = Machine::new(false);
+        assert_eq!(m.submit(0), 0);
+        assert_eq!(m.submit(0), Denied::Busy as i64);
+        m.tpm.begin();
+        assert_eq!(m.submit(1), Denied::Busy as i64);
+        m.tpm.finish(Outcome::Reply);
+        assert_eq!(m.submit(2), Denied::Busy as i64);
+        assert_eq!(m.copies, [Copy::Request]);
+        // Another operation number does not name this result.
+        assert_eq!(
+            m.call(AUTH, [PCRS, 4096, 64, 0, 1, 0], 2),
+            Denied::Nothing as i64
+        );
+        assert_eq!(m.collect(AUTH, 2), 0);
+    }
+
+    #[test]
+    fn a_failed_copy_changes_nothing() {
+        let mut m = Machine::new(false);
+        m.fault = true;
+        assert_eq!(m.submit(0), Denied::Fault as i64);
+        assert!(!m.tpm.needs_data());
+        m.fault = false;
+        assert_eq!(m.submit(0), 0);
+        m.tpm.begin();
+        m.tpm.finish(Outcome::Reply);
+        m.fault = true;
+        assert_eq!(m.collect(AUTH, 1), Denied::Fault as i64);
+        m.fault = false;
+        assert_eq!(m.collect(AUTH, 1), 0);
+    }
+
+    /// AUTH ends, is replaced, or the lock epoch changes.
+    #[test]
+    fn a_lost_holder_discards_the_operation() {
+        let changes: [fn(&mut Machine); 3] = [
+            |m| _ = m.signal.retired(SLOT),
+            |m| _ = m.signal.launched(SLOT, NEXT.pid),
+            |m| m.signal.lock(),
+        ];
+        for change in changes {
+            // While it runs: it stops, stays busy until its end, and is gone.
+            let mut m = Machine::running();
+            change(&mut m);
+            m.supervise(1);
+            assert!(m.tpm.stop() && m.tpm.needs_data());
+            m.signal.launched(SLOT, NEXT.pid);
+            assert_eq!(m.collect(NEXT, 1), Denied::Nothing as i64);
+            let submit = [UNSEAL, 4096, 865, 0, 0, 0];
+            assert_eq!(m.call(NEXT, submit, 1), Denied::Busy as i64);
+            m.tpm.finish(Outcome::Reply);
+            assert!(!m.tpm.needs_data());
+            assert_eq!(m.collect(NEXT, 2), Denied::Nothing as i64);
+            assert_eq!(m.call(NEXT, submit, 2), 0);
+
+            // Before it runs, or with an uncollected reply: gone at once.
+            for finished in [false, true] {
+                let mut m = Machine::new(false);
+                assert_eq!(m.submit(0), 0);
+                if finished {
+                    m.tpm.begin();
+                    m.tpm.finish(Outcome::Reply);
+                }
+                change(&mut m);
+                m.supervise(1);
+                assert!(!m.tpm.needs_data() && !m.tpm.queued());
+                assert_eq!(m.copies, [Copy::Request]);
+            }
+        }
+    }
+
+    /// The change and the collect in one stretch, without a selection between.
+    #[test]
+    fn a_reply_of_an_earlier_epoch_is_not_collected() {
+        let mut m = Machine::running();
+        m.tpm.finish(Outcome::Reply);
+        m.signal.lock();
+        assert_eq!(m.collect(AUTH, 1), Denied::Nothing as i64);
+        assert_eq!(m.copies, [Copy::Request]);
+    }
+
+    #[test]
+    fn a_discarded_operation_never_comes_back() {
+        let mut m = Machine::running();
+        m.supervise(1);
+        m.tpm.supervise(None, 2);
+        // The same pid and epoch again, which the kernel never issues.
+        m.supervise(3);
+        assert!(m.tpm.stop());
+        m.tpm.finish(Outcome::Reply);
+        assert_eq!(m.collect(AUTH, 4), Denied::Nothing as i64);
+    }
+
+    #[test]
+    fn enrolment_needs_the_right_of_this_launch() {
+        let seal = [SEAL, 4096, 96, 0, 0, 0];
+        let mut m = Machine::new(false);
+        assert_eq!(m.call(AUTH, seal, 0), Denied::Access as i64);
+        assert!(m.copies.is_empty());
+        assert_eq!(m.submit(0), 0);
+
+        let mut m = Machine::new(true);
+        assert_eq!(m.call(AUTH, seal, 0), 0);
+        // A replacement does not inherit it.
+        let mut m = Machine::new(true);
+        m.signal.launched(SLOT, NEXT.pid);
+        assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
+        m.tpm.launched(NEXT.pid, false);
+        assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
+
+        assert_eq!(
+            (1..=9).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            [2, 3, 4, 7]
+        );
+    }
+
+    #[test]
+    fn the_deadline_ends_every_stage() {
+        for stage in 0..4 {
+            let mut m = Machine::new(false);
+            assert_eq!(m.submit(5), 0);
+            if stage > 0 {
+                m.tpm.begin();
+            }
+            if stage > 1 {
+                m.tpm.finish(if stage == 2 {
+                    Outcome::Reply
+                } else {
+                    Outcome::Refused(0x98e)
+                });
+            }
+            m.supervise(5 + TOTAL_TICKS - 1);
+            assert!(!m.tpm.stop());
+            m.supervise(5 + TOTAL_TICKS);
+            assert!(m.tpm.stop() && !m.tpm.queued());
+            if stage == 1 {
+                // A reply that comes with the last flush is too late as well.
+                assert_eq!(m.collect(AUTH, 5 + TOTAL_TICKS), Denied::Again as i64);
+                m.tpm.finish(Outcome::Reply);
+            }
+            assert!(!m.tpm.needs_data());
+            assert_eq!(m.collect(AUTH, 5 + TOTAL_TICKS), Denied::Unavailable as i64);
+            assert_eq!(m.copies, [Copy::Request]);
+            assert_eq!(m.submit(5 + TOTAL_TICKS), 0);
+        }
+    }
+
+    #[test]
+    fn a_refusal_gives_the_code_and_a_lost_tpm_no_success() {
+        for (outcome, result) in [
+            (Outcome::Refused(0x98e), 0x98e),
+            (Outcome::Refused(u32::MAX), i64::from(u32::MAX)),
+            (Outcome::Unavailable, Denied::Unavailable as i64),
+        ] {
+            let mut m = Machine::running();
+            m.tpm.finish(outcome);
+            assert!(!m.tpm.needs_data());
+            assert_eq!(m.collect(AUTH, 1), result);
+            assert_eq!(m.copies, [Copy::Request]);
+            assert_eq!(m.submit(2), 0);
+        }
+    }
+}

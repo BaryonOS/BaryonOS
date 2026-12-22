@@ -2,6 +2,7 @@
 //! window session's TPM presence path (tpm-crb-core without native-tpm-crb).
 //! Not a product TPM grant or key policy: no process holds a TPM capability.
 //! The only TPM change of the product is the trial confirmation (`trial`).
+//! `auth` serves the AUTH process in profiles with `native-auth-tpm`.
 //!
 //! Product faults degrade safely (ADR-OWNER-BUILDER-20261216 item 6): a fault
 //! quarantines the adapter, so every later TPM access fails closed, and the OS
@@ -28,6 +29,10 @@ use update_core::anchor;
 #[cfg(feature = "native-window-session-net")]
 #[path = "tpm_trial.rs"]
 pub mod trial;
+
+#[cfg(feature = "native-auth-tpm")]
+#[path = "tpm_auth.rs"]
+pub mod auth;
 
 const WINDOW: u64 = 0x3f180000;
 /// REL-05 S7 domain 0 (`anchor_domain(0)`) after genesis. Kernel copies of the
@@ -185,6 +190,9 @@ enum Step {
     TrialAcquire(Ticket),
     #[cfg(feature = "native-window-session-net")]
     Trial(Ticket, trial::Stage),
+    /// An operation of the AUTH process: the locality or one command.
+    #[cfg(feature = "native-auth-tpm")]
+    Auth(Ticket, auth::Stage),
     /// Locality held and Ready between anchor operations.
     #[cfg(feature = "native-tpm-s7-anchor")]
     Serve,
@@ -413,6 +421,12 @@ pub fn poll(now: u64) {
         }),
         #[cfg(feature = "native-window-session-net")]
         Step::Trial(ticket, stage) => Ok(trial::advance(r, ticket, stage, now, deadline)),
+        #[cfg(feature = "native-auth-tpm")]
+        Step::Absent | Step::Ready | Step::Unavailable if auth::queued() => {
+            Ok(auth::begin(r, now, deadline))
+        }
+        #[cfg(feature = "native-auth-tpm")]
+        Step::Auth(ticket, stage) => Ok(auth::advance(r, ticket, stage, now, deadline)),
         Step::Complete | Step::Absent | Step::Ready | Step::Unavailable => return,
         #[cfg(feature = "native-tpm-s7-anchor")]
         Step::Serve => Ok(serve(r, now, deadline)),

@@ -179,6 +179,11 @@ fn expire_job(jobs: &mut Jobs, local: &mut Option<SendEndpoint>) {
 
 #[inline(never)]
 fn run() -> ! {
+    // TEST only: syscall 0x94 refuses every process but AUTH.
+    #[cfg(feature = "auth-tpm-test")]
+    if native::auth_tpm_submit(1, &[]) != Err(nieuw_os_sdk_runtime::Error::Kernel(-5)) {
+        fail(60);
+    }
     #[cfg(feature = "auth-principal")]
     if native::auth_lock_epoch() != Err(nieuw_os_sdk_runtime::Error::Kernel(-1)) {
         fail(98);

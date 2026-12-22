@@ -301,10 +301,21 @@ caller erases them.
 `DefineEpoch` first removes an index that an interrupted enrolment left. It
 removes the index of a complete enrolment as well, so the caller must have
 established that no complete set exists. The
-condition C6 of the ADR excludes `NV_UndefineSpace`, so a kernel interface
-needs an amendment of that condition first. No kernel code calls this module
-yet. `services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
+condition C6 of the ADR excludes `NV_UndefineSpace`, so a product that enrols
+needs an amendment of that condition first.
+`services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
 against a disposable swtpm (TEST evidence, no hosted job yet).
+
+Syscall `0x94 AUTH_TPM(op, pointer, length, 0, phase, 0)` runs one operation
+for the kernel-pinned AUTH process, in profiles with `native-auth-tpm`; the
+product has none. Phase 0 submits the request and phase 1 collects the reply,
+both with the fixed length of the operation. The result is 0, the positive
+response code of a TPM that refused, or a negative kernel error: -5 not AUTH or
+no enrolment right, -7 busy, -8 not finished, -9 TPM unavailable or 10 s over
+(the operation can have taken effect), -11 length. The end of the AUTH process
+or a LOCK discards the operation. The kernel grants the enrolment right
+(`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
+the TEST profile `test-window-session-auth-tpm`.
 
 `enrol` does not try the new set. The caller unlocks once with it before it
 reports the account as created.

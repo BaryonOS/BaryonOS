@@ -40,6 +40,16 @@ class WindowKeylock(unittest.TestCase):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 session.run(timeout=100, bios_rom=None, vga_rom=None, auth_shutdown=True, **options)
 
+    def test_auth_tpm_requires_every_case_once_over_a_usable_tpm(self):
+        lines = [b"TPMCRB:READY", *session.AUTH_TPM_CASES]
+        session.check_auth_tpm(b"\n".join([*lines, b""]))
+        for wrong in (*(lines[:i] + lines[i + 1:] for i in range(len(lines))), [*lines, lines[-1]],
+                      [*lines, b"TPMCRB:UNAVAILABLE:TIMEOUT"]):
+            with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                session.check_auth_tpm(b"\n".join([*wrong, b""]))
+        with self.assertRaises(ValueError):
+            session.run(timeout=100, bios_rom=None, vga_rom=None, smoke=True, auth_shutdown=True, tpm=Path("control"))
+
     def test_auth_build_rejects_mixed_profiles_before_accessing_files(self):
         from unittest.mock import patch
         import build_materiaal

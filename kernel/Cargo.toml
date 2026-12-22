@@ -134,6 +134,8 @@ native-window-session = ["native-system-materiaal", "acpi-s5-core", "native-syst
 # H05-T5f-1 (#564): advance the auth epoch on every granted LOCK.
 native-auth-signal = ["native-window-session-keylock"]
 native-window-session-auth = ["native-auth-signal"]
+# Syscall 0x94: the pinned AUTH process runs the fixed O2 operations on the TPM.
+native-auth-tpm = ["native-auth-signal", "tpm-crb-core"]
 native-window-session-probe = ["native-window-session"]
 # FR-N01 Friday candidate (#529): the window session plus a ninth slot that runs
 # the ring-3 network service in its resident DHCP profile (manifest word 176 = 3)
@@ -387,6 +389,8 @@ native-window-session-keylock = ["native-window-session", "keyring-lock-core"]
 # `window-assist` broker with a manifest ASSIST_READ; the compositor is the
 # single SESSION_OBSERVE holder and checks the broker with 0xD5 assist_of.
 test-window-session-assist = ["native-window-session-keylock"]
+# TEST only: AUTH is launched with the enrolment right of syscall 0x94.
+test-window-session-auth-tpm = ["native-window-session-auth", "native-auth-tpm"]
 # Labelled acceptance fixture (A2-A6, A9, A10), TEST profile only.
 test-system-lock = ["native-system-lock"]
 # Red controls: no stack scrub; the Key Service exits on its own before LOCK.

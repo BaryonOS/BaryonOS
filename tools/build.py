@@ -98,6 +98,9 @@ WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
 # U04 S3 (#1309): TEST leaf with the ASSIST_READ broker and the 0xD5 check.
 WINDOW_FEATURES += ("test-window-session-assist",)
+# TEST leaf: the AUTH process enrols and unlocks over a disposable virtual TPM.
+WINDOW_AUTH_FEATURES = ("native-window-session-auth", "test-window-session-auth-tpm")
+WINDOW_FEATURES += WINDOW_AUTH_FEATURES[1:]
 MATERIAAL_FEATURES = (*WINDOW_FEATURES, "native-system-materiaal", "native-system-session-preview", "native-system-materiaal-probe", "test-system-materiaal-recover", "test-system-materiaal-scale200")
 # P04 box 5: the only stages whose nas-volume carries the TEST-only Io fault.
 NAS_VOLUME_FAULT_FEATURES = ("test-system-nas-fault-purge", "test-system-nas-fault-commit")
@@ -499,7 +502,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             session_preview=kernel_feature in ("native-session-route", "native-system-session-preview"),
             hid_probe=kernel_feature == "native-hid-input-probe",
             image_viewer=kernel_feature in WINDOW_APP_FEATURES,
-            auth=kernel_feature == "native-window-session-auth",
+            auth=kernel_feature in WINDOW_AUTH_FEATURES,
+            auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
             project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES,
         )

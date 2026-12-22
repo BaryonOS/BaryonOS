@@ -14,6 +14,8 @@ fault-injection = []
 session-preview = []
 hid-probe = ["native"]
 auth-principal = ["native"]
+# TEST only: AUTH enrols with public entropy and unlocks over syscall 0x94.
+auth-tpm-test = ["auth-principal", "dep:auth-core", "dep:keyring-core", "dep:nieuw-os-tpm-crb"]
 # U04 S3 TEST leaf: decode of the boot-page assist link (words 704/712), on its
 # own so the host tests can enable it; product compositors never set it.
 assist-link = []
@@ -37,6 +39,8 @@ nieuw-os-settings-volume-example = { path = "../settings-volume" }
 nieuw-os-settings-core = { path = "../../settings-core" }
 nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = ["client"] }
 ui-core = { path = "../../../crates/ui-core" }
+auth-core = { path = "../../../services/auth", optional = true }
+nieuw-os-tpm-crb = { path = "../../../drivers/tpm-crb", optional = true }
 keyring-core = { path = "../../../services/keyring", optional = true }
 volume-core = { path = "../../../services/volume", optional = true }
 zeroize = { version = "=1.9.2", default-features = false }
