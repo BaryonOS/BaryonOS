@@ -95,11 +95,8 @@ jobs:
         run: python3 -B tools/preflight.py --strict
       - name: M6e/S06 native volume gate (54 QEMU runs)
         run: python3 -B -u tools/test_volume.py
-      # S06 accepted evidence path (docs/verification/S06-ACCEPTANCE.md): the mutation check
-      # and the hash-bound capture follow the gate on the same frozen source.
-      - name: S06 mutation check (every volume rule mutant must be caught)
-        id: mutants
-        run: python3 -B -u tools/mutate_volume.py
+      # S06 accepted evidence path (docs/verification/S06-ACCEPTANCE.md): the hash-bound capture
+      # follows the gate; m6e-volume-mutants runs the mutation check on the same commit.
       - name: S06 capture revalidates every gate stage and its image hash
         run: python3 -B tools/capture_volume.py --destination docs/verification/s06-ci
       - name: Require mandatory gate report
@@ -109,16 +106,6 @@ jobs:
           report='build/ci-m6e/volume-gate.json'
           if [[ ! -f "$report" || ! -s "$report" || -L "$report" ]]; then
             echo "::error::Required gate report is missing, empty, or not a regular file: $report"
-            exit 1
-          fi
-      - name: Require the mutation report when the mutation check ran
-        # Not in required-paths: that would block the whole upload when an earlier step failed.
-        if: ${{ always() && steps.mutants.outcome == 'success' }}
-        shell: bash
-        run: |
-          report='build/ci-m6e/volume-mutants.json'
-          if [[ ! -f "$report" || ! -s "$report" || -L "$report" ]]; then
-            echo "::error::Required mutation report is missing, empty, or not a regular file: $report"
             exit 1
           fi
       - name: Preserve compact evidence and report archive availability
@@ -132,7 +119,49 @@ jobs:
           required-paths: build/ci-m6e/volume-gate.json
           path: |
             build/ci-m6e/volume-gate.json
-            build/ci-m6e/volume-mutants.json
             docs/verification/s06-ci/
             build/ci-m6e/run/volume-*/result.json
             build/ci-m6e/run/volume-*/serial.txt
+
+  # Beside the QEMU gate, not after it: the mutation check reads no gate output, and its report
+  # records the same source fingerprint as the gate report. Both jobs must pass.
+  m6e-mutants:
+    name: m6e-volume-mutants
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/ci-m6e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Rust 1.100.0
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Fetch locked dependencies for the offline mutant builds
+        run: cargo +1.100.0 fetch --locked
+      - name: S06 mutation check (every volume rule mutant must be caught)
+        run: python3 -B -u tools/mutate_volume.py
+      - name: Require mandatory gate report
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          report='build/ci-m6e/volume-mutants.json'
+          if [[ ! -f "$report" || ! -s "$report" || -L "$report" ]]; then
+            echo "::error::Required gate report is missing, empty, or not a regular file: $report"
+            exit 1
+          fi
+      - name: Preserve compact evidence and report archive availability
+        if: ${{ always() }}
+        uses: ./.github/actions/preserve-evidence
+        with:
+          job-status: ${{ job.status }}
+          if-no-files-found: error
+          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
+          name: m6e-volume-mutants-report
+          required-paths: build/ci-m6e/volume-mutants.json
+          path: |
+            build/ci-m6e/volume-mutants.json

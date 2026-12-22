@@ -3206,8 +3206,8 @@ GATE_CONDITION = "${{ github.event_name == 'merge_group' }}"
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
-# Packaging runs beside the native legs (owner decision 16 Dec 2026); it needs no leg output.
-PACKAGING_NEEDS = ["host-checks", "readonly-compile"]
+# Packaging runs beside the host checks and native legs (#494); it needs no output of either.
+PACKAGING_NEEDS = ["readonly-compile"]
 
 
 def below_gate_condition(needs):
@@ -3216,7 +3216,7 @@ def below_gate_condition(needs):
 
 
 def packaging_gate_problems(jobs):
-    """Packaging starts after the host and read-only gates: exact needs, no other job-level override.
+    """Packaging starts after the read-only gate: exact needs, no other job-level override.
 
     Its one `if` names the success of each need: below the merge-group gate, implicit success()
     would skip it whenever the gate is skipped, and anything else (always()) could package after
@@ -4907,7 +4907,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # L01 S1 (#703) adds native-foundation#native-ai-artifact below the gate.
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
-        self.assertEqual(len(below_any), 37)
+        # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
+        self.assertEqual(len(below_any), 38)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]
