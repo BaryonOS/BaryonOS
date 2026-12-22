@@ -2,72 +2,23 @@
 //! Service's management ingress and one control endpoint to the project
 //! service. A failure makes only projects unavailable. Silence delays the
 //! desktop by at most `TICKS` for each exchange.
-use super::{handle, support, tick, try_send};
-use nieuw_os_sdk_runtime::{native, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
+use super::{
+    handle,
+    link::{Link, Volume},
+    support, try_send,
+};
+use nieuw_os_sdk_runtime::{native, Received, SendEndpoint};
 use nieuw_os_window_session::{
     boot::CONTROL,
     project_keys::{commit, restore, Admin, Next},
 };
-use volume_core::{
-    client::{Client, Transport},
-    wire as vw, Status,
-};
+use volume_core::{client::Client, wire as vw};
 
 /// Bound of one exchange, in 100 Hz ticks.
 const TICKS: u64 = 3000;
 /// The last `Next` value, for the kernel's report.
 const STATE: u64 = 656;
 
-struct Link {
-    send: SendEndpoint,
-    receive: ReceiveEndpoint,
-    peer: u64,
-    tag: u64,
-}
-impl Link {
-    /// Startup words: send, receive, peer PID.
-    fn read(at: u64, tag: u64) -> Self {
-        Self {
-            send: SendEndpoint::from_handle(handle(at)),
-            receive: ReceiveEndpoint::from_handle(handle(at + 8)),
-            peer: support::word(at + 16),
-            tag,
-        }
-    }
-    /// `Unknown` once the request was queued: it may have been processed.
-    fn exchange<const N: usize>(&self, request: &[u8; N]) -> Result<[u8; N], Status> {
-        let out = Outgoing::new(self.tag, request).map_err(|_| Status::Protocol)?;
-        let start = tick();
-        while let Err(error) = native::send(self.send, &out) {
-            if !error.is_again() || tick() - start > TICKS {
-                return Err(Status::Timeout);
-            }
-            let _ = native::yield_now();
-        }
-        loop {
-            match native::receive(self.receive) {
-                Ok(reply) => {
-                    if reply.cap_count() != 0 {
-                        let _ = native::close_received_caps(&reply);
-                    } else if reply.sender() == self.peer && reply.tag() == self.tag {
-                        return reply.payload().try_into().map_err(|_| Status::Unknown);
-                    }
-                    return Err(Status::Unknown);
-                }
-                Err(error) if error.is_again() && tick() - start <= TICKS => {
-                    let _ = native::yield_now();
-                }
-                Err(_) => return Err(Status::Unknown),
-            }
-        }
-    }
-}
-struct Volume(Link);
-impl Transport for Volume {
-    fn call(&mut self, request: &[u8; vw::SIZE]) -> Result<[u8; vw::SIZE], Status> {
-        self.0.exchange(request)
-    }
-}
 struct Keys(Link);
 impl Admin for Keys {
     fn call(
@@ -87,8 +38,9 @@ pub struct Projects {
 }
 impl Projects {
     pub fn start() -> Self {
-        let mut store = Client::new(Volume(Link::read(608, vw::TAG)), support::word(664), 1);
-        let mut keys = Keys(Link::read(632, keyring_core::wire::TAG));
+        let volume = Volume(Link::read(608, vw::TAG, TICKS));
+        let mut store = Client::new(volume, support::word(664), 1);
+        let mut keys = Keys(Link::read(632, keyring_core::wire::TAG, TICKS));
         let next = restore(&mut store, &mut keys);
         let mut projects = Self {
             service: support::word(592),

@@ -620,6 +620,16 @@ impl<T: Transport> Client<T> {
         result
     }
 
+    /// End the right of document app `app`; `object` is the first object of the
+    /// caller's domain. Also right when the app has none.
+    pub fn end_grant(&mut self, object: u64, app: usize) -> Result<(), Status> {
+        let mut header = Header::new(wire::END_GRANT, self.fresh(), self.epoch, object);
+        header.aux = app as u64;
+        self.simple(&header, &[])
+            .map(|_| ())
+            .map_err(|(status, _)| status)
+    }
+
     /// Final flush on the domain's base object; the service then refuses
     /// every later mutation.
     pub fn shutdown(&mut self, object: u64) -> Result<(), Status> {
