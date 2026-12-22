@@ -366,7 +366,7 @@ jobs:
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           assert report["scale"] == int(os.environ["NOS_WINDOW_SCALE"])
           assert report["native_scale200_gate"] is (report["scale"] == 2)
-          volume = Path(report["run_directory"]) / "volume.img"
+          volume = Path(report["run_directory"]).resolve() / "volume.img"
           with volume.open("rb") as image:
               digest = hashlib.file_digest(image, "sha256").hexdigest()
           (Path(os.environ["CI_EVIDENCE_DIR"]) / "native-volume.sha256").write_text(

@@ -468,6 +468,7 @@ impl<T: Transport> VolumeSession<T> {
             object,
             revision,
             deleted_at,
+            content_revision: reply.aux,
             name_length,
             name,
         }))
@@ -572,8 +573,18 @@ pub struct Deleted {
     pub object: u64,
     pub revision: u64,
     pub deleted_at: u64,
+    /// Revision that wrote the kept content.
+    pub content_revision: u64,
     pub name_length: usize,
     pub name: [u8; NAME],
+}
+
+/// What one own object holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Free,
+    Stored(Stat),
+    Deleted(Deleted),
 }
 
 impl Deleted {
@@ -581,6 +592,7 @@ impl Deleted {
         object: 0,
         revision: 0,
         deleted_at: 0,
+        content_revision: 0,
         name_length: 0,
         name: [0; NAME],
     };
@@ -1311,6 +1323,90 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             Ok(_) | Err(Error::NotFound { .. }) => Err(Error::Conflict),
             Err(error) => Err(error),
         }
+    }
+
+    /// The state of one object. Reads no contents and keeps the open document.
+    pub fn slot(&mut self, object: u64) -> Result<Slot, Error> {
+        self.available()?;
+        self.idle()?;
+        match self.session.stat(object) {
+            Ok(stat) => Ok(Slot::Stored(stat)),
+            Err(Error::NotFound { revision: 0, .. }) => Ok(Slot::Free),
+            Err(Error::NotFound { revision, .. }) => Ok(self
+                .session
+                .deleted_at_revision(object, revision)?
+                .map_or(Slot::Free, Slot::Deleted)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Rename a document that is not open, without a new content version.
+    pub fn rename_closed(&mut self, object: u64, revision: u64, name: &[u8]) -> Result<u64, Error> {
+        if name.len() > NAME || !volume_core::valid_name(name) {
+            return Err(Error::InvalidRequest);
+        }
+        self.change_closed(wire::RENAME, object, revision, name)
+    }
+
+    /// Delete a document that is not open, without reading it, so that a
+    /// damaged one can go too. Its content stays as the newest history version.
+    pub fn delete_closed(&mut self, object: u64, revision: u64) -> Result<u64, Error> {
+        self.change_closed(wire::DELETE, object, revision, &[])
+    }
+
+    fn change_closed(
+        &mut self,
+        operation: u16,
+        object: u64,
+        revision: u64,
+        name: &[u8],
+    ) -> Result<u64, Error> {
+        self.clean_write()?;
+        if self.loaded.is_some_and(|l| l.object == object) || matches!(revision, 0 | u64::MAX) {
+            return Err(Error::InvalidRequest);
+        }
+        let mut h = self.session.header(operation, object)?;
+        h.revision = revision;
+        h.length = name.len() as u32;
+        h.name_length = h.length;
+        self.session
+            .exchange(&h, name)
+            .map(|(reply, _)| reply.revision)
+            .map_err(|error| self.failed_elsewhere(error))
+    }
+
+    /// Read the content that a deletion kept. Returns its length.
+    pub fn read_deleted(&mut self, deleted: &Deleted, out: &mut [u8]) -> Result<usize, Error> {
+        self.check_deleted(deleted)?;
+        let mut length = 0;
+        loop {
+            let mut h = self.session.header(wire::READ, deleted.object)?;
+            h.revision = deleted.revision;
+            h.aux = length as u64;
+            h.count = wire::DATA as u32;
+            h.name_length = 1;
+            let (reply, body) = self.session.exchange(&h, &[]).map_err(stale_is_conflict)?;
+            let bytes = wire::data(&body, reply.length as usize);
+            if bytes.is_empty() {
+                return Ok(length);
+            }
+            out.get_mut(length..length + bytes.len())
+                .ok_or(Error::ContentTooLarge)?
+                .copy_from_slice(bytes);
+            length += bytes.len();
+        }
+    }
+
+    /// Start an empty draft in place of a deleted document, under its name.
+    /// Nothing is written until the save, which must find this same deletion.
+    pub fn create_over(&mut self, deleted: &Deleted) -> Result<(), Error> {
+        self.check_deleted(deleted)?;
+        self.create_draft(deleted.object, deleted.name(), false)?;
+        if self.loaded.map(|l| l.revision) != Some(deleted.revision) {
+            self.loaded = None;
+            return Err(Error::Conflict);
+        }
+        Ok(())
     }
 
     /// Bring a "Recently deleted" document back (RESTORE of the version its

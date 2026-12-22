@@ -4,7 +4,7 @@
 //! No global handles, key caching, automatic format conversion or fallback.
 extern crate alloc;
 mod keys;
-use alloc::{vec, vec::Vec};
+use alloc::{string::String, vec, vec::Vec};
 use baryon_format::{Bytes, Domain, Error as Format, Head, Project, Storage, IMAGE, INDEX, TEXT};
 use keys::Bound;
 pub use keys::{fill, Broker};
@@ -16,7 +16,7 @@ pub use nieuw_os_document_session::byuf::MAX_BYTES;
 pub const MAX_STORED: usize = 40_960;
 use nieuw_os_document_session::{
     byuf::{identify, Kind},
-    volume::{DocumentSession, Error as StorageError},
+    volume::{Deleted, DocumentSession, Error as StorageError},
     SaveOutcome,
 };
 use nieuw_os_keyring_client::Transport;
@@ -85,6 +85,15 @@ pub struct RecoveryGrant {
     pub version: u64,
 }
 
+/// The volume object name of a project: its title with the native suffix.
+pub fn file_name(title: &str) -> Result<String> {
+    let stem = title.strip_suffix(".byuf").unwrap_or(title);
+    if stem.trim().is_empty() || stem.len() > 32 - ".byuf".len() {
+        return Err(Error::InvalidPart);
+    }
+    Ok([stem, ".byuf"].concat())
+}
+
 struct Buffer<'a> {
     source: &'a [u8],
     encoded: Vec<u8>,
@@ -132,18 +141,7 @@ impl<T: Transport> Broker<T> {
     ) -> Result<SaveOutcome> {
         self.permit(Domain::Content)?;
         self.permit(Domain::Search)?;
-        let stem = title.strip_suffix(".byuf").unwrap_or(title);
-        if stem.trim().is_empty() {
-            return Err(Error::InvalidPart);
-        }
-        let mut name = [0; 32]; // v7 object name, including the native suffix
-        let n = stem.len();
-        if n > name.len() - b".byuf".len() {
-            return Err(Error::InvalidPart);
-        }
-        name[..n].copy_from_slice(stem.as_bytes());
-        name[n..n + 5].copy_from_slice(b".byuf");
-        doc.create_available(self.object, &name[..n + 5])?;
+        doc.create_available(self.object, file_name(title)?.as_bytes())?;
         let result = self.save(doc, parts, rng);
         if result.is_err() && !doc.is_uncertain() {
             doc.discard_changes()?;
@@ -322,20 +320,53 @@ impl<T: Transport> Broker<T> {
             + 1;
         let mut old = vec![0; MAX_BYTES];
         let n = doc.read_history(loaded, selector, &mut old)?;
-        let (markdown, png, index, parity) =
-            self.authenticated(&old[..n], grant.version, |p, s, k| {
-                p.verify(s, k)?;
-                let png = match p.blocks(IMAGE) {
-                    0 => Bytes::default(),
-                    _ => p.read(s, k, IMAGE, 0)?,
-                };
-                Ok((
-                    p.read(s, k, TEXT, 0)?,
-                    png,
-                    p.read(s, k, INDEX, 0)?,
-                    p.has_parity(),
-                ))
-            })?;
+        self.renew(doc, &old[..n], grant.version, rng)
+    }
+
+    /// Bring a deleted project back as a new revision of the same object. The
+    /// kept content is authenticated before anything is written, and one
+    /// commit replaces the deletion. The volume's own RESTORE must not be used.
+    pub fn undelete<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        deleted: &Deleted,
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
+        self.permit(Domain::Content)?;
+        self.permit(Domain::Search)?;
+        self.check_object(deleted.object)?;
+        let mut old = vec![0; MAX_BYTES];
+        let n = doc.read_deleted(deleted, &mut old)?;
+        doc.create_over(deleted)?;
+        let result = self.renew(doc, &old[..n], deleted.content_revision, rng);
+        if result.is_err() && !doc.is_uncertain() {
+            doc.discard_changes()?;
+        }
+        result
+    }
+
+    /// Authenticate `old` under the revision that wrote it and commit its parts
+    /// as the next revision of the loaded object.
+    fn renew<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        old: &[u8],
+        version: u64,
+        rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
+    ) -> Result<SaveOutcome> {
+        let (markdown, png, index, parity) = self.authenticated(old, version, |p, s, k| {
+            p.verify(s, k)?;
+            let png = match p.blocks(IMAGE) {
+                0 => Bytes::default(),
+                _ => p.read(s, k, IMAGE, 0)?,
+            };
+            Ok((
+                p.read(s, k, TEXT, 0)?,
+                png,
+                p.read(s, k, INDEX, 0)?,
+                p.has_parity(),
+            ))
+        })?;
         let parts = Parts {
             markdown: &markdown,
             png: &png,
