@@ -127,8 +127,9 @@ class RetiredQueueCleanupTests(TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def apply(self, api, payload=None):
-        return cleanup.cleanup_retired_groups(payload or activity(), REPO, api.get, api.post, apply=True)
+    def apply(self, api, payload=None, **options):
+        return cleanup.cleanup_retired_groups(payload or activity(), REPO, api.get, api.post, apply=True,
+                                              **options)
 
     def assert_kept(self, api, payload=None):
         try:
@@ -297,11 +298,10 @@ class RetiredQueueCleanupTests(TestCase):
                     self.apply(api)
                 self.assertEqual(api.posts, [])
 
-    def test_malformed_or_incomplete_listing_fails_before_any_post(self):
+    def test_malformed_listing_fails_before_any_post(self):
         path = PREFIX + "/actions/runs?event=merge_group&status=queued&per_page=100&page=1"
         for response in ({}, {"workflow_runs": [], "total_count": True},
                          {"workflow_runs": {}, "total_count": 0},
-                         {"workflow_runs": [run()], "total_count": 2},
                          {"workflow_runs": [run(), {**run(102), "head_sha": "bad"}],
                           "total_count": 2}):
             with self.subTest(response=response):
@@ -311,7 +311,7 @@ class RetiredQueueCleanupTests(TestCase):
                     self.apply(api)
                 self.assertEqual(api.posts, [])
 
-    def test_a_lagging_total_count_is_reread_and_a_persistent_one_fails(self):
+    def test_a_short_listing_is_reread_and_then_cancels_only_proven_runs(self):
         path = PREFIX + "/actions/runs?event=merge_group&status=queued&per_page=100&page=1"
         api = FakeApi()
         api.runs["queued"] = [copy.deepcopy(api.old)]
@@ -323,11 +323,18 @@ class RetiredQueueCleanupTests(TestCase):
             self.apply(api)
         sleep.assert_called_once_with(cleanup.QUEUE_REREAD_SECONDS)
         self.assertEqual(api.posts, [DETAIL + "/cancel"])
-        api = FakeApi()
-        api.overrides[path] = {"workflow_runs": [run()], "total_count": 2}
-        with mock.patch.object(cleanup.time, "sleep") as sleep, self.assertRaises(FAIL_CLOSED):
-            self.apply(api)
-        self.assertEqual((sleep.call_count, api.posts), (cleanup.QUEUE_LISTING_READS - 1, []))
+        for refs, posts in (({}, [DETAIL + "/cancel"]),
+                            ({OLD_BRANCH: OLD_SHA}, []), ({NEW_BRANCH: None}, [])):
+            with self.subTest(refs=refs):
+                api = FakeApi()
+                api.refs.update(refs)
+                api.overrides[path] = {"workflow_runs": [run()], "total_count": 2}
+                with (mock.patch.object(cleanup.time, "sleep") as sleep,
+                      mock.patch.object(cleanup, "prioritise_pull_runs") as prioritise):
+                    lines = self.apply(api, priority=True)
+                self.assertEqual((sleep.call_count, api.posts), (cleanup.QUEUE_LISTING_READS - 1, posts))
+                self.assertIn("listing stayed incomplete", "\n".join(lines))
+                prioritise.assert_not_called()
 
     def test_snapshot_reads_over_100_runs_and_both_statuses_before_post(self):
         api = FakeApi()
@@ -344,14 +351,17 @@ class RetiredQueueCleanupTests(TestCase):
         self.assertTrue(all(item in api.trace[:post_at] for item in required))
         self.assertEqual(api.counts[PREFIX + "/git/ref/heads/" + current_branch], 1)
 
-    def test_missing_second_page_prevents_mutation_of_first_page_candidates(self):
+    def test_missing_second_page_still_allows_a_proven_first_page_candidate(self):
         api = FakeApi()
-        api.runs["queued"] = [run(101 + n) for n in range(101)]
+        current_branch = "gh-readonly-queue/main/pr-42-" + "1" * 40
+        api.refs[current_branch] = OTHER_SHA
+        api.runs["queued"] = [copy.deepcopy(api.old)] + [
+            run(1000 + n, branch=current_branch, sha=OTHER_SHA) for n in range(100)]
         second = PREFIX + "/actions/runs?event=merge_group&status=queued&per_page=100&page=2"
         api.overrides[second] = {"total_count": 101, "workflow_runs": []}
-        with self.assertRaises(FAIL_CLOSED):
+        with mock.patch.object(cleanup.time, "sleep"):
             self.apply(api)
-        self.assertEqual(api.posts, [])
+        self.assertEqual(api.posts, [DETAIL + "/cancel"])
 
     def test_unconfirmed_cancel_is_reported_pending_without_polling_or_force_cancel(self):
         api = FakeApi()
