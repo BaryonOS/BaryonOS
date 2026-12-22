@@ -260,7 +260,8 @@ object (`FlushObject`). `CreateSrk` is 131 B plus the ownerAuth,
 `Unseal` sends the authValue in clear in the authorization HMAC field, which
 the TPM accepts after `PolicyPassword`; this needs no HMAC in the caller and
 is labelled TEST/vTPM only, because on hardware it would put the authValue
-on the bus. A hardware path needs an HMAC session (B/K decision for U13b).
+on the bus. A hardware path needs parameter encryption, which the salted
+session below does not offer.
 The `Create` and `Unseal` responses decode only through
 `Command::decode_create` and `Command::decode_unsealed` into caller-owned
 buffers, written only after every check; `Command::decode` refuses both.
@@ -313,6 +314,24 @@ in clear (TEST/vTPM only, like `Unseal`). Host tests in
 during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
 `approvedPolicy` and `aHash` are computed on the host, no `TPM2_Hash`), is in
 `docs/verification/o2-recovery-codec-20261210/`.
+
+### Salted session codecs (REL-05 step S3b)
+
+`CreateEk` recreates the ECC P-256 endorsement key and returns its public area,
+which must match the template. `StartSaltedSession` starts an unbound HMAC
+session salted to that key, SHA-256, without parameter encryption, and
+`FlushSalted` ends it. `encode_audited` encodes `PCR_Read` of one PCR,
+`NV_ReadPublic` or `NV_Read` of 1..=64 B at offset 0 with the attributes
+continueSession and audit. The caller supplies the command HMAC.
+
+This crate computes no HMAC. `AuditedCommand::decode` gives the caller the
+command code, parameters, nonce, attributes and HMAC of a well-formed response,
+and interprets the parameters only when the caller accepts them; otherwise the
+result is `Error::Unauthenticated`. A TPM error has no session and stays
+`Error::Tpm`: it is never authenticated. The CRB transport does not carry these
+commands yet; the loader exchange of the next step does. The protocol and its
+keys are in `crates/tpm-session`
+([ADR-B03-TPM-IDENTITY-20261222](../decisions/ADR-B03-TPM-IDENTITY-20261222.md)).
 
 ## Rollback, boot, updates and privacy
 

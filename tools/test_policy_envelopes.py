@@ -97,7 +97,7 @@ def check_store(before: bytes, after: bytes, manifest: bytes, image: bytes) -> d
         raise ValueError("probe slot header differs from the explicit fixture")
     if not disk.manifest_region_is(after, "A", manifest) or not disk.image_region_is(after, "A", image):
         raise ValueError("slot A differs from the source-bound probe kernel")
-    if any(disk.region(after, disk.SLOT_B_MANIFEST, disk.STORE_SECTORS * disk.SECTOR - disk.SLOT_B_MANIFEST * disk.SECTOR)):
+    if any(disk.region(after, disk.SLOT_B_MANIFEST, (disk.HEADER_COPY - disk.SLOT_B_MANIFEST) * disk.SECTOR)):
         raise ValueError("probe requires an empty slot B and inbox")
     return oracle
 

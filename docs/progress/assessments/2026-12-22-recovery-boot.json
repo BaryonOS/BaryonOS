@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "e1dd89498c8ce1c934f922bb054b48778b85c8e6",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/recovery-boot",
+  "task": "Start a signed recovery image instead of halting (B03 P2, first part)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The TEST product loader starts the lowest qualifying signed recovery image when no release slot may run, shown in 14 native boot cases on virtual machines. Installing recovery images, raising the version floor and the restricted recovery environment are not built, and no product profile uses this store."
+}

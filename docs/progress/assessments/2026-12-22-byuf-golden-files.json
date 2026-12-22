@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "9b2cb7e11107329f9aa0b7fb6d8ed4f57ebca3f4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-golden",
+  "task": "Add golden files for both BYUF profiles",
+  "previous_score": 49,
+  "summary": "Score unchanged. Two stored BYUF files pin the wire format of both profiles for later readers and writers. This is a host test, not native acceptance."
+}
