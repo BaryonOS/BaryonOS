@@ -222,6 +222,14 @@ release acceptance retain their separate evidence requirements.
   defines that process boundary for the native release and its open items.
   The SDK library alone supplies no process separation. Preserve the
   existing kernel ABI and volume service.
+- At a lock the kernel ends and wipes the project service together with the Key
+  Service. The volume service gets no such request, because it holds no
+  unwrapped key: only tests call `seal_object` and `open_object` of
+  `services/volume`, and of a project it receives encrypted bytes only. When
+  the volume service itself starts to encrypt objects, it must also drop its
+  keys at a lock, and a native test must show that. Ordinary documents are not
+  encrypted today, and a lock does not change that. No screen or text may
+  claim otherwise.
 - Preserve external freshness state independently of the untrusted file.
   A valid previous copy can otherwise be replayed. Keep temporary data,
   thumbnails, search caches and recovery material within the same access
