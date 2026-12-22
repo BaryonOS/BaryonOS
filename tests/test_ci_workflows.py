@@ -1205,6 +1205,18 @@ tar() { echo extracted; exit 99; }
                  if step.get("run") == "python3 -B -u tools/test_volume.py"]
         self.assertEqual(names, [f"M6e/S06 native volume gate ({stages} QEMU runs)"])
 
+    def test_kvm_pilot_system_reports_match_the_gate_cases(self):
+        """Pin the pilot's system report count to the cases tools/test_system.py boots."""
+        source = (ROOT / "tools/run_system.py").read_text(encoding="utf-8")
+        cases = {node.targets[0].id: len(ast.literal_eval(node.value)) for node in ast.parse(source).body
+                 if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None)
+                 in {"FEATURE", "RELAY_FEATURE", "RELAY_RED"}}
+        self.assertEqual(len(cases), 3)
+        pilot = "\n".join(step.get("run", "") for step in
+                          self.workflows[".github/workflows/kvm-pilot.yml"]["jobs"]["kvm-pilot"]["steps"])
+        self.assertEqual(re.findall(r'"system": \("run/system-\*/result\.json", (\d+),', pilot),
+                         [str(sum(cases.values()))])
+
     def test_kvm_pilot_is_manual_hosted_and_cannot_replace_tcg_acceptance(self):
         """Keep KVM opt-in, fail-closed, narrow, and outside required checks."""
         path = ".github/workflows/kvm-pilot.yml"
