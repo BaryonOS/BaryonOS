@@ -3,7 +3,8 @@
 //! 64..71. Covers the v2 layout of domain 0/1 commits, the upgrade commit,
 //! pool isolation, a disk scope without the extension, domain isolation, the
 //! refusal of a v4 copy by a v2/v3 reader and the archive refusal. Crash
-//! injection of the upgrade commit is in `crash.rs`.
+//! injection of the upgrade commit is in `crash.rs`. The last section covers
+//! the same points for table v5: domain 3, used only by the project service.
 mod common;
 
 use common::{fill, pattern, recover, Local, SimDisk};
@@ -13,10 +14,11 @@ use volume_core::{
     client::Client,
     get16, get64,
     service::Service,
-    table::{self, Table, VERSION, VERSION_V4},
+    table::{self, Table, VERSION, VERSION_V4, VERSION_V5},
     wire::{self, Header, SubOp},
     Status, ALL_CHUNKS, CHUNK, CHUNKS, EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, MAX_LENGTH,
-    OBJECTS, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS, VOLUME_SECTORS, VOLUME_SECTORS_V4,
+    OBJECTS, PROJECT_EXTENSION_START, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS, V4_CHUNKS,
+    VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
 };
 
 const EPOCH: u64 = 7;
@@ -150,7 +152,7 @@ fn first_domain_2_write_upgrades_to_v4_and_survives_remount() {
         core::mem::size_of::<table::Entry>()
     );
     assert_eq!(upgraded.format, VERSION_V4);
-    assert_eq!(upgraded.clocks, [1, 1, 1]);
+    assert_eq!(upgraded.clocks, [1, 1, 1, 0]);
     assert_eq!(upgraded.entries[..16], before.entries[..16]);
     assert_eq!(upgraded.collections, before.collections);
     let chunks = upgraded.entries[16].current.chunks();
@@ -181,7 +183,7 @@ fn first_domain_2_write_upgrades_to_v4_and_survives_remount() {
         .write(17, 0, b"Theme", 1, fill(17, 1))
         .unwrap();
     assert_eq!(service.table().format, VERSION_V4);
-    assert_eq!(service.table().clocks, [2, 1, 2]);
+    assert_eq!(service.table().clocks, [2, 1, 2, 0]);
     assert_eq!(recover(disk.settled()), Ok(*service.table()));
 }
 
@@ -278,7 +280,7 @@ fn chunk_pools_are_isolated() {
     let chunks: Vec<u16> = t.entries[16].current.chunks().to_vec();
     assert_eq!(
         chunks,
-        (CHUNKS as u16..ALL_CHUNKS as u16).collect::<Vec<_>>()
+        (CHUNKS as u16..V4_CHUNKS as u16).collect::<Vec<_>>()
     );
     assert_eq!(recover(disk.settled()), Ok(t));
 }
@@ -298,13 +300,13 @@ fn v4_decode_refuses_foreign_pool_chunks_and_domain_2_collections() {
     type Edit = fn(&mut Table, u16);
     let cases: [(&str, Edit); 5] = [
         ("domain 0 chunk in the private pool (unused)", |t, _| {
-            t.entries[0].current.chunks[0] = ALL_CHUNKS as u16 - 1
+            t.entries[0].current.chunks[0] = V4_CHUNKS as u16 - 1
         }),
         ("domain 2 chunk in the shared pool", |t, free| {
             t.entries[16].current.chunks[0] = free
         }),
         ("domain 2 chunk beyond every pool", |t, _| {
-            t.entries[16].current.chunks[0] = ALL_CHUNKS as u16
+            t.entries[16].current.chunks[0] = V4_CHUNKS as u16
         }),
         ("domain 2 object in a collection", |t, _| {
             t.entries[16].collection = 1
@@ -694,7 +696,7 @@ fn a_newer_v2_or_v3_copy_after_a_v4_copy_is_corrupt() {
     assert_eq!((t.generation, t.format), (4, VERSION_V4));
     // Same generation without domain-2 state; the clocks still add up.
     t.entries[16] = Table::EMPTY.entries[16];
-    t.clocks = [t.clocks[0] + t.clocks[2], t.clocks[1], 0];
+    t.clocks = [t.clocks[0] + t.clocks[2], t.clocks[1], 0, 0];
     let image = disk.settled();
     assert_eq!(recover(with_copies(image.clone(), &[t])), Ok(t));
     // Control: the same newer copy in v4 mounts, so only the format fails below.
@@ -774,4 +776,225 @@ fn domain_2_listing_is_paged() {
     assert_eq!(count, 5);
     let objects: Vec<u64> = entries[..count].iter().map(|e| e.object).collect();
     assert_eq!(objects, [16, 17, 18, 19, 20]);
+}
+
+// ---------------------------------------------------------- table v5, domain 3
+
+/// `volume` on a disk with room for v5, then a domain-3 object as the
+/// upgrade commit from v2 or (if `system`) from v4.
+fn projects(system: bool) -> (Service, SimDisk) {
+    let (mut service, mut disk) = volume(SimDisk::v5(), system);
+    client(&mut service, &mut disk, 3, 900)
+        .write(24, 0, b"Project", 2 * CHUNK + 7, fill(24, 1))
+        .unwrap();
+    (service, disk)
+}
+
+/// The first domain-3 write upgrades a v2 and a v4 volume to v5 without
+/// touching what the other domains hold; later commits of all stay v5.
+#[test]
+fn first_domain_3_write_upgrades_to_v5_and_survives_remount() {
+    for system in [false, true] {
+        let (before, _) = volume(SimDisk::v5(), system);
+        let before = *before.table();
+        assert_eq!(before.format, [VERSION, VERSION_V4][usize::from(system)]);
+        let (service, disk) = projects(system);
+        let upgraded = *service.table();
+        assert_eq!(upgraded.format, VERSION_V5);
+        assert_eq!(upgraded.clocks, [1, 1, u64::from(system), 1]);
+        assert_eq!(upgraded.entries[..24], before.entries[..24]);
+        assert_eq!(upgraded.collections, before.collections);
+        assert_eq!(upgraded.entries[24].current.chunks(), [76, 77, 78]);
+
+        let mut disk = SimDisk::from_image(disk.settled());
+        let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
+        assert_eq!(service.table(), &upgraded);
+        for (domain, object) in [(3, 24), (0, 0), (1, 8)] {
+            let mut c = client(&mut service, &mut disk, domain, 1000 + object);
+            assert_content(&mut c, object, 1, 1);
+        }
+        for (domain, object) in [(0, 1), (1, 9), (2, 17), (3, 25)] {
+            client(&mut service, &mut disk, domain, 2000 + 10 * object)
+                .write(object, 0, b"Later", 1, fill(object, 1))
+                .unwrap();
+        }
+        assert_eq!(service.table().format, VERSION_V5);
+        assert_eq!(recover(disk.settled()), Ok(*service.table()));
+    }
+}
+
+/// Every project at full length with its whole history still leaves room for
+/// one more save, whatever the other domains use; and domain 3 takes nothing
+/// from them. Trash counts as well: a deleted object keeps its versions.
+#[test]
+fn a_project_save_never_fails_for_lack_of_space() {
+    let mut disk = SimDisk::v5();
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    for (domain, object, length) in [
+        (0, 0, MAX_LENGTH),
+        (0, 1, MAX_LENGTH),
+        (0, 2, 8 * CHUNK),
+        (1, 8, MAX_LENGTH),
+        (1, 9, 8 * CHUNK),
+        (2, 16, SYSTEM_CHUNKS * CHUNK),
+    ] {
+        client(&mut service, &mut disk, domain, 10 + object)
+            .write(object, 0, b"Full", length, fill(object, 1))
+            .unwrap();
+    }
+    let others = service.table().entries[..24].to_vec();
+    let mut c = client(&mut service, &mut disk, 3, 1000);
+    // Four rounds: the fourth finds two retained versions of every object.
+    for round in 0..4 {
+        for object in 24..32 {
+            c.write(
+                object,
+                round,
+                b"Project",
+                MAX_LENGTH,
+                fill(object, round + 1),
+            )
+            .unwrap_or_else(|e| panic!("object {object} round {round}: {e:?}"));
+        }
+    }
+    assert_eq!(c.transport.service.table().domain_chunks(3), 8 * 48);
+    c.delete(24, 4).unwrap();
+    c.write(25, 4, b"Project", MAX_LENGTH, fill(25, 5)).unwrap();
+    for object in 26..32 {
+        assert_content(&mut c, object, 4, 4);
+    }
+    let t = *service.table();
+    assert_eq!(t.entries[..24], others[..]);
+    assert_eq!(recover(disk.settled()), Ok(t));
+}
+
+/// Decode refuses a domain-3 chunk outside its own pool, in particular the
+/// numbers that cover the v4 extension, and any domain-3 state in a v4 copy.
+#[test]
+fn v5_decode_refuses_foreign_chunks_and_older_headers() {
+    let (service, disk) = projects(true);
+    let control = *service.table();
+    let image = disk.settled();
+    assert_eq!(recover(with_copies(image.clone(), &[control])), Ok(control));
+    type Edit = fn(&mut Table);
+    let cases: [(&str, Edit); 7] = [
+        ("shared pool", |t| t.entries[24].current.chunks[0] = 63),
+        ("settings pool", |t| t.entries[24].current.chunks[0] = 71),
+        ("v4 extension", |t| t.entries[24].current.chunks[0] = 75),
+        ("beyond every pool", |t| {
+            t.entries[24].current.chunks[0] = ALL_CHUNKS as u16
+        }),
+        ("domain 0 in the project pool", |t| {
+            t.entries[0].current.chunks[0] = 100
+        }),
+        ("collection", |t| t.entries[24].collection = 1),
+        ("v4 copy with a domain 3 clock", |t| t.format = VERSION_V4),
+    ];
+    for (label, edit) in cases {
+        let mut t = control;
+        edit(&mut t);
+        assert_eq!(
+            recover(with_copies(image.clone(), &[t])),
+            Err(Status::Corrupt),
+            "{label}"
+        );
+    }
+    // Sticky: a newer v4 copy without domain-3 state beside a v5 copy.
+    let mut older = control;
+    older.entries[24] = Table::EMPTY.entries[24];
+    older.clocks = [older.clocks[0] + 2, older.clocks[1], older.clocks[2], 0];
+    older.generation += 1;
+    older.request_id = older.entries[0].request_id;
+    assert_eq!(older.clocks.iter().sum::<u64>(), older.generation);
+    let mut newer = older;
+    newer.format = VERSION_V5;
+    assert_eq!(recover(with_copies(image.clone(), &[newer])), Ok(newer));
+    older.format = VERSION_V4;
+    assert_eq!(recover(with_copies(image, &[older])), Err(Status::Corrupt));
+}
+
+/// On a disk scope that ends where v4 does, a domain-3 commit is a certain
+/// abort and the volume stays v4 for the others. A v5 volume does not mount
+/// there at all: the service never guesses without domain 3.
+#[test]
+fn disk_scope_without_domain_3_refuses_it_cleanly() {
+    let (mut service, mut disk) = volume(SimDisk::v5(), true);
+    disk.scope = Some(VOLUME_SECTORS_V4);
+    let before = *service.table();
+    let mut c = client(&mut service, &mut disk, 3, 900);
+    for length in [0, 10, 2 * SECTOR] {
+        assert_eq!(
+            c.write(24, 0, b"Project", length, fill(24, 1)),
+            Err(Status::Io)
+        );
+    }
+    assert!(!service.uncertain());
+    assert_eq!(*service.table(), before);
+    client(&mut service, &mut disk, 2, 1000)
+        .write(16, 1, b"Settings", 5, fill(16, 2))
+        .unwrap();
+    assert_eq!(service.table().format, VERSION_V4);
+
+    let (_, mut disk) = projects(true);
+    disk.scope = Some(VOLUME_SECTORS_V4);
+    assert!(matches!(
+        Service::recover(EPOCH, false, &mut disk),
+        Err(Status::Io)
+    ));
+}
+
+/// The zero scan of an unmarked volume covers the project pool and the v5
+/// extension when the caller names the v5 scope, and nothing beyond v4 else.
+#[test]
+fn unmarked_zero_scan_covers_the_project_pool() {
+    for stray in [
+        VOLUME_SECTORS_V4,
+        PROJECT_EXTENSION_START,
+        VOLUME_SECTORS_V5 - 1,
+    ] {
+        let mut disk = SimDisk::v5();
+        disk.durable[stray as usize][17] = 1;
+        let mut out = Table::EMPTY;
+        let mut scan = |sectors| table::recover_with_state_scoped(&mut disk, &mut out, sectors);
+        assert_eq!(scan(VOLUME_SECTORS_V5), Err(Status::Corrupt), "{stray}");
+        assert_eq!(scan(VOLUME_SECTORS_V4), Ok(false), "{stray}");
+    }
+}
+
+/// Domain 3 reaches objects 24..31 only and nobody else reaches those; it
+/// has no collections and no archive.
+#[test]
+fn domain_3_is_isolated_and_has_no_collections_or_archive() {
+    let (mut service, mut disk) = projects(true);
+    let durable = *service.table();
+    for (domain, object) in [
+        (3, 0),
+        (3, 8),
+        (3, 16),
+        (3, 23),
+        (0, 24),
+        (1, 24),
+        (2, 24),
+        (2, 31),
+    ] {
+        for operation in [wire::STAT, wire::DELETE, wire::PURGE] {
+            let mut h = Header::new(operation, 5000, EPOCH, object);
+            h.revision = u64::from(operation != wire::STAT);
+            assert_eq!(
+                status(&mut service, &mut disk, domain, &h, &[]),
+                Status::Access,
+                "domain {domain} object {object} operation {operation}"
+            );
+        }
+    }
+    let mut c = client(&mut service, &mut disk, 3, 6000);
+    assert_eq!(c.collection(3, 1, 0, b"Work"), Err((Status::Invalid, 0)));
+    assert_eq!(c.meta(24, 1, 5, 7, 1), Err((Status::Invalid, 0)));
+    assert!(matches!(
+        archive::export(&mut c, 3, &mut Discard),
+        Err(Status::Invalid)
+    ));
+    let mut entries = [wire::ListEntry::EMPTY; volume_core::PER_DOMAIN];
+    assert_eq!(c.list(3, &mut entries).map(|(count, _)| count), Ok(1));
+    assert_eq!(*service.table(), durable);
 }
