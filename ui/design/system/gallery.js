@@ -2,7 +2,7 @@
 // Builds one specimen set per theme from <template id="tpl-panel"> ({p} = id prefix, {k} = Kern theme, the opposite
 // theme per MF1), renders icons with contract.js icon(), lists token swatches, and wires keyboard behaviour:
 // Tab/Shift+Tab (native), Space/Enter (native buttons), arrows for tabs, listbox rows and menu (radios are native),
-// Escape closes the menu, dialogs and tooltips. Query: ?only=dark|light|contrast|a11y|combos|scale|ref ?motion=reduce
+// Escape closes the menu, dialogs and tooltips. Query: ?only=dark|light|contrast|a11y|combos|scale|ref ?motion=reduce|none
 // ?theme=dark|light|contrast ?measure=1. ds-1.1: the Toegankelijkheid settings group drives #a11y-preview; #combo-host renders a pairwise set.
 import { icon, ask, setPrompt, grants, bus, createPermissions, appReason } from '../prototype/contract.js'
 import { ICONS } from './icons.js'
@@ -14,7 +14,7 @@ const $ = (s, el = document) => el.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
 const THEMES = [['dark', 'Donker', 'light'], ['light', 'Licht', 'dark'], ['contrast', 'Hoog contrast', 'contrast']]
 const KERN = Object.fromEntries(THEMES.map(([p, , k]) => [p, k]))
-if (q.get('motion') === 'reduce') root.dataset.motion = 'reduce'
+if (['reduce', 'none'].includes(q.get('motion'))) root.dataset.motion = q.get('motion')
 // polarity follows the device (prefers-color-scheme) unless the URL names a theme (ds-1.1 section 21.4)
 const deviceTheme = () => matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
 root.dataset.theme = ['dark', 'light', 'contrast'].includes(q.get('theme')) ? q.get('theme') : deviceTheme()
@@ -540,8 +540,9 @@ async function measure() {
   const was = root.dataset.motion
   delete root.dataset.motion; const a0 = anim()
   root.dataset.motion = 'reduce'; const a1 = anim()
+  root.dataset.motion = 'none'; const a2 = anim()
   if (was) root.dataset.motion = was; else delete root.dataset.motion
-  out.motion = { normal: a0, reduce: a1, media: matchMedia('(prefers-reduced-motion: reduce)').matches }
+  out.motion = { normal: a0, reduce: a1, none: a2, media: matchMedia('(prefers-reduced-motion: reduce)').matches }
   // 200 % specimens (repair-1, repair-2): no element of .ds-empty, a progress field, the privacy strip or a settings fieldset is wider
   // than its box, and every label's text (Range rect) stays inside its box on both axes: scrollWidth cannot see vertical spill
   const SC = '#scale-host :is(.ds-empty, .ds-progress-field, .ds-fieldset, .ds-privacy)'

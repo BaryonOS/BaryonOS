@@ -100,9 +100,24 @@ pub const MOTION_DURATION_HALO_MS: u32 = 2400;
 pub const MOTION_DURATION_LOADER_PULSE_MS: u32 = 2800;
 pub const MOTION_DURATION_STAGGER_MS: u32 = 80;
 
-/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): every
-/// duration is 0 ms; nothing moves.
+/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): nothing moves.
+/// What appears fades in with opacity only, for at most the time given here; a loop rests at 0 ms.
 pub mod motion_reduce {
+    pub const MOTION_DURATION_FAST_MS: u32 = 140;
+    pub const MOTION_DURATION_SELECTION_MS: u32 = 140;
+    pub const MOTION_DURATION_BASE_MS: u32 = 140;
+    pub const MOTION_DURATION_ASK_MS: u32 = 140;
+    pub const MOTION_DURATION_FOCUS_MS: u32 = 140;
+    pub const MOTION_DURATION_SLOW_MS: u32 = 140;
+    pub const MOTION_DURATION_BOOT_MS: u32 = 0;
+    pub const MOTION_DURATION_LOADER_MS: u32 = 0;
+    pub const MOTION_DURATION_HALO_MS: u32 = 0;
+    pub const MOTION_DURATION_LOADER_PULSE_MS: u32 = 0;
+    pub const MOTION_DURATION_STAGGER_MS: u32 = 0;
+}
+
+/// No motion (`[data-motion="none"]`): every duration is 0 ms; a state changes at once.
+pub mod motion_none {
     pub const MOTION_DURATION_FAST_MS: u32 = 0;
     pub const MOTION_DURATION_SELECTION_MS: u32 = 0;
     pub const MOTION_DURATION_BASE_MS: u32 = 0;

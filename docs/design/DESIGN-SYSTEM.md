@@ -131,7 +131,8 @@ are new and uncommitted on the branch.
 | `[data-theme="contrast"]` | High contrast |
 | `[data-surface="neutral"]` | Re-points 30 roles at the achromatic twins of the nearest theme (S0 D3, values PROVISIONAL) |
 | `[data-density="compact"]` | Compact sizes (S0 D2, PROVISIONAL) |
-| `@media (prefers-reduced-motion: reduce)` (unless `data-motion="full"`), `[data-motion="reduce"]` | Every `--motion-duration-*` = 0ms |
+| `@media (prefers-reduced-motion: reduce)` (unless `data-motion="full"` or `data-motion="none"`), `[data-motion="reduce"]` | The six transition durations (fast, selection, base, ask, focus, slow) = 140ms at most; the five loop and boot durations = 0ms; `--motion-move` = 0 |
+| `[data-motion="none"]` | Every `--motion-duration-*` = 0ms; `--motion-move` = 0 |
 | `data-contrast`, `data-light-intensity`, `data-transparency`, `data-colour-perception`, `data-motion`, `data-stimulus`, `data-text-spacing`, `data-line-length`, `data-targets` (ds-1.1) | Tier-2 accessibility axes; values, owners, device mapping and precedence in §21 |
 | `@media (prefers-contrast: more)`, `(prefers-reduced-transparency: reduce)`, `(forced-colors: active)` (ds-1.1) | Device mapping of the axes when no explicit value is set (§21.3) |
 
@@ -1108,14 +1109,39 @@ transition and rise; `--motion-ease-halo` `cubic-bezier(.2, .7, .2, 1)`;
 sweep). Motion uses transform and opacity, plus background colour, border
 colour and width.
 
-**Reduced motion** (`prefers-reduced-motion: reduce` unless `data-motion="full"`,
-or `[data-motion="reduce"]`): all 11 durations become 0ms (`tokens.css`); halo,
-spinner, progress sweep, empty-state orbit and the rise of menu, toast, dialog
-and prompt are removed; the indeterminate segment rests in the centre with the
-word "Bezig"; the empty-state node rests at the top; the spinner stays a
-static arc. `data-motion="full"` is the user's deliberate override of the
-device preference and restores every duration. The gallery exposes a switch
-for `data-motion` and the Beweging group in §21.5.
+**Three motion profiles** (owner decision of 22 December 2026,
+`ADR-MOTION-PROFILES-20261222`). Every profile gives the same functions, the
+same information and the same control; only the way a change is shown differs.
+
+- **Normal** (`data-motion="full"`, and the base styles): the motion of this
+  section.
+- **Reduced** (`prefers-reduced-motion: reduce` unless `data-motion="full"` or
+  `data-motion="none"`, or `[data-motion="reduce"]`): nothing moves. What
+  appears (menu, toast, dialog, prompt) fades in with opacity only, for at
+  most 140 ms; a colour or opacity transition takes at most 140 ms. No shift,
+  no change of scale, no parallax, no pulse, no spring and no decorative
+  animation; input never waits for a fade. The six transition durations
+  become 140ms and the five loop and boot durations 0ms (`tokens.css`); a
+  property that moves (`transform`, `width`) multiplies its time by
+  `--motion-move`, which is 0. Halo, spinner, progress sweep and empty-state
+  orbit are removed; the indeterminate segment rests in the centre with the
+  word "Bezig"; the empty-state node rests at the top; the spinner stays a
+  static arc. The 140 ms limit holds for Reduced only and does not limit
+  Normal. With contrast nothing fades.
+- **None** (`[data-motion="none"]`): all 11 durations become 0ms and every
+  animation is removed; a state changes at once.
+
+`data-motion="full"` and `data-motion="none"` are the user's deliberate choice
+over the device preference. The gallery exposes a switch for `data-motion` and
+the Beweging group in §21.5.
+
+Acceptance, per profile, on every component of this document: (1) the same
+controls, text and states are present; (2) Reduced: no running animation or
+transition changes `transform`, `translate`, `scale`, `rotate`, `width`,
+`height` or a position, none repeats, and none lasts longer than 140 ms;
+(3) None: no animation or transition has a duration above 0 ms; (4) a press, a
+key or a typed character acts at once in every profile, whether or not a
+transition is running.
 
 **Finite loops (ds-1.1, §21.1 B8).** No animation is infinite: spinner 3 ×
 1.4 s, halo 2 × 2.4 s, indeterminate sweep and empty-state orbit one run of
@@ -1688,7 +1714,7 @@ owner's value wins, and that value holds the floors at × 0.85 itself
 | Light intensity (Lichtsterkte) | `data-light-intensity="dimmed"` | standard | none (no media feature exists) | an output filter `brightness(.85)` (about 30 % less luminance) on the element and on modal dialogs and their `::backdrop` (top layer), applied once and last; plus a compensation block per theme for `--color-text-subtle`, `--color-text-disabled`, `--color-line-strong` and, in dark, `--color-text-muted`, `--place-internet` and its line, placed before the contrast and colour-perception blocks so that those win where set | 19, 23 | partial: one step |
 | Transparency (Transparantie) | `data-transparency="opaque"` | translucent | `prefers-reduced-transparency: reduce` | `--material-glass`, `--material-orbit-bg`, `--material-launch`; Orbit backdrop blur | 11, 47 | works; no-op in the contrast theme |
 | Colour perception (Kleuren onderscheiden) | `data-colour-perception="protan"`, `data-colour-perception="deutan"`, `data-colour-perception="tritan"` | off | none | `--place-device`, `--place-nas`, `--place-internet`, `--place-internet-line`, Kern warning icon and line (opaque in the contrast theme) | 4 | partial: palettes only, verified by simulation; each option shows its palette as a static sample; no intensity control, no per-user storage |
-| Motion (Beweging) | `data-motion="reduce"`, `data-motion="full"` | full | `prefers-reduced-motion: reduce` | every `--motion-duration-*` | 30, 46 | partial: no middle level |
+| Motion (Beweging) | `data-motion="full"` (Normaal), `data-motion="reduce"` (Verminderd), `data-motion="none"` (Geen) | full; the product default is Reduced (`ADR-OWNER-BUILDER-20261216`, item 2) | `prefers-reduced-motion: reduce` gives reduce | every `--motion-duration-*`, `--motion-move` | 30, 46 | three profiles (`ADR-MOTION-PROFILES-20261222`) |
 | Stimulus (Prikkels) | `data-stimulus="calm"`, `data-stimulus="rich"` | standard | none | `--color-blade-glow`; in dark and light `--elev-window`, `--elev-window-inactive`, `--elev-orbit`, `--elev-plate`, `--elev-launcher`, `--elev-inspector` (calm: a short contact shadow; rich: deeper depth with a cool halo); never `--elev-trusted` | 47 | partial: glow and depth; no-op in the contrast theme |
 | Text spacing (Ruimere tekst) | `data-text-spacing="wider"` | standard | none | `--type-*-line` and letter, word and paragraph spacing | 35 | works |
 | Line length (Regellengte) | `data-line-length="short"` | standard (58ch, measured 70–78 characters) | none | `.ds-t-reading` measure (37ch, measured 44–50 characters) | 37 | works |
@@ -1717,7 +1743,9 @@ whose value equals the attribute rule (checked by `check.mjs`). Exceptions:
   removal of translucency, glow, the halo and the entrance rises; that bundle
   is a documented exception to independent axes (O-A7).
 - `data-motion="full"` overrules `prefers-reduced-motion` and restores every
-  duration; `data-motion="reduce"` sets every duration to 0 ms (§12).
+  duration; `data-motion="reduce"` takes all movement out and leaves an
+  opacity fade of at most 140 ms; `data-motion="none"` sets every duration to
+  0 ms (§12).
 - Light intensity is applied last, as an output filter over everything below
   it, including Kern and modal dialogs, which render in the top layer and get
   the filter once (pixel sample: 0.85 of the undimmed surface). The modal's

@@ -12,12 +12,14 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gen_design_tokens as gen
 
-PINNED_SHA256 = "72f8f4b4beabae44b3454355349f37d6513984348e950f1fdb8d69ddbf4843df"
+# The four pins moved on 22 December 2026 with the motion block only (ADR-MOTION-PROFILES-20261222):
+# Reduced fades for at most 140 ms instead of 0 ms, and None is new. No other declaration changed.
+PINNED_SHA256 = "1612ddbd18569061c6812c231c7130b87847be130e6747d3df1ef2caf281d33f"
 
 
-HORIZON_SHA256 = "0e3b2a1f28e3000661fe365ab980e42a2272f5edc07f9f50db6167b3008b8d85"
-ENTRY_SHA256 = "7661955d9ca6c4db12627ef8c7d950dec99eef375bd20fd04758fbdae4a6ec3a"
-KEYBOARD_SHA256 = "f3b94ab6376b84ab1f513c1ccbeed9d88ec001d64cec1311edf34c80503deecc"
+HORIZON_SHA256 = "9f6cec5d4f323718e77da9feb4c26a7062c769e852f122ede618cce310c8fdaa"
+ENTRY_SHA256 = "4847cf644b0c825dcccd7110310976a9c9c19e62795fe545d4a5f6d4c631df70"
+KEYBOARD_SHA256 = "d0ef2ee78a0bb2abdcc0b3b59cdb23da68e3cb2e3be2bd0737b609733f519c97"
 
 
 class DesignTokenGenerator(unittest.TestCase):
@@ -65,6 +67,36 @@ class DesignTokenGenerator(unittest.TestCase):
         index = next(i for i, line in enumerate(root) if "--motion-duration-fast:" in line)
         root[index] = root[index].replace("140ms", "150ms")
         self.assertIn('[data-motion="full"] { --motion-duration-fast: 150ms;', gen.render(source))
+
+    def test_reduced_motion_fades_and_none_is_at_once(self):
+        text = gen.render(copy.deepcopy(self.source))
+        reduce = next(line for line in text.splitlines() if line.startswith('[data-motion="reduce"]'))
+        none = next(line for line in text.splitlines() if line.startswith('[data-motion="none"]'))
+        # Reduced: an opacity fade of at most 140 ms, a loop rests, and nothing moves.
+        for name in ("fast", "selection", "base", "ask", "focus", "slow"):
+            self.assertIn(f"--motion-duration-{name}: 140ms;", reduce)
+        for name in ("boot", "loader", "halo", "loader-pulse", "stagger"):
+            self.assertIn(f"--motion-duration-{name}: 0ms;", reduce)
+        self.assertIn("--motion-move: 0;", reduce)
+        self.assertNotRegex(reduce.replace("140ms", ""), r"[1-9]\d*ms")
+        self.assertNotRegex(none, r"[1-9]\d*ms")
+        self.assertIn("--motion-move: 0;", none)
+        self.assertIn(':root:not([data-motion="full"]):not([data-motion="none"]) { --motion-duration-fast: 140ms;', text)
+        rust = gen.render_rust(copy.deepcopy(self.source))
+        self.assertIn("pub mod motion_reduce {\n    pub const MOTION_DURATION_FAST_MS: u32 = 140;", rust)
+        self.assertIn("pub mod motion_none {\n    pub const MOTION_DURATION_FAST_MS: u32 = 0;", rust)
+
+    def test_reduced_fade_never_lengthens_a_duration_and_bad_values_are_rejected(self):
+        source = copy.deepcopy(self.source)
+        source["motion"]["reduce_fade"] = "400ms"
+        reduce = next(line for line in gen.render(source).splitlines() if line.startswith('[data-motion="reduce"]'))
+        self.assertIn("--motion-duration-fast: 140ms;", reduce)
+        self.assertIn("--motion-duration-slow: 320ms;", reduce)
+        source["motion"]["reduce_fade"] = "fast"
+        self.assert_rejected(source, "reduce_fade")
+        source = copy.deepcopy(self.source)
+        source["motion"]["reduce_still"] = ["invented"]
+        self.assert_rejected(source, "unknown duration invented")
 
     def test_unknown_token_in_axis_is_rejected(self):
         source = copy.deepcopy(self.source)
@@ -268,7 +300,10 @@ class DesignTokenGenerator(unittest.TestCase):
         reduced = text.split("pub mod motion_reduce {", 1)[1].split("\n}", 1)[0]
         durations = [n for n in gen.base_blocks("\n".join(self.source["base_css"]))[":root"]
                      if n.startswith(gen.MOTION_PREFIX)]
-        self.assertEqual(reduced.count(": u32 = 0;"), len(durations))
+        self.assertEqual(reduced.count(": u32 = 140;"), 6)
+        self.assertEqual(reduced.count(": u32 = 0;"), len(durations) - 6)
+        none = text.split("pub mod motion_none {", 1)[1].split("\n}", 1)[0]
+        self.assertEqual(none.count(": u32 = 0;"), len(durations))
         source = copy.deepcopy(self.source)
         root = source["base_css"]
         index = next(i for i, line in enumerate(root) if "--motion-duration-fast:" in line)
