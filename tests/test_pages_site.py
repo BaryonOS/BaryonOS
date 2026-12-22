@@ -166,9 +166,41 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertTrue(path.is_file())
                 self.assertEqual(path.read_text(encoding="utf-8"), content)
 
+    def test_every_page_names_its_own_address_once(self):
+        site = self.builder.SITE_URL
+        for path, content in self.pages.items():
+            route = "/" + path.parent.relative_to(SITE).as_posix().strip(".") + "/"
+            route = route.replace("//", "/")
+            expected = "/contribute/" if route == "/docs/contribute/" else route
+            with self.subTest(route=route):
+                self.assertEqual(content.count('<link rel="canonical"'), 1)
+                self.assertIn(f'<link rel="canonical" href="{site}{expected}">', content)
+                self.assertIn(f'<meta property="og:url" content="{site}{expected}">', content)
+
+    def test_sitemap_lists_each_page_except_the_moved_one(self):
+        assets = self.builder.render_assets()
+        sitemap = assets[SITE / "sitemap.xml"]
+        site = self.builder.SITE_URL
+        routes = set()
+        for path in self.pages:
+            route = "/" + path.parent.relative_to(SITE).as_posix().strip(".") + "/"
+            routes.add(route.replace("//", "/"))
+        routes.discard("/docs/contribute/")
+        listed = {line.split("<loc>")[1].split("</loc>")[0] for line in sitemap.splitlines() if "<loc>" in line}
+        self.assertEqual(listed, {site + route for route in routes})
+        self.assertIn(f"Sitemap: {site}/sitemap.xml", assets[SITE / "robots.txt"])
+        for path, content in assets.items():
+            with self.subTest(path=path):
+                self.assertEqual(path.read_text(encoding="utf-8"), content)
+
+    def test_structured_data_is_valid_json_and_cannot_close_its_element(self):
+        import json
+        block = self.builder.structured_data({"name": "</script><b>"})
+        self.assertEqual(block.count("</script>"), 1)
+        self.assertEqual(json.loads(block.split(">", 1)[1].rsplit("<", 1)[0]), {"name": "</script><b>"})
+
     def test_root_relative_page_links_resolve(self):
         pages = dict(self.pages)
-        pages[SITE / "index.html"] = (SITE / "index.html").read_text(encoding="utf-8")
         for source, content in pages.items():
             parser = VisitorParser()
             parser.feed(content)
