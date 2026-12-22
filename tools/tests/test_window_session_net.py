@@ -380,6 +380,27 @@ class ProductCases(unittest.TestCase):
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
 
+    def test_a_replacement_asks_for_the_previous_address_and_never_searches(self):
+        def message(kind: int, requested: bool, server: bool, source: bytes = b"\x00\x44") -> bytes:
+            options = bytes([53, 1, kind]) + (bytes([50, 4, 10, 0, 2, 15]) if requested else b"")
+            options += (bytes([54, 4, 10, 0, 2, 2]) if server else b"") + b"\xff"
+            frame = (bytes(12) + b"\x08\x00\x45" + bytes(19) + source + b"\x00\x43" + bytes(4)
+                     + bytes(236) + b"\x63\x82\x53\x63" + options)
+            return bytes(8) + len(frame).to_bytes(4, "little") * 2 + frame
+        search, select, again = message(1, False, False), message(3, True, True), message(3, True, False)
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "net.pcap"
+            # A frame from another port is not a message of the DHCP client.
+            capture.write_bytes(bytes(24) + search + select + message(3, True, False, b"\x00\x45") + again)
+            sent = runner.guest_dhcp(capture)
+        self.assertEqual(sent, [(1, None, False), (3, "10.0.2.15", True), (3, "10.0.2.15", False)])
+        runner.resumed("service-exit", sent)
+        runner.resumed("service-limit", sent[:2])
+        for case, wrong in (("service-exit", sent[:2]), ("service-exit", sent[:2] + sent[:2]),
+                            ("service-exit", sent[:2] + [(3, "10.0.2.16", False)]), ("service-limit", sent)):
+            with self.assertRaises(ValueError, msg=(case, wrong)):
+                runner.resumed(case, wrong)
+
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
 

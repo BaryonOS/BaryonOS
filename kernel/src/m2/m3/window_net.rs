@@ -19,6 +19,12 @@ const GATEWAY: u64 = 688;
 const PREFIX: u64 = 696;
 const SEQUENCE: u64 = 704;
 const LINK_EPOCH: u64 = 712;
+/// To the service: the address of the one it replaces, or 0. A request only;
+/// the DHCP server and the conflict probe decide whether it is used.
+const PREVIOUS: u64 = 720;
+/// The address that the service last held on a running device, or 0 once
+/// its link generation was no longer the current one.
+static mut LEASED: u32 = 0;
 
 /// Read-only link/DHCP status record for the shell status area. `nic` means
 /// the service started and the kernel broker's NIC is usable (kernel truth,
@@ -74,7 +80,10 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
     let network = e.create_network(service).map_err(|v| v.code())?;
     let key = e.check_network(service, network).map_err(|v| v.code())?;
     let entropy = e.create_entropy(service).map_err(|v| v.code())?;
+    let mut previous = 0;
     if epoch != EPOCH {
+        // SAFETY: as for PUBLISHED: KERNEL held with IF=0, value only.
+        previous = unsafe { ptr::addr_of!(LEASED).read() };
         network::restart()?;
     }
     network::bind(service, network, key);
@@ -85,6 +94,7 @@ pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
         (104, entropy),
         (112, service),
         (176, PROFILE),
+        (PREVIOUS, u64::from(previous)),
     ] {
         put(s, at, value);
     }
@@ -130,6 +140,14 @@ pub(super) fn poll(s: &mut State) {
         next.ipv4 = 0;
         next.gateway = 0;
         next.prefix = 0;
+    }
+    // Another network must not learn the address: only a lease on the current
+    // link generation counts. A stopped device keeps the last value, because
+    // the kernel cannot see the link until the replacement has started it.
+    if network::online() {
+        let current = network::usable_link_epoch() == Some(word(s, LINK_EPOCH));
+        // SAFETY: as for PUBLISHED.
+        unsafe { ptr::addr_of_mut!(LEASED).write(if current { next.ipv4 } else { 0 }) };
     }
     if *record() != Some(next) {
         *record() = Some(next);

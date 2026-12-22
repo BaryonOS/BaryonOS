@@ -576,6 +576,29 @@ def recovery_order(case: str, serial: bytes) -> None:
         raise ValueError(f"last record {found[-1]}")
 
 
+def guest_dhcp(path: Path) -> list[tuple[int, str | None, bool]]:
+    """Each DHCP message of the guest: its type, the address it asks for, and whether it names a server."""
+    data, at, sent = path.read_bytes(), 24, []
+    while at + 16 <= len(data):
+        length = int.from_bytes(data[at + 8:at + 12], "little")
+        frame, at = data[at + 16:at + 16 + length], at + 16 + length
+        # Ethernet, an IPv4 header without options, UDP from port 68 to 67, the DHCP cookie.
+        if frame[12:15] == b"\x08\x00\x45" and frame[34:38] == b"\x00\x44\x00\x43" and frame[278:282] == b"\x63\x82\x53\x63":
+            options = slirp._options(frame[42:])
+            sent.append((options[53][0], socket.inet_ntoa(options[50]) if 50 in options else None, 54 in options))
+    return sent
+
+
+def resumed(case: str, sent: list[tuple[int, str | None, bool]]) -> None:
+    """Only the first service searches. A replacement asks for the address of the one before it."""
+    address = socket.inet_ntoa(EXPECTED["IPV4"].to_bytes(4, "big"))
+    # The replacements of service-limit end before they send anything.
+    replacements = 0 if case == "service-limit" else RECOVERY[case][1]
+    wanted = [(1, None, False), (3, address, True)] + [(3, address, False)] * replacements
+    if sent != wanted:
+        raise ValueError(f"DHCP messages of the guest {sent}, expected {wanted}")
+
+
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
                      feature: str = FEATURES[0], tpm_option: str = "none",
                      display_memory: int = 4) -> tuple[bool, str | None]:
@@ -831,7 +854,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                            + "serial=NOS-SYSTEM-TEST")]
     if case in RECOVERY:
-        command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0]]
+        command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0],
+                    "-object", "filter-dump,id=dump0,netdev=net0,file=net.pcap"]
     if case in ("default", *LINK_CYCLES, BURST, "relink", *SETTINGS_CASES, *RECOVERY):
         command += NETWORK
     elif case == "no-nic":
@@ -873,6 +897,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     boot = stopped_boot(case, command, directory, env, timeout, check)
     serial, link_control = boot["serial"], boot["evidence"]
     passed, error = check(case, serial, link_control)
+    if passed and case in RECOVERY:
+        try:
+            resumed(case, guest_dhcp(directory / "net.pcap"))
+        except (ValueError, OSError, KeyError, IndexError) as problem:
+            passed, error = False, report_error(problem, build=BUILD)
     if boot["control_error"]:
         passed, error = False, boot["control_error"]
         report["control_error"] = boot["control_error"]
