@@ -452,13 +452,15 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if !self.document.is_saving() {
             let can_save = self.view().can_save;
-            if self.focus == Focus::CancelSave
+            if matches!(self.focus, Focus::CancelSave)
                 || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
                 self.focus = Focus::Document;
-            } else if !can_save && self.focus == Focus::RestoreHistory {
+            } else if !can_save && matches!(self.focus, Focus::RestoreHistory) {
                 self.focus = Focus::FormCancel;
-            } else if self.focus == Focus::SaveAndBack && self.screen != Screen::ConfirmClose {
+            } else if matches!(self.focus, Focus::SaveAndBack)
+                && self.screen != Screen::ConfirmClose
+            {
                 // SaveAndBack exists only in the close dialog; keep focus on a
                 // control of the current screen so Enter/typing stay live.
                 self.focus = Focus::Save;
@@ -2063,7 +2065,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             Focus::Previous | Focus::Next if self.screen == Screen::Deleted => {
                 let rows = Layout::for_screen(self.viewport, self.screen).deleted_rows();
                 let top = self.workspace.deleted_scroll;
-                let next = if focus == Focus::Previous {
+                let next = if matches!(focus, Focus::Previous) {
                     top.saturating_sub(rows)
                 } else {
                     top + rows
@@ -2074,11 +2076,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Focus::Previous | Focus::Next if self.screen == Screen::History => {
                 self.focus = focus;
-                self.page_comparison(focus == Focus::Next)
+                self.page_comparison(matches!(focus, Focus::Next))
             }
             Focus::Previous | Focus::Next => {
                 let rows = Layout::new(self.viewport).list_rows();
-                self.list_scroll = if focus == Focus::Previous {
+                self.list_scroll = if matches!(focus, Focus::Previous) {
                     self.list_scroll.saturating_sub(rows)
                 } else {
                     self.list_scroll
@@ -2513,7 +2515,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn document_input_context(&self) -> bool {
         self.screen == Screen::Editor
             && self.document_menu.is_none()
-            && self.focus == Focus::Document
+            && matches!(self.focus, Focus::Document)
             && !self.desktop_overlay()
             && !self.document.is_saving()
             && !self.document.is_closed()
@@ -2952,14 +2954,14 @@ impl<'a, T: Transport> Controller<'a, T> {
                     Ok(())
                 };
             }
-            if event.key == PhysicalKey::A && self.focus == Focus::Document {
+            if event.key == PhysicalKey::A && matches!(self.focus, Focus::Document) {
                 self.anchor = 0;
                 self.caret = self.view().contents.map_or(0, str::len);
                 self.ensure_caret();
                 return self.invalidate();
             }
         }
-        if self.screen == Screen::Material && self.focus == Focus::Search {
+        if self.screen == Screen::Material && matches!(self.focus, Focus::Search) {
             if matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter) {
                 if let Some(entry) = self.objects.first().filter(|_| self.object_count > 0) {
                     return self.open(entry.object);
@@ -2969,7 +2971,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             return self.edit_workspace_field(event, true);
         }
         if matches!(self.screen, Screen::Rename | Screen::Organize)
-            && self.focus == Focus::FormInput
+            && matches!(self.focus, Focus::FormInput)
         {
             if matches!(event.key, PhysicalKey::Enter | PhysicalKey::KeypadEnter) {
                 return self.confirm_form();
@@ -2986,7 +2988,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             return self.edit_workspace_field(event, false);
         }
-        if self.focus != Focus::Document || self.screen != Screen::Editor {
+        if !matches!(self.focus, Focus::Document) || self.screen != Screen::Editor {
             if press
                 && matches!(
                     event.key,
@@ -3244,7 +3246,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             ]
             .into_iter()
             .find_map(|(rect, focus)| {
-                (rect.contains(x, y) && (focus != Focus::SaveAndBack || self.view().can_save))
+                (rect.contains(x, y)
+                    && (!matches!(focus, Focus::SaveAndBack) || self.view().can_save))
                     .then_some(focus)
             }),
         }

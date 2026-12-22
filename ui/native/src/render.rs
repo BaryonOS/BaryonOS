@@ -988,7 +988,7 @@ impl<'a> Frame<'a> {
                     } else {
                         UI.new_document
                     },
-                    self.view.focus == Focus::New,
+                    matches!(self.view.focus, Focus::New),
                     self.view.editable,
                     if layout.detail_x.is_some() && !self.view.high_contrast {
                         ButtonStyle::Create
@@ -1000,14 +1000,14 @@ impl<'a> Frame<'a> {
                     paint.icon_button(
                         layout.refresh,
                         Icon::Refresh,
-                        self.view.focus == Focus::Refresh,
+                        matches!(self.view.focus, Focus::Refresh),
                         true,
                     );
                 } else {
                     paint.button(
                         layout.refresh,
                         UI.fs_refresh,
-                        self.view.focus == Focus::Refresh,
+                        matches!(self.view.focus, Focus::Refresh),
                         true,
                         ButtonStyle::Secondary,
                     );
@@ -1024,13 +1024,13 @@ impl<'a> Frame<'a> {
                     layout.search,
                     self.view.workspace.query(),
                     search_hint,
-                    self.view.focus == Focus::Search,
+                    matches!(self.view.focus, Focus::Search),
                     false,
                 );
                 paint.button(
                     layout.filter,
                     UI.projects,
-                    self.view.focus == Focus::Filter,
+                    matches!(self.view.focus, Focus::Filter),
                     true,
                     ButtonStyle::Secondary,
                 );
@@ -1041,7 +1041,7 @@ impl<'a> Frame<'a> {
                     } else {
                         UI.fs_recent_short
                     },
-                    self.view.focus == Focus::RecentlyDeleted,
+                    matches!(self.view.focus, Focus::RecentlyDeleted),
                     true,
                     ButtonStyle::Secondary,
                 );
@@ -1129,12 +1129,12 @@ impl<'a> Frame<'a> {
                         if row.y + row.height > layout.list_bottom {
                             break;
                         }
-                        let focused = self.view.focus == Focus::Object(index);
+                        let focused = matches!(self.view.focus, Focus::Object(at) if at == index);
                         let hovered = paint.cursor.is_some_and(|(x, y)| row.contains(x, y));
                         let selected = focused
                             || hovered
-                            || self.view.focus == Focus::FileVersions(index)
-                            || self.view.focus == Focus::FileOpen(index);
+                            || matches!(self.view.focus, Focus::FileVersions(at) if at == index)
+                            || matches!(self.view.focus, Focus::FileOpen(at) if at == index);
                         if layout.detail_x.is_some() && !self.view.high_contrast {
                             if selected
                                 || (index == self.view.list_scroll
@@ -1235,7 +1235,7 @@ impl<'a> Frame<'a> {
             | Screen::Rename
             | Screen::Organize
             | Screen::History => {
-                paint.back_button(layout.back, self.view.focus == Focus::Back);
+                paint.back_button(layout.back, matches!(self.view.focus, Focus::Back));
                 paint.button(
                     layout.tool,
                     if layout.tool.width < 156 {
@@ -1246,7 +1246,7 @@ impl<'a> Frame<'a> {
                     } else {
                         tool_action(self.view.tool)
                     },
-                    self.view.focus == Focus::Tool,
+                    matches!(self.view.focus, Focus::Tool),
                     !self.view.saving && self.view.screen == Screen::Editor,
                     ButtonStyle::Secondary,
                 );
@@ -1275,21 +1275,21 @@ impl<'a> Frame<'a> {
                     paint.button(
                         layout.rename,
                         UI.editor_rename,
-                        self.view.focus == Focus::Rename,
+                        matches!(self.view.focus, Focus::Rename),
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
                         layout.organize,
                         UI.editor_organize,
-                        self.view.focus == Focus::Organize,
+                        matches!(self.view.focus, Focus::Organize),
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
                         layout.history,
                         UI.editor_history,
-                        self.view.focus == Focus::History,
+                        matches!(self.view.focus, Focus::History),
                         self.view.can_inspect && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
@@ -1314,7 +1314,8 @@ impl<'a> Frame<'a> {
                 paint.button(
                     layout.context_menu,
                     "···",
-                    self.view.focus == Focus::ContextMenu && self.view.document_menu.is_none(),
+                    matches!(self.view.focus, Focus::ContextMenu)
+                        && self.view.document_menu.is_none(),
                     !self.view.saving && self.view.screen == Screen::Editor,
                     ButtonStyle::Secondary,
                 );
@@ -1346,7 +1347,8 @@ impl<'a> Frame<'a> {
                     );
                 }
                 paint.outlined(layout.editor, p.surface, p.border, d::CONTROL_RADIUS);
-                if self.view.focus == Focus::Document && self.view.screen == Screen::Editor {
+                if matches!(self.view.focus, Focus::Document) && self.view.screen == Screen::Editor
+                {
                     paint.fill(
                         Rect {
                             x: layout.editor.x.saturating_sub(8),
@@ -1401,7 +1403,7 @@ impl<'a> Frame<'a> {
                             }
                         }
                     }
-                    if self.view.focus == Focus::Document
+                    if matches!(self.view.focus, Focus::Document)
                         && self.view.screen == Screen::Editor
                         && self.caret.row >= self.view.scroll
                         && self.caret.row - self.view.scroll < layout.rows()
@@ -1517,7 +1519,7 @@ impl<'a> Frame<'a> {
             paint.shaped(
                 layout.modal_save,
                 UI.editor_save,
-                self.view.focus == Focus::SaveAndBack,
+                matches!(self.view.focus, Focus::SaveAndBack),
                 self.view.can_save,
                 ButtonStyle::Primary,
                 d::DIALOG_BUTTON_RADIUS,
@@ -1525,7 +1527,7 @@ impl<'a> Frame<'a> {
             paint.shaped(
                 layout.modal_cancel,
                 UI.editor_cancel,
-                self.view.focus == Focus::KeepEditing,
+                matches!(self.view.focus, Focus::KeepEditing),
                 true,
                 ButtonStyle::Secondary,
                 d::DIALOG_BUTTON_RADIUS,
@@ -1533,7 +1535,7 @@ impl<'a> Frame<'a> {
             paint.shaped(
                 layout.modal_discard,
                 UI.editor_discard,
-                self.view.focus == Focus::Discard,
+                matches!(self.view.focus, Focus::Discard),
                 true,
                 ButtonStyle::Danger,
                 d::DIALOG_BUTTON_RADIUS,
@@ -1981,7 +1983,7 @@ impl<'a> Frame<'a> {
                             None,
                             bounds,
                             Some(focus),
-                            (if focus == Focus::History {
+                            (if matches!(focus, Focus::History) {
                                 self.view.can_inspect
                             } else {
                                 self.view.can_save
@@ -3171,7 +3173,7 @@ impl Paint<'_> {
                     } else {
                         UI.project_name
                     },
-                    view.focus == Focus::FormInput,
+                    matches!(view.focus, Focus::FormInput),
                     workspace.form_selected(),
                 );
                 if view.screen == Screen::Organize {
@@ -3182,7 +3184,7 @@ impl Paint<'_> {
                         self.shaped(
                             l.collection_slot(i),
                             if name.is_empty() { UI.new } else { name },
-                            view.focus == Focus::CollectionSlot(i),
+                            matches!(view.focus, Focus::CollectionSlot(at) if at == i),
                             true,
                             if workspace.selected_collection() == i {
                                 ButtonStyle::Primary
@@ -3208,7 +3210,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     label,
-                    view.focus == Focus::FormConfirm,
+                    matches!(view.focus, Focus::FormConfirm),
                     view.can_save && !workspace.form().is_empty(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3222,7 +3224,7 @@ impl Paint<'_> {
                     self.shaped(
                         l.filter_slot(i),
                         label,
-                        view.focus == Focus::FilterSlot(i),
+                        matches!(view.focus, Focus::FilterSlot(at) if at == i),
                         true,
                         if workspace.filter_slot() == Some(i) {
                             ButtonStyle::Primary
@@ -3244,7 +3246,7 @@ impl Paint<'_> {
                         self.shaped(
                             l.history_slot(i),
                             label.as_str(),
-                            view.focus == Focus::HistoryVersion(i),
+                            matches!(view.focus, Focus::HistoryVersion(at) if at == i),
                             true,
                             if workspace.selected_history() == i {
                                 ButtonStyle::Primary
@@ -3263,7 +3265,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     UI.editor_restore,
-                    view.focus == Focus::RestoreHistory,
+                    matches!(view.focus, Focus::RestoreHistory),
                     view.can_restore(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3282,7 +3284,7 @@ impl Paint<'_> {
                     self.shaped(
                         l.deleted_slot(i - scroll),
                         title.as_str(),
-                        view.focus == Focus::DeletedItem(i),
+                        matches!(view.focus, Focus::DeletedItem(at) if at == i),
                         true,
                         if i == workspace.selected_deleted {
                             ButtonStyle::Primary
@@ -3306,7 +3308,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_restore,
                     UI.fs_restore,
-                    view.focus == Focus::RestoreDeleted,
+                    matches!(view.focus, Focus::RestoreDeleted),
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3316,7 +3318,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     if fits { UI.fs_purge_short } else { UI.fs_erase },
-                    view.focus == Focus::FormConfirm,
+                    matches!(view.focus, Focus::FormConfirm),
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Danger,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3344,7 +3346,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     if fits { UI.fs_purge } else { UI.fs_delete },
-                    view.focus == Focus::FormConfirm,
+                    matches!(view.focus, Focus::FormConfirm),
                     true,
                     ButtonStyle::Danger,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3359,7 +3361,7 @@ impl Paint<'_> {
             } else {
                 UI.esc_back
             },
-            view.focus == Focus::FormCancel,
+            matches!(view.focus, Focus::FormCancel),
             true,
             ButtonStyle::Secondary,
             d::DIALOG_BUTTON_RADIUS,
@@ -4614,13 +4616,13 @@ impl Paint<'_> {
         self.arrow(
             layout.list_previous,
             true,
-            focus == Focus::Previous,
+            matches!(focus, Focus::Previous),
             top > 0,
         );
         self.arrow(
             layout.list_next,
             false,
-            focus == Focus::Next,
+            matches!(focus, Focus::Next),
             top + rows < count,
         );
     }
