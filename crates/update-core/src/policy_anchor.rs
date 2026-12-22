@@ -336,8 +336,33 @@ mod tests {
     }
 
     #[test]
+    fn an_anchor_with_one_impossible_field_is_refused() {
+        for (version, digest, floor) in [(0, [1; 32], 1), (1, [0; 32], 1), (1, [1; 32], 0)] {
+            let anchor = PolicyAnchor::test_bootstrap(version, digest, floor);
+            assert_eq!(anchor, Err(AnchorReject::Format));
+        }
+        let (current, next) = fixture();
+        assert_eq!((next.revision(), next.image_floor()), (2, 3));
+        // Magic, format, revision, policy version, floor, digest, transition.
+        for field in [0..8, 8..10, 32..40, 40..48, 48..56, 56..88, 88..120] {
+            let mut bytes = next.encode();
+            bytes[field.clone()].fill(0);
+            let decoded = PolicyAnchor::decode(&bytes);
+            assert_eq!(decoded, Err(AnchorReject::Format), "{field:?}");
+        }
+        let mut first = current.encode();
+        first[88] = 1;
+        assert_eq!(PolicyAnchor::decode(&first), Err(AnchorReject::Format));
+    }
+
+    #[test]
     fn compare_and_readback_require_exact_complete_anchors() {
         let (current, next) = fixture();
+        // Newer than `next`, and the same one: neither can precede it.
+        for later in [PolicyAnchor::test_bootstrap(2, [9; 32], 2).unwrap(), next] {
+            let swapped = compare_and_swap(&later, &later, &next);
+            assert_eq!(swapped, Err(AnchorReject::Policy));
+        }
         assert_eq!(compare_and_swap(&current, &current, &next), Ok(next));
         assert_eq!(
             compare_and_swap(&next, &current, &next),
@@ -396,5 +421,35 @@ mod tests {
             transition_identity(&current, 2, [2; 32], 4, [3; 32], [4; 32], 64, Slot::A).unwrap();
         assert_ne!(base, changed_slot);
         assert_ne!(base, changed_image);
+    }
+
+    #[test]
+    fn a_transition_with_one_impossible_field_has_no_identity() {
+        let (current, _) = fixture();
+        let identity = |version, policy, release, manifest, image, length| {
+            let [policy, manifest, image] = [policy, manifest, image].map(|byte| [byte; 32]);
+            transition_identity(
+                &current,
+                version,
+                policy,
+                release,
+                manifest,
+                image,
+                length,
+                Slot::A,
+            )
+        };
+        assert!(identity(2, 2, 2, 3, 4, MAX_IMAGE_LEN).is_ok());
+        for refused in [
+            identity(1, 2, 2, 3, 4, 64),
+            identity(2, 0, 2, 3, 4, 64),
+            identity(2, 2, 1, 3, 4, 64),
+            identity(2, 2, 2, 0, 4, 64),
+            identity(2, 2, 2, 3, 0, 64),
+            identity(2, 2, 2, 3, 4, 0),
+            identity(2, 2, 2, 3, 4, MAX_IMAGE_LEN + 1),
+        ] {
+            assert_eq!(refused, Err(AnchorReject::Operation));
+        }
     }
 }
