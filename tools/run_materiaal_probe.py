@@ -30,10 +30,12 @@ import volume_disk as volume
 
 FEATURES = {"normal": "native-system-materiaal-probe", "keyboard": "native-system-materiaal-probe",
             "recover": "test-system-materiaal-recover", "delete": "native-system-materiaal-probe",
-            "undelete": "native-system-materiaal-probe", "purge": "native-system-materiaal-probe"}
+            "undelete": "native-system-materiaal-probe", "purge": "native-system-materiaal-probe",
+            "versions": "native-system-materiaal-probe"}
 # FR-O03 cold disk chain: normal -> delete -> undelete (exact bytes back), and
-# delete -> purge (history gone; a new save reuses a freed chunk).
-FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete"}
+# delete -> purge (history gone; a new save reuses a freed chunk). "versions"
+# continues the normal disk as well: compare, restore, and undo that restore.
+FR_O03_PARENTS = {"delete": "normal", "undelete": "delete", "purge": "delete", "versions": "normal"}
 FRESH_CASES = {"normal", "keyboard"}
 WRITABLE_CASES = FRESH_CASES | set(FR_O03_PARENTS)
 NAMES = ("desktop-init", "keyring-service", "volume-service", "materiaal-app", "native-compositor",
@@ -49,9 +51,14 @@ PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
           "recover": ("ready", "reopened", "readonly"),
           "delete": ("ready", "deleted"),
           "undelete": ("ready", "deleted", "restored"),
-          "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened")}
+          "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened"),
+          "versions": ("ready", "opened", "changed", "stored", "dirty", "saved", "compared", "restored",
+                       "recompared", "undone", "list", "reopened")}
 TEXT = b"nieuw os werkt"
 TEXT_SUM = volume.fnv(TEXT)
+# The "versions" case types one letter at the start, where a file opens.
+OTHER = b"x" + TEXT
+OTHER_SUM = volume.fnv(OTHER)
 U64_MAX = (1 << 64) - 1
 HEX = re.compile(r"[0-9a-f]{64}")
 WIDTH, HEIGHT = 800, 600
@@ -78,12 +85,17 @@ def snapshot_checks(current: dict, previous: dict | None, case: str) -> None:
             # SUR1 sparse frames: the first frame sends every tile, every later
             # frame at least its final tile. Pixels are checked exactly elsewhere.
             and current["TILES"] >= TILES + current["FRAMES"] - 1 and current["SCALE"] == 1
-            and current["SCREEN"] in ((1, 2, 3, 8, 9) if case in FR_O03_PARENTS else (1, 2, 3)) and current["DRAFT_DIRTY"] in (0, 1)
+            and current["SCREEN"] in ((1, 2, 6) if case == "versions" else (1, 2, 3, 8, 9) if case in FR_O03_PARENTS else (1, 2, 3)) and current["DRAFT_DIRTY"] in (0, 1)
             and current["INPUT_ACKS"] >= current["KEYS"] + current["MOUSE"]
-            and current["SAVE_ACKS"] in (0, 1), "Invalid actual frame/counter snapshot")
+            and current["SAVE_ACKS"] in ((0, 1, 2) if case == "versions" else (0, 1)), "Invalid actual frame/counter snapshot")
     require(current["ERRORS"] == 0 if case in WRITABLE_CASES else current["ERRORS"] <= 1,
             "Unexpected app error")
-    if current["SAVE_ACKS"]:
+    if current["SAVE_ACKS"] and case == "versions":
+        # Two saves; a restore is a commit of its own and never counts as one.
+        require((current["SAVED_BYTES"], current["SAVED_SUM"], current["SAVED_REVISION"])
+                == ((len(OTHER), OTHER_SUM, 2) if current["SAVE_ACKS"] == 1 else (len(TEXT), TEXT_SUM, 3)),
+                "Wrong actual save response")
+    elif current["SAVE_ACKS"]:
         # The fixed chain is create (1), delete (2), purge (3), create again (4).
         require((current["SAVED_BYTES"], current["SAVED_SUM"]) == (len(TEXT), TEXT_SUM)
                 and current["SAVED_REVISION"] == (4 if case == "purge" else 1),
@@ -194,6 +206,14 @@ def transcript(raw: bytes, case="normal", *, final=False) -> dict:
 def phase_matches(name: str, value: dict, case: str) -> bool:
     same = (value["DRAFT_BYTES"], value["DRAFT_SUM"], value["OBJECT"]) == (len(TEXT), TEXT_SUM, 0)
     screen, dirty, saves = value["SCREEN"], value["DRAFT_DIRTY"], value["SAVE_ACKS"]
+    if case == "versions" and name != "ready":
+        other = (value["DRAFT_BYTES"], value["DRAFT_SUM"], value["OBJECT"]) == (len(OTHER), OTHER_SUM, 0)
+        # (screen, unsaved changes, saves, the changed text is current)
+        return (screen, dirty, saves, other) == {
+            "opened": (2, 0, 0, False), "changed": (2, 1, 0, True), "stored": (2, 0, 1, True),
+            "dirty": (2, 1, 1, False), "saved": (2, 0, 2, False), "compared": (6, 0, 2, False),
+            "restored": (2, 0, 2, True), "recompared": (6, 0, 2, True), "undone": (2, 0, 2, False),
+            "list": (1, 0, 2, False), "reopened": (2, 0, 2, False)}[name] and (same or other)
     if name == "ready":
         return screen == 1 and dirty == saves == 0 and (value["DRAFT_BYTES"], value["DRAFT_SUM"], value["OBJECT"]) == (0, 0, U64_MAX)
     if name == "editor":
@@ -336,6 +356,15 @@ def fr_o03_keys(case: str) -> tuple[tuple[str, tuple[tuple[str, ...], ...]], ...
         return (("deleted", (("tab",),) * material + (("delete",),) + open_deleted),)
     if case == "undelete":
         return (("deleted", open_deleted), ("restored", (("ret",),)))
+    if case == "versions":
+        # Alt+H opens the newest earlier version; both earlier versions, then
+        # Cancel, precede Restore in the Tab order.
+        open_file, restore = (("tab",),) * material + (("ret",),), (("tab",),) * 3 + (("ret",),)
+        return (("opened", open_file), ("changed", (("x",),)), ("stored", (("ctrl", "s"),)),
+                ("dirty", (("backspace",),)), ("saved", (("ctrl", "s"),)),
+                ("compared", (("alt", "h"),)), ("restored", restore),
+                ("recompared", (("alt", "h"),)), ("undone", restore),
+                ("list", (("esc",),)), ("reopened", open_file))
     # Esc from Recently deleted focuses its Material button; Tab wraps to New.
     return (("deleted", open_deleted), ("confirm", (("shift", "delete"),)), ("purged", (("tab",), ("ret",))),
             ("editor", (("esc",), ("tab",), ("ret",))),
@@ -352,6 +381,14 @@ def fr_o03_check(case: str, before: dict, after: dict, read_before, read_after) 
     require(case in FR_O03_PARENTS, "Unknown FR-O03 case")
     old, new = before["entries"][0], after["entries"][0]
     others = [i for i in range(1, len(after["entries"])) if after["entries"][i] != before["entries"][i]]
+    if case == "versions":
+        # Both restores are new versions; the text they replaced is still there.
+        kept = [new["current"], *new["history"]]
+        require(old["present"] and new["present"] and [v["revision"] for v in kept] == [5, 4, 3]
+                and [read_after(v) for v in kept] == [TEXT, OTHER, TEXT] and read_before(old["current"]) == TEXT
+                and all(v["name"] == old["current"]["name"] for v in kept), "Restore did not keep the replaced version")
+        require(not others, "Another object changed")
+        return {"case": case, "revisions": [5, 4, 3], "sha256": hashlib.sha256(TEXT).hexdigest()}
     if case == "delete":
         require(old["present"] and not new["present"] and new["history"]
                 and read_after(new["history"][0]) == read_before(old["current"]) == TEXT

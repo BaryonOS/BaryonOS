@@ -974,7 +974,7 @@ impl<'a> Frame<'a> {
                 }
                 if self.view.list_scroll > 0 || self.view.objects.len() > layout.list_rows() {
                     paint.page_arrows(
-                        &layout,
+                        layout,
                         self.view.focus,
                         self.view.list_scroll,
                         layout.list_rows(),
@@ -3216,7 +3216,7 @@ impl Paint<'_> {
                 self.comparison(view, l);
                 let page = workspace.comparison();
                 if page.top > 0 || page.more() {
-                    self.page_arrows(&l, view.focus, page.top, page.lines().len(), page.total);
+                    self.page_arrows(l, view.focus, page.top, page.lines().len(), page.total);
                 }
                 self.shaped(
                     l.form_confirm,
@@ -3281,7 +3281,7 @@ impl Paint<'_> {
                 );
                 let rows = l.deleted_rows();
                 if workspace.deleted().len() > rows {
-                    self.page_arrows(&l, view.focus, scroll, rows, workspace.deleted().len());
+                    self.page_arrows(l, view.focus, scroll, rows, workspace.deleted().len());
                 }
             }
             Screen::ConfirmPurge => {
