@@ -148,12 +148,15 @@ and on time. Every other party is optional.**
   init is the silent party, the kernel ends the session and restarts it, as one
   counted attempt under rule 7.
 - **The record does not wait.** The incident record of a step is written without
-  waiting for its reader. While the reader is away the loss is bounded and counted.
+  waiting for the service that stores it. While that service is away the loss is
+  bounded and counted.
 
 Test duty: every native recovery case of this contract also runs with each other
 live process in a loop, one process at a time, from before the fault. Outcome and
 limit are the same as without the loop. A case that fails this shows a defect of
-the step, not of the looping process.
+the step, not of the looping process. The duty is due at the acceptance of a
+recovery step, at the acceptance of a change to one, and in release verification.
+A change that touches no recovery step repeats nothing.
 
 First native runs with one looping process (KVM, one start per case, no baseline)
 showed steps that do not meet this rule yet; for example, the display came back
