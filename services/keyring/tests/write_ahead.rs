@@ -965,12 +965,12 @@ fn durable_dispatch_takes_domain_from_adapter_not_payload() {
     let header = Header::decode(&message).unwrap();
     let ok = durable(&mut s, &mut e, 1, header, &[], &mut store);
     assert_eq!(ok, (Status::Ok, vec![0]));
-    assert_eq!(s.snapshot_info().created, [0, 1]);
+    assert_eq!(s.snapshot_info().created, [0, 1, 0, 0]);
     // Index 0 exists only in domain 1; the domain-0 ingress cannot revoke it.
     let wrong = durable(&mut s, &mut e, 0, key_op(REVOKE, 0), &[], &mut store);
     assert_eq!(wrong, (Status::BadHandle, vec![]));
     assert_eq!(store.calls, 1);
-    assert_eq!(s.snapshot_info().revoked, [0, 0]);
+    assert_eq!(s.snapshot_info().revoked, [0, 0, 0, 0]);
 }
 
 /// I5: the first durable commit binds its volume even when sealing fails, so
