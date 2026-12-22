@@ -988,7 +988,7 @@ impl<'a> Frame<'a> {
                     } else {
                         UI.new_document
                     },
-                    self.view.focus == Focus::New,
+                    matches!(self.view.focus, Focus::New),
                     self.view.editable,
                     if layout.detail_x.is_some() && !self.view.high_contrast {
                         ButtonStyle::Create
@@ -1000,14 +1000,14 @@ impl<'a> Frame<'a> {
                     paint.icon_button(
                         layout.refresh,
                         Icon::Refresh,
-                        self.view.focus == Focus::Refresh,
+                        matches!(self.view.focus, Focus::Refresh),
                         true,
                     );
                 } else {
                     paint.button(
                         layout.refresh,
                         UI.fs_refresh,
-                        self.view.focus == Focus::Refresh,
+                        matches!(self.view.focus, Focus::Refresh),
                         true,
                         ButtonStyle::Secondary,
                     );
@@ -1024,13 +1024,13 @@ impl<'a> Frame<'a> {
                     layout.search,
                     self.view.workspace.query(),
                     search_hint,
-                    self.view.focus == Focus::Search,
+                    matches!(self.view.focus, Focus::Search),
                     false,
                 );
                 paint.button(
                     layout.filter,
                     UI.projects,
-                    self.view.focus == Focus::Filter,
+                    matches!(self.view.focus, Focus::Filter),
                     true,
                     ButtonStyle::Secondary,
                 );
@@ -1041,7 +1041,7 @@ impl<'a> Frame<'a> {
                     } else {
                         UI.fs_recent_short
                     },
-                    self.view.focus == Focus::RecentlyDeleted,
+                    matches!(self.view.focus, Focus::RecentlyDeleted),
                     true,
                     ButtonStyle::Secondary,
                 );
@@ -1129,12 +1129,12 @@ impl<'a> Frame<'a> {
                         if row.y + row.height > layout.list_bottom {
                             break;
                         }
-                        let focused = self.view.focus == Focus::Object(index);
+                        let focused = matches!(self.view.focus, Focus::Object(at) if at == index);
                         let hovered = paint.cursor.is_some_and(|(x, y)| row.contains(x, y));
                         let selected = focused
                             || hovered
-                            || self.view.focus == Focus::FileVersions(index)
-                            || self.view.focus == Focus::FileOpen(index);
+                            || matches!(self.view.focus, Focus::FileVersions(at) if at == index)
+                            || matches!(self.view.focus, Focus::FileOpen(at) if at == index);
                         if layout.detail_x.is_some() && !self.view.high_contrast {
                             if selected
                                 || (index == self.view.list_scroll
@@ -1235,7 +1235,7 @@ impl<'a> Frame<'a> {
             | Screen::Rename
             | Screen::Organize
             | Screen::History => {
-                paint.back_button(layout.back, self.view.focus == Focus::Back);
+                paint.back_button(layout.back, matches!(self.view.focus, Focus::Back));
                 paint.button(
                     layout.tool,
                     if layout.tool.width < 156 {
@@ -1246,7 +1246,7 @@ impl<'a> Frame<'a> {
                     } else {
                         tool_action(self.view.tool)
                     },
-                    self.view.focus == Focus::Tool,
+                    matches!(self.view.focus, Focus::Tool),
                     !self.view.saving && self.view.screen == Screen::Editor,
                     ButtonStyle::Secondary,
                 );
@@ -1275,21 +1275,21 @@ impl<'a> Frame<'a> {
                     paint.button(
                         layout.rename,
                         UI.editor_rename,
-                        self.view.focus == Focus::Rename,
+                        matches!(self.view.focus, Focus::Rename),
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
                         layout.organize,
                         UI.editor_organize,
-                        self.view.focus == Focus::Organize,
+                        matches!(self.view.focus, Focus::Organize),
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
                     paint.button(
                         layout.history,
                         UI.editor_history,
-                        self.view.focus == Focus::History,
+                        matches!(self.view.focus, Focus::History),
                         self.view.can_inspect && !self.view.saving,
                         ButtonStyle::Secondary,
                     );
@@ -1314,27 +1314,27 @@ impl<'a> Frame<'a> {
                 paint.button(
                     layout.context_menu,
                     "···",
-                    self.view.focus == Focus::ContextMenu && self.view.document_menu.is_none(),
+                    matches!(self.view.focus, Focus::ContextMenu)
+                        && self.view.document_menu.is_none(),
                     !self.view.saving && self.view.screen == Screen::Editor,
                     ButtonStyle::Secondary,
                 );
                 if viewport.logical_height() >= 360 {
                     let mut metadata = Label::new();
-                    use core::fmt::Write;
-                    let _ = write!(
-                        &mut metadata,
-                        "{}  ·  {}  ·  {} {}",
-                        UI.editor_on_device,
-                        if self.view.tool == DocumentTool::Read {
+                    metadata
+                        .text(UI.editor_on_device)
+                        .text("  ·  ")
+                        .text(if self.view.tool == DocumentTool::Read {
                             UI.editor_read_mode
                         } else if self.view.editable {
                             UI.editor_edit_mode
                         } else {
                             UI.editor_read_only
-                        },
-                        UI.editor_revision,
-                        self.view.revision
-                    );
+                        })
+                        .text("  ·  ")
+                        .text(UI.editor_revision)
+                        .text(" ")
+                        .number(self.view.revision);
                     paint.small(
                         d::PAD,
                         if viewport.logical_width() >= 700 {
@@ -1347,7 +1347,8 @@ impl<'a> Frame<'a> {
                     );
                 }
                 paint.outlined(layout.editor, p.surface, p.border, d::CONTROL_RADIUS);
-                if self.view.focus == Focus::Document && self.view.screen == Screen::Editor {
+                if matches!(self.view.focus, Focus::Document) && self.view.screen == Screen::Editor
+                {
                     paint.fill(
                         Rect {
                             x: layout.editor.x.saturating_sub(8),
@@ -1402,7 +1403,7 @@ impl<'a> Frame<'a> {
                             }
                         }
                     }
-                    if self.view.focus == Focus::Document
+                    if matches!(self.view.focus, Focus::Document)
                         && self.view.screen == Screen::Editor
                         && self.caret.row >= self.view.scroll
                         && self.caret.row - self.view.scroll < layout.rows()
@@ -1518,7 +1519,7 @@ impl<'a> Frame<'a> {
             paint.shaped(
                 layout.modal_save,
                 UI.editor_save,
-                self.view.focus == Focus::SaveAndBack,
+                matches!(self.view.focus, Focus::SaveAndBack),
                 self.view.can_save,
                 ButtonStyle::Primary,
                 d::DIALOG_BUTTON_RADIUS,
@@ -1526,7 +1527,7 @@ impl<'a> Frame<'a> {
             paint.shaped(
                 layout.modal_cancel,
                 UI.editor_cancel,
-                self.view.focus == Focus::KeepEditing,
+                matches!(self.view.focus, Focus::KeepEditing),
                 true,
                 ButtonStyle::Secondary,
                 d::DIALOG_BUTTON_RADIUS,
@@ -1534,7 +1535,7 @@ impl<'a> Frame<'a> {
             paint.shaped(
                 layout.modal_discard,
                 UI.editor_discard,
-                self.view.focus == Focus::Discard,
+                matches!(self.view.focus, Focus::Discard),
                 true,
                 ButtonStyle::Danger,
                 d::DIALOG_BUTTON_RADIUS,
@@ -1598,64 +1599,6 @@ impl<'a> Frame<'a> {
         Ok(count)
     }
 
-    // One shared copy; a closure stores all its arguments twice at every call.
-    #[inline(never)]
-    #[allow(clippy::too_many_arguments)]
-    fn push_node(
-        &self,
-        visit: &mut dyn FnMut(SemanticNode<'a>),
-        id: SemanticId,
-        parent: Option<SemanticId>,
-        role: Role,
-        label: &'a str,
-        value: Option<&'a str>,
-        bounds: Rect,
-        focus: Option<Focus>,
-        enabled: bool,
-    ) {
-        visit(SemanticNode {
-            id,
-            parent,
-            role,
-            label,
-            value,
-            bounds: if id == SemanticId::Window {
-                // The viewport is already in physical pixels; layout
-                // rectangles below are logical and need one conversion.
-                bounds
-            } else {
-                bounds.physical(self.view.viewport.scale())
-            },
-            focused: focus == Some(self.view.focus),
-            enabled,
-            masked: None,
-            actions: SemanticActions {
-                activate: enabled && matches!(role, Role::Button | Role::ListItem),
-                set_value: enabled
-                    && role == Role::TextEditor
-                    && (self.view.editable || id == SemanticId::LibrarySearch),
-            },
-            read_only: (role == Role::TextEditor
-                && !self.view.editable
-                && id != SemanticId::LibrarySearch)
-                || (role == Role::ListItem && value.is_some()),
-            selection: if id == SemanticId::Document {
-                Some((self.view.anchor, self.view.caret))
-            } else {
-                None
-            },
-            progress: if role == Role::Status {
-                if let Status::Saving { completed, total } = self.view.status {
-                    Some((completed, total))
-                } else {
-                    None
-                }
-            } else {
-                None
-            },
-        });
-    }
-
     // Share one traversal between sizing and emission in the bounded native executable.
     #[inline(never)]
     fn visit_semantics(&self, visit: &mut dyn FnMut(SemanticNode<'a>)) {
@@ -1715,67 +1658,28 @@ impl<'a> Frame<'a> {
             }
             return;
         }
-        if let Some(menu) = self
-            .view
-            .document_menu
-            .filter(|_| self.view.screen == Screen::Editor && !self.view.saving)
-        {
-            visit(SemanticNode {
-                id: SemanticId::Window,
-                role: Role::Window,
-                label: UI.files,
-                bounds: self.view.viewport.bounds(),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
-            visit(SemanticNode {
-                id: SemanticId::DocumentMenuDialog,
-                parent: Some(SemanticId::Window),
-                role: Role::Dialog,
-                label: UI.editor_actions,
-                bounds: menu.bounds.physical(self.view.viewport.scale()),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
-            // Reading order; Verwijderen sits left of Annuleren on the last row.
-            for (index, id) in [
-                (0, SemanticId::SelectAll),
-                (1, SemanticId::DocumentTool),
-                (2, SemanticId::Save),
-                (4, SemanticId::DeleteDocument),
-                (3, SemanticId::CancelDocumentMenu),
-            ] {
-                let enabled = self.view.menu_enabled(index);
-                visit(SemanticNode {
-                    id,
-                    parent: Some(SemanticId::DocumentMenuDialog),
-                    role: Role::Button,
-                    label: menu_label(index, self.view.tool),
-                    bounds: menu.item(index).physical(self.view.viewport.scale()),
-                    enabled,
-                    focused: menu.selected == index,
-                    actions: SemanticActions {
-                        activate: enabled,
-                        set_value: false,
-                    },
-                    ..SemanticNode::EMPTY
-                });
-            }
-            visit(SemanticNode {
-                id: SemanticId::Status,
-                parent: Some(SemanticId::Window),
-                role: Role::Status,
-                label: self.status_text(),
-                bounds: self.status_area().physical(self.view.viewport.scale()),
-                enabled: true,
-                ..SemanticNode::EMPTY
-            });
-            return;
-        }
+        let mut out = Nodes {
+            view: &self.view,
+            visit,
+        };
+        // The first four are constant for most nodes, so the call takes one
+        // reference to read-only data for them.
         macro_rules! push {
-            ($($field:expr),* $(,)?) => { self.push_node(visit, $($field),*) };
+            ($id:expr, $parent:expr, $role:expr, $label:expr, $value:expr, $bounds:expr, $focus:expr, $enabled:expr $(,)?) => {
+                out.push(
+                    &NodeKind {
+                        id: $id,
+                        parent: $parent,
+                        role: $role,
+                        focus: $focus,
+                    },
+                    $label,
+                    $value,
+                    $bounds,
+                    $enabled,
+                )
+            };
         }
-        let l = &self.layout;
         push!(
             SemanticId::Window,
             None,
@@ -1786,6 +1690,53 @@ impl<'a> Frame<'a> {
             None,
             true,
         );
+        if let Some(menu) = self
+            .view
+            .document_menu
+            .filter(|_| self.view.screen == Screen::Editor && !self.view.saving)
+        {
+            push!(
+                SemanticId::DocumentMenuDialog,
+                Some(SemanticId::Window),
+                Role::Dialog,
+                UI.editor_actions,
+                None,
+                menu.bounds,
+                None,
+                true,
+            );
+            // Reading order; Verwijderen sits left of Annuleren on the last row.
+            for (index, id) in [
+                (0, SemanticId::SelectAll),
+                (1, SemanticId::DocumentTool),
+                (2, SemanticId::Save),
+                (4, SemanticId::DeleteDocument),
+                (3, SemanticId::CancelDocumentMenu),
+            ] {
+                push!(
+                    id,
+                    Some(SemanticId::DocumentMenuDialog),
+                    Role::Button,
+                    menu_label(index, self.view.tool),
+                    None,
+                    menu.item(index),
+                    // The open menu has its own selection.
+                    (menu.selected == index).then_some(self.view.focus),
+                    self.view.menu_enabled(index),
+                );
+            }
+            (out.visit)(SemanticNode {
+                id: SemanticId::Status,
+                parent: Some(SemanticId::Window),
+                role: Role::Status,
+                label: self.status_text(),
+                bounds: self.status_area().physical(self.view.viewport.scale()),
+                enabled: true,
+                ..SemanticNode::EMPTY
+            });
+            return;
+        }
+        let l = &self.layout;
         match self.view.screen {
             Screen::Material => {
                 push!(
@@ -2032,7 +1983,7 @@ impl<'a> Frame<'a> {
                             None,
                             bounds,
                             Some(focus),
-                            (if focus == Focus::History {
+                            (if matches!(focus, Focus::History) {
                                 self.view.can_inspect
                             } else {
                                 self.view.can_save
@@ -2068,7 +2019,7 @@ impl<'a> Frame<'a> {
             | Screen::Deleted
             | Screen::ConfirmPurge => {
                 let workspace = self.view.workspace;
-                let parent = Some(SemanticId::Window);
+                const PARENT: Option<SemanticId> = Some(SemanticId::Window);
                 let heading = match self.view.screen {
                     Screen::Rename => Some((rename_heading(self.view), None)),
                     Screen::History => Some((UI.editor_versions, Some(UI.editor_restore_help))),
@@ -2079,7 +2030,7 @@ impl<'a> Frame<'a> {
                 if let Some((title, warning)) = heading {
                     push!(
                         SemanticId::Heading,
-                        parent,
+                        PARENT,
                         Role::Heading,
                         title,
                         warning,
@@ -2099,7 +2050,7 @@ impl<'a> Frame<'a> {
                     {
                         push!(
                             SemanticId::DeletedItem(entry.object),
-                            parent,
+                            PARENT,
                             Role::Button,
                             workspace.deleted_labels[i].as_str(),
                             None,
@@ -2111,7 +2062,7 @@ impl<'a> Frame<'a> {
                     if workspace.deleted().is_empty() {
                         push!(
                             SemanticId::HistoryPreview,
-                            parent,
+                            PARENT,
                             Role::Status,
                             UI.fs_deleted_empty,
                             None,
@@ -2124,7 +2075,7 @@ impl<'a> Frame<'a> {
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
                     push!(
                         SemanticId::FormInput,
-                        parent,
+                        PARENT,
                         Role::TextEditor,
                         if self.view.screen == Screen::Rename {
                             UI.editor_name
@@ -2143,7 +2094,7 @@ impl<'a> Frame<'a> {
                             .unwrap_or(UI.fs_unreadable_name);
                         push!(
                             SemanticId::CollectionSlot(i),
-                            parent,
+                            PARENT,
                             Role::Button,
                             if name.is_empty() {
                                 UI.new_project
@@ -2162,7 +2113,7 @@ impl<'a> Frame<'a> {
                     if page.top > 0 || page.more() {
                         push!(
                             SemanticId::PreviousPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.compare_previous,
                             None,
@@ -2172,7 +2123,7 @@ impl<'a> Frame<'a> {
                         );
                         push!(
                             SemanticId::NextPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.compare_next,
                             None,
@@ -2185,7 +2136,7 @@ impl<'a> Frame<'a> {
                         for i in 1..=stat.history_count.min(volume_core::HISTORY) {
                             push!(
                                 SemanticId::HistoryVersion(i),
-                                parent,
+                                PARENT,
                                 Role::Button,
                                 if i == 1 {
                                     UI.editor_previous
@@ -2207,7 +2158,7 @@ impl<'a> Frame<'a> {
                         .map(|proposed| (self.view.contents.unwrap_or(""), proposed));
                     push!(
                         SemanticId::HistoryPreview,
-                        parent,
+                        PARENT,
                         Role::Text,
                         UI.compare,
                         Some(match texts {
@@ -2223,7 +2174,7 @@ impl<'a> Frame<'a> {
                         for (side, label) in workspace.comparison_sides.iter().enumerate() {
                             push!(
                                 SemanticId::Comparison(2 * LINES + side),
-                                parent,
+                                PARENT,
                                 Role::Text,
                                 label.as_str(),
                                 None,
@@ -2252,7 +2203,7 @@ impl<'a> Frame<'a> {
                             Line::Whole | Line::Caption(_) => {
                                 push!(
                                     SemanticId::Comparison(at * 2),
-                                    parent,
+                                    PARENT,
                                     Role::Heading,
                                     match line {
                                         Line::Whole => UI.compare_whole,
@@ -2276,7 +2227,7 @@ impl<'a> Frame<'a> {
                             };
                             push!(
                                 SemanticId::Comparison(at * 2 + side),
-                                parent,
+                                PARENT,
                                 Role::Text,
                                 match side {
                                     _ if same => UI.compare_same,
@@ -2311,7 +2262,7 @@ impl<'a> Frame<'a> {
                         };
                         push!(
                             SemanticId::FilterSlot(i),
-                            parent,
+                            PARENT,
                             Role::Button,
                             label,
                             None,
@@ -2325,7 +2276,7 @@ impl<'a> Frame<'a> {
                     let any = self.view.editable && !workspace.deleted().is_empty();
                     push!(
                         SemanticId::RestoreDeleted,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.fs_restore,
                         None,
@@ -2335,7 +2286,7 @@ impl<'a> Frame<'a> {
                     );
                     push!(
                         SemanticId::FormConfirm,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.fs_purge_short,
                         None,
@@ -2348,7 +2299,7 @@ impl<'a> Frame<'a> {
                         let top = workspace.deleted_scroll();
                         push!(
                             SemanticId::PreviousPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.fs_previous,
                             None,
@@ -2358,7 +2309,7 @@ impl<'a> Frame<'a> {
                         );
                         push!(
                             SemanticId::NextPage,
-                            parent,
+                            PARENT,
                             Role::Button,
                             UI.fs_next,
                             None,
@@ -2370,7 +2321,7 @@ impl<'a> Frame<'a> {
                 }
                 push!(
                     SemanticId::FormCancel,
-                    parent,
+                    PARENT,
                     Role::Button,
                     match self.view.screen {
                         Screen::ConfirmPurge => UI.editor_cancel,
@@ -2385,7 +2336,7 @@ impl<'a> Frame<'a> {
                 if self.view.screen == Screen::ConfirmPurge {
                     push!(
                         SemanticId::FormConfirm,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.fs_purge,
                         workspace
@@ -2401,7 +2352,7 @@ impl<'a> Frame<'a> {
                 if self.view.screen == Screen::History {
                     push!(
                         SemanticId::RestoreHistory,
-                        parent,
+                        PARENT,
                         Role::Button,
                         UI.editor_restore,
                         None,
@@ -2413,7 +2364,7 @@ impl<'a> Frame<'a> {
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
                     push!(
                         SemanticId::FormConfirm,
-                        parent,
+                        PARENT,
                         Role::Button,
                         if self.view.screen == Screen::Rename {
                             UI.editor_apply_name
@@ -2484,6 +2435,79 @@ impl<'a> Frame<'a> {
             None,
             true,
         );
+    }
+}
+
+/// What a semantic node is; `Nodes::push` adds what it shows now.
+struct NodeKind {
+    id: SemanticId,
+    parent: Option<SemanticId>,
+    role: Role,
+    focus: Option<Focus>,
+}
+struct Nodes<'f, 'a> {
+    view: &'f View<'a>,
+    visit: &'f mut dyn FnMut(SemanticNode<'a>),
+}
+impl<'a> Nodes<'_, 'a> {
+    // One shared copy; a closure stores all its arguments twice at every call.
+    #[inline(never)]
+    fn push(
+        &mut self,
+        kind: &NodeKind,
+        label: &'a str,
+        value: Option<&'a str>,
+        bounds: Rect,
+        enabled: bool,
+    ) {
+        let &NodeKind {
+            id,
+            parent,
+            role,
+            focus,
+        } = kind;
+        let view = self.view;
+        (self.visit)(SemanticNode {
+            id,
+            parent,
+            role,
+            label,
+            value,
+            bounds: if id == SemanticId::Window {
+                // The viewport is already in physical pixels; layout
+                // rectangles are logical and need one conversion.
+                bounds
+            } else {
+                bounds.physical(view.viewport.scale())
+            },
+            focused: focus == Some(view.focus),
+            enabled,
+            masked: None,
+            actions: SemanticActions {
+                activate: enabled && matches!(role, Role::Button | Role::ListItem),
+                set_value: enabled
+                    && role == Role::TextEditor
+                    && (view.editable || id == SemanticId::LibrarySearch),
+            },
+            read_only: (role == Role::TextEditor
+                && !view.editable
+                && id != SemanticId::LibrarySearch)
+                || (role == Role::ListItem && value.is_some()),
+            selection: if id == SemanticId::Document {
+                Some((view.anchor, view.caret))
+            } else {
+                None
+            },
+            progress: if role == Role::Status {
+                if let Status::Saving { completed, total } = view.status {
+                    Some((completed, total))
+                } else {
+                    None
+                }
+            } else {
+                None
+            },
+        });
     }
 }
 
@@ -2767,45 +2791,68 @@ enum ButtonStyle {
 #[derive(Clone, Copy)]
 pub(crate) struct Label {
     bytes: [u8; 112],
-    len: usize,
+    // Small on purpose: the native 64 KiB stack holds many labels.
+    len: u8,
+    full: bool,
 }
 impl Label {
     pub(crate) const fn new() -> Self {
         Self {
             bytes: [0; 112],
             len: 0,
+            full: false,
         }
     }
     pub(crate) fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or("")
     }
 }
-impl core::fmt::Write for Label {
-    fn write_str(&mut self, value: &str) -> core::fmt::Result {
-        if value.len() > self.bytes.len() - self.len {
-            return Err(core::fmt::Error);
+// Labels need only text and whole numbers; `core::fmt` costs 3 KiB of code.
+impl Label {
+    /// Adds the whole `value`. The first one without room ends the label.
+    #[inline(never)]
+    pub(crate) fn text(&mut self, value: &str) -> &mut Self {
+        let start = usize::from(self.len);
+        let end = start + value.len();
+        match self.bytes.get_mut(start..end) {
+            Some(room) if !self.full => {
+                room.copy_from_slice(value.as_bytes());
+                self.len = end as u8;
+            }
+            _ => self.full = true,
         }
-        self.bytes[self.len..self.len + value.len()].copy_from_slice(value.as_bytes());
-        self.len += value.len();
-        Ok(())
+        self
+    }
+    #[inline(never)]
+    pub(crate) fn number(&mut self, mut value: u64) -> &mut Self {
+        let mut digits = [0; 20];
+        let mut start = digits.len();
+        loop {
+            start -= 1;
+            digits[start] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        self.text(core::str::from_utf8(&digits[start..]).unwrap_or(""))
     }
 }
 // A stable prefix distinguishes identical or elided names in the list and confirmation.
 pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) -> Label {
-    use core::fmt::Write;
     let mut label = Label::new();
     let name = core::str::from_utf8(entry.name()).unwrap_or(UI.fs_unreadable_name);
-    let _ = write!(label, "#{} · {}", entry.object, name);
+    label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
 pub(crate) fn file_metadata(revision: u64) -> Label {
-    use core::fmt::Write;
     let mut label = Label::new();
-    let _ = write!(
-        label,
-        "{}  ·  {} {}",
-        UI.device, UI.editor_revision, revision
-    );
+    label
+        .text(UI.device)
+        .text("  ·  ")
+        .text(UI.editor_revision)
+        .text(" ")
+        .number(revision);
     label
 }
 struct Paint<'a> {
@@ -3050,7 +3097,6 @@ impl Paint<'_> {
         }
     }
     fn workspace(&mut self, view: View<'_>, l: &Layout, status: &str, area: Rect) {
-        use core::fmt::Write;
         let palette = self.colors.palette;
         self.fill(
             Rect {
@@ -3129,7 +3175,7 @@ impl Paint<'_> {
                     } else {
                         UI.project_name
                     },
-                    view.focus == Focus::FormInput,
+                    matches!(view.focus, Focus::FormInput),
                     workspace.form_selected(),
                 );
                 if view.screen == Screen::Organize {
@@ -3140,7 +3186,7 @@ impl Paint<'_> {
                         self.shaped(
                             l.collection_slot(i),
                             if name.is_empty() { UI.new } else { name },
-                            view.focus == Focus::CollectionSlot(i),
+                            matches!(view.focus, Focus::CollectionSlot(at) if at == i),
                             true,
                             if workspace.selected_collection() == i {
                                 ButtonStyle::Primary
@@ -3166,7 +3212,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     label,
-                    view.focus == Focus::FormConfirm,
+                    matches!(view.focus, Focus::FormConfirm),
                     view.can_save && !workspace.form().is_empty(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3180,7 +3226,7 @@ impl Paint<'_> {
                     self.shaped(
                         l.filter_slot(i),
                         label,
-                        view.focus == Focus::FilterSlot(i),
+                        matches!(view.focus, Focus::FilterSlot(at) if at == i),
                         true,
                         if workspace.filter_slot() == Some(i) {
                             ButtonStyle::Primary
@@ -3195,16 +3241,14 @@ impl Paint<'_> {
                 if let Some(stat) = workspace.metadata() {
                     for i in 1..=stat.history_count {
                         let mut label = Label::new();
-                        let _ = write!(
-                            &mut label,
-                            "{} {}",
-                            UI.editor_revision,
-                            stat.history[i - 1].revision
-                        );
+                        label
+                            .text(UI.editor_revision)
+                            .text(" ")
+                            .number(stat.history[i - 1].revision);
                         self.shaped(
                             l.history_slot(i),
                             label.as_str(),
-                            view.focus == Focus::HistoryVersion(i),
+                            matches!(view.focus, Focus::HistoryVersion(at) if at == i),
                             true,
                             if workspace.selected_history() == i {
                                 ButtonStyle::Primary
@@ -3223,7 +3267,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     UI.editor_restore,
-                    view.focus == Focus::RestoreHistory,
+                    matches!(view.focus, Focus::RestoreHistory),
                     view.can_restore(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3242,7 +3286,7 @@ impl Paint<'_> {
                     self.shaped(
                         l.deleted_slot(i - scroll),
                         title.as_str(),
-                        view.focus == Focus::DeletedItem(i),
+                        matches!(view.focus, Focus::DeletedItem(at) if at == i),
                         true,
                         if i == workspace.selected_deleted {
                             ButtonStyle::Primary
@@ -3266,7 +3310,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_restore,
                     UI.fs_restore,
-                    view.focus == Focus::RestoreDeleted,
+                    matches!(view.focus, Focus::RestoreDeleted),
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3276,7 +3320,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     if fits { UI.fs_purge_short } else { UI.fs_erase },
-                    view.focus == Focus::FormConfirm,
+                    matches!(view.focus, Focus::FormConfirm),
                     view.editable && !workspace.deleted().is_empty(),
                     ButtonStyle::Danger,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3304,7 +3348,7 @@ impl Paint<'_> {
                 self.shaped(
                     l.form_confirm,
                     if fits { UI.fs_purge } else { UI.fs_delete },
-                    view.focus == Focus::FormConfirm,
+                    matches!(view.focus, Focus::FormConfirm),
                     true,
                     ButtonStyle::Danger,
                     d::DIALOG_BUTTON_RADIUS,
@@ -3319,7 +3363,7 @@ impl Paint<'_> {
             } else {
                 UI.esc_back
             },
-            view.focus == Focus::FormCancel,
+            matches!(view.focus, Focus::FormCancel),
             true,
             ButtonStyle::Secondary,
             d::DIALOG_BUTTON_RADIUS,
@@ -4574,13 +4618,13 @@ impl Paint<'_> {
         self.arrow(
             layout.list_previous,
             true,
-            focus == Focus::Previous,
+            matches!(focus, Focus::Previous),
             top > 0,
         );
         self.arrow(
             layout.list_next,
             false,
-            focus == Focus::Next,
+            matches!(focus, Focus::Next),
             top + rows < count,
         );
     }
@@ -4664,24 +4708,9 @@ impl Paint<'_> {
             if y * self.scale.factor() >= self.rect.y + self.rect.height {
                 return;
             }
-            let mut take = rest.len();
-            let mut space = None;
-            for (index, ch) in rest.char_indices() {
-                if ch == '\n' {
-                    take = index;
-                    break;
-                }
-                if ch.is_whitespace() {
-                    space = Some(index);
-                }
-                if self.measure(&rest[..index + ch.len_utf8()], Size::Body, Weight::Regular) > width
-                {
-                    take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
-                    break;
-                }
-            }
-            self.label(x, y, rest[..take].trim_end(), color);
-            rest = rest[take..].trim_start_matches(char::is_whitespace);
+            let (line, after) = split_line(rest, width, self.scale);
+            self.label(x, y, line.trim_end(), color);
+            rest = after;
             y = y.saturating_add(d::LINE_HEIGHT);
         }
     }
@@ -4712,34 +4741,40 @@ fn is_workspace(screen: Screen) -> bool {
             | Screen::ConfirmPurge
     )
 }
-/// Line count of `Paint::wrapped` for a body-text label; keep both in step.
+/// Line count of `Paint::wrapped` for a body-text label.
 fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
-    let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
     let (mut rest, mut lines) = (label, 0);
     while !rest.is_empty() {
-        let mut take = rest.len();
-        let mut space = None;
-        for (index, ch) in rest.char_indices() {
-            if ch == '\n' {
-                take = index;
-                break;
-            }
-            if ch.is_whitespace() {
-                space = Some(index);
-            }
-            if font
-                .measure(&rest[..index + ch.len_utf8()])
-                .div_ceil(scale.factor())
-                > width
-            {
-                take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
-                break;
-            }
-        }
-        rest = rest[take..].trim_start_matches(char::is_whitespace);
+        rest = split_line(rest, width, scale).1;
         lines += 1;
     }
     lines
+}
+/// The first visual line of non-empty body text, and the text after it.
+#[inline(never)]
+fn split_line(text: &str, width: u32, scale: Scale) -> (&str, &str) {
+    let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
+    let mut take = text.len();
+    let mut space = None;
+    for (index, ch) in text.char_indices() {
+        if ch == '\n' {
+            take = index;
+            break;
+        }
+        if ch.is_whitespace() {
+            space = Some(index);
+        }
+        if font
+            .measure(&text[..index + ch.len_utf8()])
+            .div_ceil(scale.factor())
+            > width
+        {
+            take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
+            break;
+        }
+    }
+    let (line, rest) = text.split_at(take);
+    (line, rest.trim_start_matches(char::is_whitespace))
 }
 fn blend(front: u32, back: u32, alpha: u8) -> u32 {
     let a = u32::from(alpha);

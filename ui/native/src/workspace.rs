@@ -166,13 +166,13 @@ impl Workspace {
     }
     /// Write the summary, sides and captions of the comparison that was laid out.
     pub(crate) fn describe_comparison(&mut self, readable: bool) {
-        use core::fmt::Write;
         self.comparison_summary = Label::new();
-        let _ = match self.comparison.differences {
-            _ if !readable => write!(self.comparison_summary, "{}", UI.compare_unreadable),
-            0 => write!(self.comparison_summary, "{}", UI.compare_none),
-            1 => write!(self.comparison_summary, "1 {}", UI.compare_one),
-            n => write!(self.comparison_summary, "{n} {}", UI.compare_more),
+        let summary = &mut self.comparison_summary;
+        match self.comparison.differences {
+            _ if !readable => summary.text(UI.compare_unreadable),
+            0 => summary.text(UI.compare_none),
+            1 => summary.text("1 ").text(UI.compare_one),
+            n => summary.number(n as u64).text(" ").text(UI.compare_more),
         };
         let page = &self.comparison;
         self.comparison_sides = [Label::new(); 3];
@@ -188,16 +188,22 @@ impl Workspace {
             .iter_mut()
             .zip(chosen.into_iter().flatten())
         {
-            let _ = write!(label, "{side} · {} {revision}", UI.editor_revision);
+            label
+                .text(side)
+                .text(" · ")
+                .text(UI.editor_revision)
+                .text(" ")
+                .number(revision);
         }
-        let _ = write!(
-            self.comparison_sides[2],
-            "{}-{} {} {} · PgUp/PgDn",
-            page.top + 1,
-            page.top + page.lines().len(),
-            UI.editor_of,
-            page.total
-        );
+        self.comparison_sides[2]
+            .number(page.top as u64 + 1)
+            .text("-")
+            .number((page.top + page.lines().len()) as u64)
+            .text(" ")
+            .text(UI.editor_of)
+            .text(" ")
+            .number(page.total as u64)
+            .text(" · PgUp/PgDn");
         let lines = page.lines();
         for (at, caption) in self.comparison_captions.iter_mut().enumerate() {
             *caption = Label::new();
@@ -210,11 +216,15 @@ impl Workspace {
                     Kind::OnlyCurrent => UI.compare_only_current,
                     Kind::OnlyProposed => UI.compare_only_proposed,
                 };
-                let _ = if row.number == 0 {
-                    write!(caption, "{} · {kind}", UI.compare_name)
+                let place = if row.number == 0 {
+                    caption.text(UI.compare_name)
                 } else {
-                    write!(caption, "{} {} · {kind}", UI.compare_line, row.number)
+                    caption
+                        .text(UI.compare_line)
+                        .text(" ")
+                        .number(row.number as u64)
                 };
+                place.text(" · ").text(kind);
             }
         }
     }
