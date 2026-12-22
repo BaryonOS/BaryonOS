@@ -743,11 +743,6 @@ fn advance(now: u64) {
         return;
     }
     let request = r.policy.request().unwrap();
-    if r.policy.timeout(now) {
-        r.error = Some((request, -13));
-        begin_reset(now, false);
-        return;
-    }
     if r.delayed && now >= r.kick_at {
         r.device.as_mut().unwrap().kick();
         r.delayed = false;
@@ -757,7 +752,14 @@ fn advance(now: u64) {
     } else {
         0
     };
+    // Poll before judging the deadline: a completion already in the used ring is
+    // not a timeout, however late this runs.
     let completion = r.device.as_mut().unwrap().poll(injection);
+    if matches!(&completion, Ok(None)) && r.policy.timeout(now) {
+        r.error = Some((request, -13));
+        begin_reset(now, false);
+        return;
+    }
     match completion {
         Ok(Some((data, Completion::Success))) => {
             r.data = data;
