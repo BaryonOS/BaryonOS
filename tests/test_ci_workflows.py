@@ -2623,7 +2623,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                          {"actions": "write", "contents": "read", "pull-requests": "read"})
         for key in ("needs", "continue-on-error", "strategy", "defaults", "container", "services", "env"):
             self.assertNotIn(key, job)
-        checkout, cleanup, name_record, save_record = job["steps"]
+        # workflow_run jobs may not save a cache by default; without the record no run resumes.
+        self.assertEqual(job["cache-mode"], "write-only")
+        checkout, cleanup, name_record, save_record, restart = job["steps"]
         self.assertEqual(checkout["uses"], "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1")
         # No ref, repository or persisted credentials: workflow_run uses the default branch.
         self.assertEqual(checkout["with"], {
@@ -2647,6 +2649,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                          "actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9")
         self.assertEqual(save_record["with"], {"path": "deferred-runs.txt",
                                                "key": "${{ steps.record.outputs.key }}"})
+        self.assertEqual(restart["if"], save_record["if"])
+        self.assertEqual(restart["env"], cleanup["env"])
+        self.assertEqual(restart["run"],
+                         "python3 -B tools/merge_hold_recheck.py --restart-unrecorded")
         for step in (checkout, cleanup):
             for key in ("if", "continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)

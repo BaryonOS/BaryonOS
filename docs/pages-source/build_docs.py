@@ -11,6 +11,9 @@ from textwrap import indent
 SOURCE = Path(__file__).resolve().parent
 SITE = SOURCE.parent / "pages"
 DOCS_OUTPUT = SITE / "docs"
+# The published host name is the one GitHub Pages serves, kept in one place.
+SITE_URL = "https://" + (SITE / "CNAME").read_text(encoding="utf-8").strip()
+STATIC_ROUTES = ["/", "/docs/", "/status/", "/contribute/", "/search/"]
 
 
 class SearchTextParser(HTMLParser):
@@ -77,12 +80,32 @@ def nav_state(active):
     }
 
 
-def render_page(template, *, title, heading, description, breadcrumb, body, active, interactive=False):
+def structured_data(data):
+    """A JSON-LD data block; the browser reads it as data and runs nothing."""
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    return f'  <script type="application/ld+json">{text}</script>\n'
+
+
+def breadcrumb_data(*crumbs):
+    return structured_data({
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {"@type": "ListItem", "position": position, "name": name, "item": SITE_URL + route}
+            for position, (name, route) in enumerate(crumbs, 1)
+        ],
+    })
+
+
+def render_page(template, *, route, title, heading, description, breadcrumb, body, active,
+                interactive=False, intro=True, canonical=None, structured=""):
+    intro_template = Template((SOURCE / "intro.html").read_text(encoding="utf-8").rstrip("\n"))
     return template.substitute(
         title=title,
-        heading=heading,
         description=description,
-        breadcrumb=breadcrumb,
+        canonical=SITE_URL + (canonical or route),
+        structured=structured,
+        intro=intro_template.substitute(breadcrumb=breadcrumb, heading=heading, description=description) if intro else "",
         body=body,
         csp_script="'self'" if interactive else "'none'",
         csp_form="'self'",
@@ -212,18 +235,48 @@ def search_entries():
     return entries
 
 
+def sitemap_routes():
+    """Every page a search engine should list; the moved Contribute page is left out."""
+    return STATIC_ROUTES + [f"/docs/{slug}/" for group in GROUPS.values() for slug, _, _ in group]
+
+
 def render_assets():
     script = (SOURCE / "search.js.template").read_text(encoding="utf-8")
     index = json.dumps(search_entries(), ensure_ascii=False, separators=(",", ":"))
-    return {SITE / "assets" / "search.js": script.replace("__SEARCH_INDEX__", index)}
+    urls = "".join(f"  <url><loc>{SITE_URL}{route}</loc></url>\n" for route in sitemap_routes())
+    return {
+        SITE / "assets" / "search.js": script.replace("__SEARCH_INDEX__", index),
+        SITE / "sitemap.xml": '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{urls}</urlset>\n',
+        SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
+    }
 
 
 def render():
     template = Template((SOURCE / "layout.html").read_text(encoding="utf-8"))
     topics = [topic for group in GROUPS.values() for topic in group]
     pages = {
+        SITE / "index.html": render_page(
+            template,
+            route="/",
+            title="Baryon OS — independent operating system research",
+            heading="Baryon OS",
+            description="Baryon OS is an independent operating system research project. Explore its architecture, product direction, and evidence.",
+            active="overview",
+            intro=False,
+            breadcrumb="",
+            body=standalone("home"),
+            structured=structured_data({
+                "@context": "https://schema.org",
+                "@type": "WebSite",
+                "name": "Baryon OS",
+                "url": SITE_URL + "/",
+                "inLanguage": "en-GB",
+            }),
+        ),
         DOCS_OUTPUT / "index.html": render_page(
             template,
+            route="/docs/",
             title="Baryon OS Docs",
             heading="Baryon OS Docs",
             description="Choose the question that matters to you: suitability, experience, architecture, evidence or development.",
@@ -233,6 +286,7 @@ def render():
         ),
         SITE / "status" / "index.html": render_page(
             template,
+            route="/status/",
             title="Status · Baryon OS",
             heading="Status",
             description="A direct view of accepted progress, open product boundaries and release readiness.",
@@ -242,6 +296,7 @@ def render():
         ),
         SITE / "contribute" / "index.html": render_page(
             template,
+            route="/contribute/",
             title="Contribute · Baryon OS",
             heading="Contribute",
             description="Help through questions, product feedback, reproducible reports, documentation, testing or code.",
@@ -251,6 +306,7 @@ def render():
         ),
         SITE / "search" / "index.html": render_page(
             template,
+            route="/search/",
             title="Search · Baryon OS",
             heading="Search",
             description="Find a project page by question, capability, evidence level or technical term.",
@@ -261,6 +317,8 @@ def render():
         ),
         DOCS_OUTPUT / "contribute" / "index.html": render_page(
             template,
+            route="/docs/contribute/",
+            canonical="/contribute/",
             title="Contribute has moved · Baryon OS",
             heading="Contribute has moved",
             description="Contribution routes now have a primary page outside the Docs library.",
@@ -273,6 +331,8 @@ def render():
         heading = escape(title)
         pages[DOCS_OUTPUT / slug / "index.html"] = render_page(
             template,
+            route=f"/docs/{slug}/",
+            structured=breadcrumb_data(("Docs", "/docs/"), (title, f"/docs/{slug}/")),
             title=f"{heading} · Baryon OS Docs",
             heading=heading,
             description=escape(summary),
