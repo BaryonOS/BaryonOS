@@ -174,6 +174,23 @@ recorded test vectors for Ed25519 (RFC 8032) and ML-DSA-65 (fixed seed
 vector from the crate), manifest canonical form, selection policy, planner; `update-tool`
 keygen/sign/pack round trip) and then the runs above on one frozen source.
 
+### Product desktop from a signed slot
+
+`tools/run_signed_desktop.py` builds the `native-window-session-net` desktop with the
+loader profile `signed-desktop-test` (the display selection of the product image and the
+product boot decision). The EFI partition then holds no kernel. Two runs on one virtual
+machine shape, without a network device and without a TPM:
+
+| Run | Store | Required observation |
+|---|---|---|
+| release | desktop v1 in slot A | `BOOT:MODE:KNOWN_GOOD`, `SLOT:A:VERSION:1`, running desktop |
+| recovery | one byte of that image flipped, desktop v2 with the recovery role in recovery slot 0 | `SLOT:A:REJECTED:DIGEST`, `BOOT:MODE:RECOVERY:SLOT:0:VERSION:2`, running desktop |
+
+The desktop verdict is that of `run_window_session_net.py --case no-nic`. The store and
+the version floor must be unchanged afterwards. The desktop has no update service yet,
+TEST keys sign both images, and the recovery image is the ordinary desktop under the
+recovery role: the restricted recovery environment does not exist.
+
 ## 7. What B03 does not prove
 
 No firmware/Secure Boot verification of the loader itself (B04), no
