@@ -377,6 +377,8 @@ def mutate(store: bytearray, steps) -> None:
             disk.flip(store, disk.manifest_offset(args[0], args[1]))
         elif kind == "flip_image":
             disk.flip(store, disk.image_offset(args[0], args[1]))
+        elif kind == "flip_header":
+            disk.flip(store, 0)
         else:
             raise ValueError(f"unknown mutation {kind}")
 

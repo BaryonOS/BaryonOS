@@ -717,6 +717,11 @@ fn advance(s: &State) {
     let request = r.policy.request().unwrap();
     if r.policy.timeout(now) {
         r.timeouts += 1;
+        block_timeout_diagnostic(
+            &request,
+            now.saturating_sub(r.published_at),
+            r.device.as_ref().unwrap(),
+        );
         if r.hold_completion {
             assert!(now >= request.deadline);
             mark_fault(r);
