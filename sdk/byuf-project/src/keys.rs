@@ -1,6 +1,7 @@
 use baryon_format::{Domain, Envelope, Error, Head, Keyring, Result, Secret};
 use nieuw_os_keyring_client::{
-    KeyIndex, Operation, RecordContext, RecordKind, Reply, Session, Transport,
+    Error as KeyError, KeyIndex, Operation, RecordContext, RecordKind, Reply, Session,
+    Status as KeyStatus, Transport,
 };
 use nieuw_os_keyring_random_client as random;
 
@@ -175,7 +176,10 @@ impl<T: Transport> Keyring for Bound<'_, T> {
             Ok(Reply::Plaintext(p)) => Ok(Secret::new(
                 p.as_bytes().try_into().map_err(|_| Error::Bounds)?,
             )),
-            _ => Err(Error::Authorization),
+            // Only this answer says something about the record. Any other one
+            // is about the key service, and the caller can try again.
+            Err(KeyError::Service(KeyStatus::Auth)) => Err(Error::Authorization),
+            _ => Err(Error::Locked),
         }
     }
     fn current(&self) -> Result<Option<Head>> {

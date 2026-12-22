@@ -252,15 +252,20 @@ impl<T: Transport> VolumeSession<T> {
                     };
                     let status = Status::from_code(i64::from(reply.status));
                     if status != Status::Ok {
-                        if matches!(
-                            status,
-                            Status::Unknown
-                                | Status::Timeout
-                                | Status::NoDevice
-                                | Status::Corrupt
-                                | Status::Quarantined
-                                | Status::RemountRefused
-                        ) {
+                        // A damaged chunk is a fact about one version, not
+                        // about the session: other documents stay available.
+                        let damaged = status == Status::Corrupt && h.operation == wire::READ;
+                        if !damaged
+                            && matches!(
+                                status,
+                                Status::Unknown
+                                    | Status::Timeout
+                                    | Status::NoDevice
+                                    | Status::Corrupt
+                                    | Status::Quarantined
+                                    | Status::RemountRefused
+                            )
+                        {
                             let _ = self.close();
                         }
                         if status == Status::NotFound {
@@ -755,6 +760,25 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.load(entry.object, Some(entry.revision))
     }
 
+    /// Open exactly `revision` with an empty draft, without reading its
+    /// contents, so that they can be replaced when they cannot be read. The
+    /// next save keeps the unread version in the history.
+    pub fn open_unread(&mut self, object: u64, revision: u64) -> Result<(), Error> {
+        self.available()?;
+        self.idle()?;
+        if self.is_dirty() {
+            return Err(Error::UnsavedChanges);
+        }
+        let stat = self.session.stat(object)?;
+        if stat.revision != revision {
+            return Err(Error::Conflict);
+        }
+        self.buffers.draft.fill(0);
+        self.buffers.original.fill(0);
+        self.place(object, &stat, 0);
+        Ok(())
+    }
+
     fn stage_read(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         self.available()?;
         self.idle()?;
@@ -790,6 +814,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.buffers.original.fill(0);
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.buffers.original[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
+        self.place(object, &stat, stat.length);
+        Ok(())
+    }
+
+    fn place(&mut self, object: u64, stat: &Stat, length: usize) {
         self.loaded = Some(Loaded {
             object,
             revision: stat.revision,
@@ -797,12 +826,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             name_length: stat.name_length,
             original_name: stat.name,
             original_name_length: stat.name_length,
-            length: stat.length,
-            original_length: stat.length,
+            length,
+            original_length: length,
             created: false,
         });
         self.conflict = false;
-        Ok(())
     }
 
     /// Start a local draft only after STAT proves absence and supplies the

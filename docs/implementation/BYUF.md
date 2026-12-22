@@ -115,6 +115,17 @@ release acceptance retain their separate evidence requirements.
   test covers reopening, wrong or missing grants, failed entropy, a stale
   session and an unreadable current version. Files cannot reach it before
   the project service exists.
+- The service's `RECOVER` request does the same for a project that cannot be
+  opened. It works only when the stored bytes themselves are damaged or not
+  authentic. A device error, a timeout or an unavailable key service never
+  leads to it. The shell confirms object, current revision and version, and
+  the client's next request must match all three. Any other message uses the
+  confirmation up. The older version is authenticated before the first write,
+  and the unreadable one stays in the history. A damaged chunk refuses only
+  its own project, and the service keeps serving the others.
+  Limit: the volume keeps two earlier versions per object. Another program
+  with write access to the project therefore removes the last readable version
+  with three saves.
   Recovery from Recently deleted still lacks an equivalent operation.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
