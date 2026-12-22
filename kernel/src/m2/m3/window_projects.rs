@@ -27,6 +27,18 @@ const CLIENT_SERVICE: u64 = if cfg!(feature = "test-window-session-projects-file
 /// Init's report word: 1 making keys, 2 stored or restored, 3 unavailable.
 const KEY_STATE: u64 = 656;
 
+/// Two handles of the service that are not on its startup page or change there:
+/// - `SEND | TRANSFER` on its own request endpoint, so that a new compositor can
+///   get a send handle. It reaches only the queue of the service itself, where
+///   the stamped sender PID decides who is heard.
+/// - the send handle to the compositor (word 80), closed before a new link.
+static mut LINK: [u64; 2] = [0; 2];
+fn linked() -> &'static mut [u64; 2] {
+    // SAFETY: KERNEL held, IF=0, nonreentrant manifest/restart/end callbacks;
+    // no borrow survives scheduling.
+    unsafe { &mut *ptr::addr_of_mut!(LINK) }
+}
+
 /// The last reported (key state, serving, answered, dropped) words.
 static mut REPORT: [u64; 4] = [u64::MAX; 4];
 
@@ -68,7 +80,14 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         e.close(owner, root).unwrap();
         links
     };
-    let (ingress, request) = channel(e, service, probe);
+    let root = e.create_endpoint(service).unwrap();
+    let ingress = e.derive(service, root, RECV).unwrap();
+    let request = e.bootstrap_delegate(service, root, probe, SEND).unwrap();
+    let grant = e
+        .derive(service, root, SEND | capability_core::TRANSFER)
+        .unwrap();
+    e.close(service, root).unwrap();
+    *linked() = [grant, 0];
     let [files, client] = answers(e, probe, [volume, service]);
     let client = [ingress, client[1], request, client[0]];
     let documents = pair(e, volume, service);
@@ -137,9 +156,53 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
     }
     let held = [56, 64, 88, 96, 104, 112, 120, 128, 136, 144].map(|at| word(s, SLOT, at));
     settings::least_privilege(e, service, &held);
+    settings::least_privilege(e, service, &[grant]);
     // The probe keeps the volume connection of Files, which it never uses.
     let held = [56, 64, 72, 80].map(|at| word(s, MATERIAL, at));
     settings::least_privilege(e, probe, &held);
+}
+
+/// A fresh compositor gets a fresh link for the questions to the user: a send
+/// handle to the service and the service's send handle to `answers`, the
+/// compositor's endpoint for service messages. The service reads words 80 and
+/// 160 again when word 200 (the group generation) changes, so that comes last.
+pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
+    // Ended: the fresh compositor page keeps 720..744 zero (no questions).
+    if !alive(s) {
+        return;
+    }
+    let service = s.processes[SLOT].pid;
+    let e = m4::engine();
+    let grant = linked()[0];
+    require(
+        e.check_delegation(service, grant, SEND).is_ok()
+            && e.check_delegation(service, grant, RECV).is_err(),
+        b"PROJECT_GRANT",
+    );
+    let request = e.bootstrap_delegate(service, grant, comp, SEND).unwrap();
+    let receive = e.derive(comp, answers, RECV).unwrap();
+    let to_shell = e.bootstrap_delegate(comp, answers, service, SEND).unwrap();
+    for (at, value) in [(720, request), (728, receive), (736, service)] {
+        put(s, COMP, at, value);
+    }
+    for (at, value) in [(80, to_shell), (160, comp), (200, generation)] {
+        put(s, SLOT, at, value);
+    }
+    linked()[1] = to_shell;
+    settings::least_privilege(e, service, linked());
+    settings::least_privilege(e, comp, &[request, receive]);
+}
+
+/// Restart preflight: room for the new send handle beside the outgoing one.
+pub(super) fn can_relink(s: &State) -> bool {
+    !alive(s) || m4::engine().available_slots(s.processes[SLOT].pid) >= 1
+}
+
+/// Restart commit: the service outlives the group; drop its old link.
+pub(super) fn unlink(s: &State) {
+    if alive(s) {
+        close_recorded(m4::engine(), s.processes[SLOT].pid, linked()[1]);
+    }
 }
 
 pub(super) fn poll(s: &State) {
@@ -200,6 +263,8 @@ pub(super) fn probe_exit(s: &State) {
 pub(super) fn ended(s: &State) {
     poll(s);
     print_number(b"WINDOW:PROJECTS:ENDED:", word(s, SLOT, 240));
+    // Cleanup closes these with every other handle the service owned.
+    *linked() = [0; 2];
 }
 
 pub(super) fn finish(s: &mut State) {
