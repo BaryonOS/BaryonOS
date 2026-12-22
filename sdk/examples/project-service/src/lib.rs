@@ -40,8 +40,6 @@ pub struct Channel {
 pub struct Config {
     /// Key domain of this user's projects.
     pub key_domain: u8,
-    /// Volume domain of the same user's documents.
-    pub volume_domain: usize,
     pub volume_epoch: u64,
     pub epoch: u32,
     pub files: Channel,
@@ -79,11 +77,11 @@ impl Config {
         if repeated(&handles) || repeated(&peers) {
             return None;
         }
-        // Key domains 2 and 3 belong to the users of volume domains 0 and 1.
-        let key_domain = u8::try_from(word(0)).ok().filter(|d| (2..4).contains(d))?;
+        // Key domain 2 holds the projects of the first user. A second user
+        // needs a volume domain of their own, which does not exist yet.
+        let key_domain = u8::try_from(word(0)).ok().filter(|d| *d == 2)?;
         Some(Self {
             key_domain,
-            volume_domain: usize::from(key_domain - 2),
             volume_epoch: Some(word(32)).filter(|e| *e != 0)?,
             epoch: u32::try_from(word(192)).ok().filter(|e| *e != 0)?,
             files: channel(56, 64, 152)?,

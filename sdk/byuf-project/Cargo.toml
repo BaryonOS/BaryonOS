@@ -11,9 +11,9 @@ nieuw-os-document-session = {path="../document-session"}
 nieuw-os-keyring-client = {path="../keyring-client"}
 nieuw-os-keyring-random-client = {path="../keyring-random-client"}
 nieuw-os-sdk-runtime = {path="../runtime"}
+volume-core = {path="../../services/volume"}
 blake3 = {version="=1.8.9",default-features=false,features=["pure","zeroize"]}
 
 [dev-dependencies]
 capability-core = {path="../../crates/capability-core"}
-volume-core = {path="../../services/volume"}
 keyring-core = {path="../../services/keyring"}

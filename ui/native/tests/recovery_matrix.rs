@@ -9,8 +9,8 @@
 //! - `Service(Full)`: domain 1 (through a local domain-1 transport over the
 //!   public `Host::service`/`Host::disk`) and domain 0 together leave 7 of 64
 //!   chunks free while the draft needs 8.
-//! - `Protocol` at BEGIN: `Host::wrong_peer` forges the reply sender.
-//! - `Protocol` at COMMIT: the same forgery on the COMMIT reply; the session
+//! - `Protocol` at BEGIN: `Host::wrong_reply` spoils the tag of the reply.
+//! - `Protocol` at COMMIT: the same fault in the COMMIT reply; the session
 //!   must report `Uncertain`, never Saved, and offer no retry.
 //! - `Interrupted`: the request endpoint is revoked, so the BEGIN send fails in
 //!   the transport (not a service deny).
@@ -220,7 +220,7 @@ fn recovery_row(fault: Fault) {
     assert_eq!((caret + 2, anchor), (prefix.len(), prefix.len()));
 
     match fault {
-        Fault::ProtocolAtBegin => host.borrow_mut().wrong_peer = true,
+        Fault::ProtocolAtBegin => host.borrow_mut().wrong_reply = true,
         Fault::Interrupted => {
             let root = host.borrow().request_root;
             host.borrow_mut().engine.revoke(2, root).unwrap();
@@ -238,7 +238,7 @@ fn recovery_row(fault: Fault) {
                     .filter(|r| r.operation == wire::APPEND)
                     .count();
                 if appended > 0 {
-                    host.borrow_mut().wrong_peer = true;
+                    host.borrow_mut().wrong_reply = true;
                 }
             }
             if ui.advance_save()? {
@@ -319,7 +319,7 @@ fn recovery_row(fault: Fault) {
     }
 
     let mut h = host.borrow_mut();
-    h.wrong_peer = false;
+    h.wrong_reply = false;
     if fault == Fault::ProtocolAtCommit {
         // The service applied COMMIT, but its reply was not authenticated:
         // the UI correctly reports Uncertain rather than Saved.

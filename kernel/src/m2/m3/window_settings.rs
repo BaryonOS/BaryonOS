@@ -46,7 +46,7 @@ fn alive(s: &State) -> bool {
     s.processes[SLOT].status != Status::Dead
 }
 
-fn least_privilege(e: &Engine, pid: u64, handles: &[u64]) {
+pub(super) fn least_privilege(e: &Engine, pid: u64, handles: &[u64]) {
     for &handle in handles {
         require(
             e.check_display(pid, handle).is_err()
@@ -55,7 +55,7 @@ fn least_privilege(e: &Engine, pid: u64, handles: &[u64]) {
                 && e.check_network(pid, handle).is_err()
                 && e.check_block(pid, handle, BLOCK_READ).is_err()
                 && e.check_launch(pid, handle).is_err(),
-            b"SETTINGS_AUTHORITY",
+            b"SERVICE_AUTHORITY",
         );
     }
 }

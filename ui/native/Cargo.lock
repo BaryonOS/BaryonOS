@@ -12,6 +12,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "byuf-client"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-sdk-runtime",
+]
+
+[[package]]
 name = "capability-core"
 version = "0.1.0"
 
@@ -101,6 +108,7 @@ dependencies = [
 name = "nieuw-os-document-session"
 version = "0.1.0"
 dependencies = [
+ "byuf-client",
  "catalog-core",
  "nieuw-os-catalog-client",
  "nieuw-os-sdk-runtime",
@@ -135,6 +143,7 @@ dependencies = [
 name = "nieuw-os-materiaal"
 version = "0.1.0"
 dependencies = [
+ "byuf-client",
  "capability-core",
  "nieuw-os-calculator",
  "nieuw-os-catalog-client",

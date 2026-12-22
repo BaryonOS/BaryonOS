@@ -1,9 +1,13 @@
 //! Bounded presentation state for real volume objects; never an authority.
 use nieuw_os_document_session::volume::{CollectionInfo, Deleted, ListFilter, Stat};
+use nieuw_os_graphics::text::labels::UI;
 use volume_core::{COLLECTIONS, NAME, PER_DOMAIN};
 
 pub const QUERY: usize = 64;
 pub const PREVIEW: usize = 2048;
+/// After every document, the unassigned ones and the collections.
+pub(crate) const PROTECTED_SLOT: usize = COLLECTIONS + 2;
+pub(crate) const FILTER_SLOTS: usize = PROTECTED_SLOT + 1;
 
 pub struct Workspace {
     /// Confirmed Files base theme, retained while high contrast is active.
@@ -20,6 +24,8 @@ pub struct Workspace {
     pub(crate) file_detail: Option<(u64, u64, crate::render::Label)>,
     pub(crate) detail_needs_refresh: bool,
     pub(crate) filter: ListFilter,
+    /// The app was given a channel to the service of protected files.
+    pub(crate) protected: bool,
     pub(crate) selected_collection: usize,
     pub(crate) selected_history: usize,
     pub(crate) preview: [u8; PREVIEW],
@@ -60,6 +66,7 @@ impl Workspace {
             file_detail: None,
             detail_needs_refresh: false,
             filter: ListFilter::All,
+            protected: false,
             selected_collection: 0,
             selected_history: 1,
             preview: [0; PREVIEW],
@@ -99,6 +106,30 @@ impl Workspace {
             ListFilter::Collection(id) => {
                 let index = usize::from(id).checked_sub(1)?;
                 self.collections.get(index)?.present.then_some(index + 2)
+            }
+            ListFilter::Projects => Some(PROTECTED_SLOT),
+        }
+    }
+    /// The heading of the list and its full name. A new file goes where the
+    /// heading says.
+    pub(crate) fn list_heading(&self) -> (&'static str, &'static str) {
+        if self.filter == ListFilter::Projects {
+            (UI.fs_protected_title, UI.fs_protected)
+        } else {
+            (UI.files, UI.files)
+        }
+    }
+    /// The label of one choice, or `None` when there is no such choice now.
+    pub(crate) fn filter_label(&self, slot: usize) -> Option<&str> {
+        match slot {
+            0 => Some(UI.editor_all),
+            1 => Some(UI.no_project),
+            PROTECTED_SLOT => self.protected.then_some(UI.fs_protected),
+            _ => {
+                let entry = self.collections.get(slot - 2)?;
+                entry
+                    .present
+                    .then(|| core::str::from_utf8(entry.name()).unwrap_or(UI.fs_unreadable_name))
             }
         }
     }

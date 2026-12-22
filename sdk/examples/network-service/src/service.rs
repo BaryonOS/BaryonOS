@@ -122,6 +122,8 @@ struct Bridge {
     degrade: bool,
     /// The broker reported the device offline; set only when `degrade`.
     offline: bool,
+    /// Resident profile: the address that the first link-up asks for.
+    previous: Option<[u8; 4]>,
 }
 impl Bridge {
     /// A refused or failed broker call: final for the service, unless this is
@@ -153,10 +155,11 @@ impl Bridge {
         // Any epoch change withdraws first: link_up itself withdraws a
         // configuration, so a hidden down/up (epoch + 2) is covered.
         if let Some((epoch, up)) = self.seen.take() {
-            if up {
-                service.link_up(tick)
-            } else {
-                service.link_down(tick)
+            // Only the first edge: another network must not learn the address.
+            match (up, self.previous.take()) {
+                (true, Some(address)) => service.link_resume(tick, address),
+                (true, None) => service.link_up(tick),
+                (false, _) => service.link_down(tick),
             }
             .unwrap_or_else(|_| fail(41));
             bump(if up { 664 } else { 656 });
@@ -353,6 +356,8 @@ pub extern "C" fn _start() -> ! {
 mod lease_report;
 use lease_report::{RESIDENT_GATEWAY, RESIDENT_PREFIX, RESIDENT_SEQUENCE};
 const RESIDENT_LINK_EPOCH: u64 = 712;
+/// From the kernel: the address of the service that this one replaces, or 0.
+const RESIDENT_PREVIOUS: u64 = 720;
 /// `Service` has two fixed client slots. The resident manifest issues no
 /// endpoint to or from this process, so no message can ever name these
 /// senders; they only satisfy the library's distinct non-zero rule.
@@ -430,6 +435,10 @@ fn resident() -> ! {
         seen: None,
         degrade: true,
         offline: false,
+        previous: u32::try_from(support::word(RESIDENT_PREVIOUS))
+            .ok()
+            .filter(|address| *address != 0)
+            .map(u32::to_be_bytes),
     };
     let mut reported = None;
     let mut reported_link_epoch = 0;
@@ -670,6 +679,7 @@ fn run() -> ! {
         seen: None,
         degrade: false,
         offline: false,
+        previous: None,
     };
     let mut leased = None;
     let mut pending: [Option<wire::Packet>; 2] = [None, None];

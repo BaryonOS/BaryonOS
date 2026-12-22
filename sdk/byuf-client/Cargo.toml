@@ -1,0 +1,8 @@
+[package]
+name = "byuf-client"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+nieuw-os-sdk-runtime = {path="../runtime"}

@@ -95,7 +95,10 @@ jobs:
       matrix: ${{ fromJSON(needs.select.outputs.matrix-component-quality) }}
     env:
       RUST_TOOLCHAIN: ${{ matrix.toolchain }}
+      # One path, or a list for small suites that share a runner.
       COMPONENT_MANIFEST: ${{ matrix.manifest }}
+      # The suites of a list that have a freestanding library.
+      SCALAR_MANIFEST: ${{ matrix.scalar || matrix.manifest }}
       # The platform apps gate their CLI binaries and process tests behind host-cli.
       COMPONENT_FEATURES: ${{ matrix.features || '' }}
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/${{ matrix.component }}
@@ -114,12 +117,24 @@ jobs:
       # Default tests include virtio-snd's cfg(test) transport model.
       # ACPI's ignored firmware-fixture test requires a separate QEMU gate.
       - name: Host unit, integration and documentation tests
-        run: cargo "+$RUST_TOOLCHAIN" test --locked --manifest-path "$COMPONENT_MANIFEST" $COMPONENT_FEATURES
+        run: |
+          for manifest in $COMPONENT_MANIFEST; do
+            cargo "+$RUST_TOOLCHAIN" test --locked --manifest-path "$manifest" $COMPONENT_FEATURES
+          done
       - name: Clippy for all targets
-        run: cargo "+$RUST_TOOLCHAIN" clippy --locked --manifest-path "$COMPONENT_MANIFEST" $COMPONENT_FEATURES --all-targets -- -D warnings
+        run: |
+          for manifest in $COMPONENT_MANIFEST; do
+            cargo "+$RUST_TOOLCHAIN" clippy --locked --manifest-path "$manifest" $COMPONENT_FEATURES --all-targets -- -D warnings
+          done
       - name: Formatting
-        run: cargo "+$RUST_TOOLCHAIN" fmt --manifest-path "$COMPONENT_MANIFEST" -- --check
+        run: |
+          for manifest in $COMPONENT_MANIFEST; do
+            cargo "+$RUST_TOOLCHAIN" fmt --manifest-path "$manifest" -- --check
+          done
       - name: Freestanding scalar library build (not native execution)
         env:
           RUSTFLAGS: -C no-redzone=yes -C target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2
-        run: cargo "+$RUST_TOOLCHAIN" build --locked --release --lib --target x86_64-unknown-none --manifest-path "$COMPONENT_MANIFEST"
+        run: |
+          for manifest in $SCALAR_MANIFEST; do
+            cargo "+$RUST_TOOLCHAIN" build --locked --release --lib --target x86_64-unknown-none --manifest-path "$manifest"
+          done

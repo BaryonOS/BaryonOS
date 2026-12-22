@@ -69,7 +69,8 @@ may change the disk. The host fills the remaining objects in this pool.
 `--case settings-write-fail` (TEST kernel feature
 test-window-session-net-settings-fault: the product net profile whose settings
 service fails its first volume COMMIT with Io before sending it, after BEGIN and
-APPEND) seeds one valid record. Boot 1: the ordinary-UI Motion change is refused
+APPEND) seeds one valid record and leftovers in a free chunk of that domain, which
+the start must wipe. Boot 1: the ordinary-UI Motion change is refused
 (SERVING 2 marks the injected fault) and reported as not saved; the domain-2
 slots on the stopped disk still decode to the seed bytes. Boot 2 (cold, same
 disk, no input) shows the old record and writes nothing. It is not the product image.
@@ -233,6 +234,11 @@ SETTINGS_INPUT = {case: SETTINGS_SHOWN[case][0] for case in ("settings-corrupt",
 SERVING_FAULT = 2
 
 
+# The last chunk of the system domain, which no record in settings-write-fail uses.
+_FREE = (volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
+LEFTOVER = slice(_FREE, _FREE + volume_disk.CHUNK)
+
+
 def settings_seed(case: str) -> bytes:
     """Disposable v4 volume for the requested domain-2 recovery case."""
     first, second = run_settings.SLOT_OBJECTS_SYSTEM
@@ -252,7 +258,10 @@ def settings_seed(case: str) -> bytes:
             raise ValueError("the private settings pool is not full")
         return image
     if case == "settings-write-fail":
-        return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)))
+        # An unfinished save left content in a free chunk; the start must wipe it.
+        image = bytearray(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
+        image[LEFTOVER] = b"\xa5" * volume_disk.CHUNK
+        return bytes(image)
     if case == "settings-unavailable":
         return unreadable(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
     return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)),
@@ -596,6 +605,29 @@ def recovery_log(case: str, image: bytes) -> list[dict]:
     return entries
 
 
+def guest_dhcp(path: Path) -> list[tuple[int, str | None, bool]]:
+    """Each DHCP message of the guest: its type, the address it asks for, and whether it names a server."""
+    data, at, sent = path.read_bytes(), 24, []
+    while at + 16 <= len(data):
+        length = int.from_bytes(data[at + 8:at + 12], "little")
+        frame, at = data[at + 16:at + 16 + length], at + 16 + length
+        # Ethernet, an IPv4 header without options, UDP from port 68 to 67, the DHCP cookie.
+        if frame[12:15] == b"\x08\x00\x45" and frame[34:38] == b"\x00\x44\x00\x43" and frame[278:282] == b"\x63\x82\x53\x63":
+            options = slirp._options(frame[42:])
+            sent.append((options[53][0], socket.inet_ntoa(options[50]) if 50 in options else None, 54 in options))
+    return sent
+
+
+def resumed(case: str, sent: list[tuple[int, str | None, bool]]) -> None:
+    """Only the first service searches. A replacement asks for the address of the one before it."""
+    address = socket.inet_ntoa(EXPECTED["IPV4"].to_bytes(4, "big"))
+    # The replacements of service-limit end before they send anything.
+    replacements = 0 if case == "service-limit" else RECOVERY[case][1]
+    wanted = [(1, None, False), (3, address, True)] + [(3, address, False)] * replacements
+    if sent != wanted:
+        raise ValueError(f"DHCP messages of the guest {sent}, expected {wanted}")
+
+
 def evaluate_product(case: str, serial: bytes, link_control: dict | None = None, *,
                      feature: str = FEATURES[0], tpm_option: str = "none",
                      display_memory: int = 4) -> tuple[bool, str | None]:
@@ -815,16 +847,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     return report
 
 
-def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
-               shape: str, tpm, tpm_option: str, display_memory: int = 4) -> dict:
-    private_path(BUILD)
-    frozen = source_hash()
-    feature = validate_build(frozen, case)["kernel_feature"]
-    env = environment()
-    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+def stage(directory: Path, bios_rom: Path, vga_rom: Path) -> None:
+    """The boot files of one run, copied into its private directory."""
     code, variables = firmware()
-    directory = private_path(BUILD / "run" / ("window-net-" + uuid.uuid4().hex))
-    directory.mkdir(parents=True)
     shutil.copytree(BUILD / "esp", directory / "esp")
     for original, name in ((code, "OVMF_CODE.fd"), (variables, "OVMF_VARS.fd"),
                            (bios_rom, "bios-256k.bin"), (vga_rom, "VGA.rom")):
@@ -832,6 +857,33 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
+
+
+def guest_command(qemu: Path, shape: str = "default", display_memory: int = 4) -> list[str]:
+    """QEMU on the staged files and `volume.img`, without a network choice."""
+    return [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
+            "-no-reboot", "-device", f"VGA,vgamem_mb={display_memory},romfile=VGA.rom",
+            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+            "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+            "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+            "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+            "-object", "rng-random,id=rng0,filename=/dev/urandom",
+            "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+            "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+            "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
+                        + "serial=NOS-SYSTEM-TEST")]
+
+
+def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
+               shape: str, tpm, tpm_option: str, display_memory: int = 4) -> dict:
+    private_path(BUILD)
+    frozen = source_hash()
+    feature = validate_build(frozen, case)["kernel_feature"]
+    env = environment()
+    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+    directory = private_path(BUILD / "run" / ("window-net-" + uuid.uuid4().hex))
+    directory.mkdir(parents=True)
+    stage(directory, bios_rom, vga_rom)
     seed = None
     if case in SETTINGS_CASES:
         seed = settings_seed(case)
@@ -839,19 +891,10 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     else:
         volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
-    command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
-               "-no-reboot", "-device", f"VGA,vgamem_mb={display_memory},romfile=VGA.rom",
-               "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
-               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
-               "-object", "rng-random,id=rng0,filename=/dev/urandom",
-               "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
-                           + "serial=NOS-SYSTEM-TEST")]
+    command = guest_command(qemu, shape, display_memory)
     if case in RECOVERY:
-        command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0]]
+        command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0],
+                    "-object", "filter-dump,id=dump0,netdev=net0,file=net.pcap"]
     if case in ("default", *LINK_CYCLES, BURST, "relink", *SETTINGS_CASES, *RECOVERY):
         command += NETWORK
     elif case == "no-nic":
@@ -893,6 +936,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     boot = stopped_boot(case, command, directory, env, timeout, check)
     serial, link_control = boot["serial"], boot["evidence"]
     passed, error = check(case, serial, link_control)
+    if passed and case in RECOVERY:
+        try:
+            resumed(case, guest_dhcp(directory / "net.pcap"))
+        except (ValueError, OSError, KeyError, IndexError) as problem:
+            passed, error = False, report_error(problem, build=BUILD)
     if boot["control_error"]:
         passed, error = False, boot["control_error"]
         report["control_error"] = boot["control_error"]
@@ -906,6 +954,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
             try:
                 if settings_slots(after) != settings_slots(seed):
                     raise ValueError("the domain-2 settings slots changed after the refused write")
+                if any(after[LEFTOVER]):
+                    raise ValueError("a free chunk of the system domain kept its old content")
             except (ValueError, KeyError, IndexError) as problem:
                 if passed:
                     passed, error = False, report_error(problem, build=BUILD)
