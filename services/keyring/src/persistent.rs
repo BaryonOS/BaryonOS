@@ -18,7 +18,8 @@ use crate::{
     SECRET_BYTES, TAG_BYTES,
 };
 
-pub const PERSISTENT_VERSION: u16 = 1;
+/// Version 1 held two domains. It is refused, not migrated.
+pub const PERSISTENT_VERSION: u16 = 2;
 pub const PERSISTENT_SUITE: u16 = 1;
 pub const PERSISTENT_HEADER: usize = 32;
 pub const PERSISTENT_PLAIN: usize = KEY_BYTES + 8 + DOMAINS * 4;

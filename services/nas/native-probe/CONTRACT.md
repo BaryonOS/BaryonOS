@@ -75,7 +75,7 @@ principal holds the administrative KEY1 SEND (ADR-051 `EXPORT_PERSISTENT`/
 `RESTORE_PERSISTENT`); give the NAS, administrator, volume service, guest and
 screen no handle to that ingress. The recovery principal holds no NAS, volume,
 network, launch, block or entropy handle. Its blob pair with the guest carries
-only the wrapped 120-byte key-state blob. Before the session bootstrap the
+only the wrapped 128-byte key-state blob. Before the session bootstrap the
 kernel checks every process's complete handle set by its free-slot count and
 both directions of this custody, and emits `NAS:KEY_CUSTODY:PASS`. In this
 stage the recovery principal parks on the blob receive endpoint. A timer

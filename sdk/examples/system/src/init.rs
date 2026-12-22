@@ -15,7 +15,7 @@ compile_error!(
 mod protocol;
 mod support;
 use keyring_core::{
-    persistent::{SnapshotInfo, PERSISTENT_BLOB},
+    persistent::{SnapshotInfo, PERSISTENT_BLOB, PERSISTENT_VERSION},
     random::clear_bytes,
     wire as kw, Status as KeyStatus, SECRET_BYTES,
 };
@@ -61,7 +61,7 @@ const KEYSTATE_HEADER: [u8; 32] = {
         header[12 + i] = VOLUME_ID[i];
         i += 1;
     }
-    header[8] = 1;
+    header[8] = PERSISTENT_VERSION as u8;
     header[10] = 1;
     header
 };
@@ -386,9 +386,11 @@ fn volume() -> Client<VolumeTransport> {
 }
 
 fn expected_state(info: SnapshotInfo) {
-    // Two domain-0 keys exist, index 0 is revoked; domain 1 was never used.
+    // Two domain-0 keys exist, index 0 is revoked; the other domains were never used.
     check(
-        info.generation == KEYSTATE_GENERATION && info.created == [2, 0] && info.revoked == [1, 0],
+        info.generation == KEYSTATE_GENERATION
+            && info.created == [2, 0, 0, 0]
+            && info.revoked == [1, 0, 0, 0],
         20,
     );
 }
