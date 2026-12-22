@@ -179,7 +179,8 @@ release acceptance retain their separate evidence requirements.
   question, a setting that changes meanwhile, and the end of the shell or the
   service. None of these gave a permission. The shell removes the question of a
   service that is silent for 25 seconds. After three questions in a row without a
-  yes it refuses for five minutes without asking. When the service has closed its
+  yes it refuses for five minutes without asking, and Files says that the user
+  can try again in a few minutes. When the service has closed its
   handle for a new shell, the shell still starts, and every question is refused.
 - Files offers a recovery when the user opens a damaged file. The question names
   the newest older version. If that one is damaged too, a new question names the

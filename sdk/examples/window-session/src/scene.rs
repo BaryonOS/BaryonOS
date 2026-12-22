@@ -1980,6 +1980,9 @@ impl Scene {
         let blank = u64::from(timers.blank_minutes()) * 60;
         if !self.blanked && blank != 0 && self.idle_for(now, blank) {
             self.blanked = true;
+            // The time to read starts again, also when the user returns before
+            // the black frame is complete.
+            self.question_painted(now);
             damage.mark(Rect::new(0, 0, self.width, self.height));
         } else if !self.dimmed && blank != 0 && self.idle_for(now, blank - DIM_SECONDS) {
             self.dimmed = true;

@@ -30,6 +30,9 @@ pub struct Question {
     seen: Option<u64>,
 }
 impl Question {
+    pub fn visible(&self) -> bool {
+        self.seen.is_some()
+    }
     /// Nothing when the name could not be verified.
     pub fn name(&self) -> &str {
         core::str::from_utf8(&self.name.0[..self.name.1]).unwrap_or("")
@@ -123,7 +126,7 @@ impl Questions {
         let length = if known { name.len() } else { 0 };
         text[..length].copy_from_slice(&name[..length]);
         let outcome = if now < self.paused {
-            outcome::REFUSED
+            outcome::LATER
         } else if !possible {
             outcome::WITHDRAWN
         } else {
@@ -183,7 +186,9 @@ impl Questions {
     /// Drop the question of a service that is silent for too long.
     pub fn listen(&mut self, now: u64) {
         let heard = *self.heard.get_or_insert(now);
-        if now.saturating_sub(heard) >= SILENCE {
+        if self.shown.is_some() && now.saturating_sub(heard) >= SILENCE {
+            // The client can cause this too, by keeping the service busy.
+            self.unanswered(now);
             self.withdraw();
         }
     }

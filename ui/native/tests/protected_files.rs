@@ -406,11 +406,14 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
         assert_eq!(ui.view().generation, generation);
         assert_eq!(text(host, 24), "two three secret");
         // No is no, and so is a question that the system took back.
-        for no in [outcome::REFUSED, outcome::WITHDRAWN] {
+        for (no, says) in [
+            (outcome::REFUSED, StorageError::NotAllowed),
+            (outcome::WITHDRAWN, StorageError::NotAllowed),
+            (outcome::LATER, StorageError::AskLater),
+        ] {
             answer(no);
             assert!(ui.advance_question().is_err());
-            let refused = Error::Storage(StorageError::NotAllowed);
-            assert_eq!(ui.view().status, Status::Failed(refused));
+            assert_eq!(ui.view().status, Status::Failed(Error::Storage(says)));
             assert_eq!(ui.view().screen, Screen::History);
             assert_eq!(text(host, 24), "two three secret");
             ui.restore_selected_history().unwrap();

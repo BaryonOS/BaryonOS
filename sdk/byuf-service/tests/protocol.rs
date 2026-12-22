@@ -656,7 +656,7 @@ fn a_restore_needs_the_users_permission() {
         (n + 1, outcome::ALLOWED),
         (0, outcome::ALLOWED),
         (n, 0),
-        (n, 4),
+        (n, 5),
     ] {
         c.answer(number, answer);
     }
@@ -837,7 +837,7 @@ fn an_export_is_allowed_once_and_a_question_can_come_again() {
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
     c.create(0, b"one");
-    for answer in [outcome::REFUSED, outcome::WITHDRAWN] {
+    for answer in [outcome::REFUSED, outcome::WITHDRAWN, outcome::LATER] {
         let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
         c.answer(n, answer);
         assert_eq!((c.asked(n), c.asked(n)), (answer, answer));

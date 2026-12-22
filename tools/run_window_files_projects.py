@@ -71,7 +71,7 @@ PREVIEW = (110, 296, 830, 324)  # the first line of an older version
 ASKS = (380, 204, 760, 236)  # the heading of a question
 QUESTIONS = {
     "restore": "ddc4087fbb553a68",  # Restore an older version?
-    "recover": "a957a33ce860584d",  # Replace the damaged version?
+    "recover": "a957a33ce860584d",  # Recover a damaged file?
     "export": "3fa7e08657a6bf61",  # Export without protection?
 }
 SAYS = {
@@ -84,6 +84,8 @@ SAYS = {
     "unavailable": "9b4ae300f87bafce",  # Protected files are unavailable. Other files still work.
     "not allowed": "9304c9b7d97e7511",  # Not allowed. Nothing changed.
     "no export": "1f750d0f38763353",  # The same, under the editor.
+    "ask later": "7e08614027c2f310",  # Asked too often. Try again in a few minutes.
+    "no export now": "8dac61647e4c9b71",  # The same, under the editor.
     "restored": "877245240813114a",  # Earlier content saved as a new revision.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
@@ -364,11 +366,11 @@ def works(start, report: dict) -> None:
                 files.asks("recover")
                 files.keys("esc")
             files.reports("PROJECTS:ASKING", number, 0)
-            files.says("damaged")
+            files.says("damaged" if number < 4 else "ask later")
         files.keys("tab")
         files.opens(second)
         files.keys("ctrl+g")  # export
-        files.says("no export")
+        files.says("no export now")
         expect("disk with a damaged file", files.stop() == damaged, True)
     with start("recovered", damaged) as files:
         files.ready(1)
@@ -481,6 +483,8 @@ def disturbed(start, report: dict) -> None:
         files.says("not allowed")
         files.keys("ret")
         files.asks("restore")
+        # Both endpoints were really full; that of the shell held one message.
+        files.reports("PROJECTS:FILLED", 15, 16)
         files.reports("PROJECTS:DISTURBED", 1, 2)
         files.reports("RESTART_GENERATION", 2)
         files.says("not allowed")

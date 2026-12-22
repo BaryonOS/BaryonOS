@@ -649,11 +649,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     name.set(UI.ask_unverified());
                 } else {
                     let _ = name.write_char('“');
-                    // It is the client's text: nothing in it may steer the line.
+                    // It is the client's text: nothing in it may steer the line
+                    // or look like the end of the quotation.
                     for c in q.name().chars() {
                         let steers = c.is_control()
-                            || matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}'
-                                | '\u{2066}'..='\u{2069}');
+                            || matches!(c, '\u{a0}' | '\u{ad}' | '\u{61c}' | '\u{200b}'..='\u{200f}'
+                                | '\u{201c}'..='\u{201f}' | '\u{2028}'..='\u{202e}'
+                                | '\u{2060}'..='\u{2069}' | '\u{feff}');
                         let _ = name.write_char(if steers { '?' } else { c });
                     }
                     let _ = name.write_char('”');
@@ -684,6 +686,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             self.open(Page::Desktop);
         }
+    }
+    /// A question that is not on the screen takes no input at all: a press or
+    /// a move of the focus would count later.
+    fn unseen(&self) -> bool {
+        self.page == Page::Question && self.question().is_some_and(|q| !q.visible())
     }
     fn asked(&self) -> Option<Ask> {
         self.question().map(|q| q.kind)
@@ -2279,6 +2286,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if self.page == Page::Settings {
             self.settings.set_focus_visible(true);
         }
+        if self.unseen() {
+            return Effect::take(true, Command::None);
+        }
         if key.key == PhysicalKey::Escape {
             match self.page {
                 Page::Users | Page::Auth => {
@@ -2480,6 +2490,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             } else if !held && self.pressed.is_none() {
                 return Effect::take(false, Command::None);
             }
+        }
+        if self.unseen() {
+            self.cancel_pointer();
+            return Effect::take(down || !held, Command::None);
         }
         let controls = self.controls(width, height, scale);
         let hit = controls

@@ -186,7 +186,7 @@ fn a_permission_needs_a_second_after_a_black_screen() {
     d.ask(ask::RESTORE, 1);
     d.now += 60 * MONOTONIC_HZ;
     assert!(!idle(&mut d));
-    d.wait(0);
+    // The user returns before the black frame is complete: no `wait` here.
     // The waking press goes nowhere, and the next one comes too early.
     let event = Event::Key(KeyboardEvent {
         key: PhysicalKey::Enter,
@@ -242,10 +242,8 @@ fn three_refusals_in_a_row_pause_the_questions() {
     }
     for n in 6..9 {
         d.receive(&frame(ask::RESTORE, n, 1, b"Pears"));
-        assert_eq!(
-            (d.scene.shell.page(), d.sent()),
-            (Page::Desktop, refused(n))
-        );
+        let later = vec![(n, outcome::WAITING), (n, outcome::LATER)];
+        assert_eq!((d.scene.shell.page(), d.sent()), (Page::Desktop, later));
         d.wait(99 * MONOTONIC_HZ);
     }
     // After five minutes there is one question. A refusal starts a new pause.
@@ -343,6 +341,18 @@ fn a_silent_service_loses_its_question() {
     d.turn(None);
     assert_eq!(d.scene.shell.page(), Page::Desktop);
     assert_eq!(d.sent(), [(1, outcome::WITHDRAWN)]);
+    // The client can cause the silence, so it counts toward the limit.
+    for number in 2..=3 {
+        d.ask(ask::RESTORE, number);
+        d.turn(None);
+        d.wait(25 * MONOTONIC_HZ);
+        d.turn(None);
+        let ends = [(number, outcome::WAITING), (number, outcome::WITHDRAWN)];
+        assert_eq!(d.sent(), ends);
+    }
+    d.receive(&frame(ask::RESTORE, 4, 1, b"Pears"));
+    assert_eq!(d.scene.shell.page(), Page::Desktop);
+    assert_eq!(d.sent(), [(4, outcome::WAITING), (4, outcome::LATER)]);
 }
 
 #[test]
@@ -381,6 +391,25 @@ fn a_key_from_before_the_question_does_not_answer_it() {
 }
 
 #[test]
+fn a_press_from_before_the_first_frame_does_not_count_later() {
+    let mut d = Desk::new();
+    d.receive(&frame(ask::EXPORT, 1, 0, b"Pears"));
+    d.key(PhysicalKey::Tab);
+    let b = d.scene.shell.controls(D.0, D.1, D.2)[1].unwrap().bounds;
+    let p = (b.x as u32 + 5, b.y as u32 + 5);
+    d.scene.shell.mouse(p, true, true, D.0, D.1, D.2);
+    assert_eq!(d.scene.shell.focus(), 0);
+    d.wait(0);
+    d.wait(MONOTONIC_HZ);
+    d.scene.shell.mouse(p, false, false, D.0, D.1, D.2);
+    assert_eq!(d.scene.shell.page(), Page::Question);
+    assert_eq!(d.sent(), [(1, outcome::WAITING)]);
+    // The same press and release work once the question is visible.
+    d.click(1);
+    assert_eq!(d.sent(), [(1, outcome::ALLOWED)]);
+}
+
+#[test]
 fn only_the_service_can_ask_and_a_name_stays_one_line_of_text() {
     let mut d = Desk::new();
     let good = frame(ask::RESTORE, 1, 1, b"Pears");
@@ -398,6 +427,13 @@ fn only_the_service_can_ask_and_a_name_stays_one_line_of_text() {
     assert_eq!((d.scene.shell.page(), d.sent()), (Page::Desktop, vec![]));
     for (name, drawn) in [
         ("a\nb\u{202e}c\u{200b}".as_bytes(), "“a?b?c?”"),
+        // Quotation marks of the kind that the dialog puts around the name.
+        ("a”b“c„d\u{a0}".as_bytes(), "“a?b?c?d?”"),
+        // A line separator, marks and invisible characters.
+        (
+            "a\u{2028}\u{200f}\u{61c}\u{2060}\u{feff}\u{ad}".as_bytes(),
+            "“a??????”",
+        ),
         (b"", UI.ask_unverified()),
         (b"\xff", UI.ask_unverified()),
         (&[b'x'; 33], UI.ask_unverified()),

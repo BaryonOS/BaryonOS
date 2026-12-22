@@ -85,6 +85,8 @@ pub mod outcome {
     pub const REFUSED: u8 = 2;
     /// Not answered, already used, or no longer about the current version.
     pub const WITHDRAWN: u8 = 3;
+    /// Refused without asking the user, after too many questions in a row.
+    pub const LATER: u8 = 4;
 }
 /// What LIST found.
 pub mod state {

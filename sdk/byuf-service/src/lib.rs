@@ -539,7 +539,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     fn withdraw(&mut self) {
         if let Some(q) = &mut self.question {
             self.tell |= q.outcome == outcome::WAITING;
-            if q.outcome != outcome::REFUSED {
+            if !matches!(q.outcome, outcome::REFUSED | outcome::LATER) {
                 q.outcome = outcome::WITHDRAWN;
             }
         }
@@ -552,7 +552,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         if q.outcome != outcome::WAITING || q.number != h.total {
             return;
         }
-        if let outcome::ALLOWED | outcome::REFUSED | outcome::WITHDRAWN = h.part {
+        if (outcome::ALLOWED..=outcome::LATER).contains(&h.part) {
             q.outcome = h.part;
             self.tell = false;
         }

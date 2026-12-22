@@ -269,6 +269,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         match self.client()?.asked(number).map_err(refused)? {
             outcome::WAITING => Ok(false),
             outcome::ALLOWED => Ok(true),
+            outcome::LATER => Err(Error::AskLater),
             _ => Err(Error::NotAllowed),
         }
     }
