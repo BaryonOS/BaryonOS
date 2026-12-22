@@ -45,13 +45,20 @@ class Scan(unittest.TestCase):
         self.assertEqual(found["native-colour"], {"ui/graphics/src/theme.rs": 2, "sdk/examples/app/src/render.rs": 2})
 
     def test_the_former_product_name_may_not_return_to_a_native_screen(self):
+        old = "Nieuw" + " OS"  # joined here, because the gate also reads this file
         found = self.found({
-            "kernel/src/m2/m3/desktop.rs": 'for byte in b"nieuw os werkt" {}',
-            "ui/native/tests/fixture.rs": 'const T: &str = "Nieuw OS"; use nieuw_os_graphics;',
-            "sdk/examples/app/verification/build.json": "Nieuw OS",
-            "services/pdf-render/vendor/x/lib.rs": "nieuw OS",
+            "kernel/src/m2/m3/desktop.rs": f'for byte in b"{old.lower()} werkt" {{}}',
+            "tools/run_probe.py": f'TEXT = b"{old}"',
+            "ui/prototype/app.js": old.replace(" ", "&nbsp;") + " " + old.replace(" ", "\u00a0"),
+            "experiments/x/src/lib.rs": "//! for " + old.replace(" ", "\n//! "),
+            "ui/native/tests/ok.rs": "use nieuw_os_graphics; // nieuw oscilloscoop, vernieuw os",
+            "sdk/examples/app/verification/build.json": old,
+            "services/pdf-render/vendor/x/lib.rs": old,
+            "services/image-codec/fixtures/generate.py": old,
         })
-        self.assertEqual(found, {"old-product-name": {"kernel/src/m2/m3/desktop.rs": 1, "ui/native/tests/fixture.rs": 1}})
+        self.assertEqual(found, {"old-product-name": {
+            "kernel/src/m2/m3/desktop.rs": 1, "tools/run_probe.py": 1, "ui/prototype/app.js": 2,
+            "experiments/x/src/lib.rs": 1}})
 
     def test_shared_canonical_colours_records_and_generated_tokens_are_not_findings(self):
         found = self.found({

@@ -16,8 +16,9 @@ tracked product tree and counts, per file and rule:
   brand-colour        a brand identity token (--brand-*, brand::, BRAND_*) outside the brand surfaces
   brand-semantic      a semantic place, status, warning or network colour token on a brand surface
                       (ADR-ORBITAL-BRAND-COLOURS-20261217; DESIGN-SYSTEM.md section 22)
-  old-product-name    the written former product name, also in test text that a native screen
-                      shows (ADR-PRODUCT-NAME-20261209); not in stored evidence, fixtures or vendored code
+  old-product-name    the written former product name (ADR-PRODUCT-NAME-20261209), also in the
+                      prototype, tools/ and experiments/, where the text for native screens is typed;
+                      not in stored evidence, fixtures or vendored code
 
 The counts must equal .github/orbital-integrity-baseline.json exactly. A higher count or
 a new file fails: that is a reintroduction. A lower count also fails until the baseline
@@ -70,6 +71,11 @@ PRODUCT = ("boot/", "crates/", "drivers/", "kernel/", "sdk/", "services/", "ui/"
 RECORDS = ("ui/prototype/", "ui/design/concepts/")
 TEXT = (".rs", ".toml", ".py", ".svg", ".css", ".html", ".js", ".mjs", ".json", ".txt")
 NATIVE_UI = re.compile(r"^(ui/(?!prototype/)[^/]+/src/|sdk/examples/[^/]+/src/|crates/ui-core/src/).*\.rs$")
+
+OLD_NAME = re.compile(r"\bnieuw(?:[\s/!*#]|&nbsp;)+os\b", re.I)  # also across a wrapped comment line
+OLD_NAME_SCOPE = (*PRODUCT, "experiments/", "tools/")
+OLD_NAME_TEXT = (*TEXT, ".S", ".ps1", ".sh")
+OLD_NAME_RECORD = re.compile(r"/(fixtures|vendor|verification)/")
 
 HEX = re.compile(r"(?:#|0x(?:ff_?)?)([0-9a-f]{2})_?([0-9a-f]{2})_?([0-9a-f]{2})(?![0-9a-f_])", re.I)
 RAW_COLOUR = re.compile(r"\b0x[0-9a-fA-F]{2}(?:_?[0-9a-fA-F]{2}){2,3}\b")
@@ -186,6 +192,13 @@ def scan(files: list[str], read=read_file) -> dict[str, dict[str, int]]:
     legacy_only = colours(read(LEGACY_SOURCE)) - colours(read(CANONICAL_SOURCE))
     found: dict[str, dict[str, int]] = {}
     for path in files:
+        if path.startswith(OLD_NAME_SCOPE) and path.endswith(OLD_NAME_TEXT) and not OLD_NAME_RECORD.search(path):
+            try:
+                n = len(OLD_NAME.findall(read(path)))
+            except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+                n = 0
+            if n:
+                found.setdefault("old-product-name", {})[path] = n
         if not path.startswith(PRODUCT) or path.startswith(RECORDS) or not path.endswith(TEXT):
             continue
         if "/verification/archive-" in path:
@@ -206,8 +219,6 @@ def scan(files: list[str], read=read_file) -> dict[str, dict[str, int]]:
             "brand-colour": 0 if path in CANONICAL or brand_surface(path) else (
                 len(BRAND_TOKEN.findall(text)) + brand_aliases(path, text)),
             "brand-semantic": len(SEMANTIC_TOKEN.findall(text)) if brand_surface(path) else 0,
-            "old-product-name": 0 if re.search(r"/(fixtures|vendor|verification)/", path) else len(
-                re.findall(r"nieuw os", text, re.I)),
         }
         for rule, n in counts.items():
             if n:
@@ -222,8 +233,9 @@ def compare(found: dict, baseline: dict) -> list[str]:
         for path in sorted(set(have) | set(allowed)):
             n, cap = have.get(path, 0), allowed.get(path, 0)
             if n > cap:
-                errors.append(f"{rule}: {path}: {n} found, baseline allows {cap}"
-                              " (new legacy or hardcoded presentation: use the Orbital v2 tokens)")
+                remedy = ("the product name is Baryon OS" if rule == "old-product-name" else
+                          "new legacy or hardcoded presentation: use the Orbital v2 tokens")
+                errors.append(f"{rule}: {path}: {n} found, baseline allows {cap} ({remedy})")
             elif n < cap:
                 errors.append(f"{rule}: {path}: {n} found, baseline still allows {cap}"
                               " (record the removal with --update-baseline)")
