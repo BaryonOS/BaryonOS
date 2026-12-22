@@ -154,20 +154,20 @@ impl Workspace {
     pub fn deleted_scroll(&self) -> usize {
         self.deleted_scroll
     }
-    /// Show `page` and write its captions.
-    pub(crate) fn set_comparison(&mut self, page: Page, readable: bool) {
+    /// Write the summary and captions of the comparison that was laid out.
+    pub(crate) fn describe_comparison(&mut self, readable: bool) {
         use core::fmt::Write;
-        self.comparison = page;
         self.comparison_summary = Label::new();
-        let _ = match page.differences {
+        let _ = match self.comparison.differences {
             _ if !readable => write!(self.comparison_summary, "{}", UI.compare_unreadable),
             0 => write!(self.comparison_summary, "{}", UI.compare_none),
             1 => write!(self.comparison_summary, "1 {}", UI.compare_one),
             n => write!(self.comparison_summary, "{n} {}", UI.compare_more),
         };
-        self.comparison_captions = [Label::new(); LINES];
-        for (caption, line) in self.comparison_captions.iter_mut().zip(page.lines()) {
-            if let Line::Caption(row) = line {
+        let lines = self.comparison.lines();
+        for (at, caption) in self.comparison_captions.iter_mut().enumerate() {
+            *caption = Label::new();
+            if let Some(Line::Caption(row)) = lines.get(at) {
                 let _ = write!(
                     caption,
                     "{} {} · {}",

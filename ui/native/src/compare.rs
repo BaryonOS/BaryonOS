@@ -82,19 +82,24 @@ pub fn rows<'a>(current: &'a str, proposed: &'a str) -> Rows<'a> {
 }
 impl Rows<'_> {
     /// Both sides are at different lines: find the nearest equal line.
+    // Not inlined: its line table is on the stack only while it searches.
+    #[inline(never)]
     fn meet(&mut self) {
-        let mut spans = [[None; WINDOW]; 2];
-        for (side, out) in [self.current, self.proposed].into_iter().zip(&mut spans) {
-            for (slot, span) in out.iter_mut().zip(side) {
-                *slot = Some(span);
+        let mut spans = [[(0, 0); WINDOW]; 2];
+        let mut counts = [0; 2];
+        for (index, side) in [self.current, self.proposed].into_iter().enumerate() {
+            for (slot, span) in spans[index].iter_mut().zip(side) {
+                *slot = span;
+                counts[index] += 1;
             }
         }
         for distance in 1..2 * WINDOW - 1 {
             for a in distance.saturating_sub(WINDOW - 1)..=distance.min(WINDOW - 1) {
                 let b = distance - a;
-                let (Some(x), Some(y)) = (spans[0][a], spans[1][b]) else {
+                if a >= counts[0] || b >= counts[1] {
                     continue;
-                };
+                }
+                let (x, y) = (spans[0][a], spans[1][b]);
                 let line = self.current.line(x);
                 // Blank lines are everywhere and do not show where texts meet.
                 if line.bytes().any(|byte| byte > b' ') && line == self.proposed.line(y) {
@@ -110,6 +115,7 @@ impl Rows<'_> {
 }
 impl Iterator for Rows<'_> {
     type Item = Row;
+    #[inline(never)]
     fn next(&mut self) -> Option<Row> {
         let mut kind = Kind::Changed;
         if self.changed + self.only_current + self.only_proposed == 0 {
@@ -236,22 +242,37 @@ impl Page {
         top: usize,
         rows: usize,
     ) -> Self {
-        let rows = rows.clamp(1, LINES);
-        let page = Self::layout(texts, metrics, stacked, top, rows);
-        let last = page.total.saturating_sub(rows);
-        if top > last {
-            return Self::layout(texts, metrics, stacked, last, rows);
-        }
+        let mut page = Self::EMPTY;
+        page.fill(texts, metrics, stacked, top, rows);
         page
     }
+    /// The same in place, for a page that is too large to copy around.
+    pub fn fill(
+        &mut self,
+        texts: (&str, &str),
+        metrics: Proportional,
+        stacked: bool,
+        top: usize,
+        rows: usize,
+    ) {
+        let rows = rows.clamp(1, LINES);
+        self.layout(texts, metrics, stacked, top, rows);
+        let last = self.total.saturating_sub(rows);
+        if top > last {
+            self.layout(texts, metrics, stacked, last, rows);
+        }
+    }
+    #[inline(never)]
     fn layout(
+        &mut self,
         (current, proposed): (&str, &str),
         metrics: Proportional,
         stacked: bool,
         top: usize,
         rows: usize,
-    ) -> Self {
-        let mut page = Self { top, ..Self::EMPTY };
+    ) {
+        let page = self;
+        (page.count, page.top, page.total, page.differences) = (0, top, 0, 0);
         page.push(Line::Differences, rows);
         for whole in [false, true] {
             if whole {
@@ -291,7 +312,6 @@ impl Page {
                 }
             }
         }
-        page
     }
     fn push(&mut self, line: Line, rows: usize) {
         if self.total >= self.top && self.count < rows {

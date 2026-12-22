@@ -1228,26 +1228,27 @@ impl<'a, T: Transport> Controller<'a, T> {
             .document
             .draft()
             .and_then(|draft| core::str::from_utf8(draft.contents).ok());
-        let page = match self.document.viewed_history() {
-            Some(proposed) => compare::Page::new(
+        match self.document.viewed_history() {
+            Some(proposed) => self.workspace.comparison.fill(
                 (current.unwrap_or(""), proposed),
                 text::Proportional::new(font, width * scale.factor()),
                 stacked,
                 top,
                 rows,
             ),
-            None => compare::Page::EMPTY,
-        };
-        self.workspace.set_comparison(page, current.is_some());
+            None => self.workspace.comparison = compare::Page::EMPTY,
+        }
+        self.workspace.describe_comparison(current.is_some());
     }
     fn page_comparison(&mut self, next: bool) -> Result<(), Error> {
         self.pressed = None;
         self.dragging = false;
-        let page = self.workspace.comparison;
+        let page = &self.workspace.comparison;
+        let (top, shown) = (page.top, page.lines().len());
         self.compare(if next {
-            page.top + page.lines().len()
+            top + shown
         } else {
-            page.top.saturating_sub(page.lines().len())
+            top.saturating_sub(shown)
         });
         // Keep the focus on a control that still works.
         if self.focus == Focus::Next && !self.workspace.comparison.more() {
@@ -1259,7 +1260,8 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     fn forget_comparison(&mut self) {
         self.document.forget_history();
-        self.workspace.set_comparison(compare::Page::EMPTY, true);
+        self.workspace.comparison = compare::Page::EMPTY;
+        self.workspace.describe_comparison(true);
     }
     pub fn restore_selected_history(&mut self) -> Result<(), Error> {
         self.pressed = None;
