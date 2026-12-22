@@ -1,6 +1,6 @@
 <h2>What does independence mean here?</h2>
 <p>Independence is not one property. A system can run on its own kernel and still depend on a vendor account, and a privacy-respecting desktop can still be built on infrastructure outside the user's control. Baryon OS therefore treats independence as a set of layers, each with its own requirement, its own evidence and its own remaining dependency.</p>
-<p><strong>Status: planned, except the boot chain and kernel.</strong> Those are demonstrated in an isolated virtual machine. The requirements for daily use, local AI and applications are binding design decisions; the data layer is design direction. Most of these requirements are not yet implemented in a build that a person could use every day, and none is certified.</p>
+<p><strong>Status: planned as a whole.</strong> Parts exist: the boot loader and kernel run in an isolated virtual machine, and selected storage, networking and permission paths have recorded evidence. The requirements for daily use, local AI and applications are binding design decisions; the data layer is design direction. Most of these requirements are not yet implemented in a build that a person could use every day, and none is certified.</p>
 
 <h2>Which layers are distinguished?</h2>
 <ul>
@@ -25,7 +25,7 @@
 </ul>
 
 <h2>What has been shown so far?</h2>
-<p>The independent boot chain and kernel run in an isolated virtual machine, and selected storage, networking and permission paths have recorded evidence. An installation that a person could use every day does not exist yet, so its network behaviour has not been measured, and a partial build cannot show that a complete release respects privacy. <a href="/docs/progress/">Roadmap and evidence</a> lists what is accepted.</p>
+<p>The independent boot loader and kernel run in an isolated virtual machine, and selected storage, networking and permission paths have recorded evidence. An installation that a person could use every day does not exist yet, so its network behaviour has not been measured, and a partial build cannot show that a complete release respects privacy. <a href="/docs/progress/">Roadmap and evidence</a> lists what is accepted.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Binding privacy contract <span aria-hidden="true">↗</span></a>

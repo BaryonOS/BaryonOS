@@ -80,10 +80,10 @@ GROUPS = {
 }
 
 
-def nav_state(active):
+def nav_state(active, route):
     return {
         "overview_current": ' aria-current="page"' if active == "overview" else "",
-        "docs_current": ' aria-current="page"' if active == "docs" else "",
+        "docs_current": (' aria-current="page"' if route == "/docs/" else ' aria-current="true"') if active == "docs" else "",
         "status_current": ' aria-current="page"' if active == "status" else "",
         "contribute_current": ' aria-current="page"' if active == "contribute" else "",
         "search_current": ' aria-current="page"' if active == "search" else "",
@@ -120,7 +120,7 @@ def render_page(template, *, route, title, heading, description, breadcrumb, bod
         csp_script="'self'" if interactive else "'none'",
         csp_form="'self'",
         scripts='<script src="/assets/search.js?v=site-search" defer></script>' if interactive else "",
-        **nav_state(active),
+        **nav_state(active, route),
     )
 
 
