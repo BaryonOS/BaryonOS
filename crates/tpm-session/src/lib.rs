@@ -20,7 +20,8 @@ use nieuw_os_tpm_crb::codec::{
     NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_SESSION, DIGEST, EK_PUBLIC,
     MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
 };
-use p256::{elliptic_curve::sec1::ToSec1Point, PublicKey, SecretKey};
+use p256::elliptic_curve::{point::AffineCoordinates, sec1::ToSec1Point};
+use p256::{PublicKey, SecretKey};
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -112,10 +113,12 @@ fn salt(
     let public = secret.public_key().to_sec1_point(false);
     let (x, y) = public.as_bytes()[1..].split_at(DIGEST);
     let (x, y): ([u8; DIGEST], [u8; DIGEST]) = (x.try_into().ok()?, y.try_into().ok()?);
-    let shared = secret.diffie_hellman(&ek);
+    // The body of `p256::ecdh::diffie_hellman`; neither factor is zero.
+    let shared = Zeroizing::new((ek.to_projective() * *secret.to_nonzero_scalar()).to_affine());
+    let shared = Zeroizing::new(shared.x());
     let salt = sha256(&[
         &1u32.to_be_bytes(),
-        shared.raw_secret_bytes(),
+        shared.as_slice(),
         b"SECRET\0",
         &x,
         &ek_x,

@@ -1,0 +1,19 @@
+[package]
+name = "byuf-service"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+baryon-format = {path="../baryon-format"}
+byuf-project = {path="../byuf-project"}
+nieuw-os-catalog-client = {path="../catalog-client"}
+nieuw-os-document-session = {path="../document-session"}
+nieuw-os-keyring-client = {path="../keyring-client"}
+nieuw-os-sdk-runtime = {path="../runtime"}
+volume-core = {path="../../services/volume"}
+
+[dev-dependencies]
+capability-core = {path="../../crates/capability-core"}
+keyring-core = {path="../../services/keyring"}
+nieuw-os-keyring-random-client = {path="../keyring-random-client"}

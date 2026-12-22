@@ -40,7 +40,9 @@ pub enum Stage {
     Session,
     Pcr(PolicySession),
     Command(PolicySession),
-    Write,
+    Write(PolicySession),
+    /// A refused step left the session loaded.
+    Flush,
     Seal,
     Read,
     /// The result is known; the locality is on its way back.
@@ -202,11 +204,15 @@ pub(super) fn advance(
                 data: &record,
                 offset: 0,
             },
-            Stage::Write,
+            Stage::Write(session),
         ),
-        // Written or refused: the window closes either way.
-        (Stage::Session | Stage::Pcr(_) | Stage::Command(_) | Stage::Write, _) => {
+        // Written, or no session was made: close the window.
+        (Stage::Write(_), Some(_)) | (Stage::Session | Stage::Flush, _) => {
             return seal(r, now, deadline)
+        }
+        // Refused: only a successful write ends the session by itself.
+        (Stage::Pcr(session) | Stage::Command(session) | Stage::Write(session), _) => {
+            (Request::FlushContext { session }, Stage::Flush)
         }
         (Stage::Seal, Some(Response::Empty)) if healthy => (
             Request::NvRead {

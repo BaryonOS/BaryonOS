@@ -689,11 +689,6 @@ fn advance(s: &State) {
         return;
     }
     let q = r.policy.request().unwrap();
-    if r.policy.timeout(now) {
-        r.error = Some((q, if q.operation.is_mutating() { -16 } else { -13 }));
-        reset(now, false);
-        return;
-    }
     let is_put = r.active_put;
     let injection = if !r.injected && is_put {
         match (case(), q.operation) {
@@ -704,7 +699,15 @@ fn advance(s: &State) {
     } else {
         0
     };
-    match r.device.as_mut().unwrap().poll(injection) {
+    // Poll before judging the deadline: a completion already in the used ring is
+    // not a timeout, however late this runs.
+    let completion = r.device.as_mut().unwrap().poll(injection);
+    if matches!(&completion, Ok(None)) && r.policy.timeout(now) {
+        r.error = Some((q, if q.operation.is_mutating() { -16 } else { -13 }));
+        reset(now, false);
+        return;
+    }
+    match completion {
         Ok(Some((data, Completion::Success))) => {
             r.data = data;
             r.completions[operation_index(q.operation)] += 1;
