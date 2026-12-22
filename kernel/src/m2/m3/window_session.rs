@@ -986,7 +986,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         print_number(b"WINDOW:PRESENTATION_RETIRED:", r.generation);
         return Ok(0);
     }
-    // Init issues this phase only after both real pause acknowledgements.
+    // Init issues this phase after the pause answers, or without those that do not
+    // come in time: every living app loses its old handles here either way.
     // Requiring the prior retirement prevents a blocked old RPC from keeping
     // its caller from ever reaching the control handler.
     if !r.presentation_retired {

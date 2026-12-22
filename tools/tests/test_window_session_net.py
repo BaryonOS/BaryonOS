@@ -371,18 +371,26 @@ class ProductCases(unittest.TestCase):
             return b"WINDOW:INCIDENTS:STORED:%020d\nWINDOW:INCIDENTS:LOST:%020d\n" % (count, lost)
         silent = start + down + served(2) + STARTING + record()
         once = silent + stored(1)
-        display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(2)
+        def shown(apps: int, incidents: int) -> bytes:
+            return (b"WINDOW:RESTART_GENERATION:%020d\nWINDOW:RECOVERIES:%020d\nWINDOW:REBIND_ACKS:%020d\n"
+                    % (2, 1, apps) + stored(incidents))
+        display = shown(3, 2)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
+        alone = start + shown(1, 1)
         for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
                                  ("service-limit", off),
-                                 ("service-and-display", once + display)):
+                                 ("service-and-display", once + display), ("display-app-hang", alone),
+                                 ("start-app-hang", start + shown(2, 1))):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
                 ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
+                ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
+                ("display-app-hang", start + shown(0, 1)), ("start-app-hang", alone),
+                ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
 
