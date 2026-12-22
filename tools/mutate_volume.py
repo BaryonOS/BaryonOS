@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Mutation check for the S06 volume rules: every listed mutant must be caught.
 
-Each suite runs serially in its own scratch copy of the source tree. After
-both unmutated copies pass, Rust and Python can run concurrently. Each
+Each suite is split over lanes. A lane runs its mutants serially in its own
+scratch copy of the source tree. The lanes run concurrently, after every
+unmutated copy has passed. Each
 mutant removes or weakens one rule and must still compile (a
 mutant that does not build proves nothing and fails the run), and at least one
 test must fail. The report lists the command, exit status and failing tests
@@ -26,6 +27,8 @@ RUST = ["cargo", "+1.100.0", "test", "--locked", "--offline", "--target-dir", "t
         "--lib", "--test", "service", "--test", "history", "--test", "table_v3", "--test", "install",
         "--test", "l2_restore", "--test", "archive_v2"]
 PYTHON = [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_volume_*.py"]
+# Lanes per suite for the four cores of a hosted runner; most of a mutant's time is one core.
+LANES = {"rust": 3, "python": 3}
 TABLE = "services/volume/src/table.rs"
 CLIENT = "services/volume/src/client.rs"
 WIRE = "services/volume/src/wire.rs"
@@ -287,7 +290,8 @@ def run(command: list[str], cwd: Path) -> dict:
     env = os.environ.copy()
     target = str(cwd / "target")
     env.update(NOS_BUILD_DIR=str(cwd / "build"), NOS_TARGET_DIR=target,
-               CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target)
+               CARGO_TARGET_DIR=target, CARGO_BUILD_BUILD_DIR=target,
+               CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0")  # Nobody debugs these; linking is faster.
     if env.get("DEST_REVERSE_OUT"):
         env["DEST_REVERSE_OUT"] = str(cwd / "build" / "reverse")
     result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
@@ -298,11 +302,10 @@ def run(command: list[str], cwd: Path) -> dict:
             "compile_error": "error[E" in output or "could not compile" in output}
 
 
-def check_suite(name: str, command: list[str], tree: Path) -> dict[int, dict]:
+def check_lane(name: str, lane: int, command: list[str], tree: Path) -> dict[int, dict]:
     results = {}
-    for index, (ident, relative, text, replacement, suite) in enumerate(MUTANTS):
-        if suite != name:
-            continue
+    suite_mutants = [(index, mutant) for index, mutant in enumerate(MUTANTS) if mutant[4] == name]
+    for index, (ident, relative, text, replacement, suite) in suite_mutants[lane::LANES[name]]:
         path = tree / relative
         original = path.read_text(encoding="utf-8")
         if original.count(text) != 1:
@@ -327,23 +330,26 @@ def main() -> int:
               "status": "running", "passed": False, "baseline": [], "mutants": []}
     with tempfile.TemporaryDirectory(prefix="volume-mutants-") as scratch:
         suites = {"rust": RUST, "python": PYTHON}
-        trees = {name: Path(scratch) / name for name in suites}
-        shutil.copytree(ROOT, trees["rust"], ignore=shutil.ignore_patterns(".git", "target", "build", "__pycache__"))
-        shutil.copytree(trees["rust"], trees["python"])
-        for name, command in suites.items():
-            baseline = run(command, trees[name])
-            report["baseline"].append({"suite": name, **baseline})
-            if baseline["exit"] != 0:
+        lanes = [(name, lane) for name in suites for lane in range(LANES[name])]
+        trees = {key: Path(scratch) / f"{key[0]}-{key[1]}" for key in lanes}
+        ignore = shutil.ignore_patterns(".git", "target", "build", "__pycache__")
+        for tree in trees.values():
+            shutil.copytree(ROOT, tree, ignore=ignore)
+        with ThreadPoolExecutor(max_workers=len(lanes)) as workers:
+            baselines = list(workers.map(lambda key: run(suites[key[0]], trees[key]), lanes))
+            report["baseline"] = [{"suite": name, "lane": lane, **baseline}
+                                  for (name, lane), baseline in zip(lanes, baselines)]
+            failed = [f"{item['suite']} {item['lane']}" for item in report["baseline"] if item["exit"] != 0]
+            if failed:
                 report["status"] = "failed"
                 save_json(args.output, report)
-                print(f"baseline {name} failed")
+                print(f"baseline {', '.join(failed)} failed")
                 return 1
-        results = {}
-        with ThreadPoolExecutor(max_workers=len(suites)) as workers:
-            jobs = [workers.submit(check_suite, name, command, trees[name]) for name, command in suites.items()]
+            results = {}
+            jobs = [workers.submit(check_lane, *key, suites[key[0]], trees[key]) for key in lanes]
             for job in jobs:
                 results.update(job.result())
-        # Index every expected result, including interleaved suites, in declaration order.
+        # Index every expected result, including interleaved lanes, in declaration order.
         report["mutants"] = [results[i] for i in range(len(MUTANTS))]
         for mutant in report["mutants"]:
             print(f"{mutant['id']}: {'caught' if mutant['caught'] else 'SURVIVED'} {mutant['failed_tests']}")
