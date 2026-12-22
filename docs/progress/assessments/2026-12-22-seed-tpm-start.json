@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "18efca14ffd3c89ad97245d145181c52b40dcd01",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/tpm-seed-start",
+  "task": "Repair the start race of the seed TPM emulator in the product boot test.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test harness repair; the product and its acceptance cases do not change."
+}

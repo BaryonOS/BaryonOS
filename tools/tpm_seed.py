@@ -375,6 +375,9 @@ def observe(tpm):
     return facts
 
 
+START_SECONDS = 5
+
+
 def shutdown(control: Path):
     """Stop a swtpm through its control channel; CMD_SHUTDOWN stores the NV state."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stop:
@@ -399,26 +402,34 @@ def server(binary, env, directory: Path):
          "--flags", "not-need-init,startup-clear"],
         cwd=directory, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     try:
-        deadline = time.monotonic() + 5
-        while not command.is_socket():
-            if process.poll() is not None or time.monotonic() >= deadline:
-                raise RuntimeError("Seed swtpm did not start")
-            time.sleep(0.01)
-        tpm = Tpm(command)
+        deadline = time.monotonic() + START_SECONDS
+        while True:
+            # The socket file appears at bind(); swtpm accepts a connection only after listen().
+            try:
+                tpm = Tpm(command)
+                break
+            except OSError:
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Seed swtpm did not start")
+                time.sleep(0.01)
         try:
             yield tpm
         finally:
             tpm.sock.close()
             shutdown(control)
-    finally:
-        try:
-            status = process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait(timeout=5)
-            raise RuntimeError("Seed swtpm did not stop")
-        if status != 0:
-            raise RuntimeError(f"Seed swtpm exited with {status}")
+    except BaseException:
+        # No clean shutdown happened, so no exit will follow by itself; keep the first error.
+        process.kill()
+        process.wait(timeout=5)
+        raise
+    try:
+        status = process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+        raise RuntimeError("Seed swtpm did not stop")
+    if status != 0:
+        raise RuntimeError(f"Seed swtpm exited with {status}")
 
 
 def seed(binary, env, directory, name):
