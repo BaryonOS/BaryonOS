@@ -1,7 +1,15 @@
-//! Fixed Latin UI atlas. Glyph fallback never changes stored document bytes.
-//! Default: Open Sans 1.10. Feature `inter-atlas`: Inter 4.001 at the type-1.0
+//! Fixed UI atlas. Glyph fallback never changes stored document bytes.
+//! Built in: Open Sans 1.10, or with feature `inter-atlas` Inter 4.001 at the type-1.0
 //! role sizes (13r 15r 15sb 22sb 48r, and 26r 30r 30sb 44sb at 200 %).
-use crate::{atlas, Canvas, Rect};
+//! `draw_letters` replaces it by a letter set, which holds the same Inter records.
+use crate::{
+    atlas,
+    language::Resource,
+    letters::{Fault, LetterSet},
+    Canvas, Rect,
+};
+use core::sync::atomic::{AtomicU8, Ordering};
+use fill_once::FillOnce;
 
 #[path = "labels.rs"]
 pub mod labels;
@@ -25,7 +33,6 @@ pub struct Font {
     magnify: bool,
     clock_em: u16,
     // The Inter display record (48r) has no Size/Weight/double combination.
-    #[cfg(feature = "inter-atlas")]
     display: bool,
 }
 impl Font {
@@ -36,7 +43,6 @@ impl Font {
             double,
             magnify: false,
             clock_em: 0,
-            #[cfg(feature = "inter-atlas")]
             display: false,
         }
     }
@@ -51,7 +57,6 @@ impl Font {
             double: true,
             magnify: double,
             clock_em: 0,
-            #[cfg(feature = "inter-atlas")]
             display: true,
         }
     }
@@ -72,7 +77,7 @@ impl Font {
         }
     }
     #[cfg(not(feature = "inter-atlas"))]
-    fn index(self) -> usize {
+    fn built_in(self) -> usize {
         match (self.size, self.weight, self.double) {
             (Size::Small, _, false) => 0,
             (Size::Small, _, true) => 2,
@@ -85,9 +90,12 @@ impl Font {
             (Size::Title, _, true) => 6,
         }
     }
-    /// Inter records: 13r 15r 15sb 22sb 48r 26r 30r 30sb 44sb.
     #[cfg(feature = "inter-atlas")]
-    fn index(self) -> usize {
+    fn built_in(self) -> usize {
+        self.inter()
+    }
+    /// Inter records: 13r 15r 15sb 22sb 48r 26r 30r 30sb 44sb.
+    fn inter(self) -> usize {
         if self.display {
             return 4;
         }
@@ -107,21 +115,21 @@ impl Font {
         if self.clock_em != 0 {
             return (u32::from(self.clock_em) * 106 + 50) / 100;
         }
-        u32::from(atlas::FONTS[self.index()].height) * self.factor()
+        u32::from(Face::of(self).height) * self.factor()
     }
     pub fn em(self) -> u32 {
         if self.clock_em != 0 {
             return self.clock_em.into();
         }
-        u32::from(atlas::FONTS[self.index()].size) * self.factor()
+        u32::from(Face::of(self).em) * self.factor()
     }
-    fn glyph_advance(self, glyph: crate::Glyph) -> u32 {
+    fn glyph_advance(self, face: &Face, glyph: crate::Glyph) -> u32 {
         let advance = u32::from(glyph.advance);
         if self.clock_em == 0 {
             return advance * self.factor();
         }
         let em = u32::from(self.clock_em);
-        let base = u32::from(atlas::FONTS[self.index()].size);
+        let base = u32::from(face.em);
         let tracking = (em * 64 * 28 + 500) / 1000;
         ((advance * em + base / 2) / base).saturating_sub(tracking)
     }
@@ -129,8 +137,8 @@ impl Font {
     /// Consumers must accumulate before rounding; summing rounded character
     /// widths would make selection and caret drift from rendered text.
     pub fn advance_64(self, character: char) -> u32 {
-        let first = usize::from(atlas::FONTS[self.index()].first);
-        self.glyph_advance(atlas::GLYPHS[first + index(character)])
+        let face = Face::of(self);
+        self.glyph_advance(&face, face.glyph(character))
     }
     /// Immutable glyph advance in 26.6 fixed-point pixels. Summing these and
     /// flooring a prefix matches the exact placement used by the atlas drawer.
@@ -138,11 +146,9 @@ impl Font {
         self.advance_64(character)
     }
     pub fn measure(self, value: &str) -> u32 {
-        let first = usize::from(atlas::FONTS[self.index()].first);
+        let face = Face::of(self);
         let advance = value.chars().fold(0u64, |n, ch| {
-            n.saturating_add(u64::from(
-                self.glyph_advance(atlas::GLYPHS[first + index(ch)]),
-            ))
+            n.saturating_add(u64::from(self.glyph_advance(&face, face.glyph(ch))))
         });
         u32::try_from(advance.div_ceil(64)).unwrap_or(u32::MAX)
     }
@@ -152,10 +158,74 @@ fn index(ch: char) -> usize {
         .binary_search(&(ch as u32))
         .unwrap_or(atlas::GLYPH_COUNT - 1)
 }
+/// The letter sets that have been used, and which one draws now: 0 is the built-in atlas.
+static SETS: [FillOnce<LetterSet<'static>>; 4] = [const { FillOnce::new() }; 4];
+static ACTIVE: AtomicU8 = AtomicU8::new(0);
+
+/// Draw text from the letter set `name` from now on. The set is checked at its first use;
+/// on a fault the letters in use stay.
+pub fn draw_letters(resource: &Resource<'static>, name: &str) -> Result<(), Fault> {
+    let used = |place: &FillOnce<LetterSet>| place.get().is_some_and(|set| set.name() == name);
+    let at = match SETS.iter().position(used) {
+        Some(at) => at,
+        None => {
+            let set = resource.letters(name)?;
+            // There are fewer sets than places, so a full table means a wrong file.
+            SETS.iter()
+                .position(|place| place.set(set))
+                .ok_or(Fault::Missing)?
+        }
+    };
+    ACTIVE.store(at as u8 + 1, Ordering::Release);
+    Ok(())
+}
+/// Draw text from the built-in atlas again.
+pub fn draw_built_in() {
+    ACTIVE.store(0, Ordering::Release);
+}
+
+/// One record of the letters in use.
+struct Face {
+    set: Option<&'static LetterSet<'static>>,
+    record: usize,
+    em: u16,
+    height: u16,
+}
+impl Face {
+    fn of(font: Font) -> Self {
+        let active = usize::from(ACTIVE.load(Ordering::Acquire));
+        let set = active.checked_sub(1).and_then(|at| SETS.get(at)?.get());
+        let (record, em, height) = match set {
+            Some(set) => {
+                let (em, height) = set.size(font.inter());
+                (font.inter(), em, height)
+            }
+            None => {
+                let face = atlas::FONTS[font.built_in()];
+                (face.first.into(), face.size.into(), face.height.into())
+            }
+        };
+        Self {
+            set,
+            record,
+            em,
+            height,
+        }
+    }
+    fn glyph(&self, character: char) -> crate::Glyph {
+        match self.set {
+            Some(set) => set.draws(self.record, character),
+            None => atlas::GLYPHS[self.record + index(character)],
+        }
+    }
+    fn rows(&self, glyph: crate::Glyph) -> impl Iterator<Item = &'static [u8]> {
+        encoded_rows(self.set.map_or(atlas::DATA, LetterSet::rows), glyph)
+    }
+}
 /// The encoded rows of a glyph from top to bottom. A row ends where its runs
 /// fill the glyph width, so the atlas stores no row offsets.
-fn encoded_rows(glyph: crate::Glyph) -> impl Iterator<Item = &'static [u8]> {
-    let mut rest = atlas::DATA.get(glyph.offset as usize..).unwrap_or(&[]);
+fn encoded_rows(data: &'static [u8], glyph: crate::Glyph) -> impl Iterator<Item = &'static [u8]> {
+    let mut rest = data.get(glyph.offset as usize..).unwrap_or(&[]);
     (0..glyph.height).map_while(move |_| {
         let (mut column, mut runs) = (0, 0);
         while column < usize::from(glyph.width) {
@@ -206,6 +276,7 @@ fn clock_glyph(
     canvas: &mut Canvas<'_>,
     x: i64,
     y: i32,
+    face: &Face,
     glyph: crate::Glyph,
     font: Font,
     color: u32,
@@ -213,8 +284,7 @@ fn clock_glyph(
     if glyph.width == 0 || glyph.height == 0 || glyph.width > 96 {
         return;
     }
-    let face = atlas::FONTS[font.index()];
-    let base = i64::from(face.size);
+    let base = i64::from(face.em);
     let em = i64::from(font.clock_em);
     // Distribute tracking across both side bearings so the final digit
     // does not lose its antialiased edge at the measured right boundary.
@@ -239,14 +309,14 @@ fn clock_glyph(
     // At 1x the fallback face has less than one pixel of side bearing.
     // Keep its filter fringe inside the clock cell, including on partial tiles.
     let left = left.max(x);
-    let right = right.min(x + i64::from(font.glyph_advance(glyph).div_ceil(64)));
+    let right = right.min(x + i64::from(font.glyph_advance(face, glyph).div_ceil(64)));
     let (top, bottom) = span(gy, glyph.height, clip.y, clip.height);
     if left >= right || top >= bottom {
         return;
     }
 
     let mut encoded: [&[u8]; 96] = [&[]; 96];
-    for (slot, row) in encoded.iter_mut().zip(encoded_rows(glyph)) {
+    for (slot, row) in encoded.iter_mut().zip(face.rows(glyph)) {
         *slot = row;
     }
     let encoded = encoded.get(..usize::from(glyph.height)).unwrap_or(&[]);
@@ -310,21 +380,22 @@ pub(crate) fn draw(
     font: Font,
     color: u32,
 ) -> u32 {
-    let first = usize::from(atlas::FONTS[font.index()].first);
+    let face = Face::of(font);
     let factor = font.factor();
     let mut advance = 0u64;
     for ch in value.chars() {
-        let glyph = atlas::GLYPHS[first + index(ch)];
+        let glyph = face.glyph(ch);
         if font.clock_em != 0 {
             clock_glyph(
                 canvas,
                 i64::from(x) + (advance / 64) as i64,
                 y,
+                &face,
                 glyph,
                 font,
                 color,
             );
-            advance = advance.saturating_add(u64::from(font.glyph_advance(glyph)));
+            advance = advance.saturating_add(u64::from(font.glyph_advance(&face, glyph)));
             continue;
         }
         let gx = i64::from(x)
@@ -339,7 +410,7 @@ pub(crate) fn draw(
                 u32::from(glyph.height) * factor,
             );
             if r.intersects(canvas.bounds()) {
-                for (row, encoded) in encoded_rows(glyph).enumerate() {
+                for (row, encoded) in face.rows(glyph).enumerate() {
                     let py = gy.saturating_add(row as i32 * factor as i32);
                     if i64::from(py) + i64::from(factor) <= i64::from(canvas.bounds().y)
                         || i64::from(py)
@@ -496,7 +567,7 @@ mod tests {
                 "glyphs follow each other without gaps"
             );
             let mut rows = 0;
-            for row in encoded_rows(*glyph) {
+            for row in encoded_rows(atlas::DATA, *glyph) {
                 let width: usize = row.iter().map(|b| usize::from(b >> 4) + 1).sum();
                 assert_eq!(width, usize::from(glyph.width));
                 rows += 1;
@@ -526,7 +597,8 @@ mod tests {
     fn display_scale_doubles_metrics_without_changing_regular_faces() {
         let a = Font::display(false);
         let b = Font::display(true);
-        assert_eq!(a, Font::new(Size::Title, Weight::Semibold, true));
+        let title = Font::new(Size::Title, Weight::Semibold, true);
+        assert_eq!(a.built_in(), title.built_in());
         assert_eq!(b.em(), 2 * a.em());
         assert_eq!(b.height(), 2 * a.height());
         assert!(b.measure("14:32").abs_diff(2 * a.measure("14:32")) <= 1);
@@ -590,8 +662,8 @@ mod tests {
             for d in [false, true] {
                 let (r, sb) = (Weight::Regular, Weight::Semibold);
                 assert_eq!(
-                    Font::new(Size::Title, r, d).index(),
-                    Font::new(Size::Title, sb, d).index()
+                    Font::new(Size::Title, r, d).inter(),
+                    Font::new(Size::Title, sb, d).inter()
                 );
                 assert!(
                     Font::new(Size::Body, sb, d).measure("Bestanden")
@@ -599,7 +671,7 @@ mod tests {
                 );
             }
             let (a, b) = (Font::display(false), Font::display(true));
-            assert_eq!((a.index(), b.index()), (4, 4));
+            assert_eq!((a.inter(), b.inter()), (4, 4));
             assert_eq!((a.em(), b.em()), (48, 96));
             assert_eq!((a.height(), b.height()), (56, 112));
             assert!(b.measure("09:41").abs_diff(2 * a.measure("09:41")) <= 1);

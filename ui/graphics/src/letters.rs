@@ -215,14 +215,21 @@ impl<'a> LetterSet<'a> {
         None
     }
     /// Em and line height in pixels.
-    fn size(&self, index: usize) -> (u16, u16) {
+    pub(crate) fn size(&self, index: usize) -> (u16, u16) {
         (
             u16_at(self.sizes, index * 4),
             u16_at(self.sizes, index * 4 + 2),
         )
     }
+    /// The glyph of a character in one of the `SIZES`; the last one is the fallback.
+    pub(crate) fn draws(&self, size: usize, character: char) -> Glyph {
+        let last = self.chars.len() / 4 - 1;
+        self.glyph(size, self.position(character).unwrap_or(last))
+    }
+    pub(crate) fn rows(&self) -> &'a [u8] {
+        self.rows
+    }
     /// The glyph of the character at `position` in one of the `SIZES`.
-    #[cfg(all(test, feature = "inter-atlas"))]
     fn glyph(&self, size: usize, position: usize) -> Glyph {
         let at = (size * (self.chars.len() / 4) + position) * 12;
         glyph(&self.glyphs[at..at + 12])
