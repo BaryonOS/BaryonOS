@@ -351,11 +351,17 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         INIT => include_bytes!(env!("NOS_WINDOW_INIT_ELF")),
         KEY => KEYRING_SERVICE_ELF,
         VOLUME => VOLUME_SERVICE_ELF,
-        #[cfg(feature = "test-window-session-projects")]
+        #[cfg(all(
+            feature = "test-window-session-projects",
+            not(feature = "test-window-session-projects-files")
+        ))]
         MATERIAL => projects::PROBE_ELF,
         #[cfg(feature = "test-window-session-projects")]
         projects::SLOT => projects::ELF,
-        #[cfg(not(feature = "test-window-session-projects"))]
+        #[cfg(any(
+            not(feature = "test-window-session-projects"),
+            feature = "test-window-session-projects-files"
+        ))]
         MATERIAL => include_bytes!(env!("NOS_MATERIAAL_ELF")),
         COMP => include_bytes!(env!("NOS_WINDOW_COMPOSITOR_ELF")),
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
@@ -1107,7 +1113,10 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     print_number(b"WINDOW:EXIT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:EXIT_CODE:", s.last_event.code);
     print_number(b"WINDOW:EXIT_STEP:", word(s, slot, 240));
-    #[cfg(feature = "test-window-session-projects")]
+    #[cfg(all(
+        feature = "test-window-session-projects",
+        not(feature = "test-window-session-projects-files")
+    ))]
     if slot == MATERIAL {
         projects::probe_exit(s);
     }

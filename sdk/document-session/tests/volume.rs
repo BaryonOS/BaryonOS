@@ -68,7 +68,10 @@ enum Fault {
     #[default]
     None,
     DropCommit,
+    /// Only another process answers; the service's own answer never comes.
     WrongPeer,
+    /// Another process on the same endpoint answers first, with a capability.
+    LatePeer,
     WrongTag,
     CapReply,
     BadReply,
@@ -280,6 +283,22 @@ impl Host {
                 rights: SEND,
             };
             message.cap_count = 1;
+        }
+        if matches!(self.fault, Fault::LatePeer) {
+            let send = self
+                .engine
+                .bootstrap_delegate(1, self.app_receive, 3, SEND)
+                .unwrap();
+            let mut late = Message::new();
+            late.tag = upload::TAG;
+            late.len = wire::SIZE as u32;
+            late.data = message.data;
+            late.caps[0] = Cap {
+                handle: self.engine.create_endpoint(3).unwrap(),
+                rights: SEND,
+            };
+            late.cap_count = 1;
+            self.engine.send(3, send, &late).unwrap();
         }
         self.engine.send(2, self.reply_send, &message).unwrap();
     }
@@ -549,12 +568,7 @@ fn kernel_revocation_denies_next_save_and_preserves_draft_impl() {
 }
 
 fn malformed_envelopes_close_both_endpoints_and_keep_prior_document_impl() {
-    for fault in [
-        Fault::WrongPeer,
-        Fault::WrongTag,
-        Fault::BadReply,
-        Fault::CapReply,
-    ] {
+    for fault in [Fault::WrongTag, Fault::BadReply, Fault::CapReply] {
         let host = Host::new();
         host.borrow_mut().seed(0, b"prior");
         let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
@@ -1691,12 +1705,7 @@ fn dropped_library_mutation_replies_are_uncertain_and_never_retried() {
 #[test]
 fn library_wrong_domain_or_malformed_mutation_reply_is_not_success() {
     run(|| {
-        for fault in [
-            Fault::WrongObject,
-            Fault::WrongPeer,
-            Fault::BadReply,
-            Fault::CapReply,
-        ] {
+        for fault in [Fault::WrongObject, Fault::BadReply, Fault::CapReply] {
             library_case(EditMode::ReadWrite, |host, e| {
                 host.borrow_mut().fault = fault;
                 assert!(matches!(
@@ -1710,6 +1719,35 @@ fn library_wrong_domain_or_malformed_mutation_reply_is_not_success() {
                 assert_eq!(host.borrow().service.table().entries[0].revision, 2);
             });
         }
+    });
+}
+
+/// Two services may answer on one endpoint. A late answer of the other one is
+/// dropped with its capability and never ends the session; when only the
+/// other one answers, the outcome stays unknown.
+#[test]
+fn answers_of_another_process_are_dropped() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().fault = Fault::LatePeer;
+            let closed = host.borrow().closed.len();
+            e.set_metadata(1, 42, 0, 0).unwrap();
+            assert!(!e.is_closed() && !e.is_uncertain());
+            let host = host.borrow();
+            assert_eq!(host.service.table().entries[0].revision, 2);
+            assert!(host.closed.len() > closed);
+        });
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().fault = Fault::WrongPeer;
+            assert!(matches!(
+                e.set_metadata(1, 42, 0, 0),
+                Err(Error::Interrupted {
+                    delivery: Delivery::Enqueued,
+                    ..
+                })
+            ));
+            assert!(e.is_uncertain() && e.is_closed());
+        });
     });
 }
 

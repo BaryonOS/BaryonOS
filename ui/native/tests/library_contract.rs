@@ -436,7 +436,7 @@ fn revoked_search_binding_discards_names_and_hits_without_restoring_them_on_clea
 #[test]
 fn lost_search_session_cannot_repopulate_cached_names_after_a_query_is_cleared() {
     run(|| {
-        for wrong_peer in [false, true] {
+        for wrong_reply in [false, true] {
             let host = Host::new();
             host.borrow_mut().seed_named(0, b"Reisnotities", b"duinen");
             let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
@@ -452,14 +452,14 @@ fn lost_search_session_cannot_repopulate_cached_names_after_a_query_is_cleared()
             ui.refresh().unwrap();
             ui.set_search_query("reis").unwrap();
             assert_eq!(ui.view().objects.len(), 1);
-            if wrong_peer {
-                host.borrow_mut().wrong_peer = true;
+            if wrong_reply {
+                host.borrow_mut().wrong_reply = true;
             } else {
                 let root = host.borrow().request_root;
                 host.borrow_mut().engine.revoke(2, root).unwrap();
             }
             let failure = ui.set_search_query("reis").unwrap_err();
-            if wrong_peer {
+            if wrong_reply {
                 assert!(matches!(
                     failure,
                     Error::Storage(StorageError::Protocol { .. })
@@ -507,7 +507,7 @@ fn a_failed_refresh_also_discards_search_cache_after_session_loss() {
         );
         ui.refresh().unwrap();
         ui.set_search_query("reis").unwrap();
-        host.borrow_mut().wrong_peer = true;
+        host.borrow_mut().wrong_reply = true;
         assert!(matches!(
             ui.refresh(),
             Err(Error::Storage(StorageError::Protocol { .. }))

@@ -101,7 +101,7 @@ release acceptance retain their separate evidence requirements.
   running key service it can read but not save, because the random service
   refuses reused request numbers.
   A project that fails authentication refuses only itself. The heap peak for
-  a maximum-size project was 646,012 bytes on the host, during a restore,
+  a maximum-size project was 885,243 bytes on the host, during a save,
   without the three volume buffers and the stack. Create, save and restore
   refuse a project above 64,896 stored bytes. Projects have a volume domain of
   their own with room for eight projects of that size, two older versions of
@@ -134,6 +134,34 @@ release acceptance retain their separate evidence requirements.
   space, but the encrypted bytes stay on the disk until that space is used
   again. A list entry is not authenticated, except for the project that is
   open. The shell may list, and nothing else besides approving a restore.
+- The service makes the search index from the text at every save: each word
+  once, in lower case. The two therefore always belong together. If the project
+  only fits without the index, the service stores a marker in its place and a
+  search reads the text. The index therefore never makes a save fail. A search
+  takes one whole word in any case.
+- [`byuf-client`](../../sdk/byuf-client/src/lib.rs) is the side of Files. It has
+  no cryptography, keys or allocation. When the service has ended or was never
+  there, every call returns `Gone` and Files keeps its own list. A change
+  without a reply is reported as uncertain and is never repeated. The answers
+  of the volume service and the project service may arrive on one endpoint. The
+  kernel stamps the sender, and each client drops the answers of the other one.
+- Files shows projects as **Protected files**, one more choice of its filter,
+  because "Projects" already names the groups of documents. The choice exists
+  only when init gave Files the channel to the service. The object number alone
+  decides who stores the open file: a project goes to the service in every way
+  to save, and the volume session of Files refuses project objects itself. A
+  save runs in steps, so the window stays responsive. Until the text is with
+  the service it can be cancelled. When the service has ended, the list says
+  that protected files are unavailable, unsaved text stays open, and documents
+  keep working. Versions, groups and search in the text are not available for
+  protected files yet. The name keeps its suffix and has at most 27 bytes
+  before it.
+  The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
+  drives the real app by keyboard: make, save, cold start, reopen and change,
+  a damaged file beside a healthy one, a damaged key state, and a service
+  that ends during a save.
+  **Open gap:** the name is stored outside the encryption and stays readable
+  on the disk. Files says so with the list of protected files.
 - The service does not export. Files writes the exported copy itself after the
   user confirmed in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,

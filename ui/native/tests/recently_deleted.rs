@@ -708,7 +708,7 @@ fn a_closed_transport_cannot_keep_deleted_names_or_offer_restore() {
         }
         input.press(&mut ui, PhysicalKey::Delete);
         input.alt_r(&mut ui);
-        host.borrow_mut().wrong_peer = true;
+        host.borrow_mut().wrong_reply = true;
         assert_eq!(
             input.key_with(
                 &mut ui,
