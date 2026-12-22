@@ -50,7 +50,9 @@ request, not as a commit.
    input, a queue or the clipboard, and nothing of an app is drawn.
 5. **No answer is a refusal.** A service that is silent, absent or restarted
    leaves the session locked. There is no default account, no stored password,
-   no bypass after a failure and no second way in.
+   no bypass after a failure and no second way in. A screen that starts, also as
+   a replacement after a failure, starts locked. It opens the desktop only when
+   init says at launch that the kernel session is bound and not locked (Builder).
 6. **The screen shows limits; it does not decide them.** Failure counts, delays
    and lockout come from the service and the TPM. A screen that is replaced or
    restarted gains no attempt.
@@ -59,7 +61,8 @@ request, not as a commit.
    decided here.
 8. **The recovery key is shown once**, at first use, on the screen only. It is
    not spoken unless the person asks, never copied, and never part of a capture
-   of the screen.
+   of the screen: an image that can capture the screen shows no recovery key
+   until the capture leaves out that page.
 
 ## 3. What the screen receives and what it must do
 
@@ -82,10 +85,23 @@ call and every tick of its clock (`advance_time`) the screen first reads
 that cannot be a refusal (a wait that already ended), when the clock moves back,
 when the table of waits is full or when a counter is spent. No call leaves it.
 The phase decides that, never the failure `Unavailable`: a method that cannot be
-used returns the same value and leaves the phase at `CredentialEntry`.
+used returns the same value from `submit` and leaves the phase at
+`CredentialEntry`. `Unavailable` from a reply enters the phase; `SessionFlow`
+returns to entry there today, and the UI workstream changes that.
 `select_account` starts entry for an account, `retry_policy()` gives a wait that
 is still running, and errors that are no `Error::Auth`, such as `EmptyPassword`
 and `WrongPhase`, never reached the service and count as no attempt.
+
+Restart and shut down work on every page, also before a sign-in and while
+locked; they need no account and reach init on the way they have today.
+The cover over the desktop stays after `Desktop` until the frames are complete;
+`activate` does not wait for it.
+
+Times are milliseconds of the clock that the screen gives to `advance_time`,
+which counts from the start of the machine. The adapter gives a wait that ends
+after the moment of its reply. The adapter also gives the two numbers of
+`AuthContext` at launch; until it exists they stay 1 and 1. The screen sets the
+purpose: `Unlock` when it was locked, otherwise sign-in.
 
 A failure arrives as `Error::Auth(failure)` from `submit`, `apply_reply`,
 `activate` or `advance_time`. Except where the phase became `Unavailable`, the
@@ -175,7 +191,8 @@ the device.
 
 1. The screen sends a name and a password. The service keeps both in memory,
    makes the recovery key and answers with it as text: 32 symbols in 8 groups
-   of 4, 39 bytes with the 7 hyphens. The TPM and the disk are not touched yet.
+   of 4, 39 bytes with the 7 hyphens. The symbols are the digits and the capital
+   letters without I, L, O and U. The TPM and the disk are not touched yet.
 2. The screen shows the key and asks the person to type it. Case, spaces and
    hyphens do not count.
 3. The screen sends the typed copy. The service compares it. A difference is
@@ -204,7 +221,9 @@ say that the account was not made and read the list again.
 
 `AuthBroker` has no call for the account list, for a lock by the person or for
 withdrawing a request at the service. The list call has three outcomes: the
-accounts, none, or not read. The UI workstream adds these to the
+accounts, none, or not read, which includes a service that is not ready. With
+the accounts comes a wait that is still running, so that a replaced screen shows
+it without an attempt. The UI workstream adds these to the
 trait, with a default that refuses, so that every existing broker still
 compiles. No call returns or keeps a password. Only the first reply of first
 use carries the recovery key, and nothing stores it.
