@@ -9,8 +9,9 @@ use baryon_format::{Bytes, Domain, Error as Format, Head, Project, Storage, IMAG
 use keys::Bound;
 pub use keys::{fill, Broker};
 use nieuw_os_catalog_client::Transport as Volume;
+pub use nieuw_os_document_session::byuf::MAX_BYTES;
 use nieuw_os_document_session::{
-    byuf::{identify, Kind, MAX_BYTES},
+    byuf::{identify, Kind},
     volume::{DocumentSession, Error as StorageError},
     SaveOutcome,
 };
@@ -54,7 +55,7 @@ impl Part {
             Self::Png => IMAGE,
         }
     }
-    fn suffix(self) -> &'static [u8] {
+    pub fn suffix(self) -> &'static [u8] {
         match self {
             Self::Markdown => b".md",
             Self::Png => b".png",

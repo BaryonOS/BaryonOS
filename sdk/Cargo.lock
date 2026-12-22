@@ -93,6 +93,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "byuf-service"
+version = "0.1.0"
+dependencies = [
+ "baryon-format",
+ "byuf-project",
+ "capability-core",
+ "keyring-core",
+ "nieuw-os-catalog-client",
+ "nieuw-os-document-session",
+ "nieuw-os-keyring-client",
+ "nieuw-os-keyring-random-client",
+ "nieuw-os-sdk-runtime",
+ "volume-core",
+]
+
+[[package]]
 name = "capability-core"
 version = "0.1.0"
 

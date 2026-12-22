@@ -1,0 +1,555 @@
+//! The service on the real KEY1 and v7 handlers. Transport, entropy and disk are host fixtures.
+#[path = "../../byuf-project/tests/common/mod.rs"]
+mod common;
+use byuf_project::MAX_BYTES;
+use byuf_service::{
+    wire::{op, part, Header, Status, DATA, HEADER, TAG},
+    Service,
+};
+use capability_core::Message;
+use common::{broker, document, random, Host, Memory, Noise, Port, Shared};
+use keyring_core::Service as Keys;
+use nieuw_os_sdk_runtime::Received;
+use std::{cell::RefCell, rc::Rc};
+use volume_core::{
+    service::Service as VolumeService,
+    table::{self, Table},
+    MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+};
+
+const CLIENT: u64 = 7;
+const SHELL: u64 = 8;
+const PNG: &[u8] = include_bytes!("../../byuf-project/tests/pixel.png");
+const INDEX: &[u8] = b"orchard\t1\n";
+
+fn host() -> Shared {
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    table::write_format_marker(&mut disk).unwrap();
+    let mut keys = Keys::new();
+    keys.start(&mut Noise).unwrap();
+    for i in 0..3 {
+        assert_eq!(keys.generate(0, &mut Noise), Ok(i));
+    }
+    Rc::new(RefCell::new(Host {
+        keys,
+        volume: VolumeService::new(17, Table::EMPTY, false),
+        disk,
+        unsealed: Vec::new(),
+        break_token: false,
+        lose_commit_reply: false,
+    }))
+}
+fn buffers() -> [Vec<u8>; 3] {
+    std::array::from_fn(|_| vec![0; MAX_LENGTH])
+}
+fn message(sender: u64, tag: u64, payload: &[u8]) -> Received {
+    let mut m = Message::new();
+    m.sender_pid = sender;
+    m.tag = tag;
+    m.len = payload.len() as _;
+    m.data[..payload.len()].copy_from_slice(payload);
+    Received::from_bytes(m.encode(), payload.len() as u64).unwrap()
+}
+
+type Fill = Box<dyn FnMut(&mut [u8]) -> Result<(), baryon_format::Error>>;
+struct Client<'a> {
+    rng: Fill,
+    service: Service<'a, Port, Port>,
+    handle: u64,
+    revision: u64,
+}
+impl<'a> Client<'a> {
+    /// A new service process. The keys and the volume outlive it.
+    fn start(host: &Shared, mem: &'a mut [Vec<u8>; 3], epoch: u32, durable: bool) -> Self {
+        let keys = broker(host, Some(0), Some(2));
+        Self {
+            rng: Box::new(random(host)),
+            service: Service::new(CLIENT, SHELL, epoch, durable, keys, document(host, mem)),
+            handle: 0,
+            revision: 0,
+        }
+    }
+    fn raw(&mut self, sender: u64, tag: u64, payload: &[u8]) -> Option<Vec<u8>> {
+        let out = self
+            .service
+            .handle(&message(sender, tag, payload), &mut self.rng)?;
+        let m = Message::decode(out.as_bytes()).unwrap();
+        assert_eq!(m.tag, TAG);
+        Some(m.data[..m.len as usize].to_vec())
+    }
+    fn exact(&mut self, h: Header, data: &[u8]) -> Result<(Header, Vec<u8>), u8> {
+        let frame = [&h.encode()[..], data].concat();
+        let reply = self.raw(CLIENT, TAG, &frame).unwrap();
+        let (r, body) = Header::decode(&reply).unwrap();
+        assert_eq!((r.op, r.request), (h.op, h.request));
+        if r.status != 0 {
+            // A refusal carries nothing but the reason.
+            assert_eq!(reply.len(), HEADER);
+            let bare = Header {
+                op: r.op,
+                request: r.request,
+                status: r.status,
+                ..Header::default()
+            };
+            assert_eq!(r, bare);
+            return Err(r.status);
+        }
+        Ok((r, body.to_vec()))
+    }
+    /// Send with the current handle and follow a new one.
+    fn call(&mut self, mut h: Header, data: &[u8]) -> Result<(Header, Vec<u8>), u8> {
+        h.request = 99;
+        if !matches!(h.op, op::OPEN | op::NEW | op::LOCK) {
+            (h.handle, h.revision) = (self.handle, self.revision);
+        }
+        let (r, body) = self.exact(h, data)?;
+        (self.handle, self.revision) = (r.handle, r.revision);
+        Ok((r, body))
+    }
+    /// The user confirms in the trusted shell. Returns the status.
+    fn approve(&mut self, h: Header, name: &[u8]) -> u8 {
+        let frame = [&h.encode()[..], name].concat();
+        let reply = self.raw(SHELL, TAG, &frame).unwrap();
+        // The shell never learns a handle.
+        assert_eq!((reply.len(), &reply[8..16]), (HEADER, &[0; 8][..]));
+        reply[2]
+    }
+    fn open(&mut self, object: u64) -> Result<(Header, Vec<u8>), u8> {
+        self.call(header(op::OPEN, 0, object), b"")
+    }
+    fn put(&mut self, part: u8, bytes: &[u8]) {
+        let mut offset = 0;
+        loop {
+            let end = bytes.len().min(offset + DATA);
+            let h = Header {
+                total: bytes.len() as u32,
+                offset: offset as u32,
+                ..header(op::PUT, part, 0)
+            };
+            self.call(h, &bytes[offset..end]).unwrap();
+            offset = end;
+            if offset == bytes.len() {
+                return;
+            }
+        }
+    }
+    fn save(&mut self, text: &[u8]) -> Result<(Header, Vec<u8>), u8> {
+        self.put(part::MARKDOWN, text);
+        self.put(part::INDEX, INDEX);
+        self.call(header(op::SAVE, 0, 0), b"")
+    }
+    fn create(&mut self, object: u64, text: &[u8]) {
+        self.call(header(op::NEW, 0, object), b"Orchard").unwrap();
+        self.put(part::PNG, PNG);
+        self.save(text).unwrap();
+    }
+    fn read(&mut self, part: u8) -> Result<Vec<u8>, u8> {
+        let mut all = Vec::new();
+        loop {
+            let h = Header {
+                offset: all.len() as u32,
+                ..header(op::READ, part, 0)
+            };
+            let (r, data) = self.call(h, b"")?;
+            all.extend(data);
+            if all.len() == r.total as usize {
+                return Ok(all);
+            }
+        }
+    }
+}
+fn header(op: u8, part: u8, object: u64) -> Header {
+    Header {
+        op,
+        part,
+        object,
+        ..Header::default()
+    }
+}
+fn no(s: Status) -> Result<(Header, Vec<u8>), u8> {
+    Err(s as u8)
+}
+
+#[test]
+fn edits_survive_restart_restore_and_export() {
+    let host = host();
+    let long: Vec<u8> = (0..20_000).map(|i| b'a' + (i % 26) as u8).collect();
+    {
+        let mut mem = buffers();
+        let mut c = Client::start(&host, &mut mem, 1, true);
+        c.create(0, b"first");
+        assert_eq!(c.revision, 1);
+        // The image was not sent again and stays.
+        c.save(&long).unwrap();
+        assert_eq!(c.revision, 2);
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), long);
+        assert_eq!(c.read(part::PNG).unwrap(), PNG);
+        assert_eq!(c.read(part::INDEX), Err(Status::Invalid as u8));
+        for (term, found) in [(&b"orchard"[..], 1), (b"orch", 0)] {
+            let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
+            assert_eq!(r.total, found);
+        }
+        // Only the retained version that the user chose, and never a wrong one.
+        let restore = |version| Header {
+            version,
+            ..header(op::RESTORE, 0, 0)
+        };
+        let confirm = |version| Header {
+            version,
+            revision: 2,
+            ..header(op::APPROVE_RESTORE, 0, 0)
+        };
+        assert_eq!(c.approve(confirm(9), b""), 0);
+        assert_eq!(c.call(restore(9), b""), no(Status::Missing));
+        assert_eq!(c.approve(confirm(1), b""), 0);
+        c.call(restore(1), b"").unwrap();
+        assert_eq!(c.revision, 3);
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), b"first");
+    }
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(0).unwrap();
+    assert_eq!(c.revision, 3);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"first");
+    let export = |object| header(op::EXPORT, part::MARKDOWN, object);
+    let confirm = Header {
+        version: 1,
+        revision: 3,
+        ..header(op::APPROVE_EXPORT, part::MARKDOWN, 0)
+    };
+    assert_eq!(c.call(export(0), b"note.md"), no(Status::Invalid));
+    assert_eq!(c.call(export(1), b"note.png"), no(Status::Invalid));
+    assert_eq!(c.approve(confirm, b"note.md"), 0);
+    let (r, _) = c.call(export(1), b"note.md").unwrap();
+    assert!(r.version > 0 && r.handle != 0);
+    // An existing file is never replaced, and the project stays open.
+    assert_eq!(c.approve(confirm, b"note.md"), 0);
+    assert_eq!(c.call(export(1), b"note.md"), no(Status::Occupied));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"first");
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(1).unwrap();
+    assert_eq!(files.draft().unwrap().contents, b"first");
+}
+
+#[test]
+fn only_the_named_client_is_heard() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"text");
+    let h = Header {
+        handle: c.handle,
+        revision: c.revision,
+        ..header(op::CLOSE, 0, 0)
+    };
+    for (sender, tag) in [(SHELL + 1, TAG), (CLIENT, TAG ^ 1)] {
+        assert_eq!(c.raw(sender, tag, &h.encode()), None);
+    }
+    assert_eq!(c.raw(CLIENT, TAG, &h.encode()[..HEADER - 1]), None);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+}
+
+#[test]
+fn handles_end_with_revision_close_lock_and_restart() {
+    let host = host();
+    let read = |handle, revision| Header {
+        handle,
+        revision,
+        ..header(op::READ, part::MARKDOWN, 0)
+    };
+    let last;
+    {
+        let mut mem = buffers();
+        let mut c = Client::start(&host, &mut mem, 1, true);
+        c.create(0, b"one");
+        let old = read(c.handle, c.revision);
+        assert_eq!(c.open(1), no(Status::Busy));
+        c.save(b"two").unwrap();
+        let now = read(c.handle, c.revision);
+        for h in [
+            old,
+            read(old.handle, now.revision),
+            read(now.handle, old.revision),
+            read(now.handle + 1, now.revision),
+        ] {
+            assert_eq!(c.exact(h, b""), no(Status::Stale));
+        }
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        assert_eq!(c.exact(now, b""), no(Status::Stale));
+        c.open(0).unwrap();
+        last = read(c.handle, c.revision);
+        c.call(header(op::LOCK, 0, 0), b"").unwrap();
+        assert_eq!(c.exact(last, b""), no(Status::Locked));
+        assert_eq!(c.open(0), no(Status::Locked));
+        assert!(c.service.is_spent());
+    }
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(0).unwrap();
+    assert_eq!(c.exact(last, b""), no(Status::Stale));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+}
+
+#[test]
+fn without_durable_keys_nothing_is_stored() {
+    let host = host();
+    {
+        let mut mem = buffers();
+        Client::start(&host, &mut mem, 1, true).create(0, b"text");
+    }
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 2, false);
+    let refused = no(Status::NotDurable);
+    assert_eq!(c.call(header(op::NEW, 0, 1), b"Orchard"), refused);
+    c.open(0).unwrap();
+    let put = Header {
+        total: 1,
+        ..header(op::PUT, part::MARKDOWN, 0)
+    };
+    assert_eq!(c.call(put, b"x"), refused);
+    assert_eq!(c.call(header(op::SAVE, 0, 0), b""), refused);
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    assert_eq!(c.call(restore, b""), refused);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+}
+
+#[test]
+fn hostile_frames_change_nothing() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"text");
+    let put = |part, total, offset| Header {
+        total,
+        offset,
+        ..header(op::PUT, part, 0)
+    };
+    let max = MAX_BYTES as u32;
+    for (h, data, status) in [
+        (put(1, max + 1, 0), &b"x"[..], Status::TooLarge),
+        (put(1, u32::MAX, 0), b"x", Status::TooLarge),
+        (put(1, 5, 1), b"x", Status::Invalid),
+        (put(1, 5, u32::MAX), b"x", Status::Invalid),
+        (put(1, 1, 0), b"xy", Status::Invalid),
+        (put(1, 5, 0), b"", Status::Invalid),
+        (put(0, 1, 0), b"x", Status::Invalid),
+        (put(4, 1, 0), b"x", Status::Invalid),
+        (put(255, 1, 0), b"x", Status::Invalid),
+        (header(op::SAVE, 1, 0), b"", Status::Invalid),
+        (header(op::SAVE, 0, 0), b"x", Status::Invalid),
+        (header(op::SEARCH, 0, 0), b"\xff", Status::Invalid),
+        (header(0, 0, 0), b"", Status::Invalid),
+        (header(op::APPROVE_RESTORE, 0, 0), b"", Status::Invalid),
+        (header(op::APPROVE_EXPORT, 1, 0), b"a.md", Status::Invalid),
+        (header(13, 0, 0), b"", Status::Invalid),
+    ] {
+        assert_eq!(c.call(h, data), no(status), "{h:?}");
+    }
+    // The limit counts all parts together.
+    c.call(put(1, max - 1, 0), b"x").unwrap();
+    assert_eq!(c.call(put(3, 2, 0), b"x"), no(Status::TooLarge));
+    // An upload with another total, or an unfinished one, is not stored.
+    assert_eq!(c.call(put(1, 9, 1), b"x"), no(Status::Invalid));
+    c.put(part::INDEX, INDEX);
+    c.call(put(1, 2, 0), b"x").unwrap();
+    assert_eq!(c.call(header(op::SAVE, 0, 0), b""), no(Status::Invalid));
+    // READ cannot start in the middle or run past the end.
+    for offset in [1, u32::MAX] {
+        let h = Header {
+            offset,
+            ..header(op::READ, part::MARKDOWN, 0)
+        };
+        assert_eq!(c.call(h, b""), no(Status::Invalid));
+    }
+    let mut seed = 1u64;
+    for _ in 0..20_000 {
+        let mut frame = [0u8; HEADER + 8];
+        for b in &mut frame {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            *b = if seed & 0x300 == 0 { seed as u8 } else { 0 };
+        }
+        // Everything except LOCK, and SAVE and RESTORE that could succeed.
+        frame[0] = [1, 2, 3, 5, 6, 7, 0, 11][seed as usize >> 20 & 7];
+        if seed & 0x400 != 0 {
+            frame[8..16].copy_from_slice(&c.handle.to_le_bytes());
+            frame[16..24].copy_from_slice(&c.revision.to_le_bytes());
+        }
+        let n = HEADER + (seed >> 40) as usize % 9;
+        c.raw(CLIENT, TAG, &frame[..n]).unwrap();
+    }
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+    assert_eq!((c.revision, c.service.is_spent()), (1, false));
+}
+
+#[test]
+fn another_writer_is_detected() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"text");
+    // Files keeps write access to the volume, so it can replace the bytes.
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(0).unwrap();
+    let mut bytes = files.draft().unwrap().contents.to_vec();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 1;
+    files.replace_contents(&bytes).unwrap();
+    files.save().unwrap();
+    assert_eq!(c.save(b"mine"), no(Status::Stale));
+    assert_eq!(c.exact(header(op::CLOSE, 0, 0), b""), no(Status::Stale));
+    // The key records belong to the replaced revision, so the bytes are
+    // refused as a whole. They stay as they are.
+    assert_eq!(c.open(0), no(Status::Access));
+    files.release().unwrap();
+    files.open(0).unwrap();
+    assert_eq!(files.draft().unwrap().contents, bytes);
+}
+
+#[test]
+fn a_lost_reply_is_uncertain_and_never_repeated() {
+    let host = host();
+    {
+        let mut mem = buffers();
+        let mut c = Client::start(&host, &mut mem, 1, true);
+        c.create(0, b"one");
+        host.borrow_mut().lose_commit_reply = true;
+        assert_eq!(c.save(b"two"), no(Status::Uncertain));
+        host.borrow_mut().lose_commit_reply = false;
+        assert!(c.service.is_spent());
+        assert!(c.open(0).is_err());
+    }
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(0).unwrap();
+    assert_eq!(c.revision, 2);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+}
+
+#[test]
+fn damaged_sectors_are_refused() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.create(1, b"two");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    // Object 1 is in the volume cache, object 0 is read from disk.
+    {
+        let disk = &mut host.borrow_mut().disk.0;
+        let first = disk.iter().position(|s| s.starts_with(b"BYUF")).unwrap();
+        disk[first + 1][0] ^= 1;
+    }
+    assert_eq!(c.open(0), no(Status::Damaged));
+    // The volume client closes after a corrupt read. A new instance continues.
+    assert!(c.service.is_spent());
+    drop(c);
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(1).unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+}
+
+/// The random service refuses request numbers that it has seen, and a new
+/// session starts at 1. A restarted project service can therefore read but
+/// not save while the key service keeps running. Nothing is damaged.
+#[test]
+fn a_restart_beside_a_running_key_service_is_read_only() {
+    let host = host();
+    {
+        let mut mem = buffers();
+        Client::start(&host, &mut mem, 1, true).create(0, b"text");
+    }
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(0).unwrap();
+    assert_eq!(c.save(b"new"), no(Status::Locked));
+    c.open(0).unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+}
+
+#[test]
+fn restore_and_export_need_the_users_confirmation() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let refused = no(Status::NotApproved);
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    let export = header(op::EXPORT, part::MARKDOWN, 1);
+    let yes = Header {
+        version: 1,
+        revision: 2,
+        ..header(op::APPROVE_RESTORE, 0, 0)
+    };
+    let yes_export = Header {
+        op: op::APPROVE_EXPORT,
+        part: part::MARKDOWN,
+        ..yes
+    };
+    assert_eq!(c.call(restore, b""), refused);
+    assert_eq!(c.call(export, b"a.md"), refused);
+    // An approval fits one request only, and a wrong attempt uses it up.
+    for (h, name) in [
+        (Header { version: 2, ..yes }, &b""[..]),
+        (yes_export, b"a.md"),
+    ] {
+        assert_eq!(c.approve(h, name), 0);
+        assert_eq!(c.call(restore, b""), refused);
+        assert_eq!(c.call(restore, b""), refused);
+    }
+    for (h, name) in [
+        (yes, &b""[..]),
+        (yes_export, b"b.md"),
+        (
+            Header {
+                version: 2,
+                ..yes_export
+            },
+            b"a.md",
+        ),
+        (
+            Header {
+                part: part::PNG,
+                ..yes_export
+            },
+            b"a.md",
+        ),
+    ] {
+        assert_eq!(c.approve(h, name), 0);
+        assert_eq!(c.call(export, b"a.md"), refused);
+    }
+    // It names the open project at its current revision.
+    for wrong in [Header { object: 1, ..yes }, Header { revision: 1, ..yes }] {
+        assert_eq!(c.approve(wrong, b""), Status::Stale as u8);
+    }
+    // It ends with that revision and with the handle.
+    assert_eq!(c.approve(yes, b""), 0);
+    c.save(b"three").unwrap();
+    assert_eq!(c.call(restore, b""), refused);
+    let yes = Header { revision: 3, ..yes };
+    assert_eq!(c.approve(yes, b""), 0);
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.open(0).unwrap();
+    assert_eq!(c.call(restore, b""), refused);
+    // The shell can do nothing else.
+    let read = Header {
+        handle: c.handle,
+        revision: c.revision,
+        ..header(op::READ, part::MARKDOWN, 0)
+    };
+    for h in [read, header(op::OPEN, 0, 0), header(op::LOCK, 0, 0)] {
+        assert_eq!(c.approve(h, b""), Status::Invalid as u8);
+    }
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
+}

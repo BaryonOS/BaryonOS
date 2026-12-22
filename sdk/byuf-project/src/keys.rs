@@ -37,6 +37,11 @@ impl<T: Transport> Broker<T> {
         }
         Ok(broker)
     }
+    /// Restrict this broker to another object. Only the trusted owner of the
+    /// broker may call this, after it has authorised that object.
+    pub fn select(&mut self, object: u64) {
+        self.object = object;
+    }
     pub(super) fn check_object(&self, object: u64) -> Result<()> {
         if self.object != object {
             return Err(Error::Authorization);
