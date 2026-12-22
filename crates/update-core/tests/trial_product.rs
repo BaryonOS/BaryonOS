@@ -381,15 +381,18 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
         .collect();
     if held.is_empty() && rel.outcome == Outcome::Halt(Halt::NoValidSlot) {
         // No release may run: the recovery image at or above the committed floor,
-        // else the same halt. Only the heal of the UEFI floor is written; what
-        // REL-05 records about a trial waits until a release may run again.
-        let heal = (c.store.uefi < committed).then_some(Write::UefiFloor(committed));
-        assert_eq!(
-            plan.writes.iter().copied().collect::<Vec<_>>(),
-            heal.into_iter().collect::<Vec<_>>(),
+        // else the same halt. The writes are those of REL-05, the heal of the
+        // UEFI floor among them.
+        assert_eq!(plan.writes, rel.writes, "{ctx}");
+        assert!(
+            c.store.uefi >= committed
+                || plan
+                    .writes
+                    .iter()
+                    .any(|w| *w == Write::UefiFloor(committed)),
             "{ctx}"
         );
-        let floor = Some(rel.floor.max(committed));
+        let floor = Some(rel.floor);
         match (select_recovery(&c.recovery, floor, c.min), plan.outcome) {
             (Some((slot, view)), Outcome::Handover(h)) => assert_eq!(
                 (h.slot, h.version, h.digest, h.mode, h.extend),
@@ -1062,4 +1065,41 @@ fn a_verified_machine_without_a_release_starts_recovery() {
     assert!(matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery));
     let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((2, 0))), None], 1);
     assert_eq!(plan.outcome, Outcome::Halt(Halt::NoValidSlot), "{plan:?}");
+}
+
+#[test]
+fn an_abandoned_trial_stays_rejected_after_a_recovery_start() {
+    // FLOOR 2, UEFI 2, trial v4 pending in slot 1, which now holds another image:
+    // the trial is abandoned, that image may not run as one, and recovery starts.
+    let rec = [view(Some((4, 0))), None];
+    for confirmed in [false, true] {
+        for other in [(3, 0), (4, 1)] {
+            let mut store = Store::pending(2, 4, confirmed);
+            let obs = observe(&store, &[None, Some(other)], 0, Dev::Verified);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            assert!(
+                matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery),
+                "{plan:?}"
+            );
+            assert!(
+                plan.writes
+                    .iter()
+                    .any(|w| matches!(w, Write::Trial(r) if r.state == TrialState::Rejected)),
+                "{plan:?}"
+            );
+            for write in plan.writes.iter() {
+                store.apply(write);
+            }
+            // The trial image returns to its slot: it stays rejected (I4), with
+            // or without a confirmation, and nothing is raised.
+            let obs = observe(&store, &[None, Some((4, 0))], 0, Dev::Verified);
+            let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+            assert!(
+                matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery),
+                "{plan:?}"
+            );
+            assert!(plan.writes.is_empty(), "{plan:?}");
+            assert_eq!((store.uefi, store.floor_value()), (2, 2));
+        }
+    }
 }
