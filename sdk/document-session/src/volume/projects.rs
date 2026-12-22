@@ -167,20 +167,31 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             history,
         })
     }
-    /// The content revision of the older version `selector`, newest first.
+    /// The current revision of a project and the content revision of its older
+    /// version `selector`, newest first.
+    fn retained(&mut self, object: u64, selector: usize) -> Result<(u64, u64), Error> {
+        let entry = self.client()?.list(object).map_err(refused)?;
+        let entry = entry.ok_or(Error::Conflict)?;
+        let older = selector
+            .checked_sub(1)
+            .and_then(|i| entry.listed.retained.get(i));
+        match older {
+            Some(version) if *version != 0 => Ok((entry.revision, *version)),
+            _ => Err(Error::InvalidRequest),
+        }
+    }
+    /// The same for the open project, as a version that can be read.
     fn older(&mut self, expected: u64, selector: usize) -> Result<u64, Error> {
         let object = self.expected_document(expected)?.object;
-        let stat = self.project_metadata()?;
-        if stat.revision != expected {
+        let (revision, version) = self.retained(object, selector)?;
+        if revision != expected {
             return Err(Error::Conflict);
         }
         // An earlier failure closed it in the service.
         if self.client()?.open_project().map(|p| p.0) != Some(object) {
             self.open_revision(object, expected)?;
         }
-        let older = &stat.history[..stat.history_count];
-        let version = selector.checked_sub(1).and_then(|i| older.get(i));
-        Ok(version.ok_or(Error::InvalidRequest)?.revision)
+        Ok(version)
     }
     /// The service authenticates an older version before it returns any of it.
     #[inline(never)]
@@ -207,6 +218,51 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.clean_write()?;
         let version = self.older(expected, selector)?;
         self.client()?.ask(ask::RESTORE, version).map_err(refused)
+    }
+    /// The same for a project that is too damaged to open.
+    pub fn ask_recover(&mut self, object: u64, selector: usize) -> Result<u32, Error> {
+        self.clean_write()?;
+        let (revision, version) = self.retained(object, selector)?;
+        let client = self.client()?;
+        client
+            .ask_recover(object, revision, version)
+            .map_err(refused)
+    }
+    /// Replace the damaged version after the user allowed it, and open the
+    /// result. The damaged version stays in the history.
+    #[inline(never)]
+    pub fn recover(&mut self, object: u64, selector: usize) -> Result<u64, Error> {
+        self.clean_write()?;
+        let (revision, version) = self.retained(object, selector)?;
+        let recovered = self.client()?.recover(object, revision, version);
+        let revision = recovered
+            .map_err(refused)
+            .map_err(|e| self.project_failed(e))?;
+        self.load_project(object, Some(revision))?;
+        Ok(revision)
+    }
+    /// The same question for an unprotected copy of the open project.
+    pub fn ask_export(&mut self) -> Result<u32, Error> {
+        self.clean_write()?;
+        self.client()?.ask(ask::EXPORT, 0).map_err(refused)
+    }
+    /// Close the open project and continue with its text as a new, unsaved
+    /// document in the free place `object`. The project itself stays.
+    #[inline(never)]
+    pub fn export_project(&mut self, object: u64) -> Result<(), Error> {
+        self.clean_write()?;
+        let from = self.loaded.filter(|l| self.routes(l.object));
+        let from = from.ok_or(Error::NotLoaded)?;
+        let name = &from.name[..from.name_length];
+        let text = ..from.length;
+        self.buffers.staging[text].copy_from_slice(&self.buffers.draft[text]);
+        let created = self.create_available(object, name.strip_suffix(SUFFIX).unwrap_or(name));
+        if let (Ok(()), Some(loaded)) = (&created, &mut self.loaded) {
+            self.buffers.draft[text].copy_from_slice(&self.buffers.staging[text]);
+            loaded.length = from.length;
+        }
+        self.buffers.staging[text].fill(0);
+        created
     }
     /// `false` while the user has not answered.
     pub fn allowed(&mut self, number: u32) -> Result<bool, Error> {

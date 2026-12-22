@@ -418,6 +418,9 @@ impl Transport for Both<'_> {
 type Files<'a, 'b> = DocumentSession<'a, Both<'b>>;
 type Sent = Rc<RefCell<Vec<Vec<u8>>>>;
 fn files(test: impl FnOnce(&mut Files, &Wire, &Sent)) {
+    files_on(|doc, link, sent, _| test(doc, link, sent));
+}
+fn files_on(test: impl FnOnce(&mut Files, &Wire, &Sent, &Shared)) {
     run_on(|link, host| {
         let sent = Sent::default();
         let mut mem: [Vec<u8>; 3] = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
@@ -437,7 +440,7 @@ fn files(test: impl FnOnce(&mut Files, &Wire, &Sent)) {
             common::receive(),
             10,
         ));
-        test(&mut doc, link, &sent);
+        test(&mut doc, link, &sent, host);
     });
 }
 fn projects(doc: &mut Files) -> Result<Vec<ListEntry>, Storage> {
@@ -686,5 +689,80 @@ fn an_older_version_is_shown_and_restored_through_the_service() {
         doc.replace_range(0..0, b"more ").unwrap();
         doc.save().unwrap();
         only_documents(sent);
+    });
+}
+
+#[test]
+fn a_damaged_project_comes_back_from_an_older_version_after_a_yes() {
+    files_on(|doc, link, sent, host| {
+        doc.create_project(b"Orchard").unwrap();
+        for text in ["one", "two"] {
+            doc.replace_contents(text.as_bytes()).unwrap();
+            doc.save().unwrap();
+        }
+        let before = host.borrow().disk.0.clone();
+        doc.replace_contents(b"three").unwrap();
+        doc.save().unwrap();
+        doc.release().unwrap();
+        for i in volume_core::DATA_START as usize..before.len() {
+            let sector = &mut host.borrow_mut().disk.0[i];
+            if before[i] != *sector {
+                sector[0] ^= 1;
+            }
+        }
+        // Another object takes the place in the volume cache first.
+        doc.create_available(3, b"note").unwrap();
+        doc.replace_contents(&[b'x'; 5000]).unwrap();
+        doc.save().unwrap();
+        assert_eq!(doc.open(24), Err(Storage::ProjectDamaged));
+        assert!(doc.ask_recover(24, 3).is_err());
+        assert_eq!(doc.recover(24, 1), Err(Storage::NotAllowed));
+        let n = doc.ask_recover(24, 1).unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.allowed(n), Ok(true));
+        // Only the version that the user saw.
+        assert_eq!(doc.recover(24, 2), Err(Storage::NotAllowed));
+        let n = doc.ask_recover(24, 1).unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.recover(24, 1), Ok(4));
+        let draft = doc.draft().unwrap();
+        assert_eq!(
+            (draft.contents, draft.name),
+            (&b"two"[..], &b"Orchard.byuf"[..])
+        );
+        doc.replace_range(0..0, b"more ").unwrap();
+        doc.save().unwrap();
+        only_documents(sent);
+    });
+}
+
+#[test]
+fn an_export_is_a_new_document_and_leaves_the_project() {
+    files(|doc, link, _| {
+        assert!(doc.ask_export().is_err());
+        assert_eq!(doc.export_project(5), Err(Storage::NotLoaded));
+        doc.create_project(b"Orchard").unwrap();
+        let text = SECRET.repeat(500);
+        doc.replace_contents(text.as_bytes()).unwrap();
+        assert_eq!(doc.ask_export(), Err(Storage::UnsavedChanges));
+        doc.save().unwrap();
+        let n = doc.ask_export().unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.allowed(n), Ok(true));
+        doc.create_available(5, b"note").unwrap();
+        doc.save().unwrap();
+        doc.open(24).unwrap();
+        // A place that is taken changes nothing.
+        assert_eq!(doc.export_project(5), Err(Storage::Conflict));
+        assert!(doc.is_project() && !doc.is_dirty());
+        doc.export_project(6).unwrap();
+        let draft = doc.draft().unwrap();
+        assert_eq!((draft.object, draft.name), (6, &b"Orchard"[..]));
+        assert_eq!(draft.contents, text.as_bytes());
+        assert!(doc.is_dirty() && !doc.is_project());
+        doc.save().unwrap();
+        doc.open(24).unwrap();
+        assert_eq!(doc.draft().unwrap().contents, text.as_bytes());
+        assert_eq!(doc.draft().unwrap().loaded_revision, 1);
     });
 }

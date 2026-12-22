@@ -1249,7 +1249,11 @@ impl<'a> Frame<'a> {
                     );
                     paint.button(
                         layout.organize,
-                        UI.editor_organize,
+                        if self.view.protected {
+                            UI.editor_export
+                        } else {
+                            UI.editor_organize
+                        },
                         self.view.focus == Focus::Organize,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
@@ -1966,7 +1970,11 @@ impl<'a> Frame<'a> {
                             SemanticId::Organize,
                             Focus::Organize,
                             l.organize,
-                            UI.move_project,
+                            if self.view.protected {
+                                UI.editor_export_hint
+                            } else {
+                                UI.move_project
+                            },
                         ),
                         (
                             SemanticId::History,
@@ -2489,7 +2497,6 @@ pub fn status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => UI.fs_preview_unavailable,
         Status::SearchNamesOnly => UI.fs_search_names_only,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only,
-        Status::NotForProtected => UI.fs_not_for_protected,
         Status::Asking => UI.fs_answer_question,
         Status::Cancelled => UI.fs_cancelled,
         Status::InputLost => UI.fs_input_lost,
@@ -2557,7 +2564,6 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
         Status::SearchNamesOnly => UI.fs_search_names_only_compact,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only_compact,
-        Status::NotForProtected => UI.fs_not_for_protected_compact,
         Status::Cancelled => UI.fs_cancelled_compact,
         Status::InputLost => UI.fs_input_lost_compact,
         Status::ClipboardTooLong => UI.fs_clipboard_too_long_compact,

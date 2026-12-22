@@ -172,9 +172,15 @@ release acceptance retain their separate evidence requirements.
   reads the outcome with its own request. The rules are in the
   [project service decision](../decisions/ADR-BYUF-PROJECT-SERVICE-20261222.md)
   under Confirmation, and host tests cover those that the service enforces. No
-  profile connects the shell yet, so all three are refused in every image. Files
-  offers the restore and says that it was not allowed. It does not offer the
-  recovery and the export yet.
+  profile connects the shell yet, so all three are refused in every image, and
+  Files says so.
+- Files offers a recovery when the user opens a damaged file. The question names
+  the newest older version. If that one is damaged too, a new question names the
+  one before it. Without a yes the file stays closed and unchanged.
+- Files offers the export in the place of Organize, because protected files have
+  no groups. After a yes it saves the text as a new ordinary document under the
+  same name without the suffix. The project stays as it is. The copy has no
+  encryption, history or image, and typing before the answer cancels it.
 - Version history in Files also works for a protected file. Reading an older
   version of the open project needs no question, because it changes nothing and
   Files can already read that project. The service authenticates a whole part of

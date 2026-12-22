@@ -116,7 +116,8 @@ impl Fake {
             let same = found.revision == h.revision;
             same.then_some(found).ok_or(Status::Stale)
         };
-        if matches!(h.op, op::PUT | op::SAVE | op::READ | op::ASK | op::RESTORE) {
+        let recover = h.op == op::ASK && h.part == ask::RECOVER;
+        if !recover && matches!(h.op, op::PUT | op::SAVE | op::READ | op::ASK | op::RESTORE) {
             let open = self.open.as_ref().ok_or(Status::Stale)?;
             assert_eq!((h.handle, h.revision), (self.handles, open.1));
         }
@@ -192,7 +193,7 @@ impl Fake {
                 reply = self.issue(object, revision + 1, None);
             }
             op::ASK => {
-                assert_eq!(h.part, ask::RESTORE);
+                assert_eq!(h.part == ask::EXPORT, h.version == 0);
                 self.question = Some((h.version, outcome::WAITING));
                 reply.total = 7;
             }
@@ -200,13 +201,19 @@ impl Fake {
                 assert_eq!(h.total, 7);
                 reply.part = self.question.unwrap().1;
             }
-            op::RESTORE => {
+            op::RESTORE | op::RECOVER => {
                 if self.question.take() != Some((h.version, outcome::ALLOWED)) {
                     return Err(Status::NotApproved);
                 }
-                let object = self.open.take().unwrap().0;
+                let object = match h.op {
+                    op::RECOVER => h.object,
+                    _ => self.open.take().unwrap().0,
+                };
                 let s = self.stored.get_mut(&object).unwrap();
                 let old = s.older.iter().find(|v| v.0 == h.version).unwrap().1.clone();
+                if old == b"damaged" {
+                    return Err(Status::Damaged);
+                }
                 let now = std::mem::replace(&mut s.text, old);
                 s.older.insert(0, (s.revision, now));
                 s.older.truncate(2);

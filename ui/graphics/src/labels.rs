@@ -69,7 +69,6 @@ catalog! {
     fs_protected: "Protected files", "Beveiligde bestanden";
     fs_protected_title: "Protected", "Beveiligd";
     fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
-    fs_not_for_protected: "Not possible for protected files yet. Nothing changed.", "Kan nog niet bij beveiligde bestanden. Er is niets gewijzigd.";
     fs_answer_question: "Answer the question on the screen.", "Beantwoord de vraag op het scherm.";
     fs_not_allowed: "Not allowed. Nothing changed.", "Niet toegestaan. Er is niets gewijzigd.";
     fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
@@ -104,7 +103,6 @@ catalog! {
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
     fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
-    fs_not_for_protected_compact: "Not for protected files yet.", "Nog niet bij beveiligde bestanden.";
     fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligd: niet beschikbaar.";
     fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd bewaren kan nog niet.";
     fs_protected_full_compact: "Full. Empty Recently deleted.", "Vol. Leeg Recent verwijderd.";
@@ -141,6 +139,8 @@ catalog! {
     editor_cancel_save: "Cancel save", "Opslaan annuleren";
     editor_rename: "Rename", "Hernoemen";
     editor_organize: "Organize", "Ordenen";
+    editor_export: "Export", "Exporteren";
+    editor_export_hint: "Export unprotected copy · Ctrl+G", "Onbeveiligde kopie exporteren · Ctrl+G";
     editor_history: "History", "Geschiedenis";
     editor_rename_hint: "Rename · F2", "Naam wijzigen · F2";
     editor_history_hint: "Version history · Alt+H", "Versiegeschiedenis · Alt+H";

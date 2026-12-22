@@ -113,8 +113,7 @@ pub enum Status {
     SearchNamesOnly,
     /// Protected files are never searched by content, so nothing failed.
     ProtectedNamesOnly,
-    NotForProtected,
-    /// The system asks the user if a protected file may be restored.
+    /// The system asks the user about a protected file.
     Asking,
     CollectionSavedAssignmentFailed,
     InputLost,
@@ -149,6 +148,15 @@ pub struct InputEnvelope {
     pub event: Event,
 }
 
+/// What the system asks the user on behalf of Files.
+#[derive(Clone, Copy)]
+enum Question {
+    Restore,
+    /// An object that is too damaged to open, and which older version.
+    Recover(u64, usize),
+    Export,
+}
+
 #[derive(Clone, Copy)]
 pub struct View<'a> {
     pub draw_pointer: bool,
@@ -168,6 +176,8 @@ pub struct View<'a> {
     pub list_scroll: usize,
     pub contents: Option<&'a str>,
     pub title: &'a [u8],
+    /// The open file is a protected one.
+    pub protected: bool,
     /// Displayed committed revision. New drafts have no revision yet.
     pub revision: u64,
     pub caret: usize,
@@ -306,7 +316,7 @@ pub struct Controller<'a, T> {
     /// Reset both directions whenever other draft bytes are loaded.
     history: History,
     /// The question of the system that waits for an answer.
-    asking: Option<u32>,
+    asking: Option<(u32, Question)>,
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -515,6 +525,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             list_scroll: self.list_scroll,
             contents,
             title: draft.map_or(&[], |d| d.name),
+            protected: self.document.is_project(),
             // Do not display a reused slot's private CAS base as the new
             // document's revision, or enable Delete before its first commit.
             revision: draft
@@ -765,10 +776,24 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     pub fn open(&mut self, object: u64) -> Result<(), Error> {
         self.dismiss_document_menu();
-        if let Err(error) = self.document.open(object) {
-            return Err(self.failed(Error::Storage(error)));
+        match self.document.open(object) {
+            Err(StorageError::ProjectDamaged) => self.recover(object, 1),
+            Err(error) => Err(self.failed(Error::Storage(error))),
+            Ok(()) => self.finish_open(None),
         }
-        self.finish_open(None)
+    }
+    /// Have the user decide if an older version replaces a damaged file.
+    /// Without one, and without a yes, the file stays as it is.
+    fn recover(&mut self, object: u64, selector: usize) -> Result<(), Error> {
+        match self.document.ask_recover(object, selector) {
+            Ok(number) => self.ask(number, Question::Recover(object, selector)),
+            Err(_) => Err(self.failed(Error::Storage(StorageError::ProjectDamaged))),
+        }
+    }
+    fn ask(&mut self, number: u32, question: Question) -> Result<(), Error> {
+        self.asking = Some((number, question));
+        self.status = Status::Asking;
+        self.invalidate()
     }
 
     fn finish_open(&mut self, expected: Option<u64>) -> Result<(), Error> {
@@ -820,6 +845,17 @@ impl<'a, T: Transport> Controller<'a, T> {
                 .map_err(|e| self.failed(Error::Storage(e)))?;
             return self.created();
         }
+        let object = self.free_object()?;
+        if let Err(error) = self
+            .document
+            .create_available(object, UI.new_document.as_bytes())
+        {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        self.created()
+    }
+    /// A place for a new ordinary document.
+    fn free_object(&mut self) -> Result<u64, Error> {
         // Allocation considers the complete granted domain, never a filtered view.
         let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self
@@ -832,23 +868,18 @@ impl<'a, T: Transport> Controller<'a, T> {
             .document
             .deleted(&mut deleted)
             .map_err(|e| self.failed(Error::Storage(e)))?;
-        let Some(object) = (0..PER_DOMAIN).find(|index| {
+        let free = (0..PER_DOMAIN).find(|index| {
             !all[..count]
                 .iter()
                 .any(|entry| entry.object as usize == *index)
                 && !deleted[..removed]
                     .iter()
                     .any(|entry| entry.object as usize == *index)
-        }) else {
-            return Err(self.failed(Error::NoFreeObject));
-        };
-        if let Err(error) = self
-            .document
-            .create_available(object as u64, UI.new_document.as_bytes())
-        {
-            return Err(self.failed(Error::Storage(error)));
+        });
+        match free {
+            Some(object) => Ok(object as u64),
+            None => Err(self.failed(Error::NoFreeObject)),
         }
-        self.created()
     }
     fn created(&mut self) -> Result<(), Error> {
         self.pending_accent = None;
@@ -1017,11 +1048,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(Error::InvalidInput);
         }
-        if write && self.document.is_project() {
-            self.status = Status::NotForProtected;
-            self.invalidate()?;
-            return Ok(false);
-        }
         if self.document.is_dirty() {
             self.status = Status::NeedsSave;
             self.invalidate()?;
@@ -1041,6 +1067,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.refuse_read_only()?;
         if !self.clean_operation(true)? {
             return Ok(());
+        }
+        if self.document.is_project() {
+            // Protected files have no groups. They can be exported instead.
+            if self.asking.is_some() {
+                return Ok(());
+            }
+            self.free_object()?;
+            return match self.document.ask_export() {
+                Ok(number) => self.ask(number, Question::Export),
+                Err(e) => Err(self.failed(Error::Storage(e))),
+            };
         }
         self.load_collections()?;
         let current = self
@@ -1199,21 +1236,27 @@ impl<'a, T: Transport> Controller<'a, T> {
         let selector = self.workspace.selected_history;
         if self.document.is_project() {
             if self.asking.is_none() {
-                let asked = self.document.ask_restore(stat.revision, selector);
-                self.asking = Some(asked.map_err(|e| self.failed(Error::Storage(e)))?);
-                self.status = Status::Asking;
+                return match self.document.ask_restore(stat.revision, selector) {
+                    Ok(number) => self.ask(number, Question::Restore),
+                    Err(e) => Err(self.failed(Error::Storage(e))),
+                };
             }
-            return self.invalidate();
+            return Ok(());
         }
         self.finish_restore(stat.revision, selector)
     }
-    /// Look once for the answer of the user. Leaving the versions, or choosing
-    /// another one, gives the question up.
+    /// Look once for the answer of the user. Leaving the screen, choosing
+    /// another version, or typing gives the question up.
     pub fn advance_question(&mut self) -> Result<(), Error> {
-        let Some(number) = self.asking else {
+        let Some((number, question)) = self.asking else {
             return Ok(());
         };
-        if self.screen != Screen::History {
+        let screen = match question {
+            Question::Restore => Screen::History,
+            Question::Recover(..) => Screen::Material,
+            Question::Export => Screen::Editor,
+        };
+        if self.screen != screen || self.document.is_dirty() {
             self.asking = None;
             return Ok(());
         }
@@ -1222,7 +1265,30 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Ok(());
         }
         self.asking = None;
+        if let Question::Recover(object, selector) = question {
+            return match allowed.and_then(|_| self.document.recover(object, selector)) {
+                Ok(revision) => {
+                    self.finish_open(None)?;
+                    self.status = Status::Restored { revision };
+                    Ok(())
+                }
+                // That older version is damaged too.
+                Err(StorageError::ProjectDamaged) => self.recover(object, selector + 1),
+                Err(StorageError::NotAllowed) => {
+                    Err(self.failed(Error::Storage(StorageError::ProjectDamaged)))
+                }
+                Err(e) => Err(self.failed(Error::Storage(e))),
+            };
+        }
         allowed.map_err(|e| self.failed(Error::Storage(e)))?;
+        if let Question::Export = question {
+            let object = self.free_object()?;
+            self.document
+                .export_project(object)
+                .map_err(|e| self.failed(Error::Storage(e)))?;
+            self.created()?;
+            return self.save();
+        }
         let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
         self.finish_restore(stat.revision, self.workspace.selected_history)
     }
@@ -1955,9 +2021,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let entry = *self.objects[..self.object_count]
                     .get(index)
                     .ok_or(Error::InvalidInput)?;
-                self.document
-                    .open_listed(&entry)
-                    .map_err(|e| self.failed(Error::Storage(e)))?;
+                match self.document.open_listed(&entry) {
+                    Err(StorageError::ProjectDamaged) => return self.recover(entry.object, 1),
+                    opened => opened.map_err(|e| self.failed(Error::Storage(e)))?,
+                }
                 self.finish_open(Some(entry.revision))?;
                 if matches!(focus, Focus::FileVersions(_)) {
                     self.show_history()?;

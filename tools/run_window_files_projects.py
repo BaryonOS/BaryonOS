@@ -8,8 +8,10 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 * it gets a new name: one that is too long is refused with a message, the next one is saved as
   revision 3 and is in the list after a cold start. The volume only has a neutral name for each
   protected file, and no name that was typed occurs on the disk;
-* with that file damaged, it is listed under its neutral name, only that file reports the damage
-  and the other one still opens;
+* its older version is shown. No shell can ask the user in this profile, so a restore is refused
+  and the disk stays the same;
+* with that file damaged, it is listed under its neutral name, only that file reports the damage,
+  the other one still opens, and an export of it is refused in the same way;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document.
 
@@ -54,6 +56,7 @@ SAYS = {
     "damaged": "4e486fbd5307b07c",  # This protected file is damaged. It was not opened.
     "unavailable": "9b4ae300f87bafce",  # Protected files are unavailable. Other files still work.
     "not allowed": "9304c9b7d97e7511",  # Not allowed. Nothing changed.
+    "no export": "1f750d0f38763353",  # The same, under the editor.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
@@ -296,6 +299,8 @@ def works(start, report: dict) -> None:
         files.says("damaged")
         files.keys("tab")
         files.opens(second)
+        files.keys("ctrl+g")  # export
+        files.says("no export")
         expect("disk with a damaged file", files.stop() == damaged, True)
     refused = projects.damaged_disks(saved)["keys-damaged"]
     with start("damaged-keys", refused) as files:
