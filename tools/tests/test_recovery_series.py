@@ -32,6 +32,21 @@ class RecoverySeries(unittest.TestCase):
                        "NET:STATUS:NIC:1", "NET:STATUS:LEASES:1")
         self.assertEqual((found.replacements, found.times["T3"]), (2, 5))
 
+    def test_the_display_needs_the_screen(self):
+        found = series.Points("display")
+        for now, line in enumerate((b"WINDOW:INITMASK:31", b"RECOVERY:T0:4", b"WINDOW:FAULT_SLOT:4",
+                                    b"WINDOW:PRESENTATION_RETIRED:1", b"WINDOW:RESTART_GENERATION:2",
+                                    b"WINDOW:INITMASK:31", b"NET:STATUS:NIC:1", b"NET:STATUS:LEASES:1"), 1):
+            found.line(line + b"\n", now)
+        self.assertEqual((found.ready, found.outcome, found.times), (True, None, {"T0": 2, "T1": 3, "T2": 4, "T3": 5}))
+        self.assertRegex(series.fault(7, CASE | {"component": "display"}, 1), r"^4 0 ")
+
+    def test_pictures_are_compared_by_pixel(self):
+        one = b"P6\n100 20\n255\n" + bytes(6000)
+        for pixels, expected in ((0, True), (2, True), (3, False)):
+            self.assertIs(series.same(one, one[:-3 * pixels or None] + b"\1\0\0" * pixels), expected)
+        self.assertFalse(series.same(one, one + b"\0"))
+
     def test_the_limit(self):
         self.assertEqual(points("RECOVERY:T0:8", "WINDOW:FAULT_SLOT:8", "SERVICE:LIMIT:8").outcome, "limited")
 
@@ -44,7 +59,7 @@ class RecoverySeries(unittest.TestCase):
 
     def test_other_cases_are_refused(self):
         series.check_cases({"cases": [CASE]})
-        for change in ({"component": "display"}, {"injection": "hang"}, {"load": "full"},
+        for change in ({"component": "volume"}, {"component": "display", "injection": "exit-repeated"}, {"injection": "hang"}, {"load": "full"},
                        {"storage_check": True}, {"expected": "limited"}):
             with self.assertRaises(ValueError):
                 series.check_cases({"cases": [CASE | change]})

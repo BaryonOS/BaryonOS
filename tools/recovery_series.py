@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Run one planned recovery-time series of the network service and record only facts.
+"""Run one planned recovery-time series of the network service or the display.
+It records only facts.
 
 PLAN and RUNS have the format of recovery_report.py, which judges the result.
 First build `test-window-session-net-recovery` and let
@@ -7,12 +8,15 @@ First build `test-window-session-net-recovery` and let
 command of that report with another fault, on a fresh disk and fresh firmware variables.
 
   injection  "exit" or "invalid-instruction", or the same with "-repeated" for a fault
-             in every replacement (expected "limited")
-  T0..T4     host monotonic time at which these serial lines arrive: RECOVERY:T0,
-             WINDOW:FAULT_SLOT or EXIT_SLOT, SERVICE:RESTART_SLOT, the new NIC record, the new lease
+             in every replacement (expected "limited"); the network service only
+  T0..T3     host monotonic time at which these serial lines arrive: RECOVERY:T0,
+             WINDOW:FAULT_SLOT or EXIT_SLOT, then for the network SERVICE:RESTART_SLOT and
+             the new NIC record, for the display PRESENTATION_RETIRED and RESTART_GENERATION
+  T4         network: the line of the new lease, which stands for the first correct answer;
+             no client request is made. Display: the menu is on the screen again after its
+             key, equal to a capture before the fault except for SAME of the pixels (clock)
 
-The lease stands for the first correct answer; no client request is made. Other tasks
-and saves are not checked, so tasks are 0 of 0 and lost_confirmed is null.
+Other tasks and saves are not checked, so tasks are 0 of 0 and lost_confirmed is null.
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 from common import BUILD, sha256_bytes
@@ -37,12 +42,15 @@ from run_network_dhcp import require_user_namespace
 import run_window_session_net as net
 import volume_disk
 
-SLOT = 8
+SLOTS = {"network": 8, "display": 4}
 KINDS = {"exit": 0, "invalid-instruction": 1}
 # Before the fault: start plus the latest injection tick. After it: ten times the 5 s target.
 START_S, RECOVERY_S = 90, 50
 TICKS = (1000, 3000)
 FAILURE = net.FAILURE
+MENU = "meta_l"
+# Share of the pixels that may differ: far below the menu, above the clock.
+SAME = 0.001
 
 
 def fault(seed: int, case: dict, run: int) -> str:
@@ -51,15 +59,17 @@ def fault(seed: int, case: dict, run: int) -> str:
     repeated = injection.endswith("-repeated")
     kind = KINDS[injection.removesuffix("-repeated")]
     tick = random.Random(f"{seed}/{case['case']}/{run}").randint(*TICKS)
-    return f"{SLOT} {kind} {tick} {9 if repeated else 1}"
+    return f"{SLOTS[case['component']]} {kind} {tick} {9 if repeated else 1}"
 
 
 class Points:
     """Turns timed serial lines of one start into the points and the outcome."""
 
-    def __init__(self):
+    def __init__(self, component: str = "network"):
+        self.slot, self.display = SLOTS[component], component == "display"
         self.times: dict[str, int] = {}
         self.outcome = None
+        self.ready = False
         self.replacements = 0
 
     def line(self, text: bytes, now: int) -> None:
@@ -67,17 +77,26 @@ class Points:
         if match is None or self.outcome:
             return
         name, value = match[1], int(match[2])
-        if name == b"RECOVERY:T0" and value == SLOT:
+        if name == b"WINDOW:INITMASK" and value == 31:
+            self.ready = True
+        if name == b"RECOVERY:T0" and value == self.slot:
             self.times.setdefault("T0", now)
         elif "T0" not in self.times:
             return
-        elif name in (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT") and value == SLOT:
+        elif name in (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT") and value == self.slot:
             self.times.setdefault("T1", now)
-        elif name == b"SERVICE:RESTART_SLOT" and value == SLOT:
+        elif self.display:
+            if name == b"WINDOW:PRESENTATION_RETIRED":
+                self.times.setdefault("T2", now)
+            elif name == b"WINDOW:RESTART_GENERATION" and "T2" in self.times:
+                self.times.setdefault("T3", now)
+                self.replacements += 1
+                self.ready = False
+        elif name == b"SERVICE:RESTART_SLOT" and value == self.slot:
             self.times.setdefault("T2", now)
             self.replacements += 1
             self.times.pop("T3", None)
-        elif name == b"SERVICE:LIMIT" and value == SLOT:
+        elif name == b"SERVICE:LIMIT" and value == self.slot:
             self.times.pop("T3", None)
             self.outcome = "limited"
         elif name == b"NET:STATUS:NIC" and value == 1 and "T2" in self.times:
@@ -85,6 +104,82 @@ class Points:
         elif name == b"NET:STATUS:LEASES" and value > 0 and "T3" in self.times:
             self.times["T4"] = now
             self.outcome = "recovered"
+
+
+def same(one: bytes, other: bytes) -> bool:
+    """Whether at most SAME of the pixels differ between two P6 captures."""
+    if len(one) != len(other) or one[:15] != other[:15] or not one.startswith(b"P6\n"):
+        return False
+    width, height = map(int, one.split(b"\n", 2)[1].split())
+    row, left = width * 3, int(SAME * width * height)
+    for at in range(len(one) - row * height, len(one), row):
+        a, b = one[at:at + row], other[at:at + row]
+        if a != b:
+            left -= sum(a[i:i + 3] != b[i:i + 3] for i in range(0, row, 3))
+            if left < 0:
+                return False
+    return True
+
+
+class Screen(threading.Thread):
+    """Captures the open menu before the fault and waits for the same picture after it."""
+
+    def __init__(self, directory: Path, process: subprocess.Popen, points: Points, end: float):
+        super().__init__(daemon=True)
+        self.directory, self.process, self.points, self.end = directory, process, points, end
+        self.found: int | None = None
+        self.cause = None
+
+    def capture(self) -> bytes:
+        path = self.directory / "screen.ppm"
+        self.qmp.command("screendump", {"filename": path.name})
+        return path.read_bytes()
+
+    def key(self, name: str) -> None:
+        self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": name}], "hold-time": 30})
+
+    def run(self) -> None:
+        descriptor = None
+        try:
+            self.qmp, descriptor = net.LinkControl._connect(self.directory, self.process, self.end)
+            self.measure()
+        except Exception as error:  # recorded as the cause of this run
+            if self.process.poll() is None:
+                self.cause = "screen-" + type(error).__name__.lower()
+        finally:
+            if descriptor is not None:
+                self.qmp.close()
+                os.close(descriptor)
+
+    def measure(self) -> None:
+        while not self.points.ready:
+            time.sleep(0.05)
+        time.sleep(1)
+        before = self.capture()
+        self.key(MENU)
+        time.sleep(1)
+        menu = self.capture()
+        self.key("esc")
+        if same(before, menu) or "T0" in self.points.times:
+            self.cause = "no-reference"
+            return
+        while "T3" not in self.points.times:
+            time.sleep(0.005)
+        # One press when the programs report ready, because the key also closes the menu.
+        # That report never sets T4; a wrong one costs this run at least two seconds.
+        while not self.points.ready:
+            time.sleep(0.002)
+        pressed = 0.0
+        while self.process.poll() is None:
+            if time.monotonic() - pressed > 2:
+                self.key(MENU)
+                pressed = time.monotonic()
+            # Captures without a pause double the time the guest needs to draw the menu.
+            time.sleep(0.05)
+            now = time.monotonic_ns()
+            if same(menu, self.capture()):
+                self.found = now
+                return
 
 
 def busy(cores: list[int]) -> int:
@@ -105,12 +200,18 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
         command = ["taskset", "-c", ",".join(map(str, cores)), *base["command"]]
         command[command.index("file:serial.txt")] = "stdio"
         command[base["fault"] + 3] = "name=opt/baryonos/fault,string=" + fault(seed, case, run)
-        points, log, rest = Points(), bytearray(), b""
+        points, log, rest = Points(case["component"]), bytearray(), b""
+        screen = None
         cause = None
+        if points.display:
+            command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
         before, began = busy(cores), time.monotonic()
         with (directory / "stderr.txt").open("wb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=net.environment(), stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=stderr)
+            if points.display:
+                screen = Screen(directory, process, points, began + START_S)
+                screen.start()
             try:
                 with selectors.DefaultSelector() as selector:
                     selector.register(process.stdout, selectors.EVENT_READ)
@@ -120,7 +221,14 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
                         if time.monotonic() >= end:
                             cause = "no-fault" if t0 is None else "timeout"
                             break
-                        if not selector.select(max(0, end - time.monotonic())):
+                        if screen and screen.found:
+                            points.times["T4"] = screen.found
+                            points.outcome = "recovered"
+                            break
+                        if screen and screen.cause:
+                            cause = screen.cause
+                            break
+                        if not selector.select(max(0, min(end - time.monotonic(), 0.02 if screen else end))):
                             continue
                         data = os.read(process.stdout.fileno(), 65536)
                         now = time.monotonic_ns()
@@ -171,7 +279,7 @@ def load_base(plan: dict) -> dict:
 def check_cases(plan: dict) -> None:
     for case in plan["cases"]:
         repeated = case["injection"].endswith("-repeated")
-        if (case["component"] != "network" or case["injection"].removesuffix("-repeated") not in KINDS
+        if (case["component"] not in SLOTS or repeated and case["component"] == "display" or case["injection"].removesuffix("-repeated") not in KINDS
                 or case["load"] != "idle" or case["storage_check"]
                 or case["expected"] != ("limited" if repeated else "recovered")):
             raise ValueError(f"this runner cannot perform case {case['case']}")
