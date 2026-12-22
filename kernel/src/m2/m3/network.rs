@@ -915,7 +915,7 @@ pub(super) mod link {
         // Open down window: TX submissions and (RX, TX) publications at its start.
         window: Option<(u64, (u16, u16))>,
         refused: (bool, bool, bool),
-        exhausted: Option<u64>,
+        pub(super) exhausted: Option<u64>,
         counters: Counters,
         /// Ticks of the last real down and up edges (N02-T3b ordering proof).
         #[cfg(feature = "test-net-link-edges")]
