@@ -773,13 +773,22 @@ fn install(
     Ok(slot)
 }
 
-/// Retire (the same item): erase the manifest of a verified recovery image below
+/// Retire (the same item): erase the verified manifest of a recovery image below
 /// the committed floor, once the other slot qualifies. A failure is reported and
 /// the next boot tries again: the slot is below the floor and never selected.
 #[cfg(feature = "product-boot-test")]
 fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scratch: u64) {
     let floor = (uefi_floor != 0).then_some(uefi_floor);
-    let Some(slot) = update_core::trial::retire_target(&views(slots), floor) else {
+    // A damaged image is no entry in `slots`; its verified manifest is enough to erase it.
+    let known = core::array::from_fn(|i| {
+        slots[i].or_else(|| {
+            let verify = update_core::test_policy::verify_recovery;
+            manifest(store, recovery_manifest_sector(i as u8), scratch, verify)
+                .ok()
+                .filter(|m| m.version < uefi_floor)
+        })
+    });
+    let Some(slot) = update_core::trial::retire_target(&views(&known), floor) else {
         return;
     };
     let sector = recovery_manifest_sector(slot);

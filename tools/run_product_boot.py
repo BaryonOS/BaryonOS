@@ -201,6 +201,9 @@ CHAINS = {
                         (None, (RETIRED, *final(3)), RUNS), PLAIN],
     # Boot after the confirmation: 1 UEFI floor (the commit point), 2 Retire, 3 FLOOR, 4 TRIAL.
     "finish-cut-1": [START, "confirm", ("1P", ("BOOT:CUT",), CUT), FINISH, PLAIN],
+    # The old recovery image breaks before Retire: its manifest goes all the same, and the last boot is ordinary.
+    "finish-damaged": [START, "confirm", ("1P", ("BOOT:CUT",), CUT), "damage-0",
+                       (None, ("BOOT:RECOVERY:0:REJECTED:DIGEST", *FINISH[1]), RUNS), PLAIN],
     "finish-cut-2": [START, "confirm", ("2P", (RETIRED, "BOOT:CUT"), CUT), (None, final(2), RUNS), PLAIN],
     "finish-cut-3": [START, "confirm", ("3P", (RETIRED, "BOOT:CUT"), CUT), (None, final(2), RUNS), PLAIN],
     "finish-cut-4": [START, "confirm", ("4P", (RETIRED, "BOOT:CUT"), CUT), PLAIN],
@@ -459,6 +462,10 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
                 floors = (1, floors[1])
             elif step in ("tpm-out", "tpm-in"):
                 present = step == "tpm-in"
+            elif step == "damage-0":
+                store = bytearray((state_dir / "store.img").read_bytes())
+                ru.mutate(store, [("flip_image", "recovery-0", 1000)])
+                (state_dir / "store.img").write_bytes(store)
             elif step == "unenroll":
                 enrollment = None
             else:
