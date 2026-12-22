@@ -38,7 +38,7 @@ pub struct Entry {
     name_length: usize,
 }
 impl Entry {
-    /// Not authenticated, unless the project is open.
+    /// Authenticated. Empty for a damaged project.
     pub fn name(&self) -> &[u8] {
         &self.name[..self.name_length]
     }
@@ -134,15 +134,12 @@ impl<T: Transport> Client<T> {
         let (r, _) = self.exchange(Header { version, ..h }, &[], &mut [])?;
         Ok(self.follow(object, &r))
     }
-    pub fn rename(&mut self, object: u64, revision: u64, title: &str) -> Result<u64> {
-        self.change(op::RENAME, object, revision, title.as_bytes())
-    }
     pub fn trash(&mut self, object: u64, revision: u64) -> Result<u64> {
-        self.change(op::TRASH, object, revision, &[])
+        self.change(op::TRASH, object, revision)
     }
     /// The encrypted bytes stay on the disk until the space is used again.
     pub fn purge(&mut self, object: u64, revision: u64) -> Result<u64> {
-        self.change(op::PURGE, object, revision, &[])
+        self.change(op::PURGE, object, revision)
     }
     /// Read `part` of the open project into `out` and return its length.
     pub fn read(&mut self, part: u8, out: &mut [u8]) -> Result<usize> {
@@ -176,7 +173,7 @@ impl<T: Transport> Client<T> {
     /// next one starts. The part is complete at the end of `bytes`.
     pub fn put(&mut self, part: u8, bytes: &[u8], offset: usize) -> Result<usize> {
         let (_, h) = self.current(op::PUT)?;
-        let end = bytes.len().min(offset + DATA);
+        let end = bytes.len().min(offset.saturating_add(DATA));
         let h = Header {
             part,
             total: u32::try_from(bytes.len()).map_err(|_| Error::TooLarge)?,
@@ -189,10 +186,11 @@ impl<T: Transport> Client<T> {
     }
     /// Ask the service to store the complete parts, without waiting for it. An
     /// image that is already in the project stays when none was sent. The
-    /// caller keeps its text until `committed` gives a revision.
-    pub fn commit(&mut self) -> Result<()> {
+    /// caller keeps its text until `committed` gives a revision. An empty
+    /// `title` keeps the name. When no part was sent, only the name changes.
+    pub fn commit(&mut self, title: &str) -> Result<()> {
         let (object, mut h) = self.current(op::SAVE)?;
-        self.post(&mut h, &[])?;
+        self.post(&mut h, title.as_bytes())?;
         self.saving = Some((object, h, self.budget));
         Ok(())
     }
@@ -220,7 +218,15 @@ impl<T: Transport> Client<T> {
                 offset = self.put(part, bytes, offset)?;
             }
         }
-        self.commit()?;
+        self.commit("")?;
+        self.finish()
+    }
+    /// Only change the name of the open project.
+    pub fn rename(&mut self, title: &str) -> Result<u64> {
+        self.commit(title)?;
+        self.finish()
+    }
+    fn finish(&mut self) -> Result<u64> {
         loop {
             if let Some(revision) = self.committed()? {
                 return Ok(revision);
@@ -244,9 +250,9 @@ impl<T: Transport> Client<T> {
         let (r, _) = self.exchange(h, data, &mut [])?;
         Ok(self.follow(h.object, &r))
     }
-    fn change(&mut self, op: u8, object: u64, revision: u64, data: &[u8]) -> Result<u64> {
+    fn change(&mut self, op: u8, object: u64, revision: u64) -> Result<u64> {
         Ok(self
-            .exchange(at(op, object, revision), data, &mut [])?
+            .exchange(at(op, object, revision), &[], &mut [])?
             .0
             .revision)
     }
@@ -272,7 +278,7 @@ impl<T: Transport> Client<T> {
     fn lost(&mut self, op: u8) -> Error {
         let gone = self.broken();
         match op {
-            op::SAVE | op::RESTORE | op::RECOVER | op::RENAME..=op::UNTRASH => {
+            op::SAVE | op::RESTORE | op::RECOVER | op::TRASH..=op::UNTRASH => {
                 Error::Refused(Status::Uncertain)
             }
             _ => gone,

@@ -100,7 +100,7 @@ def expected(keys: list[int], serving: int, status: int, found: int, saved: int,
 
 
 def works(found: int, *, fresh: bool = False) -> dict:
-    return expected([1, 2] if fresh else [2], 1, 1, found, (found or 1) + 1)
+    return expected([1, 2] if fresh else [2], 1, 1, found, (found or 1) + 2)
 
 
 REFUSED = expected([3], 2, 2, 0, 0)
@@ -150,7 +150,7 @@ def cuts(blank: bytes, log: list[tuple[int, bytes]], final: bytes) -> tuple[dict
     if disks[-1] != final:
         raise ValueError("the write log does not reproduce the disk")
     order = list(dict.fromkeys(states))
-    if order != sorted(order) or order != [(0, 0), (1, 0), (1, 1), (1, 2)]:
+    if order != sorted(order) or order != [(0, 0), (1, 0), (1, 1), (1, 2), (1, 3)]:
         raise ValueError(f"unexpected order of durable states {order}")
     chosen, summary = {}, []
     for state in order:
@@ -291,10 +291,10 @@ def main() -> int:
         jobs["keys-lost"] = (broken["keys-lost"], expected([1, 2], 1, 0, 0, 0, ACCESS))
         jobs["project-damaged"] = (broken["project-damaged"], expected([2], 1, 0, 0, 0, DAMAGED))
         with ThreadPoolExecutor(WORKERS) as pool:
-            again = pool.submit(lambda: start("restart-2", start("restart-1", first, works(2)), works(3)))
+            again = pool.submit(lambda: start("restart-2", start("restart-1", first, works(3)), works(5)))
             running = {name: pool.submit(start, name, *job) for name, job in jobs.items()}
             after = {name: job.result() for name, job in running.items()}
-            if objects(again.result()) != (1, 4):
+            if objects(again.result()) != (1, 7):
                 raise ValueError("the restarts did not keep every saved revision")
         for name, image in broken.items():
             if name != "keys-lost" and after[name] != image:

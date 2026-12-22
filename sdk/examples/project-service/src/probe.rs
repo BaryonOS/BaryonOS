@@ -1,7 +1,8 @@
-//! The TEST client in place of Files. The text follows from the revision
-//! alone, so any boot can check what an earlier boot or a power cut left.
+//! The TEST client in place of Files. The name says which text belongs to the
+//! stored revision, so any boot can check what an earlier boot or a power cut
+//! left: revision n is `Saved n` with text n, or `Renamed n` with text n - 1.
 use alloc::{format, string::String, vec::Vec};
-use byuf_service::wire::{op, part, Header, Status, DATA, HEADER};
+use byuf_service::wire::{op, part, Header, Listed, Status, DATA, HEADER};
 
 /// First object of the project domain.
 pub const OBJECT: u64 = 24;
@@ -73,12 +74,21 @@ impl<L: Link> Client<'_, L> {
             };
             self.must(h, chunk)?;
         }
-        self.must(of(op::SAVE), b"")?;
+        self.name("Saved", revision)
+    }
+    /// Store what was sent under a name with the new revision.
+    fn name(&mut self, word: &str, revision: u64) -> Option<()> {
+        self.must(of(op::SAVE), format!("{word} {revision}").as_bytes())?;
         (self.revision == revision).then_some(())
     }
-    /// The stored text must be exactly the text of the open revision.
+    /// The stored text must be exactly the one that belongs to the name.
     fn check(&mut self) -> Option<()> {
-        let expected = text(self.revision);
+        let (_, listed) = self.exact(at(op::LIST), b"")?.ok()?;
+        let (_, name) = Listed::decode(&listed)?;
+        let expected = [("Saved", 0), ("Renamed", 1)]
+            .iter()
+            .find(|(word, _)| name == format!("{word} {}.byuf", self.revision).as_bytes())
+            .map(|(_, older)| text(self.revision - older))?;
         let mut all: Vec<u8> = Vec::new();
         loop {
             let h = Header {
@@ -166,6 +176,8 @@ pub fn run(link: &mut impl Link) -> Result<u64, u64> {
 
     let next = c.revision + 1;
     c.save(next).ok_or(17u64)?;
+    let next = next + 1;
+    c.name("Renamed", next).ok_or(23u64)?;
     c.link.report(SAVED, next);
     c.must(of(op::CLOSE), b"").ok_or(18u64)?;
     c.must(at(op::OPEN), b"").ok_or(19u64)?;

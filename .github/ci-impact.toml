@@ -216,6 +216,30 @@ when = "root"
 inputs = ["tools/update-keys/**"]
 evidence = ["tools/update-tool/tests/roundtrip.rs:305"]
 
+[[crate_escape]]
+crate = "sdk/byuf-service"
+when = "root"
+inputs = ["sdk/byuf-project/tests/common/mod.rs", "sdk/byuf-project/tests/pixel.png"]
+evidence = ["sdk/byuf-service/tests/client.rs:2", "sdk/byuf-service/tests/client.rs:29", "sdk/byuf-service/tests/protocol.rs:2", "sdk/byuf-service/tests/protocol.rs:52"]
+
+[[crate_escape]]
+crate = "sdk/examples/network-service"
+when = "root"
+inputs = ["sdk/examples/system/src/support.rs"]
+evidence = ["sdk/examples/network-service/src/client.rs:5", "sdk/examples/network-service/src/service.rs:6"]
+
+[[crate_escape]]
+crate = "sdk/examples/project-service"
+when = "always"
+inputs = ["sdk/byuf-project/tests/common/mod.rs", "sdk/examples/system/src/support.rs"]
+evidence = ["sdk/examples/project-service/tests/process.rs:2", "sdk/examples/project-service/src/native.rs:2"]
+
+[[crate_escape]]
+crate = "services/system-sound"
+when = "root"
+inputs = ["ui/sounds/1.3.0/native/pcm/**"]
+evidence = ["services/system-sound/tests/sound.rs:21"]
+
 [[workflow]]
 path = ".github/workflows/app-management-quality.yml"
 owner = "ci-owner"
@@ -553,6 +577,16 @@ id = "net-fetch"
 check_name = "component-quality (net-fetch)"
 matrix = { component = "net-fetch", manifest = "services/net-fetch/Cargo.toml", toolchain = "1.100.0", features = "--features native" }
 cargo = ["services/net-fetch/Cargo.toml"]
+evidence = []
+
+[[workflow.job.variant]]
+# Small suites that no other job runs; they share one runner. Host-only: no freestanding library.
+id = "small-suites"
+check_name = "component-quality (small-suites)"
+matrix = { component = "small-suites", manifest = "crates/background-job-core/Cargo.toml crates/firmware-descriptor-core/Cargo.toml crates/install-plan/Cargo.toml crates/notification-core/Cargo.toml crates/system-journal/Cargo.toml experiments/ai/model-format/Cargo.toml experiments/quantum/native/Cargo.toml sdk/examples/audio-player/Cargo.toml sdk/examples/ipc-wait-probe/Cargo.toml services/auth/Cargo.toml services/system-sound/Cargo.toml experiments/byuf/host/Cargo.toml sdk/examples/network-service/Cargo.toml sdk/examples/project-service/Cargo.toml services/pdf-render/Cargo.toml", scalar = "crates/background-job-core/Cargo.toml crates/firmware-descriptor-core/Cargo.toml crates/install-plan/Cargo.toml crates/notification-core/Cargo.toml crates/system-journal/Cargo.toml experiments/ai/model-format/Cargo.toml experiments/quantum/native/Cargo.toml sdk/examples/audio-player/Cargo.toml sdk/examples/ipc-wait-probe/Cargo.toml services/auth/Cargo.toml services/system-sound/Cargo.toml", toolchain = "1.100.0" }
+cargo = ["crates/background-job-core/Cargo.toml", "crates/firmware-descriptor-core/Cargo.toml", "crates/install-plan/Cargo.toml", "crates/notification-core/Cargo.toml", "crates/system-journal/Cargo.toml", "experiments/ai/model-format/Cargo.toml", "experiments/quantum/native/Cargo.toml", "sdk/examples/audio-player/Cargo.toml", "sdk/examples/ipc-wait-probe/Cargo.toml", "services/auth/Cargo.toml", "services/system-sound/Cargo.toml", "experiments/byuf/host/Cargo.toml", "sdk/examples/network-service/Cargo.toml", "sdk/examples/project-service/Cargo.toml"]
+# Its vendored patch table is outside the Cargo closure.
+inputs = ["services/pdf-render/**"]
 evidence = []
 
 [[workflow]]
