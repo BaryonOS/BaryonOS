@@ -34,7 +34,7 @@ mod retirement;
 mod services;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_silence.rs"]
-mod silence;
+pub(super) mod silence;
 
 const INIT: usize = 0;
 const KEY: usize = 1;

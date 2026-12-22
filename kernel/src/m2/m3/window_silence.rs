@@ -6,7 +6,7 @@ use super::*;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use system_journal::{FaultClass, RestartOutcome};
 
-/// Ticks of 10 ms. Provisional: short KVM runs under load stayed below 10.
+/// Ticks of 10 ms. Provisional: short KVM runs under load stayed far below it.
 /// The endurance runs decide the limit per service before anything acts on it.
 const LIMIT: u64 = 100;
 
@@ -14,11 +14,19 @@ const LIMIT: u64 = 100;
 static CALLED: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 static REPORTED: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 
+/// At every kernel call of the process in `slot` (m3.rs, vector 128), so that the
+/// time is counted and not sampled at a tick.
+pub(in crate::m2::m3) fn called(slot: usize, cpu_ticks: u64) {
+    if let Some(called) = CALLED.get(slot) {
+        called.store(cpu_ticks, Relaxed);
+    }
+}
+
 pub(super) fn poll(s: &State) {
     for (slot, p) in s.processes[..SLOTS].iter().enumerate() {
         let called = CALLED[slot].load(Relaxed);
-        // Vector 128 is a kernel call; a lower count means a new process in this slot.
-        if p.context[15] == 128 || p.cpu_ticks < called || p.status == Status::Dead {
+        // A lower count means a new process in this slot.
+        if p.cpu_ticks < called || p.status == Status::Dead {
             CALLED[slot].store(p.cpu_ticks, Relaxed);
             continue;
         }
