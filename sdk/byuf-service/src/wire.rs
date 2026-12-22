@@ -20,10 +20,6 @@ pub mod op {
     pub const READ: u8 = 5;
     /// data = exact term -> `total` is 1 when found, otherwise 0.
     pub const SEARCH: u8 = 6;
-    /// `part`, `object` = free destination, data = name -> `version` = its
-    /// revision. `handle` is 0 when the project could not be opened again.
-    /// Needs a matching APPROVE_EXPORT.
-    pub const EXPORT: u8 = 7;
     /// `version` = content revision the user chose -> new `handle`, `revision`.
     /// Needs a matching APPROVE_RESTORE.
     pub const RESTORE: u8 = 8;
@@ -33,9 +29,35 @@ pub mod op {
     /// Shell only, after the user confirmed: `object`, its current `revision`
     /// and the `version` to restore. One attempt uses it up.
     pub const APPROVE_RESTORE: u8 = 11;
-    /// Shell only, after the user confirmed: `object`, its current `revision`,
-    /// `part`, `version` = destination object and data = destination name.
-    pub const APPROVE_EXPORT: u8 = 12;
+    /// RESTORE for a project that cannot be opened, because its current version
+    /// is damaged or not authentic: `object`, its current `revision` and the
+    /// `version` to restore -> `handle`, new `revision`. `Invalid` when the
+    /// project does open. Needs a matching APPROVE_RESTORE directly before it,
+    /// given while no project was open.
+    pub const RECOVER: u8 = 13;
+    /// Client or shell: `object` -> `part` = its `state`, `revision`, `version`
+    /// = content revision, `total` = stored bytes, data = `Listed`. Reads no
+    /// contents, so the name comes from the volume and is not authenticated.
+    /// When no object is `FREE`, emptying the trash makes room.
+    pub const LIST: u8 = 14;
+    /// `object`, `revision`, data = title -> new `revision`. This and the next
+    /// two never touch the open project: `Busy` when it is the same object.
+    pub const RENAME: u8 = 15;
+    /// `object`, `revision` -> new `revision`. Works for a damaged project too.
+    pub const TRASH: u8 = 16;
+    /// `object` in the trash, its `revision` -> new `revision`. Frees the space.
+    /// The encrypted bytes stay on the disk until the space is used again.
+    pub const PURGE: u8 = 17;
+    /// `object` in the trash, its `revision` -> `handle`, new `revision`.
+    pub const UNTRASH: u8 = 18;
+}
+/// What LIST found.
+pub mod state {
+    pub const FREE: u8 = 0;
+    pub const STORED: u8 = 1;
+    /// Open now, so this exact revision was authenticated.
+    pub const OPEN: u8 = 2;
+    pub const TRASH: u8 = 3;
 }
 pub mod part {
     pub const MARKDOWN: u8 = 1;
@@ -72,7 +94,7 @@ pub enum Status {
     Unavailable = 13,
     /// The user has not confirmed exactly this request in the trusted shell.
     NotApproved = 14,
-    /// The export destination already holds an object. The project stays open.
+    /// The object already holds a project, or one in the trash.
     Occupied = 15,
 }
 
@@ -107,13 +129,49 @@ fn fields(op: u8) -> Option<u8> {
         op::SAVE | op::CLOSE => HANDLE,
         op::READ => HANDLE | PART | RANGE,
         op::SEARCH => HANDLE | BODY,
-        op::EXPORT => HANDLE | PART | OBJECT | BODY,
         op::RESTORE => HANDLE | VERSION,
         op::LOCK => 0,
-        op::APPROVE_RESTORE => OBJECT | REVISION | VERSION,
-        op::APPROVE_EXPORT => OBJECT | REVISION | PART | VERSION | BODY,
+        op::APPROVE_RESTORE | op::RECOVER => OBJECT | REVISION | VERSION,
+        op::LIST => OBJECT,
+        op::RENAME => OBJECT | REVISION | BODY,
+        op::TRASH | op::PURGE | op::UNTRASH => OBJECT | REVISION,
         _ => return None,
     })
+}
+
+/// The data of a LIST reply: this fixed part, then the name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Listed {
+    /// Content revisions that RESTORE can bring back, newest first, or 0.
+    pub retained: [u64; 2],
+    /// Volume clock of the last change.
+    pub modified: u64,
+}
+pub const LISTED: usize = 24;
+
+impl Listed {
+    pub fn encode(&self) -> [u8; LISTED] {
+        let mut b = [0; LISTED];
+        b[..8].copy_from_slice(&self.retained[0].to_le_bytes());
+        b[8..16].copy_from_slice(&self.retained[1].to_le_bytes());
+        b[16..].copy_from_slice(&self.modified.to_le_bytes());
+        b
+    }
+    /// The fixed part and the name.
+    pub fn decode(data: &[u8]) -> Option<(Self, &[u8])> {
+        let (b, name) = data.split_first_chunk::<LISTED>()?;
+        let at = |i: usize| {
+            b[i..i + 8]
+                .iter()
+                .rev()
+                .fold(0, |n, x| n << 8 | u64::from(*x))
+        };
+        let listed = Self {
+            retained: [at(0), at(8)],
+            modified: at(16),
+        };
+        Some((listed, name))
+    }
 }
 
 impl Header {

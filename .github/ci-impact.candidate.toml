@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 43
+revision = 44
 
 [policy]
 mode = "select"
@@ -637,6 +637,22 @@ variant = [
   { id = "volume", check_name = "kvm-pilot-volume", matrix = { gate = "volume" }, evidence = ["kvm-pilot-volume"] },
   { id = "window", check_name = "kvm-pilot-window", matrix = { gate = "window" }, evidence = ["kvm-pilot-window"] },
 ]
+
+[[workflow]]
+# Manual replay of one test before and after a commit on main; never a gate, never selected.
+path = ".github/workflows/test-replay.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch"]
+obligation = []
+
+[[workflow.job]]
+id = "test-replay"
+class = "manual"
+activation = "dispatch"
+condition = "${{ github.ref == 'refs/heads/main' }}"
+timeout_minutes = 45
+evidence = []
 
 [[workflow]]
 path = ".github/workflows/materiaal-probe.yml"

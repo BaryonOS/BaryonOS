@@ -95,6 +95,11 @@ class BuildProfiles(unittest.TestCase):
                     self.assertEqual(record["message"]["message"], diagnostic)
                     self.assertIn("build", check["stderr"])
 
+    def test_optimised_host_checks_keep_assertions_and_overflow_checks(self):
+        self.assertEqual(update_gate.HOST_PROFILE, {
+            "CARGO_PROFILE_TEST_OPT_LEVEL": "3", "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+            "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true"})
+
     def test_signed_loader_requires_an_explicit_policy_profile(self):
         with self.assertRaisesRegex(ValueError, "no configured policy"):
             update_build.build(loader_feature="signed-boot")

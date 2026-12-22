@@ -1699,6 +1699,19 @@ python3() {
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
 
+    def test_disk_gates_keep_their_images_in_memory(self):
+        """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        mount = action["runs"]["steps"][-1]
+        self.assertEqual(mount["if"], "${{ inputs.run-in-memory == 'true' }}")
+        self.assertIn('tmpfs "$NOS_BUILD_DIR/run"', mount["run"])
+        for name, job in (("milestone-acceptance", "milestone-acceptance"),
+                          ("storage-resilience", "s08"), ("volume-acceptance", "m6e")):
+            job = self.workflows[f".github/workflows/{name}.yml"]["jobs"][job]
+            setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
+            self.assertEqual(setup["with"], {"run-in-memory": "true"})
+            self.assertIn("NOS_BUILD_DIR", job["env"])
+
     def test_checked_profile_is_local_to_rust_coverage(self):
         ci = self.workflows[".github/workflows/ci.yml"]
         steps = ci["jobs"]["host-quality"]["steps"]
@@ -3444,6 +3457,18 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertRegex(commands, rf"cargo \+1\.100\.0 {operation}\b")
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
+
+    def test_update_host_tests_are_optimised_with_their_checks_on(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/signed-updates.yml").read_text(encoding="utf-8")
+        line, = (line for line in workflow.replace("\\\n", " ").splitlines() if "test-policy-envelope-probe" in line)
+        command = shlex.split(line)
+        cargo = command.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]),
+                         {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
+        self.assertEqual(command[cargo:], [
+            "cargo", "+1.100.0", "test", "--offline", "--locked", "-p", "update-core", "-p", "update-tool",
+            "--features", "update-core/test-policy-envelope-probe",
+        ])
 
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]

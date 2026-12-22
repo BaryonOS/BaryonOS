@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "4c863d92c1b6d3a1702e0c15cc8c5cc674ea96a5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/update-gate-host-optimised",
+  "task": "Compile the host checks of the signed update gate with optimisation",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The signed update gate compiles its Rust host tests with optimisation level 3, with debug assertions and overflow checks on. The same 116 tests and 18 native stages run. No criterion or acceptance requirement changes."
+}
