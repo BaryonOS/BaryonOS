@@ -712,7 +712,9 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
     let mut c = Client::start(&host, &mut mem, 1, true);
     c.create(0, b"one");
     let before = host.borrow().disk.0.clone();
-    c.save(b"two").unwrap();
+    c.put(part::MARKDOWN, b"two");
+    c.call(header(op::SAVE, 0, 0), b"Pears").unwrap();
+    assert_eq!(c.list(CLIENT, 0).4, b"Pears.byuf");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     let new = (volume_core::DATA_START as usize..before.len())
         .find(|i| before[*i] != host.borrow().disk.0[*i])
@@ -737,6 +739,10 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
     assert_eq!(c.revision, 3);
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
     assert_eq!(c.read(part::PNG).unwrap(), PNG);
+    // It comes back with the name it had, not with the one of the damaged version.
+    assert_eq!(c.list(CLIENT, 0).4, b"Orchard.byuf");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.list(CLIENT, 0).4, b"Orchard.byuf");
 }
 
 /// Another program replaced the project. Returns the client that made it.
