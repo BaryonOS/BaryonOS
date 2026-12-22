@@ -80,9 +80,6 @@ fn readable(p: u8) -> Result<Part> {
         _ => Err(Status::Invalid),
     }
 }
-/// Stored instead of the index when that does not fit or has no words. SEARCH
-/// then reads the text. It cannot be mistaken for a word.
-const NO_INDEX: &str = "-";
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -121,11 +118,6 @@ fn room(length: usize) -> Result<Bytes> {
     b.try_reserve_exact(length)
         .map_err(|_| Status::Unavailable)?;
     Ok(b)
-}
-fn word(data: &[u8]) -> Result<String> {
-    let word = text(data)?;
-    let whole = word.chars().all(char::is_alphanumeric);
-    whole.then(|| lower(word).collect()).ok_or(Status::Invalid)
 }
 fn text(data: &[u8]) -> Result<&str> {
     core::str::from_utf8(data)
@@ -338,8 +330,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 (reply.total, n) = self.read(h, out)?;
             }
             op::SEARCH => {
-                self.stored(h)?;
-                reply.total = self.search(&word(data)?)?.into();
+                reply.total = self.search(h.object, text(data)?)?.into();
             }
             op::RESTORE => {
                 let allowed = self.allowed(ask::RESTORE);
@@ -796,25 +787,34 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             saved = store(&full);
         }
         if matches!(saved, Err(Error::Format(Format::TooLarge))) {
+            // This cannot be mistaken for a word.
             saved = store(b"-\t0\n");
         }
         let revision = revision(self.done(saved)?);
         self.follow(object, revision, name)
     }
 
-    fn search(&mut self, word: &str) -> Result<bool> {
-        for term in [word, NO_INDEX] {
-            let found = self.broker.search(&mut self.doc, term);
-            if self.done(found)? {
-                if term == word {
-                    return Ok(true);
-                }
-                let markdown = self.load(Part::Markdown)?;
-                let text = core::str::from_utf8(&markdown).map_err(|_| Status::Damaged)?;
-                return Ok(words(text).any(|w| lower(w).eq(word.chars())));
+    /// Whether the stored text contains `query`, with every character in lower
+    /// case. No project need be open, and an open one stays open.
+    fn search(&mut self, object: u64, query: &str) -> Result<bool> {
+        let slot = self.doc.slot(object);
+        let Slot::Stored(stat) = self.apart(slot)? else {
+            return Err(Status::Missing);
+        };
+        let text = self.broker.stored_text(&mut self.doc, object, &stat);
+        // One damaged project says nothing about the others.
+        let text = text.map_err(|e| {
+            if unreadable(&e) {
+                Status::Damaged
+            } else {
+                status(e)
             }
-        }
-        Ok(false)
+        })?;
+        let text = core::str::from_utf8(&text).map_err(|_| Status::Damaged)?;
+        Ok(text.char_indices().any(|(at, _)| {
+            let mut rest = lower(&text[at..]);
+            lower(query).all(|c| rest.next() == Some(c))
+        }))
     }
     fn load(&mut self, part: Part) -> Result<Bytes> {
         let bytes = self
