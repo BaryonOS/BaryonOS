@@ -306,11 +306,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 };
                 self.broker.select(h.object);
                 let restored = self.broker.undelete(&mut self.doc, &deleted, rng);
-                let restored = self.done(restored);
-                if restored.is_err() {
-                    self.end();
-                }
-                self.issue(h.object, revision(restored?))?;
+                self.resume(h.object, restored)?;
             }
             op::NEW => {
                 self.vacant()?;
@@ -375,11 +371,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                     Ok(()) => self.broker.restore(&mut self.doc, grant, None, rng),
                     Err(e) => Err(e.into()),
                 };
-                let restored = self.done(restored);
-                if restored.is_err() {
-                    self.end();
-                }
-                self.issue(h.object, revision(restored?))?;
+                self.resume(h.object, restored)?;
             }
             op::CLOSE => {
                 self.current(h)?;
@@ -424,6 +416,24 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         let name = self.broker.name(&mut self.doc);
         let name = self.done(name)?;
         self.follow(object, revision, name)
+    }
+    /// Follow a project that was not open and is stored again. A failure after
+    /// that is uncertain: the other answers mean that nothing changed.
+    fn resume(
+        &mut self,
+        object: u64,
+        restored: core::result::Result<SaveOutcome, Error>,
+    ) -> Result<()> {
+        let result = match self.done(restored) {
+            Ok(outcome) => self
+                .issue(object, revision(outcome))
+                .map_err(|_| Status::Uncertain),
+            Err(e) => Err(e),
+        };
+        if result.is_err() {
+            self.end();
+        }
+        result
     }
     /// Replace the handle. Every new revision gets a new one.
     fn follow(&mut self, object: u64, revision: u64, name: String) -> Result<()> {

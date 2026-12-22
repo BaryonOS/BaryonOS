@@ -66,6 +66,7 @@ fn host() -> Shared {
         volume: VolumeService::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
         ticks: 0,
@@ -894,6 +895,55 @@ fn an_unreadable_current_version_can_be_replaced_by_an_older_one() {
     let mut c = Client::start(&host, &mut mem, 2, true);
     c.open(0).unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
+}
+
+/// A restore can be stored when a later step fails. Files must then not hear
+/// that nothing changed.
+#[test]
+fn a_stored_restore_is_never_reported_as_refused() {
+    for op in [op::UNTRASH, op::RECOVER] {
+        let mut uncertain = 0;
+        for limit in 0.. {
+            let host = host();
+            let mut mem = buffers();
+            let mut c = Client::projects(&host, &mut mem);
+            c.create(FIRST, b"one");
+            c.save(b"two").unwrap();
+            c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+            let mut h = Header {
+                revision: 3,
+                ..header(op, 0, FIRST)
+            };
+            if op == op::UNTRASH {
+                assert!(c.on(op::TRASH, FIRST, 2, b"").is_ok());
+            } else {
+                let mut other = buffers();
+                let mut files = document_in(&host, &mut other, PROJECT_DOMAIN);
+                files.open(FIRST).unwrap();
+                files.replace_contents(b"garbage").unwrap();
+                files.save().unwrap();
+                h.version = 2;
+                c.allow(ask::RECOVER, FIRST, 3, 2);
+            }
+            {
+                let mut host = host.borrow_mut();
+                host.unseal_limit = host.unsealed.len() + limit;
+            }
+            let result = c.exact(h, b"").map(|(r, _)| r.revision);
+            host.borrow_mut().unseal_limit = usize::MAX;
+            let stored = c.list(FIRST).1 == 4;
+            match result {
+                Ok(new) => {
+                    assert!(stored && new == 4);
+                    break;
+                }
+                Err(e) => assert_eq!(stored, e == Status::Uncertain as u8, "{op} {limit} {e}"),
+            }
+            uncertain += usize::from(stored);
+            assert!(c.open(FIRST).is_ok() || !stored);
+        }
+        assert!(uncertain > 0, "{op}");
+    }
 }
 
 /// The disk damaged the current version. Recovery does not read it.
