@@ -375,7 +375,8 @@ class ProductCases(unittest.TestCase):
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
         hang = start + b"SERVICE:SILENT:%020d\n" % 8 + stored(1)
-        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-limit", off), ("service-hang", hang),
+        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
+                                 ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display)):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (

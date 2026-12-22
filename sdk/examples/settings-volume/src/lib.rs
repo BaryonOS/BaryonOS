@@ -13,7 +13,7 @@ use nieuw_os_settings_core::{
 use volume_core::{
     checksum_update,
     client::{Client, Transport},
-    Status, FNV_OFFSET, PER_DOMAIN,
+    wire, Status, FNV_OFFSET, PER_DOMAIN,
 };
 
 pub mod incidents;
@@ -21,6 +21,12 @@ pub mod proto;
 
 /// Volume object names of the two A/B slots.
 pub const NAMES: [&[u8]; 2] = [b"settings-a", b"settings-b"];
+
+/// The volume service answers every request once, so another request identity
+/// belongs to a late answer that nobody waits for any more.
+pub fn answers(request: &[u8; wire::SIZE], reply: &[u8; wire::SIZE]) -> bool {
+    wire::header(request).request_id == wire::header(reply).request_id
+}
 
 /// Report word 496 codes; tools/run_settings.py and the README use the same table.
 pub const fn code(error: Error) -> u64 {

@@ -108,8 +108,7 @@ pub(super) fn fault(s: &State, handle: u64) -> FaultClass {
     }
 }
 
-/// The name in the lasting log of the system service in `slot`. The log has no name
-/// for policy and settings yet.
+/// The name in the lasting log of the system service in `slot`; none for an app.
 #[cfg(feature = "native-window-session-net")]
 pub(super) fn identity(slot: usize) -> Option<ServiceIdentity> {
     match slot {
@@ -118,6 +117,9 @@ pub(super) fn identity(slot: usize) -> Option<ServiceIdentity> {
         VOLUME => Some(ServiceIdentity::ObjectStore),
         COMP => Some(ServiceIdentity::Compositor),
         SOURCE => Some(ServiceIdentity::Input),
+        POLICY => Some(ServiceIdentity::Policy),
+        #[cfg(feature = "native-window-session-settings")]
+        settings::SLOT => Some(ServiceIdentity::Settings),
         _ => SERVICES
             .iter()
             .find(|service| service.slot == slot)
@@ -185,17 +187,24 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         }
         return Err(code);
     }
-    (service.ready)()?;
-    let epoch = life.epoch.checked_add(1).ok_or(-7)?;
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
-    if user::issue_pid(s.next_pid).is_err()
-        || s.free_count() < image.pages + SPAWN_FRAME_MARGIN
-        || e.available_processes() < 1
-        || e.available_process_objects() < 1
-        || e.available_slots(init) < 1
-    {
-        return Err(-7);
-    }
+    let room = user::issue_pid(s.next_pid).is_ok()
+        && s.free_count() >= image.pages + SPAWN_FRAME_MARGIN
+        && e.available_processes() >= 1
+        && e.available_process_objects() >= 1
+        && e.available_slots(init) >= 1;
+    let next =
+        (service.ready)().and_then(|()| life.epoch.checked_add(1).filter(|_| room).ok_or(-7));
+    let epoch = match next {
+        Ok(epoch) => epoch,
+        Err(code) => {
+            // Init asks again after -8. After any other code the service stays off.
+            if code != -8 {
+                report(s, service.identity, fault, RestartOutcome::Failed);
+            }
+            return Err(code);
+        }
+    };
     // From here the attempt counts, also if the replacement does not start.
     record().all.record(s.ticks);
     record().lives[index].attempts.record(s.ticks);

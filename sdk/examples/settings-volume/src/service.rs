@@ -28,6 +28,7 @@ mod support;
 
 use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
 use nieuw_os_settings_volume_example::{
+    answers,
     proto::{self, Service},
     VolumeMedia,
 };
@@ -115,6 +116,10 @@ impl Transport for Native {
                     }
                     let mut body = [0; wire::SIZE];
                     body.copy_from_slice(reply.payload());
+                    // A late answer to a request that already ended in `Unknown`.
+                    if !answers(request, &body) {
+                        continue;
+                    }
                     return Ok(body);
                 }
                 Err(error) if error.is_again() => {
@@ -181,17 +186,6 @@ fn run() -> ! {
     support::put(40, 1);
     loop {
         tick();
-        if support::word(256) > reported {
-            // The kernel reports a few per ten minutes, far slower than this.
-            let number = reported.max(support::word(256).saturating_sub(8));
-            let now = native::wall_clock_utc()
-                .map_or(0, |clock| u64::try_from(clock.unix_seconds).unwrap_or(0));
-            let stored = incident(number)
-                .is_some_and(|incident| service.media_mut().append(incident, now).is_ok());
-            let word = if stored { 264 } else { 272 };
-            support::put(word, support::word(word) + 1);
-            reported = number + 1;
-        }
         if support::word(192) != link {
             link = support::word(192);
             from = ReceiveEndpoint::from_handle(endpoint(72, 5));
@@ -218,6 +212,19 @@ fn run() -> ! {
                 }
                 support::put(480, service.served());
                 support::put(488, service.dropped());
+            }
+            // The settings go first: the log only uses time without a request.
+            Err(error) if error.is_again() && support::word(256) > reported => {
+                // The kernel keeps the last eight reports.
+                let number = reported.max(support::word(256).saturating_sub(8));
+                support::put(272, support::word(272) + number - reported);
+                let now = native::wall_clock_utc()
+                    .map_or(0, |clock| u64::try_from(clock.unix_seconds).unwrap_or(0));
+                let stored = incident(number)
+                    .is_some_and(|incident| service.media_mut().append(incident, now).is_ok());
+                let word = if stored { 264 } else { 272 };
+                support::put(word, support::word(word) + 1);
+                reported = number + 1;
             }
             Err(error) if error.is_again() => {
                 let _ = native::yield_now();

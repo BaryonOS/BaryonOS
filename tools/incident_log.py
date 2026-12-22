@@ -12,7 +12,7 @@ SIZE = 16 + ENTRIES * ENTRY + 8
 FAULTS = ("ProcessExit", "PageFault", "ProtectionFault", "InvalidInstruction", "StackGuard", "Timeout",
           "ResourceExhaustion", "ServiceFailure", "KernelPanic")
 SERVICES = (None, "Supervisor", "BlockStorage", "ObjectStore", "Catalog", "Keyring", "Network", "Input",
-            "Compositor", "Update")
+            "Compositor", "Update", "Policy", "Settings", "Authentication")
 OUTCOMES = ("NotAttempted", "Restarted", "SuppressedByPolicy", "Failed")
 
 
