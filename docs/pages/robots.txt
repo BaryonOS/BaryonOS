@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://baryonos.org/sitemap.xml
