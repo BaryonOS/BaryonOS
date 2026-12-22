@@ -189,6 +189,7 @@ fn run() -> ! {
     let mut recovering = false;
     let mut recovery: Option<Recovery> = None;
     let mut rebound = 0u8;
+    let mut late = 0u8;
     let mut stopping = false;
     let mut refusal_pending = false;
     let mut restart = false;
@@ -384,6 +385,7 @@ fn run() -> ! {
                     mask = u16::from(boot.app_mask());
                     pause = 0;
                     rebound = 0;
+                    late = 0;
                     start = tick();
                     for i in 0..boot.app_count {
                         send_app(&boot, gone, i, 7);
@@ -394,9 +396,14 @@ fn run() -> ! {
         }
         // The kernel counts and delays the attempts (recovery contract, rule 7).
         // Past the limit init ends, and the machine restarts.
+        if recovery.as_ref().is_some_and(Recovery::awaiting_pause)
+            && tick().saturating_sub(start) > 100
+        {
+            late |= boot.app_mask() & !(pause | gone);
+        }
         let replaced = recovery
             .as_ref()
-            .is_some_and(|state| state.can_restart(pause | gone))
+            .is_some_and(|state| state.can_restart(pause | gone | late))
             .then(|| native::restart_service_group(boot.launch, boot.process));
         if let Some(process) = match replaced {
             Some(Ok(process)) => Some(process),
@@ -420,7 +427,7 @@ fn run() -> ! {
             recovery
                 .as_mut()
                 .unwrap_or_else(|| fail(18))
-                .installed(updated.group(), pause | gone)
+                .installed(updated.group(), pause | gone | late)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
             // Reconcile all ends, including exits after the kernel snapshot.
@@ -440,13 +447,13 @@ fn run() -> ! {
                 .rebind_sent(boot.group(), mask, pause)
                 .unwrap_or_else(|_| fail(18));
             for i in 0..boot.app_count {
-                send_app(&boot, gone, i, 8);
+                send_app(&boot, gone | late, i, 8);
             }
             pause = 4;
         }
         if recovery
             .as_ref()
-            .is_some_and(|state| state.complete(rebound | gone))
+            .is_some_and(|state| state.complete(rebound | gone | late))
         {
             recovering = false;
             recovery = None;
