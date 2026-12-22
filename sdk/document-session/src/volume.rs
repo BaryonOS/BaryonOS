@@ -73,6 +73,8 @@ pub enum Error {
     ProjectsReadOnly,
     /// Every place is taken. Projects in the trash keep theirs.
     ProjectsFull,
+    /// The user did not allow it, or could not be asked. Nothing changed.
+    NotAllowed,
     /// The name and the suffix of a project do not fit together.
     NameTooLong,
     /// The stored project is damaged or not authentic. It was not opened.
@@ -1189,6 +1191,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<usize, Error> {
         let info = self.load_history(expected_revision, selector, out.len())?;
         out[..info.length].copy_from_slice(&self.buffers.staging[..info.length]);
+        self.buffers.staging[..info.length].fill(0);
         Ok(info.length)
     }
 
@@ -1247,6 +1250,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
         out: &mut [u8; NAME],
     ) -> Option<usize> {
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return None;
+        }
         let object = self.loaded.filter(|_| selector > 0)?.object;
         let mut h = self.session.header(wire::VERSION_STAT, object).ok()?;
         h.revision = expected_revision;
@@ -1267,6 +1274,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.forget_history();
         self.available()?;
         self.idle()?;
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            let info = self.load_project_history(expected_revision, selector)?;
+            if info.length > output_limit {
+                return Err(Error::ContentTooLarge);
+            }
+            return Ok(info);
+        }
         let stat = self.history_stat(expected_revision, selector)?;
         let info = stat.history[selector - 1];
         if info.length > self.buffers.staging.len() || info.length > output_limit {
@@ -1301,6 +1316,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
     ) -> Result<u64, Error> {
         self.clean_write()?;
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return self.restore_project(expected_revision, selector);
+        }
         let stat = self.history_stat(expected_revision, selector)?;
         if stat.history[selector - 1].length > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);

@@ -2,7 +2,7 @@
 //! with another owner of the bytes.
 #[allow(dead_code)]
 mod common;
-use byuf_client::wire::Status as Refusal;
+use byuf_client::wire::{outcome, Status as Refusal};
 use common::{projects::client, *};
 use nieuw_os_document_session::{
     volume::{Buffers, Error as StorageError},
@@ -80,6 +80,11 @@ fn finish(ui: &mut Ui) {
 }
 fn text(host: &Rc<RefCell<Host>>, object: u64) -> String {
     String::from_utf8(host.borrow().projects.stored[&object].text.clone()).unwrap()
+}
+/// The user answers the question of the system.
+fn answer(host: &Rc<RefCell<Host>>, outcome: u8) {
+    let question = &mut host.borrow_mut().projects.question;
+    question.as_mut().unwrap().1 = outcome;
 }
 /// No request for the volume wrote anything since `from` or named a project.
 fn no_document_writes(host: &Rc<RefCell<Host>>, from: usize) {
@@ -321,16 +326,8 @@ fn waiting_for_the_service_paints_nothing_and_cannot_be_cancelled() {
 }
 
 #[test]
-fn versions_collections_and_content_search_say_they_are_not_available() {
+fn content_search_says_it_is_not_available() {
     shown(|ui, _| {
-        act(ui, SemanticId::Object(24));
-        ui.begin_history().unwrap();
-        assert_eq!(ui.view().screen, Screen::Editor);
-        assert_eq!(ui.view().status, Status::NotForProtected);
-        ui.begin_organize().unwrap();
-        assert_eq!(ui.view().screen, Screen::Editor);
-        assert_eq!(ui.view().status, Status::NotForProtected);
-        ui.request_back().unwrap();
         ui.set_search_query("secret").unwrap();
         assert!(names(ui).is_empty());
         assert_eq!(ui.view().status, Status::ProtectedNamesOnly);
@@ -381,4 +378,233 @@ fn the_choice_of_protected_files_fits_every_screen() {
         );
         assert!(slot.x + slot.width <= panel.x + panel.width, "{at}");
     }
+}
+
+#[test]
+fn an_older_version_comes_back_only_after_the_user_allowed_it() {
+    shown(|ui, host| {
+        let answer = |outcome| answer(host, outcome);
+        act(ui, SemanticId::Object(24));
+        for word in ["two ", "three "] {
+            ui.insert(word).unwrap();
+            ui.save().unwrap();
+            finish(ui);
+        }
+        assert_eq!(text(host, 24), "two three secret");
+        let from = host.borrow().requests.len();
+        ui.begin_history().unwrap();
+        assert_eq!(ui.view().screen, Screen::History);
+        assert_eq!(ui.view().proposed, Some("two secret"));
+        ui.select_history(2).unwrap();
+        assert_eq!(ui.view().proposed, Some("secret"));
+
+        // Waiting paints nothing and changes nothing.
+        act(ui, SemanticId::RestoreHistory);
+        assert_eq!(ui.view().status, Status::Asking);
+        let generation = ui.view().generation;
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().generation, generation);
+        assert_eq!(text(host, 24), "two three secret");
+        // No is no, and so is a question that the system took back.
+        for no in [outcome::REFUSED, outcome::WITHDRAWN] {
+            answer(no);
+            assert!(ui.advance_question().is_err());
+            let refused = Error::Storage(StorageError::NotAllowed);
+            assert_eq!(ui.view().status, Status::Failed(refused));
+            assert_eq!(ui.view().screen, Screen::History);
+            assert_eq!(text(host, 24), "two three secret");
+            ui.restore_selected_history().unwrap();
+        }
+        // Another choice gives the question up. A late yes does nothing.
+        ui.select_history(1).unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
+        answer(outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "two three secret");
+        // The same for leaving the versions.
+        ui.restore_selected_history().unwrap();
+        act(ui, SemanticId::FormCancel);
+        answer(outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "two three secret");
+
+        ui.begin_history().unwrap();
+        ui.select_history(2).unwrap();
+        ui.restore_selected_history().unwrap();
+        answer(outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "secret");
+        assert_eq!(ui.view().status, Status::Restored { revision: 4 });
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().contents, Some("secret"));
+        ui.insert("four ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        assert_eq!(text(host, 24), "four secret");
+        no_document_writes(host, from);
+    });
+}
+
+#[test]
+fn a_damaged_older_version_leaves_the_open_file_alone() {
+    shown(|ui, host| {
+        host.borrow_mut()
+            .projects
+            .stored
+            .get_mut(&24)
+            .unwrap()
+            .older = vec![(3, b"damaged".to_vec()), (2, b"good".to_vec())];
+        act(ui, SemanticId::Object(24));
+        ui.begin_history().unwrap();
+        assert_eq!(ui.view().status, Status::PreviewUnavailable);
+        assert!(ui.restore_selected_history().is_err());
+        ui.select_history(2).unwrap();
+        assert_eq!(ui.view().proposed, Some("good"));
+        ui.restore_selected_history().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
+        // Leaving the screen gives the question up, and its message goes too.
+        act(ui, SemanticId::FormCancel);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().status, Status::Ready);
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        assert_eq!(text(host, 24), "more secret");
+    });
+}
+
+const DAMAGED: Status = Status::Failed(Error::Storage(StorageError::ProjectDamaged));
+
+#[test]
+fn opening_a_damaged_file_offers_its_older_versions_one_by_one() {
+    shown(|ui, host| {
+        let mut stored = host.borrow().projects.stored[&24].clone();
+        stored.text = b"damaged".to_vec();
+        stored.older = vec![(3, b"damaged".to_vec()), (2, b"good".to_vec())];
+        host.borrow_mut().projects.stored.insert(24, stored.clone());
+        let from = host.borrow().requests.len();
+        let asked = || host.borrow().projects.question.unwrap().0;
+        let generation = ui.view().generation;
+        for no in [outcome::REFUSED, outcome::WITHDRAWN] {
+            act(ui, SemanticId::Object(24));
+            assert_eq!((ui.view().status, asked()), (Status::Asking, 3));
+            ui.advance_question().unwrap();
+            assert_eq!(ui.view().status, Status::Asking);
+            answer(host, no);
+            assert!(ui.advance_question().is_err());
+            assert_eq!(ui.view().status, DAMAGED);
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert_eq!(host.borrow().projects.stored[&24], stored);
+        }
+        assert_ne!(ui.view().generation, generation);
+        // The newest older version is damaged as well: a new question.
+        act(ui, SemanticId::Object(24));
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!((ui.view().status, asked()), (Status::Asking, 2));
+        assert_eq!(host.borrow().projects.stored[&24], stored);
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().contents, Some("good"));
+        assert_eq!(ui.view().status, Status::Restored { revision: 2 });
+        ui.insert("so ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        assert_eq!(text(host, 24), "so good");
+        no_document_writes(host, from);
+    });
+}
+
+#[test]
+fn a_damaged_file_without_a_good_version_or_an_answer_stays_closed() {
+    shown(|ui, host| {
+        let set = |older: Vec<(u64, Vec<u8>)>| {
+            let mut host = host.borrow_mut();
+            let stored = host.projects.stored.get_mut(&24).unwrap();
+            (stored.text, stored.older) = (b"damaged".to_vec(), older);
+        };
+        let open = |ui: &mut Ui| {
+            let generation = ui.view().generation;
+            ui.activate_semantic(SemanticId::Object(24), generation)
+        };
+        set(Vec::new());
+        assert!(open(ui).is_err());
+        assert_eq!(ui.view().status, DAMAGED);
+        set(vec![(1, b"damaged".to_vec())]);
+        open(ui).unwrap();
+        answer(host, outcome::ALLOWED);
+        assert!(ui.advance_question().is_err());
+        assert_eq!(ui.view().status, DAMAGED);
+        // A healthy version is never replaced.
+        set(vec![(1, b"good".to_vec())]);
+        open(ui).unwrap();
+        {
+            let mut host = host.borrow_mut();
+            host.projects.stored.get_mut(&24).unwrap().text = b"healthy".to_vec();
+        }
+        answer(host, outcome::ALLOWED);
+        assert!(ui.advance_question().is_err());
+        assert_eq!(text(host, 24), "healthy");
+        // Another file ends the question. A late yes does nothing.
+        host.borrow_mut().projects.add(25, "Pear.byuf", b"pear");
+        ui.refresh().unwrap();
+        set(vec![(1, b"good".to_vec())]);
+        open(ui).unwrap();
+        act(ui, SemanticId::Object(25));
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().contents, Some("pear"));
+        assert_eq!(text(host, 24), "damaged");
+    });
+}
+
+#[test]
+fn an_export_is_an_ordinary_copy_after_the_user_allowed_it() {
+    shown(|ui, host| {
+        act(ui, SemanticId::Object(24));
+        assert_eq!(
+            label(ui, SemanticId::Organize).as_deref(),
+            Some(UI.editor_export_hint)
+        );
+        let before = host.borrow().projects.stored[&24].clone();
+        let from = host.borrow().requests.len();
+        let refused = Status::Failed(Error::Storage(StorageError::NotAllowed));
+        act(ui, SemanticId::Organize);
+        assert_eq!(ui.view().status, Status::Asking);
+        answer(host, outcome::REFUSED);
+        assert!(ui.advance_question().is_err());
+        assert_eq!(
+            (ui.view().status, ui.view().screen),
+            (refused, Screen::Editor)
+        );
+        // Typing gives it up: the user agreed to another text.
+        ui.begin_organize().unwrap();
+        ui.insert("x").unwrap();
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert!(ui.view().protected && ui.view().document_dirty);
+        ui.begin_organize().unwrap();
+        assert_eq!(ui.view().status, Status::NeedsSave);
+        no_document_writes(host, from);
+        ui.request_back().unwrap();
+        act(ui, SemanticId::Discard);
+
+        act(ui, SemanticId::Object(24));
+        ui.begin_organize().unwrap();
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        finish(ui);
+        let view = ui.view();
+        assert_eq!(
+            (view.title, view.contents),
+            (&b"Orchard"[..], Some("secret"))
+        );
+        assert!(!view.protected && !view.document_dirty);
+        assert_eq!(host.borrow().projects.stored[&24], before);
+        ui.request_back().unwrap();
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(0).unwrap();
+        assert_eq!(names(ui), ["Journey", "Orchard"]);
+    });
 }

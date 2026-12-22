@@ -49,6 +49,21 @@ fn rotation_accepts_current_and_successor_with_both_signatures() {
 }
 
 #[test]
+fn a_signer_that_keeps_one_of_its_two_keys_is_found() {
+    let pair = [2, 3].map(|seed| SigningKeys::from_seeds(&[1; 32], &[seed; 32]));
+    let signers = pair.each_ref().map(|keys| Signer {
+        anchors: keys.anchors(),
+        first_version: 1,
+        last_version: 9,
+        revoked: false,
+    });
+    let policy = TrustPolicy::new(&signers).unwrap();
+    let manifest = manifest_for(b"image", 2, 1, &pair[1].anchors()).unwrap();
+    let bytes = pair[1].sign(&manifest).unwrap();
+    assert_eq!(policy.verify_manifest(&bytes), Ok(manifest));
+}
+
+#[test]
 fn revocation_and_release_version_validity_are_distinct() {
     for version in [1, 2, u64::MAX] {
         let (bytes, _) = signed(2, version);

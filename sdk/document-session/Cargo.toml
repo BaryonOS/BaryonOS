@@ -13,7 +13,7 @@ byuf-client = { path = "../byuf-client", optional = true }
 nieuw-os-catalog-client = { path = "../catalog-client" }
 nieuw-os-sdk-runtime = { path = "../runtime" }
 catalog-core = { path = "../../services/catalog" }
-volume-core = { path = "../../services/volume" }
+volume-core = { path = "../../services/volume", default-features = false, features = ["content-search"] }
 
 [dev-dependencies]
 capability-core = { path = "../../crates/capability-core" }

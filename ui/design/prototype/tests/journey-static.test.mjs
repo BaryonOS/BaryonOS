@@ -39,6 +39,32 @@ test('no colour literal in journey.css, index.html, sweep.html or journey script
   }
 })
 
+test('every animation of journey.css has its Reduced and contrast rule (ADR-MOTION-PROFILES-20261222)', () => {
+  const fades = '.jr-pop, .jr-edit-on[data-anim]', still = '.jr-grow-in, .jr-fold, .jr-route-dot, .jr-sheet[data-lift]';
+  const boot = '.jr-converge img'; // the boot token is 0 ms in Reduced
+  let rest = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const rule of [
+    `:root:not([data-motion="full"]) :is(${fades}) { animation-name: ds-fade !important; }`,
+    `:root:not([data-motion="full"]) :is(${still}) { animation-duration: 0s !important; }`,
+    `:is([data-motion="reduce"], [data-motion="none"]) :is(${fades}) { animation-name: ds-fade !important; }`,
+    `:is([data-motion="reduce"], [data-motion="none"]) :is(${still}) { animation-duration: 0s !important; }`,
+    `[data-theme="contrast"] :is(${fades}) { animation: none; }`,
+  ]) {
+    assert.ok(rest.includes(rule), rule);
+    rest = rest.replace(rule, '');
+  }
+  assert.match(rest, /@media \(prefers-reduced-motion: reduce\) \{\s*\}/); // the two device rules stood in it
+  assert.match(rd('../system/components.css'), /@keyframes ds-fade \{ from \{ opacity: 0; \} \}/);
+  // Whatever else animates must be one of these classes, with a time from the tokens.
+  const known = [...fades.split(', '), ...still.split(', '), boot];
+  for (const [, selectors, body] of rest.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    if (!/(^|[;\s])(animation|transition)[\w-]*\s*:/.test(body)) continue;
+    assert.match(body, /animation: jr-[\w-]+ var\(--motion-duration-\w+\) /, selectors);
+    assert.doesNotMatch(body, /transition|animation-/, selectors);
+    for (const s of selectors.split(',')) assert.ok(known.some((k) => s.trim() === k || s.trim().endsWith(' ' + k)), s.trim());
+  }
+});
+
 test('every var(--x) in journey.css is defined in tokens.css, components.css or journey.css', () => {
   const defs = new Set()
   for (const src of [rd('../system/tokens.css'), rd('../system/components.css'), css]) for (const m of src.matchAll(/(--[\w-]+)\s*:/g)) defs.add(m[1])

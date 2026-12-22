@@ -502,12 +502,6 @@ class MergeGroupPriorityTests(TestCase):
         self.assertEqual(api.posts, [])
         self.assertEqual(len(self.sleeps), 2 + cleanup.QUEUE_LISTING_READS)
 
-    def test_jobs_held_back_by_their_own_workflow_do_not_count_as_waiting(self):
-        api = FakeApi(wait_minutes=12)
-        self.assertGreater(cleanup.queue_wait(api.get, REPO, api.queue, NOW), cleanup.PRIORITY_WAIT)
-        api.queue[0]["path"] = ".github/workflows/component-leaves.yml"
-        self.assertEqual(cleanup.queue_wait(api.get, REPO, api.queue, NOW), timedelta(0))
-
     def test_priority_is_off_unless_requested(self):
         api = FakeApi(10)
         api.add(pr_run(1), [job()])

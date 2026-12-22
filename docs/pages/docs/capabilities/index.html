@@ -34,7 +34,7 @@
       <nav aria-label="Primary navigation">
         <ul class="nav-list">
           <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="page">Docs</a></li>
+          <li><a href="/docs/" aria-current="true">Docs</a></li>
           <li><a href="/status/">Status</a></li>
           <li><a href="/contribute/">Contribute</a></li>
           <li class="nav-search">
@@ -53,7 +53,7 @@
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -72,13 +72,13 @@
         <p>The full product assignment covers first start, sign-in, a familiar desktop, settings, search, windows, documents, recovery and accessibility. It also requires useful applications for browsing, text, images, PDF, media, calculations, screenshots, diagnostics and productivity tasks. The aim is a coherent product rather than a collection of technical demonstrations.</p>
 
         <h2>How should apps and data work together?</h2>
-        <p>Applications are intended to be replaceable tools. Opening one document should grant access to that selected material, not to every file. Installation, provenance, network access, personal-data access and administrative actions are separate decisions. Supported formats, failure states and import/export behavior must be tested before compatibility is claimed.</p>
+        <p>Applications are intended to be replaceable tools. Opening one document should grant access to that selected material, not to every file. Installation, provenance, network access, personal-data access and administrative actions are separate decisions. Supported formats, failure states and import/export behaviour must be tested before compatibility is claimed.</p>
 
         <h2>What connected functions are planned?</h2>
-        <p>Internet access, name resolution, authenticated transport and per-app destination permissions are product requirements. Optional storage can use an explicitly paired personal or family NAS, or a deliberately selected external provider that receives opaque client-encrypted objects rather than content keys. Authorized devices should resume synchronization while preserving conflict and recovery behavior.</p>
+        <p>Internet access, name resolution, authenticated transport and per-app destination permissions are product requirements. Basic networking and name resolution have accepted evidence in a virtual machine; the rest is open. Optional storage can use an explicitly paired personal or family NAS, or a deliberately selected external provider that receives opaque client-encrypted objects rather than content keys. Authorised devices should resume synchronisation while preserving conflict and recovery behaviour.</p>
 
         <h2>What reliability and maintenance are required?</h2>
-        <p>A daily-use release requires safe installation, system and app updates, rollback, accessible recovery, repeated cold starts, extended combined workloads, supported hardware, reproducible release artifacts and a maintenance policy. The release matrix includes normal paths and failures; individual accepted subsystems do not substitute for this integrated evidence.</p>
+        <p>A daily-use release requires safe installation, system and app updates, rollback, accessible recovery, repeated cold starts, extended combined workloads, supported hardware, reproducible release artefacts and a maintenance policy. The release matrix includes normal paths and failures; individual accepted subsystems do not substitute for this integrated evidence.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Binding acceptance matrix <span aria-hidden="true">↗</span></a>
@@ -96,6 +96,7 @@
           <li class="guide-topic-heading">Decide if it fits</li>
           <li><a href="/docs/project/">About Baryon OS</a></li>
           <li><a href="/docs/mission/">Mission and vision</a></li>
+          <li><a href="/docs/independence/">European independence</a></li>
           <li><a href="/docs/fit/">Is Baryon OS for me?</a></li>
           <li><a href="/docs/capabilities/" aria-current="page">Planned capabilities</a></li>
           <li><a href="/docs/choices/">Why these choices?</a></li>
