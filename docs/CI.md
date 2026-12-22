@@ -107,6 +107,9 @@ checks exact package versions, `pc-q35-8.2`, TCG and the SHA256 of OVMF
 CODE/VARS and the VGA ROM. There is no fallback to other tool versions.
 Firmware paths:
 
+The milestone, storage and volume gates keep the disposable images of `$NOS_BUILD_DIR/run`
+in memory (`run-in-memory`), so a guest flush does not wait for the disk of the runner (#1271).
+
 ```text
 OS_OVMF_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd
 OS_OVMF_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd

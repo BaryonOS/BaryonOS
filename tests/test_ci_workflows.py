@@ -1699,6 +1699,19 @@ python3() {
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
 
+    def test_disk_gates_keep_their_images_in_memory(self):
+        """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        mount = action["runs"]["steps"][-1]
+        self.assertEqual(mount["if"], "${{ inputs.run-in-memory == 'true' }}")
+        self.assertIn('tmpfs "$NOS_BUILD_DIR/run"', mount["run"])
+        for name, job in (("milestone-acceptance", "milestone-acceptance"),
+                          ("storage-resilience", "s08"), ("volume-acceptance", "m6e")):
+            job = self.workflows[f".github/workflows/{name}.yml"]["jobs"][job]
+            setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
+            self.assertEqual(setup["with"], {"run-in-memory": "true"})
+            self.assertIn("NOS_BUILD_DIR", job["env"])
+
     def test_checked_profile_is_local_to_rust_coverage(self):
         ci = self.workflows[".github/workflows/ci.yml"]
         steps = ci["jobs"]["host-quality"]["steps"]

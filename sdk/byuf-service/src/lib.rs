@@ -60,6 +60,9 @@ pub struct Service<'a, K: Keys, V: Volume> {
     broker: Broker<K>,
     doc: DocumentSession<'a, V>,
     open: Option<Open>,
+    /// A confirmed restore while no project is open. The next message of the
+    /// client or the shell uses it up, whatever it is.
+    recovery: Option<RecoveryGrant>,
 }
 
 fn readable(p: u8) -> Result<Part> {
@@ -111,6 +114,16 @@ fn status(e: Error) -> Status {
     }
 }
 
+/// The stored bytes themselves are damaged or not authentic. Every other error
+/// may pass, so it must never lead to a recovery.
+fn unreadable(e: &Error) -> bool {
+    match e {
+        Error::Unsupported | Error::Volume(Storage::Service(Disk::Corrupt)) => true,
+        Error::Format(e) => !matches!(e, Format::Locked | Format::Io | Format::Stale),
+        _ => false,
+    }
+}
+
 impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     /// `client` and `shell` are the process IDs that init names and `epoch` a
     /// number that no earlier instance used. `durable` states that key state
@@ -133,6 +146,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             broker,
             doc,
             open: None,
+            recovery: None,
         }
     }
 
@@ -156,6 +170,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         {
             return None;
         }
+        let recovery = self.recovery.take();
         let frame = message.payload();
         let (request, data) = Header::decode(frame)?;
         let mut out = [0; MAX_PAYLOAD];
@@ -167,7 +182,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             self.approve(&request, data)
                 .map(|()| (Header::default(), 0))
         } else {
-            self.dispatch(&request, data, &mut out[HEADER..], rng)
+            self.dispatch(&request, data, recovery, &mut out[HEADER..], rng)
         };
         let (mut reply, n) = match result {
             Ok(x) => x,
@@ -189,6 +204,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         &mut self,
         h: &Header,
         data: &[u8],
+        recovery: Option<RecoveryGrant>,
         out: &mut [u8],
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<(Header, usize)> {
@@ -250,6 +266,37 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 let restored = self.broker.restore(&mut self.doc, grant, rng);
                 let revision = revision(self.done(restored)?);
                 self.issue(object, revision, None)?;
+            }
+            op::RECOVER => {
+                self.vacant()?;
+                self.keep()?;
+                let grant = RecoveryGrant {
+                    object: h.object,
+                    current: h.revision,
+                    version: h.version,
+                };
+                if recovery.as_ref() != Some(&grant) {
+                    return Err(Status::NotApproved);
+                }
+                self.broker.select(h.object);
+                match self.broker.open(&mut self.doc, h.object) {
+                    Err(e) if unreadable(&e) => {}
+                    opened => {
+                        self.done(opened)?;
+                        self.end();
+                        return Err(Status::Invalid);
+                    }
+                }
+                // Damage in the current version must not stop its replacement.
+                let restored = match self.doc.open_unread(h.object, h.revision) {
+                    Ok(()) => self.broker.restore(&mut self.doc, grant, rng),
+                    Err(e) => Err(e.into()),
+                };
+                let restored = self.done(restored);
+                if restored.is_err() {
+                    self.end();
+                }
+                self.issue(h.object, revision(restored?), None)?;
             }
             op::CLOSE => {
                 self.current(h)?;
@@ -326,16 +373,17 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             status
         })
     }
-    /// Forget the project, its handle and all plaintext.
     /// `peer` did not get its reply, so it cannot know the current handle or
     /// whether its confirmation stands. Nothing stored changes.
     pub fn undelivered(&mut self, peer: u64) {
+        self.recovery = None;
         if peer == self.client {
             self.end();
         } else if let Some(o) = &mut self.open {
             o.approval = None;
         }
     }
+    /// Forget the project, its handle and all plaintext.
     fn end(&mut self) {
         self.open = None;
         let _ = self.doc.discard_changes();
@@ -350,6 +398,14 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     fn approve(&mut self, h: &Header, name: &[u8]) -> Result<()> {
         if self.locked {
             return Err(Status::Locked);
+        }
+        if self.open.is_none() && h.op == op::APPROVE_RESTORE {
+            self.recovery = Some(RecoveryGrant {
+                object: h.object,
+                current: h.revision,
+                version: h.version,
+            });
+            return Ok(());
         }
         let open = self
             .open
@@ -513,5 +569,39 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             }
         }
         stored.map(revision)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_damage_to_the_stored_bytes_allows_a_recovery() {
+        for e in [
+            Error::Unsupported,
+            Error::Format(Format::Authorization),
+            Error::Format(Format::Bounds),
+            Error::Volume(Storage::Service(Disk::Corrupt)),
+        ] {
+            assert!(unreadable(&e), "{e:?}");
+        }
+        for e in [
+            Error::Format(Format::Locked),
+            Error::Format(Format::Io),
+            Error::Format(Format::Stale),
+            Error::Volume(Storage::Closed),
+            Error::Volume(Storage::Busy),
+            Error::Volume(Storage::Conflict),
+            Error::Volume(Storage::Service(Disk::Timeout)),
+            Error::Volume(Storage::Service(Disk::NoDevice)),
+            Error::Volume(Storage::Service(Disk::Unknown)),
+            Error::Volume(Storage::NotFound {
+                object: 0,
+                revision: 1,
+            }),
+        ] {
+            assert!(!unreadable(&e), "{e:?}");
+        }
     }
 }
