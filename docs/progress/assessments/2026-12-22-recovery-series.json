@@ -3,7 +3,7 @@
   "source_commit": "b63a2f45b59e55079768fe4d98b25fd543627da6",
   "assessment_basis": "parent_commit",
   "branch": "claude/recovery-series",
-  "task": "Add a runner that performs a planned recovery-time series of the network service",
+  "task": "Add a runner that performs a planned recovery-time series of the network service or the display",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Test tooling only: the runner records facts for recovery_report.py. A trial of 20 starts checked the tool; it is no baseline and accepts no criterion."
+  "summary": "49/100 unchanged. Test tooling only: the runner records facts for recovery_report.py. Trials of 20 starts for the network and 24 for display and network checked the tool; they are no baseline and accept no criterion."
 }
