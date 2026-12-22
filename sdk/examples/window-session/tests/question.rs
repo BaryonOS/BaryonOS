@@ -2,11 +2,12 @@
 //! real scene, keys and pointer. Host evidence only.
 use byuf_client::wire::{ask, op, outcome, Header, HEADER, TAG};
 use nieuw_os_graphics::{text::labels::UI, Font, Size, Weight};
+use nieuw_os_input_core::Event;
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_window_session::{
     clipboard::Broker,
     input::Queue,
-    scene::{Damage, Scene},
+    scene::{AckDecision, Damage, Scene},
     shell::Page,
 };
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
@@ -74,7 +75,7 @@ impl Desk {
     fn wait(&mut self, ticks: u64) {
         self.now += ticks;
         self.scene.shell.set_time(self.now);
-        self.scene.shell.questions().unwrap().painted(self.now);
+        self.scene.question_painted(self.now);
     }
     fn action(&mut self, key: PhysicalKey, action: KeyAction) {
         let event = KeyboardEvent {
@@ -157,6 +158,60 @@ fn only_the_user_allows_and_only_after_a_second() {
         (d.scene.shell.page(), d.sent()),
         (Page::Desktop, both.to_vec())
     );
+}
+
+#[test]
+fn a_permission_needs_a_second_after_a_black_screen() {
+    let mut d = Desk::new();
+    d.scene.shell.open(Page::Settings);
+    for label in [UI.display, UI.blank_never] {
+        let topic = |l: &str| l.split(" · ").next().unwrap().to_owned();
+        let controls = d.scene.shell.controls(D.0, D.1, D.2);
+        let index = (controls.iter().flatten()).position(|c| topic(c.label) == topic(label));
+        d.click(index.unwrap());
+    }
+    d.scene.shell.open(Page::Desktop);
+    let idle = |d: &mut Desk| {
+        (d.scene)
+            .lock_if_idle(
+                d.now,
+                &mut d.damage,
+                [&mut None, &mut None],
+                &mut d.queues,
+                &mut d.clipboard,
+            )
+            .unwrap()
+    };
+    assert!(!idle(&mut d));
+    d.ask(ask::RESTORE, 1);
+    d.now += 60 * MONOTONIC_HZ;
+    assert!(!idle(&mut d));
+    d.wait(0);
+    // The waking press goes nowhere, and the next one comes too early.
+    let event = Event::Key(KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    });
+    let prepared = d.scene.prepare_input(event);
+    let result = (d.scene).accept_acknowledged_input(
+        d.now,
+        prepared,
+        &mut d.damage,
+        [&mut None, &mut None],
+        &mut d.queues,
+        &mut d.clipboard,
+    );
+    assert!(matches!(result, Ok(AckDecision::Ignored)));
+    d.wait(0);
+    d.click(1);
+    d.wait(MONOTONIC_HZ - 1);
+    d.click(1);
+    assert_eq!(d.scene.shell.page(), Page::Question);
+    assert_eq!(d.sent(), [(1, outcome::WAITING)]);
+    d.wait(1);
+    d.click(1);
+    assert_eq!(d.sent(), [(1, outcome::ALLOWED)]);
 }
 
 #[test]

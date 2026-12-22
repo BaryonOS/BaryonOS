@@ -138,9 +138,10 @@ impl Questions {
         self.answer = self.ended;
     }
     /// Everything that was drawn is on the screen.
-    pub fn painted(&mut self, now: u64) {
+    pub fn painted(&mut self, now: u64, visible: bool) {
         if let Some(q) = &mut self.shown {
-            q.seen.get_or_insert(now);
+            // On a black screen the time to read starts again.
+            q.seen = visible.then(|| q.seen.unwrap_or(now));
         }
     }
     /// The user chose. `false` when that came too early to be about this

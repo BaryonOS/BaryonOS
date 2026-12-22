@@ -2086,6 +2086,14 @@ impl Scene {
         Ok(AckDecision::Forward(event))
     }
 
+    /// Every pixel is on the screen, which can be black.
+    pub fn question_painted(&mut self, now: u64) {
+        let visible = !self.blanked;
+        if let Some(questions) = self.shell.questions() {
+            questions.painted(now, visible);
+        }
+    }
+
     /// The press that wakes a black screen must not act on content the user
     /// could not see. A lone modifier acts on nothing and keeps its chord.
     fn absorb_waking_press(&mut self, event: Event) -> bool {

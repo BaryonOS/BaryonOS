@@ -1025,8 +1025,8 @@ fn run() -> ! {
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
         let now = tick();
-        if let Some(questions) = (scene.shell.questions()).filter(|_| !damage.has_pending()) {
-            questions.painted(now);
+        if !damage.has_pending() {
+            scene.question_painted(now);
         }
         lock_if_idle!(now);
         for index in 0..scene.active_count() {
