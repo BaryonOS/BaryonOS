@@ -1069,7 +1069,6 @@ fn run() -> ! {
                 if scene.shell.quantum_update(message.payload()) {
                     if message.payload()[0] == quantum::RESULT {
                         quantum_results = quantum_results.saturating_add(1);
-                        support::put(920, quantum_results);
                     }
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     continue;
@@ -1319,6 +1318,8 @@ fn run() -> ! {
             (504, u64::from(scene.pointer.1)),
             (512, last_buttons),
             (520, scene.shell.page() as u64),
+            // Inside this sequence, so 528 tells whether this result is on screen.
+            (920, quantum_results),
             // Drawn cursor role, for the native slice-6 gate.
             (544, u64::from(scene.pointer_role().wire())),
         ] {
