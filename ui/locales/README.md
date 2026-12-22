@@ -94,9 +94,9 @@ allowance of [Naming and IA](../../docs/design/NAMING-AND-IA.md).
 It fails when:
 
 - a file is malformed, or `labels.rs` differs from what the sources generate;
-- a message contains a character without a glyph in the default atlas
-  (`ui/graphics/src/atlas.rs`), which the renderer would draw as the replacement
-  mark;
+- a message contains a character that its letter set lacks, or for English and
+  Dutch the built-in atlas (`ui/graphics/src/atlas.rs`); the renderer would draw
+  the replacement mark;
 - a current translation changes the spaces at the ends of a message that code
   joins with a value, the number of words in a weekday or month list, or
   exceeds `max`.
@@ -121,10 +121,10 @@ the characters that a message uses:
 | One or two letters missing | Estonian (š, ž), French (œ, Ÿ) |
 | Not covered | Bulgarian, Croatian, Czech, Greek, Hungarian, Latvian, Lithuanian, Maltese, Polish, Romanian, Slovak, Slovenian |
 
-German low quotation marks and typographic dashes are also absent from the
-default atlas. Extending the atlas is bounded by the read-only segment limit
-described in [Typography](../../docs/design/TYPOGRAPHY.md) and is an open
-decision.
+The letter sets in `ui/graphics/assets` hold the missing letters, so the atlas
+does not have to grow; its size is bounded as described in
+[Typography](../../docs/design/TYPOGRAPHY.md). No text is drawn from a letter set
+yet.
 
 ## Wording
 
