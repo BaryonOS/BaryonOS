@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "2af71241a619779de66792317fb6182e40586d66",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/queue-cleanup-partial",
+  "task": "Cancel retired merge-group runs when the run listing stays incomplete",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The merge-queue cleanup continues with individually proven runs when GitHub returns a short run listing. No criterion or acceptance requirement changes."
+}
