@@ -54,9 +54,24 @@ pub struct Host {
     pub unsealed: Vec<u8>,
     pub break_token: bool,
     pub lose_commit_reply: bool,
+    /// The process ends at this request: an even number is before the other
+    /// service handles it, an odd one after.
+    pub stop: Option<usize>,
     /// Clock of the random service, and its advance per call.
     pub ticks: u64,
     pub tick: u64,
+}
+impl Host {
+    fn may_stop(&mut self) {
+        match &mut self.stop {
+            Some(0) => {
+                self.stop = None;
+                std::panic::resume_unwind(Box::new("stopped"));
+            }
+            Some(n) => *n -= 1,
+            None => {}
+        }
+    }
 }
 pub type Shared = Rc<RefCell<Host>>;
 pub struct Port(pub Shared, pub Option<Received>);
@@ -68,6 +83,7 @@ impl Transport for Port {
         reply.tag = req.tag;
         reply.len = req.len;
         let host = &mut *self.0.borrow_mut();
+        host.may_stop();
         match req.tag {
             key::TAG => {
                 let header = key::Header::decode(&req.data[..key::SIZE]).unwrap();
@@ -102,6 +118,7 @@ impl Transport for Port {
             _ => panic!("unexpected protocol"),
         }
         self.1 = Some(Received::from_bytes(reply.encode(), reply.len as u64)?);
+        host.may_stop();
         Ok(())
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
@@ -147,11 +164,12 @@ pub fn document_in<'a>(
     )
     .unwrap()
 }
-pub fn random(host: &Shared) -> impl FnMut(&mut [u8]) -> Result<(), Format> {
+pub fn random(host: &Shared, epoch: u32) -> impl FnMut(&mut [u8]) -> Result<(), Format> {
     let tx = SendEndpoint::from_handle(Handle::from_raw((1u64 << 32) | 3).unwrap());
     let rx = ReceiveEndpoint::from_handle(Handle::from_raw((1u64 << 32) | 4).unwrap());
     let mut session =
         nieuw_os_keyring_random_client::Session::new(Port(host.clone(), None), tx, rx, 2, 4)
-            .unwrap();
+            .unwrap()
+            .in_epoch(epoch);
     move |out| byuf_project::fill(&mut session, out)
 }

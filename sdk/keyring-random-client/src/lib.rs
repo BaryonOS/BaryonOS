@@ -94,7 +94,7 @@ impl<T: Transport> Session<T> {
     /// Ownership starts on success. Endpoints must be exclusively owned and
     /// already bound to the intended principal/generation by trusted bootstrap.
     /// Request IDs start at 1; a new lease needs a fresh principal slot/service
-    /// lifecycle or an independently coordinated monotone request allocator.
+    /// lifecycle or a higher epoch (`in_epoch`).
     pub fn new(
         transport: T,
         send: SendEndpoint,
@@ -119,6 +119,13 @@ impl<T: Transport> Session<T> {
             pending: None,
             closed: false,
         })
+    }
+    /// For a replaced process beside a running key service, which refuses each
+    /// request ID that is not above the last one of the principal. `epoch`
+    /// comes from trusted bootstrap and is higher after every replacement.
+    pub fn in_epoch(mut self, epoch: u32) -> Self {
+        self.next_id = u64::from(epoch) << 32 | 1;
+        self
     }
     pub fn is_closed(&self) -> bool {
         self.closed

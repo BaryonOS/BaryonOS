@@ -233,6 +233,7 @@ fn the_probe_continues_after_every_restart_and_power_cut() {
         unsealed: Vec::new(),
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }));
