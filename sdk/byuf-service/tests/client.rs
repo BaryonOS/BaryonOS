@@ -137,7 +137,7 @@ fn run(test: impl FnOnce(&mut Client<Wire>, &Wire)) {
     });
 }
 fn run_on(test: impl FnOnce(&Wire, &Shared)) {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize], None);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();
@@ -224,10 +224,11 @@ fn files_can_do_everything_with_a_project() {
         assert_eq!(c.restore(2), Ok(5));
         assert_eq!(c.read(wire::part::MARKDOWN, &mut out), Ok(wire::DATA));
         assert_eq!(c.search(&"a".repeat(wire::DATA)), Ok(true));
+        assert_eq!(c.rename("Pears"), Ok(6));
+        assert_eq!(c.list(24).unwrap().unwrap().listed.retained, [4, 3]);
         c.close();
         assert_eq!(c.open_project(), None);
 
-        assert_eq!(c.rename(24, 5, "Pears"), Ok(6));
         assert_eq!(c.trash(24, 5), refused(Status::Stale));
         assert_eq!(c.trash(24, 6), Ok(7));
         assert_eq!(c.untrash(24, 7), Ok(8));
@@ -307,7 +308,7 @@ fn a_service_that_fails_is_reported_once_and_never_asked_again() {
 fn a_change_without_a_reply_is_uncertain() {
     type Change = fn(&mut Client<Wire>) -> Result<u64, Error>;
     let changes: [Change; 7] = [
-        |c| c.rename(25, 1, "Pears"),
+        |c| c.rename("Pears"),
         |c| c.trash(25, 1),
         |c| c.purge(26, 2),
         |c| c.restore(1),

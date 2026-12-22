@@ -15,7 +15,11 @@ use nieuw_os_sdk_runtime::{
 use std::{cell::RefCell, io::Read, rc::Rc};
 use volume_core::{service::Service, upload, wire, Disk, Status, SECTOR};
 
-pub struct Memory(pub Vec<[u8; SECTOR]>);
+/// The sectors, and every write in order when a test asks for it.
+pub struct Memory(
+    pub Vec<[u8; SECTOR]>,
+    pub Option<Vec<(usize, [u8; SECTOR])>>,
+);
 impl Disk for Memory {
     fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
         *out = self.0[sector as usize];
@@ -23,6 +27,9 @@ impl Disk for Memory {
     }
     fn write(&mut self, sector: u64, data: &[u8; SECTOR]) -> Result<(), Status> {
         self.0[sector as usize] = *data;
+        if let Some(log) = &mut self.1 {
+            log.push((sector as usize, *data));
+        }
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {

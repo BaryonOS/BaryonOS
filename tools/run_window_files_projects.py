@@ -41,7 +41,6 @@ STATUS = (50, 574, 880, 602)  # x0, y0, x1, y1 of the status line
 TEXT = (60, 344, 880, 372)  # the first line of the editor
 # Fingerprints of the light pixels in STATUS.
 SAYS = {
-    "names readable": "62d83247b2737524",  # The contents are protected. The names stay readable on the disk.
     "unsaved": "bca558e5d96a7b87",  # Unsaved changes.
     "saved": "2d2b28417c444f01",  # Saved to this device.
     "opened": "4198b367fd78741d",  # Document opened.
@@ -51,6 +50,7 @@ SAYS = {
 }
 HEADING = (54, 172, 284, 204)
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
+PROTECTED = "?"  # Protected, the heading of protected files.
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
@@ -150,7 +150,7 @@ class Desktop:
     def protected(self) -> None:
         """From the start: open the choice of lists and take protected files."""
         self.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
-        self.says("names readable")
+        self.until("protected files", lambda: fingerprint(self.frame(), HEADING) == PROTECTED)
 
     def new(self, text: str) -> None:
         self.keys("ret")

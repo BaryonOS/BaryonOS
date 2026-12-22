@@ -26,6 +26,11 @@ enum Step {
         object: u64,
         length: usize,
     },
+    /// A new version in the place of the current one (domain 3).
+    Replace {
+        object: u64,
+        length: usize,
+    },
     Delete {
         object: u64,
     },
@@ -229,6 +234,7 @@ fn domain(object: u64) -> usize {
 fn apply(service: &mut Service, disk: &mut SimDisk, step: Step) -> Result<(), Status> {
     let (object, step_domain) = match step {
         Step::Write { object, .. }
+        | Step::Replace { object, .. }
         | Step::Delete { object }
         | Step::Rename { object }
         | Step::Restore { object, .. }
@@ -256,6 +262,18 @@ fn apply(service: &mut Service, disk: &mut SimDisk, step: Step) -> Result<(), St
         Step::Write { object, length } => c
             .write(object, current, b"Stap", length, fill(object, current + 1))
             .map(|_| ()),
+        Step::Replace { object, length } => {
+            let content = fill(object, current + 1);
+            let id = c.write_partial(object, current, b"Stap", length, length, content)?;
+            let mut commit = wire::Header::new(wire::COMMIT, id, EPOCH, object);
+            (commit.revision, commit.aux) = (current, length as u64);
+            commit.count = wire::REPLACE;
+            let reply = service.handle(step_domain, &wire::encode(&commit, &[]), disk);
+            match wire::header(&reply).status {
+                0 => Ok(()),
+                code => Err(Status::from_code(code.into())),
+            }
+        }
         Step::Delete { object } => c.delete(object, current).map(|_| ()).map_err(|(s, _)| s),
         Step::Rename { object } => c
             .rename(object, current, "Hernoemd ✓".as_bytes())
@@ -491,7 +509,14 @@ fn v5_upgrade_and_later_commits_recover_to_before_or_after() {
         &D2_UPGRADE[..3],
         &[project(3 * CHUNK)],
         &D2_UPGRADE[3..5],
-        &[project(CHUNK + 1), Step::Delete { object: 24 }],
+        &[
+            project(CHUNK + 1),
+            Step::Replace {
+                object: 24,
+                length: 2 * CHUNK,
+            },
+            Step::Delete { object: 24 },
+        ],
     ]
     .concat();
     let checked = crash_every_step_on(SimDisk::v5(), &steps);

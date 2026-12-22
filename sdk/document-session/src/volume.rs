@@ -511,7 +511,7 @@ impl<T: Transport> VolumeSession<T> {
         selector: usize,
         out: &mut [u8],
     ) -> Result<(), Error> {
-        self.read_chunks(object, revision, selector, out.len(), |offset, bytes| {
+        self.read_chunks(object, revision, selector, 0..out.len(), |offset, bytes| {
             out[offset..offset + bytes.len()].copy_from_slice(bytes);
         })
     }
@@ -538,19 +538,19 @@ impl<T: Transport> VolumeSession<T> {
         object: u64,
         revision: u64,
         selector: usize,
-        length: usize,
+        range: Range<usize>,
         mut consume: impl FnMut(usize, &[u8]),
     ) -> Result<(), Error> {
-        let mut offset = 0;
-        while offset < length {
+        let mut offset = range.start;
+        while offset < range.end {
             let mut h = self.header(wire::READ, object)?;
             h.revision = revision;
             h.aux = offset as u64;
-            h.count = (length - offset).min(wire::DATA) as u32;
+            h.count = (range.end - offset).min(wire::DATA) as u32;
             h.name_length = selector as u32;
             let (reply, body) = self.exchange(&h, &[])?;
             let amount = reply.length as usize;
-            if amount == 0 || amount > length - offset {
+            if amount == 0 || amount > range.end - offset {
                 return Err(self.protocol());
             }
             consume(offset, wire::data(&body, amount));
@@ -676,6 +676,8 @@ pub struct DocumentSession<'a, T> {
     upload: Option<Upload>,
     conflict: bool,
     uncertain: bool,
+    /// The next commit leaves the history as it is.
+    replace: bool,
 }
 
 impl<'a, T: Transport> DocumentSession<'a, T> {
@@ -703,6 +705,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             buffers,
             loaded: None,
             upload: None,
+            replace: false,
             conflict: false,
             uncertain: false,
         })
@@ -1308,9 +1311,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         // when it is larger than the editor. Never replace the saved draft.
         let mut sum = volume_core::FNV_OFFSET;
         self.session
-            .read_chunks(entry.object, entry.revision, 0, stat.length, |_, bytes| {
-                sum = volume_core::checksum_update(sum, bytes);
-            })
+            .read_chunks(
+                entry.object,
+                entry.revision,
+                0,
+                0..stat.length,
+                |_, bytes| {
+                    sum = volume_core::checksum_update(sum, bytes);
+                },
+            )
             .map_err(stale_is_conflict)?;
         if sum != stat.content_sum {
             return Err(self.session.protocol());
@@ -1441,6 +1450,28 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             .exchange(&h, name)
             .map(|(reply, _)| reply.revision)
             .map_err(|error| self.failed_elsewhere(error))
+    }
+
+    /// Read a piece of a document that need not be open. The open document and
+    /// its draft do not change.
+    pub fn read_piece(
+        &mut self,
+        object: u64,
+        revision: u64,
+        offset: usize,
+        out: &mut [u8],
+    ) -> Result<(), Error> {
+        self.available()?;
+        self.idle()?;
+        self.session
+            .read_chunks(
+                object,
+                revision,
+                0,
+                offset..offset + out.len(),
+                |at, bytes| out[at - offset..][..bytes.len()].copy_from_slice(bytes),
+            )
+            .map_err(stale_is_conflict)
     }
 
     /// Read the content that a deletion kept. Returns its length.
@@ -1590,6 +1621,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         );
         h.revision = loaded.revision;
         h.aux = upload.offset as u64;
+        if committing && self.replace {
+            h.count = wire::REPLACE;
+        }
         let end = (upload.offset + wire::DATA).min(loaded.length);
         let data = if committing {
             &[][..]
@@ -1639,6 +1673,16 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             }
             Err(e) => Err(self.failed(e, false)),
         }
+    }
+
+    /// `save` for a new version that only replaces the current one: the older
+    /// versions stay, and the current one does not join them. The volume
+    /// accepts this in the project domain only.
+    pub fn save_in_place(&mut self) -> Result<SaveOutcome, Error> {
+        self.replace = true;
+        let result = self.save();
+        self.replace = false;
+        result
     }
 
     pub fn save(&mut self) -> Result<SaveOutcome, Error> {
