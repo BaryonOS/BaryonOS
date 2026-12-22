@@ -41,6 +41,9 @@ struct Local {
     domain: usize,
     fail_commit: bool,
     fail_read: bool,
+    /// The answer to the next COMMIT comes after the caller gave up.
+    late_commit: bool,
+    waiting: Vec<[u8; wire::SIZE]>,
 }
 
 impl Transport for Local {
@@ -51,7 +54,17 @@ impl Transport for Local {
         if self.fail_read && wire::header(request).operation == wire::STAT {
             return Err(Status::Io);
         }
-        Ok(self.service.handle(self.domain, request, &mut self.disk))
+        self.waiting
+            .push(self.service.handle(self.domain, request, &mut self.disk));
+        if wire::header(request).operation == wire::COMMIT && core::mem::take(&mut self.late_commit)
+        {
+            return Err(Status::Unknown);
+        }
+        // The native receive loop has the same rule.
+        self.waiting
+            .drain(..)
+            .find(|reply| answers(request, reply))
+            .ok_or(Status::Unknown)
     }
 }
 
@@ -66,6 +79,8 @@ fn media(domain: usize) -> VolumeMedia<Local> {
         domain,
         fail_commit: false,
         fail_read: false,
+        late_commit: false,
+        waiting: vec![],
     };
     VolumeMedia::new(Client::new(local, EPOCH, 1), domain)
 }
@@ -357,6 +372,22 @@ mod service {
     }
 
     #[test]
+    fn a_late_answer_to_the_log_does_not_reach_the_settings() {
+        let mut service = Svc::new(media(2), PEER);
+        let volume = service.media_mut();
+        volume.client.transport.late_commit = true;
+        let incident = super::incident(b'A');
+        assert_eq!(volume.append(incident, 5), Err(super::Status::Unknown));
+        assert_eq!(volume.client.transport.waiting.len(), 1);
+        for (id, theme) in [(1, 0), (2, 1)] {
+            let value = encode(second(theme));
+            assert_eq!(call(&mut service, OP_SET, id, value), (COMMITTED, value));
+        }
+        // The write that nobody waited for did reach the disk.
+        assert_eq!(service.media_mut().load().unwrap().0.len(), 1);
+    }
+
+    #[test]
     fn a_rebound_compositor_replaces_the_old_sender() {
         let mut service = ready();
         let get = Request {
@@ -541,4 +572,30 @@ fn a_failed_append_keeps_the_log_and_a_damaged_log_is_named() {
     assert_eq!(codes.len(), 2);
     assert!(codes[0].starts_with(b"LOG_DAMAGED"));
     assert_eq!(codes[1], incident(b'C').code);
+}
+
+#[test]
+fn a_log_of_a_later_version_stays_as_it_is() {
+    for length in [
+        system_journal::LOG_BYTES,
+        system_journal::LOG_BYTES + 40,
+        16,
+    ] {
+        let mut media = media(volume_core::SYSTEM_DOMAIN);
+        media.append(incident(b'A'), 5).unwrap();
+        let (log, revision) = media.load().unwrap();
+        let mut later = vec![0; length];
+        let header = length.min(system_journal::LOG_BYTES);
+        later[..header].copy_from_slice(&log.as_bytes()[..header]);
+        later[8] += 1;
+        let object = media.object(incidents::SLOT);
+        media
+            .client
+            .write(object, revision, incidents::NAME, length, |offset, part| {
+                part.copy_from_slice(&later[offset..offset + part.len()])
+            })
+            .unwrap();
+        assert_eq!(media.append(incident(b'B'), 6), Err(Status::NoSys));
+        assert_eq!(media.client.stat(object).unwrap().revision, revision + 1);
+    }
 }

@@ -146,6 +146,11 @@ impl Default for IncidentLog {
 }
 
 impl IncidentLog {
+    /// The start of a log that a later version of the system wrote.
+    pub fn is_newer(bytes: &[u8]) -> bool {
+        bytes.starts_with(&MAGIC) && bytes.get(8).is_some_and(|version| *version > VERSION)
+    }
+
     /// `None` for anything but a complete, undamaged log.
     pub fn from_bytes(bytes: &[u8; LOG_BYTES]) -> Option<Self> {
         let log = Self(*bytes);

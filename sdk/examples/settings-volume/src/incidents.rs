@@ -68,12 +68,17 @@ impl<T: Transport> VolumeMedia<T> {
             Err(error) => return Err(error),
         };
         let mut bytes = [0; LOG_BYTES];
-        if stat.length == LOG_BYTES {
-            self.client
-                .read(object, stat.revision, LOG_BYTES, |offset, part| {
-                    bytes[offset..offset + part.len()].copy_from_slice(part);
-                })
-                .map_err(|status| (status, stat.revision))?;
+        // Version 1 always has this length, so more means a later version.
+        if stat.length > LOG_BYTES {
+            return Err((Status::NoSys, stat.revision));
+        }
+        self.client
+            .read(object, stat.revision, stat.length, |offset, part| {
+                bytes[offset..offset + part.len()].copy_from_slice(part);
+            })
+            .map_err(|status| (status, stat.revision))?;
+        if IncidentLog::is_newer(&bytes) {
+            return Err((Status::NoSys, stat.revision));
         }
         IncidentLog::from_bytes(&bytes)
             .map(|log| (log, stat.revision))

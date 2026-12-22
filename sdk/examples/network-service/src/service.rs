@@ -364,6 +364,8 @@ const NO_CLIENTS: [u64; 2] = [u64::MAX, u64::MAX - 1];
 /// a down edge withdraws the lease, an up edge acquires one again. Without a
 /// NIC, or once the device is offline, the service withdraws, keeps
 /// reporting and sleeps in bounded waits instead of exiting (B C2 on #998).
+/// After a device error 0x74 answers another code and the service ends,
+/// because the kernel starts the device again only for its replacement.
 #[inline(never)]
 fn resident() -> ! {
     let epoch = support::word(40);
@@ -455,8 +457,8 @@ fn resident() -> ! {
             bridge.step(&mut service, tick);
         }
         if bridge.offline && !withdrawn {
-            // Final for this boot: the broker never brings a stopped device
-            // back. Withdraw a configuration the link may still carry.
+            // Final for this boot: the broker never brings this device back.
+            // Withdraw a configuration the link may still carry.
             if !bridge.watch || bridge.link.is_some_and(|l| l.1) {
                 service.link_down(tick).unwrap_or_else(|_| fail(41));
             }
