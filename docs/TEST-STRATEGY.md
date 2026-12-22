@@ -31,6 +31,161 @@ Use tools such as Miri/sanitizers only for components/targets they support; do n
 - Do not change a test merely to make a bug pass without a requirements decision.
 - Bounded, reproducible inputs; timeouts; no real personal data.
 
+## Service recovery
+
+Release criteria under [ADR-SERVICE-RECOVERY-20261222](decisions/ADR-SERVICE-RECOVERY-20261222.md)
+(rows RC-01 to RC-10). The targets are provisional until a reproducible baseline
+exists. They then become binding per component and hardware class. A target may be
+made stricter after that, but it is not relaxed without an owner decision.
+
+| Measure | How | Bound in source today | Provisional target |
+|---|---|---|---|
+| Detection time | Fault or hang injected, to first recovery action | None for a hang | From baseline |
+| Display recovery time | Fault to first usable frame | 60 s deadline | 2 s |
+| Service recovery time | Fault to first correct answer | None | 5 s |
+| Automatic reset | Fatal failure to restart | None; the system halts | 30 s |
+| Lost confirmed writes | Independent disk check after recovery | Existing storage contract | 0 |
+| Services recovering after their own fault | Count over all resident system services | 1 of 8 | From baseline |
+| Recovery without a restart | Recovered runs over injected faults | Not measured | From baseline |
+| Availability during partial failure | Share of other user tasks that still complete | Not measured | From baseline |
+| Affected trust domain | Processes and grants lost per fault | Not measured | From baseline |
+
+How to measure and report:
+
+- **Baseline first.** Same image, versions, machine, load and injection points for
+  each run. The scenario and the number of runs are fixed before the first run.
+- **Separate results** per component, kind of fault and hardware class: virtual
+  machine with emulation, virtual machine with KVM, and each physical reference
+  system. Results of one class are not used for another.
+- **Report** the number of runs, mean, p50, p95, p99, maximum, each exception with
+  its cause, and the share of successful recoveries with a 95% interval. A failed or
+  timed-out recovery counts as a failure and is not left out of the times.
+- **Sample size.** p95 needs at least 100 runs per case and p99 at least 1000. With
+  fewer runs, report the maximum instead. No failure in *n* runs still allows a
+  failure rate of about 3/*n*.
+- **Decision.** Proposed: the limit applies to p95 per case and values above it at
+  p99 are explained. The baseline confirms or changes this. The storage criterion has no percentile: one lost confirmed
+  transaction fails the release.
+
+### Baseline plan
+
+The baseline describes the system before limits become binding. It is not an
+acceptance run. Nothing below has been run.
+
+**Fixed before the first run.** A budget file in a new `docs/verification/`
+directory, in the form of the
+[FR-R02 budget](verification/fr-r02-budget-20261209/BUDGET.json): source commit,
+image digests, machine arguments, cases, loads, run counts, time-outs, seed and
+stop rules. A later change gets a new dated file.
+
+**Images.** The injection image is the product profile plus one test feature. The
+same series without a fault runs on the injection image and on the unchanged
+product image. Start time and message latency must agree within the spread of the
+product image; otherwise the injection changes what is measured. Injection images
+never count as release evidence.
+
+**Measurement points**
+
+| Point | Meaning | Source |
+|---|---|---|
+| T0 | Fault or hang starts | Kernel marker directly before the injected action |
+| T1 | Detected | Kernel records the end, the missed probe or the late request |
+| T2 | Old authority revoked and device reset acknowledged | Kernel marker |
+| T3 | Replacement reports ready | Service or init marker with the new generation |
+| T4 | Useful again | Display: first correct frame in a screen capture after input. Service: first correct answer to a client request |
+| T5 | Stable | Latency back within the range measured before the fault |
+
+Detection is T1 − T0 and recovery is T4 − T0; T1 to T2, T2 to T3 and T3 to T4 are
+reported apart. For an automatic reset, T1 is the reset request, T2 the `RESET`
+event of the virtual machine, T3 the first loader output and T4 the ready marker of
+the FR-R02 budget. The 30 s limit applies to T2 − T0, and T4 − T0 is reported too.
+Guest ticks have a resolution of 10 ms and stop at a reset, so the host's monotonic
+clock is the reference and guest ticks are a check within one start.
+
+**Cases.** Each service that has a recovery path, and the kernel reset:
+
+| Injection | How |
+|---|---|
+| Exit | The service ends itself |
+| Processor exception | Invalid instruction, as the present display test does |
+| Hang without answers | Endless loop with interrupts on |
+| Hang with answers | Probes are answered, one accepted request never finishes |
+| Device request pending | Fault after the device has accepted a request |
+| Fault at every start | Until the restart limit |
+| Kernel | Panic, exception, and a loop with interrupts off |
+
+Exception and hang without answers are the main cases. They run idle and under a
+fixed load of processor, graphics, memory and storage. The moment of injection is
+drawn from a recorded seed, so that it does not always fall at the same point of a
+timer period or commit. Each run is a new start from the same disk image with one
+injected fault, except the case that fails at every start. Several faults in one
+start are a separate series, because the restart count and memory state carry over.
+
+**Hardware classes and runs**
+
+| Class | Runs per main case | Runs per other case | Use |
+|---|---|---|---|
+| Virtual machine, emulation | 100 | 20 | Correct behaviour; times are not a user limit |
+| Virtual machine, KVM | 1000 | 100 | p95 and p99; regression limit |
+| Physical reference system, each model apart | 100 | 20 | p95; the binding limit for users |
+
+A p99 on a physical system needs 1000 runs and follows only if p95 is close to the
+limit. At an assumed 30 s per run, 1000 runs take about 8 hours on one virtual
+machine, or 2 hours on four that do not share processor cores.
+
+**Virtual machine.** Disposable images only. For reset cases the debug-exit device
+and the `-no-reboot` option are left out, otherwise a reset ends the machine. The
+machine is pinned to its own cores and the FR-R02 rule for foreign load applies: a
+series above it is repeated as a whole, and single runs are never filtered.
+
+**Evaluation.** Percentiles are nearest-rank, as in `tools/run_fr_r02_cold.py`. A
+run without T4 within ten times the target is a failure and ranks above every
+measured time. Next to the percentile, report its upper 95% confidence limit
+without an assumed distribution: the 99th of 100 sorted values for p95 and the
+996th of 1000 for p99. After each storage case the stopped image is checked with
+`tools/soak_check.py` against the saves that the guest confirmed before T0. Raw
+logs stay local with their digests in the report.
+
+**Order.** Display first, because its recovery and a fault test exist; the present
+result for every other service is that the session stops. Then the kernel reset,
+then network, volume and keyring as each gets its recovery path. After each series
+the owner decision on binding limits can be taken for that component and class.
+
+**Division, proposed.** Kernel work supplies the injection feature and the markers
+T0 to T3. CI supplies the runner, by extending the FR-R02 runner, and the local
+schedule. The recovery research supplies the budget file, the evaluation and the
+report. The implementer does not judge its own result.
+
+### Criteria per step
+
+Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEMENT.md#93-proposed-order)):
+
+| Step | Criterion | Test form |
+|---|---|---|
+| A: reset | Every injected kernel and critical-service failure restarts without human action; proposed limit 30 s | Virtual machine without the debug-exit device; later the reference hardware |
+| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in the 24-hour run | Virtual-machine hang injection and soak; hardware for the real timer |
+| A: restart limit | The configured maximum is never exceeded, also across resets; then the limited state or recovery route starts | Host test of the state machine; virtual-machine crash loop |
+| A: state contract | Each restartable service lists lost, kept and unknown state; no unknown write is acknowledged or replayed | Contract review; negative tests per service |
+| A: incident record | After a reset the previous failure is readable, bounded and free of user content | Virtual-machine reset with record check; host tests for damaged records |
+| B: network | A new connection works within the limit after a fault; applications and unsaved work survive; old handles fail | Virtual-machine fault injection during transfer |
+| B: volume, keyring | No confirmed write is lost; no key leaves the service; old handles fail | Fault injection before, during and after commit; independent disk check |
+| B: hang detection | Each injected hang, also one where probes are still answered, is detected within the configured period; false detections are counted under load | Virtual-machine hang and load tests |
+| B: memory access protection | The kernel refuses to start in the product profile when a required processor protection is absent or off | Virtual machine with and without the processor feature |
+
+Further cases: failure of init; two services at once and all restartable services;
+failure during a replacement; recovery under processor, graphics, memory and storage
+load; full memory and handle tables; false alarms of the protection rules; a changed
+image or state; and an attempt by the desktop to erase recovery copies.
+
+Endurance runs last 24, 72 and 168 hours on a frozen image. The 24-hour run is the
+one that FR-R02 requires. The longer runs use the same workload with injected faults
+at a fixed rate and compare memory, handles, message latency and recovery time at the
+start and the end. They run locally under KVM or on the reference hardware, outside
+the merge queue, and are not a pull request check. A run that was interrupted starts
+again.
+
+Inject exit, fault, hang and repeated failure per service, in disposable virtual machines only. Also check that old handles fail after recovery and that the restart limit holds. Process termination alone does not represent real driver defects.
+
 ## Binding privacy checks
 After introducing networking, NAS or AI, all relevant LP tests from LOCAL-PRIVACY-CONTRACT.md apply. Test peer identity, single-use invitations, explicit remote access, encryption of content and names, administrator deletion without a user key, stale uploads after revocation, quotas/restarts, network transitions, no vendor fallback, networkless inference, a separate model downloader, combinations of app permissions and independent recovery of NAS backups. These are future acceptance criteria, not completed results.
 

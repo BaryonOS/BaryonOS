@@ -1,5 +1,7 @@
 # Design ambition: an independent European OS with high product quality
 
+The long-term direction for interaction is in the [shared future vision 2026–2051](design/FUTURE-VISION-2026-2051.md).
+
 ## Authoritative addition — 27 October 2026
 
 The design goal is a privacy-respecting, forward-looking European alternative offering the connected, polished experience consumers expect from Windows and macOS. Privacy must not produce a cumbersome or functionally impoverished product. This comparison is an ambition and design brief, not a measured product claim.

@@ -283,7 +283,10 @@ impl Firmware {
     /// Open a root-directory file of the boot volume read-only; `name` is a
     /// terminated UTF-16 path. Returns (root, file); the caller closes both.
     #[cfg_attr(
-        all(feature = "signed-boot", not(feature = "policy-ingress-test")),
+        all(
+            feature = "signed-boot",
+            not(any(feature = "policy-ingress-test", feature = "product-boot-test"))
+        ),
         allow(dead_code)
     )]
     fn open_file<const N: usize>(
