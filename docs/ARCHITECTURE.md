@@ -50,6 +50,7 @@ Design rules:
 6. A userspace driver is not fully isolated if DMA can reach outside its memory. IOMMU management and permitted buffers must be part of real-hardware support.
 7. No general root-like authority in an ordinary app. Administrative actions use a bounded management interface; physical owner control is designed separately.
 8. Rust reduces certain memory errors but does not prove a correct privilege policy. Every `unsafe` block describes its invariant, assumptions, call conditions and validation evidence.
+9. A service that can fail separately recovers separately, without inheriting authority from the failed instance; a full restart is the last resort ([ADR-SERVICE-RECOVERY-20261222](decisions/ADR-SERVICE-RECOVERY-20261222.md)). Current state and order of work: [K05, section 9](implementation/K05-PROCESS-MANAGEMENT.md#9-recovery-of-product-services-state-and-proposed-order-22-december-2026).
 
 The complete security treatment is in [SECURITY-AND-QUANTUM.md](SECURITY-AND-QUANTUM.md).
 

@@ -5,7 +5,7 @@ use nieuw_os_catalog_client::{Delivery, Transport};
 use nieuw_os_document_session::{
     volume::{
         Buffers, Deleted, DocumentSession, Error, HistoryPrefix, ListEntry, ListFilter,
-        SaveProgress, VolumeSession,
+        SaveProgress, Slot, VolumeSession,
     },
     EditMode, SaveOutcome,
 };
@@ -1156,6 +1156,80 @@ fn recovery_rejects_live_revision_without_restore() {
             assert!(!e.is_conflicted());
             assert_eq!(e.draft().unwrap().contents, b"first");
         });
+    });
+}
+
+#[test]
+fn closed_documents_change_without_touching_the_open_one() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"open");
+            host.borrow_mut().seed(1, b"closed");
+            e.open(0).unwrap();
+            let Ok(Slot::Stored(stat)) = e.slot(1) else {
+                panic!()
+            };
+            let (r, content) = (stat.revision, stat.version_revision);
+            // The open document and a stale revision are refused.
+            let own = e.draft().unwrap().loaded_revision;
+            assert_eq!(e.delete_closed(0, own), Err(Error::InvalidRequest));
+            assert_eq!(e.rename_closed(1, r + 1, b"b"), Err(Error::Conflict));
+            assert_eq!(e.rename_closed(1, r, b""), Err(Error::InvalidRequest));
+            assert_eq!(e.rename_closed(1, r, b"b"), Ok(r + 1));
+            assert_eq!(e.delete_closed(1, r + 1), Ok(r + 2));
+            let Ok(Slot::Deleted(d)) = e.slot(1) else {
+                panic!()
+            };
+            // A new name does not change which revision wrote the content.
+            assert_eq!(
+                (d.name(), d.revision, d.content_revision),
+                (&b"b"[..], r + 2, content)
+            );
+            let mut out = [0; 32];
+            assert_eq!(
+                e.read_deleted(&d, &mut out[..3]),
+                Err(Error::ContentTooLarge)
+            );
+            assert_eq!(e.read_deleted(&d, &mut out), Ok(6));
+            assert_eq!(&out[..6], b"closed");
+            assert_eq!(e.draft().unwrap().contents, b"open");
+            assert!(!e.is_conflicted() && !e.is_uncertain());
+            e.create_over(&d).unwrap();
+            e.replace_contents(b"again").unwrap();
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: r + 3 }));
+            assert_eq!(e.create_over(&d), Err(Error::Conflict));
+            assert_eq!(e.slot(2), Ok(Slot::Free));
+        })
+    });
+}
+
+#[test]
+fn an_unread_document_can_only_be_replaced_at_its_exact_revision() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"unreadable");
+            e.open(0).unwrap();
+            let revision = e.draft().unwrap().loaded_revision;
+            e.replace_contents(b"unsaved").unwrap();
+            assert_eq!(e.open_unread(0, revision), Err(Error::UnsavedChanges));
+            e.discard_changes().unwrap();
+            assert_eq!(e.open_unread(0, revision - 1), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"unreadable");
+            let before = host.borrow().requests.len();
+            e.open_unread(0, revision).unwrap();
+            assert!(host.borrow().requests[before..]
+                .iter()
+                .all(|r| r.operation == wire::STAT));
+            assert_eq!(e.draft().unwrap().contents, b"");
+            // Nothing was replaced yet, so there is nothing to save.
+            assert_eq!(e.save(), Ok(SaveOutcome::Unchanged { revision }));
+            e.replace_contents(b"new").unwrap();
+            let next = revision + 1;
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: next }));
+            let mut old = [0; 32];
+            let n = e.read_history(next, 1, &mut old).unwrap();
+            assert_eq!(&old[..n], b"unreadable");
+        })
     });
 }
 

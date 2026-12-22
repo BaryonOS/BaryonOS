@@ -22,14 +22,14 @@ Regular implementation within these conditions needs no further owner approval.
 
 1. **Process.** A resident ring-3 process of its own, not code inside Files, the volume service or the key service. The kernel side follows `kernel/src/m2/m3/window_settings.rs`: an own slot after the existing ones and exact grants. A fault ends only this process. The core is `sdk/byuf-project`.
 2. **Client.** Files is the only client at first. Its identity is the endpoint minted by the kernel plus the process ID that init names, never a message field. Another client needs a separate decision.
-3. **Interface.** A typed protocol: create, open, read part, save with expected revision, search, export, close and lock. It has no generic seal, unseal, sign or key operation. It never returns keys, key indexes, nonces or key records.
+3. **Interface.** A typed protocol: create, open, read part, save with expected revision, search, list, rename, trash, restore from trash, purge, close and lock. It has no generic seal, unseal, sign or key operation. It never returns keys, key indexes, nonces or key records.
 4. **Handles.** A handle is bound to sender, session epoch, object and revision. It ends on lock, close, service restart or a revision change.
 5. **Keys.** The service has its own exclusive KEY1 session and entropy endpoint. It does not share the volume service's ingress. Project keys stay separate from volume keys.
 6. **Durability.** Without durable key state the service refuses to create or save a project and states the reason. No desktop profile has durable key state today: `native-window-session-keylock` only adds the lock, and the profiles that store key state use a public test secret. The first profile is an additive test profile on `native-window-session-net`. Only that labelled profile may create projects without durable key state, with synthetic data, the public test secret and no confidentiality claim. Durable key state on the desktop is a prerequisite for the product profile. Builder owns it.
 7. **Data transfer.** Chunked IPC with the framing style of the existing volume session. The total length is bounded before the first chunk. Every chunk is bound to the handle and revision. No byte of a part is returned before the whole part is authenticated.
 8. **Failure.** When the service is absent, crashed or locked, Files shows the project as a locked item and offers a retry. The stored bytes stay unchanged. There is no fallback to plaintext or to the text editor.
 9. **Kernel ABI.** No change, unless a need is demonstrated.
-10. **Authorisation.** Files never issues its own rights. Init grants the Files endpoint for each signed-in session, for that user's project domain only. Restoring an older version, exporting plaintext and admitting a second client each need a one-use grant confirmed in the trusted shell, which reaches the service over its own endpoint. A restore grant names the object, its current revision and the version to restore. Search-only is a separate right that cannot read parts.
+10. **Authorisation.** Files never issues its own rights. Init grants the Files endpoint for each signed-in session, for that user's project domain only. Restoring an older version and admitting a second client each need a one-use grant confirmed in the trusted shell. The service tells Files and the shell apart by the sender process ID from the kernel. A restore grant names the object, its current revision and the version to restore. The service compares these three with the volume when the request arrives, not with an earlier list reply. The same grant can replace a current version that is damaged or not authentic. An error that can pass, such as a device error or an unavailable key service, never allows that. Search-only is a separate right that cannot read parts.
 11. **Restart.** The first version has no restart within a session, like `window_settings`. Files shows the project as locked and says that the system must be restarted. Unsaved text stays in the client, a staged upload is discarded and no old handle works again.
 
 ## Key domains
@@ -50,7 +50,11 @@ One key per project does not fit. A project uses three keys (content, metadata a
 
 ## Conditions for the integration
 
-- **Confirmation.** The shell reads the object's name and version from the volume before it asks the user to confirm a restore or export. It never shows text that Files supplies.
+- **Confirmation.** Before it asks the user, the shell reads the object's name and versions through the list request of the project service. It has no volume access of its own and never shows text that Files supplies. A listed name comes from the volume and is not authenticated. Only the open project counts as authenticated, and the shell shows any other one as unverified.
+- **Export.** Files writes the exported copy in the user's own documents after the shell confirmed it. The service gets no right on those documents. The confirmation is a conscious choice by the user. It is not a barrier against a compromised Files while a project is open, because Files can then read every part of it.
+- **Trash.** Restoring from the trash authenticates the kept content and writes a new revision over the deletion in one commit. It needs no shell grant, because it only returns the version that was deleted.
+- **Permanent deletion.** A purge frees the space but does not erase it. The encrypted bytes stay on the disk until the space is used again. The text that the user sees must say this and must not promise erasure.
+- **One user first.** The first product profile is for one user. A second user needs a separate volume domain, never a shared list. The volume process has no free incoming endpoint for that, so it needs its own design first.
 - **Ending the service.** Only Files can send the lock request. A screen lock or sign-out must not depend on Files, so init or the shell must be able to end the service. In the first profile this ends the process.
 
 ## Verified limits of the current services
@@ -80,9 +84,9 @@ Files can overwrite or delete project bytes, as described above. This must be cl
 | A protected mark on an object, set only through the project service's endpoint | Files can list, rename and delete, but not write or restore contents. | A new field or bit in the object table, a new binding type and a check on every write path. Deletion by Files remains possible. |
 | A content check that refuses writes by Files to objects that start with the project signature | The smallest change, without a layout change. | The volume service must recognise a file format. Any program can create a file with that signature, so the check protects by content, not by authority. |
 
-The first option gives the clearest boundary. The choice belongs to Builder.
+Builder chose the first option: a volume domain for projects with the project service as its only client. Collections and the volume archive do not cover that domain, so a backup of projects is a separate condition for the product. Projects in the trash count toward its eight objects. When no object is free, the refusal says that the trash can be emptied.
 
-**Condition for the product profile:** a corrupt read reported by the volume service must affect only that object. Today it closes the volume client and ends the service instance, so one damaged object makes every project unavailable until a restart. The test profile may keep this behaviour. A project that only fails authentication or format checks already refuses itself alone.
+**Condition for the product profile:** a corrupt read reported by the volume service must affect only that object. A corrupt answer to a read therefore no longer closes the document session. A project that only fails authentication or format checks already refuses itself alone.
 
 ### D. Space for larger projects
 
