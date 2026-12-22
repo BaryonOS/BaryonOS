@@ -112,7 +112,7 @@ can copy it):
 | AUTH1 status | Value for the screen |
 |---|---|
 | `GRANTED` to `VERIFY` | `BrokerReply::granted` with the ticket |
-| `GRANTED` to `ACTIVATE` | `activate` returns `Ok`, after init has bound the session (section 5) |
+| `GRANTED` to `ACTIVATE` | a reply to the same request that says that the session is open, after init has bound it (section 5); `BrokerReply` has no such outcome today, the UI workstream adds it |
 | `DENIED` | `Denied` |
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
 | `LOCKED` to `ACTIVATE` | `ServiceFailure`: a step of the unlock failed and the session stayed locked |
@@ -137,6 +137,10 @@ hold a ticket, or finish an unlock. The adapter sends `LOCK`, again after a
 this boot). In each other state that leaves the service at `Locked` without a
 ticket, and a session that opened late is locked again. The adapter reports
 `activate` as done only for a request that did not time out.
+
+The same rule holds when the person withdraws or locks while a request is
+pending or an unlock runs: the adapter sends `LOCK`, never only `CANCEL`,
+because `CANCEL` does not close a session that has opened.
 
 A sign-in for an account that disappeared after the list was read is answered as
 `Denied`. A lockout of the TPM is `TemporarilyLocked`, or `Unavailable` when the
@@ -237,7 +241,7 @@ The adapter sends AUTH1 `LOCK`. The service asks init for the same lock; init
 answers -14, already locked, as done, because a failure there would leave the
 service at `Unavailable` for the rest of the boot. During a pending `VERIFY` or
 `ACTIVATE` the service answers `LOCK` and `CANCEL` with `BUSY` today; until the
-service accepts both while it waits (Builder), the adapter sends them when the
+service accepts `LOCK` while it waits (Builder), the adapter sends `LOCK` when the
 pending reply has arrived or its 30 seconds are over, and drops that reply.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
