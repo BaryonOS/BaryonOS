@@ -23,8 +23,8 @@ pub mod op {
     /// `part`, `offset` -> `total` and data. Start at offset 0. `version` = 0,
     /// or the content revision of an older version.
     pub const READ: u8 = 5;
-    /// data = a piece of text in any case -> `total` is 1 when the stored text
-    /// contains it, else 0. The project need not be open.
+    /// data = a piece of text -> `total` is 1 when the stored text contains it,
+    /// compared in lower case, else 0. The project need not be open.
     pub const SEARCH: u8 = 6;
     /// `version` = content revision the user chose -> new `handle`, `revision`.
     /// Needs a matching ASK that the user allowed. Any attempt uses that up.

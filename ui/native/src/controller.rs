@@ -1003,6 +1003,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.query[..value.len()].copy_from_slice(value.as_bytes());
         self.workspace.query_len = value.len();
         self.focus = Focus::Search;
+        // An older failure must not hide a protected file that is not searched.
+        if self.workspace.filter == ListFilter::Projects
+            && matches!(self.status, Status::Failed(e) if e != Error::Storage(StorageError::Uncertain))
+        {
+            self.status = self.idle_status;
+        }
         self.filter_query()?;
         self.invalidate()
     }

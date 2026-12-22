@@ -784,8 +784,8 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         self.follow(object, revision, name)
     }
 
-    /// Whether the stored text contains `query` in any case. No project need be
-    /// open, and an open one stays open.
+    /// Whether the stored text contains `query`, with every character in lower
+    /// case. No project need be open, and an open one stays open.
     fn search(&mut self, object: u64, query: &str) -> Result<bool> {
         let slot = self.doc.slot(object);
         let Slot::Stored(stat) = self.apart(slot)? else {
@@ -801,10 +801,9 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             }
         })?;
         let text = core::str::from_utf8(&text).map_err(|_| Status::Damaged)?;
-        let query: String = lower(query).collect();
         Ok(text.char_indices().any(|(at, _)| {
             let mut rest = lower(&text[at..]);
-            query.chars().all(|c| rest.next() == Some(c))
+            lower(query).all(|c| rest.next() == Some(c))
         }))
     }
     fn load(&mut self, part: Part) -> Result<Bytes> {

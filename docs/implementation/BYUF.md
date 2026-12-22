@@ -139,7 +139,9 @@ release acceptance retain their separate evidence requirements.
   only fits without the index, the service stores a marker in its place. The
   index therefore never makes a save fail.
 - A search from Files names one project and finds any piece of its stored text
-  in any case, like the search in documents. The service reads the text for it
+  in upper or lower case. It compares one character at a time in lower case, so
+  “GRÖSSE” does not find “Größe”. The search in ordinary documents and in names
+  ignores case only for A to Z. The service reads the text for it
   and answers only yes or no. It does not use the index, which holds whole
   words only. Another project can stay open, and its unsaved text is not
   searched. The index remains for a reader that may search but not read.

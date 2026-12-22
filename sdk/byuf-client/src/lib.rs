@@ -262,7 +262,8 @@ impl<T: Transport> Client<T> {
             }
         }
     }
-    /// `true` when the stored text of this project contains `query` in any case.
+    /// `true` when the stored text of this project contains `query`, compared in
+    /// lower case.
     pub fn search(&mut self, object: u64, query: &[u8]) -> Result<bool> {
         let h = at(op::SEARCH, object, 0);
         Ok(self.exchange(h, query, &mut [])?.0.total == 1)

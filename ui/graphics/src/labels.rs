@@ -178,11 +178,11 @@ catalog! {
     fs_delete: "Delete", "Verwijderen";
     fs_moved_to_deleted: "Moved to Recently deleted.", "Verplaatst naar Recent verwijderd.";
     fs_undeleted: "Restored.", "Teruggezet.";
-    fs_purge_refresh_failed: "Erased. Refresh failed.", "Gewist. Vernieuwen mislukt.";
+    fs_purge_refresh_failed: "Deleted. Refresh failed.", "Verwijderd. Vernieuwen mislukt.";
     fs_purged: "Permanently deleted.", "Definitief verwijderd.";
     fs_deleted_help: "Enter restores. Shift+Delete asks to erase.", "Enter zet terug. Shift+Delete vraagt om bevestiging.";
     fs_purge_title: "Delete permanently?", "Definitief verwijderen?";
-    fs_purge_warning: "This erases the file and all versions.", "Het bestand en alle versies gaan verloren.";
+    fs_purge_warning: "Removes all versions. Traces can stay on disk.", "Verwijdert alle versies. Sporen kunnen blijven.";
     fs_refresh: "Refresh", "Vernieuwen";
     fs_previous: "Previous files", "Vorige bestanden";
     fs_next: "Next files", "Volgende bestanden";

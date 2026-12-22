@@ -1356,6 +1356,8 @@ fn a_list_leaves_the_open_project_and_its_upload_alone() {
     assert!(c.on(op::TRASH, FIRST + 1, revision, b"").is_ok());
     // A key service that does not answer is no damage: the list fails.
     host.borrow_mut().keys = Keys::new();
+    let silent = c.search(FIRST, b"x").unwrap_err();
+    assert_ne!(silent, Status::Damaged as u8);
     assert!(c.exact(header(op::LIST, 0, FIRST), b"").is_err());
 }
 
@@ -1533,6 +1535,9 @@ fn search_finds_a_piece_of_the_stored_text_in_any_case() {
     for word in ["PP", "**-p", "apple\tTREE", "# g", "end"] {
         assert_eq!(c.search(0, word.as_bytes()), Ok(true), "{word}");
     }
+    // One character at a time: no other spelling of a word is found.
+    assert_eq!(c.search(0, "GRÖSSE".as_bytes()), Ok(false));
+    assert_eq!(c.search(0, b"istanbul"), Ok(false));
     for word in ["pear", "apple tree", "endx", "-"] {
         let found = text.contains(word);
         assert_eq!(c.search(0, word.as_bytes()), Ok(found), "{word}");
@@ -1564,6 +1569,12 @@ fn search_finds_a_piece_of_the_stored_text_in_any_case() {
     }
     assert_eq!(c.save(b"\xff"), no(Status::Invalid));
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"---\n");
+    // A question to the user stays, and nothing answers after a lock.
+    let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    assert_eq!(c.search(0, b"-"), Ok(true));
+    assert_eq!(c.asked(n), outcome::WAITING);
+    c.exact(header(op::LOCK, 0, 0), b"").unwrap();
+    assert_eq!(c.search(0, b"-"), Err(Status::Locked as u8));
 }
 
 /// Heap of the service for the largest project, without the three volume

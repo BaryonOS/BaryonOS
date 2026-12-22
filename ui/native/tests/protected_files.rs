@@ -330,6 +330,11 @@ fn search_finds_names_and_text() {
     shown(|ui, host| {
         host.borrow_mut().projects.add(25, "Pears.byuf", b"damaged");
         ui.refresh().unwrap();
+        // The message of an earlier failure does not hide a skipped file.
+        let generation = ui.view().generation;
+        let opened = ui.activate_semantic(SemanticId::Object(25), generation);
+        assert!(opened.is_err());
+        assert_eq!(ui.view().status, DAMAGED);
         for (query, found, status) in [
             ("ecre", &["Orchard.byuf"][..], Status::DamagedNotSearched),
             ("orch", &["Orchard.byuf"], Status::DamagedNotSearched),
