@@ -140,6 +140,19 @@ impl Previous {
     }
 }
 
+/// The name of a verified image in the record. A recovery image can be the same
+/// binary as a release: it gets another name, so that its failures never count
+/// for that release.
+pub fn image_name(sha256: &[u8; 32], recovery: bool) -> u64 {
+    let [a, b, c, d, e, f, g, h, ..] = *sha256;
+    let name = u64::from_le_bytes([a, b, c, d, e, f, g, h]);
+    if recovery {
+        !name
+    } else {
+        name
+    }
+}
+
 /// The record of a start of `image`. Without a previous record a person or the
 /// mains started the machine, so no loop is running.
 pub fn start(previous: Option<&Previous>, image: u64) -> Record {
