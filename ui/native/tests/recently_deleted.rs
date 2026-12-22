@@ -228,6 +228,37 @@ fn delete_key_restore_with_enter_keeps_identical_bytes() {
 }
 
 #[test]
+fn a_deleted_project_stays_in_recently_deleted() {
+    run(|| {
+        let host = seeded();
+        host.borrow_mut()
+            .seed_named(0, b"Plan.byuf", b"BYUF\r\n\x1a\nPRV1\xff\xfe");
+        ui!(host, EditMode::ReadWrite, ui);
+        let mut input = Input(0);
+        for _ in 0..4 {
+            input.press(&mut ui, PhysicalKey::Tab);
+        }
+        input.press(&mut ui, PhysicalKey::Delete);
+        input.alt_r(&mut ui);
+        assert_eq!(deleted_names(&ui), ["Plan.byuf"]);
+        input
+            .key_with(
+                &mut ui,
+                PhysicalKey::Enter,
+                KeyAction::Press,
+                KeyboardModifiers::default(),
+            )
+            .unwrap_err();
+        assert_eq!(ui.view().screen, Screen::Deleted);
+        assert_eq!(
+            node(&ui, SemanticId::Status).unwrap().0,
+            UI.fs_protected_project
+        );
+        assert_eq!(deleted_names(&ui), ["Plan.byuf"]);
+    });
+}
+
+#[test]
 fn a_new_document_never_reuses_a_recently_deleted_slot() {
     run(|| {
         let host = seeded();

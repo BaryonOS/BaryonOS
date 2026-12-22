@@ -156,7 +156,7 @@ def standalone(name):
 def legacy_contribute():
     return """    <div class="wrap standalone-layout">
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Contribute has moved</h2>
+        <h2>Where to get involved</h2>
         <p>Contribution routes now have their own primary page, separate from the documentation library.</p>
         <p><a class="button button-primary" href="/contribute/">Open Contribute <span aria-hidden="true">→</span></a></p>
       </article>
@@ -264,8 +264,8 @@ def render():
             title="Contribute has moved · Baryon OS",
             heading="Contribute has moved",
             description="Contribution routes now have a primary page outside the Docs library.",
-            active=None,
-            breadcrumb='<p class="breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span>Contribute</p>',
+            active="docs",
+            breadcrumb='<p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Contribute</p>',
             body=legacy_contribute(),
         ),
     }
