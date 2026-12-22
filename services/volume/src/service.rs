@@ -10,7 +10,7 @@
 use crate::{
     checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
     COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_CHUNKS, NAME,
-    NO_CHUNK, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
+    NO_CHUNK, PER_DOMAIN, SECTOR, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -1506,14 +1506,13 @@ impl Service {
         let collections = patch.collections.unwrap_or(self.table.collections);
         let mut clocks = self.table.clocks;
         clocks[domain] += 1;
-        // Every domain-2 commit changes a domain-2 object (it has no
-        // collections), so the first one upgrades the volume to v4.
-        let system = if domain == SYSTEM_DOMAIN {
-            table::VERSION_V4
-        } else {
-            0
-        };
-        let format = self.table.format.max(patch.format).max(system);
+        // Every commit of domain 2 or 3 changes an own object (they have no
+        // collections), so the first one upgrades the volume.
+        let format = self
+            .table
+            .format
+            .max(patch.format)
+            .max(table::version_for(domain));
         let next = Next {
             format,
             generation,
@@ -1524,7 +1523,7 @@ impl Service {
         };
         let slot = Table::slot(generation);
         let attempt = self.table.attempt_digest(&next);
-        // A v4 copy writes its extension first. Until the first base sector
+        // A v4 or v5 copy writes its extensions first. Until the first base sector
         // is written, the target slot's base still holds the older copy and
         // recovery picks the current one, so a failure here (for example a
         // disk scope without the extension) is a certain abort of this

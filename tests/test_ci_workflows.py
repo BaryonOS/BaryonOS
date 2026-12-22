@@ -49,7 +49,8 @@ CARGO_LLVM_COV_VERSION = "0.9.1"
 CARGO_LLVM_COV_SHA256 = "b3f68e625481fed9b16444174f3fa5ebcdbde4a1878803a35eabe2dcefcdc41a"
 CARGO_LLVM_COV_TAG_COMMIT = "0dc905679ae6b4740b186f6e2c2ef1ab78fb76d7"
 HOST_PYTHON_STEP = "Python syntax and DocumentSession host tests"
-# #494: the step's serial commands before it ran lanes, byte-identical; lanes may only regroup them.
+# #494: the step's serial commands before it ran lanes; lanes may only regroup them. tools/tests is
+# split by first letter, and test_host_python_tools_lanes_cover_every_file proves that covers all of it.
 HOST_PYTHON_COMMANDS = (
     "mkdir -p build/coverage-raw/python",
     "python3 -m compileall -q tools tests userspace/tests experiments/quantum/native "
@@ -63,12 +64,13 @@ HOST_PYTHON_COMMANDS = (
     "coverage run --parallel-mode -m unittest discover -s tests -p 'test_document_session_*.py'",
     "coverage run --parallel-mode -m unittest discover -s tests -p 'test_volume_*.py'",
     "coverage run --parallel-mode -m unittest discover -s tests -p 'test_system_*.py'",
-    "coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_*.py'",
+    "coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_[a-m]*.py'",
+    "coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_[n-z]*.py'",
     "python3 .agents/skills/os-dev/scripts/validate_skill.py",
     "coverage run --parallel-mode -m unittest discover -s .agents/skills/os-dev/tests -p 'test_*.py'",
 )
 # test_roadmap_runner needs default SIGINT/SIGQUIT, which a `&` job of a non-interactive shell loses.
-HOST_PYTHON_FOREGROUND = "coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_*.py'"
+HOST_PYTHON_FOREGROUND = "coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_[n-z]*.py'"
 # Stands in for coverage and python3: records argv and ignored signals, fails on FAKE_FAIL.
 HOST_PYTHON_FAKE = f"""#!{sys.executable} -I
 import json, os, shlex, signal, sys
@@ -1516,6 +1518,21 @@ python3() {
         # One pending run per group: a shared main group would still drop queued main scans.
         self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
 
+    def test_codeql_premerge_filter_leaves_out_only_consistency_counts(self):
+        """Pre-merge scans may skip CodeQL's own counts, never a security query; main skips nothing."""
+        steps = {step.get("name"): step
+                 for step in self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]["steps"]}
+        config = yaml.safe_load(steps["Initialize CodeQL for pre-merge analysis"]["with"]["config"])
+        self.assertEqual(config, {"query-filters": [{"exclude": {"id": [
+            "rust/diagnostics/ast-consistency-counts",
+            "rust/diagnostics/cfg-consistency-counts",
+            "rust/diagnostics/data-flow-consistency-counts",
+            "rust/diagnostics/ssa-consistency-counts",
+            "rust/diagnostics/type-inference-consistency-counts",
+            "rust/summary/summary-statistics",
+        ]}}]})
+        self.assertNotIn("config", steps["Initialize CodeQL with extended queries"]["with"])
+
     def test_a_later_merge_never_cancels_a_main_push_run(self):
         """Every workflow with a push trigger and a concurrency group gives each pushed commit its own group.
 
@@ -1805,6 +1822,16 @@ python3() {
         self.assertEqual(step["env"], {"PYTHONDONTWRITEBYTECODE": "1", "COVERAGE_CORE": "sysmon"})
         self.assert_host_python_lanes(step["run"])
 
+    def test_host_python_tools_lanes_cover_every_file(self):
+        """Each tools/tests file runs in exactly one lane, so a new file name cannot drop out."""
+        patterns = [shlex.split(command)[-1] for command in HOST_PYTHON_COMMANDS if "-s tools/tests " in command]
+        self.assertEqual(len(patterns), 2)
+        files = [path.name for path in (ROOT / "tools/tests").rglob("test*.py")]
+        self.assertGreater(len(files), 100)
+        for name in files:
+            with self.subTest(file=name):
+                self.assertEqual(sum(fnmatch.fnmatchcase(name, pattern) for pattern in patterns), 1)
+
     def test_host_python_lane_contract_rejects_weakened_steps(self):
         """The lane pin fails for a dropped command, a backgrounded tools/tests run, a bare wait, a
         tools/tests failure that skips the lane waits and logs, a kept printed log or a lane that continues."""
@@ -1814,7 +1841,8 @@ python3() {
             "dropped command": run.replace("  python3 .agents/skills/os-dev/scripts/validate_skill.py\n", "", 1),
             "background tools/tests": run.replace(foreground, "", 1).replace(
                 "  set -e\n", f"  set -e\n  {foreground}", 1),
-            "bare wait": run.replace('wait "$lane_b" || rc=1\nwait "$lane_c" || rc=1\n', "wait\n", 1),
+            "bare wait": run.replace(
+                'wait "$lane_b" || rc=1\nwait "$lane_c" || rc=1\nwait "$lane_d" || rc=1\n', "wait\n", 1),
             "tools/tests failure skips lane waits and logs": run.replace(
                 foreground, HOST_PYTHON_FOREGROUND + "\n", 1),
             "printed lane log kept": run.replace(' && rm -f "$RUNNER_TEMP/python-lane-$lane.log"', "", 1),
@@ -1840,7 +1868,7 @@ python3() {
         self.assertLess(int(step["timeout-minutes"]), int(job["timeout-minutes"]))
         shell = ("bash", "--noprofile", "--norc", "-eo", "pipefail")  # `shell: bash` on a runner
         self.assertEqual(leftover["shell"], "bash")
-        interrupted = step["run"][:step["run"].index("for lane in b c")]  # stopped before printing
+        interrupted = step["run"][:step["run"].index("for lane in b c d")]  # stopped before printing
         with tempfile.TemporaryDirectory(prefix="host-python-leftover-") as directory:
             root = Path(directory)
             for label, script in (("interrupted", interrupted), ("complete", step["run"])):
@@ -1855,7 +1883,7 @@ python3() {
                     if label == "complete":
                         self.assertEqual(printed.stdout, "")
                         continue
-                    self.assertEqual(printed.stdout.count("::group::"), 2, printed.stdout)
+                    self.assertEqual(printed.stdout.count("::group::"), 3, printed.stdout)
                     serial = (shlex.split(HOST_PYTHON_COMMANDS[1]), shlex.split(HOST_PYTHON_FOREGROUND))
                     lanes = [entry["argv"] for entry in records if entry["argv"] not in serial]
                     self.assertEqual(len(lanes), len(HOST_PYTHON_COMMANDS) - 3)
@@ -2212,10 +2240,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(nonnative, NONNATIVE_WORKFLOWS)
 
         # Every native workflow keeps a metadata-only filter, except the two documented
-        # allowlists without a push backstop (#494 C1; their coverage of the native input
-        # set is pinned in tools/tests/test_ci_impact.py).
+        # allowlists (#494 C1; their coverage of the native input set is pinned in
+        # tools/tests/test_ci_impact.py). Only the volume gate also runs on main.
         catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
-        allowlists = set()
+        allowlists, backstopped = set(), set()
         for entry in catalogue["workflow"]:
             if not any("native" in job.get("input_sets", []) for job in entry["job"]):
                 continue
@@ -2223,10 +2251,14 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             with self.subTest(native=entry["path"]):
                 if "paths" in trigger:
                     allowlists.add(Path(entry["path"]).stem)
-                    self.assertNotIn("push", self.workflows[entry["path"]]["on"])
+                    push = self.workflows[entry["path"]]["on"].get("push")
+                    if push is not None:
+                        backstopped.add(Path(entry["path"]).stem)
+                        self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
                     self.assertIn(trigger["paths-ignore"], (METADATA_PATHS_IGNORE, NONNATIVE_PATHS_IGNORE))
         self.assertEqual(allowlists, {"storage-resilience", "volume-acceptance"})
+        self.assertEqual(backstopped, {"volume-acceptance"})
 
         def ignored(changed, patterns):
             return any(github_path_filter_matches(p, changed) for p in patterns)
