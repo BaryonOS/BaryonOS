@@ -17,6 +17,7 @@ pub mod principal;
 #[cfg(any(test, feature = "project-keys"))]
 pub mod project_keys;
 pub mod quantum;
+pub mod question;
 pub mod recovery;
 pub mod retirement;
 pub mod scene;

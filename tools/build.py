@@ -91,7 +91,8 @@ WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
 WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
 # BYUF TEST: the product net profile with the project service, its key state and a probe client.
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
-                            "test-window-session-projects-files", "test-window-session-projects-files-end")
+                            "test-window-session-projects-files", "test-window-session-projects-files-end",
+                            "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        *WINDOW_PROJECTS_FEATURES)

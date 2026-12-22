@@ -68,9 +68,10 @@ catalog! {
     fs_protected_project: "Files cannot open or restore this project yet.", "Bestanden kan dit project nog niet openen of terugzetten.";
     fs_protected: "Protected files", "Beveiligde bestanden";
     fs_protected_title: "Protected", "Beveiligd";
-    fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
+    fs_damaged_not_searched: "A damaged file was not searched.", "Een beschadigd bestand is niet doorzocht.";
     fs_answer_question: "Answer the question on the screen.", "Beantwoord de vraag op het scherm.";
     fs_not_allowed: "Not allowed. Nothing changed.", "Niet toegestaan. Er is niets gewijzigd.";
+    fs_ask_later: "Asked too often. Try again in a few minutes.", "Te vaak gevraagd. Probeer het over een paar minuten opnieuw.";
     fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
     fs_protected_read_only: "This device cannot save protected files yet. Text stays open.", "Dit apparaat kan nog geen beveiligde bestanden bewaren. Tekst blijft open.";
     fs_protected_full: "No room for a protected file. Empty its Recently deleted.", "Geen plaats voor een beveiligd bestand. Leeg Recent verwijderd.";
@@ -102,11 +103,12 @@ catalog! {
     fs_clipboard_too_long_compact: "Selection too large for clipboard.", "Selectie te groot voor klembord.";
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
-    fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
+    fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
     fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligd: niet beschikbaar.";
     fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd bewaren kan nog niet.";
     fs_protected_full_compact: "Full. Empty Recently deleted.", "Vol. Leeg Recent verwijderd.";
     fs_protected_damaged_compact: "Damaged. File not opened.", "Beschadigd. Niet geopend.";
+    fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer later.";
     fs_invalid_utf8_compact: "Not valid UTF-8 text.", "Geen geldige UTF-8-tekst.";
     fs_no_free_object_compact: "No space for new document.", "Geen ruimte voor nieuw document.";
     fs_readonly_change_denied_compact: "Read-only. Cannot change.", "Alleen lezen: wijzigen kan niet.";
@@ -178,11 +180,11 @@ catalog! {
     fs_delete: "Delete", "Verwijderen";
     fs_moved_to_deleted: "Moved to Recently deleted.", "Verplaatst naar Recent verwijderd.";
     fs_undeleted: "Restored.", "Teruggezet.";
-    fs_purge_refresh_failed: "Erased. Refresh failed.", "Gewist. Vernieuwen mislukt.";
+    fs_purge_refresh_failed: "Deleted. Refresh failed.", "Verwijderd. Vernieuwen mislukt.";
     fs_purged: "Permanently deleted.", "Definitief verwijderd.";
     fs_deleted_help: "Enter restores. Shift+Delete asks to erase.", "Enter zet terug. Shift+Delete vraagt om bevestiging.";
     fs_purge_title: "Delete permanently?", "Definitief verwijderen?";
-    fs_purge_warning: "This erases the file and all versions.", "Het bestand en alle versies gaan verloren.";
+    fs_purge_warning: "Removes all versions. Traces can stay on disk.", "Verwijdert alle versies. Sporen kunnen blijven.";
     fs_refresh: "Refresh", "Vernieuwen";
     fs_previous: "Previous files", "Vorige bestanden";
     fs_next: "Next files", "Volgende bestanden";
@@ -470,6 +472,18 @@ keyboard_labels! {
     keyboard_letters: "Letters", "Letters";
     keyboard_numbers: "Numbers", "Cijfers";
     keyboard_symbols: "Symbols", "Symbolen";
+    ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
+    ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
+    ask_export: "Export without protection?", "Exporteren zonder beveiliging?";
+    ask_detail: "Files asks for your permission, for this one action.", "Bestanden vraagt je toestemming, voor deze ene handeling.";
+    ask_unverified: "Protected file · name not verified", "Beveiligd bestand · naam niet vastgesteld";
+    ask_restore_effect: "The current version stays available as an older one.", "De huidige versie blijft beschikbaar als oudere versie.";
+    ask_recover_effect: "The newest version cannot be read.", "De nieuwste versie is niet te lezen.";
+    ask_export_effect: "Anyone who gets the copy can read it.", "Iedereen die de kopie krijgt, kan die lezen.";
+    ask_export_original: "The protected file does not change.", "Het beveiligde bestand verandert niet.";
+    ask_allow_restore: "Restore this version", "Deze versie terugzetten";
+    ask_allow_recover: "Recover this version", "Deze versie herstellen";
+    ask_allow_export: "Export without protection", "Exporteren zonder beveiliging";
 }
 
 #[cfg(feature = "locale-nl")]
