@@ -5,7 +5,7 @@ use boot_protocol::session::{
     beat, Handoff, Previous, BEAT_OFFSET, PAGE, PAGE_USED, RECORD_SIZE, SESSION_OFFSET,
     SESSION_SIZE,
 };
-use core::ptr;
+use core::{arch::asm, ptr};
 
 pub struct Session(Option<Previous>);
 
@@ -38,6 +38,11 @@ impl Session {
             (PAGE as *mut [u8; RECORD_SIZE]).write_volatile(handoff.current.encode());
             ((PAGE + BEAT_OFFSET as u64) as *mut [u8; 8]).write_volatile(beat(0));
             ((info + SESSION_OFFSET) as *mut [u8; SESSION_SIZE]).write(handoff.encode());
+            // The kernel uses the page uncached, and a reset may drop cached lines.
+            for line in (PAGE..PAGE + PAGE_SIZE).step_by(64) {
+                asm!("clflush [{}]", in(reg) line, options(nostack, preserves_flags));
+            }
+            asm!("mfence", options(nostack, preserves_flags));
         }
     }
 }
