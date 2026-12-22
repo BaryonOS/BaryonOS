@@ -1,0 +1,864 @@
+Task,Area,Scenario,Expected outcome,Routes
+w01,Writer,Styles and Templates,"Change Header 2 once in a corporate style template. All associated headers change with it, single exceptions remain recognizable.",A01.01 A01.13 A01.25
+w02,Writer,Sections and page numbers,"Create a front page without a number, a Roman numbered foreword, chapters from 1 and one lying attachment with its own footer.",A01.16 A01.21 A01.27
+w03,Writer,Chapter Numbering and Navigation,"Drag a chapter with subheads from 3 to 1. Numbering, table of contents, links and page numbers must be correct.",A01.11 A01.13 A01.29
+w04,Writer,References and captions,Insert an image before Figure 2. Please update all references and the figure list. Mark a reference to a removed figure.,A01.20 A01.32
+w05,Writer,Literature and footnotes,"Re-use one source, change citation style, move a footnote and generate the bibliography without dual entries.",A01.30 A01.31
+w06,Writer,Multiple-page tables,"Create a price list of three pages with repeated column headers, aggregated cells and a total rule that doesn't come loose.",A01.17 A01.18
+w07,Writer,Images and Text Wrap,"Anchor an image to a paragraph, let text run around it and change the page format. The caption should remain with the image.",A01.19 A01.24 A01.28
+w08,Writer,Formulas and symbols,"Set a break with exponent and root in the text. After DOCX exchange, only the denominator. The formula remains editable.",A01.19 A01.23
+w09,Writer,Language checks and corrections,"Combine Dutch and English text, correct by language, manage your own vocabulary and keep confidential text locally.",A01.36
+w10,Writer,Keep changes,Review inserts and deletions of two authors per change. Solve a comment without accepting the proposed text.,A01.37 A01.38
+w11,Writer,Compare documents,"Compare two independently modified contracts. Distinctively moved text, formatting and content. Merge selected differences in a third file.",A01.38 A01.40
+w12,Writer,Personalised letters and labels,"Make out of Sheets 200 letters and labels. Keep pre-emptive items, skip empty address rules and avoid data from the previous recipient.",A01.34 A01.35 A01.46
+w13,Writer,Fillable documents,"Create a form with date chooser, drop-down and checkbox. Just change fill-in fields and open the completed file again.",A01.41
+w14,Writer,Co-operation and simultaneous changes,Let two authors edit the same paragraph and different tables. Keep both versions in a conflict and restore an earlier text without erasing subsequent comments.,A01.24 A01.37 A01.38
+w15,Writer,Long documents and accessible publishing,"Export a dissertation with head levels, table heads, figurative descriptions and bookmarks. Check order with a second reader and exclude internal comments.",A01.29 A01.39
+w16,Writer,Edit DOCX and send it back,"Edit one sentence in a supplied report and then open it in an independent text editor with DOCX support. Maintain sections, styles, table, revisions and images. Report loss before saving.",A01.02 A01.05 A01.06 A01.47
+w17,Writer,Quicktext and building blocks,Insert the same address block into three letters. Editing the saved block must not silently alter issued letters.,A01.22
+w18,Writer,Advanced Search and Replace,Please only replace a bold term with a pattern and view all changes before application.,A01.14 A01.44
+w19,Writer,Automatic keyword registry,Mark main and sub-keywords and update the page list after moving a chapter.,A01.20 A01.33
+w20,Writer,Register of quoted sources,Generate a separate table of authorities with sorted page references. Repaginate and verify each marked occurrence.,A01.33
+w21,Writer,Text security per section,"Restrict edits to answer fields, including pasted changes. Distinguish editing restrictions from permission to read the document.",A01.04 A01.38 A01.41
+w22,Writer,Previous and unsaved versions,Restore an unsaved paragraph after rebooting without pushing the last saved version.,A01.01 A01.02 A01.03 A01.47
+w23,Writer,Reusable document automation,Replace a repeated formatting process with a verifiable local command and notify an unknown macro when importing.,A01.07 A01.41 A01.42 A01.45
+w24,Writer,Style and direct formatting,Create a regular letter with paragraphs. Delete only loose format without changing the underlying style.,A01.08 A01.09 A01.10 A01.11 A01.13 A01.25 A01.43 A01.44
+w25,Writer,Typographical rule,Manage breakup and attach a header to the next paragraph. Avoid one single line above or below a page.,A01.10 A01.12 A01.27
+w26,Writer,Multilingual Reading Direction,"Mix Arabic and Dutch with numbers and punctuation marks. Check cursor, selection and print in both directions.",A01.11 A01.36
+w27,Writer,Book from Part Files,Replace a separate chapter and leave the joint numbering intact. Make missing chapters visible when opening.,A01.29 A01.39
+w28,Writer,Reading and reading support,Follow read-aloud highlighting. Adjust line focus and spacing without changing saved typography or document state.,A01.36 A01.39
+w29,Writer,Dictating and translating,Dictate punctuation locally and compare a translation with its source. Explain missing language data without uploading speech or text.,A01.15 A01.36
+w30,Writer,Columns and visual page marking,Apply columns to one section and a watermark only to the proof copy. Reopen both outputs to check scope.,A01.05 A01.12 A01.16 A01.26 A01.27
+w31,Writer,Signing a document,"Show the exact version and scope before signing. After an edit, distinguish an earlier valid signature from an unsigned revision and a visual mark.",A01.04 A01.06 A01.22
+w32,Writer,Flat text and encoding,Read and save a text file with accents and non-Latin characters and warn before irreversible conversion.,A01.02 A01.47
+w33,Writer,OpenDocument Text,"Switch an ODT with an independent word processor. Keep lists, page endings and links and compare revisions separately.",A01.02 A01.05 A01.47
+w34,Writer,Scale for large manuscripts,"Edit the first chapter in a sample of hundreds of pages. Measure navigation, repagin, storage and recovery under memory pressure.",A01.39 A01.40
+w35,Writer,Local Write Help,Summarise or rewrite only selected text locally. Accept changes paragraph by paragraph. Exclude neighbouring text from context.,A01.15
+w36,Writer,Text replacement and smart punctuation marks,Let your own abbreviation unfold and customize quotes to the language. Skip code blocks and immediately undo them.,A01.07 A01.36 A01.43 A01.45
+w37,Writer,Dictionary and synonyms,"From the selection, look up a word or alternative in the right language without sharing the surrounding passage.",A01.15 A01.31 A01.36
+w38,Writer,Inspect hidden document data,"Inspect authors, revision history, embedded objects and hidden text. Clean only a sharing copy and inspect it again after reopening.",A01.03 A01.04 A01.06
+x01,Sheets,Bank changes and local number notation,"Import a semicolon CSV with 1,234,56, a negative amount, date 03-04-2026 and account code 0012. Let the user confirm the data types.",A02.01
+x02,Sheets,Returning data import,"Combine twelve month files, save the operations and renew after one file has been corrected. Avoid double counting. Show invalid rows and ask permission for a new source.",A02.01
+x03,Sheets,Multi-page workbook,"Connect the sheets Input, Assumes, Result, Balance and Cash flow. Move and rename a sheet and test a financial year with 10,000 transactions.",A02.02
+x04,Sheets,Relative and fixed cell references,"Copy a price formula down and aside with $B$2, B$2, $B2 and an appointed rate. Verify all resulting references.",A02.03 A02.12
+x05,Sheets,"Sum, like and errors","Use SUM, IF, IFERROR, MIN, MAX and AVERATION on a mixed range. Keep an empty cell, zero, text and an error apart.",A02.03
+x06,Sheets,Totals per period and cost location,"Calculate turnover per month, department and customer with SUMIFS and COUNTIFS. Add a return rule and check the monthly limit.",A02.04
+x07,Sheets,Look up and tune up,Connect transactions to invoices with XLOOKUP or INDEX and MATCH. Mark missing keys and check double before amounts are allocated.,A02.03
+x08,Sheets,Dynamic tables and matrices,"Add one month to a table with calculated columns. FILTER, SORT and UNIQUE provide an updated list. A blocked output range should not overwrite anything.",A02.03 A02.12
+x09,Sheets,"Completion, dates and currency","Determine whether amounts are rounded by line or after addition. Check positive and negative half cents, currency precision, dates from 1900- and 1904- workbooks and re-open.",A02.04 A02.11
+x10,Sheets,Loans and redemption schedule,"Calculate monthly charge, interest, redemption and residual debt with PMT, IPMT and PPMT. Check zero rate, closing amount, advance payment and a modified rate.",A02.04
+x11,Sheets,Return on regular cash flows,"Calculate present value, end value, NPV and IRR. Take the initial investment at the right time. Test both positive and negative cash flows.",A02.04
+x12,Sheets,Irregular cash flows,"Calculate with actual dated transactions. Check an additional payment halfway, missing dates, an insoluble series and the deviation from periodic calculations.",A02.04
+x13,Sheets,Data validation and deviations,"Limit entry to existing cost places. Show double invoice numbers, exceeded budgets and expired deadlines with conditional formatting and text.",A02.05 A02.11 A02.13 A02.15 A02.16
+x14,Sheets,Rotary tables and interactive filters,"Group per month and category, exchange sum and number, filter on two departments and go from a total back to the transactions. Refresh after import.",A02.06
+x15,Sheets,Data model and calculated metrics,"Connect invoices, customers, products and calendar via keys. Calculate a weighted margin per customer and show that a missing relationship does not double sales.",A02.06
+x16,Sheets,Scenarios and Target Search,"Save base, growth and shrinkage scenario. Find the outlet for the tipping point. Create a sensitivity table for price and interest without losing the original input.",A02.07
+x17,Sheets,Optimize under restrictions,"Maximize margin under an hour limit, material stock and whole numbers. Also show when conditions do not allow a solution.",A02.07
+x18,Sheets,Check Formulas,"Follow an amount over three sheets to the source, see intermediate steps, find a circle reference and mark an outdated external result.",A02.08 A02.12 A02.14
+x19,Sheets,Protect input cells and model,"Release only budget cells. Allow formulas, columns and sheets to paste intact. Keep access rights for the file separate from editing restrictions.",A02.05 A02.11 A02.15 A02.16
+x20,Sheets,Dashboards and reports,Create a waterfall graph from turnover to net profit and a rotating table graph with filters. Check that each chart uses the same data version.,A02.09 A02.13
+x21,Sheets,Return XLSX safely,"Open a workbook, change a source value and open the output in an independent calculator with XLSX support. Check formulas, names, dates, graphs and recalculation. Please display unknown functions visible. Do not perform macros automatically.",A02.10
+x22,Sheets,Automation and existing macro-tobaccoes,"Inventory buttons, macro-options and data connections before data loss is possible. Repeat a month closure on selected copies. Pre-name incompatible macro-options.",A02.10
+x23,Sheets,Merge data sources,Choose between all invoices retained or only linked rows. Show the number of unmatched keys per source table.,A02.01
+x24,Sheets,Time intelligence,"Compare year-to-date totals over equivalent days across two non-calendar fiscal years, including a leap day.",A02.06
+x25,Sheets,Statistical analysis,"Ask regression, histogram and descriptive statistics. Make missing values and selection of sample visible.",A02.07
+x26,Sheets,Prognosis from a time series,Estimate next month from historical values and mark missing periods and extrapolation.,A02.07
+x27,Sheets,Block and navigate,Freeze headers and account identifiers. Reach the final row and return by keyboard with the correct cell announced.,A02.02
+x28,Sheets,Print Ranges and Scale,Print selected tables with repeated headings and page numbers. Exclude a private rates sheet from preview and output.,A02.10
+x29,Sheets,Co-operation at cell level,Let two people change different ranges and offer a choice with old and new value in an equal cell.,A02.05 A02.15 A02.16
+x30,Sheets,Searching in a working directory,Search through formulas and results on all sheets and only replace equally marked hits.,A02.02
+x31,Sheets,Filling series and calendars,Fill quarterly dates and working days across a year boundary. Preserve the seed date and locale.,A02.09
+x32,Sheets,Groups and subtotals,Collapse and expand groups. Reconcile nested subtotals to source entries without counting summary rows twice.,A02.06
+x33,Sheets,Ordered sorting and filtering,"Sort by customer first, then due date and then amount. Keep hidden and linked rows correctly together.",A02.06 A02.13
+x34,Sheets,Undo calculations,"Revert one input change after recalculation and check all derived amounts and graphs, then rerun.",A02.02
+x35,Sheets,Own computational functions without macro function,Create a named reusable formula with LET and LAMBDA. Please inform us at exchange which program does not understand the formula.,A02.03 A02.12
+x36,Sheets,Quick patterns and text columns,Split a composite field by example. Preview ambiguous rows and allow cancellation before overwriting values.,A02.01
+x37,Sheets,Small graphs in cells,Show a trend per account with a shared axis and don't let a missing month count automatically as zero.,A02.09
+x38,Sheets,Interest days and financial periods,Calculate accrued interest with the agreed daily rate method. Compare different initial instalments and a leap year.,A02.04
+x39,Sheets,Depreciation and replacement,Create linear and accelerated depreciation series and check the latest book value and usage time.,A02.04
+x40,Sheets,Refreshable price data,"Keep each rate's source, date and last confirmed value. Never refresh on open without a grant. Mark stale values offline.",A02.10
+x41,Sheets,Text similar to a formula,"Import account codes, phone numbers and literally meant formula text as data. Do not automatically evaluate them as a command.",A02.01
+x42,Sheets,OpenDocument Workbooks,"Exchange an ODS with an independent calculation program. Compare named ranges, functions, validation, turning tables and graphs per direction.",A02.10
+x43,Sheets,Explanation of calculation,Explain a formula and its approved precedents locally. Verify amounts with the calculation engine and require confirmation before changing cells.,A02.08 A02.14
+x44,Sheets,Shared values between expenditure,"Link a value to Writer and Slides. Accept one update, defer the other, change the source again and resume each at its chosen revision.",A02.10
+x45,Sheets,Coupon bonds,Price a synthetic bond per 100 face value using coupon frequency and day basis. Check a partial coupon period against an independent fixture.,A02.04
+x46,Sheets,Consolidate Periods,Consolidate three differently ordered monthly sheets by cost centre. Change one entry and trace the resulting difference.,A02.06
+x47,Sheets,Consciously iterative calculation,Report circular references by default. For deliberate iteration set a workbook tolerance and limit. Distinguish convergence from exhaustion.,A02.08 A02.14
+p01,Slides,"Slides, theme and layouts","Create one model for title, content and closing slides. Change house style for the entire presentation, while maintaining local exceptions.",A03.01 A03.08
+p02,Slides,Precisely Place and Group,"Line out five objects to guides, divide distances, group them and change the stack order without losing text or hidden objects.",A03.02
+p03,Slides,Editable tables and diagrams,Add a row and process step. Keep the content editable after exchange and scale the figure without unreadable text.,A03.02
+p04,Slides,Linked and enclosed graphs,"Choose between link, embedded copy and image. Restore a missing worksheet. A public file may not contain the entire underlying administration.",A03.02
+p05,Slides,Transitions between slides,Move the same object gradually to a new position on the next slide. Check the result after re-opening and when motion is reduced.,A03.03 A03.08
+p06,Slides,Animations per object,"Let three parts appear in succession, start one animation at a click on an object and change duration, delay and motion path separately.",A03.03
+p07,Slides,"Video, audio and subtitles","Cut a fragment, set playback automatically and add subtitles. Play the presentation offline on a second computer and test a missing source.",A03.03
+p08,Slides,Interactive and alternative presentations,"Create a short and extended route through the same file. Move a target slide and check each button and return route for content, not just by number.",A03.04 A03.09 A03.10 A03.11
+p09,Slides,Speaker view and second screen,"Allow the audience, private notes, next slide and clock to appear on the right screens. Do not allow a private view to appear when unplugged. Please enter on a selected screen.",A03.05
+p10,Slides,Practice and Record,"Record text, timing and clues per slide. Rerecord only slide 4 and check that the other recordings remain intact.",A03.05
+p11,Slides,Bring fonts and media material,Open the presentation on a device without the font used. Offer allowed inclusion or visible replacement and check shifts and file size.,A03.06
+p12,Slides,Accessible slideshops,"Find missing titles and alternative text, restore the read order and check tables and subtitles with the keyboard.",A03.06
+p13,Slides,Hand-outs and notepages,Make a hand-out with three slides per sheet and a separate speaker version. Check which notes and hidden slides are actually included.,A03.07
+p14,Slides,"Export to PDF, video and images","Export an accessible PDF, images at selected resolution and a video with the right duration and audio. Check for hidden slideshops and comments.",A03.07
+p15,Slides,Open PPTX and return editable,"Move a slide, change the table and re-open in independent presentation software with PPTX support. Maintain location notices, notes, links, working jumps, effects and hidden status.",A03.06
+p16,Slides,Merge and review,"Reply on one slide object while another author edits another slide. Preserve attribution, anchor and version after merging.",A03.06 A03.08
+p17,Slides,Forming,Subtract overlapping shapes using Draw's geometry operations. Edit the resulting scalable contours after reopening.,A03.02
+p18,Slides,Kiosk stand independent,Loop an unattended presentation. Reset abandoned visitor choices and isolate each session without giving device administration rights.,A03.04 A03.09 A03.10 A03.11
+p19,Slides,Reusable slides,Import four slides. Choose source or destination styling per group and check master references after reopening.,A03.01 A03.08
+p20,Slides,Speaking exercise,"Assess pace, pauses and timing locally. Do not retain or transmit rehearsal recordings without a separate choice.",A03.05
+p21,Slides,Sign and point live,Point and highlight during delivery. Save annotations only by explicit choice and discard transient marks when ending the show.,A03.05
+p22,Slides,Control with keyboard,"Start with the current slide, jump to number, pause on black and resume without showing notes.",A03.04 A03.09 A03.10 A03.11
+p23,Slides,Live Subtitles and Translation,Display live captions in the chosen language with microphone status. Offer local alternatives when a language pack is missing.,A03.05
+p24,Slides,Follow Remote Presentation,Share only the audience view with approved viewers. Check the receiver during reconnect and stop. Exclude speaker notes and source sheets.,A03.04 A03.09 A03.10 A03.11
+p25,Slides,OpenDocument presentations,"Edit an ODP from another presentation app and check models, jumps, text turnover, timing and notes after delivery.",A03.06
+p26,Slides,Compatibility check before parts,Target an older reader. Identify flattened objects and unsupported media before export and verify predicted losses in the copy.,A03.06
+p27,Slides,Rapid expressions in different sizes,Adapt a slide to a poster and a narrow announcement. Retain editable text and flag overflow before clipping.,A03.01
+p28,Slides,Remote control from a phone,"Connect a chosen phone for next, previous and pause. End the link and keep notes off the screen by default.",A03.04 A03.09 A03.10 A03.11
+p29,Slides,Hand-out as working document,Create editable Writer handouts with writing space. Change a slide and compare linked handouts with snapshots using x44.,A03.07
+ps01,Layers,"Layers, groups and mixing","Group image, text and shadow. Change Blend Mode and Opacity. Compare both pixels and separate layers after re-opening.",A04.01 A04.10 A04.12
+ps02,Layers,Make nice selections and freestanding,"Select hair, glass and smoke on a busy background. Refine edges, check against black and white and keep the selection as a reusable mask.",A04.02
+ps03,Layers,Layer masks and cutting masks,"Combine pixel mask, vector shape and a correction that affects only the underlying layer. Turn off any effect temporarily without erasing the source.",A04.01 A04.10 A04.12
+ps04,Layers,"Curves, levels and selective color",Make local corrections for shadows and skin tones on separate adjustment layers. Change the lower correction while remaining editable later steps.,A04.03 A04.09 A04.11
+ps05,Layers,Smart objects and smart filters,"Replace the design on a slanted photographed packaging. Maintain perspective, filters, masks and shadow. Make the clutch repairable after moving.",A04.01
+ps06,Layers,Retouch and repair brush,"Restore a scratch and remove an interfering object with clones, repair brush and local content-conscious filling. Edit on a separate layer and preserve the original pixels.",A04.04 A04.13 A04.14
+ps07,Layers,Perspective and distortion,"Correct a skewed building, put a logo on an oblique plane and later change the distortion without starting again.",A04.05 A04.11
+ps08,Layers,Brushes and drawing tablets,"Set brush point, interspace, press and tilt. Draw on a second layer, save the brush setting and reuse with a physical tablet.",A04.04 A04.13 A04.14
+ps09,Layers,Editable text and effects,"Create a title with line, gradient and shadow. Change the text and font size without rasterization. Save and reuse the effects.",A04.06 A04.10 A04.12
+ps10,Layers,Channels and transparency,"Save a selection as alpha channel, add a support color and re-open the editable copy. Check transparency and channel sequence.",A04.02
+ps11,Layers,RAW and lens corrections,"Open a real supported RAW recording with lens data. Correct distortion, noise and sharpness and send a reworkable version back to Layers.",A04.03
+ps12,Layers,"Color depth, profiles and pressure test","Edit a 16-bit gradient. Compare RGB and CMYK with the chosen print profile, mark unprintable colors and preserve the master with original profile.",A04.03 A04.09
+ps13,Layers,Combine multiple photocopiers,Line out a series of photocopiers and combine multiple focus distances into one sharp image. Let the user correct the transition masks afterwards.,A04.07
+ps14,Layers,Versions of one composition,"Save three versions with different visibility, position and effects. Reopen the project and export each version separately.",A04.01
+ps15,Layers,Operations and series processing,"Record a series that reduces, tightens and executes photos. Process 100 images, report one unreadable file and resume without replacing existing originals.",A04.08
+ps16,Layers,Exports for web and printing,"Export layers on multiple scales as PNG with transparency and JPEG with chosen quality. Keep color profile, resolution and location data adjustable separately.",A04.08 A04.09 A04.11
+ps17,Layers,PSD and large documents,"Open a PSD with text, masks, customization and linked image. Change one text and check it again in an independent image editor with editable PSD layer support. Specify loss before storage and define a limit for PSB.",A04.08
+ps18,Layers,Moment recordings and historian's heel,Keep two stages of machining and only paint the original skin structure back in one area.,A04.04 A04.13 A04.14
+ps19,Layers,Local deformity,Warp part of an image while protecting a marked region. Reopen and change the deformation without rewriting source pixels.,A04.05
+ps20,Layers,Panorama,Align overlapping views with different perspectives. Correct panorama seams while retaining source layers. Share registration with dv13.,A04.07
+ps21,Layers,Automatically update resources,Assign output names to layers and regenerate only changed derivatives on save. Reject naming collisions before replacement.,A04.01
+ps22,Layers,Perspective aids for painting,Place a vanishing point and paint equally spaced elements that diminish in perspective. Exclude guides from output.,A04.05
+ps23,Layers,Brushes library,"Manage your own brush points, patterns and print profiles. Reopen a project without having the original package available.",A04.04 A04.13 A04.14
+ps24,Layers,Large canvas and navigation,"Turn and mirror only the work view, quickly go back to a detail and verify that the image orientation remains unchanged.",A04.05
+ps25,Layers,Video layers and image sets,"Change one image in a sequence. Verify adjacent frames, frame rate and duration after rendering.",A04.08
+ps26,Layers,Noise suppression image stacks,Combine aligned exposures with a chosen stacking method. Exclude one bad exposure later and recompute from retained originals.,A04.07
+ps27,Layers,Color reduction for limited palettes,Export an indexed palette. Compare dithering modes and verify the chosen transparent entry after decoding.,A04.08
+ps28,Layers,Bitmap Versions,"Save a distillation as BMP and PNG and check color depth, orientation and any conversion of transparency.",A04.08
+ps29,Layers,Temporary storage for large projects,"Work with a large layered cloth under limited space. Show estimated temporary storage, interrupt safely and restore the editable version.",A04.08
+ps30,Layers,Collages and multiple cutouts,Use one photo twice in an editable grid. Swap cells while preserving independent cropping and placement.,A04.05
+ps31,Layers,Painting media,Blend wet paint and adjust flow and drying. Keep a separate vector outline editable after saving.,A04.04 A04.13 A04.14
+ps32,Layers,Color-blindness test view,Compare two colour-vision simulations. Correct a legend using text and shapes and verify that output excludes the simulation.,A04.03
+ps33,Layers,View annotate for consultation,"Place an arrow, an enlargement and a private note. Provide a copy with only the selected markings and check that the original remains unchanged.",A04.06 A04.11
+no01,Notebooks,Note blocks and sections,Move a page with subpages to another notebook and keep the order and attachments.,A05.01 A05.06 A05.08
+no02,Notebooks,Note without interruption,"From another app, make a quick note and store it later at the right page.",A05.01 A05.06 A05.08
+no03,Notebooks,Mixed page.,"Combine text, lists, tables and freely placed boxes. Check the read order as soon as frames overlap.",A05.02
+no04,Notebooks,Annotate Document Print,Place a multipage PDF behind a notebook page. Reopen annotations on their own source pages without modifying the PDF.,A05.02
+no05,Notebooks,Attachments as a copy or link,"Compare a copied attachment with a linked one after the source changes, disappears or loses its grant.",A05.02
+no06,Notebooks,Links between notes,Refer to a specific paragraph and restore the link after moving the page.,A05.01 A05.06 A05.08
+no07,Notebooks,Actions and Labels,Collect outstanding actions with one tag across three sections. Navigate back to each original item after moving a note.,A05.03
+no08,Notebooks,Search in all notebooks,"Search for a title and word group, limit to the section selected and exclude closed notes.",A05.03
+no09,Notebooks,Pen and ink,"Select handwritten lines, move a sketch and set identifiable text to without losing the ink.",A05.02
+no10,Notebooks,Image text,Copy one sentence from a photographed page using local recognition. Expose uncertain characters for correction.,A05.02
+no11,Notebooks,Audio at meeting notes,Bind a line of notes to a recording time. Resume at that point and report a missing or revoked recording.,A05.04
+no12,Notebooks,Screenshots,Capture only a selected area with a permitted source reference. Check protected windows and private overlays are absent.,A05.02
+no13,Notebooks,Shielded sections,"Lock after inactivity and let text and attachments disappear from previews, search index and export.",A05.05 A05.07
+no14,Notebooks,Version Recovery and Trash,Restore a deleted section and its attachments alongside a new section with the same name without overwriting either.,A05.05 A05.07
+no15,Notebooks,Offline conflicts,Recognize editing on two devices and merge the two versions together while maintaining drawings and attachments.,A05.05 A05.07
+no16,Notebooks,Research and sources,Create a source-connected note while reading and go back from the note to the selected passage.,A05.03
+no17,Notebooks,Web snippet,"Clip only a selected passage or image with date and sanitised provenance. Exclude page scripts, session details and unrelated content.",A05.02
+no18,Notebooks,Exchange note archive,"Create both an editable collection and a read-only PDF. Check page attributes, attachments and links after import.",A05.05 A05.07
+no19,Notebooks,Class Note Block,Distribute an empty assignment page and collect separate replies. A learner cannot read another learner's draft or history.,A05.03
+no20,Notebooks,Handwritten maths,Convert handwritten mathematics to editable notation. Correct one misread symbol while retaining the original ink.,A05.04
+no21,Notebooks,Rules of account in text,Recalculate an inline sum or simple equation after editing one operand. Use the existing evaluator and surface errors in place.,A05.04
+no22,Notebooks,Meeting file,"Assemble chosen minutes, action points and a local transcript. Preserve meeting references and send only selected actions to Tasks.",A05.04
+no23,Notebooks,Dated Day Notes,Create a private page per local calendar day and look back an earlier date after changing time zone.,A05.01 A05.06 A05.08
+no24,Notebooks,Graph in a formula,"Draw the input function, change the range and save the editable equation next to the graph.",A05.04
+no25,Notebooks,Page Templates,Save section-specific page templates. Create pages in two sections and verify that private answers never enter the templates.,A05.01 A05.06 A05.08
+no26,Notebooks,Secure note on desktop,"Keep a loose note above the workspace on one desktop. Hide it when locked and screen sharing, then untie it without erasing its contents.",A05.01 A05.06 A05.08
+fo01,Forms,Question types,"Combine text, choice, date, rating and ranking. Let another type enter only after checking existing answers.",A06.01 A06.07
+fo02,Forms,Required fields and limits,"Distinguish missing, zero and out-of-range values. Focus the first invalid question and retain other answers.",A06.01 A06.07
+fo03,Forms,Branches in a form,Skip irrelevant follow-up questions and exclude old answers to hidden questions from the count.,A06.02 A06.05
+fo04,Forms,Sections and progress,Return to an earlier section and resume an interrupted draft at the saved question without submitting twice.,A06.01 A06.07
+fo05,Forms,Keys with assessment,Score multiple correct choices and manual text corrections together. Explain each error without exposing other responses.,A06.02 A06.05
+fo06,Forms,Time window and time limit,Display the closing time and zone. Recover a draft after interruption and distinguish expiry from successful submission.,A06.03 A06.06
+fo07,Forms,Multilingual forms,Change question language mid-form. Aggregate answers by stable question and choice identifiers across translations.,A06.02 A06.05
+fo08,Forms,Targeted File Attachments,"Limit attachments per question by type, count and size. Refuse oversize files without reading adjacent files.",A06.01 A06.07
+fo09,Forms,Order and variants,Shuffle eligible questions while respecting branches. Preserve the presented order for review.,A06.02 A06.05
+fo10,Forms,Who can fill in,Distinguish offline responses from invited submissions. Collect identity only by explicit selection and show the recipient.,A06.03 A06.06
+fo11,Forms,Designing together,"Give a collaborator permission to edit form structure without access to responses, reports or response exports.",A06.03 A06.06
+fo12,Forms,Checking answers,"Preview the exact outgoing fields. After changing a branch, omit previously answered hidden fields from the submission.",A06.04
+fo13,Forms,Answer analysis,Reconcile each choice count to authorised responses. Restrict drill-down independently of aggregate access.,A06.04
+fo14,Forms,Response to Sheets,"Export submission time, form version and question IDs to Sheets. Reimport twice without duplicate responses.",A06.04
+fo15,Forms,Convert paper form,"Import a questionnaire from a supported document or PDF. Flag uncertain types, answer choices and scores for confirmation.",A06.04
+fo16,Forms,Share Empty Template,"Share structure and branching as a blank template. Exclude names, answers, reviewer notes and hidden defaults containing private data.",A06.03 A06.06
+fo17,Forms,Spread and close,Offer a local file or a chosen invitation. Close submissions and explain the fate of previous responses and independent copies.,A06.03 A06.06
+fo18,Forms,Proof of entry,Give each participant a dated receipt for the exact submitted answers and edition. Exclude all other entries.,A06.03 A06.06
+fo19,Forms,Printable survey,Print a blank survey with writing space and a separate marking guide. Verify that solutions are absent even from hidden fields.,A06.04
+db01,Records,Field types and keys,"Enter date, amount, multiple-line text, ID with foreground zero and empty field. Refuse a second primary key.",A07.01 A07.06 A07.07 A07.08
+db02,Records,Normalize Tables,"Split repeated fixture data into customers and invoices. Rejoin it and verify counts, address identity and no duplicate customers.",A07.01 A07.06 A07.07 A07.08
+db03,Records,Force Relationships,Support one-to-many and many-to-many. Avoid orphaned rules and show the consequence of step-by-step erasing.,A07.01 A07.06 A07.07 A07.08
+db04,Records,Search criteria,"Save a selection with AND, OR, missing values and date limits. Re-open it after a data change.",A07.02
+db05,Records,Parameter,Bind amount and period as typed parameters. Reject invalid values before executing the query or changing data.,A07.02
+db06,Records,Totals and connections,Group joined invoices and lines. Reconcile totals with an independent sum that counts each invoice once.,A07.02
+db07,Records,Change data in series,Preview the affected rows before bulk correction or deletion. Inject a mid-operation failure and verify complete rollback.,A07.03
+db08,Records,Forms containing partial data,"Edit a parent, orders and line items in one form. Check key propagation and cancellation across all related records.",A07.04
+db09,Records,Report Designer,"Create groups, subtotals, page headers and one print per customer from the same query.",A07.04
+db10,Records,Imports and exports,Map workbook columns explicitly on import. Return only selected fields to Sheets and preserve identifiers with leading zeros.,A07.03
+db11,Records,Linking External Data,Make a distinction between linking and copying and restoring a moved source while maintaining local changes.,A07.03
+db12,Records,Field input check,Reject an end date before a start date. Preserve the rejected row privately for correction without committing it.,A07.01 A07.06 A07.07 A07.08
+db13,Records,Repeatable data actions,Recalculate and generate a report after confirmed input. Replay the trigger and verify one committed result.,A07.03
+db14,Records,Shared administration,Keep private views separate from shared data. Preserve both edits when concurrent changes to one record conflict.,A07.05
+db15,Records,Restoration of tables,"Restore a damaged database from an independent copy. Compare keys, relationships and row counts with the known revision.",A07.05
+db16,Records,Indexes and scales,Test a compound unique index with duplicates. Measure a representative lookup before and after indexing on a declared dataset.,A07.01 A07.06 A07.07 A07.08
+db17,Records,Calculated Fields,Calculate the difference between amount and discount per record and check modified totals with empty fields.,A07.01 A07.06 A07.07 A07.08
+db18,Records,Version by Record,Trace a field change to its authorised editor. Restore only that field without losing later changes to other fields.,A07.05
+db19,Records,Database Link,Read an authorised external table via an approved adapter. Please report when the schema changes or lacks writing right.,A07.03
+db20,Records,Find differences and doubles,Locate records without matching orders and duplicate compound keys through read-only queries. Verify unchanged inputs.,A07.02
+db21,Records,Crosstable,"Build a two-axis cross-tabulation. Feed a report from it and reconcile row, column and grand totals.",A07.02
+db22,Records,Combine selections among others,Combine compatible results with and without duplicates. Report incompatible column types before execution.,A07.02
+ma01,Mail,Mailboxes and concepts,"Open multiple folders, archive a message and save an answer including recipients and attachments after restart.",A08.01
+ma02,Mail,Conversation series,Group on the right response chain and keep two conversations with the same topic separate.,A08.01
+ma03,Mail,Reply and Forward,"Show the difference between answers, all reply and forward including the attachment policy.",A08.02 A08.07
+ma04,Mail,Rich text and plain text,"Check a message with inline image, Unicode and formatting in both views before shipping.",A08.02 A08.07
+ma05,Mail,Annexes,Attach an independent copy. Change the source and verify the attachment name and bytes after reopening the draft.,A08.02 A08.07
+ma06,Mail,Search and Search Folders,Find a sender with attachment in a period and save the selection as an automatically updated folder.,A08.01
+ma07,Mail,Rules for incoming messages,"Order filters, exceptions and stopping conditions and show the result on existing messages before activation.",A08.03 A08.06
+ma08,Mail,"Categories, flags and tasks",Flag a message for follow-up. Resolve the same conversation after a folder move. Share the task identity with ta15.,A08.01
+ma09,Mail,Signatures and texts,"Select a sender-specific signature, template and reply style. Switch accounts and remove the previous identity's defaults.",A08.02 A08.07
+ma10,Mail,Send Later,Set a time and change or cancel the message even when the device is offline.,A08.04 A08.05
+ma11,Mail,Automatic absence,Separate internal and external automatic replies. Suppress loops and repeated replies and exclude private calendar details.,A08.03 A08.06
+ma12,Mail,Shared mailbox,"Show delegated sender, mailbox and sent-copy destination. Withdraw delegation with an open draft and block pending dispatch.",A08.02 A08.07
+ma13,Mail,Tracking out,Only load external images after conscious choice. Limit that choice to one message and do not implicitly remember the exception.,A08.03 A08.06
+ma14,Mail,Accounts and synchronization,"Test sent, received, deleted and moved over two devices. Show which content is available offline.",A08.03 A08.06
+ma15,Mail,Queue Restore,Interrupt delivery before acknowledgement. Show uncertain state and prove duplicate-safe offline queue recovery before retry.,A08.04 A08.05
+ma16,Mail,Local archive and migration,Preview unsupported parts of a selected mail archive. Preserve folder structure and attachment bytes without contacting senders.,A08.03 A08.06
+ma17,Mail,Unwanted Messages,"Separation suspected spam, blocking and a trusted exception. Fix an incorrect classification without allowing senders to remain silent.",A08.03 A08.06
+ma18,Mail,Signed and protected post,Show sender control and confidentiality when receiving messages separately. Make unknown or modified content visible.,A08.02 A08.07
+ma19,Mail,Meeting proposal from a conversation,Turn a conversation into a meeting for selected recipients. Exclude prior messages and attachments unless explicitly selected.,A08.02 A08.07
+ma20,Mail,Recover Deleted Messages,Restore a deleted conversation to its original folders. Identify unavailable attachments without fetching remote resources automatically.,A08.01
+ma21,Mail,Offline Reading Range,"Estimate space and select headers, full messages or chosen attachments per folder. Confirm the offline boundary after disconnecting.",A08.03 A08.06
+ma22,Mail,Retractable sender addresses,Use a separately selected alias per contact or service and disable it without revealing the actual address.,A08.02 A08.07
+ma23,Mail,Cleaning up unnecessary message copies,Preview messages fully quoted in later replies. Keep unique attachments and exceptions and support reversing cleanup.,A08.01
+ma24,Mail,Unloading,"Cancel locally before delivery. After delivery report confirmed, refused, unsupported or unknown recall per recipient. Never promise remote erasure.",A08.04 A08.05
+co01,Contacts,Extended Contact Map,"Keep multiple addresses, phones, organization, function and preferred name per person.",A09.01 A09.05 A09.06
+co02,Contacts,Choice of recipient,"Transfer only the chosen work address to a draft. Exclude personal notes, home addresses and alternatives.",A09.01 A09.05 A09.06
+co03,Contacts,Contact Lists,Update a contact in two groups. Resolve the new address in both and deduplicate recipients before sending.,A09.01 A09.05 A09.06
+co04,Contacts,Link the same person,Link two source cards reversibly without merging their data. Display each field's origin and restore both cards on unlink.,A09.02 A09.04
+co05,Contacts,Merge Double Persons,Review namesakes and deviating numbers per field and undo a merge.,A09.02 A09.04
+co06,Contacts,vCard Exchange,"Import and share cards with multiple phones, accents and photo. Check for omitted fields.",A09.03
+co07,Contacts,CSV field coupling,"Map alternate headings and encodings. Preserve empty fields, show failed rows and retain the original file.",A09.03
+co08,Contacts,Find Address Book,"Find surname, organisation, nickname and normalised phone number while preserving the original spelling and number format.",A09.01 A09.05 A09.06
+co09,Contacts,Contacts as a source for letters,Print labels for an authorised group. Flag incomplete addresses and exclude unselected fields from previews and output.,A09.03
+co10,Contacts,Shared Address Books,Distinguish personal and shared cards. After revocation remove the shared reference while preserving the separate personal card.,A09.03
+co11,Contacts,Removal test,Use the existing contact migration and undo trial across devices. Preserve changes made after import.,A09.02 A09.04
+co12,Contacts,Selectively recover after import error,"Report added, updated and rejected records by row. Correct and retry only the failed subset.",A09.02 A09.04
+co13,Contacts,Preferences for Addressing,Distinguish a suggested recipient from a saved address. Remove an incorrect suggestion without deleting its card.,A09.01 A09.05 A09.06
+co14,Contacts,Transfer address book without a suggestion history,Export saved contacts separately from suggestion history. Leave suggestions behind by default and verify the destination.,A09.02 A09.04
+co15,Contacts,Digital business card,Order selected fields on a business card. Compare its visible and machine-readable forms for private fields.,A09.03
+ca01,Calendar,"Day, week and month view",Go from a week to a day and back again while retaining selected date and calendar.,A10.01 A10.05 A10.07
+ca02,Calendar,Tasks and appointments,Change a linked deadline from either view. Verify both displays and a single reminder.,A10.01 A10.05 A10.07
+ca03,Calendar,Recurrent Appointments,Edit one appointment or series. Maintain moved and cancelled exceptions when reimported.,A10.02
+ca04,Calendar,Time zones and summer time,Schedule in the venue's zone. Verify recipient times on both sides of daylight saving and resolve ambiguous local times.,A10.02
+ca05,Calendar,Invitations and answers,"Accept for now, refuse or suggest a different time. Keep participants and organizers on the same version.",A10.02
+ca06,Calendar,Free times and spaces,Find a common free period and an appropriate space without showing private titles.,A10.03 A10.06
+ca07,Calendar,Multiple calendar dressings,Compare private and work calendars side by side and overlaid. Move one event only after previewing any new audience.,A10.01 A10.05 A10.07
+ca08,Calendar,Share Calendar,"Separate availability, details, edit and delegate. Please check a private appointment with each role.",A10.04
+ca09,Calendar,Import Calendar File,"In the ICS profile import a recurring series, change one occurrence and apply an update with the same identity without duplication.",A10.04
+ca10,Calendar,Memories,Snoop up one notification and only catch up to relevant missed appointments after sleep.,A10.01 A10.05 A10.07
+ca11,Calendar,On behalf of someone planning,Show the organiser when a delegate reschedules. Revoke authority before dispatch and verify subsequent edits fail.,A10.02
+ca12,Calendar,Offline and Reconnect,Reconcile an offline cancellation with an organiser's reschedule. Keep one intelligible outcome and no duplicate replies.,A10.04
+ca13,Calendar,Track Time,Have participants choose between periods. Make one appointment only after selection and close the other proposals.,A10.03 A10.06
+ca14,Calendar,Bookable availability,"Define duty time, breaks, occupancy and booking window. Share only available times and refuse a double reservation.",A10.03 A10.06
+ca15,Calendar,Categories and private markings,Categorise by subject. Check the agreed private indicator on shared and locked screens without revealing titles or attendees.,A10.01 A10.05 A10.07
+ca16,Calendar,Calendar subscription,Distinguish a one-off import from a subscription. Refresh a removed event and disconnect without deleting local events.,A10.04
+ta01,Tasks,Board and list,"Switch between board, list and personal selection without losing card position, date or status.",A11.01 A11.04
+ta02,Tasks,"Phases, labels and priority",Move a card with labels intact. Sort by urgency without rewriting stored project order.,A11.01 A11.04
+ta03,Tasks,Checklists and partial tasks,Track subtask progress independently. Reopen an incomplete parent and preserve completed checkpoints.,A11.01 A11.04
+ta04,Tasks,Repetition and memories,"Have a recurring task create one successor when the previous one is finished, even after reconnecting.",A11.01 A11.04
+ta05,Tasks,My day,Select today's work across projects. Move unfinished items to tomorrow deliberately without changing contractual deadlines.,A11.01 A11.04
+ta06,Tasks,Dependencies,Block a successor until both predecessors are ready and explain a circle in the planning.,A11.02 A11.05
+ta07,Tasks,Timeline and critical path,Move a milestone with two dependent activities and show the consequences for the end date.,A11.02 A11.05
+ta08,Tasks,Work load,Detect weekly overload and redistribute work. Show all affected deadlines before accepting the change.,A11.02 A11.05
+ta09,Tasks,Iterations and objectives,Link work to an iteration and goal. Return unfinished items to the backlog while preserving closed periods.,A11.02 A11.05
+ta10,Tasks,Progress report,Filter by person and period. Reconcile open and completed counts with the underlying authorised cards.,A11.03 A11.06
+ta11,Tasks,Change History,Attribute date and status changes. Compare against the saved baseline from ta13.,A11.03 A11.06
+ta12,Tasks,Assignment and consultation,Share a task with selected attachments and discussion. Deny navigation into the enclosing private project.,A11.03 A11.06
+ta13,Tasks,Initial situation of a planning,Save intended start and finish dates. Compare with actual dates and identify work carried forward.,A11.02 A11.05
+ta14,Tasks,Personal and shared planning,Add an assigned item to a private view. Reorder it without changing the team board or revealing personal priorities.,A11.03 A11.06
+ta15,Tasks,Task from marked mail,Use the link from ma08. Complete and reopen the same follow-up from either side without a second task.,A11.01 A11.04
+re01,Review,Proposal by fragment,Attach a suggestion to a selected passage and compare the quoted version with current text before applying it.,A12.01 A12.04
+re02,Review,Release file response,Export only selected comments. Import twice and avoid double appearance.,A12.02 A12.05
+re03,Review,Deprecated edition,Refuse an ambiguous anchor after editing the source. Permit explicit reattachment without overwriting newer text.,A12.02 A12.05
+re04,Review,Version comparison,Compare versions side by side. Distinguish changed content from identical text moved by pagination.,A12.02 A12.05
+re05,Review,Continuous conversations,"Reply, resolve and reopen a thread. Preserve prior decisions, order and attribution.",A12.01 A12.04
+re06,Review,Annotation Tool,"Place a stamp, highlight, arrow and freehand mark. Rotate and reopen the page and check each source coordinate.",A12.01 A12.04
+re07,Review,Select Comments,"Filter outstanding questions by author, status and version. Exclude resolved threads from the unanswered count.",A12.01 A12.04
+re08,Review,Review video by time code,"Comment on one frame and one range. After a cut, flag removed targets instead of attaching comments to unrelated frames.",A12.01 A12.04
+re09,Review,Bringing together multiple revisions,Process two revision files with an overlapping change. Ask for a choice only in case of a real conflict.,A12.02 A12.05
+re10,Review,Reviewers and approval,"View, respond and approve. Let a revised publication be reviewed.",A12.03 A12.06
+re11,Review,Publication control,Publish a reading copy without hidden comments using w38. Preserve the full editorial history only in the working version.,A12.03 A12.06
+re12,Review,Stack Versions,Compare two clip revisions at the same time position. Keep re08 annotations bound to their actual revision across replacement.,A12.02 A12.05
+re13,Review,Limited assessment link,"Restrict a review link to one edition. Withdraw it during viewing, refuse further retrieval and explain limits on downloaded copies.",A12.03 A12.06
+re14,Review,Assessment report,Export open and resolved items by reviewer and version. Omit internal notes even from report metadata.,A12.03 A12.06
+re15,Review,Editorial allocations,Check out a single article for editing. Return it to the matching layout revision and flag overflow in its frame.,A12.03 A12.06
+fl01,Workflows,Rule and Preview,Preview affected rows and destination changes for a threshold rule. Compare with the result on the same input revision.,A13.01 A13.07
+fl02,Workflows,Local Action Series,"Combine input, rename, scale and store on copies with a clear target folder.",A13.01 A13.07
+fl03,Workflows,Variables and data types,"Pass numbers, dates, text, lists and tables between steps. Reject incompatible types before any side effect.",A13.01 A13.07
+fl04,Workflows,Branches in a process,Select an action or a stop branch by field value. Treat invalid input as an explicit error.,A13.01 A13.07
+fl05,Workflows,Locks and counters,Iterate over a granted folder. Skip a failed item with a reason and exclude generated output from the next iteration.,A13.01 A13.07
+fl06,Workflows,Reusable sub-processes,Call a subroutine with declared parameters only. Validate its result and deny access to unrelated caller state.,A13.01 A13.07
+fl07,Workflows,Time and Event Start,Enter a missed task once and prevent a task from starting forever.,A13.02
+fl08,Workflows,Record Control,Record actions on named controls only within the chosen app. Omit secret fields and unrelated windows from recordings and playback.,A13.02
+fl09,Workflows,Waiting for a window,"Wait for a specific control in the authorised window. Stop on timeout, replacement or missing target without activating another window.",A13.02
+fl10,Workflows,Error handling,Bound retries per step. Distinguish transient read failures from denied writes and never retry a denial as a stronger principal.,A13.03 A13.05 A13.06
+fl11,Workflows,Step by step testing,"Pause before output, inspect a permitted intermediate result and resume at that point after revalidating access.",A13.03 A13.05 A13.06
+fl12,Workflows,Resume without duplicates,Interrupt after three completed actions. Check recorded outputs before resuming so completed effects occur only once.,A13.03 A13.05 A13.06
+fl13,Workflows,Version and consent,Apply the existing changed-script and revoked-source tests. Verify pending work stops and the next run gains no authority.,A13.04
+fl14,Workflows,Approval steps,"Ask for substantive approval, then publication. Show refusal and expired requests and block a modified source.",A13.04
+fl15,Workflows,Shield Variables,"Diagnose by field name and type. Mask sensitive values across logs, step previews, failures and run history.",A13.04
+fl16,Workflows,Compare process versions,Roll back an edited routine. Do not upgrade active jobs in place. Continue a pinned version only while authorised. Apply fl13 on withdrawal or invalidation.,A13.04
+fl17,Workflows,Automated checks,Set expected results on a trial run. Abort before the next write if the actual record count differs.,A13.03 A13.05 A13.06
+fl18,Workflows,Controlled web steps,Read only the chosen table or form at an authorised site. Stop on changed structure or origin. Require confirmation for submission.,A13.02
+fl19,Workflows,Workbook as input and output,Update a named range. Preserve neighbouring formulas and leave no partial workbook after a failed export.,A13.02
+fl20,Workflows,Working stock per job,Reserve separate input items for two workers. Return only the failed job with a reason and prevent a second committed result.,A13.03 A13.05 A13.06
+ve01,Draw,Paths and anchorages,Edit open and closed paths with straight and flowing points and connect two separate endpoints.,A14.01 A14.06 A14.07
+ve02,Draw,Shapes and cuts,"Edit a clipped shape without distorting titles, text, descriptions or sibling layers.",A14.01 A14.06 A14.07
+ve03,Draw,Composite forms,"Perform addition, subtraction, cutting and exclusion and keep the underlying forms reworkable.",A14.01 A14.06 A14.07
+ve04,Draw,Bitmap to vector,Trace a scan with limited colours. Simplify nodes without closing holes in letters or losing editable outlines.,A14.01 A14.06 A14.07
+ve05,Draw,Align and divide,"Place objects at exact coordinates relative to drawing area, selection or one fixed object.",A14.02
+ve06,Draw,Multiple drawing areas,Create print and screen artboards of different sizes. Export only chosen boards and verify dimensions.,A14.02
+ve07,Draw,Text on a path,"Adjust direction, distance and font to a curve while the text remains correctable.",A14.03 A14.08
+ve08,Draw,Color samples and gradient,Update all applications of a corporate color at the same time. Check stops and transparency after export.,A14.04
+ve09,Draw,Fill between paths,Fill intersecting paths. Close a small gap without changing adjacent filled regions.,A14.01 A14.06 A14.07
+ve10,Draw,Reusable symbols,Change one source icon in all instances and undo one copy while maintaining format and position.,A14.03 A14.08
+ve11,Draw,Free brushes,Save a custom stroke and vary thickness and direction with a pen. Undo one region separately.,A14.03 A14.08
+ve12,Draw,Layers and Object Selection,Isolate a nested group and lock the background. Locate hidden objects in the list while preserving visibility and lock state.,A14.02
+ve13,Draw,Scale and perspective,Repeat an accurate transformation and place an illustration on a perspective plane without gridization.,A14.02
+ve14,Draw,Editable Exchange,"Open SVG and a supported PDF or AI profile again. Check letters, contour, transparency and masks.",A14.05
+ve15,Draw,Icons as a series,Export selected icons at several resolutions with stable size-specific names. Use ps21 collision handling.,A14.05
+ve16,Draw,Edit similar objects at once,Edit a repeated detail across boards. Exclude one intentional exception and verify it after reopening.,A14.02
+ve17,Draw,Recolor Illustration,Remap an illustration to another palette. Lock chosen colours and compare them before and after export.,A14.04
+ve18,Draw,Gradient networks,Move a colour node in a gradient mesh. Keep local interpolation editable without rasterising the illustration.,A14.04
+ve19,Draw,Transform within a circumference,Fit artwork and text to an envelope. Edit original letters and corner points after deformation.,A14.02
+ve20,Draw,Color and contour from a recording,Derive an editable palette and contour from one chosen photo using ve04. Do not embed the original or leak its path by default.,A14.04
+ve21,Draw,Symmetrical drawing,Mirror a stroke about multiple axes. Expand the copies into independently editable paths.,A14.03 A14.08
+ve22,Draw,Interform on a path,"Interpolate ten editable steps between shapes. Move the path and recompute positions, orientations and colours.",A14.03 A14.08
+ve23,Draw,Seamless cartridges,Stagger a repeating motif across a surface. Verify seamless edges and propagate a change to the source tile.,A14.03 A14.08
+ve24,Draw,Measure color outside the drawing sheet,"Choose one allowed pixel with the pipette. Take only the colour and profile, respect screened windows and check the color after conversion to a steel.",A14.04
+dv01,Develop,Exposure and tone range,Adjust exposure and black and white points. Inspect clipping at both ends and reset one control independently.,A15.01
+dv02,Develop,White Balance and Hue,Sample a neutral patch and change colour temperature. Compare with the original white balance and tint.,A15.01
+dv03,Develop,Show curve per channel,Move one point into one color channel and maintain the other two curves.,A15.01
+dv04,Develop,Compare Variants,Keep two independent recipes for one capture. Reset one parameter in one variant without affecting the other.,A15.03 A15.06 A15.07
+dv05,Develop,Cut and Stand,Correct horizon and aspect ratio and restore the original image boundaries without new source copy.,A15.02
+dv06,Develop,RAW and camera profile,Develop a supported sensor data file with known colormap. Alert from an unknown camera.,A15.01
+dv07,Develop,Local corrections,"Combine brushed, linear and radial masks. Subtract a colour or luminance range and verify the resulting coverage.",A15.02
+dv08,Develop,Subject matter and air,Refine a subject or sky boundary manually. Keep the mask registered to source pixels after cropping.,A15.02
+dv09,Develop,Noise and tightening,"Compare chroma noise, luminance noise and sharpening at actual size. Inspect fine texture in the exported image.",A15.01
+dv10,Develop,Optical correction,"Apply a lens profile to a grid. Measure distortion, corner falloff and colour fringes and identify a mismatched lens.",A15.01
+dv11,Develop,Dust retouching,"Mark recurring dust, change the repair source and preview the correction on each chosen frame before batch application.",A15.02
+dv12,Develop,Presets,Save only selected parameters. Apply color to twenty images without erasing cut or local selection.,A15.03 A15.06 A15.07
+dv13,Develop,Panorama and HDR,Register overlapping or bracketed captures with ps20. Correct a moving subject and compare seams and ghosting to the originals.,A15.03 A15.06 A15.07
+dv14,Develop,Print trial view,"Show a copy according to the paper profile, signal unfeasible colors and keep the master.",A15.04 A15.05
+dv15,Develop,Reconnect source,Distinguish previews from originals. Refuse an unrelated same-name file and recover adjustments when the correct source returns.,A15.03 A15.06 A15.07
+dv16,Develop,Exchange of development,Keep editable settings beside an unchanged original. Create a separate rendered copy for software that cannot replay the recipe.,A15.03 A15.06 A15.07
+dv17,Develop,Detail enhancement and magnification,Produce a higher-resolution derivative. Compare fine detail to the unchanged source at pixel level and label synthetic detail.,A15.02
+dv18,Develop,Customized print,"Select paper, resolution, output sharpening and printer profile. Verify that only one stage performs colour conversion.",A15.04 A15.05
+dv19,Develop,Edit in another application,Transfer a chosen revision to Layers as an independent copy. Retain the RAW source association without transferring unrelated rights.,A15.03 A15.06 A15.07
+dv20,Develop,Extended Dynamic Range,Use the exposure set from dv13. Check moving edges and retain high-depth image data beyond the display preview.,A15.01
+la01,Layout,Document format and end,"Change net format, end and safety margin per page and show the actual print area.",A16.01 A16.06
+la02,Layout,Strammies and page variants,Adjust the footline on all left page pedigrees while maintaining a local exception on the title page.,A16.01 A16.06
+la03,Layout,Boxes and text chains,Flow an article across six pages. Jump directly to an overset frame and verify that no text disappears.,A16.02
+la04,Layout,Paragraph and drawing styles,"Combine initial, embedded style and fixed title format. Show local deviations.",A16.02
+la05,Layout,Professional work,"Manage breakage, wordspaces, filling, baseline grid and loose lines at the beginning and end of page pedigree.",A16.02
+la06,Layout,Tables and cell styles,Repeat a table header across columns. Resize a cell style and locate overflow after reflow.,A16.02
+la07,Layout,Chapter books,"Combine chapter files, synchronise styles and renumber chapters while retaining an independent page sequence.",A16.03 A16.08
+la08,Layout,Content and references,Insert a chapter. Regenerate a linked contents page and resolve every changed page reference.,A16.03 A16.08
+la09,Layout,Merge data,Merge 500 synthetic cards with variable photos. Identify missing images and long names before producing any output.,A16.03 A16.08
+la10,Layout,Placed Images,Check the effective resolution after scaling and restore a moved source while retaining cutout.,A16.04 A16.07
+la11,Layout,Pre-production control,"Keep a proof of missing profile. Distinctive font, color, resolution and result errors.",A16.04 A16.07
+la12,Layout,Pressure separations,"View support colors, overprint and plate distribution and check which black and which profiles the printer receives.",A16.04 A16.07
+la13,Layout,Transfer package,"Package the publication, selected linked assets and permitted fonts only. Report individual exclusions and test reopening elsewhere.",A16.04 A16.07
+la14,Layout,Ready to print PDF,Export an agreed PDF/X profile with page and outbound boxes and have an independent check report the deviation.,A16.04 A16.07
+la15,Layout,Accessible EPUB,"Connect styles to semantic tags, test read order and choose fixed or flowing page pedigrees.",A16.05
+la16,Layout,Libraries with styles and resources,Replace a shared logo in three publications and let each publication determine whether it uses the latest or the fixed version.,A16.03 A16.08
+la17,Layout,Home Style Set,"Combine colors, fonts, footage and text styles per brand and signal a deviation before releasing the package.",A16.03 A16.08
+la18,Layout,Base Line Grid,Align text across columns on a common baseline grid. Check figure and footnote positions after reflow.,A16.01 A16.06
+la19,Layout,Line-based formatting,Apply a character style to matching article numbers. Preview exceptions and undo the batch as a unit.,A16.02
+la20,Layout,Interactive publications,"Create buttons, hyperlinks and digital fill-in fields. Check which elements are lost when printing or another PDF profile.",A16.05
+la21,Layout,Reading route away from printing layout,Arrange sidebars and figures in semantic reading order without changing physical page layout.,A16.05
+la22,Layout,Convert old .pub archive,Preserve the supplied legacy `.pub` file. Check a readable print copy and extracted text separately. Identify missing editable frames and unsupported inputs.,A16.04 A16.07
+la23,Layout,Footnotes and end-notes,"Move text between frames and change footnotes into endnotes. Check references, sequence and breaks across columns and pages.",A16.02
+la24,Layout,Multiple editions from one publication,Generate teacher and learner editions from one conditional source. Check pagination independently and verify solutions are absent from learner output.,A16.01 A16.06
+la25,Layout,Books and double-sided sheets,Place fourteen pages of paper on folded sheets with the right empty page. Check one printing sheet in front and back. Check a partial area and printer without double-sided output.,A16.04 A16.07
+pd01,Reader,Read and navigate,"Jump through bookmarks, page number, text search and figure to the same location. Save the reading position.",A17.01 A17.06
+pd02,Reader,Read order and magnification,"Read table headings, captions and two figure descriptions in order at enlarged text size. Verify focus after zoom.",A17.01 A17.06
+pd03,Reader,Manage Pages,"Rotate, move, remove and extract a selection. Check page labels and links afterwards.",A17.02
+pd04,Reader,Combine Files,Compose a PDF from different sources and split it back to bookmark or page range.,A17.02
+pd05,Reader,Scan and OCR,Recognize a crooked multilingual scan. Correct a misidentified number and maintain the scan layer.,A17.02
+pd06,Reader,Edit PDF contents,Correct text and image in a provided document without collusive letter replacement or moving text.,A17.03
+pd07,Reader,Comments and markings,"Mark passages, sign on a page and export a selected version with or without comments.",A17.03
+pd08,Reader,Fill in and save,Save a completed form separately from the blank version. Send only deliberately selected fields.,A17.03
+pd09,Reader,Designing forms,"Know types, calculations, tab order, field dependencies and mandatory values and test for incorrect input.",A17.03
+pd10,Reader,Visible signature,Place a handwritten mark and state clearly whether the digital identity is verifiable.,A17.03
+pd11,Reader,Digital signatures,"Show signed version, verification result and subsequent changes. Keep uncontrolled and invalid apart.",A17.03
+pd12,Reader,Delete Information,"Check the output for hidden text, old annotations, layers, attachments and metadata. Leave the original intact.",A17.04 A17.05 A17.07
+pd13,Reader,Compare PDF,Show content and format differences side by side and only save the desired findings.,A17.04 A17.05 A17.07
+pd14,Reader,Repair Accessibility,"Repair heading levels, table tags, language and reading order. Verify the saved structure with an independent reader.",A17.04 A17.05 A17.07
+pd15,Reader,Professional control,Provide a repeatable report for the agreed PDF profile with a list of untested features.,A17.04 A17.05 A17.07
+pd16,Reader,PDF from other programs,"Create a file from any printable app and state whether text, links and semantic structure are really preserved.",A17.02
+pd17,Reader,Bookmarks and Attachments,Repair an internal bookmark after moving its destination page. Inspect attachment metadata without launching embedded files.,A17.01 A17.06
+pd18,Reader,Song Document Sequence,Number multiple documents continuously with a prefix. Preserve each original and detect duplicate output names.,A17.02
+pd19,Reader,Search documents,Search within a selected collection and jump to a page and passage. Drop results and snippets when access is revoked.,A17.01 A17.06
+pd20,Reader,Process multiple PDF drives,Run recognition and watermarking on copies via fl05. List failures per document and keep successful outputs distinct.,A17.02
+pd21,Reader,Headers and watermarks,Place revision date and status on a page range. Detect overlap with existing text or form fields before saving.,A17.02
+pd22,Reader,Choose Compatibility Profile,Export for an older PDF reader. Report transparency and interaction losses before confirmation and compare the reopened copy.,A17.04 A17.05 A17.07
+pd23,Reader,Scan Mobile Multi-page Plugins,"Rotate crooked recordings, correct perspective and place a missing page before recognition. Also hide test data in the search layer.",A17.02
+pd24,Reader,Long digital books,Resume the same passage after a text size change. Export tags separately and test an agreed EPUB profile.,A17.01 A17.06
+pd25,Reader,Shrink PDF before shipment,"Optimise a copy toward a size limit. Preview image degradation and check searchable text, bookmarks and forms. Report an unmet limit.",A17.04 A17.05 A17.07
+pd26,Reader,Open password,Open with the correct credential. Preserve protection on save and suppress readable thumbnails after lock or failed authorisation.,A17.04 A17.05 A17.07
+bo01,Board,Note cards,"Add, group and reorder sticky notes. Move the group while preserving relative distances.",A18.01 A18.06
+bo02,Board,Connect,Connect two cards to named ends and move one. Save the relationship after re-opening.,A18.01 A18.06
+bo03,Board,Infinite workspace,"Enlarge a selection, go to an overview and return without losing the active card.",A18.01 A18.06
+bo04,Board,Inks and shapes,"Separation handwriting, markings and shaped lines and make each region selectable without pen.",A18.01 A18.06
+bo05,Board,Templates,"Reuse an empty board template with participant slots. Leave previous notes, identities and votes behind.",A18.01 A18.06
+bo06,Board,Lock Background,Lock the background independently of movable notes. Identify the authorised unlock role and reject unauthorised changes.,A18.01 A18.06
+bo07,Board,Mind Maps,Collapse and move a mind-map branch. Expand it with all descendants and connections retained.,A18.01 A18.06
+bo08,Board,Presentation Frameworks,Create an ordered frame tour. Export one frame and verify that surrounding board content is absent.,A18.02 A18.04 A18.05
+bo09,Board,Working live,"Follow a participant temporarily, resume your own navigation and merge changes after an interruption.",A18.02 A18.04 A18.05
+bo10,Board,Decided brainstorm,Keep contributions private until an agreed reveal. Test early access from another participant and cancellation before reveal.,A18.02 A18.04 A18.05
+bo11,Board,Votes and time,Enforce a time limit and vote cap. Exclude ineligible cards and reject repeated or late votes.,A18.02 A18.04 A18.05
+bo12,Board,Accessible Output,Supply an ordered list of cards and relationships alongside the board printout. Verify the route without vision.,A18.03
+bo13,Board,Guided session,Allow participants to follow a facilitator to a frame. Restore individual navigation on exit or disconnection.,A18.02 A18.04 A18.05
+bo14,Board,Link board and tasks,Turn selected cards into tasks. Preserve origin and ownership across a board change without duplicating tasks.,A18.03
+bo15,Board,Table at work,Add a table of editable values. Transfer an explicit snapshot to Slides and verify later board edits do not propagate.,A18.01 A18.06
+bo16,Board,Process diagrams per person responsible,Model decisions and parallel steps in responsibility lanes. Move a phase without disconnecting or obscuring labels.,A18.01 A18.06
+vi01,Cut,Reading and organizing media,"Import multiple cameras, preserve source code, image speed and time code and report missing codecs per file.",A19.01 A19.06
+vi02,Cut,Working copies and originals,"Mount with lower resolution, replace with original and check cut, length and first image when exporting.",A19.01 A19.06
+vi03,Cut,Source Highlights,"Set in, out and chapter markers. Trim a clip and verify that a source marker stays with its frame.",A19.01 A19.06
+vi04,Cut,Image accuracy mounting,Select the first and last frame with keyboard. After cutting verify that no image is double or missing.,A19.02
+vi05,Cut,Insert and overwrite,"Compare insertion, overwrite and ripple deletion. Verify downstream timing and unchanged locked tracks.",A19.02
+vi06,Cut,Accurate Crop,"Move a transition, change inside images or move a fragment without unintentionally changing total duration.",A19.02
+vi07,Cut,Multiple tracks,Create an image-over-image assembly and splits audio from image with clear warning when moving synchronization.,A19.02
+vi08,Cut,Synchronization to timecode or sound,Align separate sound using timecode and a clap. Measure initial offset and drift after one hour against the source time base.,A19.01 A19.06
+vi09,Cut,Multiple cameras,Switch live between three synchronized recordings and restore one wrong camera position afterwards.,A19.01 A19.06
+vi10,Cut,Nested Assemblys,"Reuse a nested sequence twice, propagate one change and detach one occurrence for independent editing.",A19.02
+vi11,Cut,Movement and effects,"Keyframe position, scale, opacity and effect strength. Check intermediate frames and unchanged source bytes.",A19.03
+vi12,Cut,Colour correction and measuring instruments,Compare two cameras with waveform and vectorscope. Check the colour profile at SDR and HDR output.,A19.03
+vi13,Cut,Audio mix for video,Lower background music around speech with correctable volume points. Check the final mix for override.,A19.04 A19.07 A19.08
+vi14,Cut,Transcript Mounting,Preview which frames a transcript edit would remove. Keep a reversible cut and support manual editing without transcription.,A19.04 A19.07 A19.08
+vi15,Cut,Subtitles,"Import a subtitle file, repair overlaps and liver separately, burned in and where supported enclosed.",A19.04 A19.07 A19.08
+vi16,Cut,Multiple Image Relationships,"Create wide-screen and vertical versions with controlled framing, graphic margins and subtitles.",A19.05
+vi17,Cut,Transfer Assembly,"Open a supported timeline format in another editor and report what is lost by effect, transition and time code.",A19.05
+vi18,Cut,Archive and Reconnect,"Collect used images with spare margin, move the package and restore all references without double media.",A19.01 A19.06
+vi19,Cut,Professional Output,"Compare image rate, exact duration and sound position after encoding. Cancel halfway without damaging the existing result.",A19.05
+vi20,Cut,Speed and still image,Ramp speed and freeze a frame. Check recalculated timeline length and the chosen audio treatment at each transition.,A19.02
+vi21,Cut,Rough selection by time code,Build a selection list from a long take. Insert all ranges in the chosen order and verify each boundary.,A19.01 A19.06
+vi22,Cut,Moving color zones,Follow a moving subject with a local grade. Correct a temporarily obscured mask using the tracker from mo08.,A19.03
+vi23,Cut,Joint assembly,Edit a shared scene and independent cuts concurrently. Expose conflicting changes and recover an earlier cut without erasing others.,A19.05
+vi24,Cut,Transitions between fragments,Change length and alignment of a transition. Show insufficient available images on either side of the cutting point.,A19.02
+vi25,Cut,Extensions in mounting,Report missing external effects when opening. Provide a playable copy or shutdown while maintaining the original settings.,A19.05
+vi26,Cut,Recording for instruction video,Combine one chosen window with camera and sound tracks. Exclude private windows and stop the affected capture on revocation.,A19.05
+vi27,Cut,Searchable Video Chapters,Search a local transcript and seek to the matching frame. Export chapters separately and preserve timing after text corrections.,A19.04 A19.07 A19.08
+vi28,Cut,Replace green screen,Key a chosen screen colour. Refine fine edges and spill and check matte stability over consecutive frames.,A19.03
+vi29,Cut,Split existing assembly,Propose cut points from a flattened video. Remove a false cut caused by a flash without discarding frames.,A19.01 A19.06
+vi30,Cut,Project lockdown for long productions,Reserve one of two linked projects for editing. Recover a stale reservation after interruption without blocking the other edit.,A19.05
+vi31,Cut,Reorder music to mounting length,Rearrange musical sections to fit a shorter sequence. Listen to each join and restore the original ending.,A19.04 A19.07 A19.08
+vi32,Cut,Subtitle style by rail,"Change to one language track letter, background, position and break. Keep local exceptions and check what is retained when output is maintained and what the viewer can choose himself.",A19.04 A19.07 A19.08
+au01,Sound,Recording and listening,"Choose microphone, channels and device. Show level, delay and loss of input. Stop after withdrawal of permission.",A20.01
+au02,Sound,Recording over a part,Reset only a misproclaimed sentence with run-off and run-off. Save previous attempts.,A20.01
+au03,Sound,Edit Wave Shape,"Cut a fragment to an exact sample limit. Check start, length and click-free connection to the hearing and in the waveform.",A20.01
+au04,Sound,Multitrack,"Load voice, music and effects on separate tracks. Lock time positions and create an alternative mix without source change.",A20.02
+au05,Sound,Channel routing,Send different tracks via groups and effect channels to main and monitor mix. Show a missing output.,A20.02
+au06,Sound,Level and panorama,"Set by track volume, left-right position, mute and solo. Also check a monoversion.",A20.02
+au07,Sound,Automation,"Record a volume motion, change one point and read the mix without overwriting the automation.",A20.02
+au08,Sound,Impact Chains,"Combine equalizer, compressor and reverb. Change the order, compare at the same level and keep the chain.",A20.02
+au09,Sound,Spectral Repair,Select only the frequency range of a beep between two words and check that other traces remain the same.,A20.03 A20.06 A20.07
+au10,Sound,"Noise, clicks and distortion","Repair hum or a click, compare the affected interval with the source and flag remaining damage.",A20.03 A20.06 A20.07
+au11,Sound,Phase and level measurement,Test a stereo and mono fold-down with a known phase reversal. Compare peak and average levels for one interval.,A20.03 A20.06 A20.07
+au12,Sound,Normalize Loudness,Bring different episodes to a chosen loudness target without exceeding a set peak limit.,A20.03 A20.06 A20.07
+au13,Sound,Duration and pace,Follow a changing tempo and shorten music. Check duration and pitch against reference tones and listen to the transitions.,A20.04
+au14,Sound,MIDI Operation,"Record notes, change timing, stroke and note duration and preserve the original version when Quantizing.",A20.04
+au15,Sound,Instruments and external effects,"Connect an instrument and effect, save settings and reopen a session if either is missing.",A20.04
+au16,Sound,Sample frequency and file depth,"Check resampling, channel layout and bit depth. Avoid reported rounding when converted.",A20.05 A20.08
+au17,Sound,Image Sound,"Convert 50 video images to 25 frames per second into 96,000 samples per channel at 48 kHz. Maintain the time position.",A20.05 A20.08
+au18,Sound,Separate tracks and session transfer,"Export main version, loose tracks and session with the same starting point and list of missing sources.",A20.05 A20.08
+au19,Sound,Delay compensation,Measure the delay between playback and recording and compensate without rewriting the recording itself.,A20.02
+au20,Sound,External operation,Assign a physical slider and knob to two mix parameters and restore the couplings after reconnecting.,A20.04
+au21,Sound,Exposition and surround mix,Replace a dialog line using image and check channel allocation in a multichannel mix and stereo version.,A20.02
+au22,Sound,Best passages from multiple recordings,Assemble bars or phrases from alternate takes. Preserve unused takes and listen to each crossfade for clicks.,A20.01
+au23,Sound,Manage Impact Modules,Test the availability of a chosen audio effect without blocking the entire session. Keep routing on temporary shutdown.,A20.02
+au24,Sound,Start live clips and scenes,"Launch three loops on the next bar, switch scenes and record the performance as editable tracks.",A20.04
+au25,Sound,Correct musical timing,Anchor an unmetered performance. Correct one early beat without moving adjacent anchors and restore original timing.,A20.04
+mo01,Motion,Compositions and part compositions,Reuse one title animation in two scenes with different dimensions and source duration.,A21.01 A21.05
+mo02,Motion,Key Images,"Move a key image, change the beginning and end of an animation and check the intermediate images.",A21.01 A21.05
+mo03,Motion,Speed curves,"Vary acceleration, deceleration, hold and spatial path independently. Inspect the result frame by frame.",A21.01 A21.05
+mo04,Motion,Forms and paths,Animate a contour on consistent points and preserve holes and filling in a composite path.,A21.02 A21.07
+mo05,Motion,Text Animation,Allow text to appear per word or letter. Change the text later without re-positioning all times.,A21.01 A21.05
+mo06,Motion,Masks and transparency,Combine a moving mask and cover from another layer. Check the edge for light and dark backgrounds.,A21.02 A21.07
+mo07,Motion,Freestanding moving subject,Isolate a moving subject from a local recording. Correct difficult edges on selected frames and inspect neighbouring frames.,A21.02 A21.07
+mo08,Motion,Tracking and stabilising motion,Attach a title to a moving point. Recover tracking after occlusion and adjust motion blur and stabilisation.,A21.02 A21.07
+mo09,Motion,Links and expressions,"Bind a number, bar and colour to one control. Identify cyclic expressions without losing the composition or running arbitrary code.",A21.01 A21.05
+mo10,Motion,Effects and Presets,Save a set of effects. Open the project without any required effect and maintain editable parameters.,A21.01 A21.05
+mo11,Motion,3D layers and camera dynamometers,"Animate camera position, depth of field, illumination and shadows without distorting flat layers.",A21.03
+mo12,Motion,Cut Templates,"Publish a Cut template exposing only title, colour and duration. Verify that other properties remain protected.",A21.04 A21.06
+mo13,Motion,Preview,View a short work area at lower resolution. Invalidate stored images after a change in source.,A21.04 A21.06
+mo14,Motion,Transparent Output,Export a sequence or supported video with alpha. Compare edge colours on light and dark backgrounds in a second editor.,A21.04 A21.06
+mo15,Motion,Draw image by image,Draw using translucent adjacent poses. Preserve held poses after a frame-rate change and omit guides from render.,A21.03
+mo16,Motion,Symbols and cyclic motion,Edit one reusable symbol. Start its instances at different frames of the same cycle and check repeat boundaries.,A21.03
+mo17,Motion,Animation for other performers,Export a sprite sheet with coordinates. Reconstruct the sequence and verify dimensions and stable pivots.,A21.04 A21.06
+mo18,Motion,Deduce camera from a recording,Recover camera motion from chosen footage. Attach a virtual title to a fixed plane and check perspective across frames.,A21.02 A21.07
+td01,Objects,Object Transformations,"Set rotation, scale, position and pivot numerically. Verify unit conversions and reset defaults independently.",A22.01 A22.06 A22.07
+td02,Objects,Net modelling,"Select points, edges and surfaces. Extrude, divide and round edges without unintentional openings.",A22.01 A22.06 A22.07
+td03,Objects,Precisely construct,"Use magnetic alignment, measurement and local axes. Check a known distance after export.",A22.01 A22.06 A22.07
+td04,Objects,Non-destructive operations,"Reorder mirror, array, cut and subdivision modifiers. Disable each and verify unchanged base geometry.",A22.01 A22.06 A22.07
+td05,Objects,Digital Sculpture,Build detail with symmetry and multiple resolutions. Save a lighter form for further processing.,A22.01 A22.06 A22.07
+td06,Objects,Scene organization,"Manage collections, hierarchies and instances. Change shared geometry without changing local position.",A22.01 A22.06 A22.07
+td07,Objects,UV coordinates,"Mark seams, fold out a net and compare distortion with a test pattern. Maintain multiple UV sets.",A22.02
+td08,Objects,Materials,"Edit base color, metal content, roughness and normal card. Check display among others light.",A22.02
+td09,Objects,Painting and baking textures,Paint on an object and bake details to a map for a simpler model. Check seams and resolution.,A22.02
+td10,Objects,Procedural modelling,"Send a set of objects with nodes and input parameters, then with another fixed initial value.",A22.02
+td11,Objects,Skeleton and motion control,"Connect bones and weights, twist a joint and correct the distortion locally.",A22.03
+td12,Objects,Animation,"Mix two movements, change the time curve and check which part remains transferable via the chosen format.",A22.03
+td13,Objects,Simulation,Simulate a falling object and collision. Cache the selected result and reproduce its timing on a subsequent render.,A22.03
+td14,Objects,Camera and light,Compare perspective with parallel projection and check object shadow under different light sources.,A22.04 A22.08
+td15,Objects,Rendering and finishing operations,"Export an image with separate depth, color and transparency data and combine it again.",A22.04 A22.08
+td16,Objects,Transfer of models,"Open a glTF or CAP test with animation, check scale, directions, materials and missing resources.",A22.05
+td17,Objects,Library with objects,"Categorize models, materials and postures. Make the difference between a local copy and a link visible.",A22.05
+td18,Objects,Combine 3D with film,Reconstruct the camera movement and let an object fit into a recorded scene with controlled shadow and perspective.,A22.04 A22.08
+td19,Objects,Reusable linked libraries,Replace a linked model across scenes. Preserve local overrides and recover from a missing source using the original reference.,A22.05
+td20,Objects,Material in layers on a model,"Build a reusable material pile with wear on edges, masks and paint layers. Change the base without losing the painting.",A22.02
+si01,Sites,Gallery and Homepage,Set a cover and reorder gallery items. Exclude hidden images even by direct access to files in the exported folder.,A23.01 A23.04 A23.06
+si02,Sites,Responsive View,"Check the same content for narrow, wide, enlarged and with a keyboard. Maintain logical head order.",A23.01 A23.04 A23.06
+si03,Sites,Site and Folders,Move a site with styles and images. Resolve relative paths and report dependencies outside the approved project.,A23.01 A23.04 A23.06
+si04,Sites,Source code and preview,Edit the same element in source and preview. Preserve its identity through reordering and avoid unrelated rewrites.,A23.02
+si05,Sites,Edit HTML and CSS,"Complete HTML and CSS, locate an overriding declaration and verify the computed result at a custom width.",A23.02
+si06,Sites,Reusable Page Parts,Update navigation and footer from one template without replacing page-specific editable content.,A23.02
+si07,Sites,Several page scrolls and navigation,"Rename a page and check menus, anchors, back navigation and missing files across the project.",A23.01 A23.04 A23.06
+si08,Sites,Forms and Error View,Connect labels and errors to fields. Exercise incomplete submissions against local fixtures with no external transmission.,A23.02
+si09,Sites,Accessibility and examples,"Verify enlargement, language, focus order and image descriptions on exported pages in a second browser.",A23.02
+si10,Sites,Re-use of code,Insert a reusable HTML fragment with variable placeholders. Check the resulting structure and literal treatment of supplied text.,A23.02
+si11,Sites,Web package independent,Open a published copy offline in an empty directory. Find missing assets and reject references to private machine paths.,A23.03 A23.05
+si12,Sites,Publish and repair,Preview a destination diff and publish only selected files. Recover the previous complete edition after a partial transfer.,A23.03 A23.05
+si13,Sites,Source control and error location,"Check HTML, CSS and browser script syntax (ECMA-262) without running project scripts. Navigate from a diagnostic to its source line.",A23.03 A23.05
+si14,Sites,Changes per web file,Use cd12 to select only the relevant pages and assets for version control. Exclude machine preferences and credentials.,A23.03 A23.05
+si15,Sites,Library with web resources,Find pages that reference an image or style. Replace one resource and preview unused files before any removal.,A23.01 A23.04 A23.06
+si16,Sites,Build Portfolio,Export selected projects as a portable portfolio through si01 and si11. Exclude private work and require neither social account nor hosting.,A23.01 A23.04 A23.06
+li01,Photo Library,Import from Map or Folder,"Copy, move or register at the existing location. Report errors before the original card is removed.",A24.01
+li02,Photo Library,Photograph Linked,Capture from an authorised tethered camera into a chosen collection with visible device status. Verify unplug and refusal.,A24.01
+li03,Photo Library,Review and Select,"Combine favourites, ratings and colour labels. Reject a photo without deleting it and restore its previous classification.",A24.02 A24.05
+li04,Photo Library,Comparison of recordings,Put candidates next to each other at the same zoom level and select the sharpest from a series.,A24.02 A24.05
+li05,Photo Library,Stacks,"Stack a burst, change its cover and unstack it. Preserve per-photo metadata and source identities.",A24.02 A24.05
+li06,Photo Library,Collections and Smart Collections,Leave an image in more than one collection and update an automatic selection after a keyword change.,A24.02 A24.05
+li07,Photo Library,Keywords in groups,"Nest keywords, synonyms and translations. Export only terms selected for publication, including parent terms.",A24.02 A24.05
+li08,Photo Library,Combined Search,"Save a combined date, lens, rating and text filter. Explain empty results without exposing inaccessible sources.",A24.02 A24.05
+li09,Photo Library,Double Files,Distinctive an exact copy of a cut or variant. Keep history and all album references.,A24.02 A24.05
+li10,Photo Library,Variants and Development,Transfer selected photos to Develop. Retain the versions from dv04 without duplicating original files.,A24.02 A24.05
+li11,Photo Library,Reading and writing metadata,"Save creator, description, time zone, origin and permissions. Show differences between catalog and XMP file.",A24.03
+li12,Photo Library,Location on parts,Also check embedded previews when removing location from a shared copy.,A24.03
+li13,Photo Library,Moved and offline sources,Browse offline previews. Relink a moved folder with dv15 checks and verify that no duplicate catalogue entries appear.,A24.01
+li14,Photo Library,Catalogue backup and removal test,"Recover the catalogue and originals from an independent disk. Verify references, collections and variants without the original disk.",A24.01
+li15,Photo Library,Series Output,"Produce previews and print files for a selection. Check names, profiles and chosen metadata separately for each output.",A24.04 A24.06 A24.07
+li16,Photo Library,Rename files in a group,Rename by date and sequence. Resolve collisions and undo partial work while retaining catalogue links.,A24.01
+li17,Photo Library,Contact sheets,Export a paginated contact sheet with selected captions. Exclude rejected images and private keywords from PDF content and metadata.,A24.04 A24.06 A24.07
+li18,Photo Library,Map View,"View capture positions locally and correct a misplaced photo. Verify the shared copy has no location, including embedded previews.",A24.03
+li19,Photo Library,Photobooks and performances,Create a book or slideshow from an ordered selection. Propagate a later correction only to the selected edition via x44.,A24.04 A24.06 A24.07
+li20,Photo Library,Recognize Persons,Group people only after separate local opt-in. Correct a false match and delete derived data without deleting photos or enabling identification for login.,A24.03
+li21,Photo Library,Sources and use consent,Track source and permitted uses for acquired and original media. Replace a preview only in chosen dependent projects.,A24.03
+li22,Photo Library,Automatic input from selected source,Choose an import preference per device. Connect an unknown card and verify that the old permission is not being reused.,A24.01
+li23,Photo Library,Shared Photo Library,"Invite a roommate to one encrypted collection. Check contributions, removal and withdrawal on two devices. Make clear which previously stored copies remain out of range.",A24.03
+cd01,Code,Project and Files,Edit several files in a folder. Restore positions against confirmed file revisions and warn when content changed outside the editor.,A25.01
+cd02,Code,Workspace with multiple projects,"Search two projects with separate settings. Keep roots, output paths and grants distinct, including identically named files.",A25.01
+cd03,Code,Search and Compare,Preview a cross-file pattern replacement against saved versions. Exclude individual changes and reject stale edits.,A25.01
+cd04,Code,Multiple cursors and text blocks,Edit matching selections together. Save a reusable snippet with ordered fields and navigate the placeholders by keyboard.,A25.01
+cd05,Code,Language support,Complete symbols with type and documentation from the local project. Work offline without running project hooks on open.,A25.01
+cd06,Code,Definitions and references,Navigate from a use to its definition and callers. Return to the original edit location after crossing files.,A25.01
+cd07,Code,Rename and restructure,Preview a symbol rename by file. Exclude comments on request and undo the operation consistently across the selection.,A25.01
+cd08,Code,Formatting and file loyalty,"Preserve encoding, line separators, final newline and local formatting rules. Report any lossy conversion before writing.",A25.01
+cd09,Code,Diagnostics and building,Open a diagnostic at the correct line. Bind build results to tested source and flag an earlier success after edits.,A25.02
+cd10,Code,Performing tests,"Run one test, a group and the suite. Navigate to a failure, rerun it and identify which revision the coverage describes.",A25.02
+cd11,Code,Debugger,"In an authorised local debug session, stop on a condition and inspect thread-specific frames and variables without logging their values.",A25.02
+cd12,Code,Version Manager and Merge,"Select individual change hunks, change branches with unfinished work and compare both sides of a merge conflict without discarding changes.",A25.03
+cd13,Code,Integrated terminal,Switch between editor and terminal in the same project. Running tests must leave a partially typed command intact.,A25.04 A25.06 A25.07 A25.08
+cd14,Code,Extensions,Inspect a language extension's origin and requested access. Disable it and reopen the project without loading it.,A25.04 A25.06 A25.07 A25.08
+cd15,Code,Open Unknown Project,"Read an unfamiliar project without launching build steps, scripts or suggested extensions. Inspect effective grants by project.",A25.04 A25.06 A25.07 A25.08
+cd16,Code,Individual development environment,"Choose an explicit local isolated environment. Separate files, construction results and settings from other projects.",A25.04 A25.06 A25.07 A25.08
+cd17,Code,Work profiles,"Change theme, bindings and formatter per project. Keep personal settings outside shared sources by default.",A25.04 A25.06 A25.07 A25.08
+cd18,Code,Interactive Calculator Notes,"Combine prose, runnable cells and results. Mark dependent output stale after an edit and never execute cells on open.",A25.05
+cd19,Code,Non-visual error navigation,"Navigate warnings, edits and test results by keyboard and screen reader. Convey failure and location without colour.",A25.02
+cd20,Code,Multiple Process Debugger,Step two explicitly authorised local test processes with independent stop conditions. Refuse an unrelated process.,A25.02
+cd21,Code,Transfer Personal Settings,"Transfer only chosen themes, bindings and extension references. Exclude history, private paths and grants. Recheck extensions on arrival.",A25.04 A25.06 A25.07 A25.08
+cd22,Code,Local file versions,Restore a pre-commit revision of one file. Compare before replacement and verify expiry of temporary history.,A25.03
+cd23,Code,Live preview documentation,"Preview a rendered `.md` document alongside its source, follow a heading and edit a local image. Keep scripts inert and external resources blocked by default.",A25.05
+tr01,Terminal,Sessions and profiles,Start two sessions with your own folder and settings. Keep unfinished text in each tab separately.,A26.01 A26.05 A26.06 A26.07
+tr02,Terminal,Split Windows,"Move focus, switch panel width and close one panel without breaking the other task.",A26.01 A26.05 A26.06 A26.07
+tr03,Terminal,Scroll Buffer and Search,Search backwards through bounded scrollback. Keep selection stable as new output arrives and signal eviction.,A26.02
+tr04,Terminal,Command History,"Replay one command. Exclude private arguments from persisted history and suggestions, including after switching profiles.",A26.02
+tr05,Terminal,Paste and File Paths,Preview multiline paste before execution. Insert a selected path containing spaces as one literal argument.,A26.03
+tr06,Terminal,Text View,"Check wide characters, combining marks, emoji, cursor alignment and selection after resizing.",A26.01 A26.05 A26.06 A26.07
+tr07,Terminal,Theme and accessibility,"Select contrast, font and cursor per profile. Distinguish prompt from output without colour.",A26.01 A26.05 A26.06 A26.07
+tr08,Terminal,Command Palette,Use the shared command search and keybinding conflict test with the active terminal profile.,A26.02
+tr09,Terminal,Interactive process,"Run a real local interactive process. Verify resize notification, input and prompt recovery after exit.",A26.04
+tr10,Terminal,Arguments and environmental values,"Preserve quotes, empty arguments and non-ASCII paths. Do not copy private environment values across sessions.",A26.03
+tr11,Terminal,Processing chains and redirection,"Pipe three processes and report standard output, errors and exit status separately for each stage.",A26.03
+tr12,Terminal,Task Manager,Stop or pause one foreground process while an independent job continues. Explain pending work on close.,A26.04
+tr13,Terminal,Coupling with Code,Reuse cd13 to follow a diagnostic into the correct file and line in the correct project without restarting the shell.,A26.03
+tr14,Terminal,Local scripts,Show the selected script version and distinguish a language error from a failed part command. Save data when canceling.,A26.03
+tr15,Terminal,Start Layout,"Restore chosen tabs, panes and directories. Skip missing profiles with an explanation and never replay commands implicitly.",A26.01 A26.05 A26.06 A26.07
+tr16,Terminal,Recover commands and output,Jump between command boundaries. Copy only one result without its prompt or unrelated output.,A26.02
+tr17,Terminal,Start from another app,Open a pane from an approved project folder. Use tr05 argument handling and execute no folder contents automatically.,A26.03
+tr18,Terminal,Local help and aliases,Expand an alias for inspection and show parameter help without execution or network access.,A26.02
+pu01,Puppet,Multilayer source material,"Import named illustration layers. Connect head, arms and face variants to the right parts.",A27.01
+pu02,Puppet,Joints and restrictions,Set a pivot point and motion limit. Let other body parts move only where the clutch requires it.,A27.01
+pu03,Puppet,Deformable parts,Separate fixed and flexible regions. Bend an arm without distorting the remaining artwork.,A27.01
+pu04,Puppet,Maintaining and reuse,"Duplicate a pose, adjust one joint and retrieve the saved variant without changing its source.",A27.01
+pu05,Puppet,Control with triggers,Bind a gesture to a key. Switch poses and identify a conflicting binding before saving.,A27.02 A27.05 A27.06
+pu06,Puppet,Alternating layers,Display one hand or eye state per group. Restore the default on trigger release or focus loss.,A27.02 A27.05 A27.06
+pu07,Puppet,Following face and body,"Calibrate selected camera tracking with visible status. On revocation stop capture, clear tracking data and retain manual pose control.",A27.03 A27.07
+pu08,Puppet,Voice mouth-forming,Map mouth shapes to a local audio clip. Correct one position without retiming unrelated speech.,A27.03 A27.07
+pu09,Puppet,Walking motion and dynamics,Change speed and direction mid-walk. Verify step timing and secondary motion of attached artwork.,A27.02 A27.05 A27.06
+pu10,Puppet,Recording by component,Replace only a voice or head-motion take. Preserve earlier takes and exact timing of untouched tracks.,A27.03 A27.07
+pu11,Puppet,Multiple character scenes,"Switch control between two characters. Verify separate tracks, inactive character state and previously recorded movement.",A27.03 A27.07
+pu12,Puppet,Live Usage,Send only the selected scene to one approved output. Stop delivery immediately on revocation and check for buffered frames.,A27.03 A27.07
+pu13,Puppet,Export and reopening,Transfer a reusable character and a transparent scene to Motion. Verify editable controls and alpha via mo14.,A27.04
+pu14,Puppet,Animated limbs,Move a hand target with a chosen elbow direction. Keep the feet planted and flag unreachable targets.,A27.01
+pu15,Puppet,Drawings in a cycle,Sequence hand-drawn expressions. Verify timed stopping and looping with the playback rules from mo15.,A27.02 A27.05 A27.06
+pu16,Puppet,Camera and decor,Move character and set together. Reframe the view and undo one camera movement without retaking the performance.,A27.03 A27.07
+qu01,Convert,Manage Queue,"Add multiple commands, rearrange, duplicate or delete one command and save the other settings.",A28.01 A28.04
+qu02,Convert,"Start, pause and recovery",Recover a queue after restart. Revalidate each source revision and grant. Pause changed jobs instead of silently resuming.,A28.01 A28.04
+qu03,Convert,Format sections,"Create your own preset with container, codec, dimensions and purpose. Make unsuitable combinations understandable.",A28.02 A28.06
+qu04,Convert,"One source, multiple output files",Produce a master and preview for distinct destinations. Retry only the failed output without overwriting the successful one.,A28.01 A28.04
+qu05,Convert,Monitoring Folders,Monitor only a selected folder. Wait for complete input and reuse fl05 to prevent output feedback.,A28.01 A28.04
+qu06,Convert,Source selection and cut-out,"Select a time range and crop. Preview and verify aspect ratio for padding, stretching and cropping.",A28.02 A28.06
+qu07,Convert,Video Quality,"Compare fixed and variable bit rates, keyframe intervals, frame rates and field order using a decoded output sample.",A28.02 A28.06
+qu08,Convert,Color and dynamic range,"Choose bit depth, color space and conversion from HDR to SDR. Check the result in an independent player.",A28.02 A28.06
+qu09,Convert,Audio conversion,"Convert sample rate, format, channels and target level. Verify duration and channel order against a known signal.",A28.02 A28.06
+qu10,Convert,Bring Subtitles,"Compare sidecar, embedded and burnt-in captions. Identify lost styles and languages before encoding.",A28.02 A28.06
+qu11,Convert,Watermark and time code,Add visible timecode only to a review copy. Check corresponding master frames for unintended marks.,A28.02 A28.06
+qu12,Convert,Metadata and naming,Keep permitted creator credits and deterministic names. Exclude private fields and paths from public derivatives.,A28.03 A28.05
+qu13,Convert,Working Copy for Assembly,Generate a lightweight proxy with matching timecode. Relink it to the full-resolution original and check frame identity.,A28.01 A28.04
+qu14,Convert,Taxation and error report,Limit concurrent jobs and expose per-output progress. Recover safely from full storage or device loss.,A28.01 A28.04
+qu15,Convert,Switching Presets,Share a conversion preset stripped of paths and grants. Detect unsupported formats on the receiving device before starting.,A28.02 A28.06
+qu16,Convert,Permissible imports and exports,Show which combinations are really readable and writable and what conversion data loses before queue activation.,A28.03 A28.05
+ge01,Spectrum,Text to View,Let a chosen local model produce two results and make the difference with a procedural SVG example clear.,A29.01 A29.04 A29.05
+ge02,Spectrum,Model and means,"Show local availability, memory requirements and supported output. Refuse unsupported jobs without substituting a model.",A29.01 A29.04 A29.05
+ge03,Spectrum,Variants and reuse,Change one parameter and compare variants. Separate working inputs from the selected output and persist only by choice.,A29.01 A29.04 A29.05
+ge04,Spectrum,Composition from reference,Use a chosen composition reference. Vary and remove its influence without extending access to the surrounding collection.,A29.01 A29.04 A29.05
+ge05,Spectrum,Style Reference,Vary the strength of a permitted style reference independently of subject content. Remove the reference and its derived state.,A29.01 A29.04 A29.05
+ge06,Spectrum,Aspect and camera selection,Compare portrait and landscape with identical inputs. Preview perspective and out-of-frame regions.,A29.01 A29.04 A29.05
+ge07,Spectrum,Local Insert,Insert an element inside a selected mask. Verify untouched source pixels outside the mask on a lossless fixture.,A29.02 A29.06
+ge08,Spectrum,Delete Locally,Remove a selected object and preview the reconstructed background. Undo that change alone.,A29.02 A29.06
+ge09,Spectrum,Expand View,Extend a canvas for a cover. Preserve the original image as a separately editable layer.,A29.02 A29.06
+ge10,Spectrum,Edit via Description,Edit one attribute of a variant from a description. Compare beside the source and retain earlier working revisions.,A29.02 A29.06
+ge11,Spectrum,History and Favorites,"Save a series only on request, mark favourites and remove associated inputs and derivatives on request.",A29.01 A29.04 A29.05
+ge12,Spectrum,Transfer to other apps,Transfer a chosen variant to Stage or Layers. Identify editable and rendered content and disclose the generated contribution.,A29.03
+ge13,Spectrum,Origin of generated media,"Show the provenance included on export. Identify generated regions and omit private prompts, references and local paths.",A29.03
+ge14,Spectrum,Editable vector output,Produce editable vector paths locally. Open in Draw and change a colour and one group independently.,A29.03
+ge15,Spectrum,Generated motion,"Offer local text-to-video as a distinct option. Disclose resource requirements, cancel mid-run and remove incomplete output.",A29.03
+ge16,Spectrum,Image sound effects,Generate a sound effect of specified duration for a scene. Require a separate choice for local voice input and discard it after use.,A29.03
+ge17,Spectrum,Music in a scene,Produce two local 30-second musical variants with deliberate endings. Transfer only chosen material and provenance to Sound.,A29.03
+ge18,Spectrum,Spoken translation,Create an editable translation and timecodes for a chosen clip. Keep music and original speech separate. No voice imitation without specific consent.,A29.03
+pr01,Prototype,Screens and wire models,Build a range of coupled screens with customizable frames and an alternative small screen size.,A30.01
+pr02,Prototype,Responsive format,"Allow a button, translation and sidebar to be correctly rearranged with larger text and narrower windows.",A30.01
+pr03,Prototype,Reusable components,Change a base part throughout the design while maintaining local text and icons.,A30.01
+pr04,Prototype,Variants and properties,"Combine enabled, selected, loading and error states. Expose invalid combinations before publication.",A30.01
+pr05,Prototype,Variables and theme dynamometers,"Link color, size and text to named values with light, dark and contrasting variants.",A30.01
+pr06,Prototype,Component Library,"Publish consciously a local set, view changes and choose when existing files are updated.",A30.01
+pr07,Prototype,Navigation with screen targets,Connect a control to another screen. Rename or move the target and search for broken routes.,A30.02 A30.04 A30.05 A30.06
+pr08,Prototype,Interactive components,Define a reusable switch and verify that the condition changes only in the intended places.,A30.02 A30.04 A30.05 A30.06
+pr09,Prototype,Overlays and Focus,Record dialog entry and return routes. Restore keyboard focus to the invoker after dismissal.,A30.02 A30.04 A30.05 A30.06
+pr10,Prototype,Scroll behaviour,Keep the toolbar fixed while content scrolls. Restore the correct scroll position after returning.,A30.02 A30.04 A30.05 A30.06
+pr11,Prototype,Transitions,Compare immediate and animated state changes. Verify identical interaction and focus with reduced motion.,A30.02 A30.04 A30.05 A30.06
+pr12,Prototype,Conditions and test data,"Route valid, invalid and empty inputs using a local variable. Clear test data between independent runs.",A30.02 A30.04 A30.05 A30.06
+pr13,Prototype,Working together on versions,"Create a proposal on a separate version, compare and only merge approved changes.",A30.03
+pr14,Prototype,Transfer to developers,"Deliver sizes, variants, tokens, graphics, focus order and meaning of fault states separately.",A30.03
+pr15,Prototype,Export and reuse,Export screens and editable structure. Reopen offline without an associated service and report any lost interactions.,A30.03
+pr16,Prototype,Accessibility Notes,"For a custom component, record name, role, focus order, key behavior and error message next to the visual measurement.",A30.03
+pr17,Prototype,Feedback on a version,Link a comment to a screen or part. Please review the previous state after changing the component.,A30.03
+pr18,Prototype,Transfer draft file,"Read a supported external design, save an editable local copy and report conversion loss per component.",A30.03
+pr19,Prototype,Extensions in design files,"Give an extension only selected screens. Preview the diff, reject changes and check unchanged unselected components.",A30.03
+pr20,Prototype,Accurate screen design,"Combine text, vector paths, cut-outs, grids and styles in a screen on true dimensions. Check alignment when scaling.",A30.01
+pr21,Prototype,Interactive demonstration,Embed a working prototype in Slides. Reset to the initial state and exclude private notes and unshared screens from the audience copy.,A30.02 A30.04 A30.05 A30.06
+st01,Stage,Import Model,"Import model parts, units and textures. Identify invalid or missing references without silently following external links.",A31.01
+st02,Stage,Scene and Selection,"Name and group objects, lock the background and isolate one part. Restore the previous selection and visibility.",A31.01
+st03,Stage,Places and scales,"Use td01 to position, rotate and resize a product at a known scale relative to the set.",A31.01
+st04,Stage,Surfaces and collisions,Snap an object to a shelf. Check contact against the surface and prevent penetration after resizing.,A31.01
+st05,Stage,Materials and texture,Override material on one face without modifying other instances of a shared material.,A31.02 A31.04 A31.06
+st06,Stage,Match background and camera position,"Match horizon, projection, scale and lighting to a chosen background photograph and check alignment at two depths.",A31.02 A31.04 A31.06
+st07,Stage,Environment Light,Rotate environment lighting. Compare reflections and shadows under two recorded setups.,A31.02 A31.04 A31.06
+st08,Stage,Study lighting,"Set colour, strength and softness on multiple lights. Save and restore lighting independently of geometry.",A31.02 A31.04 A31.06
+st09,Stage,Camera frames and frames,"Preserve camera positions, lenses and depth of field. Retain a different output crop per view.",A31.02 A31.04 A31.06
+st10,Stage,Quality of the display,Compare quick preview and final render. Disclose residual noise and effects omitted from the preview.,A31.03 A31.05
+st11,Stage,Render series,Use qu02 to render two angles and three material variants. Verify six distinct outputs and transparent backgrounds.,A31.03 A31.05
+st12,Stage,Spatial transfer,Open a scene from file on a second device while maintaining scale. Do not assume access to camera or motion sensor.,A31.03 A31.05
+st13,Stage,Labels and images on material,Project a label on curved packaging. Correct distortion and retain the original artwork independently.,A31.02 A31.04 A31.06
+st14,Stage,Parametric Basic Forms,Adjust a primitive's dimensions and curvature. Preserve the material and label mapping from st13.,A31.01
+st15,Stage,Turntable and camera movement,Render a turntable at chosen duration and frame rate. Verify the loop boundary and shadows without a duplicate endpoint.,A31.03 A31.05
+st16,Stage,Maintain existing spatial work,"Import an existing spatial export. List retained objects, transforms and interactions and preserve a readable fallback for losses.",A31.01
+ft01,Fonts,Example text and weight,Compare families at equal size on the same accented text and digits. Disclose substitution.,A32.01 A32.05 A32.06
+ft02,Fonts,Install for one user,"Add a local family, check the installation and show which user it is available for.",A32.02 A32.04
+ft03,Fonts,Invalid fonts,Isolate a corrupt file and save already working styles without silent replacement.,A32.02 A32.04
+ft04,Fonts,Double Versions,Distinctive a double set of two truly different versions and check consequences of disabling.,A32.02 A32.04
+ft05,Fonts,Collections,Create manual and control-controlled groups and remove a group without erasing the underlying files.,A32.01 A32.05 A32.06
+ft06,Fonts,Variable fonts,"Set supported weight, width and optical size axes. Check limits and reopen exact values.",A32.01 A32.05 A32.06
+ft07,Fonts,Missing styles,Mark the exact missing weight and compare line and page turnover before using a replacement font.,A32.02 A32.04
+ft08,Fonts,Activate and Deactivate,Disable and reactivate a family. Notify open documents of the change and avoid silently committing fallback typography.,A32.02 A32.04
+ft09,Fonts,Language and drawing coverage,"Report missing glyphs for a chosen language. Compare fallback for symbols, numbers and diacritics after export.",A32.01 A32.05 A32.06
+ft10,Fonts,Web Fonts,Package only selected permitted styles for a site. Test local fallback without external requests on open.,A32.03
+ft11,Fonts,Project transfer,"Inventory required variants and distinguish local use, embedding and redistribution. Flag unknown rights and withhold unverified files.",A32.03
+ft12,Fonts,Recovery of the collection,Transfer collections and preferences. Match existing fonts on the destination without installing or activating missing families.,A32.02 A32.04
+ft13,Fonts,Origin and register of rights,Record origin and permitted use per family. Locate dependent projects when availability changes and reuse ft11 for output.,A32.03
+ft14,Fonts,Letter tests and character overview,Print selected family specimens at several sizes with special characters. Compare printed coverage to ft09.,A32.01 A32.05 A32.06
+ft15,Fonts,Reset,Restore the system set. Retain disabled user fonts separately so the reset is reversible.,A32.02 A32.04
+br01,Browser,Navigation,Navigate back and forth and interrupt loading. The visible state follows the active tab.,A33.01
+br02,Browser,Address and Search Bar,"Type a unique testword and cancel. Without permission, no search service will receive the input.",A33.02
+br03,Browser,Site Data,Retract permission during use. Check the active page and reopen it.,A33.03
+br04,Browser,Page Actions,Check the shared address and delete an unwanted parameter.,A33.04
+br05,Browser,Context Menu,Close and restore an unfixed tab with unsaved input.,A33.05
+br06,Browser,Groups,Make two groups of the same color. Distinctive them by name and restore a closed group.,A33.06
+br07,Browser,Window List,Find a tab from another window. A private result does not appear.,A33.07
+br08,Browser,Split View,Open two different sites next to each other and change focus and rights.,A33.08
+br09,Browser,New Private Window,Close the last private window and restart. Ordinary history does not contain visited private addresses.,A33.09
+br10,Browser,Management,Switch between two synthetic profiles and also check lists of suggestions.,A33.10
+br11,Browser,Synchronization,"Connect a second test device, choose one category and withdraw access.",A33.11
+br12,Browser,Customize,Open an empty tab after a private session without sensitive tiles.,A33.12
+br13,Browser,Edit & View,"Search on page, change magnification and leave full screen with keyboard.",A33.13
+br14,Browser,Right-click selection,Mark an example phrase and check the processing in case of refusal of external help.,A33.14
+br15,Browser,Right click on link or image,Copy an address and cancel an external search with an image.,A33.15
+br16,Browser,Media and playback button,Switch playback device and stop sharing without giving the other window a display.,A33.16
+br17,Browser,Bookmarks,Import duplicate folders and restore the import without losing any later changes.,A33.17
+br18,Browser,Reading List and Read Mode,Leave an article after changing the font size and return to the correct fragment.,A33.18
+br19,Browser,History,Remove only the history of one test site. Also check suggestions.,A33.19
+br20,Browser,Downloads,Interrupt a download and resume. Check file and entry separately.,A33.20
+br21,Browser,Save and Share,Export one page with and without address in the header line.,A33.21
+br22,Browser,Toolbar,Please fill out a form locally and open an editable copy again.,A33.22
+br23,Browser,Manage,"Grant an extension access to one test site, refuse an additional site and remove the extension.",A33.23 A33.44
+br24,Browser,Install Web App,Install a test site as a window and remove it while maintaining selected user files.,A33.24
+br25,Browser,Design,Move a tab bar and change your size by default. Restore without losing page.,A33.25
+br26,Browser,On startup,Restart with two selected pages and check private windows and form status.,A33.26
+br27,Browser,Search Engine,Change a local search and check the visible destination before confirmation.,A33.27
+br28,Browser,AutoFill,Use fictitious fields. Refuse filling and check that no hidden field received a value.,A33.28
+br29,Browser,Settings,Check with an empty test profile that the safe remains locked at another source.,A33.29
+br30,Browser,Delete Data,Clear one category for a limited period. Check independent categories.,A33.30
+br31,Browser,Cookies and stored site data,Give a temporary exception and check the end of the session.,A33.31
+br32,Browser,Authorisations,Refuse and recall separately for two local test page dynamometers. Check after re-opening.,A33.32 A33.46
+br33,Browser,Contents,Compare the exception for one site with the general setting.,A33.33
+br34,Browser,Additional Site Powers,Unplug a test device during use. Display the end of the authorization.,A33.34
+br35,Browser,Security and security check,Make sure that the recovery choice does not disable general protection when warning.,A33.35
+br36,Browser,Performance,Allow a tab to become inactive with unfinished input. Save the content and specify the status.,A33.36 A33.45
+br37,Browser,Languages and accessibility,Test a missing language package and navigate back with visible focus.,A33.37
+br38,Browser,Downloads and system,Change the storage target and cancel a recovery action. Check the existing option.,A33.38
+br39,Browser,Task Manager,End one test tab with an active operation. Other tabs remain usable.,A33.39
+br40,Browser,Developer Tool,Inspect your own offline preview. Please check that no other profile appears in the result.,A33.40
+br41,Browser,Page cannot load,"Interrupt a form shipment, recover without accidental second processing.",A33.41
+br42,Browser,External Link and File Choosing,Cancel a file selection and return to the original input field.,A33.42
+br43,Browser,Write help and page context,Refuse local assistance. The original fragment and the regular operation remain available.,A33.43
+p34.01,Calculator,Calculator > Expression entry,Leave the full expression above the keypad. Check 2 + 3 × 4 and (2 + 3) × 4 separately.,A34.01
+p34.02,Calculator,Calculator > Memory,History remains local. A private session after closing leaves no sums or thumbnails.,A34.02
+p34.03,Calculator,Calculator > Scientific mode,Set the current angle unit to the result. Show a half for sin(30°). A second key layer gets readable names.,A34.03
+p34.04,Calculator,Calculator > Exact and approximate results,"Leave exactly and rounded side by side. Do not distinguish a solution, multiple solutions and an invalid input.",A34.04
+p34.05,Calculator,Calculator > Graphs,Place editable expressions on the left and the graph on the right. Selection works in two directions. Do not connect a line over an interruption in 1/x.,A34.05
+p34.06,Calculator,Calculator > Axes and grid,"Offer numerical fields in addition to dragging and zooming. In case of reverse interval, notify the last valid range.",A34.06
+p34.07,Calculator,Calculator > Parameters,"Show at y = a·x2 what the change of a does. If less movement, let only manual operation start.",A34.07
+p34.08,Calculator,Calculator > Graph analysis,"Allow two curves and the search interval to be selected. At multiple intersections, give each point found with precision and no hit an understandable notification.",A34.08
+p34.09,Calculator,Calculator > Value table,Select a cell and mark the same point in the graph. Keep empty values when pasting decimal comma .,A34.09
+p34.10,Calculator,Calculator > Statistics,"Show used rows, parameters and residues. Name excluded points and show no false result in case of insufficient independent values.",A34.10
+p34.11,Calculator,Calculator > Probability,Color the selected area and also specify the limits as text. Reject an invalid probability outside of zero and one.,A34.11
+p34.12,Calculator,Calculator > Calculus,Distinctive a drawn area of an integral with sign. Report a non-existent derivative at a sharp angle.,A34.12
+p34.13,Calculator,Calculator > Polar and parametric plots,Show the active coordinate system at input. Check a circle in both forms.,A34.13
+p34.14,Calculator,Calculator > Matrix editor,Pre-check dimensions and show in a singular matrix why inversion is not possible. Leave the input saved.,A34.14
+p34.15,Calculator,Calculator > 3D graphs,Offers fixed views and a table with coordinates next to turning. Make sure that a cross section is also read without depth view.,A34.15
+p34.16,Calculator,Calculator > Geometry,Move a source point and check linked objects. Make an impossible construction visible without losing existing objects.,A34.16
+p34.17,Calculator,Calculator > Number bases,Show the notations at once. Show abbreviated high bits and demand before loss of input precision.,A34.17
+p34.18,Calculator,Calculator > Conversions,Show units and rounding at the outcome. Courses have source and date. Without current data no silent network usage.,A34.18
+p34.19,Calculator,Calculator > Math notes,"When handwriting is done, first show the recognized formula. Apply an uncertain reading after local confirmation.",A34.19
+p34.20,Calculator,Calculator > Audio and text exploration,Have a graph checked without a pointer. Sound starts only on request and stops immediately with a fixed key.,A34.20
+p34.21,Calculator,Calculator > Files,Separate the editable worksheet from a flat image. Please check that a shared preview does not contain any other calculations.,A34.21
+p35.01,Haven,Haven > Discover,"Offer useful browsing without a profile, activity tracking or paid ranking.",A35.01
+p35.02,Haven,Haven > Search,Make filters above the results removable. First search in the local index. Show a separate action for searching in the store.,A35.02
+p35.03,Haven,Haven > App details,Keep price and source at the installation button. Do not load image and video from outside until requested.,A35.03
+p35.04,Haven,Haven > Data and permissions,"Distinctive what the supplier explains, which is technically enforced and which is still unknown. Missing information is not a guarantee.",A35.04
+p35.05,Haven,Haven > Pre-installation check,"Show the source for each variant. Installation does not grant general data permissions. If no authenticity exists, installation will be blocked.",A35.05
+p35.06,Haven,Haven > Devices,Show destination and user explicitly. Access to one device does not give implicit permission for another.,A35.06
+p35.07,Haven,Haven > Transfers,"Maintain the working version in the event of interruption. After recovery, show which transfer continues safely.",A35.07
+p35.08,Haven,Haven > Updates,Make normal and security updates recognizable. Allow additional rights to be assessed separately and avoid delay that disables mandatory protection.,A35.08
+p35.09,Haven,Haven > My apps,Locally installed apps remain visible without a store account. Hide and delete are different actions.,A35.09
+p35.10,Haven,Haven > Free up space,Show by category what disappears and how much space is released. Save documents when archived. No automatic removal without choice.,A35.10
+p35.11,Haven,Haven > Purchases,Show only information from the active account. A request is a request. Please do not confirm any results until an answer is received.,A35.11
+p35.12,Haven,Haven > Price confirmation,Show price and recurring obligation before confirmation. A free installation may not start a paid follow-up.,A35.12
+p35.13,Haven,Haven > Family controls,Show the guide only the information required for this request. Keep private libraries separately.,A35.13
+p35.14,Haven,Haven > Ratings and reviews,Publish requires an example with the visible name. A notification and a public review use separate routes.,A35.14
+p35.15,Haven,Haven > Preview channel,"Warning for any incompatible local data. When switching, show the recovery path.",A35.15
+p35.16,Haven,Haven > Store preferences,"Start without promotional notifications, viewing profile or automatically playing media. Keep technical error messages accessible.",A35.16
+p36.01,Settings,Settings > Overview,Open the relevant field with focus. Show why a setting is missing from other hardware or another profile.,A36.01
+p36.02,Settings,Settings > Displays,Show a test with countdown return. Restore a readable position if the active screen fails.,A36.02
+p36.03,Settings,Settings > Sound,Allow a microphone test to run locally and only after a conscious start. Stop when leaving the test.,A36.03
+p36.04,Settings,Settings > Power,Don't hide an unused battery behind empty switches. Name the limiting factor and show recovery from the previous safe setting.,A36.04
+p36.05,Settings,Settings > Connections,Show the active route and reason for lack of internet. Maintain normal reconnection within valid permission.,A36.05
+p36.06,Settings,Settings > Network profile,Test a change before final application. A failed connection falls back to the previous valid configuration.,A36.06
+p36.07,Settings,Settings > Devices,"Keep detection time-bound. Show pairing and permissions for contacts, audio and input separately.",A36.07
+p36.08,Settings,"Settings > Mouse, keys and pen",Offer a local test area and a recovery route that works without the modified input device.,A36.08
+p36.09,Settings,Settings > Printers and scanners,Show the chosen physical destination for each task. Start network detection on request.,A36.09
+p36.10,Settings,Settings > Appearance,Give a reversible example and keep securely identifiable notifications.,A36.10
+p36.11,Settings,Settings > Notifications,Hide personal previews when locking and sharing. Allow to identify necessary system warnings.,A36.11
+p36.12,Settings,Settings > Apps,Show the responsible app for each background task. A default app only gets the selected object.,A36.12
+p36.13,Settings,Settings > Privacy,Start with minimal access and without telemetry. Pull active use immediately. Explain the reason for a refusal locally.,A36.13
+p36.14,Settings,Settings > Local history,"First, show an overview without content. Leave a cleanup action only to the selected profile and period.",A36.14
+p36.15,Settings,Settings > Profiles,Show the correct identity and consequences for local files. Keep recovery and removal separated.,A36.15
+p36.16,Settings,Settings > Time and language,"Show changes with an amount, date and decimal number. Offer a recognizable way back after a language change.",A36.16
+p36.17,Settings,Settings > Vision,"Provide a direct preview, keyboard route and spoken recovery. Make access available also during login.",A36.17
+p36.18,Settings,Settings > Hearing and interaction,Try input changes in a test surface. Give a return route without accurate mouse motion.,A36.18
+p36.19,Settings,Settings > Storage and backup,Make a distinction between freeing up space and erasing all copies. A provider does not get a right to read personal data.,A36.19
+p36.20,Settings,Settings > Maintenance,Show the last working state. Ask for separate fixing for irreversible erasing and do not give a switch to turn off check of updates.,A36.20
+p36.21,Settings,Settings > Compare and restore,Distinctive direct and not yet applied choices. Leave the page without losing unintentional open changes.,A36.21
+p36.22,Settings,Settings > Automatic adjustment,Show why local alignment intervenes. An unavailable or unfavorable model falls back on a secure setting. Never broaden permissions by automatic alignment.,A36.22
+p37.01,Assistants,Assistants > Chat,"Make the chosen context visible before input. In your own design, permanent memory remains to conscious choice. Test that a temporary session does not add facts to another conversation.",A37.01
+p37.02,Assistants,Assistants > Research,Allow a separate search service to retrieve resources only on request. The model does not have network access itself. Show conflicting and missing sources.,A37.02
+p37.03,Assistants,Assistants > Voice,Place a permanent recording indicator outside the call. Allow recording to stop at lockdown and do not save transcript without choice.,A37.03
+p37.04,Assistants,Assistants > Scheduled tasks,"Planning does not save an unlimited permission. If you have expired access, the task shows a local notification. Do not duplicate a missed task.",A37.04
+p37.05,Assistants,Assistants > Document editing,"Show source and operation side by side. A generated document remains local, inactive and without external connection until the user chooses otherwise.",A37.05
+p37.06,Assistants,Assistants > Image and conversation,Offer a delimited window or image instead of the whole screen as default. Close protected input and trusted notifications.,A37.06
+p37.07,Assistants,Assistants > Source collection,Show which version supports each response. Also delete derivative search fragments when you withdraw. Refuse a source claim if there is no find.,A37.07
+p37.08,Assistants,Assistants > Study tools,Have each explanation redirected to the selected source. Create an audio text alternative and a keyboard list for the terms card.,A37.08
+p37.09,Assistants,Assistants > Writing,Create an editable local copy. Verify the recipient and leave the source content outside a shared version unless intentionally added.,A37.09
+p37.10,Assistants,Assistants > Search project,"Let a source chooser explain purpose and data range. No silent link of accounts, no background index of unselected folders.",A37.10
+p37.11,Assistants,Assistants > Code changes,Keep suggestions in a separate preview. Do not write changes until after selection. Generating text does not give execution permissions.,A37.11
+p37.12,Assistants,Assistants > Device controls,Start with manual activation. Keep sensitive notifications hidden when the screen is locked. First show which setting would change.,A37.12
+p37.13,Assistants,Assistants > Selection tools,"Only the selection is processed locally. Show insert, amendment and a return path that preserves formatting and comments.",A37.13
+p37.14,Assistants,Assistants > Local processing,"Keep model installation and document access separately. In the absence of local capacity, the regular app remains usable without any external diversion.",A37.14
+p37.15,Assistants,Assistants > Review action,The model proposes an action. The app checks permission and executes only after approval. Refusal preserves the original and grants no further access.,A37.15
+p38.01,Text Editor,Text Editor > Appearance,Give an example with accents and broad characters. Only the view is changed when plain text is displayed.,A38.01
+p38.02,Text Editor,Text Editor > Tabs and windows,When an already opened file shows the existing tab. Name modified files when a group close.,A38.02
+p38.03,Text Editor,Text Editor > Session recovery,"Save recovery data only locally and per profile. Do not use a permanent session for private text. After a crash, a recovered version never quietly overwrites the source file.",A38.03
+p38.04,Text Editor,Text Editor > Recent files,Please leave the list empty in a private session by default. Clear the list leaves files free of charge.,A38.04
+p38.05,Text Editor,Text Editor > Line display,Make the difference between screen lines and actual line ends visible. A long line may not contain an extra line end when saving.,A38.05
+p38.06,Text Editor,Text Editor > Zoom,Maintain the cursor position and let magnification stand free from font size and print.,A38.06
+p38.07,Text Editor,Text Editor > Read encoding,Allow an example to be chosen in case of uncertain detection. Do not store replacement blankets over the original without warning.,A38.07
+p38.08,Text Editor,Text Editor > Save format,Compare the bytes on opening and saving unchanged. Please warn before conversion that a character or line end is lost.,A38.08
+p38.09,Text Editor,Text Editor > Indentation,Show the active option in the status bar. Change existing tabs only via a separate conversion.,A38.09
+p38.10,Text Editor,Text Editor > Readability,Offer more in-depth options under More. Start as a quiet text editor without automatic execution or unsolicited language module.,A38.10
+p38.11,Text Editor,Text Editor > Search,Show the number of hits and an example of the change. Undo restores the entire replacement action.,A38.11
+p38.12,Text Editor,Text Editor > Navigation,Count actual lines on enabled orbit. Enter the valid range at too high a line number.,A38.12
+p38.13,Text Editor,Text Editor > Spelling and correction,"Keep source code, log lines and literal data intact. Use only local dictionaries and show when missing.",A38.13
+p38.14,Text Editor,Text Editor > Formatting mode,Make the storage form visible. A change of display should not remove characters or formatting silently. Test return to the literal text.,A38.14
+p38.15,Text Editor,Text Editor > Literal input,Leave out replacements on plain text. A pasted link remains inert until consciously open.,A38.15
+p38.16,Text Editor,Text Editor > Print,"Before printing, show which name and date appear. No full path in the default header.",A38.16
+p38.17,Text Editor,Text Editor > Writing assistance,"Process only the explicit selection on the device. Opening, searching and saving remain available without a model.",A38.17
+p38.18,Text Editor,Text Editor > Version conflict,Test an external change during typing and a full disk. Save both versions until the user decides. Do not overwrite recovery silently.,A38.18
+p34.22,Calculator,Calculator > Stack calculations,Show the order of the operands before subtraction and division. Test 8 and 2 in both order and make an empty stack understandable.,A34.22
+p34.23,Calculator,Calculator > Graph objects,Connect an image to coordinates so that it stays in place when zooming. Stop a timer without erasing the last condition.,A34.23
+p34.24,Calculator,Calculator > Accessible input,"Check with a fracture in an exponent that numerator, denominator and end of the exponent are audible and navigable.",A34.24
+p34.25,Calculator,Calculator > Statistical inference,"Leave each selected assumption next to the result. If insufficient data remains visible, the reason will not get an invalid outcome.",A34.25
+p35.17,Haven,Haven > Subscriptions,Make a distinction between removing the app and stopping the extension. Show the correct management route with another vendor.,A35.17
+p35.18,Haven,Haven > Store credit,Hide the code in examples and diagnostics. Avoid double redeeming if a connection is broken.,A35.18
+p35.19,Haven,Haven > Optional spending limits,Show whether it's a warning or a hard limit. Save this overview locally and shielded from other users.,A35.19
+p35.20,Haven,Haven > Install preferences,An extension also shows which application it works in. Install on another device only after an explicit choice.,A35.20
+p36.23,Settings,Settings > Clipboard,Start without permanent history. Close protected fields and name what remains after erasing. Sharing requires a selected linked device.,A36.23
+p36.24,Settings,Settings > Language components,Show size and source before downloading. Keep a fixed return combination available after a layout change.,A36.24
+p36.25,Settings,Settings > Special permissions,Translate wide requests to the selected folder or window where possible. A wide application never gets silent access to unrelated data.,A36.25
+p36.26,Settings,Settings > Nearby sharing,Keep findability out by default. Show verified identity and progress on both sides. Keep incomplete files identifiable.,A36.26
+p36.27,Settings,Settings > High dynamic range,Show the choice per suitable screen. Restore a readable position when the screen or image signal is lost.,A36.27
+p37.16,Assistants,Assistants > Conversation context,Show in advance which sources will be available by moving. Please check that the branch does not change the original call.,A37.16
+p37.17,Assistants,Assistants > Retention,"Show difference between current context, saved facts and an exported file. A temporary session does not leave a new permanent profile.",A37.17
+p38.19,Text Editor,Text Editor > Log mode,Shows a recognized logmark. Open a foreign file without silently changing it. Test day change and read-only file.,A38.19
+p38.20,Text Editor,Text Editor > Simple tables,Offer this in the optional formatting mode. Test that a vertical stripe in a cell and empty fields survive a return to plain text.,A38.20
+p38.21,Text Editor,Text Editor > Conversion,"If you lose formatting or attachments, please give an overview first. Start with a copy and save the original document.",A38.21
+p38.22,Text Editor,Text Editor > Print fields,Show how the fields on page one and two are displayed. An ordinary text line with an ampersand should not disappear as a field.,A38.22
+p38.23,Text Editor,Text Editor > Follow suggestion,A broken local operation does not change the saved text. Screenplayers report progress without reading every character.,A38.23
+p38.24,Text Editor,Text Editor > Text and file commands,Show the button next to the menu item and the modified position on the tab. Test when closing multiple files that leaves the still open documents untouched.,A38.24
