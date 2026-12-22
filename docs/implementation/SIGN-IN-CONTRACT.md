@@ -275,7 +275,8 @@ the machine restarts.
   Service instance per unlock, the start at the screen, an epoch index per
   account.
 - A step is accepted natively only: a wrong password never opens the desktop,
-  a restart of the screen or of the service leaves the session locked, and keys
+  a restart of the service leaves the session locked, a restarted screen starts
+  locked and opens the desktop only on the word of init, and keys
   are gone after a lock.
 
 ## 7. Not decided here
