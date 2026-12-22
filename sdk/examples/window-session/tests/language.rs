@@ -11,6 +11,7 @@ use nieuw_os_window_session::{
     settings::Theme,
     shell::{Command, Page, Shell},
 };
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 const D: (u32, u32, u32) = (1280, 720, 1);
 const PID: u64 = 77;
@@ -57,7 +58,6 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     let plain = Record::new(RecordTheme::Light, 125, false).unwrap();
     let stored = encode(plain);
     let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
-    scene.shell.open(Page::Settings);
     scene.shell.connect_settings(PID, 9, 300, 0);
     answer(&mut scene.shell, COMMITTED, Some(stored));
     let mut damage = Damage::new(D.0, D.1).unwrap();
@@ -67,8 +67,19 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
 
     // Nothing changes before the choice is stored, or when storing it fails.
     let page = UI.time_language;
-    click(&mut scene.shell, page);
-    click(&mut scene.shell, UI.language);
+    // LANGUAGE_KEYS of tools/run_settings.py.
+    use PhysicalKey::{Enter, Tab, F3, I, N, S};
+    let keys = [F3, I, N, S, Enter].into_iter();
+    let keys = keys.chain([Tab; 10]).chain([Enter, Tab, Tab, Tab, Enter]);
+    for key in keys {
+        let event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        };
+        scene.shell.key(event, D.0, D.1, D.2);
+    }
+    assert_eq!(scene.shell.heading(), page);
     let wanted = answer(&mut scene.shell, FAILED, Some(stored));
     let choice = proto::decode(wanted).unwrap();
     assert_eq!(choice.language(), Language::from_code(other).unwrap());

@@ -56,6 +56,8 @@ SLOT_NAMES = ("settings-a", "settings-b")
 # control (QMP qcodes, pinned by sdk/examples/window-session/tests/settings_client.rs;
 # the same path as the Motion step of run_materiaal_cold.py).
 MOTION_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 9, "ret", *("tab",) * 5, "ret")
+# The same way to Time and language, then its one control (pinned by tests/language.rs there).
+LANGUAGE_KEYS = ("f3", "i", "n", "s", "ret", *("tab",) * 10, "ret", *("tab",) * 3, "ret")
 # Report word 496 (sdk/examples/settings-volume/src/lib.rs `code`).
 CORRUPT, UNSUPPORTED = 5, 6
 

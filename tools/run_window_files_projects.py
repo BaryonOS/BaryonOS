@@ -90,12 +90,15 @@ SAYS = {
     "no export now": "8dac61647e4c9b71",  # The same, under the editor.
     "restored": "877245240813114a",  # Earlier content saved as a new revision.
     "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
+    "unsaved nl": "",  # Niet-opgeslagen wijzigingen.
+    "saved nl": "",  # Opgeslagen op dit apparaat.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
 ROWS = (110, 226, 440, 250)  # the first name in the list
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
+PROTECTED_NL = ""  # The same heading in Dutch.
 OLDER = "cde53aceb4c2550f"  # orchard notes
 
 
@@ -346,6 +349,32 @@ def works(start, report: dict) -> None:
         files.search("nter pl")
         files.opens(second)  # Enter opens the first file that was found.
         expect("disk after the search", files.stop() == saved, True)
+    language(start, saved)
+
+
+def language(start, image: bytes) -> None:
+    """Change the language with an unsaved text open; the next start keeps the language."""
+    with start("language", image) as files:
+        files.ready(1)
+        files.protected()
+        files.keys("tab", "ret")
+        files.says("opened")
+        files.type(" later")
+        text = line(files.says("unsaved"))
+        files.keys(*run_settings.LANGUAGE_KEYS, "esc")
+        files.says("unsaved nl")
+        files.until("the same text", lambda: line(files.frame()) == text)
+        files.keys("ctrl+s")
+        files.says("saved nl")
+        changed = files.stop()
+    absent(changed, "later")
+    with start("next start", changed) as files:
+        files.ready(1)
+        files.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
+        files.until("protected files", lambda: fingerprint(files.frame(), HEADING) == PROTECTED_NL)
+        files.keys("tab", "ret")
+        files.until("the same text", lambda: line(files.frame()) == text)
+        files.stop()
     with start("renamed", saved) as files:
         files.ready(1)
         files.protected()
