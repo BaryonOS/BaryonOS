@@ -808,26 +808,26 @@ def restart_unrecorded(repo, run_ids, get, post, sleep=time.sleep):
         saved = {run_id for _, _, ids in deferral_markers(get, repo)[0] for run_id in ids}
         missing = [run_id for run_id in run_ids if run_id not in saved]
         if not missing:
-            return []
-        sleep(QUEUE_REREAD_SECONDS)
-    lines = []
-    for run_id in missing:
-        path = f"/repos/{repo}/actions/runs/{run_id}"
-        run = get(path)
-        for _ in range(QUEUE_LISTING_READS):  # a re-run needs a finished cancellation
-            if run["status"] == "completed":
-                break
+            return
+        if attempt + 1 < QUEUE_LISTING_READS:
             sleep(QUEUE_REREAD_SECONDS)
-            run = get(path)
+    paths = {run_id: f"/repos/{repo}/actions/runs/{run_id}" for run_id in missing}
+    runs = {run_id: get(path) for run_id, path in paths.items()}
+    for _ in range(QUEUE_LISTING_READS):  # a re-run needs a finished cancellation; one wait covers all runs
+        unfinished = [run_id for run_id, run in runs.items() if run["status"] != "completed"]
+        if not unfinished:
+            break
+        sleep(QUEUE_REREAD_SECONDS)
+        runs.update((run_id, get(paths[run_id])) for run_id in unfinished)
+    for run_id, run in runs.items():
         # A re-run for an older head would cancel the run of the current one.
-        current = any(get(f"/repos/{repo}/pulls/{pull['number']}")["head"]["sha"] == run["head_sha"]
-                      for pull in run["pull_requests"])
+        pulls = (get(f"/repos/{repo}/pulls/{pull['number']}") for pull in run["pull_requests"])
+        current = any(pull["state"] == "open" and pull["head"]["sha"] == run["head_sha"] for pull in pulls)
         restart = current and (run["status"], run["conclusion"]) == ("completed", "cancelled")
         if restart:
-            post(path + "/rerun")
-        lines.append(f"::error::The deferral of run {run_id} was not recorded; "
-                     + ("restarted." if restart else "not restarted, check it by hand."))
-    return lines
+            post(paths[run_id] + "/rerun")
+        yield (f"::error::The deferral of run {run_id} was not recorded; "
+               + ("restarted." if restart else "not restarted, check it by hand."))
 
 
 def priority_summary(stats, apply):
@@ -962,9 +962,12 @@ def main(argv=()):
         get, post = client(os.environ["GH_TOKEN"])
         if args.restart_unrecorded:
             with open(os.environ["DEFERRED_FILE"], encoding="utf-8") as handle:
-                lines = restart_unrecorded(os.environ["REPO"], [int(line) for line in handle], get, post)
-            print("\n".join(lines))
-            return int(bool(lines))
+                run_ids = [int(line) for line in handle]
+            unrecorded = 0
+            for line in restart_unrecorded(os.environ["REPO"], run_ids, get, post):
+                print(line, flush=True)  # per run: a later API error must not hide a restart
+                unrecorded += 1
+            return int(bool(unrecorded))
         if args.cleanup_retired_groups:
             deferred_file = os.environ.get("DEFERRED_FILE")
 
