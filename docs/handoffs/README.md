@@ -330,15 +330,15 @@ Security Floor and enqueue autonomy unchanged.
     alone needs no reading, also after one.
   - A change of behaviour in the kernel, security, cryptography, a storage
     format or a shared interface: the owner also asks one other workstream to
-    read it. That is the one focused reviewer that `AGENTS.md`
-    (Collaboration) names for work whose risk warrants it.
+    read it, and queues after that reading. That is the one focused reviewer
+    that `AGENTS.md` (Collaboration) names for work whose risk warrants it.
   - A protected file: the rule in `AGENTS.md` (Progress on GitHub, Limits)
     stays as it is. A reading by a subagent never counts as that review.
 
   The owner treats each finding as review feedback under the merge conditions
-  of `AGENTS.md` and queues the pull request itself. This item adds no check,
-  no approval by another party and no merge block, and no workstream stops
-  its other work to wait for a reader.
+  of `AGENTS.md` and queues the pull request itself. This item adds no check
+  and no approval step: a reader reports faults and the owner decides. No
+  workstream stops its other work while it waits for a reader.
 - Never idle on the merge queue or on reviews (project owner, 2 December 2026
   16:30Z,
   [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
