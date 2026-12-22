@@ -166,6 +166,8 @@ test-window-session-net-settings-fault = ["native-window-session-net"]
 # service and its key state; a probe client runs in the place of Files, and the
 # recovery secret is public. src/main.rs refuses it with -apps.
 test-window-session-projects = ["native-window-session-net"]
+# The same, but the project service faults while its client saves.
+test-window-session-projects-end = ["test-window-session-projects"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
 # grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not

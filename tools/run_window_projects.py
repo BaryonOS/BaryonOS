@@ -13,6 +13,9 @@ the next revision. QEMU logs every write of the first start. The gate then
   with a damaged project. All must be refused without a change to the disk, or
   for the lost key state without a change to the project.
 
+With kernel feature test-window-session-projects-end the service faults while its
+client waits for an answer; that build gets one start.
+
 Every start must keep the desktop running. Writes are cut in the order in which
 the device received them; loss of an unflushed write behind a later one, physical
 disks and rollback of the whole volume are outside this gate."""
@@ -22,6 +25,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -36,12 +40,13 @@ import run_window_session_net as net
 import volume_disk as v
 
 FEATURE = "test-window-session-projects"
+FAULT = FEATURE + "-end"
 PROJECT, KEYS = 5, 8
 SCOPE = v.VOLUME_SECTORS_V4
 LINE = re.compile(rb"WINDOW:((?:PROJECTS:)?[A-Z_:]+):([0-9]{20})")
 LOG = "driver=raw,file.driver=blklogwrites,file.file.filename=volume.img,file.log.filename=writes.log"
 DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
-WORKERS = 4
+WORKERS = min(8, os.cpu_count() or 1)
 
 
 def outcome(serial: bytes) -> dict:
@@ -52,8 +57,8 @@ def outcome(serial: bytes) -> dict:
         if not values or values[-1] != int(value):
             values.append(int(value))
     return {name.lower(): [x for x in seen.get(name, []) if x or not name.startswith(("KEY", "SERV"))]
-            for name in ("KEY_STATE", "SERVING", "ENDED", "FAULT_SLOT", "EXIT_SLOT", "EXIT_CODE", "EXIT_STEP",
-                         "PROBE:STATUS", "PROBE:FOUND", "PROBE:SAVED")}
+            for name in ("KEY_STATE", "SERVING", "ENDED", "FAULT_SLOT", "INVALID_RETURN_SLOT", "EXIT_SLOT",
+                         "EXIT_CODE", "EXIT_STEP", "PROBE:STATUS", "PROBE:FOUND", "PROBE:SAVED")}
 
 
 def stack_use(serial: bytes) -> int:
@@ -65,9 +70,9 @@ def stack_use(serial: bytes) -> int:
 
 
 def expected(keys: list[int], serving: int, status: int, found: int, saved: int, step: int = 0) -> dict:
-    return {"key_state": keys, "serving": [serving], "ended": [], "fault_slot": [], "exit_slot": [3],
-            "exit_code": [int(step != 0)], "exit_step": [step], "probe:status": [status], "probe:found": [found],
-            "probe:saved": [saved]}
+    return {"key_state": keys, "serving": [serving], "ended": [], "fault_slot": [], "invalid_return_slot": [],
+            "exit_slot": [3], "exit_code": [int(step != 0)], "exit_step": [step],
+            "probe:status": [status], "probe:found": [found], "probe:saved": [saved]}
 
 
 def works(found: int, *, fresh: bool = False) -> dict:
@@ -75,6 +80,9 @@ def works(found: int, *, fresh: bool = False) -> dict:
 
 
 REFUSED = expected([3], 2, 2, 0, 0)
+# The client still waits when the runner stops: no exit and no result.
+FAULTED = {name: [] for name in REFUSED} | {"key_state": [1, 2], "serving": [1], "ended": [0],
+                                            "invalid_return_slot": [9]}
 
 
 def objects(image: bytes) -> tuple[int, int]:
@@ -127,13 +135,15 @@ def cuts(blank: bytes, log: list[tuple[int, bytes]], final: bytes) -> tuple[dict
     return chosen, summary
 
 
-def edit(image: bytes, change, index: int, flip: bool = False) -> bytes:
-    """Commit `change(entry, clocks)` on object `index`; `flip` damages its data and
-    repairs every volume checksum, so that only the owner can notice."""
+def edit(image: bytes, index: int, change=None) -> bytes:
+    """Commit `change(entry, clocks)` on object `index`. Without it, damage its data and
+    repair every volume checksum, so that only the owner can notice."""
     base, volume = v.FIRST * v.SECTOR, bytearray(image)
     table = v.choose(image[base:base + SCOPE * v.SECTOR], allow_v4=True)
     entry = table["entries"][index]
-    if flip:
+    if change:
+        change(entry, table["clocks"])
+    else:
         current = entry["current"]
         data = bytearray(v.content(image[base:base + SCOPE * v.SECTOR], current))
         data[-1] ^= 1
@@ -143,26 +153,24 @@ def edit(image: bytes, change, index: int, flip: bool = False) -> bytes:
             volume[at:at + len(part)] = part
             current["sums"][i] = v.fnv(bytes(part))
         current["content_sum"] = v.fnv(bytes(data))
-    change(entry, table["clocks"])
     generation = table["generation"] + 1
-    for i, sector in enumerate(v.encode_table(generation, table["request_id"] + 1, table["entries"],
-                                              table["collections"], table["clocks"], v.V4)):
+    table["clocks"][0] = generation - sum(table["clocks"][1:])
+    for i, sector in enumerate(v.encode_table(generation, table["request_id"], table["entries"],
+                                              table["collections"], table["clocks"], table["format"])):
         at = base + v.address(generation % 2, i) * v.SECTOR
         volume[at:at + v.SECTOR] = sector
     return bytes(volume)
 
 
 def damaged_disks(image: bytes) -> dict[str, bytes]:
-    def same(_entry, _clocks):
-        pass
-
     def rewrite(entry, clocks):
         clocks[1] += 1
         entry["revision"] = entry["current"]["revision"] = clocks[1]
 
     def delete(entry, clocks):
         clocks[1] += 1
-        entry.update(v.empty_entry(), revision=clocks[1], request_id=entry["request_id"])
+        entry.update(v.empty_entry(), revision=clocks[1],
+                     **{name: entry[name] for name in ("request_id", "created", "modified")})
 
     def lose(entry, clocks):
         clocks[1] = 0
@@ -172,15 +180,15 @@ def damaged_disks(image: bytes) -> dict[str, bytes]:
     chunk = v.choose(image[base:base + SCOPE * v.SECTOR], allow_v4=True)["entries"][KEYS]["current"]["chunks"][0]
     unreadable = bytearray(image)
     unreadable[base + (v.DATA_START + chunk * v.CHUNK_SECTORS) * v.SECTOR] ^= 1
-    return {"keys-damaged": edit(image, same, KEYS, flip=True), "keys-unreadable": bytes(unreadable),
-            "keys-rewritten": edit(image, rewrite, KEYS), "keys-deleted": edit(image, delete, KEYS),
-            "keys-lost": edit(image, lose, KEYS), "project-damaged": edit(image, same, PROJECT, flip=True)}
+    return {"keys-damaged": edit(image, KEYS), "keys-unreadable": bytes(unreadable),
+            "keys-rewritten": edit(image, KEYS, rewrite), "keys-deleted": edit(image, KEYS, delete),
+            "keys-lost": edit(image, KEYS, lose), "project-damaged": edit(image, PROJECT)}
 
 
 def check_build() -> dict:
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
-    if (manifest.get("kernel_feature"), manifest.get("source_sha256")) != (FEATURE, source_hash()):
-        raise ValueError(f"Build {FEATURE} from this source first")
+    if manifest.get("kernel_feature") not in (FEATURE, FAULT) or manifest.get("source_sha256") != source_hash():
+        raise ValueError(f"Build {FEATURE} or {FAULT} from this source first")
     net.check_esp(BUILD / "esp", manifest)
     return manifest
 
@@ -195,7 +203,8 @@ def main() -> int:
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
     root = private_path(BUILD / "run" / ("window-projects-" + uuid.uuid4().hex))
-    report = dict(schema_version=1, passed=False, feature=FEATURE, source_sha256=manifest["source_sha256"],
+    feature = manifest["kernel_feature"]
+    report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
                   qemu_sha256=sha256(qemu), scope=__doc__.split("\n\n", 1)[1], starts={}, error=None)
     started = time.monotonic()
 
@@ -211,7 +220,7 @@ def main() -> int:
             command[command.index(DRIVE)] = f"if=none,id=volume,cache=writeback,{LOG}"
 
         def check(_case, serial, _evidence):
-            healthy, error = net.evaluate_product("no-nic", serial, feature=FEATURE)
+            healthy, error = net.evaluate_product("no-nic", serial, feature=feature)
             got = outcome(serial)
             return healthy and got == wanted, error or (None if got == wanted else f"{got}, expected {wanted}")
 
@@ -220,7 +229,7 @@ def main() -> int:
         error = run["control_error"] or error
         if not error and not (run["alive"] and run["settle_completed"]):
             error = f"QEMU ended by itself ({run['returncode']})"
-        used = stack_use(run["serial"])
+        used = None if feature == FAULT else stack_use(run["serial"])
         after = private_path(directory / "volume.img", regular=True).read_bytes()
         report["starts"][name] = dict(passed=passed and not error, error=error, outcome=outcome(run["serial"]), stack_bytes=used,
                                       disk_before=hashlib.sha256(image).hexdigest(),
@@ -230,7 +239,11 @@ def main() -> int:
             raise ValueError(f"{name}: {error}")
         return after
 
-    try:
+    def fault() -> None:
+        if objects(start("service-fault", v.empty_image_bytes(SCOPE), FAULTED)) != (1, 0):
+            raise ValueError("the unfinished save left something behind")
+
+    def life() -> None:
         blank = v.empty_image_bytes(SCOPE)
         first = start("first", blank, works(0, fresh=True), log=True)
         log = writes((root / "first/writes.log").read_bytes())
@@ -239,7 +252,7 @@ def main() -> int:
         jobs = {name: (image, works(objects(image)[1], fresh=not objects(image)[0])) for name, image in disks.items()}
         broken = damaged_disks(first)
         jobs |= {name: (image, REFUSED) for name, image in broken.items() if name.startswith("keys-")}
-        jobs["keys-lost"] = (broken["keys-lost"], expected([1, 2], 1, 0, 0, 0, DAMAGED))
+        jobs["keys-lost"] = (broken["keys-lost"], expected([1, 2], 1, 0, 0, 0, ACCESS))
         jobs["project-damaged"] = (broken["project-damaged"], expected([2], 1, 0, 0, 0, DAMAGED))
         with ThreadPoolExecutor(WORKERS) as pool:
             again = pool.submit(lambda: start("restart-2", start("restart-1", first, works(2)), works(3)))
@@ -254,17 +267,20 @@ def main() -> int:
                 for d in (broken["keys-lost"], after["keys-lost"])]
         if kept[0] != kept[1]:
             raise ValueError("a lost key state changed the project")
+
+    try:
+        fault() if feature == FAULT else life()
         report["passed"] = True
     except (ValueError, KeyError, IndexError, OSError, struct.error) as error:
         report["error"] = net.report_error(error, build=BUILD)
     report["duration_s"] = round(time.monotonic() - started, 1)
-    publish_json(BUILD / "window-projects-report.json", report)
+    publish_json(BUILD / f"{feature}-report.json", report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "duration_s")}), flush=True)
     return 0 if report["passed"] else 1
 
 
-# Probe step 100 + the wire status of the refused first OPEN.
-DAMAGED = 100 + 10
+# Probe step 100 + the wire status of the refused first OPEN. New keys do not fit the stored project.
+ACCESS, DAMAGED = 104, 110
 
 if __name__ == "__main__":
     raise SystemExit(main())

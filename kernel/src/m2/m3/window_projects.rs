@@ -191,3 +191,12 @@ pub(super) fn finish(s: &mut State) {
     s.processes[SLOT].status = Status::Dying;
     s.cleanup(SLOT);
 }
+
+/// Send the waiting service to an unmapped address, in the middle of a save. It
+/// faults when the next request wakes it, and its client gets no answer.
+#[cfg(feature = "test-window-session-projects-end")]
+pub(super) fn fault(s: &mut State) {
+    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= 4 {
+        s.processes[SLOT].context[17] = 0;
+    }
+}

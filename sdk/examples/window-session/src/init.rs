@@ -188,7 +188,9 @@ fn run() -> ! {
     let mut boot = read();
     #[cfg(feature = "project-keys")]
     let mut projects = projects::Projects::start();
-    let mut mask = 0u16;
+    // With protected projects a windowless client holds the place of Files.
+    // The desktop does not wait for it, or for the service behind it.
+    let mut mask = u16::from(cfg!(feature = "project-keys"));
     let mut running = false;
     let mut pause = 0u8;
     let mut recovering = false;
