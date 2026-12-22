@@ -12,7 +12,7 @@
 
 ## Rules
 
-- The change is made durable first. Only then the freed chunks are overwritten and flushed. A power cut at any write leaves the record as it was before or after the change, never without both.
+- The change is made durable first. Only then the freed chunks are overwritten and flushed. A power cut at any write leaves the record as it was before or after the change, never something in between.
 - A successful answer always means that the change is durable. A failed overwrite does not turn it into an error, because clients read `Io` as "nothing was saved".
 - Every start with write access overwrites all unused chunks of this domain that still hold content. This covers a power cut during the overwrite, a failed overwrite, and an upload that was never completed. An error there does not close the documents of the user.
 - `RESTORE` finds no earlier version in this domain.
