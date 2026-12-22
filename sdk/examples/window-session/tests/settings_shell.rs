@@ -638,3 +638,75 @@ fn keyboard_can_recover_the_primary_button_with_stable_semantics() {
         }
     }
 }
+
+#[test]
+fn keyboard_reaches_every_timer_choice_with_stable_semantics() {
+    let blank = [
+        expected("Blank screen · Never", "Zwart scherm · Nooit"),
+        expected(
+            "Blank screen · After 1 minute",
+            "Zwart scherm · Na 1 minuut",
+        ),
+        expected(
+            "Blank screen · After 5 minutes",
+            "Zwart scherm · Na 5 minuten",
+        ),
+        expected(
+            "Blank screen · After 15 minutes",
+            "Zwart scherm · Na 15 minuten",
+        ),
+        expected(
+            "Blank screen · After 60 minutes",
+            "Zwart scherm · Na 60 minuten",
+        ),
+    ];
+    let lock = [
+        expected(
+            "Automatic lock · After 5 minutes",
+            "Automatisch vergrendelen · Na 5 minuten",
+        ),
+        expected(
+            "Automatic lock · After 15 minutes",
+            "Automatisch vergrendelen · Na 15 minuten",
+        ),
+        expected(
+            "Automatic lock · After 60 minutes",
+            "Automatisch vergrendelen · Na 60 minuten",
+        ),
+        expected(
+            "Automatic lock · After 1 minute",
+            "Automatisch vergrendelen · Na 1 minuut",
+        ),
+    ];
+    for d in DISPLAYS {
+        let mut scene = Scene::new(d.0, d.1, d.2, [1, 2]).unwrap();
+        scene.shell = enter(d);
+        focus(&mut scene.shell, d, expected("Display", "Weergave"));
+        key(&mut scene.shell, d, PhysicalKey::Enter);
+        for choices in [&blank[..], &lock[..]] {
+            focus(&mut scene.shell, d, choices[0]);
+            let id = scene.shell.control_id(scene.shell.focus());
+            for label in choices.iter().cycle().skip(1).take(choices.len()) {
+                key(&mut scene.shell, d, PhysicalKey::Enter);
+                let mut nodes = [Node::default(); MAX_SHELL_NODES];
+                let count = scene.sem1_nodes(&mut nodes).unwrap();
+                let node = nodes[..count]
+                    .iter()
+                    .find(|n| n.states.contains(States::FOCUSED))
+                    .unwrap();
+                assert_eq!((node.id, node.label), (id, *label));
+            }
+        }
+    }
+}
+
+#[test]
+fn both_languages_find_the_timers_under_display() {
+    for query in ["blank", "zwart scherm", "automatic lock", "vergrendelen"] {
+        assert_eq!(
+            nieuw_os_window_session::settings::Settings::new().first_match(query),
+            Some(3),
+            "{query}"
+        );
+    }
+}

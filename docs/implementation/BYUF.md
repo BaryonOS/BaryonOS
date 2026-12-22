@@ -119,8 +119,9 @@ release acceptance retain their separate evidence requirements.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind
-  shutdown and lock to session invalidation. The approved experiment for
-  that process boundary remains confined to the integration branch.
+  shutdown and lock to session invalidation. The
+  [project service decision](../decisions/ADR-BYUF-PROJECT-SERVICE-20261222.md)
+  defines that process boundary for the native release and its open items.
   The SDK library alone supplies no process separation. Preserve the
   existing kernel ABI and volume service.
 - Preserve external freshness state independently of the untrusted file.

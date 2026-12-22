@@ -7,7 +7,7 @@ use keyring_core::{
     persistent::{SnapshotInfo, PERSISTENT_BLOB},
     records::{RecordContext, RecordKind},
     wire::{self, Header},
-    EntropySource, Service, Status, MAX_PLAINTEXT, MAX_SEALED, SECRET_BYTES,
+    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, SECRET_BYTES,
 };
 
 const VOLUME: [u8; wire::VOLUME_ID] = *b"wire-volume-0001";
@@ -21,11 +21,18 @@ const PRE_MIGRATION_SEALED: [u8; 71] = hex!(
     "5e30a6803fda53cd1534063efa950bc457609b57978afc723600e50a563729e6"
     "08716ceeeb74a9"
 );
-const PRE_MIGRATION_BLOB: [u8; PERSISTENT_BLOB] = hex!(
+const VERSION_1_BLOB: [u8; 120] = hex!(
     "4e4f534b45593031010001006d6967726174696f6e2d766f6c2d303100000000"
     "ceb08196ecba0711e593ce417f0881987d964aebb3e21a172c86b73007d7ea74"
     "4484f54fb9687c68fb1fbd5a66c4ea147bff3dec29bf46175bb1a429de7eddfe"
     "2925f92e50e618886300af48a5b85c67a76fc99587d5ea2d"
+);
+// The same synthetic master and state, wrapped again as version 2.
+const PRE_MIGRATION_BLOB: [u8; PERSISTENT_BLOB] = hex!(
+    "4e4f534b45593031020001006d6967726174696f6e2d766f6c2d303100000000"
+    "202122232425262728292a2b2c2d2e2f30313233343536371af2934aac65cb6e"
+    "8986613563a10c116fcc485a0910423008451f88616808cc327088b77c7fa368"
+    "188fc20c772d5bb2c3318b5138e6180d43fec68204f0705a029c525729ec6569"
 );
 
 struct TestEntropy(u64);
@@ -140,8 +147,8 @@ fn export(
 fn snapshot_info_round_trips_and_rejects_other_lengths() {
     let info = SnapshotInfo {
         generation: 0x0102_0304_0506_0708,
-        created: [16, 3],
-        revoked: [0xffff, 4],
+        created: [16, 3, 0, 0],
+        revoked: [0xffff, 4, 0, 0],
     };
     let encoded = wire::encode_snapshot_info(info);
     assert_eq!(wire::decode_snapshot_info(&encoded), Some(info));
@@ -153,9 +160,9 @@ fn snapshot_info_round_trips_and_rejects_other_lengths() {
     assert_eq!(wire::body_bounds(wire::EXPORT_PERSISTENT), Some((48, 48)));
     assert_eq!(
         wire::body_bounds(wire::RESTORE_PERSISTENT),
-        Some((176, 176))
+        Some((184, 184))
     );
-    assert_eq!(wire::EXPORT_PERSISTENT_REPLY, 136);
+    assert_eq!(wire::EXPORT_PERSISTENT_REPLY, 152);
 }
 
 #[test]
@@ -174,8 +181,8 @@ fn export_restores_exact_state_and_record_keys_into_a_cold_instance() {
         info,
         SnapshotInfo {
             generation: 3,
-            created: [2, 0],
-            revoked: [1, 0]
+            created: [2, 0, 0, 0],
+            revoked: [1, 0, 0, 0]
         }
     );
     assert_eq!(info, live.snapshot_info());
@@ -213,6 +220,72 @@ fn export_restores_exact_state_and_record_keys_into_a_cold_instance() {
 }
 
 #[test]
+fn version_1_key_state_is_refused_without_changes() {
+    let (mut service, mut source) = ready(5);
+    let before = service.snapshot_info();
+    let mut padded = [0; PERSISTENT_BLOB];
+    padded[..VERSION_1_BLOB.len()].copy_from_slice(&VERSION_1_BLOB);
+    for (blob, status) in [
+        (&VERSION_1_BLOB[..], Status::Invalid),
+        (&padded[..], Status::Auth),
+    ] {
+        let result =
+            service.restore_persistent(&PRE_MIGRATION_VOLUME, &SECRET, blob, 1, &mut source);
+        assert_eq!(result, Err(status));
+    }
+    assert_eq!(service.snapshot_info(), before);
+    assert_eq!(service.generate(0, &mut source), Ok(0));
+}
+
+#[test]
+fn project_domains_are_separate_and_survive_a_restart() {
+    let (mut live, mut source) = ready(6);
+    for domain in 0..DOMAINS {
+        assert_eq!(live.generate(domain, &mut source), Ok(0));
+    }
+    let bound = |domain| RecordContext {
+        domain,
+        ..context()
+    };
+    let mut sealed = [0; MAX_SEALED];
+    let length = live
+        .seal_record(
+            2,
+            0,
+            bound(2),
+            &[7; MAX_PLAINTEXT],
+            &mut source,
+            &mut sealed,
+        )
+        .unwrap();
+    let (blob, info) = export(&mut live, &mut source);
+    assert_eq!(info.created, [1; DOMAINS]);
+    let (mut cold, mut other) = ready(7);
+    cold.restore_persistent(&VOLUME, &SECRET, &blob, info.generation, &mut other)
+        .unwrap();
+    let mut out = [0; MAX_PLAINTEXT];
+    for caller in [0, 1, 3] {
+        for claimed in [caller as u8, 2] {
+            assert!(cold
+                .unseal_record(
+                    caller,
+                    0,
+                    bound(claimed),
+                    &sealed[..length],
+                    &mut other,
+                    &mut out
+                )
+                .is_err());
+        }
+    }
+    assert_eq!(out, [0; MAX_PLAINTEXT]);
+    cold.unseal_record(2, 0, bound(2), &sealed[..length], &mut other, &mut out)
+        .unwrap();
+    assert_eq!(out, [7; MAX_PLAINTEXT]);
+    assert_eq!(cold.generate(DOMAINS, &mut other), Err(Status::Invalid));
+}
+
+#[test]
 fn pre_migration_persistent_blob_restores_record_key_in_a_cold_instance() {
     let (mut cold, mut source) = ready(0xfedc_ba98_7654_3210);
     assert_eq!(
@@ -225,8 +298,8 @@ fn pre_migration_persistent_blob_restores_record_key_in_a_cold_instance() {
         ),
         Ok(SnapshotInfo {
             generation: 1,
-            created: [1, 0],
-            revoked: [0, 0],
+            created: [1, 0, 0, 0],
+            revoked: [0, 0, 0, 0],
         })
     );
     let context = RecordContext {

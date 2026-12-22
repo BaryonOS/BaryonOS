@@ -976,14 +976,14 @@ jobs:
             build/window-session-ci/readonly-compile/logs/
 
   normal-and-package:
-    # Normal profiles are built and packaged after the host and read-only gates, in
-    # parallel with the native legs (owner decision 16 Dec 2026, #494): packaging
+    # Normal profiles are built and packaged after the read-only gate, in parallel with
+    # the host checks and the native legs (owner decision 16 Dec 2026, #494): packaging
     # reads only this job's normal build directory, never the fault-injection probe
     # image or a leg's output, and package distribution is paused (docs/CI-EVIDENCE.md).
-    # Every native leg stays its own required check, so a failed leg still blocks the merge.
-    needs: [host-checks, readonly-compile]
+    # The host checks and every native leg stay required, so a failure there still blocks the merge.
+    needs: [readonly-compile]
     # Explicit: a skipped merge-group gate must not skip this job through implicit success().
-    if: ${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}
+    if: ${{ !cancelled() && needs.readonly-compile.result == 'success' }}
     runs-on: ubuntu-24.04
     # Scale 1 budgets 18 min for network, 12 each for relink and write
     # failure, 5 for cold UI, 8 for VM-FR and 15 for display modes.
