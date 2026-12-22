@@ -416,6 +416,11 @@ impl App {
         self.phase = Phase::Editing;
     }
 
+    /// The words changed: draw all of it again and keep everything else.
+    pub fn language_changed(&mut self) -> Result<(), Error> {
+        self.changed()
+    }
+
     /// Apply an acknowledged input-service event or a local cancellation.
     /// The native adapter owns sequence/ACK and must never commit a rejected
     /// or superseded offer; this function grants no authority.

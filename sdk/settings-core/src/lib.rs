@@ -66,6 +66,8 @@ pub const LANGUAGES: [&str; 24] = [
 pub struct Language(u8);
 
 impl Language {
+    pub const NONE: Self = Self(0);
+
     pub fn from_code(code: &str) -> Option<Self> {
         let index = LANGUAGES.iter().position(|known| *known == code)?;
         Some(Self(index as u8 + 1))
@@ -171,7 +173,7 @@ impl Settings {
             keep_pointer_visible: false,
             right_primary: false,
             timers: Timers::DEFAULT,
-            language: Language(0),
+            language: Language::NONE,
         })
     }
 

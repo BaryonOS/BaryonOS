@@ -4,7 +4,7 @@ use std::vec;
 use std::vec::Vec;
 
 use super::*;
-use nieuw_os_settings_core::{Language, SettingsStore};
+use nieuw_os_settings_core::SettingsStore;
 use volume_core::{service::Service, table::Table, wire, Disk, SECTOR, VOLUME_SECTORS_V4};
 
 const EPOCH: u64 = 7;
@@ -201,8 +201,8 @@ mod service {
     use super::{encode, first, media, second, Local, VolumeMedia, NAMES, SLOT_LEN};
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
-    use nieuw_os_settings_core::PointerSize;
     use nieuw_os_settings_core::Timers;
+    use nieuw_os_settings_core::{Language, PointerSize};
 
     const PEER: u64 = 42;
 

@@ -537,7 +537,7 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
         assert_eq!(
             scene.theme_change(delivered, &mut damage),
-            Some(Theme::Light)
+            Some((Theme::Light, UI.language_tag))
         );
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "light surround");
@@ -640,7 +640,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
     let delivered = scene.theme_change(None, &mut damage);
-    assert_eq!(delivered, Some(Theme::Dark));
+    assert_eq!(delivered, Some((Theme::Dark, UI.language_tag)));
     assert_eq!(scene.theme_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
     click_setting(&mut scene, categories(&UI)[8].0);
@@ -656,7 +656,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     assert!(scene.shell.high_contrast());
     assert_eq!(
         scene.theme_change(delivered, &mut damage),
-        Some(Theme::Contrast)
+        Some((Theme::Contrast, UI.language_tag))
     );
     repaint(&scene, &pixels, &mut damage, &mut screen);
     assert_screen(

@@ -572,6 +572,15 @@ impl<'a> Viewer<'a> {
 
     /// Only call with a real, validated INP1 offer. The adapter owns epoch,
     /// sequence, ACK and superseded-offer handling; this function grants none.
+    /// The words changed: draw all of it again and keep everything else.
+    pub fn language_changed(&mut self) -> Result<(), Error> {
+        // As for the contrast: a pending load carries the generation.
+        if self.state == State::Ready {
+            self.changed()?;
+        }
+        Ok(())
+    }
+
     pub fn input(&mut self, event: Event) -> Result<(), Error> {
         self.live()?;
         if !self.attached {

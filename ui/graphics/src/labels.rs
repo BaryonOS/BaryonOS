@@ -310,7 +310,7 @@ catalog! {
     setup_storage: "Storage", "Opslag";
     summary: "Summary", "Samenvatting";
     create_here: "Create a local profile on this device.", "Maak een lokaal profiel op dit apparaat.";
-    single_language: "Language and input are fixed in this build.", "Taal en bediening staan vast in deze versie.";
+    single_language: "Change the language later in Settings.", "Wijzig de taal later in Instellingen.";
     name_prompt: "Choose a name for this profile.", "Hoe heet dit profiel?";
     choose_password: "Choose a password and confirm it.", "Kies een wachtwoord en bevestig het.";
     no_vendor: "No vendor account needed.", "Een account bij de leverancier is niet nodig.";
@@ -491,15 +491,22 @@ keyboard_labels! {
 pub struct Current;
 pub static UI: Current = Current;
 static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
-static LANGUAGE: AtomicUsize = AtomicUsize::new(cfg!(feature = "locale-nl") as usize);
+/// The language of the image, until someone chooses another one.
+const OWN: usize = cfg!(feature = "locale-nl") as usize;
+static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
 
-/// Choose the language of every later frame. False when there is none with this tag.
-pub fn set_language(tag: &str) -> bool {
-    let found = LANGUAGES.iter().position(|l| l.language_tag == tag);
-    if let Some(index) = found {
-        LANGUAGE.store(index, Ordering::Relaxed);
-    }
-    found.is_some()
+/// Choose the language of every later frame. Without a choice, or with a
+/// language this image does not have, that is the language of the image.
+/// True when the words are now other ones: then draw everything again.
+pub fn set_language(tag: Option<&str>) -> bool {
+    let index = LANGUAGES.iter().position(|l| Some(l.language_tag) == tag);
+    let index = index.unwrap_or(OWN);
+    LANGUAGE.swap(index, Ordering::Relaxed) != index
+}
+
+/// The tag after the current one, for a control that steps through them.
+pub fn next_language() -> &'static str {
+    LANGUAGES[(LANGUAGE.load(Ordering::Relaxed) + 1) % LANGUAGES.len()].language_tag
 }
 
 impl core::ops::Deref for Current {

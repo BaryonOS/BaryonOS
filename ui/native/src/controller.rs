@@ -587,6 +587,15 @@ impl<'a, T: Transport> Controller<'a, T> {
         Ok(())
     }
 
+    /// Take the words of another language and draw all of it again. Open text,
+    /// the selection and unsaved changes stay as they are.
+    pub fn set_language(&mut self, tag: Option<&str>) -> Result<(), Error> {
+        if nieuw_os_graphics::text::labels::set_language(tag) {
+            self.invalidate()?;
+        }
+        Ok(())
+    }
+
     /// The validated native adapter enables this only when a separate compositor
     /// draws the system cursor. Local hover/input state is preserved.
     pub fn set_compositor_cursor(&mut self, enabled: bool) -> Result<(), Error> {

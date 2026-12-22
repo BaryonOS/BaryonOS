@@ -550,6 +550,14 @@ impl App {
         }
     }
 
+    /// The words changed: draw all of it again and keep everything else.
+    pub fn language_changed(&mut self) -> Result<(), Error> {
+        self.dutch_help = dutch();
+        self.scroll = self.scroll.min(self.max_scroll());
+        self.reveal_topic();
+        self.changed()
+    }
+
     /// Only call for an acknowledged, validated INP1 offer (or a local cancel).
     /// The adapter owns epoch, sequence and ACK; this function grants none.
     pub fn input(&mut self, event: Event) -> Result<(), Error> {

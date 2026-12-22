@@ -10,7 +10,7 @@ use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
-pub use record::{PointerSize, Timers};
+pub use record::{Language, PointerSize, Timers};
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -160,6 +160,7 @@ pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
     ]
 }
 const DISPLAY: usize = 3;
+const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 pub const SELECTED: usize = PRIVACY;
@@ -178,6 +179,7 @@ pub enum Target {
     PrimaryButton,
     BlankTimer,
     LockTimer,
+    Language,
     Reset,
     UndoReset,
     Access,
@@ -213,6 +215,7 @@ impl Target {
             Self::PrimaryButton => 90,
             Self::BlankTimer => 91,
             Self::LockTimer => 92,
+            Self::Language => 93,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -237,6 +240,7 @@ impl Target {
             90 => Self::PrimaryButton,
             91 => Self::BlankTimer,
             92 => Self::LockTimer,
+            93 => Self::Language,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -268,6 +272,7 @@ impl Target {
             Self::PrimaryButton => UI.primary_left,
             Self::BlankTimer => UI.blank_never,
             Self::LockTimer => UI.lock_5,
+            Self::Language => UI.language,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
             Self::Access => UI.permissions,
@@ -291,7 +296,8 @@ impl Target {
             | Self::PointerSize
             | Self::PrimaryButton
             | Self::BlankTimer
-            | Self::LockTimer => Icon::Settings,
+            | Self::LockTimer
+            | Self::Language => Icon::Settings,
             Self::Reset | Self::UndoReset => Icon::Settings,
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
@@ -485,6 +491,7 @@ fn matches(text: &str, query: &str) -> bool {
 pub struct Settings {
     pub right_primary: bool,
     pub timers: Timers,
+    pub language: Language,
     category: usize,
     theme: Theme,
     focus_visible: bool,
@@ -500,6 +507,7 @@ impl Settings {
         Self {
             right_primary: false,
             timers: Timers::DEFAULT,
+            language: Language::NONE,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -549,9 +557,8 @@ impl Settings {
             4 => UI.apps_scope,
             5 => UI.profile_scope,
             6 => UI.storage_scope,
-            7 => UI.input_scope,
-            ACCESSIBILITY if persistent => UI.saved,
-            ACCESSIBILITY => UI.temporary,
+            TIME_LANGUAGE | ACCESSIBILITY if persistent => UI.saved,
+            TIME_LANGUAGE | ACCESSIBILITY => UI.temporary,
             PRIVACY => UI.no_access,
             11 => UI.identity,
             _ => UI.no_settings,
@@ -572,6 +579,7 @@ impl Settings {
             DISPLAY => &[Target::Theme, Target::BlankTimer, Target::LockTimer],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
+            TIME_LANGUAGE => &[Target::Language],
             ACCESSIBILITY => &[
                 Target::Theme,
                 Target::Motion,
@@ -939,6 +947,10 @@ impl Client {
         self.committed
             .map_or(Timers::DEFAULT, record::Settings::timers)
     }
+    pub fn language(&self) -> Language {
+        self.committed
+            .map_or(Language::NONE, record::Settings::language)
+    }
     /// Editing the original settings leaves the other confirmed choices unchanged.
     pub fn set(
         &mut self,
@@ -954,6 +966,7 @@ impl Client {
             pointer,
             self.right_primary(),
             self.timers(),
+            self.language(),
         )
     }
     /// SET with the full desired record. Without a confirmed record the text
@@ -966,6 +979,7 @@ impl Client {
         pointer: (PointerSize, bool),
         right_primary: bool,
         timers: Timers,
+        language: Language,
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
@@ -984,7 +998,8 @@ impl Client {
             .with_contrast(contrast)
             .with_pointer(pointer.0, pointer.1)
             .with_right_primary(right_primary)
-            .with_timers(timers);
+            .with_timers(timers)
+            .with_language(language);
         self.set_record(now, desired)
             .map(|frame| (Kind::Set, frame))
     }
@@ -1033,7 +1048,9 @@ impl Client {
         } else {
             0
         };
-        self.shown = nieuw_os_settings_volume_example::encode(settings) | SHOWN | defaulted;
+        // The language is byte 7 of the value; the report has its flags there.
+        let value = nieuw_os_settings_volume_example::encode(settings) & (SHOWN - 1);
+        self.shown = value | SHOWN | defaulted;
         Some(Outcome::Applied {
             theme: Theme::from_record(settings.theme(), settings.contrast()),
             reduced_motion: settings.reduced_motion(),

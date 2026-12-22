@@ -1766,7 +1766,7 @@ impl Scene {
         let previous = (!changed).then_some(damage.legacy_theme);
         let theme = self.theme_change(previous, damage)?;
         damage.legacy_theme = theme;
-        changed.then_some(theme == settings::Theme::Contrast)
+        changed.then_some(theme.0 == settings::Theme::Contrast)
     }
 
     /// The system appearance to deliver to every app: the confirmed shown value
@@ -1776,16 +1776,16 @@ impl Scene {
     /// the surround changes colour too.
     pub fn theme_change(
         &self,
-        delivered: Option<settings::Theme>,
+        delivered: Option<(settings::Theme, &'static str)>,
         damage: &mut Damage,
-    ) -> Option<settings::Theme> {
+    ) -> Option<(settings::Theme, &'static str)> {
         self.shell.confirmed_high_contrast()?;
-        let theme = self.shell.settings().theme();
-        if delivered == Some(theme) {
+        let shown = (self.shell.settings().theme(), UI.language_tag);
+        if delivered == Some(shown) {
             return None;
         }
         damage.mark(Rect::new(0, 0, self.width, self.height));
-        Some(theme)
+        Some(shown)
     }
     pub fn cancel_shell_pointer(&mut self, damage: &mut Damage) {
         if let Some(key) = self
@@ -3336,7 +3336,7 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
-    legacy_theme: settings::Theme,
+    legacy_theme: (settings::Theme, &'static str),
     width: u32,
     height: u32,
     cursor: usize,
@@ -3355,7 +3355,7 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
-            legacy_theme: settings::Theme::Dark,
+            legacy_theme: (settings::Theme::Dark, ""),
             width,
             height,
             cursor: 0,

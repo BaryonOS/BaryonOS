@@ -1,0 +1,109 @@
+//! Changing the language while the desktop runs. The language belongs to the
+//! whole process, so this file holds one test. Host evidence only.
+use nieuw_os_graphics::text::labels::{next_language, UI};
+use nieuw_os_settings_core::{Language, Settings as Record, Theme as RecordTheme};
+use nieuw_os_settings_volume_example::{
+    encode,
+    proto::{self, COMMITTED, FAILED},
+};
+use nieuw_os_window_session::{
+    scene::{Damage, Scene},
+    settings::Theme,
+    shell::{Command, Page, Shell},
+};
+
+const D: (u32, u32, u32) = (1280, 720, 1);
+const PID: u64 = 77;
+
+fn click(shell: &mut Shell, label: &str) {
+    let b = shell
+        .controls(D.0, D.1, D.2)
+        .into_iter()
+        .flatten()
+        .find(|c| c.label == label)
+        .unwrap_or_else(|| {
+            panic!(
+                "missing {label} in {:?}",
+                shell
+                    .controls(D.0, D.1, D.2)
+                    .map(|c| c.map(|c| c.label))
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+            )
+        })
+        .bounds;
+    let p = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+    shell.mouse(p, true, true, D.0, D.1, D.2);
+    let effect = shell.mouse(p, false, false, D.0, D.1, D.2);
+    assert_eq!(effect.command, Command::None);
+}
+/// Answers the waiting request and returns the value it asked to store.
+fn answer(shell: &mut Shell, status: u64, value: Option<u64>) -> u64 {
+    let mut frame = shell.take_settings_request().expect("a request is queued");
+    let asked = proto::parse_request(&frame).unwrap().value;
+    let op = u16::from_le_bytes([frame[6], frame[7]]) | proto::REPLY;
+    frame[6..8].copy_from_slice(&op.to_le_bytes());
+    frame[24..32].copy_from_slice(&status.to_le_bytes());
+    frame[32..40].copy_from_slice(&value.unwrap_or(asked).to_le_bytes());
+    assert!(shell.settings_reply(PID, 0, proto::TAG, &frame));
+    asked
+}
+
+#[test]
+fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
+    let (own, other) = (UI.language_tag, next_language());
+    assert_ne!(own, other);
+    let plain = Record::new(RecordTheme::Light, 125, false).unwrap();
+    let stored = encode(plain);
+    let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
+    scene.shell.open(Page::Settings);
+    scene.shell.connect_settings(PID, 9, 300, 0);
+    answer(&mut scene.shell, COMMITTED, Some(stored));
+    let mut damage = Damage::new(D.0, D.1).unwrap();
+    let shown = scene.theme_change(None, &mut damage);
+    assert_eq!(shown, Some((Theme::Light, own)));
+    while damage.next_tile().is_some() {}
+
+    // Nothing changes before the choice is stored, or when storing it fails.
+    let page = UI.time_language;
+    click(&mut scene.shell, page);
+    click(&mut scene.shell, UI.language);
+    let wanted = answer(&mut scene.shell, FAILED, Some(stored));
+    let choice = proto::decode(wanted).unwrap();
+    assert_eq!(choice.language(), Language::from_code(other).unwrap());
+    assert_eq!(choice.with_language(Language::NONE), plain);
+    answer(&mut scene.shell, COMMITTED, Some(stored));
+    assert_eq!(UI.language_tag, own);
+    assert_eq!(scene.shell.notice(), UI.settings_not_saved);
+    assert_eq!(scene.theme_change(shown, &mut damage), None);
+
+    // Once stored, the same page has the other words and every app is told.
+    click(&mut scene.shell, UI.language);
+    let old = UI.language;
+    answer(&mut scene.shell, COMMITTED, None);
+    assert_eq!(UI.language_tag, other);
+    assert_eq!(scene.shell.page(), Page::Settings);
+    assert_eq!(scene.shell.heading(), UI.time_language);
+    assert_ne!(scene.shell.heading(), page);
+    let labels = |shell: &Shell| shell.controls(D.0, D.1, D.2).map(|c| c.map(|c| c.label));
+    assert!(labels(&scene.shell).contains(&Some(UI.language)));
+    assert!(!labels(&scene.shell).contains(&Some(old)));
+    let shown = scene.theme_change(shown, &mut damage);
+    assert_eq!(shown, Some((Theme::Light, other)));
+    assert!(damage.has_pending());
+
+    // Resetting the appearance keeps the language someone can read.
+    click(&mut scene.shell, UI.accessibility);
+    click(&mut scene.shell, UI.reset_settings);
+    let reset = proto::decode(answer(&mut scene.shell, COMMITTED, None)).unwrap();
+    assert_eq!(reset, proto::defaults().with_language(choice.language()));
+    assert_eq!(scene.shell.notice(), UI.settings_reset);
+    assert_eq!(UI.language_tag, other);
+
+    // A language this image does not have shows the language of the image.
+    let missing = plain.with_language(Language::from_code("fi").unwrap());
+    click(&mut scene.shell, UI.reduce_on);
+    answer(&mut scene.shell, COMMITTED, Some(encode(missing)));
+    assert_eq!(UI.language_tag, own);
+}

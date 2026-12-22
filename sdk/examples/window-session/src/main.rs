@@ -1013,13 +1013,13 @@ fn run() -> ! {
             }
         }
         // Only a confirmed, shown setting can reach app presentation.
-        if let Some(theme) = scene.theme_change(appearance, &mut damage) {
+        if let Some(shown) = scene.theme_change(appearance, &mut damage) {
             for queue in queues.iter_mut() {
                 queue
-                    .push_theme(theme, appearance)
+                    .push_theme(shown.0, shown.1, appearance.map(|old| old.0))
                     .unwrap_or_else(|_| fail(43));
             }
-            appearance = Some(theme);
+            appearance = Some(shown);
         }
         repaint(&scene, backing, &mut display, &mut damage, 32).unwrap_or_else(|_| fail(25));
         // Deadlines in this pass use one non-decreasing time taken here, so a
