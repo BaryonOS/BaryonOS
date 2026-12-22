@@ -119,7 +119,7 @@ class PagesSiteTests(unittest.TestCase):
         for heading in (
             "Why keep the desktop familiar?",
             "Why build an independent kernel?",
-            "Why organize work around Material?",
+            "Why organise work around Material?",
             "Why are app permissions narrow?",
             "Why is local-first still connected?",
             "Why is accessibility part of the identity?",

@@ -64,7 +64,7 @@ GROUPS = {
         ("security", "Security model", "Capabilities, isolation, the Security Floor, threat boundaries and evidence limits."),
         ("packages", "Packages and updates", "Provenance, installation, permissions, system updates and remaining integration work."),
         ("autoference", "Autoference in Baryon OS", "The automatic settings pilot and the tuner for local AI: what they are meant to do and what exists today."),
-        ("research", "Research tracks", "Explore work on local AI, post-quantum protection and quantum execution."),
+        ("research", "Research tracks", "Explore work on local AI, post-quantum protection and quantum-circuit simulation."),
     ],
     "Try and verify": [
         ("try", "Try the development build", "How to start a bounded QEMU experiment without treating it as an installer."),
@@ -229,7 +229,7 @@ def search_entries():
             "title": "Contribute",
             "route": "/contribute/",
             "group": "Start",
-            "summary": "Ways to help through feedback, reports, documentation, testing or code.",
+            "summary": "Ways to help through questions, feedback and reports, and the current limit on code contributions.",
             "text": source_text(SOURCE / "contribute.html"),
         },
     ]
@@ -309,7 +309,7 @@ def render():
             route="/contribute/",
             title="Contribute · Baryon OS",
             heading="Contribute",
-            description="Help through questions, product feedback, reproducible reports, documentation, testing or code.",
+            description="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet.",
             active="contribute",
             breadcrumb='<p class="breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span>Contribute</p>',
             body=standalone("contribute"),
