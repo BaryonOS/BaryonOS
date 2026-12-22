@@ -1591,6 +1591,10 @@ python3() {
         for step in init:
             self.assertEqual(step["with"]["build-mode"], "none")
             self.assertEqual(step["with"]["languages"], "${{ matrix.language }}")
+        # Every Rust scan sees the same joined workspace, so alerts do not differ per event.
+        join = [step for step in job["steps"] if "codeql_one_workspace.py" in step.get("run", "")]
+        self.assertEqual([step["if"] for step in join], ["matrix.language == 'rust'"])
+        self.assertLess(job["steps"].index(join[0]), job["steps"].index(fast))
 
     def test_node_consumers_share_one_exact_runtime(self):
         """Keep UI, NAS, TLS peer and hosted development on the same release."""
@@ -3440,14 +3444,20 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         script = self.step("host-checks", "scene-host.txt")["run"]
         lines = script.replace("\\\n", " ").splitlines()
         # The U04 assist link decode is tested with its feature on, under the same profile.
-        for evidence, features in (("scene-host.txt", []), ("scene-host-assist.txt", ["--features", "assist-link"])):
+        scene = "sdk/examples/window-session/Cargo.toml"
+        for evidence, manifest, features in (
+            ("scene-host.txt", scene, []),
+            ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
+            ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
+            ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
+        ):
             command, = (shlex.split(line.split("|")[0]) for line in lines if evidence in line)
             cargo = command.index("cargo")
             settings = dict(arg.split("=", 1) for arg in command[:cargo])
-            self.assertEqual(settings, CHECKED_HOST_PROFILE)
+            self.assertEqual(settings, {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
             self.assertEqual(command[cargo:], [
                 "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                "sdk/examples/window-session/Cargo.toml", *features, "2>&1",
+                manifest, *features, "2>&1",
             ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
         kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
@@ -3456,7 +3466,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 5 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

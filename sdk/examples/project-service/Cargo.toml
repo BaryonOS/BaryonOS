@@ -1,0 +1,56 @@
+[package]
+name = "nieuw-os-project-service"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+resolver = "2"
+
+[features]
+# Native ring-3 executables only; the host library and its tests stay unchanged.
+native = ["dep:byuf-project", "dep:nieuw-os-document-session", "dep:nieuw-os-heap-allocator",
+          "dep:nieuw-os-keyring-client", "dep:nieuw-os-keyring-random-client", "dep:volume-core"]
+
+[dependencies]
+byuf-service = { path = "../../byuf-service" }
+nieuw-os-sdk-runtime = { path = "../../runtime" }
+byuf-project = { path = "../../byuf-project", optional = true }
+nieuw-os-document-session = { path = "../../document-session", optional = true }
+nieuw-os-heap-allocator = { path = "../../heap-allocator", optional = true }
+nieuw-os-keyring-client = { path = "../../keyring-client", optional = true }
+nieuw-os-keyring-random-client = { path = "../../keyring-random-client", optional = true }
+volume-core = { path = "../../../services/volume", optional = true }
+
+[dev-dependencies]
+# The probe runs against the real service on the shared host fixture.
+baryon-format = { path = "../../baryon-format" }
+byuf-project = { path = "../../byuf-project" }
+capability-core = { path = "../../../crates/capability-core" }
+keyring-core = { path = "../../../services/keyring" }
+nieuw-os-document-session = { path = "../../document-session" }
+nieuw-os-keyring-client = { path = "../../keyring-client" }
+nieuw-os-keyring-random-client = { path = "../../keyring-random-client" }
+volume-core = { path = "../../../services/volume" }
+
+[[bin]]
+name = "project-service"
+path = "src/service.rs"
+required-features = ["native"]
+test = false
+bench = false
+
+[[bin]]
+name = "project-probe"
+path = "src/client.rs"
+required-features = ["native"]
+test = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = false
