@@ -89,8 +89,6 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # Keep runner capacity available for required checks and native gates.
-      max-parallel: 4
       # Variants come from .github/ci-impact.toml through the select job (phase 4).
       matrix: ${{ fromJSON(needs.select.outputs.matrix-component-quality) }}
     env:
