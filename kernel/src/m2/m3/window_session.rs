@@ -321,10 +321,7 @@ fn runtime() -> &'static mut Runtime {
     unsafe { &mut *ptr::addr_of_mut!(RUNTIME) }
 }
 fn fail(reason: &[u8]) -> ! {
-    serial::write(b"WINDOW:FAIL:");
-    serial::write(reason);
-    serial::write(b"\n");
-    serial::exit(0x11)
+    serial::fail_in(b"WINDOW", reason)
 }
 fn require(ok: bool, reason: &[u8]) {
     if !ok {
