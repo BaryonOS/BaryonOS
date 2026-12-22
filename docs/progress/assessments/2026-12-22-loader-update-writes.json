@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "c1b023fad6bcae55943fdc9d0c627ced025c47ba",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/loader-writes",
+  "task": "Execute the planned update writes in the product loader: recovery image, version floor, TPM records and trial start (B03 REL-05 S6, P2)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The TEST product loader installs a recovery image, starts a trial, raises the version floor and finishes the update. Fifteen native chains cover the complete update, an unconfirmed update, a power cut after each of the eight writes, refused TPM writes and a lost variable store. The harness writes the confirmation; the trial kernel, the policy regions and physical hardware remain open."
+}

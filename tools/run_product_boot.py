@@ -15,10 +15,18 @@ oracles: the store bytes, the floor-variable records in OVMF_VARS and, where a
 swtpm is attached, the `tpm_seed.observe` NV facts before and after, with the
 contents of the update indices. The endorsement key Name in an `ENROLL` record
 is computed by `tpm_seed`, not by the loader's code.
+
+A chain is a series of boots on one store, one variable store and one TPM: a
+trial of v3 with its recovery image, its confirmation (written by `tpm_seed` in
+place of the trial kernel, which cannot do it yet) and its finalization. The
+chain repeats with a power cut, or a refused TPM write, after each persistent
+write of the loader; every variant must end in the same state.
 Public TEST keys only; QEMU/TCG only."""
 from __future__ import annotations
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import hashlib
 import shutil
 import struct
 import sys
@@ -118,7 +126,8 @@ CASES = {
     # Only a verified identity may start a trial, and not without an installed recovery image.
     "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                                 tpm="update-provisioned", enroll="own", rng=True,
-                                lines=(*FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:2"), boots=True),
+                                lines=(EMPTY_R0, EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:FORMAT", *FLOOR_1,
+                                       "BOOT:RECOVERY:NOT_INSTALLED:2"), boots=True),
     "enrolled-cleared": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-cleared",
                              enroll="own", rng=True, recovery=("r2",),
                              lines=(EMPTY_B, EMPTY_R1, "BOOT:TPM:ANCHOR_LOST", "BOOT:FAIL:TPM_ANCHOR",
@@ -132,6 +141,12 @@ CASES = {
                             enroll="forged", rng=True,
                             lines=("BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_B, EMPTY_R0, EMPTY_R1,
                                    "BOOT:FAIL:TPM_IDENTITY", REQUIRED), boots=False),
+    # A recovery image that is not newer than the selected one is refused, so the floor cannot rise.
+    "enrolled-install-refused": dict(loader="product", slots=("a",), active="A",
+                                     mutate=[("place", "B", "m3"), ("place", "recovery-inbox", "r2")], floor=1,
+                                     tpm="update-provisioned", enroll="own", rng=True, recovery=("r2",),
+                                     lines=(EMPTY_R1, "BOOT:RECOVERY:INBOX:REJECTED:DOWNGRADE", *FLOOR_1,
+                                            "BOOT:RECOVERY:NOT_INSTALLED:3"), boots=True),
     # Without firmware entropy there is no proof; the TPM is not used and no trial starts.
     "enrolled-no-rng": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
                             tpm="update-provisioned", enroll="own",
@@ -141,20 +156,73 @@ CASES = {
 }
 # Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
 DESKTOP_IMAGE = 6 * 1024 * 1024
-LOADERS = {"test": "signed-boot-test", "product": "product-boot-test", "fault": "product-tpm-fault-test"}
+LOADERS = {"test": "signed-boot-test", "product": "product-boot-test", "fault": "product-tpm-fault-test",
+           "cut": "product-cut-test"}
+INSTALLED = (EMPTY_R1, "BOOT:RECOVERY:1:INSTALLED")
+RETIRED = "BOOT:RECOVERY:0:RETIRED"
+KNOWN_3 = ("BOOT:FLOOR:3", "BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:B:VERSION:3")
+# A refused TPM write: the TPM is a FAULT for that boot, and only the slot at the floor runs.
+REFUSED_1 = ("BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:3", *FLOOR_1)
+REFUSED_3 = ("BOOT:TPM:FAULT", *KNOWN_3)
+
+
+def trial(generation, attempt):
+    return ("BOOT:FLOOR:1", "BOOT:MODE:TRIAL", f"BOOT:TRIAL:START:{generation}:B:3:{attempt}",
+            "BOOT:SLOT:B:VERSION:3")
+
+
+def final(generation):
+    return (f"BOOT:CONFIRM:FINALIZED:{generation}:3", *KNOWN_3)
+
+
+# Per boot: the content of `\\CUT` (N writes, then P = power cut or F = refused TPM write), the exact
+# loader lines and the raw exit. Strings are steps of the harness between two boots.
+CUT, HALT, RUNS = 37, 35, 33
+START = (None, (*INSTALLED, *trial(2, 1)), RUNS)
+FINISH = (None, (RETIRED, *final(2)), RUNS)
+PLAIN = (None, KNOWN_3, RUNS)
+CHAINS = {
+    "update": [START, "confirm", FINISH, PLAIN],
+    # Three attempts without a confirmation, then the old release for good.
+    "update-exhausted": [START, (None, trial(3, 2), RUNS), (None, trial(4, 3), RUNS),
+                         (None, ("BOOT:TRIAL:EXHAUSTED:3", "BOOT:TRIAL:REFUSED:3", *FLOOR_1), RUNS),
+                         (None, ("BOOT:TRIAL:REFUSED:3", *FLOOR_1), RUNS)],
+    # First boot: 1 recovery image, 2 its manifest, 3 GEN, 4 TRIAL.
+    "start-cut-1": [("1P", (EMPTY_R1, "BOOT:CUT"), CUT), START, "confirm", FINISH, PLAIN],
+    "start-cut-2": [("2P", (EMPTY_R1, "BOOT:CUT"), CUT), (None, trial(2, 1), RUNS), "confirm", FINISH, PLAIN],
+    "start-cut-3": [("3P", (*INSTALLED, "BOOT:CUT"), CUT), (None, trial(3, 1), RUNS), "confirm",
+                    (None, (RETIRED, *final(3)), RUNS), PLAIN],
+    "start-cut-4": [("4P", (*INSTALLED, "BOOT:CUT"), CUT), (None, trial(3, 2), RUNS), "confirm",
+                    (None, (RETIRED, *final(3)), RUNS), PLAIN],
+    "start-refused-3": [("2F", (*INSTALLED, *REFUSED_1), RUNS), (None, trial(2, 1), RUNS), "confirm", FINISH, PLAIN],
+    "start-refused-4": [("3F", (*INSTALLED, *REFUSED_1), RUNS), (None, trial(3, 1), RUNS), "confirm",
+                        (None, (RETIRED, *final(3)), RUNS), PLAIN],
+    # Boot after the confirmation: 1 UEFI floor (the commit point), 2 Retire, 3 FLOOR, 4 TRIAL.
+    "finish-cut-1": [START, "confirm", ("1P", ("BOOT:CUT",), CUT), FINISH, PLAIN],
+    "finish-cut-2": [START, "confirm", ("2P", (RETIRED, "BOOT:CUT"), CUT), (None, final(2), RUNS), PLAIN],
+    "finish-cut-3": [START, "confirm", ("3P", (RETIRED, "BOOT:CUT"), CUT), (None, final(2), RUNS), PLAIN],
+    "finish-cut-4": [START, "confirm", ("4P", (RETIRED, "BOOT:CUT"), CUT), PLAIN],
+    "finish-refused-3": [START, "confirm", ("1F", (RETIRED, *REFUSED_3), RUNS), (None, final(2), RUNS), PLAIN],
+    "finish-refused-4": [START, "confirm", ("3F", (RETIRED, *REFUSED_3), RUNS), (None, final(2), RUNS), PLAIN],
+    # A variable store that is lost right after Retire must not bring the old recovery image back.
+    "finish-cut-2-nvram": [START, "confirm", ("2P", (RETIRED, "BOOT:CUT"), CUT), "nvram-reset",
+                           (None, (EMPTY_R0, "BOOT:FAIL:UEFI_FLOOR_MISSING", REQUIRED), HALT), "unenroll",
+                           (None, (EMPTY_R0, "BOOT:FAIL:TPM_UNENROLLED", "BOOT:FAIL:UEFI_FLOOR_MISSING",
+                                   "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), RUNS)],
+}
 
 
 def expected_lines(lines, boots: bool) -> list[str]:
     return [*lines, "BOOT:SIGNED:OK", *ru.BOOT, "M1:PASS"] if boots else list(lines)
 
 
-def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool) -> list[str]:
+def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> list[str]:
     """Exact ordered markers and raw exit: 33 after a healthy kernel, 35 for a
     loader halt (the exact list already excludes KERNEL:ENTRY)."""
     kept = [line for line in stdout.splitlines() if line.startswith(PREFIXES)]
     if kept != expected_lines(lines, boots):
         raise ValueError(f"marker sequence mismatch: {kept}")
-    if timed_out or rc != (33 if boots else 35):
+    if timed_out or rc != (33 if boots else halt):
         raise ValueError(f"raw exit {rc}, timeout {timed_out}")
     return kept
 
@@ -199,7 +267,8 @@ def prepare(env) -> None:
             shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", OUT / "k1.elf")
     build("product-boot-test", "test-panic", "product-boot-k2")
     shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", OUT / "k2.elf")
-    for version in (1, 2):
+    shutil.copy2(OUT / "k1.elf", OUT / "k3.elf")
+    for version in (1, 2, 3):
         ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST",
                        "--image", str(OUT / f"k{version}.elf"), "--version", str(version),
                        "--out", str(OUT / f"m{version}.bin"))
@@ -222,7 +291,7 @@ def pack(env, path, slots, active) -> None:
 
 def place(store: bytearray, region: str, name: str) -> None:
     """Write a signed bundle into any region, as an attacker with the disk can."""
-    manifest, image = ("m2.bin", "k2.elf") if name == "m2" else (f"{name}.bin", f"{name}.elf")
+    manifest, image = f"{name}.bin", f"{name.replace('m', 'k')}.elf"
     for sector, size, file in zip(disk.REGIONS[region], (disk.MANIFEST_SECTORS * disk.SECTOR, disk.MAX_IMAGE_LEN),
                                   (manifest, image)):
         start = sector * disk.SECTOR
@@ -242,13 +311,15 @@ def enroll(env, state_dir, which: str, directory) -> bytes:
     return bytes(record)
 
 
-def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False):
+def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False, cut=None):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
     shutil.copy2(firmware()[0], run_dir / "OVMF_CODE.fd")
     if enrollment is not None:
         (run_dir / "esp/ENROLL").write_bytes(enrollment)
+    if cut is not None:
+        (run_dir / "esp/CUT").write_text(cut)
     args = ru.qemu_command(qemu, run_dir, state_dir)
     if rng:
         args += ["-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0"]
@@ -338,9 +409,79 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
     return report
 
 
+def bundle(store: bytes, name: str) -> bytes:
+    manifest, image = disk.REGIONS[name]
+    return (disk.region(store, manifest, disk.MANIFEST_SECTORS * disk.SECTOR)
+            + disk.region(store, image, disk.MAX_IMAGE_LEN))
+
+
+def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
+    state_dir = OUT / "state" / name
+    state_dir.mkdir(parents=True)
+    pack(env, state_dir / "store.img", ("a",), "A")
+    start = bytearray((state_dir / "store.img").read_bytes())
+    for region, image in (("B", "m3"), ("recovery-0", "r2"), ("recovery-inbox", "r3")):
+        place(start, region, image)
+    (state_dir / "store.img").write_bytes(start)
+    (state_dir / "OVMF_VARS.fd").write_bytes(seeded)
+    digest = hashlib.sha256((OUT / "m3.bin").read_bytes()[:84]).digest()
+    report = dict(schema_version=1, chain=name, source_sha256=frozen, boots=[], passed=False)
+    try:
+        swtpm, directory = run_tpm.swtpm(), run_tpm.fresh_state()
+        tpm_seed.seed(*swtpm, directory, "update-provisioned")
+        enrollment, floors = enroll(env, state_dir, "own", directory), (1, 1)
+        for step in CHAINS[name]:
+            if step == "confirm":
+                tpm_seed.confirm_trial(*swtpm, directory, digest)
+            elif step == "nvram-reset":
+                shutil.copy2(template, state_dir / "OVMF_VARS.fd")
+                floors = (0, floors[1])
+            elif step == "unenroll":
+                enrollment = None
+            else:
+                cut, lines, code = step
+                result = dict(expected=list(lines), cut=cut)
+                report["boots"].append(result)
+                with run_tpm.backend(result, directory) as control:
+                    result.update(boot(name, "cut", state_dir, qemu, env, control, enrollment, True, cut))
+                markers = evaluate(lines, code == RUNS, result["stdout"], result["raw_qemu_exit"],
+                                   result["timed_out"], code)
+                facts = result["tpm"] = tpm_seed.snapshot(*swtpm, directory)
+                store = (state_dir / "store.img").read_bytes()
+                now = (live_floor((state_dir / "OVMF_VARS.fd").read_bytes()) or 0,
+                       struct.unpack_from("<Q", bytes.fromhex(facts["floor"]["value"]), 16)[0])
+                result.update(markers=markers, floors=now, store_sha256=disk.sha256(store))
+                # Floors never fall, and the commit point comes first.
+                if now[0] < floors[0] or now[1] < floors[1] or (now[0] < now[1] and floors[0] != 0):
+                    raise ValueError(f"floors went from {floors} to {now}")
+                floors = now
+                same = [r for r in ("A", "B", "inbox", "recovery-inbox") if bundle(store, r) != bundle(start, r)]
+                if same or store[:disk.SECTOR] != start[:disk.SECTOR]:
+                    raise ValueError(f"the loader changed {same or 'the header'}")
+                if floors[0] == 1 and bundle(store, "recovery-0") != bundle(start, "recovery-0"):
+                    raise ValueError("the selected recovery image changed before the commit point")
+        record = bytes.fromhex(facts["floor"]["value"])
+        if CHAINS[name][-1] == PLAIN and (
+                floors != (3, 3) or record[32:] != digest or bytes.fromhex(facts["trial"]["value"])[8] != 0
+                or any(bundle(store, "recovery-0")[:disk.MANIFEST_SECTORS * disk.SECTOR])
+                or bundle(store, "recovery-1") != bundle(start, "recovery-inbox")):
+            raise ValueError("the update did not end in its final state")
+        report["passed"] = source_hash() == frozen
+    except Exception as error:
+        report["error"] = report_error(error)
+    path = OUT / f"{name}.json"
+    save_json(path, report)
+    print(f"B03-P2 {name}: passed={report['passed']} boots={len(report['boots'])} {build_reference(path, ROOT)}",
+          flush=True)
+    if "error" in report:
+        print(report["error"], flush=True)
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--case", action="append", choices=sorted(CASES), help="default: every case")
+    parser.add_argument("--case", action="append", choices=sorted(CASES | CHAINS), help="default: every case and chain")
+    parser.add_argument("--jobs", type=int, default=4, help="virtual machines at the same time")
     args = parser.parse_args()
     if not OUT.is_relative_to(ROOT):
         # shortcut: run_update.qemu_command passes repository-relative paths; extend it if external builds are needed
@@ -356,7 +497,9 @@ def main() -> int:
     try:
         prepare(env)
         seeded = seed(env, qemu, template)
-        results = [run_case(name, env, qemu, template, seeded, frozen) for name in args.case or CASES]
+        with ThreadPoolExecutor(args.jobs) as pool:
+            results = list(pool.map(lambda name: (run_case if name in CASES else run_chain)(
+                name, env, qemu, template, seeded, frozen), args.case or [*CASES, *CHAINS]))
     finally:
         from build import build
         try:

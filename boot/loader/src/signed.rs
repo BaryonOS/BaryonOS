@@ -19,12 +19,16 @@
 //! is tried; the image floor is raised only after a verified, bound, loadable
 //! image.
 use super::{aligned, check, serial, Firmware, Result, PAGE_SIZE};
+#[cfg(feature = "product-boot-test")]
+use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use core::{arch::asm, ffi::c_void, ptr};
 use r_efi::{efi, protocols::block_io};
 #[cfg(not(feature = "product-boot-test"))]
 use update_core::{choose, Choice};
 #[cfg(feature = "product-boot-test")]
-use update_core::{recovery_image_sector, recovery_manifest_sector};
+use update_core::{
+    recovery_image_sector, recovery_manifest_sector, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST,
+};
 use update_core::{
     image_sector, image_sectors, manifest_sector, verify_image,
     Header, Manifest, Reject, SlotResult, HEADER_COPY_SECTOR, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
@@ -101,6 +105,27 @@ impl Store {
         } else {
             Err(Reject::Read)
         }
+    }
+}
+
+#[cfg(feature = "product-boot-test")]
+impl Store {
+    /// Write `count` whole sectors from our own allocation and flush them.
+    fn write(&self, lba: u32, count: u32, buffer: u64) -> bool {
+        // SAFETY: Live Block I/O protocol from the firmware handle; the caller's
+        // buffer is a dedicated page allocation of at least count * 512 bytes.
+        let status = unsafe {
+            ((*self.protocol).write_blocks)(
+                self.protocol,
+                self.media_id,
+                u64::from(lba),
+                count as usize * SECTOR,
+                buffer as *mut c_void,
+            )
+        };
+        // SAFETY: The same live protocol instance.
+        status == efi::Status::SUCCESS
+            && unsafe { ((*self.protocol).flush_blocks)(self.protocol) } == efi::Status::SUCCESS
     }
 }
 
@@ -199,7 +224,6 @@ fn floor<const N: usize>(fw: &Firmware, mut name: [u16; N]) -> Result<u64> {
     Ok(u64::from_le_bytes(value))
 }
 
-#[cfg(not(feature = "product-boot-test"))]
 fn raise_floor<const N: usize>(fw: &Firmware, mut name: [u16; N], version: u64) -> Result<()> {
     let mut guid = FLOOR_GUID;
     let mut value = version.to_le_bytes();
@@ -484,23 +508,26 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
     }
 }
 
-/// B03 P1 (ADR-B03-PRODUCT-TPM-20261217 item 7): classify the TPM, decide with
-/// `trial::product_step` and run only what it plans. This loader writes
-/// nothing: no UEFI floor (it has no `SetVariable` call), no TPM NV and no
-/// store. Its only TPM change is the PCR 13 `CLOSED` extend the plan requires
-/// before handover; a failed extend halts (`BOOT:FAIL:TPM_EXTEND`).
-/// The two recovery slots are read only when no release slot may run: an
-/// ordinary boot neither waits for them nor reports them. A restricted row
-/// runs the lowest qualifying recovery image or halts with
-/// `BOOT:RECOVERY:REQUIRED`.
+/// B03 P1 and P2 (ADR-B03-PRODUCT-TPM-20261217 item 7): classify the TPM, decide
+/// with `trial::product_step` and run only what it plans, in the planned order.
+///
+/// - The recovery slots are read only when the plan needs them: no release slot
+///   may run, a floor raise, a trial, or a Retire that a power cut left open.
+/// - A plan that is held for want of a recovery image gets one Install from the
+///   recovery inbox and is then made again.
+/// - Each write of a TPM index is checked with a read in a new proven session. A
+///   failed or different one makes the TPM a `Fault` for the rest of this boot
+///   (REL-05 sections 7.2 and 7.3).
+/// - PCR 13 is extended last; a failed extend halts (`BOOT:FAIL:TPM_EXTEND`).
 #[cfg(feature = "product-boot-test")]
 fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -> Result<usize> {
     use core::fmt::Write;
+    use update_core::test_policy::verify_recovery;
     use update_core::trial::{
-        product_step, Handover, Identity, Mode, Observation, Outcome, Phase, SlotView, Tpm,
-        HEALTH_LIST_1,
+        product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
+        Write as Step, HEALTH_LIST_1,
     };
-    use update_core::trial_tpm::P_CLOSED;
+    use update_core::trial_tpm::{EVENT_CLOSED, EVENT_OPEN, PCR_ZERO, P_CLOSED, P_OPEN};
     struct Serial;
     impl Write for Serial {
         fn write_str(&mut self, text: &str) -> core::fmt::Result {
@@ -514,9 +541,12 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
         fail(b"NO_STORE");
     };
     let header = header(&store, scratch);
-    let uefi_floor = floor(fw, FLOOR_NAME)?;
+    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
+    if cfg!(feature = "product-cut-test") {
+        plan_cut(fw, device, file_address)?;
+    }
     let enrollment = enrollment(fw, device, file_address)?;
-    let (tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
+    let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
     let mut printed = [false; 2];
@@ -528,22 +558,39 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
     }
     let mut recovery: Option<[Option<Manifest>; 2]> = None;
     let mut recovery_printed = [false; 2];
-    let views = |slots: [Option<Manifest>; 2]| slots.map(|m| m.as_ref().map(SlotView::of));
+    let mut install_open = true;
+    // A verified recovery manifest below the floor: a Retire is unfinished.
+    let mut retire_open = (0..2u8).any(|slot| {
+        manifest(&store, recovery_manifest_sector(slot), scratch, verify_recovery)
+            .is_ok_and(|m| m.version < uefi_floor)
+    });
+    // What a new proven session reads: PCR 13 and the anchors.
+    let proven = |pcr: [u8; 32], anchor: Option<Tpm>| match (tcg2, &enrollment) {
+        (Some(p), Some(Ok(record))) => super::tpm_probe::prove(fw, p, record)
+            .is_ok_and(|(d, a)| d == pcr && anchor.is_none_or(|expected| Tpm::Ready(a) == expected)),
+        _ => false,
+    };
     loop {
         let observation = Observation {
             tpm,
             uefi_floor,
-            slots: views(manifests),
+            slots: views(&manifests),
             hint: header.active,
         };
         let mut plan = product_step(
             &observation,
             HEALTH_LIST_1,
             enrollment.is_some(),
-            &views(recovery.unwrap_or_default()),
+            &views(&recovery.unwrap_or_default()),
             MIN_RECOVERY_VERSION,
         );
-        if recovery.is_none() && matches!(plan.outcome, Outcome::Halt(_)) {
+        let held = plan.markers.iter().find_map(|marker| match *marker {
+            Marker::RecoveryNotInstalled(version) => Some(version),
+            _ => None,
+        });
+        let raises = plan.writes.iter().any(|w| matches!(w, Step::UefiFloor(_)));
+        let halts = matches!(plan.outcome, Outcome::Halt(_));
+        if recovery.is_none() && (halts || raises || held.is_some() || retire_open) {
             let mut slots = [None; 2];
             for slot in 0..2u8 {
                 match verified(&store, slot, true, scratch, file_address) {
@@ -554,19 +601,28 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
             recovery = Some(slots);
             continue;
         }
-        if !plan.writes.is_empty() {
-            fail(b"PRODUCT_WRITE"); // the writes of a verified TPM arrive with P2
+        if let (true, Some(version), Some(slots)) = (install_open, held, recovery.as_mut()) {
+            install_open = false;
+            match install(&store, slots, uefi_floor, version, scratch, file_address) {
+                Ok(slot) => {
+                    serial::write(b"BOOT:RECOVERY:");
+                    serial::decimal(slot.into());
+                    serial::write(b":INSTALLED\n");
+                }
+                Err(reason) => {
+                    serial::write(b"BOOT:RECOVERY:INBOX:REJECTED:");
+                    serial::write(reason);
+                    serial::write(b"\n");
+                }
+            }
+            continue;
         }
         let mut length = 0;
         if let Outcome::Handover(Handover {
-            slot, mode, extend, ..
+            slot, mode, ..
         }) = plan.outcome
         {
-            let from_recovery = match mode {
-                Mode::KnownGood => false,
-                Mode::Recovery => true,
-                _ => fail(b"PRODUCT_MODE"), // trials arrive with P2
-            };
+            let from_recovery = mode == Mode::Recovery;
             let (slots, sector) = if from_recovery {
                 (recovery.get_or_insert([None; 2]), recovery_image_sector(slot))
             } else {
@@ -588,27 +644,55 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
                     continue;
                 }
             }
-            let closed = match extend {
-                None => true,
-                Some(Phase::Closed) if !cfg!(feature = "product-tpm-fault-test") => {
-                    tcg2.is_some_and(|p| {
-                        super::tpm_probe::extend_closed(p).is_ok()
-                            && match (&enrollment, tpm) {
-                                // The extend is outside the proven session, so only
-                                // an authenticated read shows that it arrived.
-                                (Some(Ok(record)), Tpm::Ready(a))
-                                    if a.identity == Identity::Verified =>
-                                {
-                                    super::tpm_probe::prove(fw, p, record)
-                                        .is_ok_and(|(digest, _)| digest == P_CLOSED)
-                                }
-                                _ => true,
-                            }
-                    })
+            if core::mem::take(&mut retire_open) {
+                retire(&store, recovery.get_or_insert([None; 2]), uefi_floor, scratch);
+            }
+        }
+        let mut expected = tpm;
+        let mut written = true;
+        let steps = plan.writes;
+        for step in steps.iter().copied() {
+            if let Step::UefiFloor(version) = step {
+                // F1, the commit point, or the heal of a floor below `FLOOR`.
+                if raise_floor(fw, FLOOR_NAME, version).is_err() || floor(fw, FLOOR_NAME)? != version
+                {
+                    plan.uefi_write_failed();
+                    break;
                 }
-                Some(_) => false,
+                uefi_floor = version;
+                cut();
+                retire(&store, recovery.get_or_insert([None; 2]), uefi_floor, scratch);
+                continue;
+            }
+            written = !write_refused()
+                && tcg2.is_some_and(|p| super::tpm_probe::write_index(fw, p, step).is_ok());
+            if !written {
+                break;
+            }
+            cut();
+            if let Tpm::Ready(anchor) = &mut expected {
+                anchor.apply(step);
+            }
+        }
+        if !written || (expected != tpm && !proven(PCR_ZERO, Some(expected))) {
+            tpm = Tpm::Fault;
+            continue;
+        }
+        if let Outcome::Handover(Handover {
+            extend: Some(phase), ..
+        }) = plan.outcome
+        {
+            let (event, pcr) = match phase {
+                Phase::Open => (EVENT_OPEN, P_OPEN),
+                Phase::Closed => (EVENT_CLOSED, P_CLOSED),
             };
-            if !closed {
+            let verified = matches!(tpm, Tpm::Ready(a) if a.identity == Identity::Verified);
+            // The extend is outside the proven session, so only an authenticated
+            // read shows that it arrived.
+            let extended = !cfg!(feature = "product-tpm-fault-test")
+                && tcg2.is_some_and(|p| super::tpm_probe::extend(p, event).is_ok())
+                && (!verified || proven(pcr, None));
+            if !extended {
                 plan.extend_failed();
             }
         }
@@ -627,6 +711,111 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
 /// (REL-05 step S9). 2, so the native cases can show both sides of it.
 #[cfg(feature = "product-boot-test")]
 const MIN_RECOVERY_VERSION: u64 = 2;
+
+#[cfg(feature = "product-boot-test")]
+fn views(slots: &[Option<Manifest>; 2]) -> [Option<update_core::trial::SlotView>; 2] {
+    slots.map(|m| m.as_ref().map(update_core::trial::SlotView::of))
+}
+
+/// Install (ADR-B03-PRODUCT-TPM-20261217 item 2): copy the signed recovery image
+/// of at least `version` from the inbox to the slot that is not selected, image
+/// before manifest, and accept it only as it reads back.
+#[cfg(feature = "product-boot-test")]
+fn install(
+    store: &Store,
+    slots: &mut [Option<Manifest>; 2],
+    uefi_floor: u64,
+    version: u64,
+    scratch: u64,
+    file_address: u64,
+) -> core::result::Result<u8, &'static [u8]> {
+    use update_core::{test_policy::verify_recovery, trial::install_target};
+    let m = manifest(store, RECOVERY_INBOX_MANIFEST, scratch, verify_recovery)
+        .map_err(reject_name)?;
+    let floor = (uefi_floor != 0).then_some(uefi_floor);
+    let slot = install_target(&views(slots), floor, MIN_RECOVERY_VERSION, m.version)
+        .filter(|_| m.version >= version)
+        .ok_or(b"DOWNGRADE" as &[u8])?;
+    image(store, RECOVERY_INBOX_IMAGE, &m, file_address).map_err(reject_name)?;
+    slots[usize::from(slot)] = None;
+    let sectors = image_sectors(m.image_length);
+    if !store.write(recovery_image_sector(slot), sectors, file_address) {
+        return Err(b"WRITE");
+    }
+    cut();
+    // The scratch page still holds the inbox manifest.
+    if !store.write(recovery_manifest_sector(slot), MANIFEST_SECTORS, scratch) {
+        return Err(b"WRITE");
+    }
+    cut();
+    slots[usize::from(slot)] = Some(verified(store, slot, true, scratch, file_address).map_err(reject_name)?);
+    Ok(slot)
+}
+
+/// Retire (the same item): erase the manifest of a verified recovery image below
+/// the committed floor, once the other slot qualifies. A failure is reported and
+/// the next boot tries again: the slot is below the floor and never selected.
+#[cfg(feature = "product-boot-test")]
+fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scratch: u64) {
+    let floor = (uefi_floor != 0).then_some(uefi_floor);
+    let Some(slot) = update_core::trial::retire_target(&views(slots), floor) else {
+        return;
+    };
+    let sector = recovery_manifest_sector(slot);
+    // SAFETY: Our own 4 KiB scratch page, written before every read; no other view exists.
+    let bytes = unsafe { &mut *(scratch as *mut [u8; MANIFEST_LEN]) };
+    bytes.fill(0);
+    let erased = store.write(sector, MANIFEST_SECTORS, scratch)
+        && store.read(sector, MANIFEST_SECTORS, scratch).is_ok()
+        && bytes.iter().all(|byte| *byte == 0);
+    serial::write(b"BOOT:RECOVERY:");
+    serial::decimal(slot.into());
+    if erased {
+        slots[usize::from(slot)] = None;
+        serial::write(b":RETIRED\n");
+        cut();
+    } else {
+        serial::write(b":RETIRE_FAILED\n");
+    }
+}
+
+/// TEST fault injection (`product-cut-test`): persistent writes left before the
+/// fault, and whether the fault is a refused TPM write instead of a power cut.
+#[cfg(feature = "product-boot-test")]
+static CUT: AtomicI32 = AtomicI32::new(0);
+#[cfg(feature = "product-boot-test")]
+static CUT_REFUSES: AtomicBool = AtomicBool::new(false);
+
+/// `\CUT` on the ESP: one decimal digit, then `F` for a refused TPM write.
+#[cfg(feature = "product-boot-test")]
+fn plan_cut(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<()> {
+    if let EspFile::Read(2..) = esp_file(fw, device, utf16(b"\\CUT\0"), buffer)? {
+        // SAFETY: `esp_file` wrote at least two bytes into the dedicated file buffer.
+        let [digit, kind] = unsafe { *(buffer as *const [u8; 2]) };
+        CUT.store(i32::from(digit) - 48, Ordering::Relaxed);
+        CUT_REFUSES.store(kind == b'F', Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+/// Called after every persistent write.
+#[cfg(feature = "product-boot-test")]
+fn cut() {
+    if cfg!(feature = "product-cut-test")
+        && CUT.fetch_sub(1, Ordering::Relaxed) == 1
+        && !CUT_REFUSES.load(Ordering::Relaxed)
+    {
+        serial::write(b"BOOT:CUT\n");
+        serial::exit(0x12);
+    }
+}
+
+#[cfg(feature = "product-boot-test")]
+fn write_refused() -> bool {
+    cfg!(feature = "product-cut-test")
+        && CUT_REFUSES.load(Ordering::Relaxed)
+        && CUT.load(Ordering::Relaxed) <= 0
+}
 
 /// The signed `ENROLL` record in the ESP root. `None` when it cannot be opened:
 /// a deleted record looks like a device that was never enrolled (REL-05 §10.5).

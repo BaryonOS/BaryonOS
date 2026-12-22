@@ -67,7 +67,7 @@ KEYRING_CASES = ("no-device", "stuck", "timeout", "restart", "requester-crash", 
 KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRING_CASES))
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
 # B03 P1 product trial loaders (ADR-B03-PRODUCT-TPM-20261217): TEST-signed slots, no floor writes.
-PRODUCT_LOADERS = ("product-boot-test", "product-tpm-fault-test")
+PRODUCT_LOADERS = ("product-boot-test", "product-tpm-fault-test", "product-cut-test")
 # B04 TEST policy ingress loader: signers from a signed ESP policy envelope.
 POLICY_LOADERS = ("policy-ingress-test",)
 NETWORK_SYSTEM_FEATURES = ("native-system-net", "test-system-net-recover")
