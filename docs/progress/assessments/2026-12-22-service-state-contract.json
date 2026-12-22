@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "37fa5c378072a00bc7c3b0289e044ca6b4eb55ee",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/service-state-contract",
+  "task": "Propose the state contract for restarting network, volume and keyring",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: proposed state, authority and request rules per service, code prerequisites and native cases. No code, test, criterion or acceptance requirement changes."
+}
