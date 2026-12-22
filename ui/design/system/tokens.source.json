@@ -1454,7 +1454,10 @@
   }
  ],
  "motion": {
-  "reduce_comment": "/* Reduced motion: every duration 0 ms (B1: nothing moves; the boot rests on the mark) */",
+  "reduce_comment": "/* Reduced motion (owner decision of 22 December 2026): nothing moves; what appears fades in for at most 140 ms; every loop rests in its static form */",
+  "reduce_fade": "140ms",
+  "reduce_still": ["boot", "loader", "halo", "loader-pulse", "stagger"],
+  "none_comment": "/* data-motion=\"none\": every duration 0 ms; a state changes at once (B1: the boot rests on the mark) */",
   "full_comment": "/* data-motion=\"full\": the user's deliberate choice over a device reduced-motion preference; same values as :root (check.mjs) */"
  },
  "components": {

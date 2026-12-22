@@ -65,7 +65,7 @@ class CompiledBindingTests(unittest.TestCase):
                      **gate.inspect_user(self.build / 'users/m6c_probe.elf')}
         self.dependency_artifact = self.build / 'sdk-dependency-target/x86_64-unknown-none/release/libzeroize.rlib'
         self.user['sdk_dependency'] = {'package_id': gate.SDK_DEPENDENCY_ID,
-                                       'source_artifact': str(self.dependency_artifact),
+                                       'source_artifact': self.dependency_artifact.relative_to(self.build).as_posix(),
                                        'artifact_sha256': gate.sha256(self.build / 'users/libzeroize.rlib')}
         self.manifest = {'document_session': True, 'sdk_runtime': True, 'kernel_feature': 'milestone-m6c',
                          'loader_feature': None, 'source_fingerprint_version': 3, 'source_sha256': SOURCE,
@@ -159,6 +159,12 @@ class CompiledBindingTests(unittest.TestCase):
             self.dependency_stdout()
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.validate()
+
+    def test_the_manifest_may_not_name_the_zeroize_artifact_by_its_host_path(self):
+        self.user['sdk_dependency']['source_artifact'] = str(self.dependency_artifact)
+        self.sync()
+        with self.assertRaisesRegex(ValueError, 'selected Cargo output'):
+            self.validate()
 
     def test_zeroize_copy_hash_must_bind_the_cargo_artifact(self):
         self.user['sdk_dependency']['artifact_sha256'] = '0' * 64
