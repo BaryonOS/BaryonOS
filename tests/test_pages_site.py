@@ -58,8 +58,8 @@ class PagesSiteTests(unittest.TestCase):
     def test_primary_destination_has_one_active_navigation_item(self):
         cases = {
             SITE / "docs" / "index.html": 'href="/docs/" aria-current="page"',
-            SITE / "docs" / "progress" / "index.html": 'href="/docs/" aria-current="page"',
-            SITE / "docs" / "contribute" / "index.html": 'href="/docs/" aria-current="page"',
+            SITE / "docs" / "progress" / "index.html": 'href="/docs/" aria-current="true"',
+            SITE / "docs" / "contribute" / "index.html": 'href="/docs/" aria-current="true"',
             SITE / "status" / "index.html": 'href="/status/" aria-current="page"',
             SITE / "contribute" / "index.html": 'href="/contribute/" aria-current="page"',
             SITE / "search" / "index.html": 'form class="header-search" role="search" action="/search/" method="get" aria-current="page"',
@@ -68,7 +68,8 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(path=path):
                 content = self.pages[path]
                 header = content.split("</header>", 1)[0]
-                self.assertEqual(header.count('aria-current="page"'), 1)
+                self.assertEqual(header.count("aria-current="), 1)
+                self.assertLessEqual(self.pages[path].count('aria-labelledby="guide-title"'), 1)
                 self.assertIn(expected, header)
 
     def test_primary_links_do_not_route_status_or_contribute_through_docs(self):
@@ -372,7 +373,7 @@ class LanguageTests(unittest.TestCase):
                 self.assertNotIn("<!-- source:", page)
         topic = self.page("/nl/docs/privacy/")
         self.assertIn("Voorbeeldtekst topics/privacy.html", topic)
-        self.assertIn('<a href="/nl/docs/" aria-current="page">Voorbeeld d&#x27;index</a>', topic)
+        self.assertIn('<a href="/nl/docs/" aria-current="true">Voorbeeld d&#x27;index</a>', topic)
         self.assertIn('<a href="/status/">Status</a>', topic)
         self.assertIn('action="/search/"', topic)
         self.assertIn('href="/nl/docs/privacy/"', self.page("/nl/docs/"))
