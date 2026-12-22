@@ -18,14 +18,24 @@ def load_builder():
     return module
 
 
-class LinkParser(HTMLParser):
+class VisitorParser(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links = []
+        self.ids = []
+        self.labels = []
+        self.versions = []
 
     def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if "id" in attrs:
+            self.ids.append(attrs["id"])
+        if tag == "label":
+            self.labels.append(attrs.get("for"))
+        if tag == "input" and attrs.get("name") == "version":
+            self.versions.append(attrs)
         if tag == "a":
-            href = dict(attrs).get("href")
+            href = attrs.get("href")
             if href:
                 self.links.append(href)
 
@@ -42,6 +52,7 @@ class PagesSiteTests(unittest.TestCase):
         cases = {
             SITE / "docs" / "index.html": 'href="/docs/" aria-current="page"',
             SITE / "docs" / "progress" / "index.html": 'href="/docs/" aria-current="page"',
+            SITE / "docs" / "contribute" / "index.html": 'href="/docs/" aria-current="page"',
             SITE / "status" / "index.html": 'href="/status/" aria-current="page"',
             SITE / "contribute" / "index.html": 'href="/contribute/" aria-current="page"',
             SITE / "search" / "index.html": 'form class="header-search" role="search" action="/search/" method="get" aria-current="page"',
@@ -68,6 +79,21 @@ class PagesSiteTests(unittest.TestCase):
             self.assertNotIn('>Search</a>', header)
             self.assertNotIn('href="/docs/progress/">Status</a>', header)
             self.assertNotIn('href="/docs/contribute/">Contribute</a>', header)
+
+    def test_homepage_preview_pairs_each_choice_with_a_distinct_passage(self):
+        """The overview offers local history choices even when scripts are disabled."""
+        page = (SITE / "index.html").read_text(encoding="utf-8")
+        parser = VisitorParser()
+        parser.feed(page)
+        self.assertIn("preview", parser.ids)
+        self.assertEqual(len(parser.versions), 3)
+        self.assertEqual(sum("checked" in v for v in parser.versions), 1)
+        self.assertEqual(len({v["aria-describedby"] for v in parser.versions}), 3)
+        for choice in parser.versions:
+            with self.subTest(version=choice["id"]):
+                self.assertEqual(choice["type"], "radio")
+                self.assertEqual(parser.labels.count(choice["id"]), 1)
+                self.assertEqual(parser.ids.count(choice["aria-describedby"]), 1)
 
     def test_docs_directory_contains_every_documentation_topic(self):
         directory = self.pages[SITE / "docs" / "index.html"]
@@ -144,7 +170,7 @@ class PagesSiteTests(unittest.TestCase):
         pages = dict(self.pages)
         pages[SITE / "index.html"] = (SITE / "index.html").read_text(encoding="utf-8")
         for source, content in pages.items():
-            parser = LinkParser()
+            parser = VisitorParser()
             parser.feed(content)
             for href in parser.links:
                 if not href.startswith("/"):
