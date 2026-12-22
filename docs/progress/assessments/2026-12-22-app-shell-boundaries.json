@@ -3,7 +3,7 @@
   "source_commit": "49747b9de5e382e3f9bc6501ff6c381581691364",
   "assessment_basis": "parent_commit",
   "branch": "builder/app-shell-boundaries",
-  "task": "Fix six boundaries between apps, the shell and the system services in the shell contract",
+  "task": "Fix six boundaries between apps, the shell and the system services, and the acceptance rules for proposals, decisions and activities",
   "previous_score": 49,
   "summary": "49/100 unchanged. Documentation only: rules for later work, read against the present source. No acceptance row changes."
 }

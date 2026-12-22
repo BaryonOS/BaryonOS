@@ -127,6 +127,34 @@ separate project.
 The settings record keeps schema 5 until a setting needs an origin or an end. The
 migration to a next schema then adds both at once.
 
+### 5.2 Proposals, decisions and activities
+
+These rules are acceptance conditions for the Horizon functions that change more
+than one item, prepare a result for the user or continue earlier work. A function
+that has the right appearance but breaks one of them is not finished.
+
+1. The present state and the proposed state are visible beside each other. The
+   original does not change before the user decides.
+2. Exceptions come first. After that, the order stays as it is while the user works.
+3. A decision belongs to one version of an object, never to a path alone.
+4. A new version of a source reopens only the decisions that depend on it. The
+   other decisions stay.
+5. Resuming returns the place, not the access. Every right is checked again.
+6. Stop, withdraw and restore are three different actions. The interface says what
+   cannot be undone, such as a copy that another person already received.
+
+The differences between present, proposed, adjusted and conflicting are clear with
+text and keyboard alone.
+
+**One kind of activity.** An activity is a project with the resumption rules of
+LC-07. There is no second store for activities.
+
+**Place of a function.** A function is finished when it works at the place where it
+is used. A card in Settings alone is not enough. Settings has preferences.
+
+**Lock screen.** The lock screen shows only the clock, until the user chooses to
+show more.
+
 ## 6. Evidence boundary
 
 Sections 1–5 describe the intended interaction design. Section 7 records a
