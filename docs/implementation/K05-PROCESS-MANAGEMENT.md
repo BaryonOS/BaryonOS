@@ -243,7 +243,8 @@ recovered, limited, restart needed and recovery belongs to the design owner.
 These results support the direction and prove nothing about this system. Their
 numbers come from other architectures, hardware and fault models, so they are not
 targets for, or comparisons with, Baryon OS. The full papers were read for the rows
-marked F; P means selected parts.
+marked F; P means selected parts. A source marked P does not support a final
+architecture decision until it has been read in full.
 
 | Source | Shown, with test conditions | Limit that matters here |
 |---|---|---|
