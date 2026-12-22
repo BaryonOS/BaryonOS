@@ -103,8 +103,8 @@ catalog! {
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
     fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
     fs_not_for_protected_compact: "Not for protected files yet.", "Nog niet voor beveiligde bestanden.";
-    fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligde bestanden niet beschikbaar.";
-    fs_protected_read_only_compact: "Cannot save protected files yet.", "Kan beveiligde bestanden nog niet opslaan.";
+    fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligde bestanden onbereikbaar.";
+    fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd opslaan kan nog niet.";
     fs_protected_full_compact: "Full. Empty Recently deleted.", "Vol. Leeg Recent verwijderd.";
     fs_protected_damaged_compact: "Damaged. File not opened.", "Beschadigd. Niet geopend.";
     fs_invalid_utf8_compact: "Not valid UTF-8 text.", "Geen geldige UTF-8-tekst.";
@@ -114,7 +114,7 @@ catalog! {
     fs_conflict_compact: "New version. Your text stays open.", "Nieuwe versie. Je tekst blijft open.";
     fs_storage_closed_compact: "Storage disconnected. Text open.", "Opslag verbroken. Tekst blijft open.";
     fs_full_compact: "Storage full. Text not saved.", "Opslag vol. Tekst niet opgeslagen.";
-    fs_quota_compact: "Quota reached. Text not saved.", "Je ruimte is op. Tekst niet opgeslagen.";
+    fs_quota_compact: "Quota reached. Text not saved.", "Je ruimte is op. Niet opgeslagen.";
     fs_io_failed_compact: "I/O error. Nothing confirmed.", "Lees- of opslagfout. Niets bevestigd.";
     fs_access_denied_compact: "No permission. Nothing changed.", "Geen toestemming. Niets gewijzigd.";
     fs_foreign_device_compact: "Disk not empty. Nothing changed.", "Schijf niet leeg. Niets gewijzigd.";

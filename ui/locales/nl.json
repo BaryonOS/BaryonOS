@@ -419,12 +419,12 @@
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
-   "text": "Beveiligde bestanden niet beschikbaar.",
+   "text": "Beveiligde bestanden onbereikbaar.",
    "source": "b14297d7",
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Kan beveiligde bestanden nog niet opslaan.",
+   "text": "Beveiligd opslaan kan nog niet.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -474,7 +474,7 @@
    "status": "ai-verified"
   },
   "fs_quota_compact": {
-   "text": "Je ruimte is op. Tekst niet opgeslagen.",
+   "text": "Je ruimte is op. Niet opgeslagen.",
    "source": "4b0242f9",
    "status": "ai-verified"
   },
