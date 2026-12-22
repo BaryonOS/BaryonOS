@@ -1,4 +1,5 @@
 use super::*;
+mod golden;
 
 // In-memory, deterministic test doubles. The CLI exercises the service separately.
 #[derive(Default)]
