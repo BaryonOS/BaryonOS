@@ -17,7 +17,8 @@ waits for this scan because `merge-hold` requires the job.
 - It names what is safe, not what is dangerous: text and evidence of a listed file type, host tests, the runners
   that start a finished image and the Windows launcher. Rust sources, manifests, lockfiles, toolchain, Cargo and linker
   configuration, C and assembly, vendored code, build and scan scripts, workflows and every unknown kind of
-  file run the scan, also when they are stored below `docs/` or `tests/`.
+  file run the scan, also when they are stored below `docs/` or `tests/`. So do the four runners that a build
+  script imports to compile programs; a test derives them from the imports.
 - Any doubt runs the full scan: an unreadable difference, a plan that is not a selection, or a failed decision
   step. That step is the only one outside evidence storage that may fail without failing its job.
 - The job always runs and reports, so the required gate cannot hang. The job prints why

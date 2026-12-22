@@ -196,8 +196,10 @@ RUST_SCAN_UNAFFECTED = re.compile(
     r"docs/(.+\.(css|csv|gz|html|jpg|json|log|md|patch|pdf|png|py|sha256|svg|tsv|txt|webp|xml)|(.+/)?SHA256SUMS)"
     r"|[^/]+\.md|(tests|tools/tests|userspace/tests)/.+\.(md|py)|tools/(run|test)_[^/]+\.py"
     r"|tools/windows-qemu/.+\.(md|ps1)")
-# Cargo configuration, vendored code and build scripts run the scan also below docs/ or tests/.
-RUST_SCAN_INPUT = re.compile(r"(.*/)?(\.cargo|vendor|build\.py)(/.*)?")
+# Cargo configuration, vendored code and build scripts run the scan also below docs/ or tests/, and so do the
+# runners that a build script imports to compile programs.
+RUST_SCAN_INPUT = re.compile(
+    r"(.*/)?(\.cargo|vendor|build\.py)(/.*)?|tools/run_(ai_artifact|display_probe|fpu|memory)\.py")
 
 
 def decide(labels, comments, head_sha):

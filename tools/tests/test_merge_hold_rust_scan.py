@@ -1,6 +1,7 @@
 """The rule that leaves the Rust scan out of a merge group (ADR-CI-RUST-SCAN-20261222)."""
 from __future__ import annotations
 
+import ast
 import os
 import re
 import subprocess
@@ -126,6 +127,22 @@ class GateAnswerTests(unittest.TestCase):
 
 
 class RepositoryInputTests(unittest.TestCase):
+    def test_every_tool_that_a_build_script_imports_runs_the_scan(self):
+        listed = subprocess.run(["git", "ls-files", "-z", "tools/build*.py", "*/build.py"], cwd=ROOT, check=True,
+                                capture_output=True, text=True)
+        scripts = list(filter(None, listed.stdout.split("\0")))
+        used = set(scripts)
+        for name in scripts:
+            for node in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))):
+                names = ([node.module or ""] if isinstance(node, ast.ImportFrom)
+                         else [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
+                used |= {path for path in (f"tools/{module}.py" for module in names) if (ROOT / path).is_file()}
+        self.assertIn("tools/run_memory.py", used)
+        for path in sorted(used):
+            with self.subTest(path=path):
+                self.assertTrue(merge_hold.RUST_SCAN_INPUT.fullmatch(path)
+                                or not merge_hold.RUST_SCAN_UNAFFECTED.fullmatch(path))
+
     def test_no_rust_source_reads_a_file_the_rule_treats_as_unaffecting(self):
         """include!, include_str!, include_bytes! and #[path] of tracked sources stay outside the list."""
         listed = subprocess.run(["git", "ls-files", "-z", "*.rs"], cwd=ROOT, check=True, capture_output=True)
