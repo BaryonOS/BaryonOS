@@ -2,7 +2,7 @@
 //! adapter contract, not authentication: the native adapter must validate the
 //! kernel envelope and INP1 reply before calling deliver().
 use crate::{
-    design,
+    compare, design,
     render::{
         Error as RenderError, Frame, Layout, SemanticActions, SemanticId, SemanticNode,
         MAX_SEMANTIC_NODES,
@@ -109,6 +109,8 @@ pub enum Status {
     },
     NeedsSave,
     PreviewUnavailable,
+    /// The file changed during the comparison, so nothing was restored.
+    ComparedAgain,
     /// Content search is unavailable: the list shows name matches only.
     SearchNamesOnly,
     /// Protected files are never searched by content, so nothing failed.
@@ -165,6 +167,8 @@ pub struct View<'a> {
     pub list_loaded: bool,
     pub list_scroll: usize,
     pub contents: Option<&'a str>,
+    /// The earlier version shown beside `contents`.
+    pub proposed: Option<&'a str>,
     pub title: &'a [u8],
     /// Displayed committed revision. New drafts have no revision yet.
     pub revision: u64,
@@ -509,6 +513,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             list_loaded: self.list_loaded,
             list_scroll: self.list_scroll,
             contents,
+            proposed: self.document.viewed_history(),
             title: draft.map_or(&[], |d| d.name),
             // Do not display a reused slot's private CAS base as the new
             // document's revision, or enable Delete before its first commit.
@@ -656,6 +661,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             if retain {
                 self.focus = focus;
             }
+        }
+        if self.screen == Screen::History {
+            self.compare(self.workspace.comparison.top);
         }
         self.ensure_caret();
         self.invalidate()
@@ -1149,13 +1157,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.select_history(1)
     }
     pub fn select_history(&mut self, selector: usize) -> Result<(), Error> {
+        self.show_version(selector, true)
+    }
+    /// Read a version and show it beside the current text.
+    fn show_version(&mut self, selector: usize, again: bool) -> Result<(), Error> {
         self.pressed = None;
         self.dragging = false;
         if self.screen != Screen::History || selector == 0 || selector > volume_core::HISTORY {
             return Err(Error::InvalidInput);
         }
         let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
-        self.workspace.clear_preview();
+        self.forget_comparison();
         self.workspace.selected_history = selector;
         self.focus = Focus::HistoryVersion(selector);
         if selector > stat.history_count {
@@ -1163,26 +1175,100 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.focus = Focus::FormCancel;
             return self.invalidate();
         }
-        let result =
-            self.document
-                .read_history_prefix(stat.revision, selector, &mut self.workspace.preview);
-        let prefix = result.map_err(|e| self.failed(Error::Storage(e)))?;
-        self.workspace.preview_len = prefix.copied;
-        self.workspace.preview_total = prefix.total;
-        self.workspace.preview_complete = true; // verified prefix, explicitly labelled when shortened
-        if !self.workspace.preview_complete {
-            self.status = Status::PreviewUnavailable;
+        match self
+            .document
+            .read_history_prefix(stat.revision, selector, &mut [])
+        {
+            Ok(_) => {
+                self.compare(0);
+                self.invalidate()
+            }
+            Err(StorageError::Conflict) if again => self.compare_again(),
+            Err(e) => Err(self.failed(Error::Storage(e))),
+        }
+    }
+    /// The file is no longer the one that was compared. Load what it is now and
+    /// show the same earlier version beside it; the decision starts again.
+    fn compare_again(&mut self) -> Result<(), Error> {
+        let object = self.document.draft().ok_or(Error::InvalidInput)?.object;
+        let revision = |stat: &nieuw_os_document_session::volume::Stat, selector: usize| {
+            stat.history
+                .get(selector - 1)
+                .map(|version| version.revision)
+        };
+        let chosen = self
+            .workspace
+            .metadata
+            .and_then(|stat| revision(&stat, self.workspace.selected_history));
+        let tool = self.tool;
+        self.open(object)?;
+        self.tool = tool;
+        let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
+        let selector = (1..=stat.history_count)
+            .find(|selector| revision(&stat, *selector) == chosen)
+            .unwrap_or(1);
+        self.screen = Screen::History;
+        self.show_version(selector, false)?;
+        if self.document.viewed_history().is_some() {
+            self.status = Status::ComparedAgain;
+        }
+        Ok(())
+    }
+    /// Lay out the comparison from visual line `top`.
+    fn compare(&mut self, top: usize) {
+        let (stacked, rows, width) =
+            Layout::for_screen(self.viewport, Screen::History).comparison();
+        let scale = self.viewport.scale();
+        let font = nieuw_os_graphics::Font::new(
+            nieuw_os_graphics::Size::Body,
+            nieuw_os_graphics::Weight::Regular,
+            scale == crate::Scale::Percent200,
+        );
+        let current = self
+            .document
+            .draft()
+            .and_then(|draft| core::str::from_utf8(draft.contents).ok());
+        let page = match self.document.viewed_history() {
+            Some(proposed) => compare::Page::new(
+                (current.unwrap_or(""), proposed),
+                text::Proportional::new(font, width * scale.factor()),
+                stacked,
+                top,
+                rows,
+            ),
+            None => compare::Page::EMPTY,
+        };
+        self.workspace.set_comparison(page, current.is_some());
+    }
+    fn page_comparison(&mut self, next: bool) -> Result<(), Error> {
+        self.pressed = None;
+        self.dragging = false;
+        let page = self.workspace.comparison;
+        self.compare(if next {
+            page.top + page.lines().len()
+        } else {
+            page.top.saturating_sub(page.lines().len())
+        });
+        // Keep the focus on a control that still works.
+        if self.focus == Focus::Next && !self.workspace.comparison.more() {
+            self.focus = Focus::Previous;
+        } else if self.focus == Focus::Previous && self.workspace.comparison.top == 0 {
+            self.focus = Focus::Next;
         }
         self.invalidate()
+    }
+    fn forget_comparison(&mut self) {
+        self.document.forget_history();
+        self.workspace.set_comparison(compare::Page::EMPTY, true);
     }
     pub fn restore_selected_history(&mut self) -> Result<(), Error> {
         self.pressed = None;
         self.dragging = false;
-        // The read tool may inspect a verified historical preview, but it
+        // The read tool may compare a verified earlier version, but it
         // never acquires write authority through a direct restore call.
         if self.tool == DocumentTool::Read
             || self.screen != Screen::History
-            || !self.workspace.preview_complete
+            || self.document.viewed_history().is_none()
         {
             return Err(Error::InvalidInput);
         }
@@ -1203,9 +1289,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.workspace.metadata = None;
                 self.screen = Screen::Editor;
                 self.focus = Focus::Document;
-                self.workspace.clear_preview();
+                self.forget_comparison();
                 return self.invalidate();
             }
+            Err(StorageError::Conflict) => return self.compare_again(),
             Err(e) => return Err(self.failed(Error::Storage(e))),
         }
         self.workspace.metadata = None;
@@ -1217,7 +1304,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Err(_) => self.status = Status::RestoreRefreshFailed { revision },
             }
         }
-        self.workspace.clear_preview();
+        self.forget_comparison();
         self.caret = 0;
         self.caret_trailing = false;
         self.anchor = 0;
@@ -1440,7 +1527,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.workspace.form.fill(0);
         self.workspace.form_len = 0;
-        self.workspace.clear_preview();
+        self.forget_comparison();
         self.invalidate()
     }
     pub fn choose_filter(&mut self, slot: usize) -> Result<(), Error> {
@@ -1488,10 +1575,16 @@ impl<'a, T: Transport> Controller<'a, T> {
                         visit(Focus::HistoryVersion(i), l.history_slot(i), true);
                     }
                 }
+                let page = &self.workspace.comparison;
+                if page.top > 0 || page.more() {
+                    visit(Focus::Previous, l.list_previous, page.top > 0);
+                    visit(Focus::Next, l.list_next, page.more());
+                }
+                let view = self.view();
                 visit(
                     Focus::RestoreHistory,
                     l.form_confirm,
-                    self.workspace.preview_complete && self.view().can_save,
+                    view.proposed.is_some() && view.can_save,
                 );
             }
             Screen::Filter => {
@@ -1949,6 +2042,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.workspace.deleted_scroll = next;
                 self.focus_deleted(next);
                 self.invalidate()
+            }
+            Focus::Previous | Focus::Next if self.screen == Screen::History => {
+                self.focus = focus;
+                self.page_comparison(focus == Focus::Next)
             }
             Focus::Previous | Focus::Next => {
                 let rows = Layout::new(self.viewport).list_rows();
@@ -2570,9 +2667,18 @@ impl<'a, T: Transport> Controller<'a, T> {
                 count + 1
             }
             Screen::History => {
-                // Version slots left to right, then the footer: Cancel (left)
+                // The pages and version slots, then the footer: Cancel (left)
                 // before Restore (right), as in the semantic tree (#447).
                 let mut count = 0;
+                let page = &self.workspace.comparison;
+                for (focus, enabled) in
+                    [(Focus::Previous, page.top > 0), (Focus::Next, page.more())]
+                {
+                    if enabled {
+                        choices[count] = focus;
+                        count += 1;
+                    }
+                }
                 // history_count is a decoded reply byte; never exceed the two slots.
                 let versions = self
                     .workspace
@@ -2584,7 +2690,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 }
                 choices[count] = Focus::FormCancel;
                 count += 1;
-                if self.workspace.preview().is_some() && self.view().can_save {
+                let view = self.view();
+                if view.proposed.is_some() && view.can_save {
                     choices[count] = Focus::RestoreHistory;
                     count += 1;
                 }
@@ -2791,31 +2898,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen == Screen::History
             && matches!(event.key, PhysicalKey::PageUp | PhysicalKey::PageDown)
         {
-            if let Some(value) = self.workspace.preview() {
-                let l = Layout::for_screen(self.viewport, self.screen);
-                let scale = self.viewport.scale();
-                let font = nieuw_os_graphics::Font::new(
-                    nieuw_os_graphics::Size::Body,
-                    nieuw_os_graphics::Weight::Regular,
-                    scale == crate::Scale::Percent200,
-                );
-                let metrics =
-                    text::Proportional::new(font, (l.preview.width - 24) * scale.factor());
-                let total = metrics.position(value, value.len()).row + 1;
-                let rows =
-                    (l.preview.height.saturating_sub(8) / design::LINE_HEIGHT).max(1) as usize;
-                self.workspace.preview_scroll = if event.key == PhysicalKey::PageUp {
-                    self.workspace.preview_scroll.saturating_sub(rows)
-                } else {
-                    self.workspace
-                        .preview_scroll
-                        .saturating_add(rows)
-                        .min(total.saturating_sub(rows))
-                };
-                self.pressed = None;
-                self.dragging = false;
-                return self.invalidate();
-            }
+            return self.page_comparison(event.key == PhysicalKey::PageDown);
         }
         if event.key == PhysicalKey::Tab && press {
             return self.tab(event.modifiers.shift());

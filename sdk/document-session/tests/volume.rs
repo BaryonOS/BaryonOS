@@ -2061,7 +2061,19 @@ fn history_prefix_never_cuts_a_utf8_character_and_readonly_can_preview() {
                     truncated: true
                 })
             );
-            assert_eq!(e.restore_history(3, 1), Err(Error::ReadOnly));
+            // The whole text stays available to compare, until it is forgotten,
+            // a next read fails or another revision is loaded.
+            assert_eq!(e.viewed_history(), Some("abc€"));
+            assert!(e.read_history_prefix(3, 9, &mut []).is_err());
+            assert_eq!(e.viewed_history(), None);
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            e.forget_history();
+            assert_eq!(e.viewed_history(), None);
+            e.read_history_prefix(3, 1, &mut []).unwrap();
+            host.borrow_mut().seed(0, b"newer");
+            e.open(0).unwrap();
+            assert_eq!(e.viewed_history(), None);
+            assert_eq!(e.restore_history(4, 1), Err(Error::ReadOnly));
         })
     });
 }

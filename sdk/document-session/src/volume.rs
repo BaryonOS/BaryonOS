@@ -674,6 +674,9 @@ pub struct DocumentSession<'a, T> {
     buffers: Buffers<'a>,
     loaded: Option<Loaded>,
     upload: Option<Upload>,
+    /// Object, current revision and length of the verified historical text
+    /// in `staging`.
+    viewed: Option<(u64, u64, usize)>,
     conflict: bool,
     uncertain: bool,
     /// The next commit leaves the history as it is.
@@ -706,6 +709,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             loaded: None,
             upload: None,
             replace: false,
+            viewed: None,
             conflict: false,
             uncertain: false,
         })
@@ -841,6 +845,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if stat.length > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);
         }
+        self.viewed = None;
         self.session.read(
             object,
             stat.revision,
@@ -1205,11 +1210,31 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             copied -= 1;
         }
         out[..copied].copy_from_slice(&self.buffers.staging[..copied]);
+        self.viewed = self
+            .loaded
+            .map(|loaded| (loaded.object, expected_revision, info.length));
         Ok(HistoryPrefix {
             copied,
             total: info.length,
             truncated: copied < info.length,
         })
+    }
+
+    /// The whole text that the last `read_history_prefix` verified, to compare
+    /// with the draft. `None` as soon as the loaded document or its revision is
+    /// no longer the one it was read for.
+    pub fn viewed_history(&self) -> Option<&str> {
+        let (object, revision, length) = self.viewed?;
+        self.loaded
+            .filter(|loaded| loaded.object == object && loaded.revision == revision)?;
+        core::str::from_utf8(&self.buffers.staging[..length]).ok()
+    }
+
+    /// Erase the historical text when it is no longer shown.
+    pub fn forget_history(&mut self) {
+        if self.viewed.take().is_some() {
+            self.buffers.staging.fill(0);
+        }
     }
 
     fn load_history(
@@ -1218,6 +1243,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
         output_limit: usize,
     ) -> Result<HistoryInfo, Error> {
+        self.viewed = None;
         self.available()?;
         self.idle()?;
         let stat = self.history_stat(expected_revision, selector)?;

@@ -566,7 +566,7 @@ fn history_readonly_preview_does_not_advertise_or_perform_a_restore() {
         );
         ui.open(0).unwrap();
         ui.begin_history().unwrap();
-        assert_eq!(ui.view().workspace.preview(), Some("Earlier"));
+        assert_eq!(ui.view().proposed, Some("Earlier"));
         let before = mutations(&host.borrow());
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
         let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
@@ -599,7 +599,7 @@ fn read_tool_history_preview_cannot_restore_through_semantics_or_direct_calls() 
         assert_eq!(ui.view().tool, DocumentTool::Read);
         ui.begin_history().unwrap();
         assert_eq!(ui.view().screen, Screen::History);
-        assert_eq!(ui.view().workspace.preview(), Some("Earlier"));
+        assert_eq!(ui.view().proposed, Some("Earlier"));
         assert!(!ui.view().can_save);
 
         let before = mutations(&host.borrow());
@@ -716,22 +716,23 @@ fn history_page_keys_expose_all_wrapped_preview_rows_without_editing() {
         let count = mutations(&host.borrow());
         let mut seq = 0;
         key(&mut ui, &mut seq, PhysicalKey::PageDown);
-        assert!(ui.view().workspace.preview_scroll() > 0);
+        assert!(ui.view().workspace.comparison().top > 0);
         assert_eq!(ui.view().contents, Some("Current"));
-        for _ in 0..20 {
+        for _ in 0..40 {
             key(&mut ui, &mut seq, PhysicalKey::PageDown);
         }
-        assert!(ui.view().workspace.preview_scroll() >= 4);
-        for _ in 0..20 {
+        let page = ui.view().workspace.comparison();
+        assert!(page.top >= 4 && !page.more());
+        for _ in 0..40 {
             key(&mut ui, &mut seq, PhysicalKey::PageUp);
         }
-        assert_eq!(ui.view().workspace.preview_scroll(), 0);
+        assert_eq!(ui.view().workspace.comparison().top, 0);
         assert_eq!(mutations(&host.borrow()), count);
     });
 }
 
 #[test]
-fn verified_shortened_history_preview_can_restore_the_complete_large_document() {
+fn a_large_earlier_version_is_compared_completely_before_it_is_restored() {
     run(|| {
         let host = Host::new();
         let previous = "Lange reisnotities. Café bij het water.\n".repeat(100);
@@ -750,13 +751,137 @@ fn verified_shortened_history_preview_can_restore_the_complete_large_document() 
         );
         ui.open(0).unwrap();
         ui.begin_history().unwrap();
-        assert!(ui.view().workspace.preview_truncated());
-        assert_eq!(ui.view().workspace.preview_total(), previous.len());
-        assert!(previous.starts_with(ui.view().workspace.preview().unwrap()));
-        assert!(ui.view().workspace.preview().unwrap().len() <= 2048);
+        assert_eq!(ui.view().proposed, Some(previous.as_str()));
+        // 100 lines and the empty one after the last line end.
+        assert_eq!(ui.view().workspace.comparison().differences, 101);
         ui.restore_selected_history().unwrap();
         assert_eq!(ui.view().contents, Some(previous.as_str()));
         assert_eq!(host.borrow_mut().bytes(0), previous.as_bytes());
+    });
+}
+
+/// What a screen reader gets for the comparison: label and value in order.
+fn compared(ui: &Controller<'_, Port>) -> Vec<(String, String)> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    nodes[..count]
+        .iter()
+        .filter(|n| matches!(n.id, SemanticId::HistoryPreview | SemanticId::Comparison(_)))
+        .map(|n| (n.label.into(), n.value.unwrap_or("").into()))
+        .collect()
+}
+
+#[test]
+fn the_comparison_reads_the_same_in_columns_and_stacked_and_pages_without_a_keyboard() {
+    run(|| {
+        let earlier = "Vertrek\nHotel aan zee\nTerug\nOude regel";
+        let current = "Vertrek\nHotel in de stad\nTerug\n\nNieuw\nSlot";
+        for (width, scale) in [(1120, Scale::Percent100), (480, Scale::Percent100)] {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Reis", earlier.as_bytes());
+            host.borrow_mut().seed_named(0, b"Reis", current.as_bytes());
+            let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.resize(Viewport::new(width, 660, scale, 2).unwrap())
+                .unwrap();
+            ui.open(0).unwrap();
+            ui.begin_history().unwrap();
+            let mut seen = Vec::new();
+            loop {
+                for part in compared(&ui) {
+                    if !seen.contains(&part) {
+                        seen.push(part);
+                    }
+                }
+                let view = ui.view();
+                if !view.workspace.comparison().more() {
+                    break;
+                }
+                let generation = view.generation;
+                ui.activate_semantic(SemanticId::NextPage, generation)
+                    .unwrap();
+            }
+            // The focus never stays on a control that no longer works.
+            assert_eq!(ui.view().focus, Focus::Previous);
+            let part = |label: &str, value: &str| (label.to_string(), value.to_string());
+            let line =
+                |n: usize, kind: &str| part(&format!("{} {n} · {kind}", UI.compare_line), "");
+            assert_eq!(
+                seen,
+                [
+                    part(UI.compare, &format!("4 {}", UI.compare_more)),
+                    line(2, UI.compare_changed),
+                    part(UI.compare_current, "Hotel in de stad"),
+                    part(UI.compare_proposed, "Hotel aan zee"),
+                    line(4, UI.compare_changed),
+                    part(UI.compare_current, UI.compare_empty),
+                    part(UI.compare_proposed, "Oude regel"),
+                    line(5, UI.compare_only_current),
+                    part(UI.compare_current, "Nieuw"),
+                    line(6, UI.compare_only_current),
+                    part(UI.compare_current, "Slot"),
+                    part(UI.compare_whole, ""),
+                    part(UI.compare_same, "Vertrek"),
+                    part(UI.compare_same, "Terug"),
+                ],
+                "{width}"
+            );
+            assert_eq!(mutations(&host.borrow()), 0);
+        }
+    });
+}
+
+#[test]
+fn a_file_that_changed_is_compared_again_instead_of_restored() {
+    run(|| {
+        for selecting in [true, false] {
+            let host = Host::new();
+            host.borrow_mut().seed_named(0, b"Reis", b"Earlier");
+            host.borrow_mut().seed_named(0, b"Reis", b"Current");
+            let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+            let mut ui = controller(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            ui.open(0).unwrap();
+            ui.begin_history().unwrap();
+            assert_eq!(ui.view().proposed, Some("Earlier"));
+            host.borrow_mut().seed_named(0, b"Reis", b"Newer");
+            let before = mutations(&host.borrow());
+            if selecting {
+                ui.select_history(1).unwrap();
+            } else {
+                ui.restore_selected_history().unwrap();
+            }
+            // Nothing was restored. The same earlier version, now the second
+            // one, stands beside the text that is stored now.
+            assert_eq!(mutations(&host.borrow()), before);
+            assert_eq!(host.borrow_mut().bytes(0), b"Newer");
+            let view = ui.view();
+            assert_eq!(view.screen, Screen::History);
+            assert_eq!(view.status, Status::ComparedAgain);
+            assert_eq!(view.contents, Some("Newer"));
+            assert_eq!(view.proposed, Some("Earlier"));
+            assert_eq!(view.workspace.selected_history(), 2);
+            // The renewed decision is about the version that is shown.
+            ui.restore_selected_history().unwrap();
+            assert_eq!(host.borrow_mut().bytes(0), b"Earlier");
+            assert_eq!(ui.view().screen, Screen::Editor);
+            assert_eq!(ui.view().proposed, None);
+        }
     });
 }
 

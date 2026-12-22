@@ -1,5 +1,6 @@
 //! Scalar private-RAM tiles. No framebuffer mapping, device I/O or syscall.
 use crate::{
+    compare::{Kind, Line, Span},
     controller::{DocumentTool, Error as UiError, Focus, Screen, Status, View},
     design as d, text, Rect, Scale, Viewport, TILE_HEIGHT, TILE_WIDTH,
 };
@@ -9,6 +10,12 @@ use nieuw_os_graphics::tokens::{component::horizon_files as files, dark, light};
 use nieuw_os_graphics::{cursor, Canvas, Font, Icon, Rect as GraphicRect, Size, Weight};
 
 pub const MAX_TEXT_ROWS: usize = 48;
+/// Room for "Current" or "Proposed" before a stacked line, and the space
+/// between two columns.
+const COMPARE_TAG: u32 = 76;
+const COMPARE_GAP: u32 = 16;
+// The help of the version history names this number.
+const _: () = assert!(volume_core::HISTORY == 2);
 /// Fixed material nodes, pagination controls and one entry per domain object.
 pub const MAX_SEMANTIC_NODES: usize = 24 + volume_core::PER_DOMAIN;
 // Keep the opaque palette and key material together when switching themes.
@@ -467,6 +474,19 @@ impl Layout {
             layout.form_confirm.y -= d::ROW_PITCH;
             layout.form_cancel.width = panel.width - 2 * d::PANEL_INSET;
         }
+        if screen == Screen::History {
+            // `.btn` icon squares like the list pagers, beside the title.
+            layout.list_next = Rect {
+                x: panel.x + panel.width - d::PANEL_INSET - d::ICON_BUTTON,
+                y: panel.y + if compact { 2 } else { 12 },
+                width: d::ICON_BUTTON,
+                height: d::ICON_BUTTON,
+            };
+            layout.list_previous = Rect {
+                x: layout.list_next.x - d::ICON_BUTTON - d::BUTTON_GAP,
+                ..layout.list_next
+            };
+        }
         layout.preview = Rect {
             x: panel.x + d::PANEL_INSET,
             y: panel.y + if compact { 92 } else { 164 },
@@ -501,6 +521,18 @@ impl Layout {
                 + (index as u32 / columns) * d::ROW_PITCH,
             width,
             height: d::ROW_HEIGHT,
+        }
+    }
+    /// Whether both texts are stacked instead of side by side, the visual lines
+    /// of text and the width of one text.
+    pub fn comparison(self) -> (bool, usize, u32) {
+        let lines = (self.preview.height.saturating_sub(8) / d::LINE_HEIGHT).max(1) as usize;
+        let width = self.preview.width - 24;
+        if width < 496 || lines < 3 {
+            (true, lines, width - COMPARE_TAG)
+        } else {
+            // One line names the two columns.
+            (false, lines - 1, (width - COMPARE_GAP) / 2)
         }
     }
     pub fn history_slot(self, selector: usize) -> Rect {
@@ -2022,6 +2054,7 @@ impl<'a> Frame<'a> {
                 let parent = Some(SemanticId::Window);
                 let heading = match self.view.screen {
                     Screen::Rename => Some((rename_heading(self.view), None)),
+                    Screen::History => Some((UI.editor_versions, Some(UI.editor_restore_help))),
                     Screen::Filter => Some((UI.projects, Some(UI.browse))),
                     Screen::ConfirmPurge => Some((UI.fs_purge_title, Some(UI.fs_purge_warning))),
                     _ => None,
@@ -2108,6 +2141,29 @@ impl<'a> Frame<'a> {
                     }
                 }
                 if self.view.screen == Screen::History {
+                    let page = workspace.comparison();
+                    if page.top > 0 || page.more() {
+                        push(
+                            SemanticId::PreviousPage,
+                            parent,
+                            Role::Button,
+                            UI.compare_previous,
+                            None,
+                            l.list_previous,
+                            Some(Focus::Previous),
+                            page.top > 0,
+                        );
+                        push(
+                            SemanticId::NextPage,
+                            parent,
+                            Role::Button,
+                            UI.compare_next,
+                            None,
+                            l.list_next,
+                            Some(Focus::Next),
+                            page.more(),
+                        );
+                    }
                     if let Some(stat) = workspace.metadata() {
                         for i in 1..=stat.history_count.min(volume_core::HISTORY) {
                             push(
@@ -2126,16 +2182,91 @@ impl<'a> Frame<'a> {
                             );
                         }
                     }
+                    let texts = self
+                        .view
+                        .proposed
+                        .map(|proposed| (self.view.contents.unwrap_or(""), proposed));
                     push(
                         SemanticId::HistoryPreview,
                         parent,
-                        Role::Status,
-                        UI.editor_content,
-                        workspace.preview(),
+                        Role::Text,
+                        UI.compare,
+                        Some(match texts {
+                            Some(_) => workspace.comparison_summary.as_str(),
+                            None => UI.editor_no_preview,
+                        }),
                         l.preview,
                         None,
                         true,
                     );
+                    let (stacked, _, width) = l.comparison();
+                    for (at, line) in page.lines().iter().enumerate() {
+                        let Some((current, proposed)) = texts else {
+                            break;
+                        };
+                        let row = Rect {
+                            y: l.preview.y + 4 + (at as u32 + u32::from(!stacked)) * d::LINE_HEIGHT,
+                            height: d::LINE_HEIGHT,
+                            ..l.preview
+                        };
+                        let same = match line {
+                            Line::Text { row, .. } => row.kind == Kind::Same,
+                            // The comparison already says how many there are.
+                            Line::Differences => continue,
+                            Line::Whole | Line::Caption(_) => {
+                                push(
+                                    SemanticId::Comparison(at * 2),
+                                    parent,
+                                    Role::Heading,
+                                    match line {
+                                        Line::Whole => UI.compare_whole,
+                                        _ => workspace.comparison_captions[at].as_str(),
+                                    },
+                                    None,
+                                    row,
+                                    None,
+                                    true,
+                                );
+                                continue;
+                            }
+                        };
+                        for (side, text) in [current, proposed].into_iter().enumerate() {
+                            // An equal line is read once.
+                            if side == 1 && same {
+                                break;
+                            }
+                            let Some((first, last, span)) = page.part(at, side == 1) else {
+                                continue;
+                            };
+                            push(
+                                SemanticId::Comparison(at * 2 + side),
+                                parent,
+                                Role::Text,
+                                match side {
+                                    _ if same => UI.compare_same,
+                                    0 => UI.compare_current,
+                                    _ => UI.compare_proposed,
+                                },
+                                Some(if span.0 == span.1 {
+                                    UI.compare_empty
+                                } else {
+                                    &text[span.0..span.1]
+                                }),
+                                Rect {
+                                    x: if stacked || side == 0 {
+                                        row.x
+                                    } else {
+                                        row.x + 12 + width + COMPARE_GAP
+                                    },
+                                    y: row.y + (first - at) as u32 * d::LINE_HEIGHT,
+                                    width: if stacked || same { row.width } else { width },
+                                    height: (last + 1 - first) as u32 * d::LINE_HEIGHT,
+                                },
+                                None,
+                                true,
+                            );
+                        }
+                    }
                 }
                 if self.view.screen == Screen::Filter {
                     for i in 0..crate::workspace::FILTER_SLOTS {
@@ -2240,7 +2371,7 @@ impl<'a> Frame<'a> {
                         None,
                         l.form_confirm,
                         Some(Focus::RestoreHistory),
-                        workspace.preview().is_some() && self.view.can_save,
+                        self.view.proposed.is_some() && self.view.can_save,
                     );
                 }
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
@@ -2353,6 +2484,8 @@ pub enum Role {
     List,
     Button,
     ListItem,
+    /// Text to read; it takes no focus.
+    Text,
     TextEditor,
     Status,
     Dialog,
@@ -2396,6 +2529,8 @@ pub enum SemanticId {
     HistoryVersion(usize),
     RestoreHistory,
     HistoryPreview,
+    /// Visual line of the comparison times two, plus one for the proposed side.
+    Comparison(usize),
     Status,
     RecentlyDeleted,
     DeletedItem(u64),
@@ -2487,6 +2622,7 @@ pub fn status_label(status: Status) -> &'static str {
         Status::NeedsSave => UI.fs_needs_save,
         Status::CollectionSavedAssignmentFailed => UI.assignment_failed,
         Status::PreviewUnavailable => UI.fs_preview_unavailable,
+        Status::ComparedAgain => UI.fs_compared_again,
         Status::SearchNamesOnly => UI.fs_search_names_only,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only,
         Status::NotForProtected => UI.fs_not_for_protected,
@@ -2553,6 +2689,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::NeedsSave => UI.fs_needs_save_compact,
         Status::CollectionSavedAssignmentFailed => UI.fs_assignment_failed_compact,
         Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
+        Status::ComparedAgain => UI.fs_compared_again_compact,
         Status::SearchNamesOnly => UI.fs_search_names_only_compact,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only_compact,
         Status::NotForProtected => UI.fs_not_for_protected_compact,
@@ -2601,7 +2738,7 @@ impl Label {
             len: 0,
         }
     }
-    fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
     }
 }
@@ -2760,6 +2897,140 @@ impl Paint<'_> {
             );
         }
     }
+    /// The current text beside the selected earlier version.
+    fn comparison(&mut self, view: View<'_>, l: Layout) {
+        use core::fmt::Write;
+        let palette = self.colors.palette;
+        if l.preview.height < d::LINE_HEIGHT {
+            return;
+        }
+        self.outlined(l.preview, palette.background, palette.border, 8);
+        let workspace = view.workspace;
+        let x = l.preview.x + 12;
+        let current = view.contents.unwrap_or("");
+        let Some(proposed) = view.proposed else {
+            return self.wrapped(
+                x,
+                l.preview.y + 12,
+                UI.editor_no_preview,
+                l.preview.width - 24,
+                palette.muted,
+            );
+        };
+        let (stacked, _, width) = l.comparison();
+        let columns = if stacked {
+            [x + COMPARE_TAG; 2]
+        } else {
+            [x, x + width + COMPARE_GAP]
+        };
+        let names = [UI.compare_current, UI.compare_proposed];
+        let mut y = l.preview.y + 4;
+        if !stacked {
+            let chosen = workspace
+                .metadata()
+                .and_then(|stat| {
+                    let version = stat
+                        .history
+                        .get(workspace.selected_history().checked_sub(1)?)?;
+                    Some(version.revision)
+                })
+                .unwrap_or(0);
+            for (side, revision) in [view.revision, chosen].into_iter().enumerate() {
+                let mut name = Label::new();
+                let _ = write!(
+                    &mut name,
+                    "{} · {} {}",
+                    names[side], UI.editor_revision, revision
+                );
+                self.elided(
+                    columns[side],
+                    y + 4,
+                    name.as_str(),
+                    width,
+                    (Size::Small, Weight::Semibold),
+                    palette.muted,
+                );
+            }
+            y += d::LINE_HEIGHT;
+        }
+        let page = workspace.comparison();
+        for (at, line) in page.lines().iter().enumerate() {
+            let heading = match line {
+                Line::Differences => workspace.comparison_summary.as_str(),
+                Line::Whole => UI.compare_whole,
+                Line::Caption(_) => workspace.comparison_captions[at].as_str(),
+                Line::Text {
+                    row,
+                    current: left,
+                    proposed: right,
+                } => {
+                    let sides = [
+                        (current, *left, row.current),
+                        (proposed, *right, row.proposed),
+                    ];
+                    for (side, (text, part, whole)) in sides.into_iter().enumerate() {
+                        let Some(part) = part else {
+                            continue;
+                        };
+                        // Name the side once, where its text begins.
+                        if stacked && row.kind != Kind::Same && whole.map(|w| w.0) == Some(part.0) {
+                            self.small(x, y + 4, names[side], palette.muted);
+                        }
+                        self.compared(text, part, (columns[side], y, width), row.kind);
+                    }
+                    y += d::LINE_HEIGHT;
+                    continue;
+                }
+            };
+            self.elided(
+                x,
+                y + 4,
+                heading,
+                l.preview.width - 24,
+                (Size::Small, Weight::Semibold),
+                palette.text,
+            );
+            y += d::LINE_HEIGHT;
+        }
+        let mut range = Label::new();
+        let _ = write!(
+            &mut range,
+            "{} {}-{} {} {} · PgUp/PgDn",
+            UI.editor_lines,
+            page.top + 1,
+            page.top + page.lines().len(),
+            UI.editor_of,
+            page.total
+        );
+        self.elided(
+            l.preview.x,
+            l.preview.y + l.preview.height + 2,
+            range.as_str(),
+            l.preview.width,
+            (Size::Small, Weight::Regular),
+            palette.muted,
+        );
+    }
+    /// One visual line of compared text at `(x, y, width)`.
+    fn compared(&mut self, text: &str, (start, end): Span, at: (u32, u32, u32), kind: Kind) {
+        let (x, y, width) = at;
+        let scale = self.scale.factor();
+        if start == end && kind != Kind::Same {
+            return self.small(x, y + 4, UI.compare_empty, self.colors.palette.muted);
+        }
+        let metrics =
+            text::Proportional::new(self.font(Size::Body, Weight::Regular), width * scale);
+        for cell in metrics.cells(&text[start..end]) {
+            if !matches!(cell.character, '\r' | '\t') {
+                self.proportional_character(
+                    x * scale + (cell.position.x_64 / 64) as u32,
+                    y * scale,
+                    cell.character,
+                    self.colors.palette.text,
+                );
+            }
+        }
+    }
     fn workspace(&mut self, view: View<'_>, l: Layout, status: &str, area: Rect) {
         use core::fmt::Write;
         let palette = self.colors.palette;
@@ -2795,7 +3066,11 @@ impl Paint<'_> {
             panel.x + 16,
             panel.y + if compact { 8 } else { 12 },
             heading,
-            panel.width - 32,
+            if view.screen == Screen::History {
+                l.list_previous.x - panel.x - 24
+            } else {
+                panel.width - 32
+            },
             (
                 if compact { Size::Body } else { Size::Title },
                 Weight::Semibold,
@@ -2922,80 +3197,16 @@ impl Paint<'_> {
                         );
                     }
                 }
-                if l.preview.height >= d::LINE_HEIGHT {
-                    self.outlined(l.preview, palette.background, palette.border, 8);
-                    if let Some(text) = workspace.preview() {
-                        let metrics = text::Proportional::new(
-                            self.font(Size::Body, Weight::Regular),
-                            (l.preview.width - 24) * self.scale.factor(),
-                        );
-                        let rows = (l.preview.height.saturating_sub(8) / d::LINE_HEIGHT).max(1);
-                        let scroll = workspace.preview_scroll();
-                        for cell in metrics.cells(text) {
-                            if cell.position.row < scroll {
-                                continue;
-                            }
-                            if cell.position.row - scroll >= rows as usize {
-                                break;
-                            }
-                            if !matches!(cell.character, '\r' | '\n' | '\t') {
-                                self.proportional_character(
-                                    (l.preview.x + 12) * self.scale.factor()
-                                        + (cell.position.x_64 / 64) as u32,
-                                    (l.preview.y
-                                        + 4
-                                        + (cell.position.row - scroll) as u32 * d::LINE_HEIGHT)
-                                        * self.scale.factor(),
-                                    cell.character,
-                                    palette.text,
-                                );
-                            }
-                        }
-                        let total_rows = metrics.position(text, text.len()).row + 1;
-                        let mut range = Label::new();
-                        let _ = write!(
-                            &mut range,
-                            "{} {}-{} {} {} · PgUp/PgDn",
-                            UI.editor_lines,
-                            scroll + 1,
-                            (scroll + rows as usize).min(total_rows),
-                            UI.editor_of,
-                            total_rows
-                        );
-                        if workspace.preview_truncated() {
-                            range = Label::new();
-                            let _ = write!(
-                                &mut range,
-                                "{} · {} {} {} bytes · PgUp/PgDn",
-                                UI.editor_truncated,
-                                text.len(),
-                                UI.editor_of,
-                                workspace.preview_total()
-                            );
-                        }
-                        self.elided(
-                            l.preview.x,
-                            l.preview.y + l.preview.height + 2,
-                            range.as_str(),
-                            l.preview.width,
-                            (Size::Small, Weight::Regular),
-                            palette.muted,
-                        );
-                    } else {
-                        self.wrapped(
-                            l.preview.x + 12,
-                            l.preview.y + 12,
-                            UI.editor_no_preview,
-                            l.preview.width - 24,
-                            palette.muted,
-                        );
-                    }
+                self.comparison(view, l);
+                let page = workspace.comparison();
+                if page.top > 0 || page.more() {
+                    self.page_arrows(&l, view.focus, page.top, page.lines().len(), page.total);
                 }
                 self.shaped(
                     l.form_confirm,
                     UI.editor_restore,
                     view.focus == Focus::RestoreHistory,
-                    workspace.preview().is_some() && view.can_save,
+                    view.proposed.is_some() && view.can_save,
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
                 );
