@@ -30,6 +30,8 @@ version = "0.1.0"
 name = "auth-core"
 version = "0.1.0"
 dependencies = [
+ "keyring-core",
+ "nieuw-os-tpm-crb",
  "subtle",
  "zeroize",
 ]
@@ -563,6 +565,9 @@ version = "0.1.0"
 [[package]]
 name = "nieuw-os-tpm-crb"
 version = "0.1.0"
+dependencies = [
+ "zeroize",
+]
 
 [[package]]
 name = "nieuw-os-usb-core"

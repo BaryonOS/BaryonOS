@@ -1218,6 +1218,8 @@ fn closed_documents_change_without_touching_the_open_one() {
             let own = e.draft().unwrap().loaded_revision;
             assert_eq!(e.delete_closed(0, own), Err(Error::InvalidRequest));
             assert_eq!(e.rename_closed(1, r + 1, b"b"), Err(Error::Conflict));
+            let beyond = e.read_piece(1, r, usize::MAX, &mut [0]);
+            assert_eq!(beyond, Err(Error::InvalidRequest));
             assert_eq!(e.rename_closed(1, r, b""), Err(Error::InvalidRequest));
             assert_eq!(e.rename_closed(1, r, b"b"), Ok(r + 1));
             assert_eq!(e.delete_closed(1, r + 1), Ok(r + 2));

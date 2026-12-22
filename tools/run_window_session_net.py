@@ -235,7 +235,7 @@ SERVING_FAULT = 2
 
 
 # The last chunk of the system domain, which no record in settings-write-fail uses.
-_FREE = (volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
+_FREE = (volume_disk.FIRST + volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
 LEFTOVER = slice(_FREE, _FREE + volume_disk.CHUNK)
 
 
