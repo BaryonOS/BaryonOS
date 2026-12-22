@@ -1358,7 +1358,8 @@ fn a_grant_hides_the_older_versions() {
         bound(&mut s, &mut d, 0, APP).stat(0).unwrap().history_count,
         0
     );
-    let (h, data) = read(0, 1, 1);
+    // The selector picks the older version of the current revision.
+    let (h, data) = read(0, 2, 1);
     assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
     refused(&mut s, &mut d, APP, &(h, data), Status::Access);
 }
