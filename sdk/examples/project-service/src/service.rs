@@ -94,7 +94,8 @@ fn main() -> ! {
         config.random.peer,
         POLLS,
     )
-    .unwrap_or_else(|_| fail(12));
+    .unwrap_or_else(|_| fail(12))
+    .in_epoch(config.epoch);
     let mut rng = |out: &mut [u8]| fill(&mut entropy, out);
     let [mut draft, mut original, mut staging] = [(); 3].map(|()| vec![0; volume_core::MAX_LENGTH]);
 
