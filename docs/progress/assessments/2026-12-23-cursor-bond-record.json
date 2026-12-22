@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "b19edaea82a1d17507a57cd7691a7612518d72e6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cursor-bond-record",
+  "task": "Record the owner's decision on the cursor default (Bond)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. ADR-CURSOR-BOND-20261222 records the owner's choice of 22 December 2026 and amends ADR-CURSOR-BARYON-E-20261218. Also corrects one stale line on the default language in RECOVERY-UX.md. Documentation only; the native cursor still draws the interim shapes."
+}
