@@ -98,6 +98,29 @@ class DesignTokenGenerator(unittest.TestCase):
         source["motion"]["reduce_still"] = ["invented"]
         self.assert_rejected(source, "unknown duration invented")
 
+    def test_components_keep_the_three_motion_profiles(self):
+        """Acceptance at source level (DESIGN-SYSTEM section 12): under Reduced nothing moves and no loop runs."""
+        css = (gen.ROOT / "ui/design/system/components.css").read_text(encoding="utf-8")
+        timed = set(re.findall(r"([\w-]+) (?:calc\()?var\(--motion-duration-", css))
+        # A transition may take a motion time bare only for colour and opacity.
+        bare = set(re.findall(r"([\w-]+) var\(--motion-duration-", css)) - {"ds-halo", "ds-orbit", "ds-rise", "ds-spin", "ds-sweep"}
+        self.assertEqual(bare, {"background-color", "border-color", "opacity"})
+        self.assertEqual(timed - bare, {"transform", "width", "ds-halo", "ds-orbit", "ds-rise", "ds-spin", "ds-sweep"})
+        for moving in ("transform", "width"):
+            self.assertIn(f"{moving} calc(var(--motion-duration-", css)
+        # Every animated component is named in the Reduced and None rules.
+        animated = {m[1] for m in re.finditer(r"(\.ds-[\w-]+)(?:\[[^\]]*\])?(?:::before)? \{[^{}]*animation: ds-", css)}
+        self.assertEqual(animated, {".ds-spinner", ".ds-node", ".ds-ask", ".ds-menu", ".ds-toast", ".ds-dialog",
+                                    ".ds-progress-bar", ".ds-empty-sat"})
+        rules = [line for line in css.splitlines() if line.lstrip().startswith(("[data-motion=", ":is(.ds-"))]
+        reduce = " ".join(line for line in rules if 'data-motion="none"' not in line)
+        none = " ".join(line for line in rules if 'data-motion="none"' in line)
+        for name in animated:
+            self.assertIn(name, reduce)
+            self.assertIn(name, none)
+        self.assertIn("@keyframes ds-fade { from { opacity: 0; } }", css)
+        self.assertNotIn("ds-fade !important", css)  # the contrast theme must still be able to remove the fade
+
     def test_unknown_token_in_axis_is_rejected(self):
         source = copy.deepcopy(self.source)
         self.first_rule(source, "stimulus")["decls"][0].append(["--color-invented", "#000"])

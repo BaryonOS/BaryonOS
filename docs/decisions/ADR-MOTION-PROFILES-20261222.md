@@ -29,4 +29,6 @@
 
 **Not changed by this record:** the native shell stores reduced motion as one on or off value (`sdk/examples/window-session`). On is Reduced and off is Normal. Storing None needs more than one bit and is work for the native settings record. No native code reads `motion_reduce` today, so no native behaviour changes with this record.
 
+**Rollback:** Revert the change that carries this record. The token generator then writes the earlier blocks again: every duration 0 ms under `reduce`, and no `none` profile. No native code and no stored value depends on it. A person who wants the earlier behaviour without a revert chooses None.
+
 **Evidence kind:** this is a decision and a change of design tokens. The token check and its unit tests ran. No native build and no test with people is claimed here.

@@ -271,7 +271,7 @@ $('#type-scale').innerHTML = TYPE.map(([r, s]) => {
 
 // ---------- behaviour ----------
 const motion = $('#motion-toggle')
-motion.setAttribute('aria-checked', root.dataset.motion === 'reduce')
+motion.setAttribute('aria-checked', ['reduce', 'none'].includes(root.dataset.motion))
 
 const menuOf = (btn) => document.getElementById(btn.getAttribute('aria-controls'))
 function setMenu(btn, open, focus) {

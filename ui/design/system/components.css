@@ -502,14 +502,15 @@
    full, the base styles. reduce: nothing moves, every loop is removed and rests in its static form, and what appears (menu, prompt,
    dialog, toast) fades in with opacity only for at most 140 ms (tokens); a property that moves multiplies its time by --motion-move,
    which is 0 here. none: durations are 0 ms and every animation is removed. The device preference gives reduce; data-motion="full" and
-   data-motion="none" are the user's deliberate choice over it (section 21.4). */
+   data-motion="none" are the user's deliberate choice over it (section 21.4). The two ds-fade rules carry no !important, so the
+   contrast theme below still removes the entrance: with contrast nothing fades. */
 @keyframes ds-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat):not([data-motion="full"] *), .ds-node:not([data-motion="full"] *)::before { animation: none !important; }
-  :is(.ds-menu, .ds-ask, .ds-dialog, .ds-toast):not([data-motion="full"] *) { animation-name: ds-fade !important; }
+  :is(.ds-menu, .ds-ask, .ds-dialog, .ds-toast):not([data-motion="full"] *) { animation-name: ds-fade; }
 }
 [data-motion="reduce"] :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat), [data-motion="reduce"] .ds-node::before { animation: none !important; }
-[data-motion="reduce"] :is(.ds-menu, .ds-ask, .ds-dialog, .ds-toast) { animation-name: ds-fade !important; }
+[data-motion="reduce"] :is(.ds-menu, .ds-ask, .ds-dialog, .ds-toast) { animation-name: ds-fade; }
 [data-motion="none"] :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat, .ds-menu, .ds-ask, .ds-dialog, .ds-toast), [data-motion="none"] .ds-node::before { animation: none !important; }
 
 /* ---------- contrast increased (ds-1.1): 2 px edges on bordered controls and frames (tokens raise text and lines) ---------- */
