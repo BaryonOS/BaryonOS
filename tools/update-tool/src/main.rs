@@ -14,10 +14,10 @@ use std::{
 };
 use update_core::{
     image_sector, manifest_for, manifest_sector, recovery_image_sector, recovery_manifest_sector,
-    verify_image, verify_manifest, verify_role, Header, Manifest, SigningKeys, TrustAnchors,
-    ED25519_PUBLIC, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MAX_IMAGE_LEN, MLDSA65_PUBLIC,
-    RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, STORE_SECTORS, TARGET_KERNEL,
-    TARGET_RECOVERY,
+    verify_image, verify_role, Header, Manifest, SigningKeys, TrustAnchors, ED25519_PUBLIC,
+    HEADER_COPY_SECTOR, HEADER_SECTOR, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MAX_IMAGE_LEN,
+    MLDSA65_PUBLIC, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, STORE_SECTORS,
+    TARGET_KERNEL, TARGET_RECOVERY,
 };
 
 type Options = BTreeMap<String, String>;
@@ -37,7 +37,8 @@ const USAGE: &str = "usage:
   update-tool sign --keys DIR --label LABEL --image FILE --version N [--min-version M]
        [--role release|recovery] --out FILE
   update-tool verify --keys DIR --label LABEL --manifest FILE [--image FILE]
-  update-tool verify-pinned --manifest FILE [--image FILE]
+       [--role release|recovery]
+  update-tool verify-pinned --manifest FILE [--image FILE] [--role release|recovery]
   update-tool pack --out FILE --active A|B [--generation N]
        [--slot-a-manifest FILE --slot-a-image FILE] [--slot-b-manifest FILE --slot-b-image FILE]
        [--inbox-manifest FILE --inbox-image FILE]
@@ -286,16 +287,24 @@ fn verify(options: &Options) -> Result<(), String> {
     let anchors = load_anchors(options)?;
     let manifest_path = PathBuf::from(required(options, "manifest")?);
     let bytes = read_exact(&manifest_path, MANIFEST_LEN)?;
-    let manifest = verify_manifest(bytes.as_slice().try_into().unwrap(), &anchors)
-        .map_err(|r| format!("REJECTED:{}", reject_name(r)))?;
+    let manifest = verify_role(
+        bytes.as_slice().try_into().unwrap(),
+        &anchors,
+        role(options)?,
+    )
+    .map_err(|r| format!("REJECTED:{}", reject_name(r)))?;
     verify_bundle(options, manifest)
 }
 
 fn verify_pinned(options: &Options) -> Result<(), String> {
     let path = PathBuf::from(required(options, "manifest")?);
     let bytes = read_exact(&path, MANIFEST_LEN)?;
-    let manifest = update_core::test_policy::verify_manifest(bytes.as_slice().try_into().unwrap())
-        .map_err(|r| format!("REJECTED:{}", reject_name(r)))?;
+    let bytes = bytes.as_slice().try_into().unwrap();
+    let manifest = match role(options)? {
+        TARGET_RECOVERY => update_core::test_policy::verify_recovery(bytes),
+        _ => update_core::test_policy::verify_manifest(bytes),
+    }
+    .map_err(|r| format!("REJECTED:{}", reject_name(r)))?;
     verify_bundle(options, manifest)
 }
 
@@ -338,7 +347,8 @@ fn pack(options: &Options) -> Result<(), String> {
         generation: number(options, "generation", Some(1))?,
     };
     let mut store = vec![0u8; STORE_SECTORS as usize * SECTOR];
-    place(&mut store, 0, &header.encode());
+    place(&mut store, HEADER_SECTOR, &header.encode());
+    place(&mut store, HEADER_COPY_SECTOR, &header.encode());
     for (name, manifest_at, image_at, target) in [
         ("slot-a", manifest_sector(0), image_sector(0), TARGET_KERNEL),
         ("slot-b", manifest_sector(1), image_sector(1), TARGET_KERNEL),

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "ee1cf9af9580b0a633d3d0816590c19d0dab2753",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/volume-project-domain",
+  "task": "Add volume domain 3 for protected projects (table v5): format, service ingress, client library, independent reader and decision record.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests only; no image grants the larger scope yet, so no criterion changes."
+}

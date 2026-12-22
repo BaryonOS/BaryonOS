@@ -102,10 +102,14 @@ signature.
 | 131108–163875 | recovery slot 0 image |
 | 163876–163882 | recovery slot 1 manifest |
 | 163883–196650 | recovery slot 1 image |
+| 196651 | header copy, used only to find the store when sector 0 is lost |
 
-Total 196 651 sectors (approx. 96 MiB). The update service's block grant ends
+Total 196 652 sectors (approx. 96 MiB). The update service's block grant ends
 at sector 131 100, so only the loader can write a recovery slot
-(ADR-B03-RECOVERY-SLOTS-20261222). A store with header version 1 is refused.
+and the service cannot remove the header copy (ADR-B03-RECOVERY-SLOTS-20261222).
+The update service refuses a header of version 1. The loader reports it as
+`BOOT:HEADER:REJECTED:FORMAT` and tries slot A first, as for any unusable
+header; the image still has to verify.
 
 The header carries no signature; it is a hint. Fixed positions are
 checked by loader and service against this table (no trust in

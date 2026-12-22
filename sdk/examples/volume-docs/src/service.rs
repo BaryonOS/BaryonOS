@@ -2,8 +2,9 @@
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
 //! Native M6e volume service. It owns exactly one scoped block capability
-//! and two (three with the system domain) kernel-bound ingress endpoints; the
-//! endpoint a request arrives on is its only domain authority. All volume policy lives in `volume-core`.
+//! and two kernel-bound ingress endpoints (three with the system domain, four
+//! with protected projects); the endpoint a request arrives on is its only
+//! domain authority. All volume policy lives in `volume-core`.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("volume-service is only for the Baryon OS x86_64-unknown-none target");
@@ -94,7 +95,7 @@ use volume_core::{
     foreign,
     service::{Binding, Service},
     table::Table,
-    upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4,
+    upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
 };
 
 fn evidence(service: &Service) {
@@ -222,29 +223,46 @@ pub extern "C" fn _start() -> ! {
         _ => startup_error(Status::Invalid),
     };
     let device = BlockDevice::from_handle(handle(support::word(48)));
-    // Optional third ingress for the system domain (desktop settings, #1198):
-    // words 144 receive, 152 reply send and 184 client PID, all zero = absent.
-    let system = [support::word(144), support::word(152), support::word(184)];
-    let ingresses = if system == [0; 3] { 2 } else { 3 };
-    // Absent, the second ingress's words fill the unused third entry.
-    let at = |third: u64, second: u64| support::word(if ingresses == 3 { third } else { second });
+    // Optional ingresses, each as receive, reply send and client PID; all zero
+    // = absent. The system domain (desktop settings, #1198), then protected
+    // projects, which need the system domain.
+    let optional = [[144, 152, 184], [264, 272, 280]].map(|words| words.map(support::word));
+    let ingresses = match optional {
+        [[0, 0, 0], [0, 0, 0]] => 2,
+        [_, [0, 0, 0]] => 3,
+        [[0, 0, 0], _] => startup_error(Status::Invalid),
+        _ => 4,
+    };
+    // Absent, the second ingress's words fill the unused entries.
+    let at = |domain: usize, word: usize, second: u64| {
+        if domain < ingresses {
+            optional[domain - 2][word]
+        } else {
+            support::word(second)
+        }
+    };
     let roots = [
         ReceiveEndpoint::from_handle(handle(support::word(56))),
         ReceiveEndpoint::from_handle(handle(support::word(80))),
-        ReceiveEndpoint::from_handle(handle(at(144, 80))),
+        ReceiveEndpoint::from_handle(handle(at(2, 0, 80))),
+        ReceiveEndpoint::from_handle(handle(at(3, 0, 80))),
     ];
     let conditions = roots.map(WaitCondition::receive);
     let replies = [
         SendEndpoint::from_handle(handle(support::word(88))),
         SendEndpoint::from_handle(handle(support::word(72))),
-        SendEndpoint::from_handle(handle(at(152, 72))),
+        SendEndpoint::from_handle(handle(at(2, 1, 72))),
+        SendEndpoint::from_handle(handle(at(3, 1, 72))),
     ];
-    let clients = [support::word(160), support::word(168), at(184, 168)];
+    let clients = [
+        support::word(160),
+        support::word(168),
+        at(2, 2, 168),
+        at(3, 2, 168),
+    ];
     if epoch == 0
         || clients.contains(&0)
-        || clients[0] == clients[1]
-        || ingresses == 3 && clients[2] == clients[0]
-        || ingresses == 3 && clients[2] == clients[1]
+        || (1..ingresses).any(|i| clients[..i].contains(&clients[i]))
     {
         startup_error(Status::Invalid);
     }
@@ -275,12 +293,12 @@ pub extern "C" fn _start() -> ! {
         // sole block handle while serving.
         let _ = native::close(handle(probe));
     }
-    // A third ingress means the v4 scope: an unmarked volume must then be
-    // zero through the private pool and the extension too.
-    let sectors = if ingresses == 3 {
-        VOLUME_SECTORS_V4
-    } else {
-        VOLUME_SECTORS
+    // A third ingress means the v4 scope, a fourth the v5 scope: an unmarked
+    // volume must then be zero through the private pools and extensions too.
+    let sectors = match ingresses {
+        2 => VOLUME_SECTORS,
+        3 => VOLUME_SECTORS_V4,
+        _ => VOLUME_SECTORS_V5,
     };
     // With a head check, data in a scope that was never ours is refused
     // like a foreign head instead of stopping the service as Corrupt.
@@ -340,10 +358,10 @@ struct ServeContext {
     epoch: u64,
     idle_wait: bool,
     ingresses: usize,
-    roots: [ReceiveEndpoint; 3],
-    conditions: [WaitCondition; 3],
-    replies: [SendEndpoint; 3],
-    clients: [u64; 3],
+    roots: [ReceiveEndpoint; 4],
+    conditions: [WaitCondition; 4],
+    replies: [SendEndpoint; 4],
+    clients: [u64; 4],
     fault: fault::Arm,
 }
 

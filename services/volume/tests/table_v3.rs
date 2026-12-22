@@ -482,7 +482,7 @@ fn table_validate_bounds_the_revision_by_the_domain_clock_plus_excess() {
         let mut t = installed();
         t.generation = 2;
         t.request_id = 2;
-        t.clocks = [1, 1, 0];
+        t.clocks = [1, 1, 0, 0];
         let entry = &mut t.entries[0];
         entry.revision = revision;
         entry.current = version(revision, 0);
@@ -559,8 +559,8 @@ fn unknown_table_versions_are_refused_on_a_plain_copy() {
     // Format 3 with all provenance zero is a valid v3 copy (2.2, 3).
     control.format = VERSION_V3;
     assert_eq!(mount(control), Ok(control));
-    // 4 is table v4 now (tests/table_v4.rs pins how a v2/v3 reader refuses it).
-    for format in [0, 1, 5, u16::MAX] {
+    // 4 and 5 are table v4 and v5 now (tests/table_v4.rs).
+    for format in [0, 1, 6, u16::MAX] {
         let mut t = plain();
         t.format = format;
         assert_eq!(mount(t), Err(Status::Corrupt), "format {format}");
@@ -653,8 +653,8 @@ fn corrupt_provenance_fields_are_refused_on_mount() {
         assert_eq!(mount(t), Ok(t), "control: {label}");
     }
     let cases: [(&str, Edit); 20] = [
-        // Version 4 is table v4 now; 5 is the first unknown version.
-        ("1: table version 5", |t| t.format = 5),
+        // Versions 4 and 5 exist now; 6 is the first unknown version.
+        ("1: table version 6", |t| t.format = 6),
         ("2: installed = 4", |t| {
             let entry = &mut t.entries[0];
             entry.installed = 4;

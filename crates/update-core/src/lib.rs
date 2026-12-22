@@ -66,7 +66,11 @@ pub const RECOVERY_0_MANIFEST: u32 = SERVICE_SECTORS;
 pub const RECOVERY_0_IMAGE: u32 = RECOVERY_0_MANIFEST + MANIFEST_SECTORS;
 pub const RECOVERY_1_MANIFEST: u32 = RECOVERY_0_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const RECOVERY_1_IMAGE: u32 = RECOVERY_1_MANIFEST + MANIFEST_SECTORS;
-pub const STORE_SECTORS: u32 = RECOVERY_1_IMAGE + IMAGE_CAPACITY_SECTORS;
+/// Second header, outside the update service's grant: a store whose sector 0 is
+/// lost is still found, so recovery stays reachable. It only locates the store;
+/// its slot hint is never read.
+pub const HEADER_COPY_SECTOR: u32 = RECOVERY_1_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const STORE_SECTORS: u32 = HEADER_COPY_SECTOR + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reject {
@@ -693,10 +697,10 @@ mod tests {
         assert_eq!(recovery_manifest_sector(1), 163_876);
         assert_eq!(
             recovery_image_sector(1) + IMAGE_CAPACITY_SECTORS,
-            STORE_SECTORS
+            HEADER_COPY_SECTOR
         );
-        assert_eq!(STORE_SECTORS, 196_651);
-        // A store of the first layout is refused, not reinterpreted.
+        assert_eq!(STORE_SECTORS, 196_652);
+        // A header of the first layout is refused, not reinterpreted.
         let mut version_1 = bytes;
         version_1[8] = 1;
         assert_eq!(Header::decode(&version_1), Err(Reject::Format));

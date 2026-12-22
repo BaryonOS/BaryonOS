@@ -1759,9 +1759,10 @@ evidence = ["s08-storage-resilience-report"]
 path = ".github/workflows/volume-acceptance.yml"
 owner = "ci-owner"
 granularity = "workflow"
-events = ["workflow_dispatch", "pull_request", "merge_group"]
+events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md:94", anchor = "Space reuse and scalable volumes**" }, { cite = "tests/test_ci_workflows.py:1160", anchor = "self.workflows[\".github/workflows/volume-acceptance.yml\"][\"jobs\"][\"m6e\"]" }]
 trigger.pull_request = { paths = ["tools/**", "kernel/**", "boot/**", "userspace/**", "services/**", "drivers/**", "crates/**", ".cargo/**", "sdk/**", "ui/**", "experiments/**", "tests/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/volume-acceptance.yml", ".github/actions/**", ".github/actions/preserve-evidence/**"] }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
 [[workflow.job]]
