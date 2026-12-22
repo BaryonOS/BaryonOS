@@ -99,7 +99,7 @@ jobs:
         run: |
           set -o pipefail
           python3 -B -u tools/run_policy_ingress.py 2>&1 | tee build/policy-ingress.txt
-      - name: Product TPM modes and signed recovery slots in the loader (14 cases, emulated TPM)
+      - name: Product TPM modes and signed recovery slots in the loader (15 cases, emulated TPM)
         # The runner clears build/run/product-boot. Every store takes about 100 MB; df shows what is left.
         timeout-minutes: 15
         run: |

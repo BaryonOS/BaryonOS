@@ -5,5 +5,5 @@
   "branch": "claude/product-boot-gate",
   "task": "Run the product boot cases in the signed-updates workflow",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The signed-updates job also runs the 14 product boot cases with an emulated TPM. TEST profiles only. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. The signed-updates job also runs the 15 product boot cases with an emulated TPM. TEST profiles only. No criterion or acceptance requirement changes."
 }
