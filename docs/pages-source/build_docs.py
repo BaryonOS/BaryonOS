@@ -44,7 +44,7 @@ GROUPS = {
         ("project", "About Baryon OS", "Why the project exists, what the name means and what makes the OS independent."),
         ("mission", "Mission and vision", "The European research question, the mission it produced and the future experience being pursued."),
         ("independence", "European independence", "What independence means at each layer, from daily use to hosting, and where dependencies remain."),
-        ("fit", "Is Baryon OS for me?", "A direct suitability guide for curious visitors, testers, contributors and daily-use seekers."),
+        ("fit", "Is Baryon OS for me?", "Who the project is useful for today, who should wait, and what the licence allows."),
         ("capabilities", "Planned capabilities", "The intended product experience, from everyday apps to storage, networking and recovery."),
         ("choices", "Why these choices?", "The main product and technology decisions explained in everyday language and linked to their evidence."),
         ("progress", "Roadmap and evidence", "How development progress is measured and how to interpret the available evidence."),
@@ -67,7 +67,7 @@ GROUPS = {
         ("research", "Research tracks", "Explore work on local AI, post-quantum protection and quantum-circuit simulation."),
     ],
     "Try and verify": [
-        ("try", "Try the development build", "How to start a bounded QEMU experiment without treating it as an installer."),
+        ("try", "The development build", "What the isolated QEMU route shows, and the written licence that building or running it requires."),
         ("hardware", "Hardware and release readiness", "Why virtual-machine progress differs from PC support and a maintained release."),
         ("testing", "Testing and evidence", "What host, build, QEMU, physical-hardware and human evidence can establish."),
     ],
@@ -362,8 +362,7 @@ def main():
     outputs = pages | assets
     if args.check:
         stale = [path for path, content in outputs.items() if not path.is_file() or path.read_text(encoding="utf-8") != content]
-        expected_docs = {path for path in pages if DOCS_OUTPUT in path.parents}
-        unexpected = set(DOCS_OUTPUT.rglob("index.html")) - expected_docs
+        unexpected = set(SITE.rglob("index.html")) - set(pages)
         if stale or unexpected:
             for path in sorted(set(stale) | unexpected):
                 print(f"Stale or unexpected visitor page: {path.relative_to(SITE)}")

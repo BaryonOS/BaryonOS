@@ -1,6 +1,6 @@
 <h2>What is Haven?</h2>
 <p>Haven is the planned app store and distribution environment of Baryon OS, for the project's own apps and for external developers. It extends the existing package, source, installation, permission and update design. It adds no second package format and no second permission system.</p>
-<p><strong>Status: planned.</strong> The decision was accepted on 22 December 2026. No native store exists yet, and a browser prototype of the design is not evidence that the store works.</p>
+<p><strong>Status: planned.</strong> The decision was accepted on 22 December 2026. No native store exists yet, and a browser prototype of the design is not evidence that the store works. Free apps from one managed source come first; external developers, reviews, family functions and purchases follow after the first professional release.</p>
 
 <h2>Which rules are fixed?</h2>
 <p>The decision fixes these rules for the design:</p>
@@ -13,7 +13,7 @@
 </ul>
 
 <h2>Does Haven take payments?</h2>
-<p>No. The design covers paid apps, purchases that can be restored or refunded, a spending limit and approval of a purchase by an adult in a family. No build handles real money. Where a test build shows a purchase, it uses test money in an isolated environment and says so in the interface.</p>
+<p>No. The design covers paid apps, purchases that can be restored or refunded, a spending limit and approval of a purchase by an adult in a family. No build handles real money, and no purchase function exists. The decision allows only test money, in an isolated environment and labelled as a test, until legal, financial and privacy reviews have passed and the project owner activates payments.</p>
 
 <h2>What exists today?</h2>
 <p><strong>Status: experimental.</strong> The repository contains the parts that Haven is meant to reuse, as libraries tested on a development computer:</p>
@@ -25,7 +25,7 @@
 <p>The limit is integration. Durable registration of sources, a native installation service, the store itself, starting an installed app from it, and reviewing or revoking permissions per app in Settings are not built.</p>
 
 <h2>How do system updates relate to Haven?</h2>
-<p>They stay separate. System updates are designed to come through the signed update store, which is not part of Haven.</p>
+<p>They stay separate. System updates come through the signed update store, which has accepted evidence in a virtual machine and is not part of Haven.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-HAVEN-STORE-20261222.md">Haven decision record <span aria-hidden="true">↗</span></a>
