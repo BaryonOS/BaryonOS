@@ -6,18 +6,27 @@
 and the desktop comes from release slot A or, when that slot is damaged, from a
 recovery slot. The verdict on the running desktop is that of
 `run_window_session_net.py --case no-nic`. The TEST recovery image is the same
-desktop under the recovery role, not a restricted recovery environment. TEST
-keys and disposable images only; no network device, no TPM."""
+desktop under the recovery role, not a restricted recovery environment.
+
+The `trial` chain starts the desktop as an update on an enrolled swtpm
+(ADR-B03-KERNEL-TRIAL-CONFIRM-20261222): the kernel closes an attempt that is not
+healthy and resets, confirms the healthy one, and the loader finalizes it. TEST
+keys and disposable images only; no network device."""
 from __future__ import annotations
 import argparse
+import hashlib
+import re
 import shutil
+import struct
 import sys
 from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import run_product_boot as rpb
+import run_tpm
 import run_window_session_net as net
+import tpm_seed
 import update_disk as disk
 import volume_disk
 
@@ -32,6 +41,16 @@ CASES = {
 }
 
 
+TRIAL_LINE = re.compile(rb"^UPDATE:TRIAL:(.*)$", re.MULTILINE)
+# Per boot of the trial chain: the volume, the loader lines, the trial lines of the kernel, and whether the
+# desktop keeps running. A volume that cannot be served makes the first attempt unhealthy.
+TRIAL = [
+    ("corrupt", [*rpb.INSTALLED, *rpb.trial(2, 1)], [b"ATTEMPT:%020d" % 1, b"UNHEALTHY"], False),
+    ("empty", [*rpb.trial(3, 2)], [b"ATTEMPT:%020d" % 2, b"CONFIRMED"], True),
+    ("empty", [rpb.RETIRED, *rpb.final(3)], [], True),
+]
+
+
 def split(serial: bytes) -> tuple[list[str], bytes]:
     """The loader's decision lines and the output of the system it started."""
     decision, found, rest = serial.partition(SIGNED)
@@ -39,32 +58,32 @@ def split(serial: bytes) -> tuple[list[str], bytes]:
             rest if found else b"")
 
 
-def verdict(serial: bytes, lines: list[str]) -> tuple[bool, str | None]:
+def verdict(serial: bytes, lines: list[str], trial: tuple[bytes, ...] = (), tpm: str = "none",
+            runs: bool = True) -> tuple[bool, str | None]:
     decision, desktop = split(serial)
     if decision != lines:
         return False, f"loader lines {decision}"
-    return net.evaluate_product("no-nic", desktop, feature=FEATURE)
+    if TRIAL_LINE.findall(desktop) != list(trial):
+        return False, f"trial lines {TRIAL_LINE.findall(desktop)}"
+    return net.evaluate_product("no-nic", desktop, feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
-def run_case(name: str, env: dict, qemu: str, variables: bytes, roms: tuple, timeout: int, frozen: str) -> dict:
-    mutation, lines = CASES[name]
-    directory = rpb.OUT / f"desktop-{name}"
+def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
+         report: dict, lines: list[str], trial: tuple[bytes, ...] = (), runs: bool = True, enrollment: bytes | None = None,
+         control: Path | None = None) -> tuple[bytes, bytes]:
+    """One boot of the update store and the UEFI variables in `state`; returns both as the boot left them."""
     directory.mkdir()
     shutil.copytree(rpb.OUT / "esp-desktop", directory / "esp")
+    if enrollment is not None:
+        (directory / "esp/ENROLL").write_bytes(enrollment)
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
-    (directory / "OVMF_VARS.fd").write_bytes(variables)
-    volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(FEATURE))
-    rpb.pack(env, directory / "store.img", ("a",), "A")
-    store = bytearray((directory / "store.img").read_bytes())
-    rpb.place(store, "A", "d1")
-    rpb.place(store, "recovery-0", "d2")
-    if mutation:
-        rpb.ru.mutate(store, [(mutation, "A", 1000)])
-    (directory / "store.img").write_bytes(store)
+    (directory / "store.img").write_bytes(state[0])
+    (directory / "OVMF_VARS.fd").write_bytes(state[1])
+    volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
     # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
     esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
-            "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if name == "recovery"
+            "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
            else ["-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"])
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none",
@@ -79,35 +98,67 @@ def run_case(name: str, env: dict, qemu: str, variables: bytes, roms: tuple, tim
                "-device", VOLUME_DEVICE,
                "-drive", "if=none,id=store,format=raw,cache=writeback,file=store.img",
                "-device", "virtio-blk-pci,drive=store,id=storeblk,addr=0x9"]
-    report = dict(schema_version=1, case=name, source_sha256=frozen, expected=lines, passed=False,
-                  command=qemu_report_command(command), run_directory=build_reference(directory, BUILD))
-    try:
-        boot = net.stopped_boot("no-nic", command, directory, env, timeout,
-                                lambda _case, serial, _evidence: verdict(serial, lines),
-                                # The loader names the lost release slots with BOOT:FAIL before it starts recovery;
-                                # a loader that halts ends QEMU itself.
-                                lambda serial: net.FAILURE.search(split(serial)[1]))
-        report.update(loader=split(boot["serial"])[0], raw_qemu_exit=boot["returncode"], duration_s=boot["duration_s"])
-        passed, error = verdict(boot["serial"], lines)
-        if not passed or boot["control_error"] or not (boot["alive"] and boot["settle_completed"]):
-            raise ValueError(error or boot["control_error"] or "the desktop ended before it settled")
-        if (directory / "store.img").read_bytes() != store:
-            raise ValueError("the update store changed")
-        if rpb.floor_records((directory / "OVMF_VARS.fd").read_bytes()) != rpb.floor_records(variables):
-            raise ValueError("the version floor changed")
-        report["passed"] = source_hash() == frozen
-    except Exception as error:
-        report["error"] = report_error(error)
-    save_json(rpb.OUT / f"desktop-{name}.json", report)
-    print(f"signed desktop {name}: passed={report['passed']} {report.get('error', '')}")
-    return report
+    if control is not None:
+        command += net.tpm_args(control, directory)
+    tpm = "none" if control is None else "swtpm-crb"
+    report.update(expected=lines, command=qemu_report_command(command), run_directory=build_reference(directory, BUILD))
+    result = net.stopped_boot("no-nic", command, directory, env, timeout,
+                              lambda _case, serial, _evidence: verdict(serial, lines, trial, tpm),
+                              # The loader names the lost release slots with BOOT:FAIL before it starts recovery;
+                              # a loader that halts ends QEMU itself.
+                              lambda serial: runs and net.FAILURE.search(split(serial)[1]))
+    report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
+                  duration_s=result["duration_s"])
+    passed, error = verdict(result["serial"], lines, trial, tpm, runs)
+    if not passed or result["control_error"]:
+        raise ValueError(error or result["control_error"])
+    if runs and not (result["alive"] and result["settle_completed"]):
+        raise ValueError("the desktop ended before it settled")
+    if not runs and (result["alive"] or result["returncode"] != 0):
+        raise ValueError("the kernel did not reset the machine")
+    return (directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()
+
+
+def run_case(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> None:
+    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, CASES[name][1])
+    if after[0] != state[0]:
+        raise ValueError("the update store changed")
+    if rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
+        raise ValueError("the version floor changed")
+
+
+def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
+    report["boots"] = []
+    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
+    tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    keys = rpb.OUT / "desktop-trial"
+    keys.mkdir()
+    enrollment = rpb.enroll(env, keys, "own", tpm)
+    digest = hashlib.sha256((rpb.OUT / "d3.bin").read_bytes()[:84]).digest()
+    for number, (volume, lines, trial, runs) in enumerate(TRIAL, 1):
+        result = {}
+        report["boots"].append(result)
+        with run_tpm.backend(result, tpm) as control:
+            state = boot(rpb.OUT / f"desktop-trial-{number}", state, volume, env, *machine, result, lines, trial,
+                         runs, enrollment, control)
+        facts = result["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
+        confirmed = facts["confirm"].get("value")
+        if number == 1 and confirmed is not None:
+            raise ValueError("an unhealthy trial wrote CONFIRM")
+        # Slot B, HEALTH-LIST-2, PASS, trial counter 3, version 3 (REL-05 section 6.2).
+        if number > 1 and confirmed != (b"NOSCNF01" + struct.pack("<BBHIQQ", 1, 1, 2, 0x50415353, 3, 3) + digest).hex():
+            raise ValueError(f"CONFIRM holds {confirmed}")
+    floor = bytes.fromhex(facts["floor"]["value"])
+    if (struct.unpack_from("<Q", floor, 16)[0], rpb.live_floor(state[1])) != (3, 3) or floor[32:] != digest:
+        raise ValueError("the confirmed update is not final")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
-    parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--case", action="append", choices=("release", "recovery", "trial"))
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -121,15 +172,38 @@ def main() -> int:
         shutil.copytree(BUILD / "esp", rpb.OUT / "esp-desktop")
         if (rpb.OUT / "esp-desktop/kernel.elf").exists():
             raise ValueError("the signed desktop ESP holds an unsigned kernel")
-        for name, version, role in (("d1", 1, "release"), ("d2", 2, "recovery")):
+        for name, version, role in (("d1", 1, "release"), ("d2", 2, "recovery"), ("d3", 3, "release"),
+                                    ("d4", 3, "recovery")):
             shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / f"{name}.elf")
             rpb.sign(env, name, version, role)
         print(f"desktop image: {(rpb.OUT / 'd1.elf').stat().st_size} bytes, slot: {disk.MAX_IMAGE_LEN} bytes")
-        reports = [run_case(name, env, qemu, variables, (args.bios_rom, args.vga_rom), args.timeout, frozen)
-                   for name in CASES]
+        rpb.pack(env, rpb.OUT / "store.img", ("a",), "A")
+        store = bytearray((rpb.OUT / "store.img").read_bytes())
+        rpb.place(store, "A", "d1")
+        rpb.place(store, "recovery-0", "d2")
+        update = bytearray(store)
+        rpb.place(update, "B", "d3")
+        rpb.place(update, "recovery-inbox", "d4")
+        damaged = bytearray(store)
+        rpb.ru.mutate(damaged, [(CASES["recovery"][0], "A", 1000)])
+        machine = (env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+        cases = {"release": lambda report: run_case(report, "release", (bytes(store), variables), *machine),
+                 "recovery": lambda report: run_case(report, "recovery", (bytes(damaged), variables), *machine),
+                 "trial": lambda report: run_trial(report, (bytes(update), variables), *machine)}
+        passed = True
+        for name in args.case or cases:
+            report = dict(schema_version=2, case=name, source_sha256=frozen, passed=False)
+            try:
+                cases[name](report)
+                report["passed"] = source_hash() == frozen
+            except Exception as error:
+                report["error"] = report_error(error)
+            save_json(rpb.OUT / f"desktop-{name}.json", report)
+            print(f"signed desktop {name}: passed={report['passed']} {report.get('error', '')}", flush=True)
+            passed &= report["passed"]
     finally:
         build()  # restore the normal artifacts, as tools/test.py does
-    return 0 if all(report["passed"] for report in reports) else 1
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
