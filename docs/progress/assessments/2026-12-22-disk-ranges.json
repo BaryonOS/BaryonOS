@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "1b672aaf49805f7e933da99d0d2a5efa3984ff0d",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/disk-ranges",
+  "task": "Hand the partitions of one disk from the firmware to the kernel (loader part of issue 1623)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The product loader takes the ranges of the update store and the data volume from the firmware and records them with the disk that they belong to. The kernel does not use the record yet, so a system still needs separate drives. The record is tested on the host; the search in the firmware has no native run yet."
+}

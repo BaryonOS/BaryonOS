@@ -9,11 +9,14 @@ const DATA: Range = Range {
     first: FIRST_SECTOR + MIN_STORE_SECTORS,
     count: MIN_DATA_SECTORS,
 };
-const SECTORS: u64 = DATA.first + DATA.count;
+const SECTORS: u64 = DATA.first + DATA.count + BACKUP_SECTORS;
+/// 00:05.0
+const SLOT: u8 = 5 << 3;
 const TIGHT: Disk = Captured {
     store: STORE,
     data: DATA,
     sectors: SECTORS,
+    slot: SLOT,
 };
 
 fn range(first: u64, count: u64) -> Range {
@@ -25,8 +28,9 @@ fn accepted(store: Range, data: Range, sectors: u64) -> bool {
         store,
         data,
         sectors,
+        slot: SLOT,
     };
-    let disk = Disk::new(store, data, sectors);
+    let disk = Disk::new(store, data, sectors, SLOT);
     assert_eq!(Disk::decode(&record.to_bytes()), disk);
     assert!(disk == record || disk == Rejected);
     disk == record
@@ -60,10 +64,15 @@ fn each_check_alone_rejects_at_its_limit() {
     assert!(!accepted(STORE, range(1 << 30, 4095), big));
     // End of the disk, for each partition as the last one.
     let near = range(34, MIN_DATA_SECTORS);
-    assert!(accepted(STORE, far, far.first + far.count));
-    assert!(!accepted(STORE, far, far.first + far.count - 1));
-    assert!(accepted(store, near, store.first + store.count));
-    assert!(!accepted(store, near, store.first + store.count - 1));
+    // The backup table stays outside both ranges.
+    let (far_disk, store_disk) = (
+        far.first + far.count + BACKUP_SECTORS,
+        store.first + store.count + BACKUP_SECTORS,
+    );
+    assert!(accepted(STORE, far, far_disk));
+    assert!(!accepted(STORE, far, far_disk - 1));
+    assert!(accepted(store, near, store_disk));
+    assert!(!accepted(store, near, store_disk - 1));
     // Overlap by one sector from both sides, and one inside the other.
     assert!(!accepted(STORE, range(DATA.first - 1, 4096), big));
     let after = near.first + near.count;
@@ -81,9 +90,10 @@ fn each_check_alone_rejects_at_its_limit() {
 #[test]
 fn overflow_rejects() {
     let max = u64::MAX;
-    // The sum is 2^64 - 1 for the first pair and 2^64 or more for the others.
-    assert!(accepted(STORE, range(max - 4096, 4096), max));
+    // The largest accepted end; the sums below are 2^64 - 1 or more.
+    assert!(accepted(STORE, range(max - 4129, 4096), max));
     for data in [
+        range(max - 4096, 4096),
         range(max - 4095, 4096),
         range(max, 4096),
         range(max, max),
@@ -127,6 +137,11 @@ fn every_altered_byte_rejects_or_only_enlarges_the_disk() {
             let mut bytes = good;
             bytes[at] ^= flip;
             let disk = Disk::decode(&bytes);
+            if at == 13 {
+                // Another device: the kernel compares it with the one it drives.
+                assert!(matches!(disk, Captured { slot, .. } if slot == bytes[at]));
+                continue;
+            }
             if at < 48 || bytes[at] < good[at] {
                 assert_eq!(disk, Rejected, "byte {at} ^ {flip}");
                 continue;
@@ -136,6 +151,7 @@ fn every_altered_byte_rejects_or_only_enlarges_the_disk() {
                 store,
                 data,
                 sectors,
+                slot: SLOT,
             } = disk
             else {
                 panic!("byte {at} ^ {flip}");
@@ -150,7 +166,7 @@ fn every_altered_byte_rejects_or_only_enlarges_the_disk() {
 fn record_layout_is_fixed() {
     assert_eq!((DISK_OFFSET, DISK_SIZE), (480, 56));
     let bytes = TIGHT.to_bytes();
-    assert_eq!(bytes[..16], *b"BOSDISK\0\x01\0\x38\0\x01\0\0\0");
+    assert_eq!(bytes[..16], *b"BOSDISK\0\x01\0\x38\0\x01\x28\0\0");
     for (at, word) in [
         (16, STORE.first),
         (24, STORE.count),
@@ -160,4 +176,34 @@ fn record_layout_is_fixed() {
     ] {
         assert_eq!(bytes[at..at + 8], word.to_le_bytes());
     }
+}
+
+#[test]
+fn only_a_function_on_the_first_root_bus_has_a_slot() {
+    // PciRoot(0x0)/Pci(0x5,0x0) of a virtio disk.
+    let path = [
+        2, 1, 12, 0, 0xd0, 0x41, 0x03, 0x0a, 0, 0, 0, 0, 1, 1, 6, 0, 0, 5,
+    ];
+    assert_eq!(pci_slot(&path), Some(SLOT));
+    let with = |at: usize, value: u8| {
+        let mut path = path;
+        path[at] = value;
+        pci_slot(&path)
+    };
+    assert_eq!(with(6, 0x08), Some(SLOT));
+    assert_eq!((with(16, 7), with(17, 31)), (Some(SLOT | 7), Some(0xf8)));
+    // Another root bus, no such function, no such device.
+    assert_eq!((with(8, 1), with(16, 8), with(17, 32)), (None, None, None));
+    for (at, byte) in path[..16].iter().enumerate() {
+        assert_eq!(with(at, byte ^ 0x40), None, "byte {at}");
+    }
+    for length in 0..path.len() {
+        assert_eq!(pci_slot(&path[..length]), None);
+    }
+    // Behind a bridge, or a unit behind the function.
+    assert_eq!(pci_slot(&[&path[..], &path[12..]].concat()), None);
+    assert_eq!(
+        pci_slot(&[&path[..], &[3, 2, 8, 0, 0, 0, 0, 0]].concat()),
+        None
+    );
 }

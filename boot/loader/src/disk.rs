@@ -6,7 +6,7 @@
 //! device path, and the EFI Partition Information Protocol (UEFI, chapters
 //! "Protocols - Device Path Protocol" and "Protocols - Media Access").
 use super::{aligned, check, serial, Failure, Firmware, Result};
-use boot_protocol::disk::{Disk, Range, MIN_STORE_SECTORS};
+use boot_protocol::disk::{pci_slot, Disk, Range, MIN_STORE_SECTORS};
 use core::{mem::size_of, ptr, slice};
 use r_efi::{
     efi,
@@ -37,9 +37,16 @@ const DATA_TYPE: efi::Guid = efi::Guid::from_fields(
 /// Bytes of the longest device path that is followed.
 const MAX_PATH: usize = 1024;
 
-/// The record for the kernel. `store` is the handle that the store was found on.
-pub fn find(fw: &Firmware, store: efi::Handle) -> Disk {
-    ranges(fw, store).unwrap_or_else(|reason| {
+/// The record for the kernel. `store` is the handle that the store was found
+/// on, `boot` the one that this loader was read from.
+pub fn find(fw: &Firmware, store: efi::Handle, boot: efi::Handle) -> Disk {
+    // SAFETY: Live boot services at application level. The higher level keeps the
+    // events away that connect or remove a device while its data is read.
+    let level = unsafe { (fw.services().raise_tpl)(efi::TPL_CALLBACK) };
+    let disk = ranges(fw, store, boot);
+    // SAFETY: Restores the level that the call above returned.
+    unsafe { (fw.services().restore_tpl)(level) };
+    disk.unwrap_or_else(|reason| {
         serial::write(b"BOOT:DISK:REJECTED:");
         serial::write(reason);
         serial::write(b"\n");
@@ -47,18 +54,7 @@ pub fn find(fw: &Firmware, store: efi::Handle) -> Disk {
     })
 }
 
-fn ranges(fw: &Firmware, store: efi::Handle) -> Result<Disk> {
-    let Some((disk, node)) = path(fw, store).and_then(hard_drive) else {
-        return if media(fw, store)?.logical_partition {
-            Err(b"DEVICE_PATH")
-        } else {
-            Ok(Disk::Unavailable)
-        };
-    };
-    let (kind, store) = partition(fw, store, &node)?;
-    if kind != STORE_TYPE {
-        return Err(b"STORE_TYPE");
-    }
+fn ranges(fw: &Firmware, store: efi::Handle, boot: efi::Handle) -> Result<Disk> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
     let mut handles: *mut efi::Handle = ptr::null_mut();
@@ -78,38 +74,82 @@ fn ranges(fw: &Firmware, store: efi::Handle) -> Result<Disk> {
     }
     // SAFETY: The firmware filled `count` handles into the aligned pool buffer,
     // which nothing changes before it is freed below.
-    let found = scan(fw, unsafe { slice::from_raw_parts(handles, count) }, disk);
+    let disk = scan(
+        fw,
+        unsafe { slice::from_raw_parts(handles, count) },
+        store,
+        boot,
+    );
     // SAFETY: Pool buffer came from LocateHandleBuffer; freed exactly once, after its last use.
     let _ = unsafe { (fw.services().free_pool)(handles.cast()) };
-    let (data, sectors) = found?;
-    match Disk::new(store, data, sectors) {
+    disk
+}
+
+fn scan(
+    fw: &Firmware,
+    handles: &[efi::Handle],
+    store: efi::Handle,
+    boot: efi::Handle,
+) -> Result<Disk> {
+    let whole = path(fw, store).ok_or(b"DEVICE_PATH" as Failure)?;
+    let Some((disk, node)) = hard_drive(whole) else {
+        return if media(fw, store)?.logical_partition {
+            Err(b"DEVICE_PATH")
+        } else if partitions(fw, handles, whole.0).next().is_some() {
+            // An old store on a disk that has a partition table since.
+            Err(b"PARTITIONED")
+        } else {
+            Ok(Disk::Unavailable)
+        };
+    };
+    let (kind, store) = partition(fw, store, &node)?;
+    if kind != STORE_TYPE {
+        return Err(b"STORE_TYPE");
+    }
+    // The kernel drives one disk: the one that the system starts from.
+    if path(fw, boot)
+        .and_then(hard_drive)
+        .map(|(parent, _)| parent)
+        != Some(disk)
+    {
+        return Err(b"BOOT_DISK");
+    }
+    let slot = pci_slot(disk).ok_or(b"SLOT" as Failure)?;
+    let mut data = None;
+    for entry in partitions(fw, handles, disk) {
+        let (kind, range) = entry?;
+        if kind == DATA_TYPE && data.replace(range).is_some() {
+            return Err(b"DATA_COUNT");
+        }
+    }
+    let data = data.ok_or(b"DATA_COUNT" as Failure)?;
+    // Each of the two shares no sector with any other partition.
+    for own in [store, data] {
+        let shares = |entry: &Result<(_, Range)>| entry.is_ok_and(|(_, range)| range.overlaps(own));
+        if partitions(fw, handles, disk).filter(shares).count() != 1 {
+            return Err(b"OVERLAP");
+        }
+    }
+    let whole = handles
+        .iter()
+        .find(|&&handle| path(fw, handle).is_some_and(|path| path.0 == disk))
+        .ok_or(b"DISK" as Failure)?;
+    match Disk::new(store, data, sectors(fw, *whole, false)?, slot) {
         Disk::Rejected => Err(b"RANGES"),
         disk => Ok(disk),
     }
 }
 
-/// The only data partition directly on the disk with this device path, and the
-/// size of that disk.
-fn scan(fw: &Firmware, handles: &[efi::Handle], disk: &[u8]) -> Result<(Range, u64)> {
-    let (mut data, mut size) = (None, None);
-    for &handle in handles {
-        let Some(path) = path(fw, handle) else {
-            continue;
-        };
-        if path.0 == disk {
-            size = Some(sectors(fw, handle, false)?);
-        } else if let Some((_, node)) = hard_drive(path).filter(|(parent, _)| *parent == disk) {
-            let (kind, range) = partition(fw, handle, &node)?;
-            if kind == DATA_TYPE && data.replace(range).is_some() {
-                return Err(b"DATA_COUNT");
-            }
-        }
-    }
-    match (data, size) {
-        (Some(data), Some(size)) => Ok((data, size)),
-        (None, _) => Err(b"DATA_COUNT"),
-        (_, None) => Err(b"DISK"),
-    }
+/// Type and range of every partition directly on the disk with this path.
+fn partitions<'a>(
+    fw: &'a Firmware,
+    handles: &'a [efi::Handle],
+    disk: &'a [u8],
+) -> impl Iterator<Item = Result<(efi::Guid, Range)>> + 'a {
+    handles.iter().filter_map(move |&handle| {
+        let (parent, node) = hard_drive(path(fw, handle)?)?;
+        (parent == disk).then(|| partition(fw, handle, &node))
+    })
 }
 
 /// The device path of a handle without its end node, and where its last node
@@ -126,7 +166,7 @@ fn path(fw: &Firmware, handle: efi::Handle) -> Option<(&[u8], usize)> {
         let length = usize::from(u16::from_le_bytes(node.length));
         if node.r#type == device_path::TYPE_END {
             // SAFETY: The nodes before the end are `at` contiguous bytes of the live path, which
-            // no driver replaces while this loader runs.
+            // stays while `find` keeps the events of drivers away.
             let nodes = unsafe { slice::from_raw_parts(start, at) };
             return (node.sub_type == device_path::End::SUBTYPE_ENTIRE).then_some((nodes, last));
         }

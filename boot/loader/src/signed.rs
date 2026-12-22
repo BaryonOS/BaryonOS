@@ -215,6 +215,8 @@ fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
         if !media.media_present
             || media.block_size != SECTOR as u32
             || media.last_block < u64::from(STORE_SECTORS) - 1
+            // Only the product loader tells the kernel about partitions.
+            || (cfg!(not(feature = "product-boot-test")) && media.logical_partition)
         {
             continue;
         }
@@ -611,7 +613,7 @@ fn product(
     let Some(store) = locate(fw, scratch)? else {
         fail(b"NO_STORE");
     };
-    let disk = super::disk::find(fw, store.handle);
+    let disk = super::disk::find(fw, store.handle, device);
     let header = header(&store, scratch);
     let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     if cfg!(feature = "product-cut-test") {
