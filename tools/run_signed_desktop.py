@@ -73,7 +73,7 @@ FAILURE_CASES = {
     "failure-alone": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R0, rpb.EMPTY_R1, *CASES["release"][1][1:]],
                       [b"RESTARTS=4:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10", b"STOPPED:RESTART_LIMIT"], False),
     # The loader names every TPM class except the verified one, so exact lines without a class show a verified TPM.
-    "failure-tpm": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R1, *CASES["recovery"][1][4:]],
+    "failure-tpm": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
                     [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10"], True),
 }
 
