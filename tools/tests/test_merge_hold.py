@@ -148,10 +148,11 @@ class MainTests(TestCase):
         self.assertEqual(self.run_main(ENV, odd)[0], 1)
 
 
-def entry(position, number, commit, head, state="OPEN", base="main"):
+def entry(position, number, commit, head, state="OPEN", base="main", threads=()):
     return {"position": position, "headCommit": {"oid": commit},
             "pullRequest": {"number": number, "state": state,
-                            "baseRefName": base, "headRefOid": head}}
+                            "baseRefName": base, "headRefOid": head,
+                            "reviewThreads": {"nodes": [{"isResolved": done} for done in threads]}}}
 
 
 def runs(*states):
@@ -309,6 +310,15 @@ class MergeGroupTests(TestCase):
 
     QUEUE = [entry(1, 7, "e" * 40, HEAD), entry(2, 8, GROUP, OTHER),
              entry(3, 9, "f" * 40, "9" * 40)]
+
+    def test_a_conversation_opened_after_queueing_blocks_its_group_and_those_behind_it(self):
+        for ahead, own, code in (((True, True), (True,), 0), ((), (True, False), 1), ((False,), (), 1)):
+            with self.subTest(ahead=ahead, own=own):
+                result, out, _ = self.run_group([entry(1, 7, "e" * 40, HEAD, threads=ahead),
+                                                 entry(2, 8, GROUP, OTHER, threads=own),
+                                                 entry(3, 9, "f" * 40, "9" * 40, threads=(False,))])
+                self.assertEqual(result, code, out)
+                self.assertEqual("1 review conversation(s) not resolved" in out, bool(code), out)
 
     def test_unheld_group_passes_and_checks_every_contained_pr(self):
         code, out, _ = self.run_group(self.QUEUE)
