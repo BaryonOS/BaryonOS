@@ -14,7 +14,7 @@ presence does not make a language available in Baryon OS.
 | Dutch | `nl.json`, 451 of 451 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
 | The other 22 official languages of the European Union | 451 of 451 messages each, without a rendering check |
-| Checks so far | Every text of these 23 languages has status `ai-verified`; the 100 critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
+| Checks so far | Every text of these 23 languages has status `ai-verified`; the 101 critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a
@@ -34,8 +34,10 @@ image.
 - The key is the field name in `labels.rs`.
 - `context` (optional) says where the text appears when the text alone is ambiguous.
 - `critical: true` (optional) marks text about data loss, recovery, protected
-  files, unsaved work, sign-in and permissions. Such text needs the status
-  `ai-verified` or `human-reviewed` in every language that is built in.
+  files, unsaved work, sign-in and permissions. A translation of such text is
+  shown only with the status `ai-verified` or `human-reviewed`; until then the
+  English text is built in. Adding or removing the mark ends the verified status
+  of its translations: verify them again or set them to `machine-translated`.
 - `max` (optional) is the largest number of characters that fits.
 
 Every other language has one file, named after its two-letter code:
@@ -72,8 +74,8 @@ translation, and is pinned in the same way in `human-reviewed.txt`; no text has 
 
 1. Change or add the message in `en.json`. Keep the key when the meaning is the
    same; use a new key when the meaning changes.
-2. Update `nl.json` where possible. A Dutch text that is missing or stale is
-   compiled in as English.
+2. Update `nl.json` where possible. A Dutch text that is missing or stale, or
+   critical and not verified, is compiled in as English.
 3. Run `python3 -B tools/check_ui_text.py --write`. It rewrites the catalogue
    lines of `labels.rs`; do not edit those lines by hand. It writes nothing
    while there is any other error.
@@ -92,9 +94,9 @@ allowance of [Naming and IA](../../docs/design/NAMING-AND-IA.md).
 It fails when:
 
 - a file is malformed, or `labels.rs` differs from what the sources generate;
-- a message contains a character without a glyph in the default atlas
-  (`ui/graphics/src/atlas.rs`), which the renderer would draw as the replacement
-  mark;
+- a message contains a character that its letter set lacks, or for English and
+  Dutch the built-in atlas (`ui/graphics/src/atlas.rs`); the renderer would draw
+  the replacement mark;
 - a current translation changes the spaces at the ends of a message that code
   joins with a value, the number of words in a weekday or month list, or
   exceeds `max`.
@@ -119,10 +121,10 @@ the characters that a message uses:
 | One or two letters missing | Estonian (š, ž), French (œ, Ÿ) |
 | Not covered | Bulgarian, Croatian, Czech, Greek, Hungarian, Latvian, Lithuanian, Maltese, Polish, Romanian, Slovak, Slovenian |
 
-German low quotation marks and typographic dashes are also absent from the
-default atlas. Extending the atlas is bounded by the read-only segment limit
-described in [Typography](../../docs/design/TYPOGRAPHY.md) and is an open
-decision.
+The letter sets in `ui/graphics/assets` hold the missing letters, so the atlas
+does not have to grow; its size is bounded as described in
+[Typography](../../docs/design/TYPOGRAPHY.md). No text is drawn from a letter set
+yet.
 
 ## Wording
 
@@ -130,13 +132,15 @@ decision.
   Files, Settings and Search are translated, as the Dutch text already does.
 - Key names follow the keyboards of the language, for example `Strg` and `Entf`
   in German.
-- Portuguese uses the implicit formal third person; the other translations address the user informally, as the Dutch text does.
+- Danish, Dutch, Estonian, Finnish, German, Irish, Italian, Maltese, Polish, Spanish and
+  Swedish address the user informally. Portuguese uses the implicit formal third person.
+  The other translations are formal.
 
 ## Known gaps
 
-- `labels.rs` holds two languages. `power()` and the on-screen keyboard labels
-  choose between Dutch and English only; a third built-in language needs a
-  change there.
+- `labels.rs` holds two languages. `session_text()` in `ui/native` holds sign-in
+  text outside these files and chooses between Dutch and English only; a third
+  built-in language needs a change there.
 - Some applications hold their own English and Dutch text outside the catalogue.
   The check does not read those.
 - The English source uses American spellings in a few messages, such as
