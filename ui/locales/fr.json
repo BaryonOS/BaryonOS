@@ -243,16 +243,6 @@
    "source": "b0ed2633",
    "status": "ai-verified"
   },
-  "fs_protected_names_only": {
-   "text": "Les fichiers protégés sont recherchés par nom uniquement.",
-   "source": "cb248629",
-   "status": "ai-verified"
-  },
-  "fs_not_for_protected": {
-   "text": "Pas encore possible pour les fichiers protégés. Rien n'a changé.",
-   "source": "abe470e4",
-   "status": "ai-verified"
-  },
   "fs_protected_unavailable": {
    "text": "Fichiers protégés indisponibles. Les autres fichiers fonctionnent toujours.",
    "source": "a9382c2f",
@@ -406,16 +396,6 @@
   "fs_protected_project_compact": {
    "text": "Projet pas encore pris en charge.",
    "source": "9e44ada8",
-   "status": "ai-verified"
-  },
-  "fs_protected_names_only_compact": {
-   "text": "Protégés : recherche par nom uniquement.",
-   "source": "f4f34492",
-   "status": "ai-verified"
-  },
-  "fs_not_for_protected_compact": {
-   "text": "Pas encore pour les fichiers protégés.",
-   "source": "e40b48dd",
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
@@ -784,8 +764,8 @@
    "status": "ai-verified"
   },
   "fs_purge_refresh_failed": {
-   "text": "Effacé. Échec de l'actualisation.",
-   "source": "a80eddc0",
+   "text": "Supprimé. Échec de l'actualisation.",
+   "source": "e7ae4dd4",
    "status": "ai-verified"
   },
   "fs_purged": {
@@ -804,8 +784,8 @@
    "status": "ai-verified"
   },
   "fs_purge_warning": {
-   "text": "Cela efface le fichier et toutes ses versions.",
-   "source": "e6a6c6d2",
+   "text": "Supprime toutes les versions. Des traces peuvent rester sur le disque.",
+   "source": "03e73dc0",
    "status": "ai-verified"
   },
   "fs_refresh": {
@@ -1344,7 +1324,7 @@
    "status": "ai-verified"
   },
   "fingerprint_missing": {
-   "text": "Empreinte digitale · aucun capteur disponible",
+   "text": "Empreinte digitale · capteur indisponible",
    "source": "88e02894",
    "status": "ai-verified"
   },
@@ -2176,6 +2156,106 @@
   "power": {
    "text": "Marche/Arrêt",
    "source": "848e9656",
+   "status": "ai-verified"
+  },
+  "fs_answer_question": {
+   "text": "Répondez à la question à l'écran.",
+   "source": "51cf134b",
+   "status": "ai-verified"
+  },
+  "fs_not_allowed": {
+   "text": "Non autorisé. Rien n'a changé.",
+   "source": "108aba6f",
+   "status": "ai-verified"
+  },
+  "editor_export": {
+   "text": "Exporter",
+   "source": "36648955",
+   "status": "ai-verified"
+  },
+  "editor_export_hint": {
+   "text": "Exporter une copie non protégée · Ctrl+G",
+   "source": "4a6b2dc5",
+   "status": "ai-verified"
+  },
+  "fs_damaged_not_searched": {
+   "text": "La recherche a ignoré un fichier endommagé.",
+   "source": "c8f67ee3",
+   "status": "ai-verified"
+  },
+  "fs_ask_later": {
+   "text": "Trop de demandes. Réessayez dans quelques minutes.",
+   "source": "8b3d35b7",
+   "status": "ai-verified"
+  },
+  "fs_damaged_not_searched_compact": {
+   "text": "Fichier endommagé ignoré.",
+   "source": "c8f67ee3",
+   "status": "ai-verified"
+  },
+  "fs_ask_later_compact": {
+   "text": "Trop de demandes. Revenez plus tard.",
+   "source": "668139c9",
+   "status": "ai-verified"
+  },
+  "ask_restore": {
+   "text": "Restaurer une version antérieure ?",
+   "source": "aba86fcc",
+   "status": "ai-verified"
+  },
+  "ask_recover": {
+   "text": "Récupérer un fichier endommagé ?",
+   "source": "d3cf3094",
+   "status": "ai-verified"
+  },
+  "ask_export": {
+   "text": "Exporter sans protection ?",
+   "source": "bde1c8fb",
+   "status": "ai-verified"
+  },
+  "ask_detail": {
+   "text": "Fichiers demande votre autorisation pour cette seule action.",
+   "source": "03f1d68e",
+   "status": "ai-verified"
+  },
+  "ask_unverified": {
+   "text": "Fichier protégé · nom non vérifié",
+   "source": "f0c5fe04",
+   "status": "ai-verified"
+  },
+  "ask_restore_effect": {
+   "text": "La version actuelle reste disponible comme version antérieure.",
+   "source": "04981f60",
+   "status": "ai-verified"
+  },
+  "ask_recover_effect": {
+   "text": "La version la plus récente est illisible.",
+   "source": "98edda0b",
+   "status": "ai-verified"
+  },
+  "ask_export_effect": {
+   "text": "Toute personne qui obtient la copie peut la lire.",
+   "source": "11c9ea46",
+   "status": "ai-verified"
+  },
+  "ask_export_original": {
+   "text": "Le fichier protégé ne change pas.",
+   "source": "4e7ca86d",
+   "status": "ai-verified"
+  },
+  "ask_allow_restore": {
+   "text": "Restaurer cette version",
+   "source": "0570daa1",
+   "status": "ai-verified"
+  },
+  "ask_allow_recover": {
+   "text": "Récupérer cette version",
+   "source": "c7a03e32",
+   "status": "ai-verified"
+  },
+  "ask_allow_export": {
+   "text": "Exporter sans protection",
+   "source": "61386ea2",
    "status": "ai-verified"
   }
  }

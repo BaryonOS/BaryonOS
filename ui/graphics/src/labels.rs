@@ -166,7 +166,7 @@ catalog! {
     fs_purged: "Permanently deleted.", "Definitief verwijderd.";
     fs_deleted_help: "Enter restores. Shift+Delete asks to erase.", "Enter zet terug. Shift+Delete wist na bevestiging.";
     fs_purge_title: "Delete permanently?", "Definitief verwijderen?";
-    fs_purge_warning: "Removes all versions. Traces can stay on disk.", "Verwijdert alle versies. Sporen kunnen blijven.";
+    fs_purge_warning: "Removes all versions. Traces can stay on disk.", "Verwijdert alle versies. Sporen kunnen op de schijf blijven.";
     fs_refresh: "Refresh", "Vernieuwen";
     fs_previous: "Previous files", "Vorige bestanden";
     fs_next: "Next files", "Volgende bestanden";
@@ -448,12 +448,12 @@ catalog! {
     fs_damaged_not_searched: "A damaged file was not searched.", "Een beschadigd bestand is niet doorzocht.";
     fs_ask_later: "Asked too often. Try again in a few minutes.", "Te vaak gevraagd. Probeer het over een paar minuten opnieuw.";
     fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
-    fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer later.";
+    fs_ask_later_compact: "Asked too often. Try again later.", "Te vaak gevraagd. Probeer het later.";
     ask_restore: "Restore an older version?", "Oudere versie terugzetten?";
     ask_recover: "Recover a damaged file?", "Beschadigd bestand herstellen?";
     ask_export: "Export without protection?", "Exporteren zonder beveiliging?";
-    ask_detail: "Files asks for your permission, for this one action.", "Bestanden vraagt je toestemming, voor deze ene handeling.";
-    ask_unverified: "Protected file · name not verified", "Beveiligd bestand · naam niet vastgesteld";
+    ask_detail: "Files asks for your permission, for this one action.", "De app Bestanden vraagt je toestemming, voor deze ene handeling.";
+    ask_unverified: "Protected file · name not verified", "Beveiligd bestand · naam niet bevestigd";
     ask_restore_effect: "The current version stays available as an older one.", "De huidige versie blijft beschikbaar als oudere versie.";
     ask_recover_effect: "The newest version cannot be read.", "De nieuwste versie is niet te lezen.";
     ask_export_effect: "Anyone who gets the copy can read it.", "Iedereen die de kopie krijgt, kan die lezen.";
