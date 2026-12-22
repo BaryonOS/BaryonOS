@@ -1,0 +1,16 @@
+[package]
+name = "tpm-session"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Proof that a TPM holds the enrolled endorsement key, and reads bound to that proof"
+
+[dependencies]
+nieuw-os-tpm-crb = { path = "../../drivers/tpm-crb" }
+# Dependency review: docs/decisions/ADR-B03-TPM-IDENTITY-20261222.md.
+# Not `ecdh`: it links registry copies of hkdf and hmac next to the vendored ones.
+p256 = { version = "=0.14.0", default-features = false, features = ["arithmetic"] }
+# The reviewed copy that wipes its key block, as services/net-tls uses it.
+hmac = { path = "../../services/keyring/vendor/hmac-0.13.0", version = "=0.13.0", default-features = false, features = ["zeroize"] }
+sha2 = { version = "=0.11.3", default-features = false }
+zeroize = { version = "1.9.2", default-features = false }

@@ -1,6 +1,6 @@
 //! B03 native update profile (ADR-044). The kernel part is the same generic
-//! scoped block broker as the volume profile, here over the whole `NOSSLOT1`
-//! store, plus one labelled crash fixture. It knows sectors, rights and
+//! scoped block broker as the volume profile, here over the `NOSSLOT1` store
+//! without its recovery slots, plus one labelled crash fixture. It knows sectors, rights and
 //! tickets; never manifests, signatures, versions or slots. Verification and
 //! the two-phase install run in the ring-3 update service; the loader verifies
 //! again independently at the next boot and the host disk oracle checks the
@@ -16,9 +16,10 @@ const DATA_TIMEOUT: u64 = 64;
 // still makes the mutation uncertain and initiates reset without retry.
 const FLUSH_TIMEOUT: u64 = 500;
 const RESET_TIMEOUT: u64 = 10;
-/// Granted scope: the whole slot store (update-core `STORE_SECTORS`; the
-/// host harness pins this constant against the format crate).
-const SECTORS: u64 = 12310;
+/// Granted scope: the slot store up to the recovery slots, which only the
+/// loader writes (update-core `SERVICE_SECTORS`; the host harness pins this
+/// constant against the format crate).
+const SECTORS: u64 = 131_101;
 /// Whole-run budget in 100 Hz timer ticks; the host also bounds wall time.
 const RUN_TICKS: u64 = 60_000;
 /// Crash fixture: a real host kill after this many completed writes outside
@@ -505,7 +506,10 @@ fn advance(s: &State) {
         return;
     }
     let request = r.policy.request().unwrap();
-    if r.policy.timeout(now) {
+    // Poll before judging the deadline: ticks advance in batches, so a
+    // completion already in the used ring must not be counted as a timeout.
+    let completion = r.device.as_mut().unwrap().poll(0);
+    if matches!(&completion, Ok(None)) && r.policy.timeout(now) {
         let code = if request.operation.is_mutating() {
             -16
         } else {
@@ -515,7 +519,7 @@ fn advance(s: &State) {
         reset(r, now);
         return;
     }
-    match r.device.as_mut().unwrap().poll(0) {
+    match completion {
         Ok(Some((data, Completion::Success))) => {
             r.data = data;
             r.completions[operation_index(request.operation)] += 1;

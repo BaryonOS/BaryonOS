@@ -1100,9 +1100,10 @@ def final_read_error(previous: str | None, error: Exception) -> str:
     return f"{previous}; {detail}" if previous and previous != detail else detail
 
 
-def stopped_boot(case: str, command: list[str], directory: Path, env: dict, timeout: int, check, hook=None) -> dict:
+def stopped_boot(case: str, command: list[str], directory: Path, env: dict, timeout: int, check,
+                 failure=FAILURE.search, hook=None) -> dict:
     """One runner-stopped boot: `check(case, serial, evidence)` gates the settle,
-    after which QEMU is stopped while the session still runs."""
+    after which QEMU is stopped while the session still runs; `failure(serial)` stops it early."""
     settle = NO_NIC_SETTLE_S if case == "no-nic" else SETTLE_S
     hooks = {"product-link": ProductLinkHandshake, "relink": RelinkFault,
              "product-link-sustained": SustainedLinkHandshake, BURST: BurstLinkHandshake}
@@ -1132,7 +1133,7 @@ def stopped_boot(case: str, command: list[str], directory: Path, env: dict, time
                 time.sleep(0.02 if case == BURST else 0.25)
                 path = directory / "serial.txt"
                 text = read_serial(path)
-                if text != last_text and FAILURE.search(text):
+                if text != last_text and failure(text):
                     break
                 last_text = text
                 if control is not None:

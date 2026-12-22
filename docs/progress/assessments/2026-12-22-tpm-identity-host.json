@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "54a25cccaad8a67fefb86ad9766ee555f5746d5d",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/tpm-identity",
+  "task": "Prove that a TPM is the enrolled one: signed record and salted session, host libraries (B03 REL-05 S3b)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. A signed enrollment record and a session salted to the endorsement key identify a disposable virtual TPM; a replaced TPM and every changed authenticated response are refused in host tests. No loader or product profile uses it, and the native identity cases are not executed."
+}
