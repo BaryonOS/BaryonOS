@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "4782c290c922f2f5572fd4b81cbc8cbe83e38fb0",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/service-state-contract",
+  "task": "Record the service recovery decision, recovery contract, driver boundary and recovery criteria",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: owner decision record, one recovery contract, driver isolation boundary, recovery environment conditions, measurement method, baseline plan and rows RC-01 to RC-10. All rows are open. No code, native run or acceptance."
+}
