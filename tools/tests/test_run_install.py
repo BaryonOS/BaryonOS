@@ -40,7 +40,7 @@ class DiskTests(unittest.TestCase):
         self.assertEqual(result["writes"], dict.fromkeys(ri.FIXTURES, 0))
         self.assertEqual(result["guarded"], list(ri.FIXTURES))
         self.assertEqual(result["sha256"]["empty"], result["sha256"]["twin"])
-        self.assertEqual(len(set(result["sha256"].values())), 3)
+        self.assertEqual(len(set(result["sha256"].values())), 4)
 
     def test_changed_bytes_fail_without_a_counted_write(self):
         for name in ri.FIXTURES:

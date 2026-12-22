@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Test disks for the installer, and the check that only the chosen disk is written.
 
-The signed desktop starts beside an empty disk, its twin, a partitioned disk and
-one with unknown data. Two independent checks cover every disk that the run may
+The signed desktop starts beside an empty disk, its twin, a partitioned disk, one
+with unknown data and one with a Baryon OS volume. Two independent checks cover every disk that the run may
 not write: its bytes afterwards, and the write counter of QEMU during the run,
 which also shows a write that was undone.
 
 There is no installer yet, so no disk may be written. An installer run names its
-one disk with `Disks(target=...)`.
+one disk with `Disks(target=...)`; `install_disk.check` then reads the result.
 
 Every disk is a new regular file in a new run directory; no option takes a disk
 or a path. First run `tools/run_signed_desktop.py --case release` on the same
@@ -32,7 +32,8 @@ import volume_disk
 # Holds the update store, which needs 96 MiB. The files are sparse.
 SIZE = 256 * 1024 * 1024
 FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATURES["gpt"],
-            "unknown": volume_disk.FOREIGN_SIGNATURES["unknown"]}
+            "unknown": volume_disk.FOREIGN_SIGNATURES["unknown"],
+            "volume": ((0, 0, volume_disk.format_marker()),)}
 FIRST_SLOT = 0xA  # after the store
 
 
