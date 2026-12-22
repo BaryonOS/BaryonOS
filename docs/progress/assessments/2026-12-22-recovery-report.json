@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "4c863d92c1b6d3a1702e0c15cc8c5cc674ea96a5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/recovery-report",
+  "task": "tools/recovery_report.py: evaluate recovery-time series (#530)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Defines the plan and run formats for recovery-time series and evaluates them per component and hardware class: nearest-rank p50, p95 and p99 with upper confidence limits, exact success interval, phases, exceptions and lost confirmed saves. Host tests use synthetic data only. No recovery was measured; the runner and the injection feature do not exist yet."
+}
