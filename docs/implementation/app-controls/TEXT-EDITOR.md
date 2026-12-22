@@ -43,8 +43,7 @@ focus after cancellation.
 
 ## Reference settings
 
-The [localized source table](nl/Kladblok.md) records 25 schema entries from
-one reference editor. These observed ranges and defaults describe that input
+The localized source table held 25 schema entries from one reference editor. These observed ranges and defaults describe that input
 only. A technical setting may lack a visible control. Unspecified defaults
 remain unknown.
 

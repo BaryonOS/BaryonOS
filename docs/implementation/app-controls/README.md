@@ -50,8 +50,8 @@ Retain existing grants within their bounds and seek permission at a new boundary
 
 ## Reference material
 
-The [localized reading guide](nl/Leeswijzer.md) and [offline viewer](nl/Bedieningsatlas.html)
-present the Dutch material. Open the viewer locally in a recent browser.
+The [offline viewer](nl/Bedieningsatlas.html) presents the Dutch material.
+Open it locally in a recent browser.
 Filtering and search use embedded data. An explicit source link opens the
 publisher’s site. Source codes identify the supporting pattern. The design
 proposals can extend beyond observed behaviour. Unknown visibility remains
