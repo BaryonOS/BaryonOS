@@ -1,0 +1,45 @@
+# ADR-AUTOMATIC-RESET-20261222 — Restart after a fatal failure, with a limit and a watchdog
+
+**Status:** Accepted by Builder on 22 December 2026, within the owner decision of that day that automatic reset, watchdog and bounded recovery attempts come first. Proven in QEMU only.
+
+**Decision:** The product restarts itself after a failure of the kernel or of a critical service. One page of memory that a reset keeps holds the reason and the number of restarts. After a small number of automatic restarts in a row the loader prefers another verified image, and at a second limit the machine stays stopped.
+
+## Problem
+
+A kernel failure, and the end of six of the eight system services, stopped the machine until a person switched it off and on. A trial update that stopped the kernel fell back only after such a power cycle.
+
+## Design
+
+1. **Session page.** The loader reserves the page directly after the kernel, at a fixed address, as reserved memory. A reset keeps it; a power cut clears it. It holds a checksummed record of 64 bytes (state, two counts, image name, code) and a separate heartbeat with the length of the session in seconds. Layout and rules are in `boot_protocol::session`.
+2. **Who writes.** The loader starts a record and passes a copy in the BootInfo page. The kernel renews the heartbeat every second and records the end: `ORDERED` for a shutdown or restart by the user, `FAILED` with a static code otherwise. No end means a hang, a watchdog or the reset button.
+3. **Counting.** A start counts as an automatic restart unless the previous session ended in order or no valid record exists. A session of ten minutes ends a series. The record counts per image and over all images.
+4. **First limit, three restarts of one image.** At the next start the loader treats that release as absent for the boot decision, so the other release or a recovery slot starts. When neither can run, the release starts after all. This adds one case to [ADR-B03-RECOVERY-SLOTS-20261222](ADR-B03-RECOVERY-SLOTS-20261222.md): recovery may also start when the release is valid but failed after every automatic restart. Signature, role and version floor checks are unchanged, and hiding a release plans no write to the TPM, the version floor or the store.
+5. **Second limit.** The kernel stays stopped after a failure when its own image is past the first limit, or after seven automatic restarts of any images. Without the second count two failing images would hand over to each other for ever.
+6. **Watchdog.** On the ICH9 chipset the loader stops the TCO timer, allows it to reset the machine and passes its port. The kernel starts it as its first action and serves it once per second from the scheduler, so a kernel that no longer schedules is reset after about 20 seconds, also with interrupts off. It is not started when a failure must leave the machine stopped, and it is stopped at an orderly end.
+
+## Boundaries
+
+- The page is no evidence of integrity. The checksum finds damage, not manipulation. Forged contents can only choose between images that the loader verifies anyway, or prevent an automatic restart.
+- The record holds only static codes of `[A-Z0-9_]`, no user data, addresses or serial numbers.
+- A failed kernel writes nothing to storage.
+- The page is no lasting incident log. Copying the previous record to `crates/system-journal` is a later step.
+- A failure before the page is mapped is recorded as an unfinished session. Before the power tables are read, only the watchdog can restart the machine.
+
+## Rejected
+
+- **TPM storage for the count:** absent on some machines, slow, and it wears with each failing start. The trial record keeps its own count there.
+- **A UEFI variable:** the kernel has no runtime services, and flash wears as well.
+- **CMOS memory:** its layout belongs to the firmware, so a write could damage firmware settings.
+
+## Limits of the evidence
+
+QEMU with OVMF keeps memory across a reset. Physical firmware may clear or reuse it, for example because of a memory test. Then every start counts as the first and the limit does not work. Before the first physical machine this must be measured; if memory is lost there, the machine needs another place for the count. The watchdog covers only ICH9. Later Intel chipsets and AMD need the ACPI watchdog table, which is not implemented.
+
+QEMU 10.2 with software emulation showed, with a TEST kernel that fails ten seconds after its start: a panic, a processor exception in the kernel and a reported failure each led to a restart, a loop with interrupts off was ended by the watchdog, and the fifth start chose the recovery slot, or stayed stopped without one (`tools/run_signed_desktop.py`, cases `failure` and `failure-alone`). Recovery times were not measured; the baseline plan of the recovery contract covers them.
+
+## Rules for later changes
+
+- Sleep must stop the watchdog before the machine suspends and set the reboot permission again after it wakes. The product has no sleep yet.
+- An image without this feature never records an orderly end. Under this loader each of its warm restarts counts as a failure, and after three the loader would prefer another image. A release therefore needs the feature in both the loader and the kernel.
+
+**Rollback:** Remove the feature `automatic-reset` from `native-window-session-net` together with the calls of `session` in the loader. The kernel then stops after a failure as before, and the watchdog stays as the firmware left it. Removing only the kernel feature is not enough, for the reason above. Stored formats do not change.
