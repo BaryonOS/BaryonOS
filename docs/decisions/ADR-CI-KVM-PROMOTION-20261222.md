@@ -14,8 +14,11 @@ of `native-scale2`, which runs beside its TCG leg and does not replace it.
 - **Fault detection is not demonstrated.** Over 3 to 22 December one failure
   inside `native-scale2` was rejected by both accelerators (run 49003745140).
   In run 47142477770 TCG hit its deadline while KVM passed; the cause is unknown.
-- **The `system` gate differed** under KVM on 10 December (keystate relay counts,
-  run 48541670965).
+- **The `system` difference of 10 December was a pilot fault, not a KVM one.** In run
+  48541670965 the gate itself passed under KVM. The pilot's report check then expected
+  2 reports, while the gate had grown to 6. The relay-count messages in that log are the
+  gate's own cross-checks, which must reject each log under another case's evaluator.
+  Run 51051559610 shows the same on `2b3cee2ca`. The count is now pinned to the gate.
 - **Promotion helps only on the critical path.** In 35 clean merge groups of 20 to
   22 December the last gates were the window session workflow (15), the volume
   acceptance (10), CodeQL (9) and CI (1). `native-scale2` itself was never the
@@ -56,8 +59,8 @@ of `native-scale2`, which runs beside its TCG leg and does not replace it.
 
 - `volume-acceptance.yml` and `storage-resilience.yml` have no push or nightly run
   today. Either needs one before its gate can meet the independent-TCG criterion.
-- The volume gate is the first candidate with a measurable benefit. The `system`
-  difference is investigated first, as the owner's first condition requires.
+- The volume gate is the first candidate with a measurable benefit. The known `system`
+  difference is explained; the open one is the TCG timeout in run 47142477770.
 - Until a gate meets every criterion, its required pre-merge TCG run stays.
 
 **Rollback:** a pull request that restores the TCG job and its catalogue entry; no

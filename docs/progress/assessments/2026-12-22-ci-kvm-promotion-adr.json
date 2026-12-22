@@ -5,5 +5,5 @@
   "branch": "claude/adr-kvm-promotion",
   "task": "Propose the criteria, fallback and rollback for promoting single merge-group gates from TCG to KVM (#494, owner decision of 22 December 2026)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. A proposed ADR only: no gate is promoted and no workflow, criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. A proposed ADR, and the KVM pilot now expects the 6 reports the system gate produces. No gate is promoted and no criterion or acceptance requirement changes."
 }
