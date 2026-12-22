@@ -7,7 +7,7 @@ extern crate alloc;
 pub mod probe;
 
 use byuf_service::wire::{Header, Status, HEADER, TAG};
-use nieuw_os_sdk_runtime::{Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
+use nieuw_os_sdk_runtime::{Error, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
 
 /// Tag of the one-byte messages between init and a service.
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -23,6 +23,11 @@ pub mod report {
     /// Values of `STATE`.
     pub const SERVING: u64 = 1;
     pub const REFUSED: u64 = 2;
+}
+
+/// The peer has closed its endpoint, or has ended and the kernel revoked it.
+pub fn peer_gone(error: Error) -> bool {
+    matches!(error, Error::Kernel(-9 | -10))
 }
 
 #[derive(Clone, Copy, Debug)]

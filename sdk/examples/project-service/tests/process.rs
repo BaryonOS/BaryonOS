@@ -5,11 +5,11 @@ use byuf_service::{
     wire::{op, Header, Status, HEADER, TAG},
     Service,
 };
-use capability_core::Message;
+use capability_core::{Engine, Error, Message, SEND};
 use common::{broker, document, Host, Memory, Noise, Port, Shared};
 use keyring_core::{EntropySource, Service as Keys};
 use nieuw_os_project_service::{
-    command,
+    command, peer_gone,
     probe::{self, Link},
     refuse, Command, Config, CONTROL,
 };
@@ -80,6 +80,34 @@ fn every_startup_word_is_required_except_the_shell() {
         let mut w = all.clone();
         w.insert(at, value);
         assert!(read(&w).is_none(), "word {at} = {value}");
+    }
+}
+
+#[test]
+fn an_ended_peer_is_told_apart_from_a_broken_service() {
+    const SERVICE: u64 = 1;
+    let gone = |e: Error| peer_gone(nieuw_os_sdk_runtime::Error::Kernel(e.code()));
+    for (full, exits) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut e = Engine::new();
+        e.register(SERVICE).unwrap();
+        e.register(FILES).unwrap();
+        let theirs = e.create_endpoint(FILES).unwrap();
+        let send = e.bootstrap_delegate(FILES, theirs, SERVICE, SEND).unwrap();
+        while full && e.send(SERVICE, send, &Message::new()).is_ok() {}
+        if full {
+            let again = e.send(SERVICE, send, &Message::new()).unwrap_err();
+            assert_eq!((again, gone(again)), (Error::Again, false));
+        }
+        if exits {
+            e.exit(FILES).unwrap();
+        } else {
+            e.close(FILES, theirs).unwrap();
+        }
+        assert!(gone(e.send(SERVICE, send, &Message::new()).unwrap_err()));
+        // The service's own mistakes still end it.
+        assert!(!gone(
+            e.send(SERVICE, send + 1, &Message::new()).unwrap_err()
+        ));
     }
 }
 

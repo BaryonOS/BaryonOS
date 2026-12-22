@@ -159,7 +159,13 @@ fn main() -> ! {
             };
             match reply {
                 Some(reply) if send(channel.send, &reply) => count(report::ANSWERED),
-                _ => count(report::DROPPED),
+                Some(_) => {
+                    count(report::DROPPED);
+                    if let Some(service) = &mut service {
+                        service.undelivered(channel.peer);
+                    }
+                }
+                None => count(report::DROPPED),
             }
         }
     }
