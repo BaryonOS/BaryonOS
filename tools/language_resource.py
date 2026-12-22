@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """Write the words of the languages and pack them with the letter sets.
 
-`ui/graphics/src/language.rs` describes the format and reads it.
+    python3 -B tools/language_resource.py OUT
+
+`ui/graphics/src/language.rs` describes the format and reads it. A text that is missing
+or stale, or critical and not verified, is written in English; see ui/locales/README.md.
 """
+from pathlib import Path
 import struct
+import sys
+
+import check_ui_text as text
 
 MAX_PARTS = 64
 
@@ -49,3 +56,31 @@ def resource(parts: dict[str, bytes]) -> bytes:
         entries += struct.pack("<12sII", label(name), start, len(part))
         start += len(part)
     return sealed(struct.pack("<4sHHII", b"BNLR", 1, len(parts), start, 0) + entries, 12) + content
+
+def repository() -> bytes:
+    """All languages of ui/locales in the field order of labels.rs, and the letter sets they use."""
+    labels = text.LABELS.read_text(encoding="utf-8")
+    errors, _, _ = text.check(labels, text.ATLAS.read_text(encoding="utf-8"), text.LOCALES)
+    if errors:
+        raise ValueError("; ".join(errors))
+    english = text.read(text.LOCALES / "en.json", {"en"})
+    parts = {name: (text.LETTERS / f"letters-{name}.bnls").read_bytes()
+             for name in sorted({"latin", *text.LETTER_SETS.values()})}
+    for path in sorted(text.LOCALES.glob("*.json")):
+        if path.stem == text.SOURCE:
+            continue
+        translated = text.read(path, text.TAGS)
+        messages = {}
+        for key in text.catalogue(labels)[0]:
+            if key == "language_tag":
+                messages[key] = path.stem
+                continue
+            source, entry = english[key], translated.get(key)
+            usable = (entry and entry["source"] == text.digest(source["text"])
+                      and not (source.get("critical") and entry["status"] == "machine-translated"))
+            messages[key] = entry["text"] if usable else source["text"]
+        parts[path.stem] = words(path.stem, text.LETTER_SETS.get(path.stem, "latin"), messages)
+    return resource(parts)
+
+if __name__ == "__main__":
+    Path(sys.argv[1]).write_bytes(repository())
