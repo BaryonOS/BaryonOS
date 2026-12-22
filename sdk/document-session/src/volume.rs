@@ -73,6 +73,8 @@ pub enum Error {
     ProjectsReadOnly,
     /// Every place is taken. Projects in the trash keep theirs.
     ProjectsFull,
+    /// The user did not allow it, or could not be asked. Nothing changed.
+    NotAllowed,
     /// The name and the suffix of a project do not fit together.
     NameTooLong,
     /// The stored project is damaged or not authentic. It was not opened.
@@ -1220,6 +1222,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<HistoryInfo, Error> {
         self.available()?;
         self.idle()?;
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return self.load_project_history(expected_revision, selector);
+        }
         let stat = self.history_stat(expected_revision, selector)?;
         let info = stat.history[selector - 1];
         if info.length > self.buffers.staging.len() || info.length > output_limit {
@@ -1254,6 +1260,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
     ) -> Result<u64, Error> {
         self.clean_write()?;
+        #[cfg(feature = "projects")]
+        if self.is_project() {
+            return self.restore_project(expected_revision, selector);
+        }
         let stat = self.history_stat(expected_revision, selector)?;
         if stat.history[selector - 1].length > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);

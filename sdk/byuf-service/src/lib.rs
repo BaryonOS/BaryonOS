@@ -40,7 +40,7 @@ struct Open {
     stored: bool,
     staged: [Option<Staged>; 2],
     /// The authenticated part that READ is returning in chunks.
-    reading: Option<(u8, Bytes)>,
+    reading: Option<(u8, u64, Bytes)>,
 }
 /// What the user is asked in the shell. The facts are from the volume and from
 /// the project itself, never from the client.
@@ -802,11 +802,24 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             return Err(Status::Invalid);
         }
         if h.offset == 0 {
-            let bytes = self.load(part)?;
-            self.open.as_mut().ok_or(Status::Stale)?.reading = Some((h.part, bytes));
+            let bytes = match h.version {
+                0 => self.load(part)?,
+                version => {
+                    let doc = &mut self.doc;
+                    let older = self.broker.older_part(doc, h.revision, version, part);
+                    // A damaged older version says nothing about the open one.
+                    if self.is_spent() {
+                        self.done(older)?
+                    } else {
+                        older.map_err(status)?
+                    }
+                }
+            };
+            self.open.as_mut().ok_or(Status::Stale)?.reading = Some((h.part, h.version, bytes));
         }
         let reading = &mut self.open.as_mut().ok_or(Status::Stale)?.reading;
-        let Some((_, bytes)) = reading.as_ref().filter(|(p, _)| *p == h.part) else {
+        let same = |r: &&(u8, u64, Bytes)| (r.0, r.1) == (h.part, h.version);
+        let Some((_, _, bytes)) = reading.as_ref().filter(same) else {
             return Err(Status::Invalid);
         };
         let rest = bytes.get(h.offset as usize..).ok_or(Status::Invalid)?;

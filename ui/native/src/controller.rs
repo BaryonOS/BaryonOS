@@ -114,6 +114,8 @@ pub enum Status {
     /// Protected files are never searched by content, so nothing failed.
     ProtectedNamesOnly,
     NotForProtected,
+    /// The system asks the user if a protected file may be restored.
+    Asking,
     CollectionSavedAssignmentFailed,
     InputLost,
     ClipboardCopied,
@@ -303,6 +305,8 @@ pub struct Controller<'a, T> {
     pending_accent: Option<u8>,
     /// Reset both directions whenever other draft bytes are loaded.
     history: History,
+    /// The question of the system that waits for an answer.
+    asking: Option<u32>,
 }
 
 impl<'a, T: Transport> Controller<'a, T> {
@@ -375,6 +379,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             consumed_keys: [false; 256],
             pending_accent: None,
             history: History::default(),
+            asking: None,
         })
     }
 
@@ -1012,7 +1017,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(Error::InvalidInput);
         }
-        if self.document.is_project() {
+        if write && self.document.is_project() {
             self.status = Status::NotForProtected;
             self.invalidate()?;
             return Ok(false);
@@ -1141,10 +1146,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.show_history()
     }
     fn show_history(&mut self) -> Result<(), Error> {
-        if self.document.is_project() {
-            self.status = Status::NotForProtected;
-            return self.invalidate();
-        }
         self.screen = Screen::History;
         self.select_history(1)
     }
@@ -1155,6 +1156,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::InvalidInput);
         }
         let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
+        if self.asking.take().is_some() {
+            self.status = Status::Opened;
+        }
         self.workspace.clear_preview();
         self.workspace.selected_history = selector;
         self.focus = Focus::HistoryVersion(selector);
@@ -1166,6 +1170,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         let result =
             self.document
                 .read_history_prefix(stat.revision, selector, &mut self.workspace.preview);
+        if result == Err(StorageError::ProjectDamaged) {
+            // Only this older version. The open file is not affected.
+            self.status = Status::PreviewUnavailable;
+            return self.invalidate();
+        }
         let prefix = result.map_err(|e| self.failed(Error::Storage(e)))?;
         self.workspace.preview_len = prefix.copied;
         self.workspace.preview_total = prefix.total;
@@ -1187,9 +1196,38 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::InvalidInput);
         }
         let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
-        let result = self
-            .document
-            .restore_history(stat.revision, self.workspace.selected_history);
+        let selector = self.workspace.selected_history;
+        if self.document.is_project() {
+            if self.asking.is_none() {
+                let asked = self.document.ask_restore(stat.revision, selector);
+                self.asking = Some(asked.map_err(|e| self.failed(Error::Storage(e)))?);
+                self.status = Status::Asking;
+            }
+            return self.invalidate();
+        }
+        self.finish_restore(stat.revision, selector)
+    }
+    /// Look once for the answer of the user. Leaving the versions, or choosing
+    /// another one, gives the question up.
+    pub fn advance_question(&mut self) -> Result<(), Error> {
+        let Some(number) = self.asking else {
+            return Ok(());
+        };
+        if self.screen != Screen::History {
+            self.asking = None;
+            return Ok(());
+        }
+        let allowed = self.document.allowed(number);
+        if allowed == Ok(false) {
+            return Ok(());
+        }
+        self.asking = None;
+        allowed.map_err(|e| self.failed(Error::Storage(e)))?;
+        let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
+        self.finish_restore(stat.revision, self.workspace.selected_history)
+    }
+    fn finish_restore(&mut self, revision: u64, selector: usize) -> Result<(), Error> {
+        let result = self.document.restore_history(revision, selector);
         if matches!(
             result,
             Ok(_) | Err(StorageError::CommittedRefreshFailed { .. })

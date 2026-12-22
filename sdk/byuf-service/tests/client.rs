@@ -636,3 +636,55 @@ fn eight_projects_fill_the_space_and_the_trash_counts() {
         assert_eq!(projects(doc).unwrap()[0].name[..9], *b"more.byuf");
     });
 }
+
+#[test]
+fn an_older_version_is_shown_and_restored_through_the_service() {
+    files(|doc, link, sent| {
+        doc.create_project(b"Orchard").unwrap();
+        let first = SECRET.repeat(40);
+        for text in [&first[..], "two", "three"] {
+            doc.replace_contents(text.as_bytes()).unwrap();
+            doc.save().unwrap();
+        }
+        doc.rename_draft(b"Pears").unwrap();
+        doc.save().unwrap();
+        let stat = doc.metadata().unwrap();
+        assert_eq!((stat.revision, stat.history_count), (4, 2));
+        let mut out = [0; 100];
+        let old = doc.read_history_prefix(4, 2, &mut out).unwrap();
+        assert_eq!((old.copied, old.total), (100, first.len()));
+        assert_eq!(out, first.as_bytes()[..100]);
+        assert_eq!(doc.read_history_prefix(4, 1, &mut out).unwrap().total, 3);
+        for (revision, selector) in [(4, 0), (4, 3), (3, 1)] {
+            assert!(doc
+                .read_history_prefix(revision, selector, &mut out)
+                .is_err());
+            assert!(doc.ask_restore(revision, selector).is_err());
+        }
+        // Reading asked nobody. Restoring without the user is refused, and the
+        // project can still be edited.
+        assert_eq!(doc.restore_history(4, 2), Err(Storage::NotAllowed));
+        let n = doc.ask_restore(4, 2).unwrap();
+        assert_eq!(doc.allowed(n), Ok(false));
+        answer(link, n, outcome::REFUSED);
+        assert_eq!(doc.allowed(n), Err(Storage::NotAllowed));
+        assert_eq!(doc.draft().unwrap().contents, b"three");
+        // Unsaved text is never replaced.
+        doc.replace_range(0..0, b"x").unwrap();
+        assert_eq!(doc.ask_restore(4, 2), Err(Storage::UnsavedChanges));
+        doc.discard_changes().unwrap();
+
+        let n = doc.ask_restore(4, 2).unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.allowed(n), Ok(true));
+        assert_eq!(doc.restore_history(4, 2), Ok(5));
+        let draft = doc.draft().unwrap();
+        assert_eq!(
+            (draft.contents, draft.name),
+            (first.as_bytes(), &b"Pears.byuf"[..])
+        );
+        doc.replace_range(0..0, b"more ").unwrap();
+        doc.save().unwrap();
+        only_documents(sent);
+    });
+}

@@ -5,7 +5,7 @@
 //! the ordinary document path.
 use super::*;
 use byuf_client::{
-    wire::{part, state, Status as Reason},
+    wire::{ask, outcome, part, state, Status as Reason},
     Client, Entry, Error as Refusal,
 };
 
@@ -31,6 +31,7 @@ fn refused(e: Refusal) -> Error {
         Reason::Full => Error::Service(Status::Full),
         Reason::Busy => Error::Service(Status::Busy),
         Reason::Locked | Reason::Unavailable => Error::ProjectsUnavailable,
+        Reason::NotApproved => Error::NotAllowed,
         _ => Error::InvalidRequest,
     }
 }
@@ -145,6 +146,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             .filter(|e| e.state != state::TRASH)
             .ok_or(Error::Conflict)?;
         let (name, name_length) = shown(&e);
+        let history = e.listed.retained.map(|revision| HistoryInfo {
+            revision,
+            ..HistoryInfo::default()
+        });
         Ok(Stat {
             revision: e.revision,
             version_revision: e.version,
@@ -158,9 +163,69 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             tags: 0,
             kind: 0,
             collection: 0,
-            history_count: 0,
-            history: [HistoryInfo::default(); volume_core::HISTORY],
+            history_count: history.iter().take_while(|h| h.revision != 0).count(),
+            history,
         })
+    }
+    /// The content revision of the older version `selector`, newest first.
+    fn older(&mut self, expected: u64, selector: usize) -> Result<u64, Error> {
+        let object = self.expected_document(expected)?.object;
+        let stat = self.project_metadata()?;
+        if stat.revision != expected {
+            return Err(Error::Conflict);
+        }
+        // An earlier failure closed it in the service.
+        if self.client()?.open_project().map(|p| p.0) != Some(object) {
+            self.open_revision(object, expected)?;
+        }
+        let older = &stat.history[..stat.history_count];
+        let version = selector.checked_sub(1).and_then(|i| older.get(i));
+        Ok(version.ok_or(Error::InvalidRequest)?.revision)
+    }
+    /// The service authenticates an older version before it returns any of it.
+    #[inline(never)]
+    pub(super) fn load_project_history(
+        &mut self,
+        expected: u64,
+        selector: usize,
+    ) -> Result<HistoryInfo, Error> {
+        let revision = self.older(expected, selector)?;
+        let staging = &mut *self.buffers.staging;
+        let client = self.projects.as_mut().ok_or(Error::ProjectsUnavailable)?;
+        let length = client
+            .read_version(revision, part::MARKDOWN, staging)
+            .map_err(refused)?;
+        Ok(HistoryInfo {
+            revision,
+            length,
+            content_sum: 0,
+        })
+    }
+    /// Have the system ask the user if this older version may come back.
+    /// Returns the number for `allowed` at once.
+    pub fn ask_restore(&mut self, expected: u64, selector: usize) -> Result<u32, Error> {
+        self.clean_write()?;
+        let version = self.older(expected, selector)?;
+        self.client()?.ask(ask::RESTORE, version).map_err(refused)
+    }
+    /// `false` while the user has not answered.
+    pub fn allowed(&mut self, number: u32) -> Result<bool, Error> {
+        match self.client()?.asked(number).map_err(refused)? {
+            outcome::WAITING => Ok(false),
+            outcome::ALLOWED => Ok(true),
+            _ => Err(Error::NotAllowed),
+        }
+    }
+    #[inline(never)]
+    pub(super) fn restore_project(&mut self, expected: u64, selector: usize) -> Result<u64, Error> {
+        let object = self.expected_document(expected)?.object;
+        let version = self.older(expected, selector)?;
+        let restored = self.client()?.restore(version).map_err(refused);
+        let revision = restored.map_err(|e| self.project_failed(e))?;
+        if self.load_project(object, Some(revision)).is_err() {
+            return Err(Error::CommittedRefreshFailed { revision });
+        }
+        Ok(revision)
     }
     /// The trash of the projects, like `deleted` for the documents.
     #[inline(never)]

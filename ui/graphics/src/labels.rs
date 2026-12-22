@@ -70,6 +70,8 @@ catalog! {
     fs_protected_title: "Protected", "Beveiligd";
     fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
     fs_not_for_protected: "Not possible for protected files yet. Nothing changed.", "Kan nog niet bij beveiligde bestanden. Er is niets gewijzigd.";
+    fs_answer_question: "Answer the question on the screen.", "Beantwoord de vraag op het scherm.";
+    fs_not_allowed: "Not allowed. Nothing changed.", "Niet toegestaan. Er is niets gewijzigd.";
     fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
     fs_protected_read_only: "This device cannot save protected files yet. Text stays open.", "Dit apparaat kan nog geen beveiligde bestanden bewaren. Tekst blijft open.";
     fs_protected_full: "No room for a protected file. Empty its Recently deleted.", "Geen plaats voor een beveiligd bestand. Leeg Recent verwijderd.";

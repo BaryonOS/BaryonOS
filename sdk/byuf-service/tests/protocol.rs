@@ -685,6 +685,61 @@ fn a_restore_needs_the_users_permission() {
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
 }
 
+/// An older version is authenticated under its own revision before any of it
+/// is returned. A damaged one leaves the open project as it is.
+#[test]
+fn an_older_version_can_be_read_without_a_change() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    let long = "one ".repeat(200);
+    c.create(0, long.as_bytes());
+    let before = host.borrow().disk.0.clone();
+    c.save(b"two").unwrap();
+    let second: Vec<usize> = (volume_core::DATA_START as usize..before.len())
+        .filter(|i| before[*i] != host.borrow().disk.0[*i])
+        .collect();
+    c.save(b"three").unwrap();
+    let old = |version, part, offset| Header {
+        version,
+        offset,
+        ..header(op::READ, part, 0)
+    };
+    let (r, first) = c.call(old(1, part::MARKDOWN, 0), b"").unwrap();
+    assert_eq!((r.total as usize, first.len()), (long.len(), DATA));
+    // The next piece must be of the same version and part.
+    let next = DATA as u32;
+    for other in [old(2, part::MARKDOWN, next), old(1, part::PNG, next)] {
+        assert_eq!(c.call(other, b""), no(Status::Invalid));
+    }
+    assert_eq!(
+        c.call(old(0, part::MARKDOWN, next), b""),
+        no(Status::Invalid)
+    );
+    let (_, more) = c.call(old(1, part::MARKDOWN, next), b"").unwrap();
+    assert_eq!([first, more].concat(), &long.as_bytes()[..2 * DATA]);
+    assert_eq!(c.call(old(1, part::PNG, 0), b"").unwrap().1, PNG);
+    // The current version is not an older one, and neither is one that is gone.
+    for version in [3, 9] {
+        let r = c.call(old(version, part::MARKDOWN, 0), b"");
+        assert_eq!(r, no(Status::Missing));
+    }
+    assert_eq!((c.revision, stored(&host)), (3, 3));
+    // Another object takes the place in the volume cache first.
+    for i in second {
+        host.borrow_mut().disk.0[i][0] ^= 1;
+    }
+    let mut fresh = buffers();
+    let mut other = document(&host, &mut fresh);
+    other.create_available(1, b"note").unwrap();
+    other.replace_contents(&[b'x'; 5000]).unwrap();
+    other.save().unwrap();
+    let r = c.call(old(2, part::MARKDOWN, 0), b"");
+    assert_eq!(r, no(Status::Damaged));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
+    c.save(b"four").unwrap();
+}
+
 /// The shell learns that a question no longer stands, and a late answer or an
 /// answer that was not used yet has no effect.
 #[test]

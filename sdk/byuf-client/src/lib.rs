@@ -167,11 +167,16 @@ impl<T: Transport> Client<T> {
     }
     /// Read `part` of the open project into `out` and return its length.
     pub fn read(&mut self, part: u8, out: &mut [u8]) -> Result<usize> {
+        self.read_version(0, part, out)
+    }
+    /// The same for an older `version` of the open project. 0 is the current one.
+    pub fn read_version(&mut self, version: u64, part: u8, out: &mut [u8]) -> Result<usize> {
         let (_, h) = self.current(op::READ)?;
         let mut length = 0;
         loop {
             let h = Header {
                 part,
+                version,
                 offset: length as u32,
                 ..h
             };
