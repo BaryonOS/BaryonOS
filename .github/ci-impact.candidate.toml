@@ -1732,6 +1732,17 @@ input_sets = ["native"]
 evidence = ["b03-update-reports"]
 
 [[workflow.job]]
+id = "b03-product-boot"
+name = "b03-product-boot"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 45
+input_sets = ["native"]
+evidence = ["b03-product-boot-reports"]
+
+[[workflow.job]]
 id = "b04-secure-boot-test"
 name = "b04-secure-boot-test"
 class = "advisory"
