@@ -591,6 +591,45 @@ items 1 and 5 and the automatic re-sealing on authorized updates of items
   no test on the project owner's physical TPM. Physical-TPM evidence needs a
   separately approved hardware package.
 
+## Amendment of 22 December 2026: one object per side
+
+Source: Builder workstream, with the record store of the sign-in service
+(`sdk/examples/settings-volume/src/records.rs`, issue #564). It replaces the
+storage form in item 6. The records, the digests, `set_seq`, `d1_revision`, the
+selection, the steps of a resume or abort and everything about domain 1 stay as
+they are.
+
+- **One object per side.** The four records of a set are one object of at most
+  4,096 bytes: object 19 for side A and object 20 for side B. A set write is one
+  COMMIT, and the promotion deletes one object. This replaces the four objects,
+  the four COMMITs and the four `SUB_DELETE`s. A set can no longer be stored in
+  part, and two sets take two of the eight chunks of the system domain.
+- **Writer.** The settings service is the only client of domain 2. It reads,
+  writes and deletes a side only for the sign-in service, which the kernel names
+  to it as the sender. Init writes no record. The sign-in service gets no access
+  to the volume.
+- **Freeze and order.** In domain 2 the freeze, and the rule that a resume or
+  abort comes before any other write, cover the two sides only. The settings and
+  the incident log are other objects and stay writable, also before the first
+  unlock. This holds while they leave room: two settings records and the log
+  take at most four chunks (the log at most two of 4,096 bytes), the two sides
+  two, and a write in progress one or two.
+- **What a read means.** Only an absent object is an empty side. A damaged side
+  counts as an incomplete set and can be replaced at its revision. A side that
+  cannot be read now, that a newer release wrote, or that is longer than this
+  release allows is neither empty nor damaged: the sign-in service then selects
+  no set and writes and deletes nothing.
+- **First start.** Two empty or damaged sides do not prove a first start, because
+  anyone who can write to the disk can make them. An enrolment also needs proof
+  from the TPM that none exists. The change that connects the sign-in service
+  must enforce this.
+- **Trial start of an update.** Until its trial is confirmed, a new release does
+  not write a longer side or a newer version of the records. Otherwise the
+  previous release cannot sign in after a fallback.
+
+**Rollback of this amendment:** no release has stored sign-in records, so a
+return to four objects needs no migration.
+
 ## Verification (QEMU and swtpm; owner item 4)
 
 | Case | Expected |

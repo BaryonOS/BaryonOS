@@ -1,0 +1,33 @@
+<h2>What should happen when a system service fails?</h2>
+<p>In the design, a failed system service is replaced on its own while the rest of the system keeps working. A full restart is the last resort. The project owner accepted this as a basic property of the architecture on 22 December 2026.</p>
+<p><strong class="status-mark" data-status="planned">Status: planned.</strong> The rules below are binding for the design. The shared recovery mechanism they describe is not built yet.</p>
+
+<h2>Which rules are fixed?</h2>
+<ul>
+  <li><strong>One recovery mechanism.</strong> Services share one contract and one path through the kernel. No service brings its own restart code.</li>
+  <li><strong>New rights for a replacement.</strong> The rights and connections of the failed service end. Its replacement receives only the rights listed in its own manifest.</li>
+  <li><strong>Three system states.</strong> The system is in a normal, limited or recovery state. The <a href="/docs/security/">Security Floor</a> is the same in all three.</li>
+  <li><strong>A limit on attempts.</strong> Recovery is not repeated without end. After the limit, the system moves to the limited state or to recovery.</li>
+  <li><strong>A fault is not treated as a compromise.</strong> After an ordinary software fault, a service may continue from trusted state. State that may have been tampered with is never restored blindly.</li>
+  <li><strong>No dependence on generative AI.</strong> Detection, containment, integrity checks and recovery work without it. AI may explain or propose, but it holds no authority over them.</li>
+</ul>
+
+<h2>What if the desktop does not start?</h2>
+<p>The planned recovery environment is separate from the desktop, its services, its settings and the user's storage volume. It is designed to open that volume read-only and to ask for confirmation before it writes, restores or erases anything. Installation and accessible recovery on supported hardware remain open work.</p>
+
+<h2>What has been demonstrated?</h2>
+<p>Separate parts have passed their acceptance checks in a virtual machine:</p>
+<ul>
+  <li><strong>Services.</strong> In a kernel test profile, a supervisor restarted a service after it was stopped and after a processor fault, and the resources it had used were released.</li>
+  <li><strong>Display.</strong> After a fault in the display compositor, a new one took over while two running applications kept their unsaved work.</li>
+  <li><strong>Storage.</strong> Injected write failures were reported as an unknown result instead of a false confirmation, and the uncertain write was not repeated. After write failures, timeouts and a full volume, the same storage could be reopened read-only. Damaged storage was reported and not silently repaired.</li>
+  <li><strong>Updates.</strong> With test keys, the loader refused an older version, fell back to the other system slot when one failed, and an interrupted update left the running system intact.</li>
+</ul>
+<p>These results do not show that every service recovers, and they say nothing about physical hardware. Recovery times will become release criteria after a reproducible baseline measurement.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Service recovery decision <span aria-hidden="true">↗</span></a>
+  <a href="/docs/storage/">Storage, sync and NAS <span aria-hidden="true">→</span></a>
+  <a href="/docs/packages/">Packages and updates <span aria-hidden="true">→</span></a>
+  <a href="/docs/progress/">Roadmap and evidence <span aria-hidden="true">→</span></a>
+</div>

@@ -1,0 +1,21 @@
+<!-- source: 7e750114 status: ai-verified -->
+<h2>Où se trouve le système natif ?</h2>
+<ol class="guide-flow">
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/boot">boot/</a></strong><span>Chargeur UEFI et passage de relais au noyau du projet.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/kernel">kernel/</a> et <a href="https://github.com/BaryonOS/BaryonOS/tree/main/crates">crates/</a></strong><span>Mise en œuvre privilégiée et contrats no-std réutilisables.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/drivers">drivers/</a> et <a href="https://github.com/BaryonOS/BaryonOS/tree/main/services">services/</a></strong><span>Parcours d’accès aux appareils et services système délimités ; certains prototypes sur l’hôte sont étiquetés séparément.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/sdk">sdk/</a> et <a href="https://github.com/BaryonOS/BaryonOS/tree/main/userspace">userspace/</a></strong><span>Interfaces destinées aux applications, exemples et sondes en anneau 3.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/ui">ui/</a></strong><span>Interface utilisateur native, système de design et prototypes dans un navigateur étiquetés séparément.</span></li>
+</ol>
+
+<h2>Où se trouvent les tests et la recherche ?</h2>
+<p><a href="https://github.com/BaryonOS/BaryonOS/tree/main/tests">tests/</a> et <a href="https://github.com/BaryonOS/BaryonOS/tree/main/tools">tools/</a> contiennent des tests sur l’hôte, des bancs de compilation et d’exécution ainsi que des outils de gestion des preuves. <a href="https://github.com/BaryonOS/BaryonOS/tree/main/experiments">experiments/</a> contient la recherche sur l’IA et le quantique. La seule présence d’un dossier n’établit pas l’intégration native.</p>
+
+<h2>Où se trouvent les décisions et les preuves ?</h2>
+<p><a href="https://github.com/BaryonOS/BaryonOS/tree/main/docs">docs/</a> contient les contrats actuels, les spécifications de mise en œuvre, les décisions, l’état du projet, la progression et la vérification liée aux sources. Commencez par le README et l’état actuel du projet avant de consulter un document sur un sous-système.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/ARCHITECTURE.md">Carte de l’architecture <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS">Ouvrir le dépôt <span aria-hidden="true">↗</span></a>
+  <a href="/docs/workflow/">Méthode de développement <span aria-hidden="true">→</span></a>
+</div>
