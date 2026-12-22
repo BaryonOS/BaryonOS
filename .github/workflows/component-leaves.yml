@@ -133,7 +133,7 @@ jobs:
           done
       - name: Freestanding scalar library build (not native execution)
         env:
-          RUSTFLAGS: -C no-redzone=yes -C target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2
+          RUSTFLAGS: -C no-redzone=yes -C target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2 --cfg chacha20_backend="soft" --cfg poly1305_backend="soft" --cfg sha2_backend="soft"
         run: |
           for manifest in $SCALAR_MANIFEST; do
             cargo "+$RUST_TOOLCHAIN" build --locked --release --lib --target x86_64-unknown-none --manifest-path "$manifest"

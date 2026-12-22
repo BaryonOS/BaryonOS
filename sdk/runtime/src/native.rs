@@ -16,7 +16,7 @@ use crate::{
 fn raw_call(number: u64, args: [u64; 6]) -> (i64, u64) {
     let mut primary = number;
     let mut secondary = args[2];
-    // SAFETY: Nieuw OS ABI 1.0–1.11 preserves every GPR except RAX/RDX; int80 enters
+    // SAFETY: Baryon OS ABI 1.0–1.11 preserves every GPR except RAX/RDX; int80 enters
     // a checked kernel gate. No Rust references cross this boundary. Callers
     // below keep local message buffers live for the complete synchronous copy.
     // No nomem/readonly flag: IPC can read or write the supplied memory.

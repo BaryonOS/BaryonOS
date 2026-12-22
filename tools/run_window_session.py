@@ -862,7 +862,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
             implementation_hash = sha256(implementation)
             if parent is not None and parent["qemu_implementation_sha256"] != implementation_hash:
                 raise ValueError("Cold library QEMU implementation differs from parent")
-            report["qemu_implementation"] = {"path": str(implementation), "sha256": implementation_hash}
+            report["qemu_implementation"] = {"path": implementation.name, "sha256": implementation_hash}
             captured = {}
             group_generation = [1]
 

@@ -13,7 +13,7 @@ use nieuw_os_materiaal::{
 use std::{io::Write, path::Path};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
 
-const TEXT: &str = "nieuw os werkt";
+const TEXT: &str = "baryon os runs";
 const PROFILES: [(u32, u32, Scale); 2] = [
     (880, 510, Scale::Percent100),
     (1120, 660, Scale::Percent200),
@@ -63,20 +63,20 @@ fn modified_key(
 }
 fn text(ui: &mut Controller<'_, Port>, sequence: &mut u64) {
     for physical in [
+        PhysicalKey::B,
+        PhysicalKey::A,
+        PhysicalKey::R,
+        PhysicalKey::Y,
+        PhysicalKey::O,
         PhysicalKey::N,
-        PhysicalKey::I,
-        PhysicalKey::E,
-        PhysicalKey::U,
-        PhysicalKey::W,
         PhysicalKey::Space,
         PhysicalKey::O,
         PhysicalKey::S,
         PhysicalKey::Space,
-        PhysicalKey::W,
-        PhysicalKey::E,
         PhysicalKey::R,
-        PhysicalKey::K,
-        PhysicalKey::T,
+        PhysicalKey::U,
+        PhysicalKey::N,
+        PhysicalKey::S,
     ] {
         key(ui, INPUT_EPOCH, sequence, 1, physical, false);
     }

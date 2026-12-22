@@ -48,7 +48,7 @@ function applyAxes() {
   root.dataset.theme = ctx.axes.theme || deviceTheme()
   if (ctx.scale === 2) root.dataset.scale = '2'; else root.removeAttribute('data-scale')
   store.set('theme', root.dataset.theme)
-  store.set('reducedMotion', root.dataset.motion === 'reduce' || (root.dataset.motion !== 'full' && mq('(prefers-reduced-motion: reduce)')))
+  store.set('reducedMotion', root.dataset.motion === 'reduce' || root.dataset.motion === 'none' || (root.dataset.motion !== 'full' && mq('(prefers-reduced-motion: reduce)')))
   for (const k of document.querySelectorAll('[data-kern]')) k.dataset.theme = ctx.kern() // theme changes apply at once, never cross-faded
   bus.emit('jr:axes')
 }
