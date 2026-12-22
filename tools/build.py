@@ -87,8 +87,10 @@ WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 # #1198 TEST: the product net profile whose settings service fails its first COMMIT
 # (settings-volume feature test-write-fault); the only feature that builds that fault.
 WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
+# BYUF TEST: the product net profile with the project service, its key state and a probe client.
+WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end")
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
-                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE)
+                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -367,14 +369,26 @@ def build_settings_service(write_fault=False):
     run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/settings-volume/build.py"), "--bin", "settings-service",
                 *(["--test-write-fault"] if write_fault else [])],
                "build-settings-service", extra_env={"CARGO_TARGET_DIR": str(target)})
-    private = BUILD / "users/settings-service"
+    return private_elf(target, "settings-service")
+
+def build_project_users():
+    """Build the BYUF project service and its TEST client (WINDOW_PROJECTS_FEATURES only)."""
+    target = TARGET / "project-service"
+    for name in ("project-service", "project-probe"):
+        run_logged([sys.executable, "-B", str(ROOT / "sdk/examples/project-service/build.py"), "--bin", name],
+                   f"build-{name}", extra_env={"CARGO_TARGET_DIR": str(target)})
+    return {name: private_elf(target, name) for name in ("project-service", "project-probe")}
+
+def private_elf(target, name):
+    """Copy one release ELF to its own file under build/users, never through a link."""
+    private = BUILD / "users" / name
     private.mkdir(parents=True, exist_ok=True)
-    binary = private / "settings-service.elf"
+    binary = private / f"{name}.elf"
     if binary.exists() or binary.is_symlink():
         if binary.is_symlink() or not binary.is_file() or binary.stat().st_nlink != 1:
-            raise ValueError("linked or special settings ELF output")
+            raise ValueError(f"linked or special {name} ELF output")
         binary.unlink()
-    shutil.copy2(target / "x86_64-unknown-none/release/settings-service", binary)
+    shutil.copy2(target / "x86_64-unknown-none/release" / name, binary)
     return binary
 
 
@@ -486,6 +500,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             image_viewer=kernel_feature in WINDOW_APP_FEATURES,
             auth=kernel_feature == "native-window-session-auth",
             assist=kernel_feature == "test-window-session-assist",
+            project_keys=kernel_feature in WINDOW_PROJECTS_FEATURES,
         )
         if kernel_feature == "native-window-session-qsim":
             job_env, qsim_report["qsim_job"] = build_qsim_job_user()
@@ -503,6 +518,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             # only the TEST build names its fault feature.
             qsim_report["settings_service"] = {"sha256": sha256(settings), "elf": inspect_user(settings),
                                                **({"test_features": ["test-write-fault"]} if write_fault else {})}
+        if kernel_feature in WINDOW_PROJECTS_FEATURES:
+            for name, binary in build_project_users().items():
+                extra_env[f"NOS_{name.upper().replace('-', '_')}_ELF"] = str(binary.resolve())
+                qsim_report[name.replace("-", "_")] = {"sha256": sha256(binary), "elf": inspect_user(binary)}
     elif kernel_feature == "native-display-probe":
         from run_display_probe import build_users as build_display_users
         extra_env, qsim_report = build_display_users()

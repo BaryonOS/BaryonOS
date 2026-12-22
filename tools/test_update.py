@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,6 +22,9 @@ HOST = [
      "--features", "update-core/test-signing-anchors"],
     [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", TEST_INPUTS],
 ]
+# Exhaustive state tests dominate the host checks. Optimise them, but keep test assertions and overflow checks.
+HOST_PROFILE = {"CARGO_PROFILE_TEST_OPT_LEVEL": "3", "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+                "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true"}
 KERNELS = {"k1": ("native-update", 1, "kernel-v1.elf"), "k2": ("native-update", 2, "kernel-v2.elf"),
            "kc": ("test-update-cut", 1, "kernel-v1-cut.elf")}
 MANIFESTS = {"m1": ("k1", 1, "TEST", "manifest-v1.bin"), "m2": ("k2", 2, "TEST", "manifest-v2.bin"),
@@ -164,7 +168,8 @@ def main() -> int:
         save_json(path, summary)
         return 1
     for command in HOST:
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        result = subprocess.run(command, cwd=ROOT, env={**os.environ, **HOST_PROFILE},
+                                capture_output=True, text=True)
         summary["host"].append(host_check_report(result))
         if result.returncode != 0:
             summary["status"] = "failed"

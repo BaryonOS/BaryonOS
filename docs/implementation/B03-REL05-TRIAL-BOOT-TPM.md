@@ -10,8 +10,9 @@ into the loader or the kernel. *Executed tests*: host tests only
 or QEMU test (S5 onwards). *Decided*: owner decision C665 (25 November 2026,
 PR #524): TPM identity binding (U13), with halt until authenticated recovery
 while the binding is not demonstrably reliable (section 10.5); its host model
-and tests exist, its enrollment tool, EK session, recovery and native tests
-C23–C30 are pending (S3b, S5b). *Decided*: C665 takes precedence over ADR
+and tests, its enrollment tool and its EK session exist, and the product loader of
+the TEST profile uses them; recovery and most native tests of C23–C30 are
+pending (S5b). *Decided*: C665 takes precedence over ADR
 decision 6 (owner, 26 November 2026): a TPM without a verified identity halts
 and never boots `DEGRADED` (section 7.8). *Decided*: REL-05 §7.9 (owner,
 26 November 2026): a cleared TPM that keeps its original EK halts for
@@ -707,10 +708,15 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   invariants and tests). S3b host libraries implemented: record codec and
   signature check (`update-core::enroll`), signing command
   (`update-tool enroll`) and the salted EK session (`crates/tpm-session`),
-  tested against a disposable swtpm. No loader uses them. The recovery record,
-  the accepted-serial store and native tests C23–C30 are open (S5b, section 13).
+  tested against a disposable swtpm. The product loader of the TEST profile
+  reads `ENROLL` and runs the proof (ADR-B03-TPM-IDENTITY-20261222 item 7);
+  `tools/run_product_boot.py` covers the identity part of C23 and C24. The
+  recovery record, the accepted-serial store, every loader write and the rest of
+  C23–C30 are open (S5b, section 13).
 
-## 11. Test matrix (planned native QEMU + swtpm cases; none executed)
+## 11. Test matrix (planned native QEMU + swtpm cases)
+
+Executed: only the identity part of C23 and C24, by `tools/run_product_boot.py`.
 
 Each case uses one persistent swtpm state directory, one `OVMF_VARS` copy and
 one slot store across its boots, with a new QEMU and swtpm process per cold

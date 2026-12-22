@@ -1,14 +1,15 @@
 //! The service on the real KEY1 and v7 handlers. Transport, entropy and disk are host fixtures.
 #[path = "../../byuf-project/tests/common/mod.rs"]
 mod common;
-use byuf_project::{MAX_BYTES, MAX_STORED};
+use byuf_project::MAX_BYTES;
 use byuf_service::{
     wire::{op, part, state, Header, Listed, Status, DATA, HEADER, TAG},
     Service,
 };
 use capability_core::Message;
-use common::{broker, document, random, Host, Memory, Noise, Port, Shared};
+use common::{broker, document, document_in, random, Host, Memory, Noise, Port, Shared};
 use keyring_core::Service as Keys;
+use nieuw_os_document_session::volume::DocumentSession;
 use nieuw_os_sdk_runtime::Received;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
@@ -18,7 +19,7 @@ use std::{
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+    MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
 };
 
 /// Heap use per test thread: in use now, and the peak.
@@ -52,7 +53,7 @@ const PNG: &[u8] = include_bytes!("../../byuf-project/tests/pixel.png");
 const INDEX: &[u8] = b"orchard\t1\n";
 
 fn host() -> Shared {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize]);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();
@@ -101,13 +102,41 @@ struct Client<'a> {
     handle: u64,
     revision: u64,
 }
+/// An image that no compressor makes smaller.
+fn image(length: usize) -> Vec<u8> {
+    let mut seed = 1u64;
+    let bytes = std::iter::repeat_with(|| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 32) as u8
+    });
+    b"\x89PNG\r\n\x1a\n"
+        .iter()
+        .copied()
+        .chain(bytes)
+        .take(length)
+        .collect()
+}
 impl<'a> Client<'a> {
     /// A new service process. The keys and the volume outlive it.
     fn start(host: &Shared, mem: &'a mut [Vec<u8>; 3], epoch: u32, durable: bool) -> Self {
+        Self::on_document(host, document(host, mem), epoch, durable)
+    }
+    /// In the domain that the native service uses.
+    fn projects(host: &Shared, mem: &'a mut [Vec<u8>; 3]) -> Self {
+        Self::on_document(host, document_in(host, mem, PROJECT_DOMAIN), 1, true)
+    }
+    fn on_document(
+        host: &Shared,
+        doc: DocumentSession<'a, Port>,
+        epoch: u32,
+        durable: bool,
+    ) -> Self {
         let keys = broker(host, Some(0), Some(2));
         Self {
             rng: Box::new(random(host)),
-            service: Service::new(CLIENT, SHELL, epoch, durable, keys, document(host, mem)),
+            service: Service::new(CLIENT, SHELL, epoch, durable, keys, doc),
             handle: 0,
             revision: 0,
         }
@@ -945,34 +974,32 @@ fn a_lost_reply_while_restoring_from_the_trash_loses_nothing() {
 /// buffers of 64 KiB and without the stack. Includes the host fixtures.
 #[test]
 fn the_largest_project_stays_within_the_memory_budget() {
+    const OBJECT: u64 = (PROJECT_DOMAIN * PER_DOMAIN) as u64;
     let host = host();
     let mut mem = buffers();
-    let mut c = Client::start(&host, &mut mem, 1, true);
-    // Text that does not compress well, just below the limit of one project.
-    let text = noise(MAX_BYTES);
+    let mut c = Client::projects(&host, &mut mem);
+    let all = image(MAX_BYTES);
     let start = HEAP.get().0;
     HEAP.set((start, start));
-    let mut stored = 0;
-    for n in (1024..=MAX_BYTES - 1024).rev().step_by(512) {
-        c.call(header(op::NEW, 0, 0), b"Orchard").unwrap();
-        match c.save(&text[..n]) {
-            Ok(_) => {
-                stored = n;
-                break;
-            }
+    let largest = (1024..MAX_BYTES - 1024).rev().step_by(256).find(|n| {
+        c.call(header(op::NEW, 0, OBJECT), b"Orchard").unwrap();
+        c.put(part::PNG, &all[..*n]);
+        match c.save(b"text") {
+            Ok(_) => return true,
             Err(e) => assert_eq!(e, Status::TooLarge as u8),
         }
         c.call(header(op::CLOSE, 0, 0), b"").unwrap();
-    }
-    assert!(stored > 40 * 1024, "{stored}");
-    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
+        false
+    });
+    let largest = largest.unwrap();
+    assert!(largest > 56 * 1024, "{largest}");
+    assert!(c.read(part::PNG).unwrap() == all[..largest]);
     let before = HEAP.get().1 - start;
-    // A small second version leaves room to restore the large first one.
-    c.save(b"small").unwrap();
+    c.save(b"second").unwrap();
     let yes = Header {
         version: 1,
         revision: 2,
-        ..header(op::APPROVE_RESTORE, 0, 0)
+        ..header(op::APPROVE_RESTORE, 0, OBJECT)
     };
     assert_eq!(c.approve(yes, b""), 0);
     let restore = Header {
@@ -980,14 +1007,69 @@ fn the_largest_project_stays_within_the_memory_budget() {
         ..header(op::RESTORE, 0, 0)
     };
     c.call(restore, b"").unwrap();
-    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+    assert!(c.read(part::PNG).unwrap() == all[..largest]);
+    // Text of the largest size needs the compressor as well.
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let text = noise(MAX_BYTES - PNG.len() - INDEX.len());
+    c.create(OBJECT + 1, &text);
+    c.save(b"second").unwrap();
+    let yes = Header {
+        object: OBJECT + 1,
+        ..yes
+    };
+    assert_eq!(c.approve(yes, b""), 0);
+    c.call(restore, b"").unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text);
     let peak = HEAP.get().1 - start;
-    println!("text {stored} bytes, heap peak {before} bytes, with restore {peak} bytes");
+    println!(
+        "image {largest} bytes, heap peak {before} bytes, with text and restores {peak} bytes"
+    );
     assert!(peak < 1024 * 1024, "{peak}");
 }
 
-/// A project of the largest size can always be saved while it is alone. When
-/// other documents take the room, the save is refused and nothing is lost.
+/// The project domain has room for eight projects of the largest size with
+/// their older versions, so a save never fails for lack of space.
+#[test]
+fn eight_of_the_largest_projects_can_always_be_saved() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    let picture = image(60_000);
+    let first = (PROJECT_DOMAIN * PER_DOMAIN) as u64;
+    let objects = first..first + PER_DOMAIN as u64;
+    for round in 0..5u8 {
+        for object in objects.clone() {
+            if round == 0 {
+                c.call(header(op::NEW, 0, object), b"Orchard").unwrap();
+                c.put(part::PNG, &picture);
+            } else {
+                c.open(object).unwrap();
+            }
+            c.save(&[b'a' + round]).unwrap();
+            c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        }
+    }
+    // Trashed projects keep their place until they are purged.
+    assert_eq!(c.on(op::TRASH, first, 5, b""), Ok(6));
+    assert!(objects.clone().all(|o| c.list(CLIENT, o).0 != state::FREE));
+    let new = c.call(header(op::NEW, 0, first), b"Ninth");
+    assert_eq!(new, no(Status::Occupied));
+    assert_eq!(c.on(op::PURGE, first, 6, b""), Ok(7));
+    c.create(first, b"ninth");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    for object in objects.skip(1) {
+        let (_, revision, _, retained, _) = c.list(SHELL, object);
+        assert_eq!((revision, retained), (5, [4, 3]));
+        c.open(object).unwrap();
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), b"e");
+        assert!(c.read(part::PNG).unwrap() == picture);
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    }
+}
+
+/// Outside the project domain other documents can take the room. The save is
+/// then refused and nothing is lost.
 #[test]
 fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     let host = host();
@@ -1002,7 +1084,8 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     let mut files = document(&host, &mut other);
     files.open(0).unwrap();
     let stored = files.draft().unwrap().contents.to_vec();
-    assert!((36_865..=MAX_STORED).contains(&stored.len()));
+    // Ten of the 40 chunks of this domain, so four versions fit exactly.
+    assert!((36_865..=40_960).contains(&stored.len()));
     files.release().unwrap();
     files.create_available(1, b"note").unwrap();
     files.replace_contents(b"small").unwrap();
@@ -1018,14 +1101,16 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
 
     // Above the limit both create and save are refused before any write.
-    let large = noise(60_000);
+    let large = image(MAX_BYTES - 1024);
     let revision = c.revision;
-    assert_eq!(c.save(&large), no(Status::TooLarge));
+    c.put(part::PNG, &large);
+    assert_eq!(c.save(b"text"), no(Status::TooLarge));
     assert_eq!(c.revision, revision);
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     c.call(header(op::NEW, 0, 2), b"Orchard").unwrap();
-    assert_eq!(c.save(&large), no(Status::TooLarge));
+    c.put(part::PNG, &large);
+    assert_eq!(c.save(b"text"), no(Status::TooLarge));
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     assert_eq!(c.open(2), no(Status::Missing));
 }

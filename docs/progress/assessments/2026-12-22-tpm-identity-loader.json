@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "fe7c529d4e31a8294193144b2ca0455b9e665e47",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/tpm-loader",
+  "task": "Identify the enrolled TPM in the product loader and read its update anchors in a proven session (B03 REL-05 S3b, P1 cases)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The TEST product loader reads a signed enrollment record, proves the TPM in a salted session and checks the PCR 13 extend with a second proven read. Seven new native cases cover a proven, cleared, replaced and absent TPM, a forged record, missing entropy and a held trial. The loader writes nothing; installing recovery images, raising the floor and trials remain open."
+}
