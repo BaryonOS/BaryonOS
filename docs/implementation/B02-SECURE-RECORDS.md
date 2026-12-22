@@ -125,20 +125,27 @@ external secret.
 
 | Label | Effect of the change |
 |---|---|
-| `baryon-os key v1`, `baryon-os seal v1` | Data sealed by an earlier build does not open |
+| `baryon-os key v1` | Everything under a derived key of an earlier build does not open: sealed data, the records above and the wrapped volume keys, so whole volumes |
+| `baryon-os seal v1` | Data from the plain `SEAL` operation of an earlier build does not open |
 | `baryon-os recovery v1` | A recovery blob of an earlier build does not open |
 | `baryon-os persistent key-state v1` | A stored key state of an earlier build does not open |
 | `baryon-os keyring seed v1`, `baryon-os random entropy v1`, `baryon-os random domain v1` | None on stored data; they only separate the seeding of the random generators |
 
-The firmware variables `BaryonOsMinVersion` and `BaryonOsPolicyAnchor` changed in the
-same step, so a variable store of an earlier build must be enrolled again.
+The firmware variables `BaryonOsMinVersion` and `BaryonOsPolicyAnchor` got their names
+in the same step. A loader does not read the former names, so an earlier variable store
+counts as a store without these variables:
 
-There is no migration: older internal test disks and variable stores are refused and
-must be created again. The project owner accepted this break on 23 December 2026,
+- The signed loader reads a missing version floor as zero and writes a new one. The
+  former floor no longer protects against an older version.
+- The loader with trial boot and a TPM stops, or allows only restricted recovery.
+- The policy test loader accepts only the bootstrap policy.
+
+There is no migration. Internal test disks and variable stores of earlier builds must be
+created again and not reused. The project owner accepted this break on 23 December 2026,
 because no version had been released publicly and no user data was affected.
 
 **From the first public release**, no such label, firmware variable name or format mark
-may change without a safe migration or compatibility strategy: either the new version
+(such as `NOSKEY01`) may change without a safe migration or compatibility strategy: either the new version
 still opens the old data, or it converts that data without loss and with a way back. A
 test with data of the released version must show this before the change lands. See also
 [ADR-PRODUCT-NAME-20261209](../decisions/ADR-PRODUCT-NAME-20261209.md).
