@@ -372,6 +372,12 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
 .status-facts span { color: var(--muted); font-size: 0.8125rem; }
 .decision-callout { max-width: 68ch; margin-block: 20px; padding: 18px 20px; border-left: 2px solid var(--gold); border-radius: 0 12px 12px 0; background: var(--s1); color: var(--muted); }
 .decision-callout strong { color: var(--text); }
+/* One of four states of a claim. The word says it; the mark repeats it by shape, never by colour. */
+.status-mark { display: inline-flex; align-items: center; gap: .45em; color: var(--text); font-weight: 600; white-space: nowrap; }
+.status-mark::before { content: ""; flex: none; box-sizing: border-box; width: .8em; height: .8em; border: .125em solid currentColor; border-radius: 50%; }
+.status-mark[data-status="demonstrated"]::before { background: currentColor; }
+.status-mark[data-status="experimental"]::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.status-mark[data-status="direction"]::before { border-style: dashed; }
 .search-panel { min-width: 0; padding-block: 28px 36px; }
 .search-panel > h2 { margin-bottom: 20px; font-size: clamp(24px,2.6vw,34px); letter-spacing: -.035em; }
 .site-search { max-width: 760px; }
@@ -509,6 +515,7 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
   .note-art { background: Canvas; height: auto; }
   .note-art::before, .note-art::after { display: none; }
   .timeline label::before { border: 1px solid ButtonText; }
+  .status-mark::before { forced-color-adjust: none; color: CanvasText; }
   #v1:checked ~ .timeline [for=v1], #v2:checked ~ .timeline [for=v2], #v3:checked ~ .timeline [for=v3] { text-decoration: underline; }
   .disclosure summary::after { content: "+"; height: auto; }
   .disclosure[open] summary::after { content: "−"; transform: none; }
