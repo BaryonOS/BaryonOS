@@ -75,6 +75,7 @@ the triangle centroid.
 | `lockup-dark.svg`, `lockup-light.svg` | Mark with wordmark, horizontal | 24 px mark height |
 | `splash.svg` | Static boot frame; final frame of the convergence animation | — |
 | `mark-original.svg` | Reconstruction of the original logo, kept as an option | 40 px |
+| `docs/pages/assets/share.svg`, `share.jpg` | Sharing image for a link to the website, 1200 × 630 | as given |
 
 Clear space around the mark equals one node diameter on every side. The mark
 is never rotated beyond its fixed lean, outlined, recoloured per node outside
@@ -163,7 +164,51 @@ The interface takes a grammar from the mark rather than copies of it.
   through the session-service route
   ([DESKTOP-SHELL.md](../implementation/DESKTOP-SHELL.md) §1).
 
-## 6. Regeneration
+## 6. On the website
+
+**Sharing image.** `docs/pages/assets/share.jpg` is the picture a link to the
+site shows elsewhere. It is the dark lockup over the first-light ground of the
+site, with no other text, so one picture serves every language. The lockup sits
+in the middle square of the picture and stays whole when a service crops to
+1:1. No star lies inside the clear space of the lockup: the ground behind the
+mark is plain, as §3 asks. `share.svg` is the source. The picture is rendered
+from it with
+
+```bash
+inkscape docs/pages/assets/share.svg --export-type=png --export-filename=share.png -w 1200 -h 630
+magick share.png -strip -sampling-factor 4:4:4 -quality 90 docs/pages/assets/share.jpg
+```
+
+A page names it with an absolute address in `og:image`, with
+`og:image:width` 1200, `og:image:height` 630 and `og:image:alt` "Baryon OS".
+The lockup inside `share.svg` is a copy of the site's
+`docs/pages/assets/lockup-dark.svg`; when that lockup changes, the copy changes
+with it.
+
+**The four states of a claim.** The site says of each claim how far it is:
+Demonstrated, Experimental, Planned or Long-term direction. The word carries
+the meaning and is translated with the page. A small mark before it repeats the
+state by shape, never by colour: a filled dot, a half-filled dot, a ring and a
+dashed ring. Use it as
+
+```html
+<strong class="status-mark" data-status="demonstrated">Demonstrated</strong>
+```
+
+with `experimental`, `planned` and `direction` for the other three. Any other
+value draws no mark. The mark is drawn by `site.css` and takes the colour of
+the text; one rule is there to keep the four shapes in forced colours, and one
+to keep the fills in print. Use it in running text, a list or a table, at 14 px
+or larger, not inside a heading or the title of a card. It is not a button, has
+no background tile, and never stands without its word. A long word may wrap;
+the mark stays before its first word.
+
+**A site without a mark of its own.** A site of the family that has no mark
+yet, such as the Autoference site, shows its name as text in the place of the
+lockup: `<a class="brand brand-name" href="/">Autoference <small>by Baryon
+OS</small></a>`. It never borrows the Baryon OS lockup as its own.
+
+## 7. Regeneration
 
 ```bash
 python3 -B ui/design/brand/generate_mark.py
