@@ -245,8 +245,10 @@ fn header(store: &Store, scratch: u64) -> Header {
     let read = store.read(HEADER_SECTOR, 1, scratch);
     // SAFETY: One sector of our own scratch page, initialised by `locate`.
     let header_bytes = unsafe { &*(scratch as *const [u8; SECTOR]) };
-    read.and_then(|()| Header::decode(header_bytes)).unwrap_or_else(|_| {
-        serial::write(b"BOOT:HEADER:REJECTED:FORMAT\n");
+    read.and_then(|()| Header::decode(header_bytes)).unwrap_or_else(|reject| {
+        serial::write(b"BOOT:HEADER:REJECTED:");
+        serial::write(reject_name(reject));
+        serial::write(b"\n");
         Header {
             active: 0,
             generation: 0,
@@ -911,8 +913,10 @@ fn esp_file<const N: usize>(
     path: [u16; N],
     buffer: u64,
 ) -> Result<EspFile> {
-    let Ok((root, file)) = fw.open_file(device, path) else {
-        return Ok(EspFile::Missing);
+    let (root, file) = match fw.open_file(device, path) {
+        Ok(opened) => opened,
+        Err(error) if error == super::FILE_ABSENT => return Ok(EspFile::Missing),
+        Err(_) => return Ok(EspFile::Unreadable),
     };
     let length = fw.read_kernel(file, buffer);
     fw.close(file)?;

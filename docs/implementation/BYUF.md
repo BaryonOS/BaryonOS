@@ -90,6 +90,54 @@ release acceptance retain their separate evidence requirements.
   Test reopening after history and trash recovery, preserve the original
   on failure and continue to reject unapproved rollback. A service restart
   on the same revision does not exercise this case.
+- [`byuf-service`](../../sdk/byuf-service/src/lib.rs) handles the typed
+  requests of the confined project service: one client, one open project and
+  a new handle for every revision. Restoring an older version needs a one-use
+  approval from the trusted shell. Uploads are bounded before the first byte,
+  and a part is authenticated before any of it is returned. Host tests cover
+  foreign senders, missing or mismatched approvals, stale handles, malformed frames, a second writer, damaged
+  sectors, a lost commit reply, lock and restart. The native process, its
+  grants and Files integration do not exist yet. After a restart beside a
+  running key service it can read but not save, because the random service
+  refuses reused request numbers.
+  A project that fails authentication refuses only itself. The heap peak for
+  a maximum-size project was 501,940 bytes on the host, during a restore,
+  without the three volume buffers and the stack. Create, save and restore
+  refuse a project above 40,960 stored bytes. Four versions of that size fit
+  in the volume quota of 40 chunks per domain. If other documents take that
+  room, a save is refused and the stored project stays unchanged and open.
+  The random service allows 64 calls per second. A save above that rate is
+  refused as busy, and the project stays open.
+- [`Broker::restore`](../../sdk/byuf-project/src/lib.rs) is that path for
+  the history of an open project. A one-use grant names the object, its
+  current revision and the version to restore. The operation authenticates
+  every part under the original revision and seals a new revision. A host
+  test covers reopening, wrong or missing grants, failed entropy, a stale
+  session and an unreadable current version. Files cannot reach it before
+  the project service exists.
+- The service's `RECOVER` request does the same for a project that cannot be
+  opened. It works only when the stored bytes themselves are damaged or not
+  authentic. A device error, a timeout or an unavailable key service never
+  leads to it. The shell confirms object, current revision and version, and
+  the client's next request must match all three. Any other message uses the
+  confirmation up. The older version is authenticated before the first write,
+  and the unreadable one stays in the history. A damaged chunk refuses only
+  its own project, and the service keeps serving the others.
+  Limit: the volume keeps two earlier versions per object. Another program
+  with write access to the project therefore removes the last readable version
+  with three saves.
+- The service also lists, renames, trashes, restores and purges projects, so
+  that Files needs no access to their bytes. Renaming keeps the revision that
+  wrote the content, because the keys belong to it. Restoring from the trash
+  authenticates the kept content first and writes a new revision over the
+  deletion in one commit. A damaged project can be trashed. Purging frees the
+  space, but the encrypted bytes stay on the disk until that space is used
+  again. A list entry is not authenticated, except for the project that is
+  open. The shell may list, and nothing else besides approving a restore.
+- The service does not export. Files writes the exported copy itself after the
+  user confirmed in the shell. That confirmation is a conscious choice by the
+  user. It is no barrier against a compromised Files while a project is open,
+  because Files can then read every part.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind

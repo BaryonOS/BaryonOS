@@ -1,0 +1,172 @@
+#![no_std]
+#![no_main]
+#![deny(unsafe_op_in_unsafe_fn)]
+//! The confined BYUF project service. Init decides when the keys may be used;
+//! requests are answered by `byuf_service::Service`.
+
+#[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
+compile_error!("project-service is only for the Baryon OS x86_64-unknown-none target");
+
+extern crate alloc;
+#[path = "native.rs"]
+mod process;
+
+use alloc::vec;
+use byuf_project::{fill, Broker};
+use byuf_service::Service;
+use nieuw_os_document_session::{
+    volume::{Buffers, DocumentSession, VolumeSession},
+    EditMode,
+};
+use nieuw_os_keyring_client::{KeyIndex, Operation, Reply, Session, State};
+use nieuw_os_keyring_random_client as random;
+use nieuw_os_project_service::{command, refuse, report, Command, Config, CONTROL, KEYS_READY};
+use nieuw_os_sdk_runtime::{NativeTransport, Outgoing, WaitCondition};
+use process::{fail, receive, send, support, wait};
+
+/// Measured on the host for the largest project: 0.5 MiB, and 192 KiB for the
+/// three volume buffers. The rest is room for fragmentation.
+const ARENA_BYTES: usize = 3 << 19;
+const POLLS: usize = 1_000_000;
+const KEYS: u16 = 3;
+
+fn count(word: u64) {
+    support::put(word, support::word(word).wrapping_add(1));
+}
+
+/// Wait for init. `false` when the projects are unavailable.
+fn unlock(config: &Config, keys: &mut Session<NativeTransport>) -> bool {
+    let mut generated = false;
+    loop {
+        wait(&[WaitCondition::receive(config.init.receive)], 1000);
+        while let Some(message) = receive(config.init.receive) {
+            match command(&message, config.init.peer, generated) {
+                Some(Command::Generate) => {
+                    for expected in 0..KEYS as u8 {
+                        match keys.exchange(Operation::Generate) {
+                            Ok(Reply::Generated(key)) if Some(key) == index(expected) => {}
+                            _ => return false,
+                        }
+                    }
+                    generated = true;
+                    let ready = Outgoing::new(CONTROL, &[KEYS_READY]).unwrap_or_else(|_| fail(17));
+                    if !send(config.init.send, &ready) {
+                        return false;
+                    }
+                }
+                Some(Command::Refuse) => return false,
+                Some(Command::Serve) => {
+                    // Exactly the three keys of this library, no more and no fewer.
+                    return matches!(
+                        keys.exchange(Operation::Status),
+                        Ok(Reply::Status(s))
+                            if s.state == State::Ready
+                                && s.keys_created[usize::from(config.key_domain)] == KEYS
+                    );
+                }
+                None => count(report::DROPPED),
+            }
+        }
+    }
+}
+fn index(i: u8) -> Option<KeyIndex> {
+    KeyIndex::new(i).ok()
+}
+
+fn main() -> ! {
+    let config = Config::read(support::word).unwrap_or_else(|| fail(10));
+    let mut keys = Session::new(
+        NativeTransport,
+        config.keys.peer,
+        config.key_domain.into(),
+        config.keys.send,
+        config.keys.receive,
+        POLLS,
+    )
+    .unwrap_or_else(|_| fail(11));
+    let mut entropy = random::Session::new(
+        NativeTransport,
+        config.random.send,
+        config.random.receive,
+        config.random.peer,
+        POLLS,
+    )
+    .unwrap_or_else(|_| fail(12));
+    let mut rng = |out: &mut [u8]| fill(&mut entropy, out);
+    let [mut draft, mut original, mut staging] = [(); 3].map(|()| vec![0; volume_core::MAX_LENGTH]);
+
+    let mut service = unlock(&config, &mut keys).then(|| {
+        let volume = VolumeSession::new(
+            NativeTransport,
+            config.volume_epoch,
+            config.volume.peer,
+            config.volume_domain,
+            config.volume.send,
+            config.volume.receive,
+            POLLS,
+        )
+        .unwrap_or_else(|_| fail(13));
+        let buffers = Buffers {
+            draft: &mut draft,
+            original: &mut original,
+            staging: &mut staging,
+        };
+        let doc =
+            DocumentSession::new(volume, EditMode::ReadWrite, buffers).unwrap_or_else(|_| fail(14));
+        let metadata = index(1).unwrap_or_else(|| fail(15));
+        // `select` binds the object of every request before the keys are used.
+        let broker = Broker::new(keys, config.key_domain, 0, metadata, index(0), index(2))
+            .unwrap_or_else(|_| fail(16));
+        // No process has PID 0, so nobody can approve without a shell.
+        let shell = config.shell.map_or(0, |s| s.peer);
+        Service::new(config.files.peer, shell, config.epoch, true, broker, doc)
+    });
+
+    let channels = [Some(config.files), config.shell];
+    let mut conditions = vec![WaitCondition::receive(config.init.receive)];
+    conditions.extend(
+        channels
+            .iter()
+            .flatten()
+            .map(|c| WaitCondition::receive(c.receive)),
+    );
+    loop {
+        let serving = service.as_ref().is_some_and(|s| !s.is_spent());
+        support::put(
+            report::STATE,
+            if serving {
+                report::SERVING
+            } else {
+                report::REFUSED
+            },
+        );
+        wait(&conditions, 1000);
+        // Init has nothing more to say in this version.
+        while receive(config.init.receive).is_some() {
+            count(report::DROPPED);
+        }
+        for channel in channels.iter().flatten() {
+            let Some(message) = receive(channel.receive) else {
+                continue;
+            };
+            // Each peer is heard only on its own endpoint.
+            let reply = if message.sender() != channel.peer {
+                None
+            } else if let Some(service) = &mut service {
+                service.handle(&message, &mut rng)
+            } else {
+                refuse(&message, channel.peer)
+            };
+            match reply {
+                Some(reply) if send(channel.send, &reply) => count(report::ANSWERED),
+                Some(_) => {
+                    count(report::DROPPED);
+                    if let Some(service) = &mut service {
+                        service.undelivered(channel.peer);
+                    }
+                }
+                None => count(report::DROPPED),
+            }
+        }
+    }
+}
