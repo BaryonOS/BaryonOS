@@ -64,6 +64,13 @@ impl Fake {
         };
         self.stored.insert(object, stored);
     }
+    /// A new process. Only what was stored is left.
+    pub fn restart(&mut self) {
+        *self = Self {
+            stored: std::mem::take(&mut self.stored),
+            ..Self::default()
+        };
+    }
     pub fn send(&mut self, out: &Outgoing) -> Result<(), RuntimeError> {
         if self.ended {
             return Err(RuntimeError::Kernel(-10));
