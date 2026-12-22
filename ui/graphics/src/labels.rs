@@ -196,9 +196,8 @@ catalog! {
     editor_rename_title: "Name your document", "Een naam voor je document";
     editor_rename_help: "The name is saved with the text.", "De naam wordt samen met je tekst bewaard.";
     editor_versions: "Version history", "Versiegeschiedenis";
-    editor_restore_help: "Restores the earlier text and name. Only two earlier versions are kept.", "Zet de eerdere tekst en naam terug. Alleen twee eerdere versies blijven bewaard.";
+    editor_restore_help: "Restores text and name. Keeps two earlier versions.", "Zet tekst en naam terug. Bewaart twee eerdere versies.";
     editor_no_preview: "Full preview unavailable. Nothing was restored.", "Geen volledige tekstpreview beschikbaar. Er is niets hersteld.";
-    editor_lines: "Lines", "Regels";
     compare: "Comparison", "Vergelijking";
     compare_current: "Current", "Huidig";
     compare_proposed: "Proposed", "Voorstel";

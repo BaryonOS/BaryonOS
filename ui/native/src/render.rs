@@ -2995,8 +2995,7 @@ impl Paint<'_> {
         let mut range = Label::new();
         let _ = write!(
             &mut range,
-            "{} {}-{} {} {} · PgUp/PgDn",
-            UI.editor_lines,
+            "{}-{} {} {} · PgUp/PgDn",
             page.top + 1,
             page.top + page.lines().len(),
             UI.editor_of,

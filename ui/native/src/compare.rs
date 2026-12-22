@@ -335,7 +335,9 @@ fn wrap(
         let cut = metrics
             .cells(&text[start..end])
             .find(|cell| cell.position.row > 0)
-            .map(|cell| start + cell.start);
+            .map(|cell| start + cell.start)
+            // After the last space, unless one word fills the whole line.
+            .map(|cut| text[start..cut].rfind(' ').map_or(cut, |at| start + at + 1));
         rest = cut.map(|cut| (cut, end));
         Some((start, cut.unwrap_or(end)))
     })
