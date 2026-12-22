@@ -2,23 +2,22 @@
 #![forbid(unsafe_code)]
 //! Request handling of the confined BYUF project service
 //! (ADR-BYUF-PROJECT-SERVICE-20261222). One client, one open project, and the
-//! trusted shell that confirms a restore or a plaintext export. The
-//! process around this crate owns the endpoints, the wait loop and restarts.
+//! trusted shell that confirms a restore. The process around this crate owns the endpoints, the wait loop and restarts.
 extern crate alloc;
 pub mod wire;
 
-use alloc::{string::String, vec::Vec};
+use alloc::string::String;
 use baryon_format::{Bytes, Error as Format};
-use byuf_project::{Broker, Error, Part, Parts, RecoveryGrant, MAX_BYTES};
+use byuf_project::{file_name, Broker, Error, Part, Parts, RecoveryGrant, MAX_BYTES};
 use nieuw_os_catalog_client::Transport as Volume;
 use nieuw_os_document_session::{
-    volume::{DocumentSession, Error as Storage},
+    volume::{DocumentSession, Error as Storage, Slot},
     SaveOutcome,
 };
 use nieuw_os_keyring_client::Transport as Keys;
 use nieuw_os_sdk_runtime::{Outgoing, Received, MAX_PAYLOAD};
 use volume_core::Status as Disk;
-use wire::{op, part, Header, Status, DATA, HEADER, TAG};
+use wire::{op, part, state, Header, Listed, Status, DATA, HEADER, LISTED, TAG};
 
 type Core<T> = core::result::Result<T, Format>;
 type Result<T> = core::result::Result<T, Status>;
@@ -29,15 +28,6 @@ struct Staged {
     total: usize,
     data: Bytes,
 }
-/// One request that the user confirmed in the shell. Bound to the open revision.
-#[derive(PartialEq, Eq)]
-struct Approval {
-    op: u8,
-    part: u8,
-    /// The version to restore, or the destination object.
-    target: u64,
-    name: Vec<u8>,
-}
 struct Open {
     handle: u64,
     object: u64,
@@ -47,7 +37,6 @@ struct Open {
     staged: [Option<Staged>; 3],
     /// The authenticated part that READ is returning in chunks.
     reading: Option<(u8, Bytes)>,
-    approval: Option<Approval>,
 }
 
 pub struct Service<'a, K: Keys, V: Volume> {
@@ -60,9 +49,9 @@ pub struct Service<'a, K: Keys, V: Volume> {
     broker: Broker<K>,
     doc: DocumentSession<'a, V>,
     open: Option<Open>,
-    /// A confirmed restore while no project is open. The next message of the
-    /// client or the shell uses it up, whatever it is.
-    recovery: Option<RecoveryGrant>,
+    /// The restore that the user confirmed in the shell. The next message of
+    /// the client or the shell uses it up, whatever it is.
+    approval: Option<RecoveryGrant>,
 }
 
 fn readable(p: u8) -> Result<Part> {
@@ -114,6 +103,19 @@ fn status(e: Error) -> Status {
     }
 }
 
+fn grant(object: u64, h: &Header) -> RecoveryGrant {
+    RecoveryGrant {
+        object,
+        current: h.revision,
+        version: h.version,
+    }
+}
+/// The confirmation must be for exactly this request.
+fn confirmed(approval: Option<RecoveryGrant>, object: u64, h: &Header) -> Result<RecoveryGrant> {
+    approval
+        .filter(|a| *a == grant(object, h))
+        .ok_or(Status::NotApproved)
+}
 /// The stored bytes themselves are damaged or not authentic. Every other error
 /// may pass, so it must never lead to a recovery.
 fn unreadable(e: &Error) -> bool {
@@ -146,7 +148,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             broker,
             doc,
             open: None,
-            recovery: None,
+            approval: None,
         }
     }
 
@@ -170,19 +172,22 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         {
             return None;
         }
-        let recovery = self.recovery.take();
+        let approval = self.approval.take();
         let frame = message.payload();
         let (request, data) = Header::decode(frame)?;
         let mut out = [0; MAX_PAYLOAD];
-        // The client cannot approve, and the shell can do nothing else.
-        let approves = matches!(request.op, op::APPROVE_RESTORE | op::APPROVE_EXPORT);
-        let result = if approves == from_client || !request.is_request(frame) {
+        // The client cannot approve. The shell can only list and approve.
+        let allowed = match request.op {
+            op::LIST => true,
+            op::APPROVE_RESTORE => !from_client,
+            _ => from_client,
+        };
+        let result = if !allowed || !request.is_request(frame) {
             Err(Status::Invalid)
-        } else if approves {
-            self.approve(&request, data)
-                .map(|()| (Header::default(), 0))
+        } else if request.op == op::APPROVE_RESTORE {
+            self.approve(&request).map(|()| (Header::default(), 0))
         } else {
-            self.dispatch(&request, data, recovery, &mut out[HEADER..], rng)
+            self.dispatch(&request, data, approval, &mut out[HEADER..], rng)
         };
         let (mut reply, n) = match result {
             Ok(x) => x,
@@ -204,7 +209,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         &mut self,
         h: &Header,
         data: &[u8],
-        recovery: Option<RecoveryGrant>,
+        approval: Option<RecoveryGrant>,
         out: &mut [u8],
         rng: &mut impl FnMut(&mut [u8]) -> Core<()>,
     ) -> Result<(Header, usize)> {
@@ -225,9 +230,34 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 let draft = self.doc.draft().ok_or(Status::Unavailable)?;
                 self.issue(h.object, draft.loaded_revision, None)?;
             }
+            op::LIST => return self.list(h.object, out),
+            op::RENAME | op::TRASH | op::PURGE => {
+                reply.revision = self.manage(h, data)?;
+                return Ok((reply, 0));
+            }
+            op::UNTRASH => {
+                self.vacant()?;
+                self.keep()?;
+                let slot = self.doc.slot(h.object);
+                let deleted = match self.apart(slot)? {
+                    Slot::Deleted(d) if d.revision == h.revision => d,
+                    _ => return Err(Status::Stale),
+                };
+                self.broker.select(h.object);
+                let restored = self.broker.undelete(&mut self.doc, &deleted, rng);
+                let restored = self.done(restored);
+                if restored.is_err() {
+                    self.end();
+                }
+                self.issue(h.object, revision(restored?), None)?;
+            }
             op::NEW => {
                 self.vacant()?;
                 self.keep()?;
+                let slot = self.doc.slot(h.object);
+                if self.apart(slot)? != Slot::Free {
+                    return Err(Status::Occupied);
+                }
                 self.broker.select(h.object);
                 self.issue(h.object, 0, Some(text(data)?.into()))?;
             }
@@ -250,19 +280,10 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 let found = self.broker.search(&mut self.doc, text(data)?);
                 reply.total = self.done(found)?.into();
             }
-            op::EXPORT => {
-                self.stored(h)?;
-                reply.version = self.export(h, data)?;
-            }
             op::RESTORE => {
                 let object = self.stored(h)?.object;
                 self.keep()?;
-                self.approved(h, h.version, b"")?;
-                let grant = RecoveryGrant {
-                    object,
-                    current: h.revision,
-                    version: h.version,
-                };
+                let grant = confirmed(approval, object, h)?;
                 let restored = self.broker.restore(&mut self.doc, grant, rng);
                 let revision = revision(self.done(restored)?);
                 self.issue(object, revision, None)?;
@@ -270,14 +291,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             op::RECOVER => {
                 self.vacant()?;
                 self.keep()?;
-                let grant = RecoveryGrant {
-                    object: h.object,
-                    current: h.revision,
-                    version: h.version,
-                };
-                if recovery.as_ref() != Some(&grant) {
-                    return Err(Status::NotApproved);
-                }
+                let grant = confirmed(approval, h.object, h)?;
                 self.broker.select(h.object);
                 match self.broker.open(&mut self.doc, h.object) {
                     Err(e) if unreadable(&e) => {}
@@ -347,7 +361,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             title,
             staged: [None, None, None],
             reading: None,
-            approval: None,
         });
         Ok(())
     }
@@ -385,49 +398,83 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         self.broker.lock().map_err(|_| Status::Unavailable)
     }
 
-    fn approve(&mut self, h: &Header, name: &[u8]) -> Result<()> {
+    fn approve(&mut self, h: &Header) -> Result<()> {
         if self.locked {
             return Err(Status::Locked);
         }
-        if self.open.is_none() && h.op == op::APPROVE_RESTORE {
-            self.recovery = Some(RecoveryGrant {
-                object: h.object,
-                current: h.revision,
-                version: h.version,
-            });
-            return Ok(());
+        if let Some(o) = &self.open {
+            if o.object != h.object || o.revision != h.revision || o.title.is_some() {
+                return Err(Status::Stale);
+            }
         }
-        let open = self
-            .open
-            .as_mut()
-            .filter(|o| o.object == h.object && o.revision == h.revision && o.title.is_none())
-            .ok_or(Status::Stale)?;
-        let op = if h.op == op::APPROVE_RESTORE {
-            op::RESTORE
-        } else {
-            op::EXPORT
-        };
-        open.approval = Some(Approval {
-            op,
-            part: h.part,
-            target: h.version,
-            name: name.to_vec(),
-        });
+        self.approval = Some(grant(h.object, h));
         Ok(())
     }
-    /// Use up the approval, also when it is for another request.
-    fn approved(&mut self, h: &Header, target: u64, name: &[u8]) -> Result<()> {
-        let approval = self.open.as_mut().and_then(|o| o.approval.take());
-        let wanted = Approval {
-            op: h.op,
-            part: h.part,
-            target,
-            name: name.to_vec(),
-        };
-        if approval != Some(wanted) {
-            return Err(Status::NotApproved);
+
+    /// Like `done` for a request that does not concern the open project, which
+    /// ends only together with the volume session.
+    fn apart<T>(&mut self, result: core::result::Result<T, Storage>) -> Result<T> {
+        if self.is_spent() {
+            return self.done(result.map_err(Error::from));
         }
-        Ok(())
+        result.map_err(|e| status(e.into()))
+    }
+
+    fn list(&mut self, object: u64, out: &mut [u8]) -> Result<(Header, usize)> {
+        let slot = self.doc.slot(object);
+        let (mut reply, mut listed) = (Header::default(), Listed::default());
+        let (length, name) = match self.apart(slot)? {
+            Slot::Free => return Ok((reply, 0)),
+            Slot::Stored(s) => {
+                let open = |o: &Open| o.object == object && o.revision == s.revision;
+                reply.part = match self.open.as_ref().is_some_and(open) {
+                    true => state::OPEN,
+                    false => state::STORED,
+                };
+                (reply.revision, reply.version) = (s.revision, s.version_revision);
+                reply.total = s.length as u32;
+                listed.modified = s.modified;
+                for (to, from) in listed
+                    .retained
+                    .iter_mut()
+                    .zip(&s.history[..s.history_count])
+                {
+                    *to = from.revision;
+                }
+                (s.name_length, s.name)
+            }
+            Slot::Deleted(d) => {
+                reply.part = state::TRASH;
+                (reply.revision, reply.version) = (d.revision, d.content_revision);
+                listed.modified = d.deleted_at;
+                (d.name_length, d.name)
+            }
+        };
+        let n = LISTED + length;
+        out[..LISTED].copy_from_slice(&listed.encode());
+        out[LISTED..n].copy_from_slice(&name[..length]);
+        Ok((reply, n))
+    }
+
+    /// Requests on an object that is not open. Returns its new revision.
+    fn manage(&mut self, h: &Header, data: &[u8]) -> Result<u64> {
+        if self.open.as_ref().is_some_and(|o| o.object == h.object) {
+            return Err(Status::Busy);
+        }
+        let changed = match h.op {
+            op::RENAME => {
+                let name = file_name(text(data)?).map_err(status)?;
+                self.doc
+                    .rename_closed(h.object, h.revision, name.as_bytes())
+            }
+            op::TRASH => self.doc.delete_closed(h.object, h.revision),
+            _ => match self.doc.slot(h.object) {
+                Ok(Slot::Deleted(d)) if d.revision == h.revision => self.doc.purge(&d),
+                Ok(_) => return Err(Status::Stale),
+                Err(e) => Err(e),
+            },
+        };
+        self.apart(changed)
     }
 
     fn put(&mut self, h: &Header, data: &[u8]) -> Result<()> {
@@ -527,38 +574,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             *reading = None;
         }
         Ok((total, n))
-    }
-
-    /// Store one part as an ordinary, unprotected object. Never overwrites.
-    fn export(&mut self, h: &Header, name: &[u8]) -> Result<u64> {
-        let part = readable(h.part)?;
-        let source = self.open.as_ref().ok_or(Status::Stale)?.object;
-        if h.object == source || !name.ends_with(part.suffix()) {
-            return Err(Status::Invalid);
-        }
-        self.approved(h, h.object, name)?;
-        let bytes = self.load(part)?;
-        let stored = (|| {
-            self.doc.release()?;
-            self.doc.create_available(h.object, name)?;
-            self.doc.replace_contents(&bytes)?;
-            self.doc.save()
-        })();
-        let stored = match stored {
-            Err(Storage::Conflict) => Err(Status::Occupied),
-            other => self.done(other.map_err(Error::from)),
-        };
-        // Wipe the plaintext draft, then return to the project.
-        let _ = self.doc.discard_changes();
-        let _ = self.doc.release();
-        if let Some(open) = &self.open {
-            let expected = open.revision;
-            let opened = self.broker.open(&mut self.doc, source);
-            if opened.is_err() || self.doc.draft().map(|d| d.loaded_revision) != Some(expected) {
-                self.end();
-            }
-        }
-        stored.map(revision)
     }
 }
 
