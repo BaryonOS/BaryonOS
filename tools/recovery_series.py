@@ -3,6 +3,7 @@
 It records only facts.
 
 PLAN and RUNS have the format of recovery_report.py, which judges the result.
+Give each case its own plan, so that a series that ends early leaves complete cases.
 First build `test-window-session-net-recovery` and let
 `run_window_session_net.py --case service-fault` pass: the series repeats the QEMU
 command of that report with another fault, on a fresh disk and fresh firmware variables.
@@ -255,6 +256,16 @@ class Screen(threading.Thread):
                 return
 
 
+def physical(cores: list[int], topology: Path = Path("/sys/devices/system/cpu")) -> list[int]:
+    """These cores and the other threads of the same physical cores, which share their speed."""
+    found = set(cores)
+    for core in cores:
+        for part in (topology / f"cpu{core}/topology/thread_siblings_list").read_text().split(","):
+            low, _, high = part.partition("-")
+            found |= set(range(int(low), int(high or low) + 1))
+    return sorted(found)
+
+
 def busy(cores: list[int]) -> int:
     """Busy clock ticks of these cores since the host started."""
     wanted = {f"cpu{core}" for core in cores}
@@ -280,7 +291,8 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
         cause = None
         if points.display:
             command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
-        before, began = busy(cores), time.monotonic()
+        measured = physical(cores)
+        before, began = busy(measured), time.monotonic()
         with (directory / "stderr.txt").open("wb") as stderr:
             process = subprocess.Popen(command, cwd=directory, env=net.environment(), stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=stderr)
@@ -327,7 +339,7 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
                         if FAILURE.search(b"".join(lines)):
                             points.outcome, cause = None, "kernel-failure"
                             break
-                total = busy(cores) - before
+                total = busy(measured) - before
                 cause = cause or points.cause
             finally:
                 if screen:

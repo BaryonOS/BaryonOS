@@ -246,6 +246,15 @@ class RecoverySeries(unittest.TestCase):
             self.assertIs(series.same(one, one[:-3 * pixels or None] + b"\1\0\0" * pixels), expected)
         self.assertFalse(series.same(one, one + b"\0"))
 
+    def test_foreign_load_counts_the_other_thread_of_a_core(self):
+        with tempfile.TemporaryDirectory() as name:
+            for core, threads in {8: "8,24\n", 9: "8-9\n", 10: "10\n"}.items():
+                path = Path(name) / f"cpu{core}/topology/thread_siblings_list"
+                path.parent.mkdir(parents=True)
+                path.write_text(threads)
+            self.assertEqual(series.physical([8], Path(name)), [8, 24])
+            self.assertEqual(series.physical([9, 10], Path(name)), [8, 9, 10])
+
     def test_the_limit(self):
         self.assertEqual(points("RECOVERY:T0:8", "WINDOW:FAULT_SLOT:8", "SERVICE:LIMIT:8").outcome, "limited")
 

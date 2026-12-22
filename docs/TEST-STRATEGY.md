@@ -135,7 +135,8 @@ machine, or 2 hours on four that do not share processor cores.
 
 **Virtual machine.** Disposable images only. For reset cases the debug-exit device
 and the `-no-reboot` option are left out, otherwise a reset ends the machine. The
-machine is pinned to its own cores and the FR-R02 rule for foreign load applies: a
+machine is pinned to its own cores and the FR-R02 rule for foreign load applies, with
+the other threads of the same physical cores counted as well: a
 series above it is repeated as a whole, and single runs are never filtered.
 
 **Evaluation.** Percentiles are nearest-rank, as in `tools/run_fr_r02_cold.py`. A
@@ -151,10 +152,10 @@ result for every other service is that the session stops. Then the kernel reset,
 then network, volume and keyring as each gets its recovery path. After each series
 the owner decision on binding limits can be taken for that component and class.
 
-**Division, proposed.** Kernel work supplies the injection feature and the markers
-T0 to T3. CI supplies the runner, by extending the FR-R02 runner, and the local
-schedule. The recovery research supplies the budget file, the evaluation and the
-report. The implementer does not judge its own result.
+**Division.** Kernel work supplies the image, the injection feature and the markers
+T0 to T3. The recovery research supplies the plan, the measuring program and the
+report. CI chooses the moment, starts the series and keeps the raw logs. Someone
+other than the author of the measuring program judges the result.
 
 ### Criteria per step
 
