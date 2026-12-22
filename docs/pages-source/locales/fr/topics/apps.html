@@ -1,0 +1,19 @@
+<!-- source: bad0b7e5 status: machine-translated -->
+<h2>Qu’autorise l’installation d’une application ?</h2>
+<p>L’installation ne devrait autoriser en elle-même aucun accès général. La provenance du paquet, l’autorisation d’installer, l’autorisation de lancer, l’accès aux contenus sélectionnés, les destinations réseau et les actions d’administration sont des décisions distinctes. Un paquet signé peut établir l’origine et l’intégrité au regard d’une clé sélectionnée ; il ne peut pas établir que l’application est sûre.</p>
+
+<h2>Comment une application devrait-elle accéder aux données personnelles ?</h2>
+<p>La voie prévue repose sur des autorisations explicites, accordées par tâche. Un sélecteur de documents ou un autre portail de confiance accorde un descripteur délimité pour l’objet et l’opération sélectionnés. Les programmes auxiliaires ne doivent ni hériter de droits plus étendus ni contourner la révocation. Supprimer une application ne vaut pas autorisation d’effacer les documents de l’utilisateur.</p>
+
+<h2>D’où les applications peuvent-elles provenir ?</h2>
+<p>La conception des paquets permet plusieurs sources choisies explicitement. La rotation ou la révocation d’une source peut empêcher de nouvelles vérifications sans supprimer silencieusement les applications déjà installées. Un programme d’installation destiné à la production nécessite encore une autorité durable sur les sources, une intégration au stockage natif, une récupération transactionnelle, un consentement présenté à l’utilisateur et une frontière de lancement complète.</p>
+
+<h2>Quel écosystème d’applications existe aujourd’hui ?</h2>
+<p>Le dépôt contient un SDK, des exemples d’applications ainsi que des composants centraux de vérification des paquets et de gestion des applications. Le critère relatif à un SDK documenté publiquement est accepté, sur la base de preuves issues d’une machine virtuelle. L’installation native, la mise à jour et la suppression, une large couverture des applications du quotidien et des autorisations par tâche intégrées restent des points ouverts.</p>
+
+<div class="guide-links">
+  <a href="/docs/byuf/">Applications et .byuf <span aria-hidden="true">→</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Vérification des paquets et gestion des applications <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/sdk/README.md">SDK pour les applications <span aria-hidden="true">↗</span></a>
+  <a href="/docs/packages/">Paquets et mises à jour <span aria-hidden="true">→</span></a>
+</div>

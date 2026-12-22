@@ -1,0 +1,30 @@
+<!-- source: dc86a55f status: machine-translated -->
+<h2>Welke apps zijn gepland?</h2>
+<p>Het plan is dat de eerste release de eigen set apps van het project levert, via ondertekende distributie die het project beheert. Algemene installatie van apps van andere ontwikkelaars is een latere stap.</p>
+<p>De release-eisen omvatten een teksteditor, een afbeeldingsviewer, een pdf-lezer, een browser, audio- en videospelers, een rekenmachine, een hulpmiddel voor schermafbeeldingen, een tabellenprogramma en een presentatieprogramma. De omvang van de release vereist ook e-mail, agenda en contacten, en een creatieve app met een tijdlijn voor video en audio.</p>
+<p><strong class="status-mark" data-status="planned">Status: gepland als volledige set.</strong> Het bewerken van een document en het gebruik van een rekenmachine zijn aangetoond in een virtuele machine. De release-eisen voor de volledige set staan nog open.</p>
+
+<h2>Wat is het .byuf-formaat?</h2>
+<p>Baryon Universal Format, met de bestandsextensie <code>.byuf</code>, is het eigen bestandsformaat van het project voor documenten en projecten. Een project is één bestand dat meerdere onderdelen bevat, zoals tekst, een afbeelding en een zoekindex. De inhoud van de onderdelen is versleuteld. De header die het formaat identificeert, kan zonder sleutel worden gelezen.</p>
+<p>De leescomponent behandelt een bestand uitsluitend als gegevens. Die voert geen macro's, ingesloten code of door het bestand geleverde decoder uit en authenticeert een onderdeel voordat het wordt teruggegeven.</p>
+<p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> Het formaat is nog geen deel van een release-image. De uitspraken hier berusten op hosttests, die op een ontwikkelcomputer draaien.</p>
+
+<h2>Wat gebeurt er met bestaande bestanden?</h2>
+<p><strong class="status-mark" data-status="planned">Status: gepland.</strong> De release-eisen leggen deze regels vast:</p>
+<ul>
+  <li>Nieuwe documenten en projecten gebruiken standaard <code>.byuf</code> vanaf de eerste keer opslaan.</li>
+  <li>Bestaande bestanden houden hun eigen formaat. Een bestand wordt nooit geconverteerd door het te openen.</li>
+  <li>Conversie schrijft een afzonderlijke kopie en behoudt het origineel.</li>
+  <li>Exporteren naar een gangbaar formaat, zoals Markdown of PNG, is een afzonderlijke en expliciete handeling.</li>
+  <li>Als beveiligd opslaan mislukt, blijft het concept beschikbaar en wordt het nooit in plaats daarvan onversleuteld opgeslagen.</li>
+</ul>
+
+<h2>Wat is de richting op langere termijn?</h2>
+<p>Het ontwerp streeft naar één projectbestand dat ook tabellen, dia's, afbeeldingen met lagen, vectortekeningen, tijdlijnen, audio, video en 3D-onderdelen kan combineren. Dit zijn doelen, geen functies. Elk doel vereist een gedocumenteerd profiel, een migratiepad en een gemeten voordeel voordat het wordt gebruikt.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Besluit over de omvang van de release <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Apps en toestemmingen <span aria-hidden="true">→</span></a>
+  <a href="/docs/capabilities/">Geplande mogelijkheden <span aria-hidden="true">→</span></a>
+  <a href="/docs/storage/">Opslag, synchronisatie en NAS <span aria-hidden="true">→</span></a>
+</div>

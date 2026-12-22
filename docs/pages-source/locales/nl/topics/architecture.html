@@ -1,0 +1,23 @@
+<!-- source: d16f5b63 status: machine-translated -->
+<h2>Hoe passen de onderdelen in elkaar?</h2>
+<p>Het eerste ontwikkeldoel is x86_64 in een virtuele QEMU-machine met UEFI-firmware. Deze vereenvoudigde route helpt om de lagen uit te leggen; ze betekent niet dat elke geplande dienst of app is geïntegreerd.</p>
+<ol class="guide-flow">
+  <li><strong>UEFI-firmware</strong><span>OVMF levert de opstartinterface binnen de virtuele machine.</span></li>
+  <li><strong>Loader van het project</strong><span>De loader van Baryon OS bereidt de kernel voor en geeft er opstartinformatie aan door.</span></li>
+  <li><strong>Kernel</strong><span>De onafhankelijk ontwikkelde Rust-kernel beheert geprivilegieerde resources en procesgrenzen.</span></li>
+  <li><strong>Processen en diensten</strong><span>Geïsoleerde componenten voeren begrensde taken uit via vastgelegde interfaces.</span></li>
+  <li><strong>SDK, apps en gebruikersinterface</strong><span>Het bureaublad en de interfaces voor apps liggen boven die grenzen; aan hun integratie wordt nog gewerkt.</span></li>
+</ol>
+
+<h2>Wat maakt de kernel onafhankelijk?</h2>
+<p>Het native systeem gebruikt Linux, BSD, XNU of een andere bestaande besturingssysteemkernel niet als fundament. Ontwikkeltools, UEFI-firmware, openbare standaarden en beoordeelde bibliotheken kunnen wel worden gebruikt. Een ontwikkelcomputer met Linux maakt van het gastbesturingssysteem geen Linux-distributie.</p>
+
+<h2>Hoe horen toestemmingen de lagen te passeren?</h2>
+<p>Een <a href="/docs/glossary/">capability</a> is een door de kernel gecontroleerd recht op een bepaalde resource en bewerking. Het ontwerp vraagt om begrensde verzoeken tussen processen: één document selecteren voor een app hoort geen toegang tot elk bestand te geven. Het <a href="/docs/privacy/">hoofdstuk over privacy</a> en het <a href="/docs/security/">beveiligingsmodel</a> leggen de beoogde grenzen uit; de pagina <a href="/docs/progress/">Roadmap en bewijs</a> onderscheidt geïmplementeerde routes van volledige releaseacceptatie.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/README.md">Projectoverzicht <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Kernel- en beveiligingscontract <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Huidige stand van de integratie <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Architecture-Overview.md">Leeswijzer voor de architectuur <span aria-hidden="true">↗</span></a>
+</div>

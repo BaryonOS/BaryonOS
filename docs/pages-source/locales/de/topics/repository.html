@@ -1,0 +1,21 @@
+<!-- source: 7e750114 status: machine-translated -->
+<h2>Wo liegt das native System?</h2>
+<ol class="guide-flow">
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/boot">boot/</a></strong><span>UEFI-Loader und Übergabe an den projekteigenen Kernel.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/kernel">kernel/</a> und <a href="https://github.com/BaryonOS/BaryonOS/tree/main/crates">crates/</a></strong><span>Privilegierte Implementierung und wiederverwendbare no-std-Schnittstellenverträge.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/drivers">drivers/</a> und <a href="https://github.com/BaryonOS/BaryonOS/tree/main/services">services/</a></strong><span>Gerätepfade und begrenzte Systemdienste; einige Host-Prototypen sind gesondert gekennzeichnet.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/sdk">sdk/</a> und <a href="https://github.com/BaryonOS/BaryonOS/tree/main/userspace">userspace/</a></strong><span>Schnittstellen für Anwendungen, Beispiele und Ring-3-Testprogramme.</span></li>
+  <li><strong><a href="https://github.com/BaryonOS/BaryonOS/tree/main/ui">ui/</a></strong><span>Native UI, das Designsystem und gesondert gekennzeichnete Browser-Prototypen.</span></li>
+</ol>
+
+<h2>Wo liegen Tests und Forschung?</h2>
+<p><a href="https://github.com/BaryonOS/BaryonOS/tree/main/tests">tests/</a> und <a href="https://github.com/BaryonOS/BaryonOS/tree/main/tools">tools/</a> enthalten Host-Tests, Umgebungen zum Bauen und Ausführen sowie Werkzeuge für Nachweise. <a href="https://github.com/BaryonOS/BaryonOS/tree/main/experiments">experiments/</a> enthält KI- und Quantenforschung. Dass ein Ordner vorhanden ist, belegt allein noch keine native Integration.</p>
+
+<h2>Wo liegen Entscheidungen und Nachweise?</h2>
+<p><a href="https://github.com/BaryonOS/BaryonOS/tree/main/docs">docs/</a> enthält aktuelle Vorgaben, Implementierungsspezifikationen, Entscheidungen, Projektstand, Fortschritt und an Quellstände gebundene Verifizierung. Beginne mit der README und dem aktuellen Projektstand, bevor du einem Dokument zu einem Teilsystem folgst.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/ARCHITECTURE.md">Architekturkarte <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS">Repository öffnen <span aria-hidden="true">↗</span></a>
+  <a href="/docs/workflow/">Entwicklungsablauf <span aria-hidden="true">→</span></a>
+</div>

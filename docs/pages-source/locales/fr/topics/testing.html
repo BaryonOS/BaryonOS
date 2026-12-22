@@ -1,0 +1,24 @@
+<!-- source: 7e540087 status: machine-translated -->
+<h2>Pourquoi les niveaux de preuve sont-ils séparés ?</h2>
+<p>Chaque résultat répond à une question délimitée pour une version des sources, une configuration et un environnement donnés. Réunir des résultats dissemblables sous une seule étiquette vague, « testé », surestimerait ce que l’on sait.</p>
+<ul class="status-facts">
+  <li><strong>Test sur l’hôte</strong><span>Vérifie du code sélectionné ou un prototype sur le système d’exploitation de développement ; il n’établit pas l’exécution sous le noyau de Baryon OS.</span></li>
+  <li><strong>Contrôle de compilation</strong><span>Montre que les sources sélectionnées se compilent ; il n’établit pas le comportement à l’exécution.</span></li>
+  <li><strong>Exécution native dans QEMU</strong><span>Vérifie le comportement du système invité dans un profil virtuel consigné ; il n’établit pas la prise en charge d’appareils physiques.</span></li>
+  <li><strong>Physique ou humain</strong><span>S’applique au matériel désigné ou au périmètre de l’examen ou de la tâche et ne peut pas être généralisé silencieusement.</span></li>
+</ul>
+
+<h2>Qu’est-ce qui rend une preuve traçable ?</h2>
+<p>Un compte rendu utile indique le commit des sources, les commandes, le code de sortie, le profil, les marqueurs attendus, les journaux et les limites. L’acceptation d’un test de base natif exige les marqueurs du système invité et le comportement de sortie documentés, et pas simplement un processus qui s’est terminé sans erreur visible.</p>
+
+<h2>Comment les preuves influencent-elles la feuille de route ?</h2>
+<p>Un critère fixé ne rapporte des points qu’une fois chaque clause et chaque niveau de preuve requis acceptés. Une mise en œuvre partielle, davantage de cas de test ou un second examen par une IA ne rapportent pas de points partiels. Une régression peut rouvrir un critère.</p>
+
+<h2>Que ne prouve pas un examen ?</h2>
+<p>Un examen automatisé peut repérer des défauts ; il ne constitue pas un audit humain indépendant de la sécurité ou de l’accessibilité. Une simulation peut éclairer la conception des interactions, mais ne peut pas prouver l’application native des règles. Une preuve manquante reste un point ouvert et n’est pas déduite d’un composant similaire.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Stratégie de test <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/tree/main/docs/verification">Comptes rendus de vérification <span aria-hidden="true">↗</span></a>
+  <a href="/docs/progress/">Feuille de route et preuves <span aria-hidden="true">→</span></a>
+</div>

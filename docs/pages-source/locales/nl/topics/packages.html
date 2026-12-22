@@ -1,0 +1,19 @@
+<!-- source: 64bc3500 status: machine-translated -->
+<h2>Hoe wordt de herkomst van een pakket gecontroleerd?</h2>
+<p>De op de host geteste verificatiekern bindt een manifest met versienummer aan een app-image en controleert de lengte, de digest, het ABI-bereik en twee handtekeningen aan de hand van sleutels uit een expliciet geselecteerde bron. Het pakket kan zijn eigen vertrouwde sleutel niet aanwijzen. Verificatie toont integriteit en herkomst onder dat beleid aan, geen veiligheid of toestemming.</p>
+
+<h2>Wat gebeurt er tijdens de installatie?</h2>
+<p>Het beoogde installatieprogramma reserveert ruimte, streamt het geverifieerde, onveranderlijke image, legt het transactioneel vast en werkt een duurzame catalogus bij. Bij onderbreking en onzekere I/O moet de bewerking veilig worden geblokkeerd (fail closed) en vanuit de gezaghebbende toestand worden hersteld. Installatie verleent geen capability voor documenten, netwerk, apparaten of beheer.</p>
+
+<h2>Hoe verschillen app-updates van systeemupdates?</h2>
+<p>App-updates volgen het gekozen beleid voor uitgever en bron en houden code en gebruikersgegevens gescheiden. Systeemupdates vereisen daarnaast een authentieke opstart- en distributieketen, veilige migratie, herstel na onderbreking, bescherming tegen downgrades en een geldig vorig systeemslot. Voor beide routes zijn expliciete herkomst en expliciet herstelgedrag vereist.</p>
+
+<h2>Wat werkt er nu?</h2>
+<p>Pakketverificatie, bronbeleid en transactie- en cataloguswerk in een hostmodel bestaan, terwijl het native installatieprogramma en de volledige levenscyclus van apps nog openstaan. Voor ondertekende systeemupdates en terugdraaien bestaat geaccepteerd bewijs voor het vastgelegde criterium, maar de bredere keten van vertrouwde releases en fysiek herstel is niet volledig.</p>
+
+<div class="guide-links">
+  <a href="/docs/recovery/">Herstel en betrouwbaarheid <span aria-hidden="true">→</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Specificatie van app-pakketten <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/B03-SIGNED-UPDATES.md">Ontwerp voor ondertekende updates <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Apps en toestemmingen <span aria-hidden="true">→</span></a>
+</div>

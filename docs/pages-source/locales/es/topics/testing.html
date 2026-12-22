@@ -1,0 +1,24 @@
+<!-- source: 7e540087 status: machine-translated -->
+<h2>¿Por qué están separados los niveles de evidencia?</h2>
+<p>Cada resultado responde a una pregunta acotada para una versión del código fuente, una configuración y un entorno. Reunir resultados de distinta naturaleza bajo una vaga etiqueta de «probado» exageraría lo que se sabe.</p>
+<ul class="status-facts">
+  <li><strong>Prueba en el anfitrión</strong><span>Comprueba código seleccionado o un prototipo en el sistema operativo de desarrollo; no acredita la ejecución bajo el kernel de Baryon OS.</span></li>
+  <li><strong>Comprobación de compilación</strong><span>Muestra que determinados archivos fuente compilan; no acredita el comportamiento en tiempo de ejecución.</span></li>
+  <li><strong>Ejecución nativa en QEMU</strong><span>Comprueba el comportamiento del sistema invitado en un perfil virtual registrado; no acredita la compatibilidad con dispositivos físicos.</span></li>
+  <li><strong>Física o humana</strong><span>Se aplica al hardware indicado o al alcance de la revisión o la tarea, y no puede generalizarse sin indicarlo.</span></li>
+</ul>
+
+<h2>¿Qué hace que la evidencia sea trazable?</h2>
+<p>Un registro útil indica el commit del código fuente, los comandos, el estado de salida, el perfil, los marcadores esperados, los registros de ejecución y las limitaciones. La aceptación de una prueba de humo nativa requiere los marcadores documentados del sistema invitado y el comportamiento de salida, no simplemente un proceso que haya terminado sin errores visibles.</p>
+
+<h2>¿Cómo influye la evidencia en la hoja de ruta?</h2>
+<p>Un criterio fijo solo obtiene puntos cuando se han aceptado todas sus cláusulas y todos los niveles de evidencia exigidos. Una implementación parcial, más casos de prueba o una segunda revisión por IA no otorgan puntos parciales. Una regresión puede reabrir un criterio.</p>
+
+<h2>¿Qué no demuestra una revisión?</h2>
+<p>La revisión automatizada puede identificar defectos; no es una auditoría humana independiente de seguridad o accesibilidad. Una simulación puede orientar el diseño de la interacción, pero no puede demostrar la aplicación nativa de restricciones. La evidencia que falta sigue pendiente y no se deduce de un componente similar.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Estrategia de pruebas <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/tree/main/docs/verification">Registros de verificación <span aria-hidden="true">↗</span></a>
+  <a href="/docs/progress/">Hoja de ruta y evidencia <span aria-hidden="true">→</span></a>
+</div>

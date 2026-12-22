@@ -1,0 +1,25 @@
+<!-- source: 31637c61 status: machine-translated -->
+<h2>Términos utilizados en esta guía</h2>
+<p>Estas definiciones son ayudas para la lectura. Los contratos del proyecto enlazados dan a cada término su significado técnico preciso.</p>
+<dl class="guide-glossary">
+  <dt>Kernel</dt><dd>El núcleo del sistema operativo. Gestiona la memoria, el tiempo de procesador y el acceso a los recursos compartidos.</dd>
+  <dt>Capacidad</dt><dd>Un derecho, comprobado por el kernel, para actuar sobre un recurso concreto.</dd>
+  <dt>IPC</dt><dd>Comunicación entre procesos: mensajes o solicitudes que cruzan los límites entre procesos.</dd>
+  <dt>Anillo 3</dt><dd>El nivel de privilegio de usuario de x86 para procesos aislados fuera del kernel.</dd>
+  <dt>UEFI</dt><dd>La interfaz de firmware que utiliza el cargador del proyecto.</dd>
+  <dt>OVMF</dt><dd>Firmware UEFI utilizado para las máquinas virtuales de QEMU del proyecto.</dd>
+  <dt>QEMU</dt><dd>El emulador y entorno de máquinas virtuales para pruebas delimitadas del sistema invitado.</dd>
+  <dt>Nativo</dt><dd>Que se ejecuta bajo el kernel de Baryon OS, y no en el anfitrión de desarrollo.</dd>
+  <dt>Prototipo en el anfitrión</dt><dd>Una prueba o implementación que se ejecuta en el sistema operativo del ordenador de desarrollo; no acredita la integración nativa.</dd>
+  <dt>NAS</dt><dd>Almacenamiento conectado a la red. Por diseño, alojar datos cifrados no da al administrador una clave de contenido; el almacenamiento cifrado nativo en un NAS aún no está aceptado.</dd>
+  <dt>Security Floor</dt><dd>Protecciones básicas que una preferencia de privacidad no debe desactivar.</dd>
+  <dt>ISA</dt><dd>Arquitectura del conjunto de instrucciones: el modelo de instrucciones del procesador al que se dirige el código compilado.</dd>
+  <dt>QPU</dt><dd>Unidad de procesamiento cuántico. Los resultados de un simulador de software son una categoría de evidencia distinta.</dd>
+</dl>
+<p>Para ver cómo encajan estos términos, empieza por la <a href="/docs/architecture/">arquitectura</a> y después lee <a href="/docs/privacy/">Privacidad y control de los datos</a> y <a href="/docs/progress/">Hoja de ruta y evidencia</a>.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Glossary.md">Glosario del repositorio <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Terminología del kernel <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Niveles de evidencia de las pruebas <span aria-hidden="true">↗</span></a>
+</div>

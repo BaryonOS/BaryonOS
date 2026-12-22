@@ -1,0 +1,481 @@
+{
+  "format": 1,
+  "locale": "fr",
+  "messages": {
+    "nav.skip_link": {
+      "text": "Aller au contenu",
+      "source": "ac576a66",
+      "status": "machine-translated"
+    },
+    "brand.label": {
+      "text": "Accueil de Baryon OS",
+      "source": "4fb3c1d3",
+      "status": "machine-translated"
+    },
+    "nav.label": {
+      "text": "Navigation principale",
+      "source": "e1bfe7ec",
+      "status": "machine-translated"
+    },
+    "nav.overview": {
+      "text": "Vue d’ensemble",
+      "source": "d4b1ea57",
+      "status": "machine-translated"
+    },
+    "nav.docs": {
+      "text": "Documentation",
+      "source": "7af023c4",
+      "status": "machine-translated"
+    },
+    "nav.status": {
+      "text": "État",
+      "source": "920e413c",
+      "status": "machine-translated"
+    },
+    "nav.contribute": {
+      "text": "Contribuer",
+      "source": "97b0c61b",
+      "status": "machine-translated"
+    },
+    "nav.search": {
+      "text": "Recherche",
+      "source": "49c266ba",
+      "status": "machine-translated"
+    },
+    "search.label": {
+      "text": "Rechercher sur le site de Baryon OS",
+      "source": "c2311fa9",
+      "status": "machine-translated"
+    },
+    "search.placeholder": {
+      "text": "Rechercher",
+      "source": "49c266ba",
+      "status": "machine-translated"
+    },
+    "footer.tagline": {
+      "text": "Recherche indépendante sur les systèmes d’exploitation",
+      "source": "ea627e43",
+      "status": "machine-translated"
+    },
+    "footer.source": {
+      "text": "Code source",
+      "source": "bf046c73",
+      "status": "machine-translated"
+    },
+    "footer.vulnerability": {
+      "text": "Signaler une vulnérabilité",
+      "source": "3805db21",
+      "status": "machine-translated"
+    },
+    "footer.licensing": {
+      "text": "Conditions de licence",
+      "source": "75b38c87",
+      "status": "machine-translated"
+    },
+    "language.heading": {
+      "text": "Langue",
+      "source": "a4fe6526",
+      "status": "machine-translated"
+    },
+    "translation.machine_notice": {
+      "text": "Cette traduction a été réalisée par une machine et n’a pas été relue par une personne.",
+      "source": "9f98b758",
+      "status": "machine-translated"
+    },
+    "breadcrumb.home": {
+      "text": "Accueil",
+      "source": "3a786953",
+      "status": "machine-translated"
+    },
+    "page.title": {
+      "text": "{title} · Baryon OS",
+      "source": "07f06a53",
+      "status": "machine-translated"
+    },
+    "topic.page_title": {
+      "text": "{title} · Documentation de Baryon OS",
+      "source": "3a50c94c",
+      "status": "machine-translated"
+    },
+    "home.title": {
+      "text": "Baryon OS — recherche indépendante sur les systèmes d’exploitation",
+      "source": "0c83ac24",
+      "status": "machine-translated"
+    },
+    "home.description": {
+      "text": "Baryon OS est un projet de recherche indépendant sur les systèmes d’exploitation. Explorez son architecture, l’orientation du produit et les preuves.",
+      "source": "167a7937",
+      "status": "machine-translated"
+    },
+    "docs.title": {
+      "text": "Documentation de Baryon OS",
+      "source": "d1b4a301",
+      "status": "machine-translated"
+    },
+    "docs.description": {
+      "text": "Choisissez la question qui compte pour vous : adéquation, expérience, architecture, preuves ou développement.",
+      "source": "caf20fb4",
+      "status": "machine-translated"
+    },
+    "docs.all_topics": {
+      "text": "Tous les sujets de la documentation",
+      "source": "09a9f34c",
+      "status": "machine-translated"
+    },
+    "docs.topics_label": {
+      "text": "Sujets de la documentation",
+      "source": "9e332428",
+      "status": "machine-translated"
+    },
+    "docs.topics_title": {
+      "text": "Sujets de la documentation",
+      "source": "975d3df0",
+      "status": "machine-translated"
+    },
+    "docs.explore": {
+      "text": "Explorer",
+      "source": "3b73900b",
+      "status": "machine-translated"
+    },
+    "status.description": {
+      "text": "Une vue directe de la progression acceptée, des limites encore ouvertes du produit et de l’état de préparation à la publication.",
+      "source": "b565ef57",
+      "status": "machine-translated"
+    },
+    "contribute.description": {
+      "text": "Apportez votre aide par des questions, des retours sur le produit et des signalements reproductibles. Les modifications du dépôt provenant de l’extérieur du projet ne sont pas encore acceptées.",
+      "source": "46c2ee67",
+      "status": "machine-translated"
+    },
+    "not_found.title": {
+      "text": "Page introuvable",
+      "source": "a469ab4c",
+      "status": "machine-translated"
+    },
+    "not_found.description": {
+      "text": "Il n’y a pas de page à cette adresse. Elle a peut-être été déplacée, ou le lien est peut-être incomplet.",
+      "source": "bb98187b",
+      "status": "machine-translated"
+    },
+    "not_found.link": {
+      "text": "Ouvrir la documentation",
+      "source": "3cde5b83",
+      "status": "machine-translated"
+    },
+    "group.fit": {
+      "text": "Déterminer si le projet vous convient",
+      "source": "cbd89ec4",
+      "status": "machine-translated"
+    },
+    "topic.project.title": {
+      "text": "À propos de Baryon OS",
+      "source": "4195dcee",
+      "status": "machine-translated"
+    },
+    "topic.project.summary": {
+      "text": "Pourquoi le projet existe, ce que signifie son nom et ce qui rend le système d’exploitation indépendant.",
+      "source": "006a43b2",
+      "status": "machine-translated"
+    },
+    "topic.mission.title": {
+      "text": "Mission et vision",
+      "source": "d416dc3d",
+      "status": "machine-translated"
+    },
+    "topic.mission.summary": {
+      "text": "La question de recherche européenne, la mission qui en est issue et l’expérience future visée.",
+      "source": "c629c71f",
+      "status": "machine-translated"
+    },
+    "topic.independence.title": {
+      "text": "Indépendance européenne",
+      "source": "cb0c849b",
+      "status": "machine-translated"
+    },
+    "topic.independence.summary": {
+      "text": "Ce que signifie l’indépendance à chaque couche, de l’usage quotidien à l’hébergement, et où subsistent des dépendances.",
+      "source": "80f7c93d",
+      "status": "machine-translated"
+    },
+    "topic.fit.title": {
+      "text": "Baryon OS est-il fait pour moi ?",
+      "source": "34f90fcc",
+      "status": "machine-translated"
+    },
+    "topic.fit.summary": {
+      "text": "À qui le projet est utile aujourd’hui, qui devrait attendre et ce que la licence autorise.",
+      "source": "ba005098",
+      "status": "machine-translated"
+    },
+    "topic.capabilities.title": {
+      "text": "Fonctionnalités prévues",
+      "source": "5c634236",
+      "status": "machine-translated"
+    },
+    "topic.capabilities.summary": {
+      "text": "L’expérience produit visée, des applications du quotidien au stockage, au réseau et à la récupération.",
+      "source": "c64e222a",
+      "status": "machine-translated"
+    },
+    "topic.choices.title": {
+      "text": "Pourquoi ces choix ?",
+      "source": "af415af6",
+      "status": "machine-translated"
+    },
+    "topic.choices.summary": {
+      "text": "Les principales décisions relatives au produit et à la technologie, expliquées en langage courant et reliées à leurs preuves.",
+      "source": "a1d6a14d",
+      "status": "machine-translated"
+    },
+    "topic.progress.title": {
+      "text": "Feuille de route et preuves",
+      "source": "5ae8bb58",
+      "status": "machine-translated"
+    },
+    "topic.progress.summary": {
+      "text": "Comment la progression du développement est mesurée et comment interpréter les preuves disponibles.",
+      "source": "48ec91ac",
+      "status": "machine-translated"
+    },
+    "topic.faq.title": {
+      "text": "Questions fréquentes",
+      "source": "e956a940",
+      "status": "machine-translated"
+    },
+    "topic.faq.summary": {
+      "text": "Réponses courtes sur Linux, l’installation, l’état de préparation, la confidentialité, les licences et l’assistance.",
+      "source": "53414548",
+      "status": "machine-translated"
+    },
+    "group.experience": {
+      "text": "Expérience et données personnelles",
+      "source": "4f12b8de",
+      "status": "machine-translated"
+    },
+    "topic.design.title": {
+      "text": "Bureau et Matériau",
+      "source": "8735b30c",
+      "status": "machine-translated"
+    },
+    "topic.design.summary": {
+      "text": "Comment Orbit, les interactions familières du bureau et le modèle de documents s’articulent.",
+      "source": "6620e1c9",
+      "status": "machine-translated"
+    },
+    "topic.profiles.title": {
+      "text": "Profils et accessibilité",
+      "source": "93f5853b",
+      "status": "machine-translated"
+    },
+    "topic.profiles.summary": {
+      "text": "Le premier démarrage prévu, les comptes locaux, l’authentification de confiance et l’expérience adaptative.",
+      "source": "4fc83081",
+      "status": "machine-translated"
+    },
+    "topic.apps.title": {
+      "text": "Applications et autorisations",
+      "source": "05dff133",
+      "status": "machine-translated"
+    },
+    "topic.apps.summary": {
+      "text": "Comment les applications, les paquets, l’accès aux données et les outils remplaçables sont censés rester séparés.",
+      "source": "ea9ea8a4",
+      "status": "machine-translated"
+    },
+    "topic.byuf.title": {
+      "text": "Applications et .byuf",
+      "source": "5a08cfdf",
+      "status": "machine-translated"
+    },
+    "topic.byuf.summary": {
+      "text": "Quelles applications il est prévu d’inclure dans la première version publiée, et comment fonctionne le format de fichier propre au projet.",
+      "source": "347345f5",
+      "status": "machine-translated"
+    },
+    "topic.haven.title": {
+      "text": "Boutique d’applications Haven",
+      "source": "103da822",
+      "status": "machine-translated"
+    },
+    "topic.haven.summary": {
+      "text": "La boutique d’applications prévue : des applications gratuites sans compte, aucune publicité et aucun accès accordé par l’installation.",
+      "source": "2e3589f0",
+      "status": "machine-translated"
+    },
+    "topic.storage.title": {
+      "text": "Stockage, synchronisation et NAS",
+      "source": "63443793",
+      "status": "machine-translated"
+    },
+    "topic.storage.summary": {
+      "text": "Travail local, copies distantes chiffrées, rôles du NAS personnel, conflits et récupération.",
+      "source": "f96614f2",
+      "status": "machine-translated"
+    },
+    "topic.privacy.title": {
+      "text": "Confidentialité et contrôle des données",
+      "source": "acf430b3",
+      "status": "machine-translated"
+    },
+    "topic.privacy.summary": {
+      "text": "Où les données peuvent aller, quels choix restent explicites et ce que signifie réellement la priorité au local.",
+      "source": "9c4e6ad7",
+      "status": "machine-translated"
+    },
+    "topic.local-ai.title": {
+      "text": "IA locale",
+      "source": "5e1793a8",
+      "status": "machine-translated"
+    },
+    "topic.local-ai.summary": {
+      "text": "L’orientation de l’assistant sur l’appareil, les frontières des modèles et les limites actuelles des expériences.",
+      "source": "a3920966",
+      "status": "machine-translated"
+    },
+    "group.system": {
+      "text": "À l’intérieur du système",
+      "source": "164bddef",
+      "status": "machine-translated"
+    },
+    "topic.architecture.title": {
+      "text": "Architecture du système",
+      "source": "b6a6e848",
+      "status": "machine-translated"
+    },
+    "topic.architecture.summary": {
+      "text": "Suivez la chaîne de démarrage, du micrologiciel et du noyau Rust jusqu’aux applications, en passant par les services.",
+      "source": "1191ac80",
+      "status": "machine-translated"
+    },
+    "topic.security.title": {
+      "text": "Modèle de sécurité",
+      "source": "b84c8b60",
+      "status": "machine-translated"
+    },
+    "topic.security.summary": {
+      "text": "Les capacités, l’isolation, le Security Floor, les limites du modèle de menace et celles des preuves.",
+      "source": "df2ea7f6",
+      "status": "machine-translated"
+    },
+    "topic.recovery.title": {
+      "text": "Récupération et fiabilité",
+      "source": "eb239c4c",
+      "status": "machine-translated"
+    },
+    "topic.recovery.summary": {
+      "text": "Comment un service défaillant devrait se rétablir, quelles règles sont fixées et ce qui a été démontré.",
+      "source": "dd0350a0",
+      "status": "machine-translated"
+    },
+    "topic.packages.title": {
+      "text": "Paquets et mises à jour",
+      "source": "cf3b85d3",
+      "status": "machine-translated"
+    },
+    "topic.packages.summary": {
+      "text": "Provenance, installation, autorisations, mises à jour du système et travail d’intégration restant.",
+      "source": "ce39d89d",
+      "status": "machine-translated"
+    },
+    "topic.autoference.title": {
+      "text": "Autoference dans Baryon OS",
+      "source": "e17931de",
+      "status": "machine-translated"
+    },
+    "topic.autoference.summary": {
+      "text": "Le pilote automatique des paramètres et l’outil de réglage de l’IA locale : ce qu’ils sont censés faire et ce qui existe aujourd’hui.",
+      "source": "5856a0b6",
+      "status": "machine-translated"
+    },
+    "topic.research.title": {
+      "text": "Axes de recherche",
+      "source": "276fab75",
+      "status": "machine-translated"
+    },
+    "topic.research.summary": {
+      "text": "Explorez les travaux sur l’IA locale, la protection post-quantique et la simulation de circuits quantiques.",
+      "source": "3a649ff6",
+      "status": "machine-translated"
+    },
+    "group.verify": {
+      "text": "Essayer et vérifier",
+      "source": "450b263a",
+      "status": "machine-translated"
+    },
+    "topic.try.title": {
+      "text": "La version de développement",
+      "source": "4273b9f9",
+      "status": "machine-translated"
+    },
+    "topic.try.summary": {
+      "text": "Ce que montre le parcours isolé dans QEMU, et la licence écrite requise pour compiler ou exécuter cette version.",
+      "source": "caaec016",
+      "status": "machine-translated"
+    },
+    "topic.hardware.title": {
+      "text": "Matériel et état de préparation à la publication",
+      "source": "6c0db178",
+      "status": "machine-translated"
+    },
+    "topic.hardware.summary": {
+      "text": "Pourquoi la progression dans une machine virtuelle diffère de la prise en charge des PC et d’une version publiée et maintenue.",
+      "source": "f24071dc",
+      "status": "machine-translated"
+    },
+    "topic.testing.title": {
+      "text": "Tests et preuves",
+      "source": "d1aec19b",
+      "status": "machine-translated"
+    },
+    "topic.testing.summary": {
+      "text": "Ce que peuvent établir les preuves issues de l’hôte, de la compilation, de QEMU, du matériel physique et de personnes.",
+      "source": "4957631c",
+      "status": "machine-translated"
+    },
+    "group.project": {
+      "text": "Explorer le projet",
+      "source": "0f1288f2",
+      "status": "machine-translated"
+    },
+    "topic.workflow.title": {
+      "text": "Méthode de développement",
+      "source": "0b9e2653",
+      "status": "machine-translated"
+    },
+    "topic.workflow.summary": {
+      "text": "Comment une modification délimitée passe de l’état actuel et des contrats aux preuves et à l’examen.",
+      "source": "4f6b1d9b",
+      "status": "machine-translated"
+    },
+    "topic.repository.title": {
+      "text": "Guide du dépôt",
+      "source": "8b6270da",
+      "status": "machine-translated"
+    },
+    "topic.repository.summary": {
+      "text": "Une carte du chargeur, du noyau, des services, des pilotes, du SDK, de l’interface utilisateur, des tests et des domaines de recherche.",
+      "source": "7ff02873",
+      "status": "machine-translated"
+    },
+    "topic.sources.title": {
+      "text": "Sources et documentation",
+      "source": "064f42ec",
+      "status": "machine-translated"
+    },
+    "topic.sources.summary": {
+      "text": "Quelle source du projet répond à quelle question, et quel est le lien entre le site web et le wiki.",
+      "source": "3945988c",
+      "status": "machine-translated"
+    },
+    "topic.glossary.title": {
+      "text": "Glossaire",
+      "source": "4c4e436f",
+      "status": "machine-translated"
+    },
+    "topic.glossary.summary": {
+      "text": "Retrouvez des termes tels que noyau, capacité, NAS et QEMU, expliqués en langage clair.",
+      "source": "8eca5a3e",
+      "status": "machine-translated"
+    }
+  }
+}

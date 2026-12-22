@@ -1,0 +1,23 @@
+<!-- source: d16f5b63 status: machine-translated -->
+<h2>¿Cómo encajan las piezas?</h2>
+<p>El primer objetivo de desarrollo es x86_64 en una máquina virtual de QEMU con firmware UEFI. Este recorrido simplificado ayuda a explicar las capas; no significa que todos los servicios o aplicaciones previstos estén integrados.</p>
+<ol class="guide-flow">
+  <li><strong>Firmware UEFI</strong><span>OVMF proporciona la interfaz de arranque dentro de la máquina virtual.</span></li>
+  <li><strong>Cargador del proyecto</strong><span>El cargador de Baryon OS prepara el kernel y le pasa la información de arranque.</span></li>
+  <li><strong>Kernel</strong><span>El kernel en Rust, desarrollado de forma independiente, gestiona los recursos privilegiados y los límites entre procesos.</span></li>
+  <li><strong>Procesos y servicios</strong><span>Componentes aislados realizan trabajos acotados a través de interfaces definidas.</span></li>
+  <li><strong>SDK, aplicaciones e interfaz de usuario</strong><span>Las interfaces para aplicaciones y el escritorio se sitúan por encima de esos límites; su integración sigue en curso.</span></li>
+</ol>
+
+<h2>¿Qué hace que el kernel sea independiente?</h2>
+<p>El sistema nativo no utiliza como base Linux, BSD, XNU ni ningún otro kernel de sistema operativo existente. Aun así, se pueden usar herramientas de desarrollo, firmware UEFI, estándares públicos y bibliotecas revisadas. Un ordenador de desarrollo con Linux no convierte el sistema operativo invitado en una distribución de Linux.</p>
+
+<h2>¿Cómo está previsto que los permisos atraviesen las capas?</h2>
+<p>Una <a href="/docs/glossary/">capacidad</a> es un derecho, comprobado por el kernel, sobre un recurso y una operación concretos. El diseño requiere solicitudes acotadas entre procesos: seleccionar un documento para una aplicación no debería dar acceso a todos los archivos. El <a href="/docs/privacy/">capítulo sobre privacidad</a> y el <a href="/docs/security/">modelo de seguridad</a> explican los límites previstos; la página <a href="/docs/progress/">Hoja de ruta y evidencia</a> distingue las rutas implementadas de la aceptación de una versión completa.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/README.md">Visión general del proyecto <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Contrato del kernel y de seguridad <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROJECT-STATE.md">Estado actual de la integración <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Architecture-Overview.md">Guía de lectura de la arquitectura <span aria-hidden="true">↗</span></a>
+</div>

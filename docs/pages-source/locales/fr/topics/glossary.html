@@ -1,0 +1,25 @@
+<!-- source: 31637c61 status: machine-translated -->
+<h2>Termes utilisés dans ce guide</h2>
+<p>Ces définitions sont des aides à la lecture. Les contrats du projet auxquels renvoient les liens donnent à chaque terme sa signification technique précise.</p>
+<dl class="guide-glossary">
+  <dt>Noyau</dt><dd>Le cœur du système d’exploitation. Il gère la mémoire, le temps processeur et l’accès aux ressources partagées.</dd>
+  <dt>Capacité</dt><dd>Un droit, vérifié par le noyau, d’agir sur une ressource particulière.</dd>
+  <dt>IPC</dt><dd>Communication interprocessus : messages ou requêtes qui franchissent les frontières entre processus.</dd>
+  <dt>Anneau 3</dt><dd>Le niveau de privilège utilisateur x86 pour les processus isolés en dehors du noyau.</dd>
+  <dt>UEFI</dt><dd>L’interface de micrologiciel utilisée par le chargeur du projet.</dd>
+  <dt>OVMF</dt><dd>Le micrologiciel UEFI utilisé pour les machines virtuelles QEMU du projet.</dd>
+  <dt>QEMU</dt><dd>L’émulateur et l’environnement de machine virtuelle pour les tests délimités du système invité.</dd>
+  <dt>Natif</dt><dd>Qui s’exécute sous le noyau de Baryon OS, et non sur l’hôte de développement.</dd>
+  <dt>Prototype sur l’hôte</dt><dd>Un test ou une mise en œuvre qui s’exécute sur le système d’exploitation de l’ordinateur de développement ; il n’établit pas l’intégration native.</dd>
+  <dt>NAS</dt><dd>Stockage en réseau. Par conception, l’hébergement de données chiffrées ne donne pas de clé de contenu à l’administrateur ; le stockage NAS chiffré natif n’est pas encore accepté.</dd>
+  <dt>Security Floor</dt><dd>Les protections essentielles qu’une préférence de confidentialité ne doit pas désactiver.</dd>
+  <dt>ISA</dt><dd>Architecture de jeu d’instructions : le modèle d’instructions du processeur ciblé par le code compilé.</dd>
+  <dt>QPU</dt><dd>Unité de traitement quantique. Les résultats d’un simulateur logiciel relèvent d’une autre catégorie de preuves.</dd>
+</dl>
+<p>Pour comprendre comment ces termes s’articulent, commencez par l’<a href="/docs/architecture/">architecture</a>, puis lisez <a href="/docs/privacy/">Confidentialité et contrôle des données</a> et <a href="/docs/progress/">Feuille de route et preuves</a>.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Glossary.md">Glossaire du dépôt <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Terminologie du noyau <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Niveaux de preuve des tests <span aria-hidden="true">↗</span></a>
+</div>

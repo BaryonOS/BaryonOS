@@ -1,0 +1,30 @@
+<!-- source: dc86a55f status: machine-translated -->
+<h2>Welche Anwendungen sind geplant?</h2>
+<p>Das erste Release soll nach der Planung den projekteigenen Satz von Anwendungen über einen signierten, vom Projekt verwalteten Vertrieb ausliefern. Die allgemeine Installation von Apps anderer Entwickler ist ein späterer Schritt.</p>
+<p>Zu den Release-Anforderungen gehören ein Texteditor, ein Bildbetrachter, ein PDF-Reader, ein Browser, Audio- und Videoplayer, ein Taschenrechner, ein Screenshot-Werkzeug, ein Tabellenwerkzeug und ein Präsentationswerkzeug. Der Release-Umfang verlangt außerdem E-Mail, Kalender und Kontakte sowie eine Kreativanwendung mit einer Zeitleiste für Video und Audio.</p>
+<p><strong class="status-mark" data-status="planned">Status: als vollständiger Satz geplant.</strong> Das Bearbeiten eines Dokuments und die Nutzung eines Taschenrechners wurden in einer virtuellen Maschine nachgewiesen. Die Release-Anforderungen für den vollständigen Satz sind weiterhin offen.</p>
+
+<h2>Was ist das Format .byuf?</h2>
+<p>Baryon Universal Format, mit der Dateiendung <code>.byuf</code>, ist das eigene Dateiformat des Projekts für Dokumente und Projekte. Ein Projekt ist eine einzige Datei, die mehrere Teile enthält, etwa Text, ein Bild und einen Suchindex. Der Inhalt der Teile ist verschlüsselt. Der Header, der das Format kennzeichnet, lässt sich ohne Schlüssel lesen.</p>
+<p>Die Lesekomponente behandelt eine Datei ausschließlich als Daten. Sie führt keine Makros, keinen eingebetteten Code und keinen von der Datei mitgelieferten Decoder aus, und sie authentifiziert einen Teil, bevor sie ihn zurückgibt.</p>
+<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Das Format ist noch nicht Teil eines Release-Images. Die Aussagen hier beruhen auf Host-Tests, die auf einem Entwicklungsrechner laufen.</p>
+
+<h2>Was geschieht mit vorhandenen Dateien?</h2>
+<p><strong class="status-mark" data-status="planned">Status: geplant.</strong> Die Release-Anforderungen legen diese Regeln fest:</p>
+<ul>
+  <li>Neue Dokumente und Projekte verwenden ab dem ersten Speichern standardmäßig <code>.byuf</code>.</li>
+  <li>Vorhandene Dateien behalten ihr eigenes Format. Das Öffnen einer Datei konvertiert sie niemals.</li>
+  <li>Eine Konvertierung schreibt eine separate Kopie und behält das Original.</li>
+  <li>Der Export in ein gewöhnliches Format, etwa Markdown oder PNG, ist eine separate und ausdrückliche Aktion.</li>
+  <li>Schlägt ein geschützter Speichervorgang fehl, bleibt die Arbeitsfassung verfügbar und wird niemals ersatzweise unverschlüsselt gespeichert.</li>
+</ul>
+
+<h2>Was ist die längerfristige Richtung?</h2>
+<p>Der Entwurf strebt eine einzige Projektdatei an, die auch Tabellen, Folien, Bilder mit Ebenen, Vektorzeichnungen, Zeitleisten, Audio, Video und 3D-Teile kombinieren kann. Das sind Ziele, keine Funktionen. Jedes davon braucht ein dokumentiertes Profil, einen Migrationsweg und einen gemessenen Nutzen, bevor es verwendet wird.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-RELEASE-SCOPE-20261203.md">Entscheidung zum Release-Umfang <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Apps und Berechtigungen <span aria-hidden="true">→</span></a>
+  <a href="/docs/capabilities/">Geplante Funktionen <span aria-hidden="true">→</span></a>
+  <a href="/docs/storage/">Speicher, Synchronisierung und NAS <span aria-hidden="true">→</span></a>
+</div>

@@ -1,0 +1,19 @@
+<!-- source: bad0b7e5 status: machine-translated -->
+<h2>Was wird mit der Installation einer App erlaubt?</h2>
+<p>Die Installation sollte für sich genommen keinen allgemeinen Zugriff erlauben. Paketherkunft, Erlaubnis zur Installation, Erlaubnis zum Start, Zugriff auf ausgewählte Inhalte, Netzwerkziele und administrative Aktionen sind getrennte Entscheidungen. Ein signiertes Paket kann Herkunft und Integrität unter einem ausgewählten Schlüssel belegen; dass die App sicher ist, kann es nicht belegen.</p>
+
+<h2>Wie sollte eine App persönliche Daten erreichen?</h2>
+<p>Der vorgesehene Weg nutzt ausdrückliche, aufgabenbezogene Freigaben. Eine Dokumentauswahl oder ein anderes vertrauenswürdiges Portal gewährt ein begrenztes Handle für das ausgewählte Objekt und die ausgewählte Operation. Hilfsprozesse dürfen keine weiter gehenden Rechte erben und den Widerruf nicht umgehen. Das Entfernen einer App ist keine Erlaubnis, Dokumente des Nutzers zu löschen.</p>
+
+<h2>Woher können Apps kommen?</h2>
+<p>Der Paketentwurf erlaubt mehrere ausdrücklich gewählte Quellen. Rotation oder Widerruf einer Quelle kann neue Verifizierungen verhindern, ohne bereits installierte Apps stillschweigend zu löschen. Ein produktionsreifer Installer braucht noch eine dauerhafte Quellenautorität, native Speicherintegration, transaktionale Wiederherstellung, eine für Nutzer sichtbare Einwilligung und eine vollständige Abgrenzung beim App-Start.</p>
+
+<h2>Welches Anwendungsökosystem gibt es jetzt?</h2>
+<p>Das Repository enthält ein SDK, Beispielanwendungen sowie Kernkomponenten für Paketverifizierung und App-Verwaltung. Das Kriterium für ein öffentlich dokumentiertes SDK ist abgenommen, auf Grundlage von Nachweisen aus einer virtuellen Maschine. Native Installation, Aktualisierung und Entfernung, eine breite Abdeckung alltäglicher Anwendungen und integrierte Berechtigungen je Aufgabe sind weiterhin offen.</p>
+
+<div class="guide-links">
+  <a href="/docs/byuf/">Anwendungen und .byuf <span aria-hidden="true">→</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Paketverifizierung und App-Verwaltung <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/sdk/README.md">Anwendungs-SDK <span aria-hidden="true">↗</span></a>
+  <a href="/docs/packages/">Pakete und Updates <span aria-hidden="true">→</span></a>
+</div>

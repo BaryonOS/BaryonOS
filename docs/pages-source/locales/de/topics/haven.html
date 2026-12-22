@@ -1,0 +1,36 @@
+<!-- source: 1b247b50 status: machine-translated -->
+<h2>Was ist Haven?</h2>
+<p>Haven ist der geplante App-Store und die geplante Vertriebsumgebung von Baryon OS, für die eigenen Apps des Projekts und für externe Entwickler. Haven erweitert den bestehenden Entwurf für Pakete, Quellen, Installation, Berechtigungen und Updates. Ein zweites Paketformat oder ein zweites Berechtigungssystem kommt nicht hinzu.</p>
+<p><strong class="status-mark" data-status="planned">Status: geplant.</strong> Die Entscheidung wurde am 22. Dezember 2026 angenommen. Einen nativen Store gibt es noch nicht, und ein Browser-Prototyp des Entwurfs ist kein Nachweis dafür, dass der Store funktioniert. Zuerst kommen kostenlose Apps aus einer einzigen verwalteten Quelle; externe Entwickler, Bewertungen, Familienfunktionen und Käufe folgen nach dem ersten professionellen Release.</p>
+
+<h2>Welche Regeln stehen fest?</h2>
+<p>Die Entscheidung legt für den Entwurf diese Regeln fest:</p>
+<ul>
+  <li><strong>Kein Konto für kostenlose Apps.</strong> Eine kostenlose App lässt sich ohne Store-Konto ansehen, installieren, aktualisieren und entfernen.</li>
+  <li><strong>Lokal zuerst.</strong> Installierte Apps und ihre Berechtigungen funktionieren ohne Verbindung. Keine App hört auf zu funktionieren, nur weil der Store nicht erreichbar ist.</li>
+  <li><strong>Die Installation gewährt nichts.</strong> Quelle, Signatur und Prüfung geben einer App niemals Zugriff auf Dateien, Geräte oder das Netzwerk. Jede Berechtigung bleibt eine eigene Entscheidung.</li>
+  <li><strong>Keine Werbung und kein kommerzielles Tracking.</strong> Die Reihenfolge einer Liste hat einen sichtbaren Grund. Es gibt keine bezahlte Platzierung, kein gesponsertes Ergebnis und kein kommerzielles Profil des Nutzers. Ablehnen oder Abbrechen erfordert nicht mehr Schritte als Zustimmen.</li>
+  <li><strong>Bewertungen von Nutzern der App.</strong> Nur verifizierte Nutzer einer App können sie bewerten.</li>
+</ul>
+
+<h2>Nimmt Haven Zahlungen an?</h2>
+<p>Nein. Der Entwurf umfasst kostenpflichtige Apps, Käufe, die wiederhergestellt oder erstattet werden können, ein Ausgabenlimit und die Genehmigung eines Kaufs durch eine erwachsene Person in einer Familie. Kein Build verarbeitet echtes Geld, und eine Kauffunktion gibt es nicht. Die Entscheidung erlaubt nur Testgeld, in einer isolierten Umgebung und als Test gekennzeichnet, bis rechtliche, finanzielle und datenschutzbezogene Prüfungen bestanden sind und der Projektinhaber Zahlungen aktiviert.</p>
+
+<h2>Was gibt es heute?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Das Repository enthält die Teile, die Haven wiederverwenden soll, als Bibliotheken, die auf einem Entwicklungsrechner getestet wurden:</p>
+<ul>
+  <li>ein Paketformat, dessen Metadaten zwei Signaturen tragen, eine klassische und eine Post-Quanten-Signatur;</li>
+  <li>ein Register der App-Quellen und Entwicklerschlüssel mit Rotation und Widerruf;</li>
+  <li>eine Bibliothek zur App-Verwaltung mit einem Katalog, einer Transaktion und einem Journal.</li>
+</ul>
+<p>Die Grenze liegt bei der Integration. Die dauerhafte Registrierung von Quellen, ein nativer Installationsdienst, der Store selbst, das Starten einer installierten App aus dem Store sowie das Überprüfen und Widerrufen von Berechtigungen einzelner Apps in den Einstellungen sind nicht gebaut.</p>
+
+<h2>Wie verhalten sich Systemupdates zu Haven?</h2>
+<p>Sie bleiben getrennt. Systemupdates kommen über den signierten Update-Speicher, für den es abgenommene Nachweise in einer virtuellen Maschine gibt und der nicht Teil von Haven ist.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-HAVEN-STORE-20261222.md">Entscheidungsprotokoll zu Haven <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Paketformat <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Apps und Berechtigungen <span aria-hidden="true">→</span></a>
+  <a href="/docs/packages/">Pakete und Updates <span aria-hidden="true">→</span></a>
+</div>

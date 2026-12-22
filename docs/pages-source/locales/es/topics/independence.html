@@ -1,0 +1,36 @@
+<!-- source: 5d79608d status: machine-translated -->
+<h2>¿Qué significa aquí la independencia?</h2>
+<p>La independencia no es una sola propiedad. Un sistema puede ejecutarse sobre su propio kernel y aun así depender de la cuenta de un proveedor, y un escritorio respetuoso con la privacidad puede, pese a ello, estar construido sobre una infraestructura que el usuario no controla. Por eso, Baryon OS trata la independencia como un conjunto de capas, cada una con su propio requisito, su propia evidencia y su propia dependencia restante.</p>
+<p><strong class="status-mark" data-status="planned">Estado: previsto, salvo la cadena de arranque y el kernel.</strong> Estos se han demostrado en una máquina virtual aislada. Los requisitos sobre el uso diario, la IA local y las aplicaciones son decisiones de diseño vinculantes; la capa de datos es una dirección de diseño. La mayoría de estos requisitos aún no están implementados en una compilación que una persona pueda usar a diario, y ninguno está certificado.</p>
+
+<h2>¿Qué capas se distinguen?</h2>
+<ul>
+  <li><strong>El propio sistema.</strong> La cadena de arranque y el kernel están escritos por el proyecto y no se basan en el kernel de un sistema operativo existente. <a href="/docs/project/">Acerca de Baryon OS</a> describe qué abarca esto y qué no.</li>
+  <li><strong>Uso diario.</strong> La instalación básica está pensada para funcionar con una cuenta local. El contrato de privacidad exige que el almacenamiento personal permanezca en el dispositivo, en un NAS personal o familiar emparejado de forma explícita y con cifrado de extremo a extremo, o como texto cifrado en un proveedor de almacenamiento elegido por el usuario; que ninguna nube de un proveedor sea obligatoria; que ningún servicio remoto se convierta en una alternativa que se activa sin avisar; y que el sistema operativo no envíe telemetría. <a href="/docs/privacy/">Privacidad y control de los datos</a> ofrece los detalles.</li>
+  <li><strong>IA local.</strong> Se exige que la inferencia de la IA del sistema se ejecute en el dispositivo, sin permiso de red. Consulta <a href="/docs/local-ai/">IA local</a>.</li>
+  <li><strong>Datos.</strong> Está previsto que el trabajo siga siendo localizable y portable entre herramientas reemplazables, sin quedar atado a una sola aplicación.</li>
+  <li><strong>Aplicaciones.</strong> Las aplicaciones de terceros siguen siendo posibles. La instalación no concede acceso por sí misma, y cada permiso es una decisión aparte. Consulta <a href="/docs/apps/">Aplicaciones y permisos</a>.</li>
+</ul>
+
+<h2>¿Qué aporta la orientación europea?</h2>
+<p>Dos requisitos lo ilustran. Los requisitos de accesibilidad incluyen el manejo completo con el teclado, un foco claro, texto escalable, contraste suficiente, movimiento reducido y compatibilidad con lectores de pantalla. La tienda de aplicaciones prevista ha de dar preferencia a proveedores y ubicaciones de datos en la Unión Europea.</p>
+<p>La orientación es una directriz de diseño. No es una certificación, una declaración de conformidad legal ni evidencia de que el producto sea privado o seguro. Esas afirmaciones necesitan sus propias pruebas.</p>
+
+<h2>¿Dónde quedan dependencias?</h2>
+<ul>
+  <li><strong>Hardware y firmware.</strong> Los procesadores, el firmware y los dispositivos conservan sus propias dependencias externas. Un kernel independiente no hace que el hardware sea auditable.</li>
+  <li><strong>Herramientas y bibliotecas.</strong> Los compiladores, el emulador utilizado para las pruebas y las bibliotecas de terceros revisadas no están escritos por el proyecto. Se registran la procedencia y las licencias de las dependencias con versión fijada; el inventario completo sigue en curso.</li>
+  <li><strong>Infraestructura del proyecto.</strong> El repositorio de código fuente, el sistema de seguimiento de incidencias y este sitio web están alojados en GitHub, una plataforma externa que el proyecto no controla. El historial del código sigue siendo portable gracias a Git.</li>
+  <li><strong>Licencias.</strong> El código fuente se puede leer públicamente, pero Baryon OS es software propietario con el código fuente disponible, no software de código abierto. Para compilarlo o ejecutarlo se necesita una licencia por escrito del propietario del proyecto.</li>
+  <li><strong>Aplicaciones con acceso a la red.</strong> Una aplicación que pueda tanto leer un documento como acceder a internet puede enviar ese documento a otro lugar. El diseño hace visible esa combinación; no promete que las fugas sean imposibles.</li>
+</ul>
+
+<h2>¿Qué se ha demostrado hasta ahora?</h2>
+<p>La cadena de arranque y el kernel independientes se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Todavía no existe una instalación que una persona pueda usar a diario, por lo que su comportamiento en la red no se ha medido, y una compilación parcial no puede demostrar que una versión completa respete la privacidad. <a href="/docs/progress/">Hoja de ruta y evidencia</a> enumera lo que está aceptado.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrato de privacidad vinculante <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Condiciones de licencia <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEPENDENCIES.md">Procedencia de las dependencias <span aria-hidden="true">↗</span></a>
+  <a href="/docs/mission/">Misión y visión <span aria-hidden="true">→</span></a>
+</div>

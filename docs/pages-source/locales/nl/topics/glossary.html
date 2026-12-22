@@ -1,0 +1,25 @@
+<!-- source: 31637c61 status: machine-translated -->
+<h2>Begrippen in deze gids</h2>
+<p>Deze definities zijn een hulp bij het lezen. De projectcontracten waarnaar wordt verwezen, geven elk begrip zijn precieze technische betekenis.</p>
+<dl class="guide-glossary">
+  <dt>Kernel</dt><dd>De kern van het besturingssysteem. Die beheert geheugen, processortijd en toegang tot gedeelde resources.</dd>
+  <dt>Capability</dt><dd>Een door de kernel gecontroleerd recht om een handeling op een bepaalde resource uit te voeren.</dd>
+  <dt>IPC</dt><dd>Communicatie tussen processen (interprocess communication): berichten of verzoeken die procesgrenzen passeren.</dd>
+  <dt>Ring 3</dt><dd>Het x86-privilegeniveau voor gebruikersprocessen, bestemd voor geïsoleerde processen buiten de kernel.</dd>
+  <dt>UEFI</dt><dd>De firmware-interface die de loader van het project gebruikt.</dd>
+  <dt>OVMF</dt><dd>UEFI-firmware die voor de virtuele QEMU-machines van het project wordt gebruikt.</dd>
+  <dt>QEMU</dt><dd>De emulator en omgeving voor virtuele machines waarin afgebakende gasttests draaien.</dd>
+  <dt>Native</dt><dd>Draaiend onder de kernel van Baryon OS, en niet op de ontwikkelhost.</dd>
+  <dt>Hostprototype</dt><dd>Een test of implementatie die op het besturingssysteem van de ontwikkelcomputer draait; dit toont geen native integratie aan.</dd>
+  <dt>NAS</dt><dd>Opslag die aan het netwerk is gekoppeld (network-attached storage). Volgens het ontwerp krijgt de beheerder geen inhoudssleutel door versleutelde gegevens te hosten; native versleutelde NAS-opslag is nog niet geaccepteerd.</dd>
+  <dt>Security Floor</dt><dd>Kernbeschermingen die een privacyvoorkeur niet mag uitschakelen.</dd>
+  <dt>ISA</dt><dd>Instructiesetarchitectuur: het model van processorinstructies waarop gecompileerde code is gericht.</dd>
+  <dt>QPU</dt><dd>Quantumprocessor (quantum processing unit). Resultaten van een softwaresimulator vormen een andere categorie bewijs.</dd>
+</dl>
+<p>Hoe deze begrippen samenhangen, lees je eerst bij <a href="/docs/architecture/">architectuur</a> en daarna bij <a href="/docs/privacy/">privacy en controle over gegevens</a> en <a href="/docs/progress/">roadmap en bewijs</a>.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Glossary.md">Begrippenlijst in de repository <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Kernelterminologie <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Bewijsniveaus van tests <span aria-hidden="true">↗</span></a>
+</div>

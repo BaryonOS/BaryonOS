@@ -1,0 +1,19 @@
+<!-- source: 64bc3500 status: machine-translated -->
+<h2>¿Cómo se comprueba la procedencia de un paquete?</h2>
+<p>El núcleo de verificación, probado en el anfitrión, vincula un manifiesto versionado a una imagen de aplicación y comprueba su longitud, su resumen criptográfico, su rango de ABI y dos firmas con las claves de una fuente seleccionada de forma explícita. El paquete no puede designar su propia clave de confianza. La verificación acredita la integridad y la procedencia conforme a esa política, no la seguridad ni el permiso.</p>
+
+<h2>¿Qué ocurre durante la instalación?</h2>
+<p>El instalador previsto reserva espacio, transfiere en flujo la imagen inmutable verificada, la confirma de forma transaccional y actualiza un catálogo persistente. Las interrupciones y las operaciones de E/S de resultado incierto deben fallar de forma cerrada y recuperarse a partir del estado autoritativo. La instalación no concede ninguna capacidad sobre documentos, red, dispositivos o administración.</p>
+
+<h2>¿En qué se diferencian las actualizaciones de aplicaciones de las del sistema?</h2>
+<p>Las actualizaciones de aplicaciones siguen la política seleccionada para el editor o la fuente y mantienen la separación entre el código y los datos del usuario. Las actualizaciones del sistema necesitan además una cadena de arranque y distribución auténtica, una migración segura, recuperación tras interrupciones, resistencia a la vuelta a versiones anteriores y una ranura de sistema anterior válida. Ambas vías requieren una procedencia y un comportamiento de recuperación explícitos.</p>
+
+<h2>¿Qué funciona ahora?</h2>
+<p>Existen la verificación de paquetes, la política de fuentes y el trabajo sobre transacciones y catálogo en un modelo en el anfitrión, mientras que el instalador nativo y el ciclo de vida completo de las aplicaciones siguen pendientes. La actualización firmada del sistema y su reversión cuentan con evidencia aceptada para el criterio registrado, pero la cadena más amplia de publicación de confianza y recuperación física no está completa.</p>
+
+<div class="guide-links">
+  <a href="/docs/recovery/">Recuperación y fiabilidad <span aria-hidden="true">→</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Especificación de los paquetes de aplicaciones <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/B03-SIGNED-UPDATES.md">Diseño de las actualizaciones firmadas <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Aplicaciones y permisos <span aria-hidden="true">→</span></a>
+</div>

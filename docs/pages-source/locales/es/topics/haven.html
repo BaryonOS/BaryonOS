@@ -1,0 +1,36 @@
+<!-- source: 1b247b50 status: machine-translated -->
+<h2>¿Qué es Haven?</h2>
+<p>Haven es la tienda de aplicaciones y el entorno de distribución previstos de Baryon OS, para las aplicaciones del propio proyecto y para desarrolladores externos. Amplía el diseño existente de paquetes, fuentes, instalación, permisos y actualizaciones. No añade un segundo formato de paquete ni un segundo sistema de permisos.</p>
+<p><strong class="status-mark" data-status="planned">Estado: previsto.</strong> La decisión se aceptó el 22 de diciembre de 2026. Todavía no existe una tienda nativa, y un prototipo del diseño en el navegador no es evidencia de que la tienda funcione. Primero llegan las aplicaciones gratuitas de una única fuente gestionada; los desarrolladores externos, las reseñas, las funciones familiares y las compras vienen después de la primera versión profesional.</p>
+
+<h2>¿Qué reglas están fijadas?</h2>
+<p>La decisión fija estas reglas para el diseño:</p>
+<ul>
+  <li><strong>Sin cuenta para las aplicaciones gratuitas.</strong> Explorar, instalar, actualizar y eliminar una aplicación gratuita funciona sin una cuenta de la tienda.</li>
+  <li><strong>Lo local primero.</strong> Las aplicaciones instaladas y sus permisos funcionan sin conexión. Una aplicación no deja de funcionar porque la tienda sea inaccesible.</li>
+  <li><strong>La instalación no concede nada.</strong> La fuente, la firma y la revisión nunca dan a una aplicación acceso a archivos, dispositivos o la red. Cada permiso sigue siendo una elección aparte.</li>
+  <li><strong>Sin publicidad ni seguimiento comercial.</strong> El orden de una lista tiene un motivo visible. No hay posiciones de pago, resultados patrocinados ni perfiles comerciales del usuario. Rechazar o cancelar no requiere más pasos que aceptar.</li>
+  <li><strong>Reseñas de usuarios de la aplicación.</strong> Solo un usuario verificado de una aplicación puede reseñarla.</li>
+</ul>
+
+<h2>¿Acepta pagos Haven?</h2>
+<p>No. El diseño contempla aplicaciones de pago, compras que se pueden restaurar o reembolsar, un límite de gasto y la aprobación de una compra por parte de un adulto de la familia. Ninguna compilación maneja dinero real, y no existe ninguna función de compra. La decisión solo permite dinero de prueba, en un entorno aislado y etiquetado como prueba, hasta que se hayan superado las revisiones legal, financiera y de privacidad y el propietario del proyecto active los pagos.</p>
+
+<h2>¿Qué existe hoy?</h2>
+<p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> El repositorio contiene las partes que está previsto que Haven reutilice, en forma de bibliotecas probadas en un ordenador de desarrollo:</p>
+<ul>
+  <li>un formato de paquete cuyos metadatos llevan dos firmas, una clásica y otra poscuántica;</li>
+  <li>un registro de fuentes de aplicaciones y claves de desarrolladores, con rotación y revocación;</li>
+  <li>una biblioteca de gestión de aplicaciones con un catálogo, una transacción y un diario de operaciones.</li>
+</ul>
+<p>El límite es la integración. No están construidos el registro persistente de fuentes, un servicio nativo de instalación, la propia tienda, el inicio desde ella de una aplicación instalada ni la revisión o revocación de permisos por aplicación en Ajustes.</p>
+
+<h2>¿Qué relación tienen las actualizaciones del sistema con Haven?</h2>
+<p>Se mantienen separadas. Las actualizaciones del sistema llegan a través del almacén de actualizaciones firmadas, que cuenta con evidencia aceptada en una máquina virtual y no forma parte de Haven.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-HAVEN-STORE-20261222.md">Registro de la decisión sobre Haven <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Formato de paquete <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Aplicaciones y permisos <span aria-hidden="true">→</span></a>
+  <a href="/docs/packages/">Paquetes y actualizaciones <span aria-hidden="true">→</span></a>
+</div>
