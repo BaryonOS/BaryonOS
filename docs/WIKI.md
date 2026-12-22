@@ -1,6 +1,6 @@
 # English GitHub Wiki source
 
-The [public Wiki](https://github.com/BaryonOS/BaryonOS/wiki) introduces the system in English. Its [original brief](https://github.com/BaryonOS/BaryonOS/issues/277) separates explanations from the repository's versioned specifications, acceptance register and evidence. The index includes both the original concept pages and the longer guides previously maintained only in the Wiki.
+The [public Wiki](https://github.com/BaryonOS/BaryonOS/wiki) introduces the system in English. Its [original brief](https://github.com/BaryonOS/BaryonOS/issues/277) separates explanations from the repository's versioned specifications, acceptance register and evidence. The index includes both the original concept pages and the longer guides previously maintained only in the Wiki. Wiki text follows the [editorial standard](EDITORIAL-STANDARD.md).
 
 ## Review locally
 
