@@ -177,6 +177,8 @@ release acceptance retain their separate evidence requirements.
   user confirmed it in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,
   because Files can then read every part.
+- Copied text leaves the protection. Files puts it on the ordinary clipboard,
+  where the program that the user pastes into can read it.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind
