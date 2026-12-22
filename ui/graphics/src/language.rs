@@ -325,9 +325,9 @@ mod tests {
         for (at, value, expected) in [
             (6, 1, Fault::Header),
             (8, 0, Fault::Messages),
-            (12, 0, Fault::Text),
-            (12, 3, Fault::Text),
-            (12, u32::MAX, Fault::Length),
+            (12, 0, Fault::Messages),
+            (12, 3, Fault::Messages),
+            (12, u32::MAX, Fault::Messages),
             (ends, 0, Fault::Text),
             (ends, 8, Fault::Text), // in the middle of É
             (ends, u32::MAX, Fault::Text),
