@@ -15,7 +15,6 @@ const SUFFIX: &[u8] = b".byuf";
 /// The steps of one save, in `Upload::token`.
 const PUT: u32 = 0;
 const STORE: u32 = 1;
-const RENAME: u32 = 2;
 
 fn refused(e: Refusal) -> Error {
     let reason = match e {
@@ -52,10 +51,19 @@ pub(super) fn object_name(title: &[u8]) -> Result<([u8; NAME], usize), Error> {
     Ok((name, length))
 }
 
-fn padded(name: &[u8]) -> [u8; NAME] {
-    let mut out = [0; NAME];
+/// The name in the list. A damaged project has no authenticated one and shows
+/// its place instead.
+fn shown(e: &Entry) -> ([u8; NAME], usize) {
+    let mut out = *b"protected-00.byuf\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0";
+    let name = e.name();
+    if name.is_empty() {
+        out[10] += (e.object / 10) as u8;
+        out[11] += (e.object % 10) as u8;
+        return (out, 17);
+    }
+    out.fill(0);
     out[..name.len()].copy_from_slice(name);
-    out
+    (out, name.len())
 }
 
 // The kernel gives a process 64 KiB of stack. `inline(never)` keeps the
@@ -108,12 +116,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let mut count = 0;
         self.entries(|e| {
             if e.state != state::TRASH {
+                let (name, name_length) = shown(&e);
                 staged[count] = ListEntry {
                     object: e.object,
                     revision: e.revision,
                     length: e.stored as usize,
-                    name_length: e.name().len(),
-                    name: padded(e.name()),
+                    name_length,
+                    name,
                     collection: 0,
                     history_count: 0,
                 };
@@ -135,12 +144,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             .map_err(refused)?
             .filter(|e| e.state != state::TRASH)
             .ok_or(Error::Conflict)?;
+        let (name, name_length) = shown(&e);
         Ok(Stat {
             revision: e.revision,
             version_revision: e.version,
             length: e.stored as usize,
-            name_length: e.name().len(),
-            name: padded(e.name()),
+            name_length,
+            name,
             content_sum: 0,
             request_id: 0,
             created: 0,
@@ -159,13 +169,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         let mut count = 0;
         self.entries(|e| {
             if e.state == state::TRASH {
+                let (name, name_length) = shown(&e);
                 staged[count] = Deleted {
                     object: e.object,
                     revision: e.revision,
                     deleted_at: e.listed.modified,
                     content_revision: e.version,
-                    name_length: e.name().len(),
-                    name: padded(e.name()),
+                    name_length,
+                    name,
                 };
                 count += 1;
             }
@@ -200,14 +211,14 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.buffers.draft[..length].copy_from_slice(&self.buffers.staging[..length]);
         self.buffers.original[..length].copy_from_slice(&self.buffers.staging[..length]);
         self.buffers.staging[..length].fill(0);
-        let name = padded(entry.name());
+        let (name, name_length) = shown(&entry);
         self.loaded = Some(Loaded {
             object,
             revision: entry.revision,
             name,
-            name_length: entry.name().len(),
+            name_length,
             original_name: name,
-            original_name_length: entry.name().len(),
+            original_name_length: name_length,
             length,
             original_length: length,
             created: false,
@@ -272,7 +283,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             return Err(Error::InvalidUtf8);
         }
         let text = loaded.created || draft != &self.buffers.original[..loaded.original_length];
-        if text && self.client()?.open_project().map(|p| p.0) != Some(loaded.object) {
+        if self.client()?.open_project().map(|p| p.0) != Some(loaded.object) {
             let ready = if loaded.created {
                 let stem = &loaded.name[..loaded.name_length - SUFFIX.len()];
                 let title = core::str::from_utf8(stem).map_err(|_| Error::InvalidUtf8)?;
@@ -284,12 +295,21 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             };
             ready.map_err(|e| self.project_failed(e))?;
         }
+        if !text {
+            self.store(&loaded).map_err(|e| self.project_failed(e))?;
+        }
         self.upload = Some(Upload {
             id: 0,
-            token: if text { PUT } else { RENAME },
+            token: if text { PUT } else { STORE },
             offset: 0,
         });
         Ok(())
+    }
+    /// Ask the service to store what was sent, under the name of the draft.
+    fn store(&mut self, loaded: &Loaded) -> Result<(), Error> {
+        let name = &loaded.name[..loaded.name_length];
+        let name = core::str::from_utf8(name).map_err(|_| Error::InvalidUtf8)?;
+        self.client()?.commit(name).map_err(refused)
     }
     /// At most one request, or one look for the answer to a save.
     pub(super) fn save_project_next(
@@ -311,39 +331,19 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                     .put(part::MARKDOWN, text, upload.offset)
                     .map_err(refused)?;
                 if next.offset == total {
-                    client.commit().map_err(refused)?;
+                    self.store(&loaded)?;
                     next.token = STORE;
                 }
             }
-            STORE => {
+            _ => {
                 if let Some(revision) = client.committed().map_err(refused)? {
                     self.buffers.original.copy_from_slice(self.buffers.draft);
                     let l = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
-                    if l.created {
-                        (l.original_name, l.original_name_length) = (l.name, l.name_length);
-                    }
+                    (l.original_name, l.original_name_length) = (l.name, l.name_length);
                     (l.revision, l.original_length, l.created) = (revision, total, false);
-                    if (l.name, l.name_length) == (l.original_name, l.original_name_length) {
-                        self.upload = None;
-                        return Ok(SaveProgress::Saved { revision });
-                    }
-                    next.token = RENAME;
+                    self.upload = None;
+                    return Ok(SaveProgress::Saved { revision });
                 }
-            }
-            _ => {
-                // The service renames only a project that is not open. The next
-                // save of the text opens it again.
-                client.close();
-                let name = &loaded.name[..loaded.name_length];
-                let name = core::str::from_utf8(name).map_err(|_| Error::InvalidUtf8)?;
-                let revision = client
-                    .rename(loaded.object, loaded.revision, name)
-                    .map_err(refused)?;
-                let l = self.loaded.as_mut().ok_or(Error::NotLoaded)?;
-                (l.original_name, l.original_name_length) = (l.name, l.name_length);
-                l.revision = revision;
-                self.upload = None;
-                return Ok(SaveProgress::Saved { revision });
             }
         }
         self.upload = Some(next);

@@ -10,7 +10,7 @@
 use crate::{
     checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
     COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_CHUNKS, NAME,
-    NO_CHUNK, PER_DOMAIN, SECTOR, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
+    NO_CHUNK, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -1097,6 +1097,10 @@ impl Service {
         if request.aux as usize != session.length || session.received != session.length {
             return Err((Status::Range, 0));
         }
+        let replace = request.count == wire::REPLACE;
+        if replace && domain != PROJECT_DOMAIN {
+            return Err((Status::Access, 0));
+        }
         self.sessions[domain] = None;
         let current = self.table.entries[session.object];
         if current.revision != session.expected {
@@ -1123,7 +1127,9 @@ impl Service {
             // A re-created object never inherits the old incarnation's origin.
             entry.end_incarnation();
         }
-        entry.push_history();
+        if !replace {
+            entry.push_history();
+        }
         entry.current = Version {
             // Rule R admits revision u64::MAX on a crafted image: fail closed.
             revision: current.revision.checked_add(1).ok_or((Status::Full, 0))?,

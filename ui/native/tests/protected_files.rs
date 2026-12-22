@@ -167,12 +167,15 @@ fn a_new_protected_file_is_made_renamed_and_deleted() {
         finish(ui);
         // Undoing the name is one more change, and it is stored as well.
         ui.begin_rename().unwrap();
-        ui.set_form_value(&"x".repeat(28)).unwrap();
-        assert_eq!(
-            ui.confirm_form(),
-            Err(Error::Storage(StorageError::NameTooLong))
-        );
-        assert_eq!(label(ui, SemanticId::Status).unwrap(), UI.fs_name_too_long);
+        // The limit counts bytes: ten of the second sign take thirty.
+        for long in ["x".repeat(28), "\u{20ac}".repeat(10)] {
+            ui.set_form_value(&long).unwrap();
+            assert_eq!(
+                ui.confirm_form(),
+                Err(Error::Storage(StorageError::NameTooLong))
+            );
+            assert_eq!(label(ui, SemanticId::Status).unwrap(), UI.fs_name_too_long);
+        }
         ui.set_form_value("Plums").unwrap();
         ui.confirm_form().unwrap();
         ui.save().unwrap();
@@ -341,7 +344,7 @@ fn versions_collections_and_content_search_say_they_are_not_available() {
 #[test]
 fn the_list_says_where_a_new_file_goes() {
     shown(|ui, _| {
-        assert_eq!(ui.view().status, Status::ProtectedNamesVisible);
+        assert_eq!(ui.view().status, Status::Ready);
         for id in [SemanticId::Heading, SemanticId::MaterialList] {
             assert_eq!(label(ui, id).as_deref(), Some(UI.fs_protected));
         }

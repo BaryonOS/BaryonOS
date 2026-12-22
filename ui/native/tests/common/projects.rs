@@ -34,7 +34,7 @@ pub struct Fake {
     waiting: usize,
     open: Option<(u64, u64, Option<String>)>,
     handles: u64,
-    staged: Vec<u8>,
+    staged: Option<Vec<u8>>,
     reply: Option<Vec<u8>>,
 }
 
@@ -145,18 +145,24 @@ impl Fake {
             }
             op::PUT => {
                 if h.offset == 0 {
-                    self.staged.clear();
+                    self.staged = Some(Vec::new());
                 }
-                assert_eq!(self.staged.len(), h.offset as usize);
-                self.staged.extend_from_slice(data);
+                let staged = self.staged.as_mut().unwrap();
+                assert_eq!(staged.len(), h.offset as usize);
+                staged.extend_from_slice(data);
                 (reply.handle, reply.revision) = (h.handle, h.revision);
             }
             op::SAVE => {
-                let (object, revision, title) = self.open.take().unwrap();
+                let (object, revision, _) = self.open.take().unwrap();
+                // Files always sends the name, and no text when only that changed.
+                let text = match self.staged.take() {
+                    Some(text) => text,
+                    None => self.stored[&object].text.clone(),
+                };
                 let stored = Stored {
                     revision: revision + 1,
-                    name: title.unwrap_or_else(|| self.stored[&object].name.clone()),
-                    text: std::mem::take(&mut self.staged),
+                    name: String::from_utf8(data.to_vec()).unwrap(),
+                    text,
                     trash: false,
                 };
                 self.stored.insert(object, stored);
@@ -168,13 +174,10 @@ impl Fake {
                 self.stored.remove(&h.object);
                 reply.revision = h.revision + 1;
             }
-            op::RENAME | op::TRASH | op::UNTRASH => {
+            op::TRASH | op::UNTRASH => {
                 let mut s = at(self)?;
                 s.revision += 1;
-                match h.op {
-                    op::RENAME => s.name = text(),
-                    _ => s.trash = h.op == op::TRASH,
-                }
+                s.trash = h.op == op::TRASH;
                 reply.revision = s.revision;
                 self.stored.insert(h.object, s);
                 if h.op == op::UNTRASH {
