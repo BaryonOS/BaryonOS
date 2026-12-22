@@ -179,6 +179,8 @@ extern "C" fn run() -> ! {
     arch::protection();
     arch::activate(paging.root);
     let _discovery = acpi::discover(info, map_bytes, &mut paging);
+    #[cfg(feature = "native-window-session-net")]
+    m3::take_trial(info);
     #[cfg(feature = "native-xhci-probe")]
     {
         // Single BSP, IF=0. Activate the existing bounded RAM scratch mapping

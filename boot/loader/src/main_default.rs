@@ -318,6 +318,8 @@ impl Firmware {
         let status =
             unsafe { ((*root).open)(root, &mut kernel, name.as_mut_ptr(), file::MODE_READ, 0) };
         if status == efi::Status::NOT_FOUND {
+            // A missing optional file is normal, so its volume handle must not stay open.
+            self.close(root)?;
             return Err(FILE_ABSENT);
         }
         check(status, b"FILE_OPEN")?;
@@ -369,7 +371,6 @@ impl Firmware {
         }
     }
 
-    #[cfg_attr(feature = "signed-boot", allow(dead_code))]
     fn close(&self, file: *mut file::Protocol) -> Result<()> {
         // SAFETY: Caller passes its live open handle exactly once, before freeze.
         check(unsafe { ((*file).close)(file) }, b"FILE_CLOSE")
@@ -573,9 +574,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
-    let file_length = {
-        signed::load(&fw, device, file_address)?
-    };
+    let (file_length, trial) = signed::load(&fw, device, file_address)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let file_length = {
         let (root, kernel) = fw.open_kernel(device)?;
@@ -635,6 +634,16 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 256, after the ACPI extension (192..256).
         unsafe {
             ((info_address + FACTS_OFFSET) as *mut [u8; FACTS_SIZE]).write(facts);
+        }
+    }
+
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(trial) = trial {
+        use boot_protocol::trial::{TRIAL_OFFSET, TRIAL_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 64-byte
+        // extension at offset 352, clear of every other one (checked there).
+        unsafe {
+            ((info_address + TRIAL_OFFSET) as *mut [u8; TRIAL_SIZE]).write(trial.to_bytes());
         }
     }
 
