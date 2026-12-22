@@ -298,6 +298,11 @@ catalog! {
     method_unavailable: "Unavailable. Your session stays locked.", "Niet beschikbaar. Je sessie blijft vergrendeld.";
     retry_prefix: "Too many attempts. Try again in ", "Te veel pogingen. Probeer het over ";
     retry_suffix: " s.", " s opnieuw.";
+    sign_in_paused: "Too many attempts. Sign-in is paused.", "Te veel pogingen. Aanmelden is gepauzeerd.";
+    sign_in_ready: "You can sign in again.", "Je kunt je weer aanmelden.";
+    sign_in_failed: "Sign-in failed. Try again.", "Aanmelden is mislukt. Probeer het opnieuw.";
+    sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Aanmelden kan niet. De beveiligingschip reageert niet.";
+    sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Aanmelden kan niet. De beveiligingschip ontbreekt.";
     device_storage: "Storage: on this device", "Opslag: op dit apparaat";
     language_input: "Language: English · keyboard and mouse", "Taal: Nederlands · toetsenbord en muis";
     setup_language: "Language and input", "Taal en bediening";
@@ -312,6 +317,7 @@ catalog! {
     verify_choices: "Check the choices and create the profile.", "Controleer de keuzes en maak het profiel aan.";
     enter_profile_name: "Enter a profile name.", "Voer een profielnaam in.";
     set_password: "Enter a password.", "Voer een wachtwoord in.";
+    password_length: "Use 8 to 128 characters.", "Gebruik 8 tot 128 tekens.";
     password_mismatch: "Passwords do not match", "Wachtwoorden komen niet overeen";
     profile_prefix: "Profile name: ", "Profielnaam: ";
     profile_created: "Profile created. Sign in.", "Profiel aangemaakt. Meld je aan.";

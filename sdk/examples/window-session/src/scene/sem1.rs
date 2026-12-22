@@ -53,6 +53,8 @@ pub const WINDOWS: u32 = 54;
 pub const KEYBOARD: u32 = 55;
 pub const KEYBOARD_TRAY: u32 = 56;
 pub const SEARCH_CLOSE: u32 = 57;
+/// The running lockout time, next to the constant text of `NOTICE`.
+pub const COUNTDOWN: u32 = 58;
 /// Information line `i` of the panel (capability request, onboarding) is `REQUEST + i`.
 pub const REQUEST: u32 = 60;
 /// Offsets 0–9 are controls. Printable keys retain their id across Shift and layout changes.
@@ -364,7 +366,11 @@ impl Scene {
                 .enumerate()
             {
                 let field = shell.field(index);
-                let mut states = States::ENABLED;
+                let mut states = if shell.enabled(index) {
+                    States::ENABLED
+                } else {
+                    States::NONE
+                };
                 if index == shell.focus() {
                     states = states | States::FOCUSED;
                 }
@@ -412,18 +418,36 @@ impl Scene {
             }
             if !shell.notice().is_empty() {
                 let small = Font::new(Size::Small, Weight::Regular, s == 2);
+                let bounds = rect(Rect::new(
+                    panel.x + 28 * s as i32,
+                    panel.y + panel.height as i32 - 22 * s as i32,
+                    panel.width - 56 * s,
+                    small.height(),
+                ))?;
+                // Live text is announced on change, so the seconds stay outside it.
+                let counting = shell.counting_down();
+                if counting {
+                    out.push(Node {
+                        id: COUNTDOWN,
+                        parent: PANEL,
+                        role: Role::Timer,
+                        label: shell.notice(),
+                        bounds,
+                        ..Node::default()
+                    })?;
+                }
                 out.push(Node {
                     id: NOTICE,
                     parent: PANEL,
                     role: Role::Status,
-                    label: shell.notice(),
-                    bounds: rect(Rect::new(
-                        panel.x + 28 * s as i32,
-                        panel.y + panel.height as i32 - 22 * s as i32,
-                        panel.width - 56 * s,
-                        small.height(),
-                    ))?,
+                    label: if counting {
+                        UI.sign_in_paused
+                    } else {
+                        shell.notice()
+                    },
+                    bounds,
                     live: Live::Polite,
+                    described_by: counting.then_some(COUNTDOWN),
                     ..Node::default()
                 })?;
             }
