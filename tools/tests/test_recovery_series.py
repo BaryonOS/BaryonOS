@@ -50,6 +50,25 @@ class RecoverySeries(unittest.TestCase):
     def test_the_limit(self):
         self.assertEqual(points("RECOVERY:T0:8", "WINDOW:FAULT_SLOT:8", "SERVICE:LIMIT:8").outcome, "limited")
 
+    def test_a_hang_is_detected_by_its_record(self):
+        found = points("RECOVERY:T0:8", "SERVICE:SILENT:4", "SERVICE:SILENT:8")
+        self.assertEqual((found.outcome, found.times), (None, {"T0": 1, "T1": 3}))
+
+    def test_any_report_in_a_quiet_run_is_a_false_one(self):
+        for line, times in ((b"NET:STATUS:NIC:1", {"T0": 1}), (b"SERVICE:SILENT:2", {"T0": 1, "T1": 2}),
+                            (b"SERVICE:RESTART_SLOT:8", {"T0": 1, "T1": 2})):
+            found = series.Points("system")
+            found.line(b"WINDOW:INITMASK:31\n", 1)
+            found.line(line + b"\n", 2)
+            self.assertEqual(found.times, times)
+
+    def test_the_load_starts_before_the_fault(self):
+        self.assertLess(series.LOAD_TICK, series.TICKS[0])
+        self.assertRegex(series.fault(7, CASE | {"load": "processor"}, 1), r"^7 2 900 1;8 0 \d{4} 1$")
+        quiet = CASE | {"component": "system", "injection": "none", "expected": "undisturbed"}
+        self.assertEqual((series.fault(7, quiet, 1), series.fault(7, quiet | {"load": "processor"}, 1)), ("", "7 2 900 1"))
+        series.check_cases({"cases": [quiet]})
+
     def test_the_seed_fixes_the_moment(self):
         chosen = [series.fault(7, CASE, run) for run in range(1, 50)]
         self.assertEqual(chosen, [series.fault(7, CASE, run) for run in range(1, 50)])
@@ -59,7 +78,8 @@ class RecoverySeries(unittest.TestCase):
 
     def test_other_cases_are_refused(self):
         series.check_cases({"cases": [CASE]})
-        for change in ({"component": "volume"}, {"component": "display", "injection": "exit-repeated"}, {"injection": "hang"}, {"load": "full"},
+        for change in ({"component": "volume"}, {"component": "display", "injection": "exit-repeated"}, {"injection": "hang-repeated"},
+                       {"injection": "none"}, {"component": "system"}, {"load": "full"},
                        {"storage_check": True}, {"expected": "limited"}):
             with self.assertRaises(ValueError):
                 series.check_cases({"cases": [CASE | change]})

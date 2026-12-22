@@ -9,6 +9,11 @@ command of that report with another fault, on a fresh disk and fresh firmware va
 
   injection  "exit" or "invalid-instruction", or the same with "-repeated" for a fault
              in every replacement (expected "limited"); the network service only
+             "hang" is a loop. It is recorded but nothing is replaced yet, so such a run
+             ends as "stopped" with its detection time.
+             "none", for component "system" and expected "undisturbed": no fault for QUIET_S;
+             T0 is the ready session and T1 any fault, hang or replacement that is reported
+  load       "idle", or "processor": the calculator app loops from tick LOAD_TICK
   T0..T3     host monotonic time at which these serial lines arrive: RECOVERY:T0,
              WINDOW:FAULT_SLOT or EXIT_SLOT, then for the network SERVICE:RESTART_SLOT and
              the new NIC record, for the display PRESENTATION_RETIRED and RESTART_GENERATION
@@ -42,11 +47,16 @@ from run_network_dhcp import require_user_namespace
 import run_window_session_net as net
 import volume_disk
 
-SLOTS = {"network": 8, "display": 4}
-KINDS = {"exit": 0, "invalid-instruction": 1}
+SLOTS = {"network": 8, "display": 4, "system": None}
+KINDS = {"exit": 0, "invalid-instruction": 1, "hang": 2}
 # Before the fault: start plus the latest injection tick. After it: ten times the 5 s target.
 START_S, RECOVERY_S = 90, 50
 TICKS = (1000, 3000)
+QUIET_S = 60
+# Before every fault. A loop in an app takes all the processor time that the kernel gives it.
+LOAD_TICK = 900
+LOADS = {"idle": [], "processor": [f"7 2 {LOAD_TICK} 1"]}
+REPORTS = (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT", b"SERVICE:SILENT")
 FAILURE = net.FAILURE
 MENU = "meta_l"
 # Share of the pixels that may differ: far below the menu, above the clock.
@@ -55,11 +65,13 @@ SAME = 0.001
 
 def fault(seed: int, case: dict, run: int) -> str:
     """The fw_cfg fault plan; the moment follows from the seed, the case and the run alone."""
-    injection = case["injection"]
+    injection, plans = case["injection"], LOADS[case["load"]]
+    if injection == "none":
+        return ";".join(plans)
     repeated = injection.endswith("-repeated")
     kind = KINDS[injection.removesuffix("-repeated")]
     tick = random.Random(f"{seed}/{case['case']}/{run}").randint(*TICKS)
-    return f"{SLOTS[case['component']]} {kind} {tick} {9 if repeated else 1}"
+    return ";".join([*plans, f"{SLOTS[case['component']]} {kind} {tick} {9 if repeated else 1}"])
 
 
 class Points:
@@ -79,11 +91,16 @@ class Points:
         name, value = match[1], int(match[2])
         if name == b"WINDOW:INITMASK" and value == 31:
             self.ready = True
+            if self.slot is None:
+                self.times.setdefault("T0", now)
         if name == b"RECOVERY:T0" and value == self.slot:
             self.times.setdefault("T0", now)
         elif "T0" not in self.times:
             return
-        elif name in (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT") and value == self.slot:
+        elif self.slot is None:
+            if name in (*REPORTS, b"SERVICE:RESTART_SLOT"):
+                self.times.setdefault("T1", now)
+        elif name in REPORTS and value == self.slot:
             self.times.setdefault("T1", now)
         elif self.display:
             if name == b"WINDOW:PRESENTATION_RETIRED":
@@ -199,7 +216,9 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
         volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(base["feature"]))
         command = ["taskset", "-c", ",".join(map(str, cores)), *base["command"]]
         command[command.index("file:serial.txt")] = "stdio"
-        command[base["fault"] + 3] = "name=opt/baryonos/fault,string=" + fault(seed, case, run)
+        plan = fault(seed, case, run)
+        at = base["fault"] + 2
+        command[at:at + 2] = ["-fw_cfg", "name=opt/baryonos/fault,string=" + plan] if plan else []
         points, log, rest = Points(case["component"]), bytearray(), b""
         screen = None
         cause = None
@@ -217,7 +236,11 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
                     selector.register(process.stdout, selectors.EVENT_READ)
                     while points.outcome is None:
                         t0 = points.times.get("T0")
-                        end = began + START_S if t0 is None else t0 / 1e9 + RECOVERY_S
+                        quiet = case["component"] == "system"
+                        end = began + START_S if t0 is None else t0 / 1e9 + (QUIET_S if quiet else RECOVERY_S)
+                        if time.monotonic() >= end and quiet and t0:
+                            points.outcome = "undisturbed"
+                            break
                         if time.monotonic() >= end:
                             cause = "no-fault" if t0 is None else "timeout"
                             break
@@ -278,10 +301,13 @@ def load_base(plan: dict) -> dict:
 
 def check_cases(plan: dict) -> None:
     for case in plan["cases"]:
-        repeated = case["injection"].endswith("-repeated")
-        if (case["component"] not in SLOTS or repeated and case["component"] == "display" or case["injection"].removesuffix("-repeated") not in KINDS
-                or case["load"] != "idle" or case["storage_check"]
-                or case["expected"] != ("limited" if repeated else "recovered")):
+        injection = case["injection"]
+        repeated = injection.endswith("-repeated")
+        quiet = case["component"] == "system"
+        known = injection == "none" if quiet else injection.removesuffix("-repeated") in KINDS
+        if (case["component"] not in SLOTS or not known or case["load"] not in LOADS or case["storage_check"]
+                or repeated and (case["component"] == "display" or injection == "hang-repeated")
+                or case["expected"] != ("undisturbed" if quiet else "limited" if repeated else "recovered")):
             raise ValueError(f"this runner cannot perform case {case['case']}")
 
 
