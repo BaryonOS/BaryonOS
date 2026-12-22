@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "e0d9815ff3aea11a11fd245b4aa611c80fa0f3a2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/disk-images-in-memory",
+  "task": "Keep the disposable images of three disk gates in memory",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The milestone, storage and volume gates no longer wait for the runner's disk when the guest flushes. Deadlines, attempts and assertions are unchanged. No criterion or acceptance requirement changes."
+}

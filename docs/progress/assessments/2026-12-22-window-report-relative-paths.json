@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "e0d9815ff3aea11a11fd245b4aa611c80fa0f3a2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/evidence-relative-paths-2",
+  "task": "Use portable paths in the window session report",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Window session, library and cold-reopen reports hold paths relative to the checkout. No criterion or acceptance requirement changes."
+}

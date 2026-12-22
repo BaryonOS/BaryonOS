@@ -362,12 +362,12 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
     # INITMASK is bootstrap readiness, not app paint. The default product layout
     # assigns Materiaal x=28..908/y=114..624. Observe its control area, excluding
     # shell chrome and pointer; a colorful shell around a blank app is insufficient.
-    colors = {}
-    for y in range(138, 300):
-        for x in range(52, 884):
-            offset = (y * width + x) * 3
-            color = pixels[offset:offset + 3]
-            colors[color] = colors.get(color, 0) + 1
+    # Most rows repeat, so count each distinct row once and weigh it; the counts stay exact.
+    colors = Counter()
+    for row, repeats in Counter(pixels[(y * width + 52) * 3:(y * width + 884) * 3]
+                                for y in range(138, 300)).items():
+        for index in range(0, len(row), 3):
+            colors[row[index:index + 3]] += repeats
     varied = sum(colors.values()) - max(colors.values())
     if len(colors) < 32 or varied < 4000:
         raise ValueError("Product Materiaal controls have not painted")

@@ -1,0 +1,95 @@
+# ADR-B03-TPM-IDENTITY-20261222 — Proof that a TPM is the enrolled one
+
+**Status:** accepted within ADR-B03-PRODUCT-TPM-20261217 and REL-05 section 10.5
+(step S3b); independent review in the pull request that adds this file. Host
+libraries only: no loader, kernel or product profile uses them yet.
+
+**Context:**
+
+- The project owner decided on 25 November 2026 (C665) that the TPM is bound
+  cryptographically to the device. REL-05 left two choices open: the endorsement
+  key (EK) template (U13a) and the cryptographic library for a salted session
+  (U13b).
+- The product loader treats every TPM as not enrolled, because nothing can
+  prove its identity. Installing recovery images and raising the version floor
+  depend on that proof.
+- `drivers/tpm-crb` has no cryptographic dependency, and the kernel and other
+  consumers use it. That must stay so.
+
+**Decision:**
+
+1. **EK template (U13a).** Template L-2 of the TCG EK Credential Profile: ECC
+   NIST P-256, name algorithm SHA-256, AES-128-CFB, with the standard
+   `PolicySecret(TPM_RH_ENDORSEMENT)` policy and an empty endorsement
+   authorization. The loader computes the EK Name from the public area and does
+   not use the Name that the TPM reports. No EK certificate is read: the signed
+   record names the key.
+2. **Library (U13b).** `p256` 0.14.0 for the key agreement. HMAC-SHA-256 comes
+   from the reviewed copy of `hmac` 0.13.0 in `services/keyring/vendor/`, which
+   wipes its key block, and SHA-256 from `sha2` 0.11.3, which the loader already
+   uses. KDFa and KDFe are the constructions of the TPM 2.0 Library
+   Specification, Part 1. The dependency review is in `docs/DEPENDENCIES.md`.
+3. **Placement.** The new crate `crates/tpm-session` holds the protocol and all
+   cryptography. `drivers/tpm-crb` gains only encodings. It has no function that
+   decodes an authenticated response without the verdict of the caller on its
+   HMAC.
+4. **What is proven.** The first command in the salted session reads PCR 13. The
+   identity therefore does not depend on any NV index, and a TPM that was
+   cleared while it kept its EK is still recognised as the same TPM.
+5. **Entropy.** The proof is worth as much as the ephemeral secret. The caller
+   passes 64 bytes from `EFI_RNG_PROTOCOL`. Without that source the identity is
+   not verified; there is no fallback, and `TPM2_GetRandom` is excluded because
+   the TPM is the party under test.
+6. **Record format.** `ENROLL` is 3449 bytes, little-endian:
+
+   | Offset | Size | Field |
+   |---:|---:|---|
+   | 0 | 8 | magic `NOSENR01` |
+   | 8 | 4 | format, 1 |
+   | 12 | 4 | serial, not 0 |
+   | 16 | 8 | minimum release floor at enrollment, not 0 |
+   | 24 | 34 | EK Name, name algorithm SHA-256 |
+   | 58 | 2 | zero |
+   | 60 | 8 | Ed25519 key ID |
+   | 68 | 8 | ML-DSA-65 key ID |
+   | 76 | 64 | Ed25519 signature over bytes 0 to 75 |
+   | 140 | 3309 | ML-DSA-65 signature over the same bytes |
+
+   Both signatures are required. The signer table that decides on releases also
+   decides on this record: a revoked key is refused, and the version window of
+   the key applies to the minimum floor in the record.
+
+**Consequences:**
+
+- A replaced TPM, a TPM that only copies the enrolled public key, a changed
+  response and a replayed response are refused.
+- A response that says an NV index does not exist is an error, and a TPM error
+  carries no HMAC. A caller must treat it as missing state and never as
+  permission.
+- The signature shows that a record is authentic, not that it is current. The
+  accepted-serial store (U13c) does not exist, so replay of an older record
+  (case C28) stays open.
+- An attacker who controls the bus while the machine runs can still refuse
+  service. An attacker who can extract the EK is outside this design.
+- The proof shows that the holder of the enrolled key answered, not that this
+  TPM sits in this machine. A replacement device that relays the session to the
+  original TPM elsewhere passes. The salted session cannot prevent that.
+- `PCR_Extend` happens outside the session. Only an authenticated PCR read after
+  the last extend shows that the extend arrived, so a caller that relies on the
+  phase must read the PCR again.
+
+**Verification:** `crates/tpm-session/examples/swtpm.rs` runs the protocol on a
+disposable swtpm; `crates/tpm-session/tests/transcript.rs` replays that exchange
+and changes its bytes. Native cases C23 to C30 are not executed.
+
+**Rejected:**
+
+- *RSA-2048 EK:* needs RSA-OAEP, a larger dependency, and gives no benefit here.
+- *Comparing public areas, NV indices or device properties:* a copy passes.
+- *Identity from an HMAC-authenticated NV read only:* a cleared TPM would look
+  like a replaced one.
+- *The cryptography as an optional feature of `drivers/tpm-crb`:* feature
+  unification could bring it into the kernel.
+
+**Rollback:** remove `crates/tpm-session`, the `enroll` module and command and
+the salted-session codecs. No stored data, NV index or boot path uses them yet.
