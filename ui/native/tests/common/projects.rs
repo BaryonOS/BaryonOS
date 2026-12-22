@@ -194,6 +194,9 @@ impl Fake {
             }
             op::ASK => {
                 assert_eq!(h.part == ask::EXPORT, h.version == 0);
+                if matches!(self.question, Some((_, outcome::WAITING))) {
+                    return Err(Status::Busy);
+                }
                 self.question = Some((h.version, outcome::WAITING));
                 reply.total = 7;
             }
@@ -210,6 +213,9 @@ impl Fake {
                     _ => self.open.take().unwrap().0,
                 };
                 let s = self.stored.get_mut(&object).unwrap();
+                if h.op == op::RECOVER && s.text != b"damaged" {
+                    return Err(Status::Invalid);
+                }
                 let old = s.older.iter().find(|v| v.0 == h.version).unwrap().1.clone();
                 if old == b"damaged" {
                     return Err(Status::Damaged);

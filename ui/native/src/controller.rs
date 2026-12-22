@@ -1258,6 +1258,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         if self.screen != screen || self.document.is_dirty() {
             self.asking = None;
+            if self.status == Status::Asking {
+                self.status = self.idle_status;
+                return self.invalidate();
+            }
             return Ok(());
         }
         let allowed = self.document.allowed(number);
@@ -1276,6 +1280,11 @@ impl<'a, T: Transport> Controller<'a, T> {
                 Err(StorageError::ProjectDamaged) => self.recover(object, selector + 1),
                 Err(StorageError::NotAllowed) => {
                     Err(self.failed(Error::Storage(StorageError::ProjectDamaged)))
+                }
+                // It is stored, so do not offer yet another version.
+                Err(StorageError::CommittedRefreshFailed { revision }) => {
+                    self.status = Status::RestoreRefreshFailed { revision };
+                    self.invalidate()
                 }
                 Err(e) => Err(self.failed(Error::Storage(e))),
             };

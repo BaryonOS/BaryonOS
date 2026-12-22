@@ -234,6 +234,7 @@ fn the_probe_continues_after_every_restart_and_power_cut() {
         unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }));

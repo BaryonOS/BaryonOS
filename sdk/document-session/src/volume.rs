@@ -1188,6 +1188,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<usize, Error> {
         let info = self.load_history(expected_revision, selector, out.len())?;
         out[..info.length].copy_from_slice(&self.buffers.staging[..info.length]);
+        self.buffers.staging[..info.length].fill(0);
         Ok(info.length)
     }
 
@@ -1209,6 +1210,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             copied -= 1;
         }
         out[..copied].copy_from_slice(&self.buffers.staging[..copied]);
+        self.buffers.staging[..info.length].fill(0);
         Ok(HistoryPrefix {
             copied,
             total: info.length,
@@ -1226,7 +1228,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.idle()?;
         #[cfg(feature = "projects")]
         if self.is_project() {
-            return self.load_project_history(expected_revision, selector);
+            let info = self.load_project_history(expected_revision, selector)?;
+            if info.length > output_limit {
+                return Err(Error::ContentTooLarge);
+            }
+            return Ok(info);
         }
         let stat = self.history_stat(expected_revision, selector)?;
         let info = stat.history[selector - 1];

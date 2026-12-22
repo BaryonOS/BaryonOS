@@ -97,9 +97,10 @@ release acceptance retain their separate evidence requirements.
   and a part is authenticated before any of it is returned. Host tests cover
   foreign senders, missing or mismatched permissions, stale handles, malformed frames, a second writer, damaged
   sectors, a lost commit reply, lock and restart. The native process runs in
-  test profiles only. After a restart beside a
-  running key service it can read but not save, because the random service
-  refuses reused request numbers.
+  test profiles only. After a stop at any request the next
+  process finds the old or the new project and can save again, if the restart
+  provides the four things that the service ADR lists. No native service
+  restarts today.
   A project that fails authentication refuses only itself. The heap peak for
   a maximum-size project was 885,243 bytes on the host, during a save,
   without the three volume buffers and the stack. Create, save and restore
@@ -184,7 +185,11 @@ release acceptance retain their separate evidence requirements.
   handle for a new shell, the shell still starts, and every question is refused.
 - Files offers a recovery when the user opens a damaged file. The question names
   the newest older version. If that one is damaged too, a new question names the
-  one before it. Without a yes the file stays closed and unchanged.
+  one before it. Without a yes the file stays closed and unchanged. The service
+  first checks every stored byte of the current version, and it refuses the
+  recovery when that version is whole. A layout that this version does not
+  support counts as damaged too. That is safe only while one layout exists: a
+  second one first needs its own message in Files, without a recovery.
 - Files offers the export in the place of Organize, because protected files have
   no groups. After a yes it saves the text as a new ordinary document under the
   same name without the suffix. The project stays as it is. The copy has no

@@ -362,13 +362,13 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                     .filter(|a| *a == grant(h.object, h))
                     .ok_or(Status::NotApproved)?;
                 self.broker.select(h.object);
-                match self.broker.open(&mut self.doc, h.object) {
-                    Err(e) if unreadable(&e) => {}
-                    opened => {
-                        self.done(opened)?;
-                        self.end();
-                        return Err(Status::Invalid);
-                    }
+                // The directory can be good while the name or the text is not.
+                let opened = self.broker.open(&mut self.doc, h.object);
+                let whole = opened.and_then(|()| self.broker.verify(&mut self.doc));
+                self.end();
+                if !matches!(&whole, Err(e) if unreadable(e)) {
+                    self.done(whole)?;
+                    return Err(Status::Invalid);
                 }
                 // Damage in the current version must not stop its replacement.
                 let restored = match self.doc.open_unread(h.object, h.revision) {

@@ -463,7 +463,12 @@ fn a_damaged_older_version_leaves_the_open_file_alone() {
         assert!(ui.restore_selected_history().is_err());
         ui.select_history(2).unwrap();
         assert_eq!(ui.view().workspace.preview(), Some("good"));
+        ui.restore_selected_history().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
+        // Leaving the screen gives the question up, and its message goes too.
         act(ui, SemanticId::FormCancel);
+        ui.advance_question().unwrap();
+        assert_eq!(ui.view().status, Status::Ready);
         ui.insert("more ").unwrap();
         ui.save().unwrap();
         finish(ui);
@@ -534,6 +539,16 @@ fn a_damaged_file_without_a_good_version_or_an_answer_stays_closed() {
         answer(host, outcome::ALLOWED);
         assert!(ui.advance_question().is_err());
         assert_eq!(ui.view().status, DAMAGED);
+        // A healthy version is never replaced.
+        set(vec![(1, b"good".to_vec())]);
+        open(ui).unwrap();
+        {
+            let mut host = host.borrow_mut();
+            host.projects.stored.get_mut(&24).unwrap().text = b"healthy".to_vec();
+        }
+        answer(host, outcome::ALLOWED);
+        assert!(ui.advance_question().is_err());
+        assert_eq!(text(host, 24), "healthy");
         // Another file ends the question. A late yes does nothing.
         host.borrow_mut().projects.add(25, "Pear.byuf", b"pear");
         ui.refresh().unwrap();

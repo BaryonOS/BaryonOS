@@ -326,6 +326,11 @@ impl<T: Transport> Broker<T> {
         self.ready()?;
         Ok(result)
     }
+    /// Authenticate every stored byte of the open project. `open` checks only
+    /// the directory.
+    pub fn verify<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>) -> Result<()> {
+        self.access(doc, |p, s, k| p.verify(s, k))
+    }
     /// The name of the open project.
     pub fn name<V: Volume>(&mut self, doc: &mut DocumentSession<'_, V>) -> Result<String> {
         self.permit(Domain::Content)?;
