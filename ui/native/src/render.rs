@@ -1249,7 +1249,11 @@ impl<'a> Frame<'a> {
                     );
                     paint.button(
                         layout.organize,
-                        UI.editor_organize,
+                        if self.view.protected {
+                            UI.editor_export
+                        } else {
+                            UI.editor_organize
+                        },
                         self.view.focus == Focus::Organize,
                         self.view.can_save && !self.view.saving,
                         ButtonStyle::Secondary,
@@ -1966,7 +1970,11 @@ impl<'a> Frame<'a> {
                             SemanticId::Organize,
                             Focus::Organize,
                             l.organize,
-                            UI.move_project,
+                            if self.view.protected {
+                                UI.editor_export_hint
+                            } else {
+                                UI.move_project
+                            },
                         ),
                         (
                             SemanticId::History,
@@ -2489,7 +2497,7 @@ pub fn status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => UI.fs_preview_unavailable,
         Status::SearchNamesOnly => UI.fs_search_names_only,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only,
-        Status::NotForProtected => UI.fs_not_for_protected,
+        Status::Asking => UI.fs_answer_question,
         Status::Cancelled => UI.fs_cancelled,
         Status::InputLost => UI.fs_input_lost,
         Status::ClipboardCopied => UI.clipboard_copied,
@@ -2502,6 +2510,7 @@ pub fn status_label(status: Status) -> &'static str {
         Status::Failed(UiError::Storage(S::ProjectsUnavailable)) => UI.fs_protected_unavailable,
         Status::Failed(UiError::Storage(S::ProjectsReadOnly)) => UI.fs_protected_read_only,
         Status::Failed(UiError::Storage(S::ProjectsFull)) => UI.fs_protected_full,
+        Status::Failed(UiError::Storage(S::NotAllowed)) => UI.fs_not_allowed,
         Status::Failed(UiError::Storage(S::ProjectDamaged)) => UI.fs_protected_damaged,
         Status::Failed(UiError::Storage(S::NameTooLong)) => UI.fs_name_too_long,
         Status::Failed(UiError::NoFreeObject) => UI.fs_no_free_object,
@@ -2555,7 +2564,6 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
         Status::SearchNamesOnly => UI.fs_search_names_only_compact,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only_compact,
-        Status::NotForProtected => UI.fs_not_for_protected_compact,
         Status::Cancelled => UI.fs_cancelled_compact,
         Status::InputLost => UI.fs_input_lost_compact,
         Status::ClipboardTooLong => UI.fs_clipboard_too_long_compact,

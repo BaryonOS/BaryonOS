@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "ac74d38d2af7945646bc75c92e3c95d1327abadd",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-restart",
+  "task": "State and test what a stop of the project service may lose",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. A host test ends the project service at each request of eight kinds of change. The next process finds the old or the new project and can save again when it has a higher epoch and the volume service is told that the old process ended. No native service restarts yet; the kernel part follows the shared recovery path."
+}
