@@ -1,55 +1,87 @@
-# Interface translations
+# Interface text and translations
 
-This directory holds translations of the native interface text. They are
-resources for later integration. No build reads them yet, so their presence does
-not make a language available in Baryon OS.
+This directory holds the text of the native interface: the English source and
+its translations. English and Dutch are compiled into the image through
+`ui/graphics/src/labels.rs`. The other files are resources for later
+integration: no build reads them yet, so their presence does not make a
+language available in Baryon OS.
 
 ## Current state
 
 | Item | State |
 |---|---|
-| English and Dutch text | Compiled in from `ui/graphics/src/labels.rs`, which remains the source |
+| English | Source, `en.json`; compiled in and the default |
+| Dutch | `nl.json`, the text that predates these files (status `imported`, no recorded review); compiled in |
 | Dutch in a built image | Not built: the `locale-nl` feature is not selected by `tools/build.py` or any workflow |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
 | German and Finnish | 435 of 435 messages each, machine-translated, without human review and without a rendering check |
 | Other languages | Not started |
 
+Sign-in, recovery, installation and system errors must never depend on a
+language that is loaded later: English and its glyphs stay built into the base
+image.
+
 ## Format
 
-One file per language, named after its two-letter code:
+`en.json` is the source:
+
+```json
+{"locale": "en", "name": "English",
+ "messages": {"fs_purge_title": {"text": "Delete permanently?", "critical": true}}}
+```
+
+- The key is the field name in `labels.rs`.
+- `context` (optional) says where the text appears when the text alone is ambiguous.
+- `critical: true` (optional) marks text about data loss, recovery, protected
+  files, sign-in and permissions. Such text needs human review in every
+  language before a public release.
+- `max` (optional) is the largest number of characters that fits.
+
+Every other language has one file, named after its two-letter code:
 
 ```json
 {"locale": "de", "name": "Deutsch",
  "messages": {"sign_in": {"text": "Anmelden", "source": "1a2b3c4d", "status": "machine-translated"}}}
 ```
 
-- The key is the field name in `labels.rs`.
 - `source` is the first eight hexadecimal digits of the SHA-256 of the English
   text that was translated. When the English text changes, the translation is
   stale until it is renewed.
 - `status` is `machine-translated`, `linguistically-reviewed` or
-  `independently-reviewed`. Machine translation is never described as reviewed.
-  `independently-reviewed` requires approval by a qualified person who did not
-  write the translation.
+  `independently-reviewed`; `imported` is reserved for the existing Dutch text.
+  Machine translation is never described as reviewed. `independently-reviewed`
+  requires approval by a qualified person who did not write the translation.
+
+## Changing text
+
+1. Change or add the message in `en.json`. Keep the key when the meaning is the
+   same; use a new key when the meaning changes.
+2. Update `nl.json` where possible. A Dutch text that is missing or stale is
+   compiled in as English.
+3. Run `python3 -B tools/check_ui_text.py --write`. It rewrites the catalogue
+   lines of `labels.rs`; do not edit those lines by hand.
+4. Commit the JSON files and `labels.rs` together.
+
+Translations into other languages may follow in a later change.
 
 ## Check
 
-`python3 -B tools/check_ui_text.py` reads the catalogue and these files. Add
-`--long` to list translations that exceed the 35 % expansion allowance of
-[Naming and IA](../../docs/design/NAMING-AND-IA.md).
+`python3 -B tools/check_ui_text.py` reads these files, `labels.rs` and the
+glyph atlas. Add `--long` to list translations that exceed the 35 % expansion
+allowance of [Naming and IA](../../docs/design/NAMING-AND-IA.md).
 
 It fails when:
 
-- a catalogue line cannot be read;
+- a file is malformed, or `labels.rs` differs from what the sources generate;
 - a message contains a character without a glyph in the default atlas
   (`ui/graphics/src/atlas.rs`), which the renderer would draw as the replacement
   mark;
-- a translation file is malformed or names a key that is not in the catalogue;
 - a current translation changes the spaces at the ends of a message that code
-  joins with a value, or the number of words in a weekday or month list.
+  joins with a value, the number of words in a weekday or month list, or
+  exceeds `max`.
 
-It reports missing, stale and long translations without failing, so new English
-text does not block unrelated work. The unit tests in
+It reports missing, stale, obsolete and long translations without failing, so
+a change to the English text does not block unrelated work. The unit tests in
 `tools/tests/test_check_ui_text.py` run the check on the repository.
 
 The check reads files. It does not establish that text fits its control, that a
@@ -82,8 +114,9 @@ decision.
 
 ## Known gaps
 
-- `power()` and the on-screen keyboard labels in `labels.rs` choose between Dutch
-  and English only; any other language would receive English there.
+- `labels.rs` holds two languages. `power()` and the on-screen keyboard labels
+  choose between Dutch and English only; a third built-in language needs a
+  change there.
 - Some applications hold their own English and Dutch text outside the catalogue.
   The check does not read those.
 - The English source uses American spellings in a few messages, such as
