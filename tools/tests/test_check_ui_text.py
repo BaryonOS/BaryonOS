@@ -153,6 +153,11 @@ class UiTextTests(unittest.TestCase):
             "critical verified by a model 0, reviewed by a person 0 of 1",
             "  long: save"])
 
+    def test_a_critical_text_without_the_stricter_check_is_built_in_as_english(self):
+        english = {**ENGLISH, "save": {"text": "Save", "critical": True}}
+        _, _, generated = self.run_check(en=english)
+        self.assertEqual(generated, LABELS.replace('"Opslaan"', '"Save"'))
+
     def test_a_verified_status_holds_only_for_the_listed_text(self):
         for status, listed in itertools.product(checker.PINNED, ("Speichern", "Sichern", None)):
             with tempfile.TemporaryDirectory() as folder:
