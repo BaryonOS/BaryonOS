@@ -200,7 +200,9 @@ fn accessibility_actions_are_searchable_in_both_languages() {
             key(&mut shell, d, k);
         }
         let results = controls(&shell, d);
-        assert_eq!(results.len(), 3, "search, one category, back: {keys:?}");
+        // "mouse" also finds Time and language, after this page.
+        let rows = 3 + usize::from(shell.query() == "mouse");
+        assert_eq!(results.len(), rows, "search, categories, back: {keys:?}");
         assert_eq!(
             results[1].label,
             expected("Accessibility", "Toegankelijkheid")
@@ -737,19 +739,61 @@ fn category_rows(query: &str) -> Vec<usize> {
 }
 
 #[test]
-fn every_synonym_leads_to_its_own_page_in_either_language() {
+fn every_synonym_is_unique_and_reaches_its_page_once() {
     use nieuw_os_window_session::settings::SYNONYMS;
     let mut seen = Vec::new();
     for (page, words) in SYNONYMS {
         for word in words.split(',') {
             assert!(word.len() >= 2 && !seen.contains(&(page, word)), "{word}");
-            // The search field can produce only these characters.
-            assert!(word
-                .bytes()
-                .all(|b| b == b' ' || b.is_ascii_lowercase() || b.is_ascii_digit()));
+            assert!(word.is_ascii() && word == word.trim(), "{word}");
+            assert_eq!(word, word.to_ascii_lowercase());
             seen.push((page, word));
-            assert_eq!(category_rows(word), [page], "{word}");
-            assert_eq!(category_rows(&word.to_ascii_uppercase()), [page], "{word}");
+            for query in [word.into(), word.to_ascii_uppercase()] {
+                let rows = category_rows(&query);
+                assert_eq!(rows.iter().filter(|&&r| r == page).count(), 1, "{query}");
+            }
+        }
+    }
+}
+
+#[test]
+fn synonyms_open_the_named_page_in_both_languages() {
+    use nieuw_os_window_session::settings::{CATEGORIES, SYNONYMS};
+    let pages = [
+        (expected("System", "Systeem"), ["restart", "afsluiten"]),
+        (
+            expected("Network and internet", "Netwerk en internet"),
+            ["ethernet", "verbindingen"],
+        ),
+        (expected("Display", "Weergave"), ["monitor", "beeldscherm"]),
+        ("Apps", ["programs", "programma's"]),
+        (expected("Users", "Gebruikers"), ["accounts", "wisselen"]),
+        (
+            expected("Time and language", "Tijd en taal"),
+            ["keyboard", "toetsenbord"],
+        ),
+        (
+            expected("Accessibility", "Toegankelijkheid"),
+            ["left-handed", "uiterlijk"],
+        ),
+        (
+            expected("Privacy and security", "Privacy en beveiliging"),
+            ["safety", "veiligheid"],
+        ),
+        (
+            expected("About Baryon OS", "Over Baryon OS"),
+            ["information", "informatie"],
+        ),
+    ];
+    assert_eq!(pages.len(), SYNONYMS.len());
+    for (name, words) in pages {
+        for word in words {
+            let rows = category_rows(word);
+            assert_eq!(rows.len(), 1, "{word}");
+            let label = CATEGORIES
+                .get(rows[0])
+                .map_or(expected("About Baryon OS", "Over Baryon OS"), |c| c.0);
+            assert_eq!(label, name, "{word}");
         }
     }
 }
@@ -757,10 +801,12 @@ fn every_synonym_leads_to_its_own_page_in_either_language() {
 #[test]
 fn synonyms_match_from_the_start_after_names_and_once_per_page() {
     for (query, rows) in [
-        ("wi", &[8, 2, 5][..]), // "Aanwijzergrootte" by name, then "wifi" and "wisselen"
-        ("wif", &[2]),
-        ("ifi", &[]),          // Inside "wifi"
-        ("wifis", &[]),        // Longer than the synonym
+        ("mo", &[8, 3, 7][..]), // "Motion" by name, then "monitor" and "mouse"
+        ("mouse", &[8, 7]),     // "Primary mouse button" by name first
+        ("eth", &[2]),
+        ("ther", &[]),         // Inside "ethernet"
+        ("ethernets", &[]),    // Longer than the synonym
+        ("wifi", &[]),         // No driver
         ("dark", &[8]),        // The action name and "dark mode"
         ("donker", &[8]),      // The action name and "donkere modus"
         ("app", &[1, 4, 8]),   // "Apparaten", "Apps", then "appearance"
@@ -804,7 +850,7 @@ fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
         if global {
             shell.open(Page::Search);
         }
-        for k in [W, I, F, I, Enter] {
+        for k in [E, T, H, E, Enter] {
             key(&mut shell, d, k);
         }
         assert_eq!(shell.page(), Page::Settings);

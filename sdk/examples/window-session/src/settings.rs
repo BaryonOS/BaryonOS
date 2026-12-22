@@ -411,17 +411,17 @@ fn name_matches(label: &str, query: &str) -> bool {
         query,
     )
 }
-/// Other words for a page, comma-separated, English before Dutch. Lowercase
-/// letters, digits and spaces only: the search field accepts nothing else.
-/// Pages without a setting or status have no words. Theme words follow "dark"
+/// Other words for what a page shows, comma-separated, English before Dutch.
+/// Pages that show only "unavailable" have no words. Theme words follow "dark"
 /// to Accessibility.
-pub const SYNONYMS: [(usize, &str); 8] = [
+pub const SYNONYMS: [(usize, &str); 9] = [
     (0, "power off,shut down,shutdown,restart,reboot,afsluiten,uitschakelen,uitzetten,opnieuw opstarten,herstarten"),
-    (2, "wifi,wi fi,ethernet,connections,ip address,verbindingen,ip adres"),
+    (2, "internet,ethernet,connections,ip address,verbindingen,ip adres"),
     (DISPLAY, "monitor,beeldscherm"),
-    (4, "applications,programs,toepassingen,programmas"),
+    (4, "applications,programs,toepassingen,programmas,programma's"),
     (5, "accounts,profiles,switch user,profielen,wisselen"),
-    (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
+    (7, "keyboard,mouse,toetsenbord,muis"),
+    (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,left-handed,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
     (PRIVACY, "safety,veiligheid"),
     (CATEGORIES.len(), "information,informatie"),
 ];
