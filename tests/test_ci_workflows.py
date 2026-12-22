@@ -1518,6 +1518,21 @@ python3() {
         # One pending run per group: a shared main group would still drop queued main scans.
         self.assertIn("(github.event_name == 'push' && github.sha)", concurrency["group"])
 
+    def test_codeql_premerge_filter_leaves_out_only_consistency_counts(self):
+        """Pre-merge scans may skip CodeQL's own counts, never a security query; main skips nothing."""
+        steps = {step.get("name"): step
+                 for step in self.workflows[".github/workflows/codeql.yml"]["jobs"]["analyze"]["steps"]}
+        config = yaml.safe_load(steps["Initialize CodeQL for pre-merge analysis"]["with"]["config"])
+        self.assertEqual(config, {"query-filters": [{"exclude": {"id": [
+            "rust/diagnostics/ast-consistency-counts",
+            "rust/diagnostics/cfg-consistency-counts",
+            "rust/diagnostics/data-flow-consistency-counts",
+            "rust/diagnostics/ssa-consistency-counts",
+            "rust/diagnostics/type-inference-consistency-counts",
+            "rust/summary/summary-statistics",
+        ]}}]})
+        self.assertNotIn("config", steps["Initialize CodeQL with extended queries"]["with"])
+
     def test_a_later_merge_never_cancels_a_main_push_run(self):
         """Every workflow with a push trigger and a concurrency group gives each pushed commit its own group.
 

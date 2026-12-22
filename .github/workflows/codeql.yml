@@ -65,6 +65,18 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: none
+          # These only count things about CodeQL's own database and report no alerts. Leaving them out saves
+          # about 90 s per Rust scan; main and scheduled scans still run them.
+          config: |
+            query-filters:
+              - exclude:
+                  id:
+                    - rust/diagnostics/ast-consistency-counts
+                    - rust/diagnostics/cfg-consistency-counts
+                    - rust/diagnostics/data-flow-consistency-counts
+                    - rust/diagnostics/ssa-consistency-counts
+                    - rust/diagnostics/type-inference-consistency-counts
+                    - rust/summary/summary-statistics
 
       - name: Initialize CodeQL with extended queries
         if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
