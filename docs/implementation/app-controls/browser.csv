@@ -1,0 +1,76 @@
+Page,Area,Route,Proposed behaviour
+P002,Version and help,A33.38,"Show version, update status and error details. Keep an error report locally until the user confirms content and destination."
+P003,Search Preferences,A33.27,"Show current search source and input to source manager. Apply a different choice directly in a new, empty tab."
+P004,Profile,A33.10,"Make the active profile visible. When changing, show which windows, favorites and data are included."
+P005,Writing assistance,A33.43,Allow local help to activate. A selection shows what is being processed in advance. A refused action leaves the page.
+P006,Appearance,A33.25,"In addition to each choice, provide a direct preview of address bar, buttons, text and scale. Offer recovery by component."
+P007,AutoFill,A33.28,"Separate contact details, means of access and payment fields. Show origin and masked example before filling in."
+P008,Privacy overview,A33.30,"Split site permissions, save data and delete. Name the active profile and consequences by category."
+P009,Default Browser,A33.26,Refer to the system chooser. Show the actual choice after return and have it cancelled without any side effect.
+P010,On startup,A33.26,"Allow an empty start, session recovery and editable list to be selected separately. Please exclude private windows from recovery."
+P011,Languages,A33.37,"Let order change with arrows and drag. Separation language of interface, preference for sites, local spelling and translation."
+P012,Download Preferences,A33.38,Show destination folder and download option. Report a missing folder without changing to an external folder.
+P013,Accessibility,A33.37,"Offer a trial of subtitles, navigation and focus. Maintain your way back through keyboard."
+P015,System,A33.38,Name per setting or restart is required. Distinctive system settings of local browser choices.
+P016,Restore,A33.38,Show in advance what changes and retains. A confirmation applies only to the selected profile.
+P017,Performance,A33.36,"Place memory, energy and exceptions together. Keep active recordings and unsaved fields out of automatic pause."
+P018,Safeguards,A33.35,"Show the status, last execution and recovery action per check. An unreachable service does not deliver a positive status."
+P020,Site Settings,A33.32,"Group permission, content and exceptions. Make the current default and number of deviations visible."
+P021,Connection security,A33.35,Show minimum protection as a fixed part and optional checks separately. Keep changes in name solution visible.
+P022,Cookies,A33.31,Make a distinction between the visited site and embedded sources. Show an exceptional duration and retract button.
+P023,All Site Data,A33.31,"Have source search, size sort and delete one site. If the session is deleted, please warn."
+P025,Open Links,A33.42,"Show protocol, asking site and target app before opening. Let a memorized choice be removed per protocol."
+P026,Obtrusive ads,A33.33,Explain on the page what has been stopped. Provide a temporary exception per site within the applicable protection.
+P027,Completion of reality,A33.34,Show separately which sensors and camera images the application requires. Keep a visible stop button available.
+P028,Multiple Downloads,A33.32,Name site and number of requests. Permission for one file does not release an unlimited set.
+P029,Automatic floating image,A33.16,Display a preview of the single video window. Please enter a return option for each site when tab change.
+P030,Control Shared Display,A33.32,Distinctive viewing of operation. Fix the exact surface and offer continuous stopping outside the page.
+P033,Automatic verification,A33.35,"Show target, participating services and duration before enable. Provide a manual route where the site supports it."
+P034,Background synchronization,A33.32,Please indicate what is going on after closing each site. Offer pause and withdraw without losing the local work stock.
+P035,Camera,A33.32,"Place device selection above the rules for exceptions. When using, show the origin and an instantly accessible stop button."
+P036,Clipboard,A33.32,Make reading and writing recognizable separately. Do not display any content in the rights list. Restrict reading to a conscious action.
+P038,Activity detection,A33.32,Explain what the site can derive about presence. Do not allow detection without conscious choice for this origin.
+P039,Images,A33.33,"Show a place indication, alternative text and an option to load one blocked image."
+P040,Insecure content,A33.33,Show the blocked component and restore via a secure source. Do not offer general bypasses.
+P041,Scripts,A33.33,Make a deviating site line visible next to the address. Reload will only follow after checking unsaved input.
+P042,Acceleration of scripts,A33.33,Describe the effect on compatibility and performance. Only choices within the mandatory protection limit are available.
+P044,Sound,A33.33,Allow the tab to stop with the audio button. Make the difference between temporary mute and fixed site line visible.
+P045,Motion sensors,A33.32,"Specify which sensors are active. When stopping, pull in the current access and restore the previous view."
+P046,Location,A33.32,Make single parts and accuracy individually adjustable where available. Always show which site gets the position.
+P047,Microphone,A33.32,Let an input choose and test locally after permission. Show use and stop with another active tab.
+P048,Notifications,A33.32,"Keep requests quiet at the address. Allow to show per site, dampen and withdraw. Hide sensitive content when locking."
+P049,Pop-ups and redirects,A33.33,Show the blocked targets in a list. Allow one window to open without creating any permanent exception.
+P050,Musical devices,A33.34,Show the requested direction and any additional messages per device. Let a connection be broken separately.
+P051,USB Devices,A33.34,Show a system chooser after a conscious action. Only access the selected device and report unmount.
+P052,Controls,A33.34,Make source and device visible. Keep protected input out of the page range.
+P053,Serial ports,A33.34,Restrict choice to the designated port. Report breakup and re-ask from another device.
+P055,Increase per site,A33.33,Show deviating percentages with site-by-site recovery and an understandable empty state if there are no exceptions.
+P056,PDF Documents,A33.22,Let choose between reading and downloading locally. Show target and file before opening an external application.
+P057,Secure media,A33.33,Make a required playback module and possibly additional identification request visible separately. Offer cancellation without installation.
+P058,Payment handling,A33.34,Check availability of a payment approval. Confirmation shows destination and amount in trusted operation.
+P059,Login via another service,A33.34,Show which data goes to which party. Distinctive one-time registration and permanent linking.
+P060,Local site storage,A33.31,"Save offers per site, after closing clean up and block within policy. Name consequences for offline work."
+P061,Virtual Reality,A33.34,Show limits and sensor usage before starting. Keep an accessible way to return to the window.
+P063,Window Manager,A33.32,Distince between one selected screen and multiple screen management. Recover a window after unplugging.
+P064,Files and Folders,A33.34,Show selected objects and read or write permission per site. Retract stops new access without erasing the file.
+P065,File rights per site,A33.34,Show an understandable empty state and per existing link the range. Ask again from another folder.
+P066,Local fonts,A33.33,Allow access to a conscious selection. Do not automatically publish the full font list.
+P067,Access to enclosed storage,A33.31,Show both the visited and the enclosed site. An exception applies only to this pair and the chosen duration.
+P068,Auto Fullscreen,A33.32,Show origin and key to exit outside the web content. Block silent return after shutdown.
+P069,Install Web Apps,A33.24,"Show origin, local storage and expected links. Rights and automatic start will remain separate choices."
+P070,Local Network,A33.34,Show purpose and origin separately. A device permission does not allow access to the entire network.
+P071,Services on this device,A33.34,Separate local services from the home network. Ask permission for the chosen service and have it revoked.
+P073,Search sources and keywords,A33.27,"Allow to add, test and restore. Show when text goes to a search source. Do not send keystrokes for suggestions without choice."
+P084,Fonts,A33.25,"Show examples for plain text, fixed width and minimum size. Allow recovery per group."
+P085,Payment details,A33.28,Mask stored values. Require a conscious confirmation for revealing and filling in at the displayed destination.
+P086,Contact details,A33.28,Offer field selection and an example for the active site. Do not share any other addresses with the site.
+P087,Identity documents,A33.28,Please leave this data empty by default. Please specify which fields go to which site for each use.
+P088,Travel data,A33.28,"Keep data separated by profile. Show limited selection, storage period and removal without shipping."
+P091,Custom dictionary,A33.37,"Offer local words add, search and delete. Show the target language and avoid recording protected input."
+P092,Subtitles,A33.37,"Give a local example of letter, contrast, background and position. Keep the text out of history."
+P093,Bookmarks,A33.17,Place folders next to the results. Show target address in focus and offer recovery after accidental deletion.
+P094,Downloads,A33.20,"Show source, progress, status and target per file. Remove separation from the list of deletion on disk."
+P095,History,A33.19,Allow search and selective erase with profile and period visible. Private visit does not appear here.
+P096,Extensions,A33.23,"Place origin, version, range and disable on the map. Have permissions checked and restricted per site."
+P097,Extension Shortcuts,A33.23,Report conflicts before assigning and maintaining reserved system keys. Show the range of combination.
+P098,Password Management,A33.29,"Offer local storage, exceptions and lock. Separate confirmation for display, copy or export."

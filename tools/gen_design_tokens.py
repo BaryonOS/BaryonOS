@@ -16,6 +16,9 @@ Static design illustrations (``*.svg.in`` templates, see ``SVG_TEMPLATES``) take
 font and type size from the dark theme through ``{{--token}}`` placeholders; ``{{--token/0}}``
 and ``{{--token/1}}`` name the stops of a two-stop gradient token.
 
+The website's two colour blocks are generated in place. Website values name a role in
+the corresponding base theme or supply the site's own colour in the canonical sheet.
+
 Usage: ``python3 -B tools/gen_design_tokens.py --check`` (default) or ``--write``.
 """
 
@@ -33,6 +36,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "ui/design/system/tokens.source.json"
 OUTPUT = ROOT / "ui/design/system/tokens.css"
 RUST_OUTPUT = ROOT / "ui/graphics/src/tokens.rs"
+SITE_OUTPUT = ROOT / "docs/pages/assets/site.css"
+SITE_COLOURS = ("--s0", "--s1", "--s2", "--line", "--rim", "--text", "--muted", "--subtle",
+                "--silver", "--gold", "--button", "--button-ink", "--focus", "--shadow")
+SITE_BLOCKS = {
+    "dark": ("\n:root {\n  color-scheme: dark;\n", "  --anchor-clearance:"),
+    "light": ("\n@media (prefers-color-scheme: light) {\n  :root {\n    color-scheme: light;\n", "  }\n}"),
+}
 SVG_TEMPLATES = {ROOT / "ui/design/save-recovery.svg": ROOT / "ui/design/save-recovery.svg.in"}
 FORMAT = "baryon-design-tokens-source/1"
 
@@ -445,6 +455,41 @@ def render_rust(source: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+def render_site(source: dict, css: str) -> str:
+    """Replace only the website theme colours, retaining hand-authored layout rules."""
+    blocks = validate(source)
+    site = source.get("website")
+    if not isinstance(site, dict) or site.keys() != SITE_BLOCKS.keys():
+        raise SourceError("website: expected dark and light themes")
+    for theme, (start, end) in SITE_BLOCKS.items():
+        roles = site[theme]
+        if not isinstance(roles, dict) or roles.keys() != set(SITE_COLOURS):
+            raise SourceError(f"website {theme}: invalid colour roles")
+        base = blocks[THEME_SELECTORS[theme]]
+        lines = []
+        for name in SITE_COLOURS:
+            value = roles[name]
+            if isinstance(value, str):
+                value = base.get(value, value)
+            pattern = r"#[0-9a-fA-F]{8}" if name in ("--line", "--shadow") else r"#[0-9a-fA-F]{6}"
+            if not isinstance(value, str) or not re.fullmatch(pattern, value):
+                raise SourceError(f"website {theme}: invalid colour for {name}")
+            lines.append([(name, value.lower())])
+        before, _, body = css.partition(start)
+        current, boundary, after = body.partition(end)
+        if not boundary or start in body:
+            raise SourceError(f"website {theme}: missing or ambiguous colour block")
+        for line in re.sub(r"/\*.*?\*/", "", current, flags=re.S).splitlines():
+            if not line.strip():
+                continue
+            if not (decl := DECL_RE.fullmatch(line.strip())) or decl[1] not in SITE_COLOURS:
+                raise SourceError(f"website {theme}: unexpected content inside the colour block")
+        indent = "  " if theme == "light" else ""
+        colours = textwrap.indent("\n".join(_decl_lines(lines)), indent)
+        css = before + start + colours + "\n" + boundary + after
+    return css
+
+
 def render_svg(source: dict, template: str) -> str:
     """Fill a design illustration template from the dark (default) theme and ``:root``."""
     blocks = validate(source)
@@ -475,11 +520,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="fail when an output differs (default)")
-    mode.add_argument("--write", action="store_true", help="rewrite tokens.css, tokens.rs and the SVG illustrations from the source")
+    mode.add_argument("--write", action="store_true", help="regenerate CSS, Rust, SVG and website theme colours")
     args = parser.parse_args(argv)
     try:
         source = load()
         outputs = {OUTPUT: render(source), RUST_OUTPUT: render_rust(source)}
+        outputs[SITE_OUTPUT] = render_site(source, SITE_OUTPUT.read_text(encoding="utf-8"))
         for path, template in SVG_TEMPLATES.items():
             outputs[path] = render_svg(source, template.read_text(encoding="utf-8"))
     except (SourceError, KeyError, TypeError, ValueError, OSError) as exc:

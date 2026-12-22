@@ -6,23 +6,26 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Contribution routes now have a primary page outside the Docs library.">
   <meta name="referrer" content="no-referrer">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Contribute has moved · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=header-search">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="wrap header-inner">
       <a class="brand" href="/" aria-label="Baryon OS home">
-        <img src="/assets/original-logo.webp" alt="Baryon OS" width="2000" height="1295">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="/assets/lockup-light.svg">
+          <img src="/assets/lockup-dark.svg" alt="Baryon OS" width="900" height="300">
+        </picture>
       </a>
       <nav aria-label="Primary navigation">
         <ul class="nav-list">
           <li><a href="/">Overview</a></li>
-          <li><a href="/docs/">Docs</a></li>
+          <li><a href="/docs/" aria-current="page">Docs</a></li>
           <li><a href="/status/">Status</a></li>
           <li><a href="/contribute/">Contribute</a></li>
           <li class="nav-search">
@@ -43,29 +46,20 @@
   <main id="main" tabindex="-1">
     <section class="sky guide-sky" aria-labelledby="guide-title">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
-        <defs>
-          <filter id="wordmark-alpha" color-interpolation-filters="sRGB">
-            <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  .333 .333 .333 0 0"></feColorMatrix>
-            <feComponentTransfer result="wordmark-mask">
-              <feFuncA type="linear" slope="8" intercept="-.7"></feFuncA>
-            </feComponentTransfer>
-            <feComposite in="SourceGraphic" in2="wordmark-mask" operator="in"></feComposite>
-          </filter>
-        </defs>
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
           <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
         </g>
       </svg>
       <div class="wrap guide-intro">
-        <p class="breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span>Contribute</p>
+        <p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Contribute</p>
         <h1 id="guide-title">Contribute has moved</h1>
         <p class="lead">Contribution routes now have a primary page outside the Docs library.</p>
       </div>
     </section>
     <div class="wrap standalone-layout">
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
-        <h2>Contribute has moved</h2>
+        <h2>Where to get involved</h2>
         <p>Contribution routes now have their own primary page, separate from the documentation library.</p>
         <p><a class="button button-primary" href="/contribute/">Open Contribute <span aria-hidden="true">→</span></a></p>
       </article>
