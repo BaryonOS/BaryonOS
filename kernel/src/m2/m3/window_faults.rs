@@ -5,8 +5,9 @@
 //! `opt/baryonos/fault`: one to four times "SLOT KIND TICK COUNT" in decimal, with
 //! ";" between them. KIND is 0 for an exit, 1 for an invalid instruction and 2 for
 //! a loop that never answers. KIND 4, 5 and 6 are the same three, but wait after TICK
-//! until the process has a random-data request pending. COUNT is how many successive processes in that slot
-//! get the fault. Equal ticks give failures at the same time. Without the item
+//! until the process has a random-data request pending. COUNT is how many
+//! successive processes in that slot get the fault, at least one; a process gets
+//! one fault at most. Equal ticks give failures at the same time. Without the item
 //! no fault happens, and only a virtual machine has it. The item outlives a reset,
 //! so after an automatic restart the same fault comes again at the same tick.
 //!
@@ -76,8 +77,9 @@ fn load() {
         .unwrap_or_else(|| fail(b"FAULT_PLAN"));
     let mut cells = PLANS.iter();
     for part in text.split(|b| *b == b';') {
-        let plan = parse(part)
-            .filter(|[slot, kind, ..]| *slot < SLOTS as u64 && matches!(*kind, 0..=2 | 4..=6));
+        let plan = parse(part).filter(|[slot, kind, _, count]| {
+            *slot < SLOTS as u64 && matches!(*kind, 0..=2 | 4..=6) && *count > 0
+        });
         let (Some(plan), Some(cell)) = (plan, cells.next()) else {
             fail(b"FAULT_PLAN")
         };
@@ -129,13 +131,14 @@ pub(super) fn poll(s: &mut State) {
 }
 
 fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
-    let [slot, kind, tick, left, last_pid] = [0, 1, 2, 3, 4].map(|i| plan[i].load(Relaxed));
+    let [slot, kind, tick, left] = [0, 1, 2, 3].map(|i| plan[i].load(Relaxed));
     let slot = slot as usize;
     // Only a Ready process has a saved context that its next dispatch uses.
     if left == 0
         || s.ticks < tick
         || s.processes[slot].status != Status::Ready
-        || s.processes[slot].pid == last_pid
+        // One process gets one fault, also with two plans for its slot.
+        || PLANS.iter().any(|p| p[4].load(Relaxed) == s.processes[slot].pid)
         || kind & 4 != 0 && !keyring::entropy_pending(s.processes[slot].pid)
     {
         return;
