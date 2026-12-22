@@ -506,7 +506,10 @@ fn advance(s: &State) {
         return;
     }
     let request = r.policy.request().unwrap();
-    if r.policy.timeout(now) {
+    // Poll before judging the deadline: ticks advance in batches, so a
+    // completion already in the used ring must not be counted as a timeout.
+    let completion = r.device.as_mut().unwrap().poll(0);
+    if matches!(&completion, Ok(None)) && r.policy.timeout(now) {
         let code = if request.operation.is_mutating() {
             -16
         } else {
@@ -516,7 +519,7 @@ fn advance(s: &State) {
         reset(r, now);
         return;
     }
-    match r.device.as_mut().unwrap().poll(0) {
+    match completion {
         Ok(Some((data, Completion::Success))) => {
             r.data = data;
             r.completions[operation_index(request.operation)] += 1;

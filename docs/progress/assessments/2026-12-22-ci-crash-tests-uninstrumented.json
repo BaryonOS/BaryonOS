@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "63d8c062703d54f322386ea448d55fb12cb42a3d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/crash-tests-uninstrumented",
+  "task": "Run the volume crash tests outside the coverage run",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. host-quality runs the 11 volume crash tests in their own command with the same checks, because coverage counters made them about seven times slower. No criterion or acceptance requirement changes."
+}

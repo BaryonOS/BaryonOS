@@ -1,6 +1,7 @@
 use baryon_format::{Domain, Envelope, Error, Head, Keyring, Result, Secret};
 use nieuw_os_keyring_client::{
-    KeyIndex, Operation, RecordContext, RecordKind, Reply, Session, Transport,
+    Error as KeyError, KeyIndex, Operation, RecordContext, RecordKind, Reply, Session,
+    Status as KeyStatus, Transport,
 };
 use nieuw_os_keyring_random_client as random;
 
@@ -36,6 +37,11 @@ impl<T: Transport> Broker<T> {
             return Err(Error::Authorization);
         }
         Ok(broker)
+    }
+    /// Restrict this broker to another object. Only the trusted owner of the
+    /// broker may call this, after it has authorised that object.
+    pub fn select(&mut self, object: u64) {
+        self.object = object;
     }
     pub(super) fn check_object(&self, object: u64) -> Result<()> {
         if self.object != object {
@@ -84,6 +90,7 @@ impl<T: Transport> Drop for Broker<T> {
 }
 
 /// Native entropy must come from the already authorised random service.
+/// `Io` means that its rate limit was reached: the caller may try again later.
 pub fn fill<T: Transport>(random: &mut random::Session<T>, out: &mut [u8]) -> Result<()> {
     random.begin(out.len()).map_err(|_| Error::Locked)?;
     loop {
@@ -93,6 +100,8 @@ pub fn fill<T: Transport>(random: &mut random::Session<T>, out: &mut [u8]) -> Re
                 out.copy_from_slice(b.as_slice());
                 return Ok(());
             }
+            // The rate limit ends by itself, so this is not a locked service.
+            Some(random::Outcome::Service(random::ServiceStatus::Quota)) => return Err(Error::Io),
             _ => return Err(Error::Locked),
         }
     }
@@ -167,7 +176,10 @@ impl<T: Transport> Keyring for Bound<'_, T> {
             Ok(Reply::Plaintext(p)) => Ok(Secret::new(
                 p.as_bytes().try_into().map_err(|_| Error::Bounds)?,
             )),
-            _ => Err(Error::Authorization),
+            // Only this answer says something about the record. Any other one
+            // is about the key service, and the caller can try again.
+            Err(KeyError::Service(KeyStatus::Auth)) => Err(Error::Authorization),
+            _ => Err(Error::Locked),
         }
     }
     fn current(&self) -> Result<Option<Head>> {

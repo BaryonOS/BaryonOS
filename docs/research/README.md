@@ -12,6 +12,9 @@ inform forecasts for 2031, 2036 and 2051. The report proposes ways to test
 how people preview changes, resume work across applications and control
 what others can see. These proposals carry no implementation commitment.
 
+The [shared future vision](../design/FUTURE-VISION-2026-2051.md) translates the report
+into design principles and rules of behaviour for Baryon OS.
+
 <a id="actuele-aanvulling--fase-24-2-november-2026"></a>
 
 ## Current supplement — phases 2–4, 2 November 2026

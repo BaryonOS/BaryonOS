@@ -111,7 +111,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           qemu_sha256="f" * 64, qemu_implementation={"sha256": "a" * 64},
                           command=["controlled-qemu", "-accel", "tcg,thread=single"],
                           kernel_feature="native-window-session-probe", source_fingerprint_version=3,
-                          source_sha256="b" * 64, manifest=manifest, run_directory=str(directory),
+                          source_sha256="b" * 64, manifest=manifest, run_directory=directory.relative_to(ROOT).as_posix(),
                           volume_sha256=sha256(volume), serial_sha256=sha256(serial),
                           disk_oracle=decoded())
             report_path = directory / "result.json"
@@ -309,7 +309,7 @@ class LibraryEvidenceTests(unittest.TestCase):
                           command=["controlled-qemu"], kernel_feature=library.WRITABLE_FEATURE,
                           source_fingerprint_version=3, source_sha256="b" * 64,
                           manifest={"source_sha256": "b" * 64, "kernel_feature": library.WRITABLE_FEATURE},
-                          run_directory=str(directory), volume_sha256=sha256(volume),
+                          run_directory=directory.relative_to(ROOT).as_posix(), volume_sha256=sha256(volume),
                           serial_sha256=sha256(serial_log), disk_oracle=decoded(), phases={})
             for phase in library.WRITE_PHASES:
                 frame = directory / (phase + ".ppm")
@@ -337,12 +337,13 @@ class LibraryEvidenceTests(unittest.TestCase):
             with tempfile.TemporaryDirectory(dir=ROOT, prefix="library-evidence-custom-") as custom:
                 moved = Path(custom) / "run" / ("window-" + "3" * 32)
                 shutil.copytree(directory, moved)
-                moved_report = {**report, "run_directory": str(moved)}
+                moved_report = {**report, "run_directory": moved.relative_to(ROOT).as_posix()}
                 for phase in library.WRITE_PHASES:
                     self.assertTrue((moved / (phase + ".ppm")).exists())
                 (moved / "result.json").write_text(json.dumps(moved_report))
                 with patch.object(library, "disk_oracle", return_value=decoded()):
-                    self.assertEqual(library.cold_parent(moved, source="b" * 64)["directory"], str(moved))
+                    self.assertEqual(library.cold_parent(moved, source="b" * 64)["directory"],
+                                     moved.relative_to(ROOT).as_posix())
 
 
 if __name__ == "__main__":
