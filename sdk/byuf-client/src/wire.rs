@@ -55,7 +55,7 @@ pub mod op {
     /// or export names the open project by its `handle`, a recovery names
     /// `object` and `revision` -> `total` = number of the question. It does not
     /// wait. `Busy` while the last one has no answer, `NotApproved` without a
-    /// shell, and after `REFUSALS` refusals until the next successful OPEN.
+    /// shell. The shell limits how often a client can ask.
     pub const ASK: u8 = 19;
     /// `total` = number of the question -> `part` = its `outcome`. An allowed
     /// export is reported once.
@@ -84,7 +84,6 @@ pub mod outcome {
     /// Not answered, already used, or no longer about the current version.
     pub const WITHDRAWN: u8 = 3;
 }
-pub const REFUSALS: u8 = 3;
 /// What LIST found.
 pub mod state {
     pub const FREE: u8 = 0;

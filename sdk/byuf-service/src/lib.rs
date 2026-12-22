@@ -18,9 +18,7 @@ use nieuw_os_document_session::{
 use nieuw_os_keyring_client::Transport as Keys;
 use nieuw_os_sdk_runtime::{Outgoing, Received, MAX_PAYLOAD};
 use volume_core::Status as Disk;
-use wire::{
-    ask, op, outcome, part, state, Header, Listed, Status, DATA, HEADER, LISTED, REFUSALS, TAG,
-};
+use wire::{ask, op, outcome, part, state, Header, Listed, Status, DATA, HEADER, LISTED, TAG};
 
 type Core<T> = core::result::Result<T, Format>;
 type Result<T> = core::result::Result<T, Status>;
@@ -70,7 +68,6 @@ pub struct Service<'a, K: Keys, V: Volume> {
     /// The shell has not heard yet how the question stands.
     tell: bool,
     asked: u32,
-    refusals: u8,
 }
 
 fn readable(p: u8) -> Result<Part> {
@@ -211,7 +208,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             question: None,
             tell: false,
             asked: 0,
-            refusals: 0,
         }
     }
 
@@ -286,7 +282,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 self.done(opened)?;
                 let draft = self.doc.draft().ok_or(Status::Unavailable)?;
                 self.issue(h.object, draft.loaded_revision)?;
-                self.refusals = 0;
             }
             op::ASK => {
                 reply.total = self.ask(h)?;
@@ -522,13 +517,10 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         if q.outcome != outcome::WAITING || q.number != h.total {
             return;
         }
-        match h.part {
-            outcome::REFUSED => self.refusals += 1,
-            outcome::ALLOWED | outcome::WITHDRAWN => {}
-            _ => return,
+        if let outcome::ALLOWED | outcome::REFUSED | outcome::WITHDRAWN = h.part {
+            q.outcome = h.part;
+            self.tell = false;
         }
-        q.outcome = h.part;
-        self.tell = false;
     }
     fn outcome(&mut self, number: u32) -> u8 {
         let Some(q) = self.question.as_mut().filter(|q| q.number == number) else {
@@ -562,7 +554,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         if !export {
             self.keep()?;
         }
-        if self.shell == 0 || self.refusals >= REFUSALS {
+        if self.shell == 0 {
             return Err(Status::NotApproved);
         }
         // The client cannot change a question that the user is looking at.

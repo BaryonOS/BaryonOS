@@ -3,7 +3,7 @@
 mod common;
 use byuf_project::MAX_BYTES;
 use byuf_service::{
-    wire::{ask, op, outcome, part, state, Header, Listed, Status, DATA, HEADER, REFUSALS, TAG},
+    wire::{ask, op, outcome, part, state, Header, Listed, Status, DATA, HEADER, TAG},
     Service,
 };
 use capability_core::Message;
@@ -815,30 +815,15 @@ fn a_question_ends_with_what_it_is_about() {
 }
 
 #[test]
-fn the_client_cannot_keep_asking() {
+fn an_export_is_allowed_once_and_a_question_can_come_again() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
     c.create(0, b"one");
-    let refused = Err(Status::NotApproved as u8);
-    for _ in 0..2 {
-        for i in 0..REFUSALS {
-            // The shell withdraws a question that it cannot show. That is no
-            // refusal, and neither is an answer that comes twice.
-            let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
-            c.answer(n, outcome::WITHDRAWN);
-            assert_eq!(c.asked(n), outcome::WITHDRAWN);
-            let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
-            c.answer(n, outcome::REFUSED);
-            c.answer(n, outcome::REFUSED);
-            assert_eq!(c.asked(n), outcome::REFUSED, "{i}");
-        }
-        assert_eq!(c.ask(ask::EXPORT, 0, 0, 0), refused);
-        // A save is not enough.
-        c.save(b"two").unwrap();
-        assert_eq!(c.ask(ask::EXPORT, 0, 0, 0), refused);
-        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
-        c.open(0).unwrap();
+    for answer in [outcome::REFUSED, outcome::WITHDRAWN] {
+        let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+        c.answer(n, answer);
+        assert_eq!((c.asked(n), c.asked(n)), (answer, answer));
     }
     // An allowed export is one export.
     let revision = c.revision;
