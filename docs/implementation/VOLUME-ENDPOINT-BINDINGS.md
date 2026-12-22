@@ -197,8 +197,8 @@ the revision in each BEGIN and COMMIT, as for every other client.
 ### 4.1 ReadOnly
 
 Permitted: STAT, READ, LIST, COLLECTION_STAT, DOMAIN_STAT, VERSION_STAT and
-PROVENANCE_STAT; this is the exact non-mutating set of `handle_inner`
-*[main]*. Every other operation that wire validation accepts, including
+PROVENANCE_STAT *[main]*. GRANT and END_GRANT write nothing to the volume
+either, but they change a right and are refused. Every other operation that wire validation accepts, including
 SHUTDOWN and the `l2-install` operations, is refused with `Access`. The check
 is an allow-list over operation codes, so a code added later is refused until
 it is classified (I5).
