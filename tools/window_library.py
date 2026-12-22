@@ -226,7 +226,7 @@ def cold_parent(directory: Path, *, source: str, manifest: dict | None = None) -
         "smoke_only": False,
         "kernel_feature": WRITABLE_FEATURE, "source_fingerprint_version": 3,
         "source_sha256": source,
-        "run_directory": str(directory),
+        "run_directory": directory.relative_to(ROOT).as_posix(),
     }
     if manifest is not None:
         required["manifest"] = manifest
@@ -271,7 +271,7 @@ def cold_parent(directory: Path, *, source: str, manifest: dict | None = None) -
     if report.get("disk_oracle") != decoded:
         raise ValueError("Cold library parent oracle does not match actual bytes")
     return {"image": image, "volume_sha256": sha256(disk),
-            "report_sha256": sha256(report_path), "directory": str(directory),
+            "report_sha256": sha256(report_path), "directory": directory.relative_to(ROOT).as_posix(),
             "qemu_sha256": qemu, "qemu_implementation_sha256": implementation, "command": command}
 
 

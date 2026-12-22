@@ -228,7 +228,7 @@ def generate_switcher_fixture(directory: Path, image: bytes, scale: int) -> dict
     env.update(CARGO_TARGET_DIR=str(private_path(TARGET / "window-switcher-fixture")),
                OS_SWITCHER_FIXTURE_DIRECTORY=str(directory), OS_SWITCHER_FIXTURE_SCALE=str(scale))
     command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-               str(ROOT / "sdk/examples/window-session/Cargo.toml"), "--test", "switcher_native_fixture"]
+               "sdk/examples/window-session/Cargo.toml", "--test", "switcher_native_fixture"]
     with (directory / "switcher-generator.log").open("xb") as log:
         result = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                                 timeout=180, check=False)
@@ -269,7 +269,7 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
     env["OS_WINDOW_SHELL_CLIPBOARD"] = "1" if clipboard else "0"
     width, height, body, calculator_body = profile_geometry(scale)
     command = ["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-               str(ROOT / "ui/native/Cargo.toml"), "--test",
+               "ui/native/Cargo.toml", "--test",
                "library_native_fixture" if library or readonly else "window_native_fixture", "--",
                # One test per run: both library tests write into the same fixture directory.
                *(["native_readonly_mode_oracles"] if readonly_mode
@@ -279,11 +279,11 @@ def generate_fixture(*, clipboard: bool = False, workspace: bool = False, scale:
     commands = [command]
     if clipboard:
         commands.append(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                         str(ROOT / "sdk/examples/calculator/Cargo.toml"), "--test",
+                         "sdk/examples/calculator/Cargo.toml", "--test",
                          "clipboard_native_fixture", "--", "--nocapture"])
     if workspace:
         commands.append(["cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                         str(ROOT / "sdk/examples/window-session/Cargo.toml"), "--test",
+                         "sdk/examples/window-session/Cargo.toml", "--test",
                          "workspace_native_fixture", "--", "--nocapture"])
     with (directory / "generator.log").open("xb") as log:
         for generated in commands:
@@ -799,7 +799,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                   library_parent=None if parent is None or readonly else {k: v for k, v in parent.items() if k != "image"},
                   readonly_parent=None if not readonly else {k: v for k, v in parent.items() if k != "image"},
                   native_scale200_gate=False, trusted_lock_gate=False, locked_f7_gate=False,
-                  run_directory=str(directory), qemu_sha256=qemu_hash, immutable=immutable, phases={})
+                  run_directory=directory.relative_to(ROOT).as_posix(), qemu_sha256=qemu_hash, immutable=immutable, phases={})
     if calculator_recall:
         report.update(calculator_recall_requested=True, calculator_recall_gate=False,
                       interaction_scope="Native calculator recall, unfinished draft restoration, app-body pixel roundtrips and clean exit; not recovery/storage/full window-session acceptance.")
@@ -870,7 +870,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         continue
                     if predicate(raw, state):
                         path = private_path(directory / "candidate.ppm", regular=(directory / "candidate.ppm").exists())
-                        control.command("screendump", {"filename": str(path)})
+                        control.command("screendump", {"filename": path.name})
                         image = private_path(path, regular=True).read_bytes()
                         if ppm(image)[:2] != (width, height):
                             raise ValueError("Wrong actual GOP size")
