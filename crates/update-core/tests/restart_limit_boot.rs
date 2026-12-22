@@ -7,8 +7,10 @@
 //! covered: that loader code itself, the page in real memory, the watchdog, and
 //! the installation and removal of recovery images. Host evidence only.
 //!
-//! The two limits depend on each other: with `MAX_RESTARTS` below `MAX_ATTEMPTS`
-//! a pending trial is skipped before it has used its attempts. That fails here.
+//! Updates are installed as REL-05 section 7 requires: a newer image, in the
+//! slot that does not run, and never while a trial is pending. The result
+//! depends on that last rule. Without it a skip can write the rejection of the
+//! release that it skipped.
 use boot_protocol::session::{
     beat, start, Code, Previous, Record, State as End, BEAT_OFFSET, MAX_RESTARTS, MAX_TOTAL,
     PAGE_USED, RECORD_SIZE, STABLE_SECONDS,
@@ -51,6 +53,7 @@ struct World {
     generation: u64,
     disk: [Option<Image>; 2],
     recovery: Option<Image>,
+    hint: u8,
     /// Image, both counts and whether the session was stable; `None` after a
     /// power cut or an orderly end, which `start` treats alike.
     last: Option<(u64, u8, u8, bool)>,
@@ -76,6 +79,7 @@ impl World {
             generation: 1,
             disk,
             recovery,
+            hint: 0,
             last: None,
             series: 0,
         }
@@ -137,7 +141,7 @@ fn load(w: &World, tpm: bool, limit: bool) -> (Plan, Option<Image>) {
             },
             uefi_floor: w.uefi,
             slots: slots.map(view),
-            hint: 0,
+            hint: w.hint,
         };
         let plan = product_step(
             &observation,
@@ -229,15 +233,14 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
             // It can postpone one: power fails after F1, the TPM is away while
             // the confirmed release fails four times, and then it is back. The
             // recovery image runs once and the next start finalizes the update.
+            // The same holds when the TPM is there and no other release may run.
             if planned != wanted {
                 postponed += 1;
                 let Outcome::Handover(h) = plan.outcome else {
                     panic!("postponed without a start: {w:?}");
                 };
-                assert_eq!(
-                    (h.mode, h.class),
-                    (Mode::Recovery, Some(TpmClass::AnchorBehind))
-                );
+                assert_eq!(h.mode, Mode::Recovery);
+                assert!(matches!(h.class, None | Some(TpmClass::AnchorBehind)));
                 let next = World {
                     last: Some((id((h.version, RECOVERY)), 0, 5, false)),
                     ..w.clone()
@@ -245,7 +248,7 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
                 assert_eq!(writes(&load(&next, tpm, true).0), wanted, "lost: {w:?}");
             }
             let mut after = w.clone();
-            // Power fails between two writes: the page is gone as well.
+            // Power fails before a write: the page is gone as well.
             for write in writes(&plan) {
                 push(World {
                     last: None,
@@ -253,6 +256,8 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
                     ..after.clone()
                 });
                 after.apply(&[write]);
+                // A reset in the loader keeps the page of the last session.
+                push(after.clone());
             }
             assert!(after.floor() >= w.floor(), "floor went down: {w:?}");
             let Outcome::Handover(h) = plan.outcome else {
@@ -266,7 +271,11 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
             let image = u64::from_le_bytes(h.digest[..8].try_into().unwrap());
             if let Some(lost) = lost {
                 skips += 1;
-                returns += usize::from(image == id(lost));
+                if image == id(lost) {
+                    returns += 1;
+                    let qualifies = |r: Image| r.0 >= after.floor();
+                    assert!(!w.recovery.is_some_and(qualifies), "no recovery: {w:?}");
+                }
             }
             finalized += usize::from(after.floor() > w.floor());
             let record = start(w.previous().as_ref(), image);
@@ -274,6 +283,20 @@ fn a_skipped_release_changes_no_update_decision_for_good() {
             if let Mode::Trial(binding) = h.mode {
                 after.anchor[1] = binding.confirmation().encode();
                 ends.push(after);
+            }
+            // The session installs an update in the slot that does not run.
+            for base in ends.clone() {
+                let trial = TrialRecord::decode(&base.anchor[0]).unwrap();
+                if h.mode == Mode::Recovery || trial.state == TrialState::Pending {
+                    continue;
+                }
+                let slot = 1 - h.slot;
+                for new in images.into_iter().flatten().filter(|n| n.0 > h.version) {
+                    let mut next = base.clone();
+                    next.disk[usize::from(slot)] = Some(new);
+                    next.hint = slot;
+                    ends.push(next);
+                }
             }
             for end in ends {
                 push(World {
