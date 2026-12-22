@@ -3,7 +3,7 @@
 //! the same document session against the real service.
 #![allow(dead_code)]
 use byuf_client::{
-    wire::{op, state, Header, Listed, Status, DATA, TAG},
+    wire::{ask, op, outcome, state, Header, Listed, Status, DATA, TAG},
     Client,
 };
 use nieuw_os_sdk_runtime::{
@@ -21,6 +21,8 @@ pub struct Stored {
     pub name: String,
     pub text: Vec<u8>,
     pub trash: bool,
+    /// Older versions, newest first.
+    pub older: Vec<(u64, Vec<u8>)>,
 }
 #[derive(Default)]
 pub struct Fake {
@@ -31,6 +33,8 @@ pub struct Fake {
     pub refuse: Option<Status>,
     /// Looks for a reply that find nothing, for each SAVE.
     pub delay: usize,
+    /// The last question: its version and one of `outcome`.
+    pub question: Option<(u64, u8)>,
     waiting: usize,
     open: Option<(u64, u64, Option<String>)>,
     handles: u64,
@@ -56,6 +60,7 @@ impl Fake {
             name: name.into(),
             text: text.into(),
             trash: false,
+            older: Vec::new(),
         };
         self.stored.insert(object, stored);
     }
@@ -111,7 +116,8 @@ impl Fake {
             let same = found.revision == h.revision;
             same.then_some(found).ok_or(Status::Stale)
         };
-        if matches!(h.op, op::PUT | op::SAVE | op::READ) {
+        let recover = h.op == op::ASK && h.part == ask::RECOVER;
+        if !recover && matches!(h.op, op::PUT | op::SAVE | op::READ | op::ASK | op::RESTORE) {
             let open = self.open.as_ref().ok_or(Status::Stale)?;
             assert_eq!((h.handle, h.revision), (self.handles, open.1));
         }
@@ -123,7 +129,11 @@ impl Fake {
                 reply.part = if s.trash { state::TRASH } else { state::STORED };
                 (reply.revision, reply.version) = (s.revision, s.revision);
                 reply.total = s.text.len() as u32;
-                let body = [&Listed::default().encode()[..], s.name.as_bytes()].concat();
+                let mut listed = Listed::default();
+                for (to, from) in listed.retained.iter_mut().zip(&s.older) {
+                    *to = from.0;
+                }
+                let body = [&listed.encode()[..], s.name.as_bytes()].concat();
                 return Ok((reply, body));
             }
             op::OPEN => {
@@ -136,7 +146,14 @@ impl Fake {
                 reply = self.issue(h.object, 0, Some(text()));
             }
             op::READ => {
-                let all = &self.stored[&self.open.as_ref().unwrap().0].text;
+                let s = &self.stored[&self.open.as_ref().unwrap().0];
+                let all = match h.version {
+                    0 => &s.text,
+                    version => &s.older.iter().find(|v| v.0 == version).unwrap().1,
+                };
+                if all == b"damaged" {
+                    return Err(Status::Damaged);
+                }
                 let from = h.offset as usize;
                 reply.total = all.len() as u32;
                 (reply.handle, reply.revision) = (h.handle, h.revision);
@@ -159,7 +176,14 @@ impl Fake {
                     Some(text) => text,
                     None => self.stored[&object].text.clone(),
                 };
+                let mut older = Vec::new();
+                if let Some(s) = self.stored.get(&object) {
+                    older = s.older.clone();
+                    older.insert(0, (s.revision, s.text.clone()));
+                    older.truncate(2);
+                }
                 let stored = Stored {
+                    older,
                     revision: revision + 1,
                     name: String::from_utf8(data.to_vec()).unwrap(),
                     text,
@@ -167,6 +191,41 @@ impl Fake {
                 };
                 self.stored.insert(object, stored);
                 reply = self.issue(object, revision + 1, None);
+            }
+            op::ASK => {
+                assert_eq!(h.part == ask::EXPORT, h.version == 0);
+                if matches!(self.question, Some((_, outcome::WAITING))) {
+                    return Err(Status::Busy);
+                }
+                self.question = Some((h.version, outcome::WAITING));
+                reply.total = 7;
+            }
+            op::ASKED => {
+                assert_eq!(h.total, 7);
+                reply.part = self.question.unwrap().1;
+            }
+            op::RESTORE | op::RECOVER => {
+                if self.question.take() != Some((h.version, outcome::ALLOWED)) {
+                    return Err(Status::NotApproved);
+                }
+                let object = match h.op {
+                    op::RECOVER => h.object,
+                    _ => self.open.take().unwrap().0,
+                };
+                let s = self.stored.get_mut(&object).unwrap();
+                if h.op == op::RECOVER && s.text != b"damaged" {
+                    return Err(Status::Invalid);
+                }
+                let old = s.older.iter().find(|v| v.0 == h.version).unwrap().1.clone();
+                if old == b"damaged" {
+                    return Err(Status::Damaged);
+                }
+                let now = std::mem::replace(&mut s.text, old);
+                s.older.insert(0, (s.revision, now));
+                s.older.truncate(2);
+                s.revision += 1;
+                let revision = s.revision;
+                reply = self.issue(object, revision, None);
             }
             op::CLOSE => self.open = None,
             op::PURGE => {

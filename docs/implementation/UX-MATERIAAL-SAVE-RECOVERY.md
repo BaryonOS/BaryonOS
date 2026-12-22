@@ -144,7 +144,7 @@ CSS token source; introduce no divergent runtime or design-token list.
 - **Motion:** the current native leaf does not animate. A future compositor
   may use only short functional transitions according to the existing
   120/180/220-ms values; with reduced motion, no movement and at most a
-  50-ms fade. Status/save feedback must never depend on animation.
+  140-ms fade (`ADR-MOTION-PROFILES-20261222`; it was 50 ms). Status/save feedback must never depend on animation.
 - **Icons:** use role 16's asset set only beside text or a semantic name.
   There is no confirmed native SVG raster route yet; claim no icons in the
   native build before that route exists.

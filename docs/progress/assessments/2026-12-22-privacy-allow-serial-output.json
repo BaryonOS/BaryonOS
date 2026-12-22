@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "04c8d333c4c074bcc1325de344e8cfc63959b248",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/privacy-allow-serial-output",
+  "task": "Privacy scan: reviewed allowlist entry for the serial output variable in the tests of the signed desktop runner",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. One reviewed allowlist entry for a false positive of the serial-field rule in tests/test_signed_desktop.py. No criterion changes."
+}

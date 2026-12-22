@@ -12,7 +12,11 @@ use nieuw_os_keyring_client::{KeyIndex, Session};
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint, Transport,
 };
-use std::{cell::RefCell, io::Read, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    io::Read,
+    rc::Rc,
+};
 use volume_core::{service::Service, upload, wire, Disk, Status, SECTOR};
 
 /// The sectors, and every write in order when a test asks for it.
@@ -22,6 +26,9 @@ pub struct Memory(
 );
 impl Disk for Memory {
     fn read(&mut self, sector: u64, out: &mut [u8; SECTOR]) -> Result<(), Status> {
+        if fault(Fault::Disk) {
+            return Err(Status::Io);
+        }
         *out = self.0[sector as usize];
         Ok(())
     }
@@ -35,6 +42,32 @@ impl Disk for Memory {
     fn flush(&mut self) -> Result<(), Status> {
         Ok(())
     }
+}
+
+/// What goes wrong once, in `FAULT`.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Fault {
+    /// A request does not arrive.
+    Lost,
+    /// A request is handled and its reply does not arrive.
+    Unanswered,
+    /// The key service refuses.
+    Key(keyring_core::Status),
+    /// The disk reports a read error.
+    Disk,
+}
+thread_local! {
+    /// The fault, and how many places of its kind pass before it.
+    pub static FAULT: Cell<Option<(Fault, usize)>> = const { Cell::new(None) };
+}
+fn fault(kind: Fault) -> bool {
+    FAULT.with(|f| match f.get() {
+        Some((k, n)) if k == kind => {
+            f.set(n.checked_sub(1).map(|n| (k, n)));
+            n == 0
+        }
+        _ => false,
+    })
 }
 
 pub struct Noise;
@@ -52,35 +85,65 @@ pub struct Host {
     pub volume: Service,
     pub disk: Memory,
     pub unsealed: Vec<u8>,
+    /// Later unseal requests fail.
+    pub unseal_limit: usize,
     pub break_token: bool,
     pub lose_commit_reply: bool,
+    /// The process ends at this request: an even number is before the other
+    /// service handles it, an odd one after.
+    pub stop: Option<usize>,
     /// Clock of the random service, and its advance per call.
     pub ticks: u64,
     pub tick: u64,
+}
+impl Host {
+    fn may_stop(&mut self) {
+        match &mut self.stop {
+            Some(0) => {
+                self.stop = None;
+                std::panic::resume_unwind(Box::new("stopped"));
+            }
+            Some(n) => *n -= 1,
+            None => {}
+        }
+    }
 }
 pub type Shared = Rc<RefCell<Host>>;
 pub struct Port(pub Shared, pub Option<Received>);
 impl Transport for Port {
     fn send(&mut self, endpoint: SendEndpoint, out: &Outgoing) -> Result<(), RuntimeError> {
+        if fault(Fault::Lost) {
+            return Err(RuntimeError::InvalidMessage);
+        }
         let req = Message::decode(out.as_bytes()).unwrap();
         let mut reply = Message::new();
         reply.sender_pid = 2;
         reply.tag = req.tag;
         reply.len = req.len;
         let host = &mut *self.0.borrow_mut();
+        host.may_stop();
         match req.tag {
             key::TAG => {
                 let header = key::Header::decode(&req.data[..key::SIZE]).unwrap();
-                let body = &req.data[key::HEADER..key::HEADER + header.length as usize];
+                let mut body = req.data[key::HEADER..key::HEADER + header.length as usize].to_vec();
                 if header.op == key::UNSEAL_RECORD {
                     assert_eq!(body.len() - key::RECORD_CONTEXT, 72);
                     host.unsealed.push(header.index);
+                    if host.unsealed.len() > host.unseal_limit {
+                        *body.last_mut().unwrap() ^= 1;
+                    }
                 }
                 host.ticks += host.tick;
-                let data = if endpoint.handle().raw() == ((1u64 << 32) | 3) {
-                    key::dispatch_random(&mut host.keys, &mut Noise, 0, host.ticks, &header, body)
+                let refused = FAULT.with(Cell::get).and_then(|(f, _)| match f {
+                    Fault::Key(status) => fault(f).then_some(status),
+                    _ => None,
+                });
+                let data = if let Some(status) = refused {
+                    key::reply(&header, status, &[])
+                } else if endpoint.handle().raw() == ((1u64 << 32) | 3) {
+                    key::dispatch_random(&mut host.keys, &mut Noise, 0, host.ticks, &header, &body)
                 } else {
-                    key::dispatch_domain(&mut host.keys, &mut Noise, 0, &header, body)
+                    key::dispatch_domain(&mut host.keys, &mut Noise, 0, &header, &body)
                 };
                 reply.data[..key::SIZE].copy_from_slice(&data);
             }
@@ -101,7 +164,11 @@ impl Transport for Port {
             }
             _ => panic!("unexpected protocol"),
         }
+        if fault(Fault::Unanswered) {
+            return Err(RuntimeError::InvalidMessage);
+        }
         self.1 = Some(Received::from_bytes(reply.encode(), reply.len as u64)?);
+        host.may_stop();
         Ok(())
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
@@ -147,11 +214,12 @@ pub fn document_in<'a>(
     )
     .unwrap()
 }
-pub fn random(host: &Shared) -> impl FnMut(&mut [u8]) -> Result<(), Format> {
+pub fn random(host: &Shared, epoch: u32) -> impl FnMut(&mut [u8]) -> Result<(), Format> {
     let tx = SendEndpoint::from_handle(Handle::from_raw((1u64 << 32) | 3).unwrap());
     let rx = ReceiveEndpoint::from_handle(Handle::from_raw((1u64 << 32) | 4).unwrap());
     let mut session =
         nieuw_os_keyring_random_client::Session::new(Port(host.clone(), None), tx, rx, 2, 4)
-            .unwrap();
+            .unwrap()
+            .in_epoch(epoch);
     move |out| byuf_project::fill(&mut session, out)
 }

@@ -4633,7 +4633,8 @@ class CiImpactShadowTests(unittest.TestCase):
         leaves = self.load(".github/workflows/component-leaves.yml")["jobs"]["component-quality"]
         self.assertEqual(leaves["strategy"]["matrix"],
                          "${{ fromJSON(needs.select.outputs.matrix-component-quality) }}")
-        self.assertEqual(leaves["strategy"]["max-parallel"], "4")
+        # A limit makes each round of these short jobs wait for a runner again, with the merge queue behind it.
+        self.assertNotIn("max-parallel", leaves["strategy"])
 
     def test_select_action_passes_expressions_only_through_env(self):
         steps = self.action["runs"]["steps"]

@@ -43,7 +43,7 @@ fn render_native_clipboard_calculator_oracles() {
     for (width, height, scale) in [(320, 484, 1), (640, 608, 2)] {
         let view = Viewport::new(width, height, scale).unwrap();
         let mut model = Model::new();
-        assert!(model.paste_clipboard("nieuw os werkt").is_err());
+        assert!(model.paste_clipboard("baryon os runs").is_err());
         assert_eq!(model.expression(), "");
         snapshot(&model, view, "clipboard-unsupported", directory.as_deref());
         model.paste_clipboard("3").unwrap();
