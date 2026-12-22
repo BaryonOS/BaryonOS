@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "58f521c0435aab40cec4a503b10f7d37e47e1836",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/window-host-optimised",
+  "task": "Compile the window host tests with optimisation, keeping assertions and overflow checks",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The graphics, scene, Materiaal and Calculator host tests of the window session workflow are compiled with optimisation level 3. Tests, debug assertions and overflow checks are unchanged. No criterion or acceptance requirement changes."
+}

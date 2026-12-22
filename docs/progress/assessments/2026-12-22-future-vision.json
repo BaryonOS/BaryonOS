@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "2a8fed2dfbdb9d149ca2934fb31dbbe5a9042b2c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/future-vision-canonical",
+  "task": "Record the shared future vision as one canonical text and refer to it from the working agreements and design documents",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: the vision guides design and implementation and proves neither. No acceptance row changes."
+}

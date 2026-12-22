@@ -306,12 +306,15 @@ pub(super) fn poll(now: u64) {
         return;
     }
     let request = r.policy.request().unwrap();
-    if r.policy.timeout(now) {
+    // Poll before judging the deadline: a completion already in the used ring is
+    // not a timeout, however late this runs.
+    let completion = r.device.as_mut().unwrap().poll(0);
+    if matches!(&completion, Ok(None)) && r.policy.timeout(now) {
         r.error = Some((request, -13));
         begin_reset(now);
         return;
     }
-    match r.device.as_mut().unwrap().poll(0) {
+    match completion {
         Ok(Some((data, Completion::Success))) => {
             r.data = data;
             r.policy

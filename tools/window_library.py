@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 
 from common import BUILD, ROOT, sha256
+from evidence_paths import report_location
 import hashlib
 from run_fpu import load_json, private_path
 import volume_disk
@@ -226,7 +227,7 @@ def cold_parent(directory: Path, *, source: str, manifest: dict | None = None) -
         "smoke_only": False,
         "kernel_feature": WRITABLE_FEATURE, "source_fingerprint_version": 3,
         "source_sha256": source,
-        "run_directory": str(directory),
+        "run_directory": report_location(directory),
     }
     if manifest is not None:
         required["manifest"] = manifest
@@ -271,7 +272,7 @@ def cold_parent(directory: Path, *, source: str, manifest: dict | None = None) -
     if report.get("disk_oracle") != decoded:
         raise ValueError("Cold library parent oracle does not match actual bytes")
     return {"image": image, "volume_sha256": sha256(disk),
-            "report_sha256": sha256(report_path), "directory": str(directory),
+            "report_sha256": sha256(report_path), "directory": report_location(directory),
             "qemu_sha256": qemu, "qemu_implementation_sha256": implementation, "command": command}
 
 

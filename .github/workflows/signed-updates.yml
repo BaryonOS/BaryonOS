@@ -83,7 +83,9 @@ jobs:
           cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
       - name: Experimental policy codec and probe host tests
         run: |
-          cargo +1.100.0 test --offline --locked -p update-core -p update-tool --features update-core/test-policy-envelope-probe
+          # Exhaustive state and envelope tests dominate this step. Keep test assertions and overflow checks.
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+            cargo +1.100.0 test --offline --locked -p update-core -p update-tool --features update-core/test-policy-envelope-probe
           python3 -B -m unittest discover -s tests -p test_policy_envelopes.py
           python3 -B -m unittest discover -s tests -p test_policy_ingress.py
       - name: B03 signed update gate (18 QEMU stages)

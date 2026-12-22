@@ -7,6 +7,9 @@
 //! must be rejected, never silently reformatted.
 // The L2 steps are only exercised when the service has its L2 operations.
 #![cfg_attr(not(feature = "l2-install"), allow(dead_code))]
+// Threads contend for the shared coverage counters, which makes these tests seven
+// times slower. CI runs them in a separate step without coverage instead.
+#![cfg(not(coverage))]
 mod common;
 
 use common::{fill, pattern, Local, Op, SimDisk};
