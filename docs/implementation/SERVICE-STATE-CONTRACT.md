@@ -2,7 +2,13 @@
 
 Status: **architecture contract** under
 [ADR-SERVICE-RECOVERY-20261222](../decisions/ADR-SERVICE-RECOVERY-20261222.md),
-22 December 2026. Nothing here is implemented yet, except where the text says so.
+22 December 2026. Three parts are implemented: the automatic reset
+([ADR-AUTOMATIC-RESET-20261222](../decisions/ADR-AUTOMATIC-RESET-20261222.md)), the
+replacement of the network service
+([ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md)) and the
+log of failures without a screen
+([ADR-INCIDENT-LOG-20261222](../decisions/ADR-INCIDENT-LOG-20261222.md)). The rest is
+not implemented, except where the text says so.
 
 **Binding** (owner decisions): services restart independently through one shared
 mechanism; old authority ends and is not copied; an unknown result is never
