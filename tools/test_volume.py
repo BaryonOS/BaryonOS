@@ -56,6 +56,7 @@ Only the final summary with passed=true counts as a green gate.
 """
 from __future__ import annotations
 import hashlib
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -70,6 +71,9 @@ HOST = [
     ["cargo", "+1.100.0", "test", "--locked", "--manifest-path", "sdk/Cargo.toml", "-p", "nieuw-os-sdk-runtime"],
     [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", TEST_INPUTS],
 ]
+# One exhaustive test dominates the host checks. Optimise them, but keep test assertions and overflow checks.
+HOST_PROFILE = {"CARGO_PROFILE_TEST_OPT_LEVEL": "3", "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+                "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true"}
 
 
 def test_inputs() -> dict[str, str]:
@@ -129,7 +133,8 @@ def main() -> int:
     path = BUILD / "volume-gate.json"
     save_json(path, summary)
     for command in HOST:
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        result = subprocess.run(command, cwd=ROOT, env={**os.environ, **HOST_PROFILE},
+                                capture_output=True, text=True)
         summary["host"].append(host_check_report(result))
         if result.returncode != 0:
             summary["status"] = "failed"
