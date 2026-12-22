@@ -433,7 +433,8 @@ def server(binary, env, directory: Path):
     finally:
         if stopped:
             try:
-                status = process.wait(timeout=5)
+                # Measured on hosted runners: an accepted shutdown ends the emulator within 0.1 s.
+                status = process.wait(timeout=30)
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(timeout=5)
