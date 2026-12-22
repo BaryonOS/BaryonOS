@@ -704,10 +704,10 @@ fn a_damaged_project_comes_back_from_an_older_version_after_a_yes() {
         doc.replace_contents(b"three").unwrap();
         doc.save().unwrap();
         doc.release().unwrap();
-        for i in volume_core::DATA_START as usize..before.len() {
-            let sector = &mut host.borrow_mut().disk.0[i];
-            if before[i] != *sector {
-                sector[0] ^= 1;
+        let start = volume_core::DATA_START as usize;
+        for (old, new) in before.iter().zip(&mut host.borrow_mut().disk.0).skip(start) {
+            if old != new {
+                new[0] ^= 1;
             }
         }
         // Another object takes the place in the volume cache first.
