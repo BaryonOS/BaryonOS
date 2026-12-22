@@ -145,7 +145,7 @@ class UiTextTests(unittest.TestCase):
 
     def test_translation_is_counted_and_long_text_is_only_reported(self):
         english = {**ENGLISH, "save": {"text": "Save", "critical": True}}
-        errors, report, _ = self.run_check(en=english, de={"save": entry("Speichern")})
+        errors, report, _ = self.run_check(labels=LABELS.replace('"Opslaan"', '"Save"'), en=english, de={"save": entry("Speichern")})
         self.assertEqual(errors, [])
         self.assertEqual(report[:3], [
             "en: 3 messages, 1 critical",
