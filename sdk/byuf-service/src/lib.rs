@@ -373,6 +373,16 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             status
         })
     }
+    /// `peer` did not get its reply, so it cannot know the current handle or
+    /// whether its confirmation stands. Nothing stored changes.
+    pub fn undelivered(&mut self, peer: u64) {
+        self.recovery = None;
+        if peer == self.client {
+            self.end();
+        } else if let Some(o) = &mut self.open {
+            o.approval = None;
+        }
+    }
     /// Forget the project, its handle and all plaintext.
     fn end(&mut self) {
         self.open = None;

@@ -14,13 +14,15 @@ SECTOR = 512
 MANIFEST_MAGIC = b"NOSMAN01"
 STORE_MAGIC = b"NOSSLOT1"
 FORMAT_VERSION = 1
+STORE_VERSION = 2
+TARGET_RELEASE, TARGET_RECOVERY = 1, 2
 MANIFEST_LEN = 3500
 MANIFEST_SECTORS = 7
 SIGNED_LEN = 84
 ED25519_SIGNATURE_OFFSET = 84
 MLDSA_SIGNATURE_OFFSET = 148
 MLDSA_SIGNATURE_LEN = 3309
-IMAGE_CAPACITY_SECTORS = 4096
+IMAGE_CAPACITY_SECTORS = 32768
 MAX_IMAGE_LEN = IMAGE_CAPACITY_SECTORS * SECTOR
 SLOT_A_MANIFEST = 1
 SLOT_A_IMAGE = SLOT_A_MANIFEST + MANIFEST_SECTORS
@@ -28,12 +30,22 @@ SLOT_B_MANIFEST = SLOT_A_IMAGE + IMAGE_CAPACITY_SECTORS
 SLOT_B_IMAGE = SLOT_B_MANIFEST + MANIFEST_SECTORS
 INBOX_MANIFEST = SLOT_B_IMAGE + IMAGE_CAPACITY_SECTORS
 INBOX_IMAGE = INBOX_MANIFEST + MANIFEST_SECTORS
-STORE_SECTORS = INBOX_IMAGE + IMAGE_CAPACITY_SECTORS
+RECOVERY_INBOX_MANIFEST = INBOX_IMAGE + IMAGE_CAPACITY_SECTORS
+RECOVERY_INBOX_IMAGE = RECOVERY_INBOX_MANIFEST + MANIFEST_SECTORS
+SERVICE_SECTORS = RECOVERY_INBOX_IMAGE + IMAGE_CAPACITY_SECTORS  # the update service's grant ends here
+RECOVERY_0_MANIFEST = SERVICE_SECTORS
+RECOVERY_0_IMAGE = RECOVERY_0_MANIFEST + MANIFEST_SECTORS
+RECOVERY_1_MANIFEST = RECOVERY_0_IMAGE + IMAGE_CAPACITY_SECTORS
+RECOVERY_1_IMAGE = RECOVERY_1_MANIFEST + MANIFEST_SECTORS
+HEADER_COPY = RECOVERY_1_IMAGE + IMAGE_CAPACITY_SECTORS
+STORE_SECTORS = HEADER_COPY + 1
 STORE_SIZE = STORE_SECTORS * SECTOR
 REGIONS = {"A": (SLOT_A_MANIFEST, SLOT_A_IMAGE), "B": (SLOT_B_MANIFEST, SLOT_B_IMAGE),
-           "inbox": (INBOX_MANIFEST, INBOX_IMAGE)}
-TABLE = (SLOT_A_MANIFEST, SLOT_A_IMAGE, IMAGE_CAPACITY_SECTORS, SLOT_B_MANIFEST, SLOT_B_IMAGE,
-         IMAGE_CAPACITY_SECTORS, INBOX_MANIFEST, INBOX_IMAGE, IMAGE_CAPACITY_SECTORS)
+           "inbox": (INBOX_MANIFEST, INBOX_IMAGE),
+           "recovery-inbox": (RECOVERY_INBOX_MANIFEST, RECOVERY_INBOX_IMAGE),
+           "recovery-0": (RECOVERY_0_MANIFEST, RECOVERY_0_IMAGE),
+           "recovery-1": (RECOVERY_1_MANIFEST, RECOVERY_1_IMAGE)}
+TABLE = tuple(value for manifest, image in REGIONS.values() for value in (manifest, image, IMAGE_CAPACITY_SECTORS))
 
 
 def sha256(data: bytes) -> str:
@@ -53,15 +65,15 @@ def parse_header(sector: bytes) -> dict:
         raise ValueError("store magic missing")
     version, active = struct.unpack_from("<II", sector, 8)
     (generation,) = struct.unpack_from("<Q", sector, 16)
-    table = struct.unpack_from("<9I", sector, 24)
-    if version != FORMAT_VERSION or active > 1:
+    table = struct.unpack_from("<18I", sector, 24)
+    if version != STORE_VERSION or active > 1:
         raise ValueError("header format or active slot invalid")
-    if table != TABLE or any(sector[60:]):
+    if table != TABLE or any(sector[96:]):
         raise ValueError("header table differs from the fixed layout")
     return {"active": active, "generation": generation}
 
 
-def parse_manifest(data: bytes) -> dict | None:
+def parse_manifest(data: bytes, role: int = TARGET_RELEASE) -> dict | None:
     """Structural fields only (no signature check); None for an empty region."""
     if len(data) != MANIFEST_LEN:
         raise ValueError("manifest length")
@@ -71,7 +83,7 @@ def parse_manifest(data: bytes) -> dict | None:
         raise ValueError("manifest magic missing")
     version, target, image_length = struct.unpack_from("<III", data, 8)
     image_version, min_version = struct.unpack_from("<QQ", data, 20)
-    if version != FORMAT_VERSION or target != 1 or not 0 < image_length <= MAX_IMAGE_LEN:
+    if version != FORMAT_VERSION or target != role or not 0 < image_length <= MAX_IMAGE_LEN:
         raise ValueError("manifest format fields invalid")
     if any(data[MLDSA_SIGNATURE_OFFSET + MLDSA_SIGNATURE_LEN:]):
         raise ValueError("manifest tail is not zero")
@@ -93,7 +105,7 @@ def analyse(store: bytes) -> dict:
         manifest_bytes = region(store, manifest_sector, MANIFEST_LEN)
         image_region = region(store, image_sector, MAX_IMAGE_LEN)
         try:
-            manifest = parse_manifest(manifest_bytes)
+            manifest = parse_manifest(manifest_bytes, TARGET_RECOVERY if name.startswith("recovery") else TARGET_RELEASE)
             manifest_error = None
         except ValueError as error:
             manifest, manifest_error = None, str(error)

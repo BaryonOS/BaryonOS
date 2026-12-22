@@ -39,7 +39,12 @@ impl<'a> TrustPolicy<'a> {
     }
 
     pub fn verify_manifest(&self, bytes: &[u8; MANIFEST_LEN]) -> Result<Manifest, Reject> {
-        let manifest = Manifest::decode(bytes)?;
+        self.verify_role(bytes, crate::TARGET_KERNEL)
+    }
+
+    /// `verify_manifest` for the signed role `target`; same signer lifecycle.
+    pub fn verify_role(&self, bytes: &[u8; MANIFEST_LEN], target: u32) -> Result<Manifest, Reject> {
+        let manifest = Manifest::decode_role(bytes, target)?;
         let signer = self
             .signers
             .iter()
@@ -52,7 +57,7 @@ impl<'a> TrustPolicy<'a> {
             return Err(Reject::KeyRevoked);
         }
         // Authenticate the release version before using it as a policy input.
-        let manifest = crate::verify_manifest(bytes, &signer.anchors)?;
+        let manifest = crate::verify_role(bytes, &signer.anchors, target)?;
         if manifest.version < signer.first_version {
             return Err(Reject::KeyNotYetValid);
         }

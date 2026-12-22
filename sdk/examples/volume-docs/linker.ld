@@ -18,7 +18,8 @@ SECTIONS {
   . = 0x40024000;
   .rodata : ALIGN(4096) { *(.rodata .rodata.*) } :readonly
   /* The v2 volume service carries more read-only tables than the catalog
-     example; 32 KiB keeps rodata well inside the 0x40024000..0x60000000 window. */
-  ASSERT(SIZEOF(.rodata) <= 0x8000, "app rodata exceeds bounded budget")
+     example, mostly the empty table that recovery starts from (25 KiB in v5);
+     40 KiB keeps rodata well inside the 0x40024000..0x60000000 window. */
+  ASSERT(SIZEOF(.rodata) <= 0xA000, "app rodata exceeds bounded budget")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }
 }
