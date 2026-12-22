@@ -1,21 +1,22 @@
 # Editorial standard for public content
 
 Status: **binding**. Project owner decision of 22 December 2026. This file is the
-single reference for the editorial voice of Baryon OS and Autoference. Autoference
-links to it and keeps no second copy.
+single reference for the editorial voice of Baryon OS and Autoference. The
+Autoference repository is to link to it and keep no second copy.
 
 ## Scope and authority
 
 The standard applies to content written for people outside the project: the product
-websites, the public wikis and knowledge bases, user documentation, release notes,
-product announcements, research publications and other public communication.
+websites, the public wikis and knowledge bases, user documentation, public technical
+documentation, release notes, product announcements, research publications and other
+public communication.
 
-Engineering documentation keeps the conventions in [`docs/AGENTS.md`](AGENTS.md):
-specifications, ADRs, contracts, handoffs and evidence records stay impersonal and
-testable. The two sets of rules agree on evidence, status labels and British English.
-They differ in one respect. A public page may address the reader as "you" and may
-explain a decision in plain argument. It still describes the product and its
-reasoning, never a person, and it does not use "I" or "we".
+Internal engineering records keep the conventions in [`docs/AGENTS.md`](AGENTS.md):
+specifications, ADRs, contracts, handoffs and evidence records. Both sets of rules
+require that a claim rests on stated evidence. Public content is impersonal as well,
+as the root [`AGENTS.md`](../AGENTS.md) requires: it describes the product and its
+reasoning, never a person, and it does not use "I" or "we". Instructions use the
+imperative. A public page may explain a decision in plain argument.
 
 Where this standard and a product contract disagree about a fact, the contract,
 the acceptance register and the stored evidence prevail. The standard governs how
@@ -24,7 +25,7 @@ something is said, not what is true.
 ## Voice
 
 The reader should recognise an informed, independent and technically engaged
-author, not a marketing department. Each row names the quality and the failure
+author, not a marketing department or a generic AI assistant. Each row names the quality and the failure
 that lies next to it.
 
 | Aim for | Without becoming |
@@ -71,8 +72,10 @@ Public content keeps these kinds of statement apart:
 - planned functionality;
 - long-term ambitions.
 
-Product pages use four status labels. A claim about a capability carries one of
-them wherever the status is not obvious from the context.
+Product pages use four status labels. They follow the project owner's distinction
+between realised, experimental and planned functionality and future vision. Every
+claim about a capability makes its status clear, through its label or through a
+sentence or section that states the status in plain words.
 
 | Label | Meaning | Required basis |
 |---|---|---|
@@ -81,9 +84,12 @@ them wherever the status is not obvious from the context.
 | Planned | The work is specified and on the roadmap. | A roadmap entry, specification or accepted decision. |
 | Long-term direction | A design ambition or forecast. | The future vision or a research document, presented as direction. |
 
-A forecast is never presented as a fact. A browser prototype is not evidence of
+An assumption, a forecast or a design objective is never presented as an
+established fact. A browser prototype is not evidence of
 native function, and a virtual-machine result is not evidence of hardware support.
-Where evidence is missing, the page says so. No citation, benchmark, comparison or
+Where evidence is missing, the page says so. Sources are primary where
+possible: technical standards, peer-reviewed research and reproducible
+measurements. No citation, benchmark, comparison or
 scientific conclusion is invented. Security, privacy and performance claims appear
 only with their bounded evidence, in line with the working agreements in the root
 [`AGENTS.md`](../AGENTS.md).
@@ -91,7 +97,7 @@ only with their bounded evidence, in line with the working agreements in the roo
 ## Reasoning and criticism
 
 The projects often ask whether an existing convention is necessary. Public content
-shows that reasoning: why a conventional approach falls short for the problem at
+shows that reasoning: why a decision was made, why a conventional approach falls short for the problem at
 hand, whether a simpler solution exists, which trade-offs a decision carries and how
 it fits the wider system.
 
@@ -113,7 +119,7 @@ the explanation needs the name, for example for compatibility or attribution.
 
 ## Patterns to avoid
 
-Stock phrases signal generic copy and are not used:
+Stock phrases signal generic, machine-written marketing copy and are not used:
 
 - "In today's rapidly evolving digital landscape", "In an increasingly connected world"
 - "A groundbreaking solution", "A revolutionary approach", "A game-changing innovation"
@@ -122,18 +128,20 @@ Stock phrases signal generic copy and are not used:
 - "More than just an operating system", "Where innovation meets simplicity"
 - "Empowering users like never before"
 
-Some constructions are acceptable once and tiresome as a habit: "not just X, but
-Y", "it's not about X, it's about Y", "whether you are X, Y or Z", "from X to Y and
-everything in between". The same holds for rhetorical questions, one-line paragraphs
-written for effect and motivational endings. Sentence openings and paragraph shapes
-vary.
+Some constructions may fit occasionally and must not become a formula: "not just X,
+but Y", "it's not about X, it's about Y", "whether you are X, Y or Z", "from X to Y
+and everything in between". Rhetorical questions, dramatic one-line paragraphs and
+motivational conclusions are not introduced for effect. A heading that poses the
+question its section answers is not a rhetorical question. Sentence openings and
+paragraph shapes vary.
 
 ## Product communication
 
 A product page persuades through substance. It explains what makes the product
-useful and what that means in practice for the reader. It uses no unsupported
-superlatives, no claims of superiority without evidence, no artificial urgency, no
-appeal to fear and no gratuitous criticism of other products. Privacy, security,
+useful and what that means in practice for the reader. It uses no exaggerated
+superlatives, no unsupported claims of superiority, no artificial urgency, no
+emotional manipulation, no appeal to fear and no unnecessary criticism of other
+products. Privacy, security,
 accessibility and digital sovereignty are described as concrete architectural and
 product commitments, each with its mechanism and its current status.
 
@@ -175,8 +183,7 @@ when a dedicated research or technical page serves the reader better.
 British English is the editorial source. A translation preserves meaning,
 reasoning, tone and degree of certainty, follows the conventions of its own
 language and never makes a stronger claim than the source. Technical terminology is
-consistent across both products. A machine translation is labelled as such until a
-competent reader has reviewed it.
+consistent across both products.
 
 ## Check before publication
 
@@ -189,13 +196,15 @@ competent reader has reviewed it.
 - Are marketing expressions gone?
 - Is the explanation pitched at its intended reader?
 - Are limitations acknowledged where they matter?
-- Does it read as the work of an informed author?
+- Does it read as the work of an informed human author, not as generic
+  machine-written copy?
 
 Authors apply this check themselves. Routine changes need no separate editorial
 approval.
 
 ## Maintenance
 
-Existing content is reviewed against this standard as it is touched. Accurate and
+Existing content is reviewed against this standard and improved incrementally.
+Accurate and
 suitable text is left alone; factual accuracy, source references and established
 terminology are preserved. A change to this standard is a project owner decision.
