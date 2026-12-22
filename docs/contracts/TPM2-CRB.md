@@ -282,6 +282,22 @@ with TPM_RC_VALUE, not at Unseal. The creation ticket digest is 1..=64 B
 swtpm round trip `drivers/tpm-crb/examples/o2_swtpm.rs` and its transcript
 are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
+### O2 operations (`src/o2.rs`)
+
+`o2::Exchange` composes the nine typed operations of
+[ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
+PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
+approve and unseal. The caller supplies only the data of an operation. Command
+codes, order, handles, templates, the PCR selection and the epoch index
+`0x0100_B320` are fixed. An exchange ends with no object or session of its own
+left in the TPM, also after a refusal, and wipes its buffers when dropped.
+
+`DefineEpoch` first removes an index that an interrupted enrolment left. The
+condition C6 of the ADR excludes `NV_UndefineSpace`, so a kernel interface
+needs an amendment of that condition first. No kernel code calls this module
+yet. `services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
+against a disposable swtpm (TEST evidence, no hosted job yet).
+
 ### O2 recovery codecs (B, #1060 c7583190128)
 
 The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK

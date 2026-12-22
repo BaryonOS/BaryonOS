@@ -4,9 +4,9 @@
 //! kernel-stamped sender PID and the current tick, runs the returned [`Step`],
 //! and reports its outcome. This core owns the O8 state machine
 //! (auth → T5f-1 → UNLOCK → T5f-2), the per-boot rate limit and the secret
-//! buffer. It holds no key material and verifies nothing itself: the
-//! verifier/KDF comes from a maintained implementation chosen through the
-//! keyring crypto-dependency process. There is no partial unlock.
+//! buffer. [`Service`] holds no key material and verifies nothing itself:
+//! [`protector`] asks the TPM, which compares the user secret and returns `U`.
+//! There is no partial unlock.
 //!
 //! # Migrating verifier callbacks
 //! Bind the new `verification` field of [`Step::Verify`] alongside `account`,

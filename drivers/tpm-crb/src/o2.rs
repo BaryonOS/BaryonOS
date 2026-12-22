@@ -12,6 +12,7 @@ use crate::codec::{
     Request, Response, VerifiedTicket, DIGEST, EAO_PUBLIC, MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC,
     SEALED_PUBLIC,
 };
+use zeroize::Zeroizing;
 
 /// The one epoch counter of the device (condition C5): owner range, directly
 /// after the indices of B03 REL-05 (0x0100_B300 to 0x0100_B31F).
@@ -176,10 +177,12 @@ const SRK: usize = 0;
 const KEY: usize = 1;
 const ITEM: usize = 2;
 
+/// Holds authValues and `U`; dropping it wipes them. Fill [`Self::request_mut`]
+/// in place, then call [`Self::start`]: moving a filled value leaves a copy.
 pub struct Exchange {
     op: Op,
-    input: [u8; REQUEST_MAX],
-    reply: [u8; REPLY_MAX],
+    input: Zeroizing<[u8; REQUEST_MAX]>,
+    reply: Zeroizing<[u8; REPLY_MAX]>,
     signature: EcdsaP256,
     at: usize,
     objects: [Option<ObjectHandle>; 3],
@@ -191,16 +194,11 @@ pub struct Exchange {
 }
 
 impl Exchange {
-    /// Refuses a wrong length and an impossible private area before any TPM
-    /// traffic.
-    pub fn new(op: Op, request: &[u8]) -> Result<Self, Error> {
-        if request.len() != op.request_len() {
-            return Err(Error::Length);
-        }
-        let mut new = Self {
+    pub fn new(op: Op) -> Self {
+        Self {
             op,
-            input: [0; REQUEST_MAX],
-            reply: [0; REPLY_MAX],
+            input: Zeroizing::new([0; REQUEST_MAX]),
+            reply: Zeroizing::new([0; REPLY_MAX]),
             signature: EcdsaP256 {
                 r: [0; DIGEST],
                 s: [0; DIGEST],
@@ -212,25 +210,27 @@ impl Exchange {
             ticket: None,
             refused: None,
             retries: RETRIES,
-        };
-        new.input[..request.len()].copy_from_slice(request);
-        let areas = match op {
-            Op::EpochAdvance => new.area::<EAO_PUBLIC>(DIGEST).map(drop),
-            Op::Approve => new.area::<PAK_PUBLIC>(2 * DIGEST).map(drop),
-            Op::Unseal => new
-                .area::<PAK_PUBLIC>(UNSEAL_PAK)
-                .and(new.area::<SEALED_PUBLIC>(UNSEAL_ITEM).map(drop)),
+        }
+    }
+
+    /// The request, exactly [`Op::request_len`] bytes.
+    pub fn request_mut(&mut self) -> &mut [u8] {
+        &mut self.input[..self.op.request_len()]
+    }
+
+    /// Refuses an impossible private area before any TPM traffic.
+    pub fn start(&mut self) -> Result<(), Error> {
+        match self.op {
+            Op::EpochAdvance => self.area::<EAO_PUBLIC>(DIGEST).map(drop),
+            Op::Approve => self.area::<PAK_PUBLIC>(2 * DIGEST).map(drop),
+            Op::Unseal => {
+                self.signature.r = *self.array(3 * DIGEST);
+                self.signature.s = *self.array(4 * DIGEST);
+                self.area::<PAK_PUBLIC>(UNSEAL_PAK)
+                    .and(self.area::<SEALED_PUBLIC>(UNSEAL_ITEM).map(drop))
+            }
             _ => Ok(()),
-        };
-        if let Err(error) = areas {
-            new.wipe();
-            return Err(error);
         }
-        if op == Op::Unseal {
-            new.signature.r = *new.array(3 * DIGEST);
-            new.signature.s = *new.array(4 * DIGEST);
-        }
-        Ok(new)
     }
 
     /// The command to send now; `None` when the exchange has ended and no
@@ -284,11 +284,6 @@ impl Exchange {
             Some(rc) => Err(rc),
             None => Ok(&self.reply[..self.op.reply_len()]),
         }
-    }
-
-    pub fn wipe(&mut self) {
-        self.input.fill(0);
-        self.reply.fill(0);
     }
 
     fn pending(&self) -> Option<Do> {
@@ -503,24 +498,17 @@ impl Exchange {
         Ok(())
     }
 
-    /// The four commands that carry an authValue or `U`: every copy made here
-    /// is wiped on each path.
+    /// The four commands that carry an authValue or `U`.
     fn take_raw(&mut self, step: Do, bytes: &[u8]) -> Result<(), Error> {
-        let mut buffer = [0; codec::MAX_COMMAND];
-        let mut reply = self.reply;
-        let result = self
-            .request(step)
-            .and_then(|request| codec::encode(request, &mut buffer))
-            .and_then(|command| decode(step, &command, bytes, &mut reply));
-        if result.is_ok() {
-            self.reply = reply;
-            if matches!(step, Do::Unseal) {
-                self.session = None;
-            }
+        let mut buffer = Zeroizing::new([0; codec::MAX_COMMAND]);
+        let mut reply = self.reply.clone();
+        let command = codec::encode(self.request(step)?, &mut buffer[..])?;
+        decode(step, &command, bytes, &mut reply)?;
+        self.reply = reply;
+        if matches!(step, Do::Unseal) {
+            self.session = None;
         }
-        buffer.fill(0);
-        reply.fill(0);
-        result
+        Ok(())
     }
 }
 
@@ -554,14 +542,11 @@ fn decode(
             put(&public, &private, length);
         }
         Do::Unseal => {
-            let mut plain = [0; MAX_SEALED];
-            let length = command.decode_unsealed(bytes, &mut plain);
-            reply[..DIGEST].copy_from_slice(&plain[..DIGEST]);
-            plain.fill(0);
-            // The error path wipes `reply` in the caller.
-            if length? != DIGEST {
+            let mut plain = Zeroizing::new([0; MAX_SEALED]);
+            if command.decode_unsealed(bytes, &mut plain)? != DIGEST {
                 return Err(Error::Protocol);
             }
+            reply[..DIGEST].copy_from_slice(&plain[..DIGEST]);
         }
         _ => return Err(Error::Protocol),
     }

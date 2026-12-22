@@ -7,6 +7,7 @@
 use auth_core::protector::{enrol, unlock, Error, Fault, Tpm};
 use keyring_core::o2::records::Branch;
 use keyring_core::o2::rk::RecoveryKey;
+use keyring_core::o2::sets::{select, Pending, Side};
 use keyring_core::o2::{recovery, O2Error};
 use keyring_core::Drbg;
 use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
@@ -115,7 +116,9 @@ impl Drop for Swtpm {
 }
 impl Tpm for Swtpm {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        let mut exchange = Exchange::new(op, request).expect("well-formed request");
+        let mut exchange = Exchange::new(op);
+        exchange.request_mut().copy_from_slice(request);
+        exchange.start().expect("well-formed request");
         let mut bytes = [0; MAX_COMMAND];
         while let Some(command) = exchange.command(&mut bytes) {
             self.commands += 1;
@@ -171,6 +174,8 @@ fn main() {
     println!("CHECK an enrolment after each of {total} power cuts");
 
     let (set, u) = enrolment(&mut tpm).expect("enrolment");
+    let selected = select(&set.slots(), &[None; 4], ACCOUNT, 0).expect("a complete set");
+    assert_eq!((selected.side, selected.pending), (Side::A, Pending::None));
     assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("unlock") == *u);
     tpm.power_cycle();
     assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("unlock") == *u);
