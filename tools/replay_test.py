@@ -8,7 +8,8 @@ The result states only what was observed. It proves no wider statement and appro
 Prints one JSON line and exits with 0 only for red-green. outcome:
   red-green   the test ran and failed on the parent, and passed on the change
   not-red     it passes on the parent as well, so it does not show the change
-  unbuildable it cannot run on the parent (missing interface), which is not a failure
+  unbuildable on the parent it cannot run, or stops on something other than an assertion
+              (missing interface or fixture), or it was not the only test that ran
   not-green   it does not pass on the change
   absent      the change has no such test, or no separate test file to carry back
 """
@@ -34,16 +35,21 @@ def classify_python(code, text):
     if code == 0:
         return "pass"
     # Only a failed assertion counts: an ERROR is a missing name or file as often as a defect.
-    return "fail" if re.search(r"^FAILED \(failures=1\)$", text, re.M) else "unbuildable"
+    # One test can have several failures, one for each subTest.
+    return "fail" if re.search(r"^FAILED \(failures=[0-9]+\)$", text, re.M) else "unbuildable"
 
 
-def classify_rust(code, text):
+def classify_rust(code, text, name, module=""):
     done = re.findall(r"^test result: \w+\. ([0-9]+) passed; ([0-9]+) failed; ([0-9]+) ignored", text, re.M)
     passed, failed, ignored = (sum(int(row[i]) for row in done) for i in range(3))
-    if passed + failed != 1 or ignored:
+    # cargo selects by part of a name, so the output must say that this test ran.
+    ran = [path.split("::") for path in re.findall(r"^test (\S+)(?: - should panic)? \.\.\. ", text, re.M)]
+    if passed + failed != 1 or ignored or len(ran) != 1 or ran[0][-1] != name or module and module not in ran[0][:-1]:
         return "unbuildable"
     if failed:
-        return "fail"
+        # Any panic fails a Rust test, also a missing fixture. An assert! with its own message is missed.
+        shown = re.search(r"panicked at [^\n]*:\nassertion |^note: test did not panic as expected", text, re.M)
+        return "fail" if shown else "unbuildable"
     return "pass" if code == 0 else "unbuildable"
 
 
@@ -84,15 +90,19 @@ def main(clone, merge, file, name):
             root = (clone / file).parent
             while not (root / "Cargo.toml").exists():
                 root = root.parent
-            command = ["cargo", TOOLCHAIN, "test", "--locked", "--manifest-path", str(root / "Cargo.toml"), name]
+            path = pathlib.PurePath((clone / file).relative_to(root))
+            target = path.parts[0] == "tests" and len(path.parts) == 2  # else a module inside the crate
+            module = "" if target else path.parent.name if path.stem == "mod" else path.stem
+            command = ["cargo", TOOLCHAIN, "test", "--locked", "--manifest-path", str(root / "Cargo.toml"),
+                       *(["--test", path.stem] if target else []), name]
         else:
-            command = [sys.executable, "-B", "-m", "unittest", file[:-3].replace("/", "."), "-k", name]
+            command = [sys.executable, "-B", "-m", "unittest", file[:-3].replace("/", "."), "-k", f"*.{name}"]  # with a * the whole last part must match
         try:
             done = subprocess.run(["nice", "-n", "15", *command], cwd=clone, env=env, capture_output=True, text=True, timeout=LIMIT)
         except subprocess.TimeoutExpired:
             return "unbuildable", "timeout"
         text = done.stdout + done.stderr
-        state = (classify_rust if rust else classify_python)(done.returncode, text)
+        state = classify_rust(done.returncode, text, name, module) if rust else classify_python(done.returncode, text)
         lines = [line for line in text.splitlines() if re.search(r"^error|Error:|panicked at|assert|^FAILED|^test result: FAILED", line)]
         return state, (lines or text.splitlines()[-1:] or [""])[0][:200]
 
