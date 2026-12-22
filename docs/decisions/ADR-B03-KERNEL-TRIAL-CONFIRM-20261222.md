@@ -21,6 +21,11 @@
 - The list does not show that the network, sound or an app works.
 - A damaged user volume makes every trial unhealthy. The old release then stays, also when the update is good.
 - A kernel that stops before the deadline does not reset by itself. The attempt was already counted, so a power cycle continues correctly. A watchdog is open (U12).
+- `HEALTH-LIST-2` describes a desktop without sign-in. When sign-in arrives (#564),
+  its checks must also hold at the lock screen. Otherwise a trial that nobody
+  signs in to fails three times and a good update is refused. The `SEAL` event
+  changes PCR 13 during the session, so a key that is sealed to PCR 13 must be
+  opened with that in mind.
 - Switching the machine off in the first seconds uses one of the three attempts.
 
 **Rollback:** Remove the record from the loader. The kernel then never confirms, and after three attempts the old release stays. No stored format changes.
