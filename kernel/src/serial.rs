@@ -64,6 +64,11 @@ fn write_raw(bytes: &[u8]) {
             }
         }
         if !ready {
+            // A dead serial port must not stop the reset.
+            #[cfg(feature = "automatic-reset")]
+            if crate::m2::session::resetting() {
+                return;
+            }
             exit(0x11);
         }
         out8(0x3f8, byte);
@@ -236,6 +241,8 @@ pub fn fail(code: &'static [u8]) -> ! {
             .push(b"\n")
             .as_bytes(),
     );
+    #[cfg(feature = "automatic-reset")]
+    crate::m2::session::end(boot_protocol::session::State::Failed, code);
     exit(0x11)
 }
 
@@ -248,6 +255,11 @@ pub fn exit(value: u32) -> ! {
     // SAFETY: Dedicated isa-debug-exit QEMU device. This never returns to firmware.
     unsafe {
         asm!("out dx, eax", in("dx") 0xf4u16, in("eax") value, options(nomem, nostack));
+    }
+    // 0x10 ends a run that passed.
+    #[cfg(feature = "automatic-reset")]
+    if value != 0x10 {
+        crate::m2::session::restart();
     }
     loop {
         // SAFETY: Terminal CPL0 path; do not resume with potentially invalid firmware state.

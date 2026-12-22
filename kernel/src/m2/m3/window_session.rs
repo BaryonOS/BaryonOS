@@ -1633,6 +1633,8 @@ pub(super) fn poll(s: &mut State) {
         // SAFETY: Terminal path on the only CPU; power::off requires IF=0 so
         // nothing runs between its PM1 read and write.
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+        #[cfg(feature = "automatic-reset")]
+        crate::m2::session::end(boot_protocol::session::State::Ordered, b"");
         if r.restart_intent {
             crate::m2::power::reset();
         }

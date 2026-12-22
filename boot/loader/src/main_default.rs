@@ -15,6 +15,7 @@ compile_error!("product-boot-test cannot be combined with policy-ingress-test");
 mod graphics;
 mod memory;
 mod serial;
+mod session;
 #[cfg(feature = "signed-boot-test")]
 mod signed;
 #[cfg(feature = "tpm-hauth-verify-test")]
@@ -556,6 +557,7 @@ impl Frozen {
 
 fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     let (device, loader_start, loader_len) = fw.loaded_image(image)?;
+    let session = session::Session::claim(&fw);
     #[cfg(feature = "framebuffer")]
     let framebuffer = graphics::prepare(&fw)?;
     fw.pages(
@@ -568,14 +570,14 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
-    let (file_length, trial) = signed::load(&fw, device, file_address)?;
+    let (file_length, trial, image_id) = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
-    let file_length = {
+    let (file_length, image_id) = {
         let (root, kernel) = fw.open_kernel(device)?;
         let length = fw.read_kernel(kernel, file_address)?;
         fw.close(kernel)?;
         fw.close(root)?;
-        length
+        (length, 0)
     };
     let entry;
     {
@@ -639,6 +641,10 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         unsafe {
             ((info_address + TRIAL_OFFSET) as *mut [u8; TRIAL_SIZE]).write(trial.to_bytes());
         }
+    }
+
+    if let Some(session) = &session {
+        session.begin(image_id, info_address);
     }
 
     #[cfg(feature = "tpm-loader-probe-test")]
