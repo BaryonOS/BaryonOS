@@ -1663,6 +1663,8 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         visit(Focus::FormCancel, l.form_cancel, true);
     }
+    // Its nodes take 6 KB of stack, which must be free again before the action.
+    #[inline(never)]
     fn semantic_actions(
         &self,
         id: SemanticId,
