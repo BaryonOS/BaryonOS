@@ -1,0 +1,384 @@
+//! Protected files in Files: the same editor and the same keys as documents,
+//! with another owner of the bytes.
+#[allow(dead_code)]
+mod common;
+use byuf_client::wire::Status as Refusal;
+use common::{projects::client, *};
+use nieuw_os_document_session::{
+    volume::{Buffers, Error as StorageError},
+    EditMode,
+};
+use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_input_core::Event;
+use nieuw_os_materiaal::{
+    controller::{Controller, Error, Focus, InputEnvelope, Screen, Status},
+    render::{Frame, Layout, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
+    Rect, Scale, Viewport,
+};
+use std::{cell::RefCell, rc::Rc};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+use volume_core::wire;
+
+const PROTECTED: usize = volume_core::COLLECTIONS + 2;
+type Ui<'a> = Controller<'a, Port>;
+
+/// Files with one document, one protected file and the protected list shown.
+fn shown(test: impl FnOnce(&mut Ui, &Rc<RefCell<Host>>) + Send + 'static) {
+    with(true, |ui, host| {
+        ui.activate_semantic(SemanticId::CollectionFilter, ui.view().generation)
+            .unwrap();
+        ui.choose_filter(PROTECTED).unwrap();
+        test(ui, host);
+    });
+}
+fn with(attach: bool, test: impl FnOnce(&mut Ui, &Rc<RefCell<Host>>) + Send + 'static) {
+    let body = move || {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Journey", b"plain");
+        host.borrow_mut()
+            .projects
+            .add(24, "Orchard.byuf", b"secret");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        if attach {
+            ui.attach_projects(client(Port(host.clone())));
+        }
+        ui.refresh().unwrap();
+        test(&mut ui, &host);
+    };
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(body)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+fn names(ui: &Ui) -> Vec<String> {
+    let name = |e: &wire::ListEntry| String::from_utf8(e.name[..e.name_length].to_vec()).unwrap();
+    ui.view().objects.iter().map(name).collect()
+}
+fn act(ui: &mut Ui, id: SemanticId) {
+    let generation = ui.view().generation;
+    ui.activate_semantic(id, generation).unwrap();
+}
+fn label(ui: &Ui, id: SemanticId) -> Option<String> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+    let node = nodes[..count].iter().find(|n| n.id == id)?;
+    Some(node.label.to_owned())
+}
+fn finish(ui: &mut Ui) {
+    assert!((0..100).any(|_| ui.advance_save().unwrap()));
+}
+fn text(host: &Rc<RefCell<Host>>, object: u64) -> String {
+    String::from_utf8(host.borrow().projects.stored[&object].text.clone()).unwrap()
+}
+/// No request for the volume wrote anything since `from` or named a project.
+fn no_document_writes(host: &Rc<RefCell<Host>>, from: usize) {
+    for h in &host.borrow().requests[from..] {
+        assert!(h.object < 24, "{h:?}");
+        assert!(
+            matches!(
+                h.operation,
+                wire::STAT
+                    | wire::LIST
+                    | wire::READ
+                    | wire::DOMAIN_STAT
+                    | wire::VERSION_STAT
+                    | wire::COLLECTION_STAT
+            ),
+            "{h:?}"
+        );
+    }
+}
+
+#[test]
+fn every_way_to_save_goes_to_the_project_service_only() {
+    let control_s = |ui: &mut Ui| {
+        let event = Event::Key(KeyboardEvent {
+            key: PhysicalKey::S,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_control: true,
+                ..Default::default()
+            },
+        });
+        ui.deliver(InputEnvelope {
+            epoch: INPUT_EPOCH,
+            sequence: 1,
+            generation: 1,
+            event,
+        })
+        .unwrap();
+    };
+    type Way = (&'static str, fn(&mut Ui));
+    let ways: [Way; 5] = [
+        ("button", |ui| act(ui, SemanticId::Save)),
+        ("keys", control_s),
+        ("menu", |ui| {
+            act(ui, SemanticId::DocumentMenu);
+            act(ui, SemanticId::Save);
+        }),
+        ("back", |ui| {
+            ui.request_back().unwrap();
+            act(ui, SemanticId::SaveAndBack);
+        }),
+        ("close", |ui| {
+            ui.request_app_close().unwrap();
+            act(ui, SemanticId::SaveAndBack);
+        }),
+    ];
+    for (name, way) in ways {
+        shown(move |ui, host| {
+            assert_eq!(names(ui), ["Orchard.byuf"]);
+            act(ui, SemanticId::Object(24));
+            assert_eq!(ui.view().contents, Some("secret"));
+            let from = host.borrow().requests.len();
+            ui.insert("more ").unwrap();
+            way(ui);
+            finish(ui);
+            assert_eq!(text(host, 24), "more secret", "{name}");
+            assert_eq!(ui.view().status, Status::Saved { revision: 2 }, "{name}");
+            assert_eq!(ui.app_close_ready(), name == "close");
+            no_document_writes(host, from);
+        });
+    }
+}
+
+#[test]
+fn a_new_protected_file_is_made_renamed_and_deleted() {
+    shown(|ui, host| {
+        act(ui, SemanticId::NewDocument);
+        assert_eq!(ui.view().screen, Screen::Editor);
+        ui.insert("private").unwrap();
+        act(ui, SemanticId::Rename);
+        ui.set_form_value("Pears").unwrap();
+        ui.confirm_form().unwrap();
+        assert_eq!(ui.view().title, b"Pears.byuf");
+        act(ui, SemanticId::Save);
+        finish(ui);
+        // Undoing the name is one more change, and it is stored as well.
+        ui.begin_rename().unwrap();
+        // The limit counts bytes: ten of the second sign take thirty.
+        for long in ["x".repeat(28), "\u{20ac}".repeat(10)] {
+            ui.set_form_value(&long).unwrap();
+            assert_eq!(
+                ui.confirm_form(),
+                Err(Error::Storage(StorageError::NameTooLong))
+            );
+            assert_eq!(label(ui, SemanticId::Status).unwrap(), UI.fs_name_too_long);
+        }
+        ui.set_form_value("Plums").unwrap();
+        ui.confirm_form().unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        ui.request_back().unwrap();
+        assert_eq!(names(ui), ["Orchard.byuf", "Plums.byuf"]);
+        assert_eq!(text(host, 25), "private");
+
+        act(ui, SemanticId::Object(25));
+        act(ui, SemanticId::DocumentMenu);
+        act(ui, SemanticId::DeleteDocument);
+        assert_eq!(names(ui), ["Orchard.byuf"]);
+        ui.open_deleted().unwrap();
+        assert_eq!(ui.view().workspace.deleted().len(), 1);
+        act(ui, SemanticId::RestoreDeleted);
+        assert_eq!(names(ui), ["Orchard.byuf", "Plums.byuf"]);
+        act(ui, SemanticId::Object(25));
+        assert_eq!(ui.view().contents, Some("private"));
+        ui.request_back().unwrap();
+
+        // The documents have their own list and their own trash.
+        ui.activate_semantic(SemanticId::CollectionFilter, ui.view().generation)
+            .unwrap();
+        ui.choose_filter(0).unwrap();
+        assert_eq!(names(ui), ["Journey"]);
+        ui.open_deleted().unwrap();
+        assert!(ui.view().workspace.deleted().is_empty());
+        no_document_writes(host, 0);
+    });
+}
+
+#[test]
+fn a_service_that_ended_leaves_the_documents_usable() {
+    shown(|ui, host| {
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        host.borrow_mut().projects.ended = true;
+        assert!(ui.save().is_err() || (0..100).any(|_| ui.advance_save().is_err()));
+        let gone = Error::Storage(StorageError::ProjectsUnavailable);
+        assert_eq!(ui.view().status, Status::Failed(gone));
+        assert_eq!(ui.view().contents, Some("more secret"));
+        // Leaving asks first. Then the list says what is wrong, without rows.
+        ui.request_back().unwrap();
+        assert_eq!(ui.view().screen, Screen::ConfirmClose);
+        assert_eq!(
+            ui.activate_semantic(SemanticId::Discard, ui.view().generation),
+            Err(gone)
+        );
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert!(names(ui).is_empty() && !ui.view().list_loaded);
+        assert_eq!(
+            label(ui, SemanticId::Status).unwrap(),
+            UI.fs_protected_unavailable
+        );
+
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(0).unwrap();
+        assert_eq!(names(ui), ["Journey"]);
+        act(ui, SemanticId::Object(0));
+        ui.insert("still ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        assert_eq!(ui.view().contents, Some("still plain"));
+    });
+}
+
+#[test]
+fn a_failing_list_shows_no_rows_of_the_documents() {
+    with(true, |ui, host| {
+        assert_eq!(names(ui), ["Journey"]);
+        host.borrow_mut().projects.ended = true;
+        act(ui, SemanticId::CollectionFilter);
+        assert!(ui.choose_filter(PROTECTED).is_err());
+        assert!(names(ui).is_empty());
+        ui.set_search_query("Jour").unwrap();
+        assert!(names(ui).is_empty());
+    });
+}
+
+#[test]
+fn without_a_service_there_is_no_choice_of_protected_files() {
+    with(false, |ui, _| {
+        act(ui, SemanticId::CollectionFilter);
+        assert_eq!(label(ui, SemanticId::FilterSlot(PROTECTED)), None);
+        assert_eq!(ui.choose_filter(PROTECTED), Err(Error::InvalidInput));
+    });
+    with(true, |ui, _| {
+        act(ui, SemanticId::CollectionFilter);
+        let slot = SemanticId::FilterSlot(PROTECTED);
+        assert_eq!(label(ui, slot).unwrap(), UI.fs_protected);
+        // The keyboard reaches it, and it lies inside the panel.
+        let mut reached = false;
+        ui.workspace_controls(|focus, rect, enabled| {
+            if focus == Focus::FilterSlot(PROTECTED) {
+                reached = enabled;
+                let panel = Layout::new(ui.view().viewport).workspace_panel;
+                assert!(rect.x >= panel.x && rect.x + rect.width <= panel.x + panel.width);
+                assert!(rect.y + rect.height <= panel.y + panel.height);
+            }
+        });
+        assert!(reached);
+    });
+}
+
+#[test]
+fn a_refusal_names_its_reason_and_keeps_the_text() {
+    for (refusal, message) in [
+        (Refusal::NotDurable, UI.fs_protected_read_only),
+        (Refusal::Damaged, UI.fs_protected_damaged),
+        (Refusal::TooLarge, UI.fs_content_too_large),
+        (Refusal::Stale, UI.fs_conflict),
+        (Refusal::Full, UI.fs_full),
+    ] {
+        shown(move |ui, host| {
+            act(ui, SemanticId::Object(24));
+            ui.insert("more ").unwrap();
+            host.borrow_mut().projects.refuse = Some(refusal);
+            assert!(ui.save().is_err() || (0..100).any(|_| ui.advance_save().is_err()));
+            assert_eq!(label(ui, SemanticId::Status).unwrap(), message);
+            assert_eq!(ui.view().contents, Some("more secret"));
+            assert!(ui.view().document_dirty && !ui.view().saving);
+        });
+    }
+}
+
+#[test]
+fn waiting_for_the_service_paints_nothing_and_cannot_be_cancelled() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.delay = 5;
+        act(ui, SemanticId::Object(24));
+        ui.insert("more ").unwrap();
+        ui.save().unwrap();
+        assert!(!ui.advance_save().unwrap());
+        let generation = ui.view().generation;
+        assert!(!ui.advance_save().unwrap());
+        assert!(!ui.advance_save().unwrap());
+        assert_eq!(ui.view().generation, generation);
+        assert_eq!(ui.cancel_save(), Err(Error::Storage(StorageError::Busy)));
+        assert!(ui.view().saving);
+        finish(ui);
+        assert_eq!(text(host, 24), "more secret");
+    });
+}
+
+#[test]
+fn versions_collections_and_content_search_say_they_are_not_available() {
+    shown(|ui, _| {
+        act(ui, SemanticId::Object(24));
+        ui.begin_history().unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().status, Status::NotForProtected);
+        ui.begin_organize().unwrap();
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().status, Status::NotForProtected);
+        ui.request_back().unwrap();
+        ui.set_search_query("secret").unwrap();
+        assert!(names(ui).is_empty());
+        assert_eq!(ui.view().status, Status::ProtectedNamesOnly);
+        ui.set_search_query("orch").unwrap();
+        assert_eq!(names(ui), ["Orchard.byuf"]);
+        ui.set_search_query("").unwrap();
+        assert_eq!(ui.view().status, Status::Ready);
+    });
+}
+
+#[test]
+fn the_list_says_where_a_new_file_goes() {
+    shown(|ui, _| {
+        assert_eq!(ui.view().status, Status::Ready);
+        for id in [SemanticId::Heading, SemanticId::MaterialList] {
+            assert_eq!(label(ui, id).as_deref(), Some(UI.fs_protected));
+        }
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(0).unwrap();
+        for id in [SemanticId::Heading, SemanticId::MaterialList] {
+            assert_eq!(label(ui, id).as_deref(), Some(UI.files));
+            assert_eq!(ui.view().status, Status::Ready);
+        }
+    });
+}
+fn overlap(a: Rect, b: Rect) -> bool {
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+#[test]
+fn the_choice_of_protected_files_fits_every_screen() {
+    for (width, height, scale) in [
+        (320, 240, Scale::Percent100),
+        (640, 480, Scale::Percent200),
+        (720, 359, Scale::Percent100),
+        (800, 600, Scale::Percent100),
+        (1920, 1080, Scale::Percent200),
+    ] {
+        let viewport = Viewport::new(width, height, scale, 1).unwrap();
+        let l = Layout::for_screen(viewport, Screen::Filter);
+        let (slot, panel) = (l.filter_slot(PROTECTED), l.workspace_panel);
+        let at = format!("{width}x{height} {slot:?} {panel:?} {:?}", l.form_cancel);
+        let beside = slot == l.form_confirm;
+        assert!(beside || slot.y + slot.height <= l.form_cancel.y, "{at}");
+        assert!(slot.x >= l.form_cancel.x + l.form_cancel.width || !beside);
+        assert!(
+            (0..PROTECTED).all(|i| !overlap(slot, l.filter_slot(i))),
+            "{at}"
+        );
+        assert!(slot.x + slot.width <= panel.x + panel.width, "{at}");
+    }
+}

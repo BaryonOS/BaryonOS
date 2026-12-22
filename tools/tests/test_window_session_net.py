@@ -1077,12 +1077,13 @@ class SettingsFailurePaths(unittest.TestCase):
     def test_the_seeds_hold_one_valid_record_and_an_unreadable_copy_of_it(self):
         settings, disk = runner.run_settings, runner.volume_disk
         valid = runner.settings_seed("settings-write-fail")
+        self.assertTrue(all(valid[runner.LEFTOVER]))
         slots = runner.settings_slots(valid)
         self.assertEqual(settings.expected_recovery(slots), (1, runner.SETTINGS_OLDER, 0))
         self.assertEqual([settings.decode_record(raw)[0] for raw in slots], ["good", "blank"])
         broken = runner.settings_seed("settings-unavailable")
         # One byte of the record chunk differs and no checksum was repaired: the volume refuses it.
-        self.assertEqual(sum(a != b for a, b in zip(valid, broken)), 1)
+        self.assertEqual(sum(a != b for a, b in zip(valid[:runner.LEFTOVER.start], broken)), 1)
         with self.assertRaises(ValueError):
             runner.settings_slots(broken)
         with self.assertRaises(ValueError):
@@ -1223,8 +1224,13 @@ class SettingsFailurePaths(unittest.TestCase):
                 boots.append(Path(cwd))
                 commands.append(command)
                 (Path(cwd) / "serial.txt").touch()  # QEMU's -serial file
+                volume = Path(cwd) / "volume.img"
                 if len(boots) == 1 and boot_one_disk is not None:
-                    (Path(cwd) / "volume.img").write_bytes(boot_one_disk)
+                    volume.write_bytes(boot_one_disk)
+                elif case == "settings-write-fail":  # the start wipes the free chunk
+                    disk = bytearray(volume.read_bytes())
+                    disk[runner.LEFTOVER] = bytes(runner.volume_disk.CHUNK)
+                    volume.write_bytes(disk)
                 return Process()
 
             first = FULL if case == "settings-full" else WRITE_FAIL
@@ -1298,6 +1304,9 @@ class SettingsFailurePaths(unittest.TestCase):
         report, commands, _ = self.run_two_boots(boot_one_disk=written)
         self.assertFalse(report["passed"])
         self.assertIn("slots changed", report["error"])
+        self.assertEqual(len(commands), 1)
+        report, commands, _ = self.run_two_boots(boot_one_disk=runner.settings_seed("settings-write-fail"))
+        self.assertIn("kept its old content", report["error"])
         self.assertEqual(len(commands), 1)
 
 

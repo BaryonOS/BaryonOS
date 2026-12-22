@@ -1,14 +1,48 @@
 """Negative controls for the freestanding artifact's decoded-instruction gate."""
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 path = Path(__file__).resolve().parents[1] / "build.py"
 spec = importlib.util.spec_from_file_location("qsim_native_build", path)
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
+
+
+class ReportPaths(unittest.TestCase):
+    def test_reports_name_no_host_directory(self):
+        """#713: both build reports are evidence, so they hold no absolute path."""
+        job_spec = importlib.util.spec_from_file_location("qsim_job_build", path.parent / "job/build.py")
+        job = importlib.util.module_from_spec(job_spec)
+        job_spec.loader.exec_module(job)
+
+        def run(command, **_):
+            return subprocess.CompletedProcess(command, int(command[0] == "objdump"),
+                                               stdout="rustc 1.100.0 (test)", stderr="")
+
+        for module, name in ((build, "qsim-native-probe"), (job, "qsim-job-native")):
+            for parent in (None, build.ROOT):
+                with self.subTest(module=module.__name__, parent=parent), \
+                        tempfile.TemporaryDirectory(dir=parent) as directory:
+                    output = Path(directory) / "out"
+                    binary = Path(directory) / "target/x86_64-unknown-none/release" / name
+                    binary.parent.mkdir(parents=True)
+                    binary.write_bytes(b"elf")
+                    arguments = ["build.py", "--output-dir", str(output), "--target-dir", str(Path(directory) / "target")]
+                    with mock.patch.object(module.subprocess, "run", run), mock.patch("sys.argv", arguments), \
+                            mock.patch.object(module, "inspect_user", return_value={}), \
+                            contextlib.suppress(RuntimeError), contextlib.redirect_stdout(io.StringIO()):
+                        module.main()
+                    text = (output / "build-report.json").read_text()
+                    self.assertIn('Cargo.toml"', text)
+                    self.assertIn(f'{name}.elf"', text)
+                    for host in (str(build.ROOT), directory, str(Path.home())):
+                        self.assertNotIn(host, text)
 
 
 class ScalarGate(unittest.TestCase):

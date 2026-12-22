@@ -161,7 +161,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
            else ["-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"])
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none",
-               "-device", "VGA,vgamem_mb=4,romfile=VGA.rom", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+               # Leaves the first slot to the ESP, as in the seed boot: OVMF 2024.02 tries its shell before a moved disk.
+               "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
                *esp,

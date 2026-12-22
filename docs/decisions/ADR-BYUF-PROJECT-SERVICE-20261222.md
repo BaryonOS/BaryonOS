@@ -50,7 +50,7 @@ One key per project does not fit. A project uses three keys (content, metadata a
 
 ## Conditions for the integration
 
-- **Confirmation.** Before it asks the user, the shell reads the object's name and versions through the list request of the project service. It has no volume access of its own and never shows text that Files supplies. A listed name comes from the volume and is not authenticated. Only the open project counts as authenticated, and the shell shows any other one as unverified.
+- **Confirmation.** Before it asks the user, the shell reads the object's name and versions through the list request of the project service. It has no volume access of its own and never shows text that Files supplies. A listed name is authenticated, the other parts of a project that is not open are not. A project without an authenticated name is shown under its neutral name and as unverified ([ADR-BYUF-PROJECT-NAMES-20261222](ADR-BYUF-PROJECT-NAMES-20261222.md)).
 - **Export.** Files writes the exported copy in the user's own documents after the shell confirmed it. The service gets no right on those documents. The confirmation is a conscious choice by the user. It is not a barrier against a compromised Files while a project is open, because Files can then read every part of it.
 - **Trash.** Restoring from the trash authenticates the kept content and writes a new revision over the deletion in one commit. It needs no shell grant, because it only returns the version that was deleted.
 - **Permanent deletion.** A purge frees the space but does not erase it. The encrypted bytes stay on the disk until the space is used again. The text that the user sees must say this and must not promise erasure.
@@ -60,8 +60,8 @@ One key per project does not fit. A project uses three keys (content, metadata a
 ## Verified limits of the current services
 
 - **The volume service cannot limit an endpoint to one existing object.** Its bindings (`Full`, `ReadOnly` and `CreateOnly` in `services/volume/src/service.rs`) apply to a whole domain of eight objects. The project service must therefore enforce the granted object itself, on every request.
-- **Files can still overwrite or delete the stored project bytes**, because it holds a volume endpoint for the same domain. The project's encryption keeps the contents confidential, and authentication detects changed bytes. Neither preserves availability. The rule that Files only lists, renames, moves to Recently deleted and deletes a project is a rule in Files, not an enforced boundary. Enforcing it needs a change in the volume service.
-- **Space.** One object holds at most 65,536 bytes. The quota is 40 chunks (163,840 bytes) per domain, shared with the user's other documents and their older versions. The volume keeps two older versions and needs room for the new one beside them. Four versions of 40,960 bytes fit exactly.
+- **Files cannot reach the stored project bytes.** Projects are in a volume domain of their own, and Files holds no endpoint for it. Listing, renaming and deleting go through the project service.
+- **Space.** One object holds at most 65,536 bytes. The project domain has 400 chunks of 4,096 bytes. That is room for eight projects of the largest size, two older versions of each and one save in progress.
 - **Messages.** One IPC payload is 256 bytes. The volume protocol carries 160 data bytes in each, so 64 KiB needs 410 messages.
 
 ## Open items
@@ -90,13 +90,7 @@ Builder chose the first option: a volume domain for projects with the project se
 
 ### D. Space for larger projects
 
-Builder decided for the first test profile:
-
-- The service refuses a project above 40,960 stored bytes at create, save and restore.
-- If other documents take the remaining room, the save is refused. The stored project stays intact and open, and Files keeps the user's edits.
-- The service does not drop the oldest version when space is short, because that removes a recovery option without the user knowing.
-
-Host tests in `sdk/byuf-service` cover the first two points. A larger quota is a condition for the product profile. It needs a volume format change with its own ADR, owned by Builder.
+Settled with the project domain. The service refuses a project above 64,896 stored bytes at create, save and restore. A save of an allowed project does not fail for lack of space, and the service never drops an older version to make room. Host tests in `sdk/byuf-service` fill all eight objects with their older versions. The volume format has its own ADR, owned by Builder.
 
 ### E. Restart within a session
 

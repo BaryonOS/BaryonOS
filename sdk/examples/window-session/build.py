@@ -37,6 +37,9 @@ def main() -> int:
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",
              "-C", "target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", *path_remaps(env)]
+    if "--project-keys" in sys.argv:
+        # The key-state wire brings in the cipher crates; no SIMD in this kernel's processes.
+        for name in ("chacha20", "poly1305", "sha2"): flags += ["--cfg", f'{name}_backend="soft"']
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(flags)
     env.setdefault("CARGO_TARGET_DIR", str(ROOT / "build/sdk-window-session-rust190"))
     target = (ROOT / env["CARGO_TARGET_DIR"]).resolve()
@@ -44,6 +47,7 @@ def main() -> int:
     features = ["native"]
     if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--assist-broker" in sys.argv: features.append("assist-broker")
+    if "--project-keys" in sys.argv: features.append("project-keys")
     if "--fault-injection" in sys.argv: features.append("fault-injection")
     if "--session-preview" in sys.argv: features.append("session-preview")
     if "--hid-probe" in sys.argv: features.append("hid-probe")

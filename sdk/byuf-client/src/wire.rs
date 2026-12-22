@@ -12,13 +12,17 @@ pub mod op {
     pub const OPEN: u8 = 1;
     /// `object`, data = title -> `handle` for a project that is not stored yet.
     pub const NEW: u8 = 2;
-    /// Stage one chunk of a part for the next SAVE.
+    /// Stage one chunk of a part for the next SAVE. The service makes the
+    /// search index from the text, so the two always belong together.
     pub const PUT: u8 = 3;
-    /// Store the staged parts -> new `handle`, new `revision`.
+    /// Store the staged parts -> new `handle`, new `revision`. data = a new
+    /// title, or nothing to keep the name. With a title and no staged part it
+    /// only renames: that version replaces the current one, and the older
+    /// versions stay.
     pub const SAVE: u8 = 4;
     /// `part`, `offset` -> `total` and data. Start at offset 0.
     pub const READ: u8 = 5;
-    /// data = exact term -> `total` is 1 when found, otherwise 0.
+    /// data = one whole word in any case -> `total` is 1 when found, else 0.
     pub const SEARCH: u8 = 6;
     /// `version` = content revision the user chose -> new `handle`, `revision`.
     /// Needs a matching APPROVE_RESTORE.
@@ -36,14 +40,12 @@ pub mod op {
     /// given while no project was open.
     pub const RECOVER: u8 = 13;
     /// Client or shell: `object` -> `part` = its `state`, `revision`, `version`
-    /// = content revision, `total` = stored bytes, data = `Listed`. Reads no
-    /// contents, so the name comes from the volume and is not authenticated.
+    /// = content revision, `total` = stored bytes, data = `Listed` and the
+    /// authenticated name. No name means that this project is damaged.
     /// When no object is `FREE`, emptying the trash makes room.
     pub const LIST: u8 = 14;
-    /// `object`, `revision`, data = title -> new `revision`. This and the next
-    /// two never touch the open project: `Busy` when it is the same object.
-    pub const RENAME: u8 = 15;
     /// `object`, `revision` -> new `revision`. Works for a damaged project too.
+    /// This and PURGE never touch the open project: `Busy` when it is the same.
     pub const TRASH: u8 = 16;
     /// `object` in the trash, its `revision` -> new `revision`. Frees the space.
     /// The encrypted bytes stay on the disk until the space is used again.
@@ -62,8 +64,6 @@ pub mod state {
 pub mod part {
     pub const MARKDOWN: u8 = 1;
     pub const PNG: u8 = 2;
-    /// Can be stored, not read back.
-    pub const INDEX: u8 = 3;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +98,31 @@ pub enum Status {
     Occupied = 15,
 }
 
+impl Status {
+    pub fn from_code(code: u8) -> Option<Self> {
+        use Status::*;
+        let all = [
+            Ok,
+            Invalid,
+            Stale,
+            Busy,
+            Access,
+            Locked,
+            NotDurable,
+            Missing,
+            TooLarge,
+            Full,
+            Damaged,
+            Unsupported,
+            Uncertain,
+            Unavailable,
+            NotApproved,
+            Occupied,
+        ];
+        all.get(usize::from(code)).copied()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Header {
     pub op: u8,
@@ -126,14 +151,14 @@ fn fields(op: u8) -> Option<u8> {
         op::OPEN => OBJECT,
         op::NEW => OBJECT | BODY,
         op::PUT => HANDLE | PART | RANGE | BODY,
-        op::SAVE | op::CLOSE => HANDLE,
+        op::SAVE => HANDLE | BODY,
+        op::CLOSE => HANDLE,
         op::READ => HANDLE | PART | RANGE,
         op::SEARCH => HANDLE | BODY,
         op::RESTORE => HANDLE | VERSION,
         op::LOCK => 0,
         op::APPROVE_RESTORE | op::RECOVER => OBJECT | REVISION | VERSION,
         op::LIST => OBJECT,
-        op::RENAME => OBJECT | REVISION | BODY,
         op::TRASH | op::PURGE | op::UNTRASH => OBJECT | REVISION,
         _ => return None,
     })
@@ -209,7 +234,7 @@ impl Header {
         Some((header, data))
     }
     /// A known request in which every unused field is zero.
-    pub(crate) fn is_request(&self, frame: &[u8]) -> bool {
+    pub fn is_request(&self, frame: &[u8]) -> bool {
         let Some(used) = fields(self.op) else {
             return false;
         };
