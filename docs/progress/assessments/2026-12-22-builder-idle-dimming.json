@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "cc0a1b4bfadea02fdb443590645a27cfe0815157",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/fr-s05-idle-dimming",
+  "task": "Dim the screen before it turns black",
+  "criteria": [
+    "U04",
+    "U05"
+  ],
+  "previous_score": 49,
+  "summary": "FR-S05 product task 346, in part. The packaged guest halved its brightness fifteen seconds before blanking, restored it on input and kept the blank and lock deadlines. See docs/implementation/FR-R01-R04-INPUTS.md for the limits. Holding the screen on for a presentation waits for product task 115. Backlight control, hardware and human evaluation remain open."
+}

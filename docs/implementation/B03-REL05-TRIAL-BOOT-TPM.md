@@ -10,8 +10,9 @@ into the loader or the kernel. *Executed tests*: host tests only
 or QEMU test (S5 onwards). *Decided*: owner decision C665 (25 November 2026,
 PR #524): TPM identity binding (U13), with halt until authenticated recovery
 while the binding is not demonstrably reliable (section 10.5); its host model
-and tests exist, its enrollment tool, EK session, recovery and native tests
-C23–C30 are pending (S3b, S5b). *Decided*: C665 takes precedence over ADR
+and tests, its enrollment tool and its EK session exist, and the product loader of
+the TEST profile uses them; recovery and most native tests of C23–C30 are
+pending (S5b). *Decided*: C665 takes precedence over ADR
 decision 6 (owner, 26 November 2026): a TPM without a verified identity halts
 and never boots `DEGRADED` (section 7.8). *Decided*: REL-05 §7.9 (owner,
 26 November 2026): a cleared TPM that keeps its original EK halts for
@@ -622,7 +623,7 @@ halts with authenticated recovery (option B as the fail-closed fallback).
 - **Enrollment record** `ENROLL` on the ESP: magic `NOSENR01`, format, EK name
   (`nameAlg ‖ SHA-256(EK public)`, TCG default EK template, U13a), enrollment
   serial (`u32`, section 6.2), minimum floor at enrollment. It is signed with the update signature
-  scheme and verified against the trust anchors compiled into the loader, so
+  scheme and verified against the signer table compiled into the loader, so
   its protection is independent of the TPM, the UEFI variables and the disk
   (the *independently protected trust anchor*). In the TEST profile the
   signer is the public TEST key; production custody is B04.
@@ -704,10 +705,18 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   N04 rejects its store and re-anchors from genesis (agreed with N, 25 Nov);
   network grants are not restored.
 - **Status:** host model implemented (`Identity` in `update-core::trial`,
-  invariants and tests); enrollment tool, EK session, recovery and native
-  tests C23–C30 are steps S3b/S5b (section 13).
+  invariants and tests). S3b host libraries implemented: record codec and
+  signature check (`update-core::enroll`), signing command
+  (`update-tool enroll`) and the salted EK session (`crates/tpm-session`),
+  tested against a disposable swtpm. The product loader of the TEST profile
+  reads `ENROLL` and runs the proof (ADR-B03-TPM-IDENTITY-20261222 item 7);
+  `tools/run_product_boot.py` covers the identity part of C23 and C24. The
+  recovery record, the accepted-serial store, every loader write and the rest of
+  C23–C30 are open (S5b, section 13).
 
-## 11. Test matrix (planned native QEMU + swtpm cases; none executed)
+## 11. Test matrix (planned native QEMU + swtpm cases)
+
+Executed: only the identity part of C23 and C24, by `tools/run_product_boot.py`.
 
 Each case uses one persistent swtpm state directory, one `OVMF_VARS` copy and
 one slot store across its boots, with a new QEMU and swtpm process per cold
@@ -825,8 +834,9 @@ named marker (TEST hook markers emitted before each write in a test feature).
 - U11 Free BootInfo range for the trial extension.
 - U12 Reset/watchdog behaviour on non-QEMU hardware after a failed health check.
 - U13 **Decided (owner, C665, 25 Nov 2026):** TPM identity binding, section
-  10.5; open sub-questions: EK template and certificate availability in swtpm
-  (U13a), choice and review of the salted-session crypto crate (U13b).
+  10.5. U13a and U13b are decided in
+  [ADR-B03-TPM-IDENTITY-20261222](../decisions/ADR-B03-TPM-IDENTITY-20261222.md);
+  the accepted-serial store (U13c) is not implemented.
 - U14 Release versioning: versions must never be reused (6.4); to be added to
   the production release policy (B03-PRODUCTION-POLICY-PROPOSAL).
 - U15 The legacy `signed-boot` profile retains the REL-05 hazard until S10.

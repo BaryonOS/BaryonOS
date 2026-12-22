@@ -47,14 +47,15 @@ class Verdict(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     rpb.evaluate(case["lines"], case["boots"], good + "KERNEL:ENTRY\n", rc, False)
 
-    def test_halts_never_reach_the_kernel_and_floor_slot_boots_v1(self):
+    def test_halts_never_reach_the_kernel_and_only_v1_or_recovery_boots(self):
         for name, case in rpb.CASES.items():
             with self.subTest(name):
                 lines = rpb.expected_lines(case["lines"], case["boots"])
                 self.assertEqual("KERNEL:ENTRY" in lines, case["boots"])
                 self.assertNotIn("BOOT:SLOT:B:VERSION:2", lines)
                 if case["boots"]:
-                    self.assertIn("BOOT:SLOT:A:VERSION:1", lines)
+                    recovery = [line for line in lines if line.startswith("BOOT:MODE:RECOVERY:")]
+                    self.assertEqual(len(recovery) + lines.count("BOOT:SLOT:A:VERSION:1"), 1)
 
 
 if __name__ == "__main__":

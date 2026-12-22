@@ -126,6 +126,18 @@ def serial(path: Path, *, live: bool = False) -> str:
         return data[:error.start].decode("utf-8", "strict")
 
 
+def settled(sample, deadline: float, pause: float = 1.0) -> bytes:
+    """Sample until two consecutive samples are equal; a row that keeps changing is an error."""
+    previous = sample()
+    while time.monotonic() < deadline:
+        time.sleep(pause)
+        current = sample()
+        if current == previous:
+            return current
+        previous = current
+    raise TimeoutError("Result pixels kept changing")
+
+
 def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     private_path(BUILD).mkdir(parents=True, exist_ok=True)
     latest = private_path(BUILD / "native-window-qsim-result.json")
@@ -222,15 +234,15 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             time.sleep(6)
             keys("meta_l+a", *["down"] * 5)
             time.sleep(2)
-            before = capture("selected")
+            before = settled(lambda: capture("selected"), deadline)
             if "QSIMJOB:DESKTOP:" in serial(directory / "serial.txt", live=True):
                 raise ValueError("Result before the first user action")
             results = []
             for number in (1, 2):
                 keys("ret")
                 wait_for(f"QSIMJOB:DESKTOP:{number:020d}")
-                time.sleep(3)
-                results.append(capture(f"result-{number}"))
+                # The guest prints this marker only after the desktop has drawn the result.
+                results.append(settled(lambda: capture(f"result-{number}"), deadline))
             if results[0] == before or results[0] != results[1]:
                 raise ValueError("Missing or inconsistent repeated result pixels")
             keys("esc", "f10")

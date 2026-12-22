@@ -346,7 +346,13 @@ pub struct Control {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Choice {
-    Edit(settings::Theme, bool, (settings::PointerSize, bool), bool),
+    Edit(
+        settings::Theme,
+        bool,
+        (settings::PointerSize, bool),
+        bool,
+        settings::Timers,
+    ),
     Restore {
         desired: Record,
         previous: Option<Record>,
@@ -705,14 +711,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pointer,
                 defaulted,
             } => {
-                let right_primary = self
+                let (right_primary, timers) = self
                     .service
                     .as_ref()
-                    .is_some_and(settings::Client::right_primary);
+                    .map_or_else(Default::default, |c| (c.right_primary(), c.timers()));
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
                 self.settings.right_primary = right_primary;
+                self.settings.timers = timers;
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
                     Some(Choice::Restore { desired, previous })
@@ -729,10 +736,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             UI.settings_restored
                         }
                     }
-                    Some(Choice::Edit(t, m, p, right))
+                    Some(Choice::Edit(t, m, p, right, times))
                         if !defaulted
-                            && (t, m, p, right)
-                                == (theme, reduced_motion, pointer, right_primary) =>
+                            && (t, m, p, right, times)
+                                == (theme, reduced_motion, pointer, right_primary, timers) =>
                     {
                         self.wanted = None;
                         ""
@@ -784,6 +791,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         reduced_motion: bool,
         pointer: (settings::PointerSize, bool),
         right_primary: bool,
+        timers: settings::Timers,
         notice: &str,
     ) {
         let Some(client) = self.service.as_mut() else {
@@ -791,6 +799,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.reduced_motion = reduced_motion;
             self.pointer = pointer;
             self.settings.right_primary = right_primary;
+            self.settings.timers = timers;
             self.set_settings_notice(notice);
             return;
         };
@@ -799,14 +808,21 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return;
         }
         self.declined = false;
-        let choice = Some(Choice::Edit(theme, reduced_motion, pointer, right_primary));
+        let choice = Some(Choice::Edit(
+            theme,
+            reduced_motion,
+            pointer,
+            right_primary,
+            timers,
+        ));
         self.settings.undo = None;
-        match client.set_with_primary(
+        match client.set_all(
             self.service_now,
             theme,
             reduced_motion,
             pointer,
             right_primary,
+            timers,
         ) {
             Some((Kind::Set, frame)) => self.service_out = Some(frame),
             // A repeat of the change already in flight.
@@ -2002,6 +2018,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     on,
                     self.pointer,
                     self.settings.right_primary,
+                    self.settings.timers,
                     notice,
                 );
             }
@@ -2028,7 +2045,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=90 => return self.activate_setting(action),
+            64..=92 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
                 if let Some(line) = self.quantum.as_mut() {
                     if self.quantum_pending {
@@ -2105,6 +2122,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.reduced_motion,
                     self.pointer,
                     self.settings.right_primary,
+                    self.settings.timers,
                     UI.theme_changed,
                 );
             }
@@ -2123,6 +2141,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     motion,
                     (size, keep),
                     self.settings.right_primary,
+                    self.settings.timers,
                     UI.pointer_changed,
                 );
             }
@@ -2131,8 +2150,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.reduced_motion,
                 self.pointer,
                 !self.settings.right_primary,
+                self.settings.timers,
                 UI.pointer_changed,
             ),
+            SettingTarget::BlankTimer | SettingTarget::LockTimer => {
+                let timers = self.settings.timers;
+                self.change_setting(
+                    self.settings.theme(),
+                    self.reduced_motion,
+                    self.pointer,
+                    self.settings.right_primary,
+                    if target == SettingTarget::BlankTimer {
+                        timers.next_blank()
+                    } else {
+                        timers.next_lock()
+                    },
+                    UI.temporary,
+                );
+            }
             SettingTarget::KeepPointer => {
                 let (theme, motion, pointer) =
                     (self.settings.theme(), self.reduced_motion, self.pointer);
@@ -2141,6 +2176,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     motion,
                     (pointer.0, !pointer.1),
                     self.settings.right_primary,
+                    self.settings.timers,
                     UI.pointer_changed,
                 );
             }

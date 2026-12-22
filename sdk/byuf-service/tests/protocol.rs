@@ -1080,6 +1080,10 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
         version: 1,
         ..header(op::RECOVER, 0, 0)
     };
+    // The shell that did not get its message does not count as having allowed.
+    c.allow(ask::RECOVER, 0, 2, 1);
+    c.service.undelivered(SHELL);
+    assert_eq!(c.exact(recover, b""), no(Status::NotApproved));
     c.allow(ask::RECOVER, 0, 2, 1);
     let (r, _) = c.exact(recover, b"").unwrap();
     (c.handle, c.revision) = (r.handle, r.revision);

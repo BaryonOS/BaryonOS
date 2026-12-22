@@ -95,6 +95,11 @@ class BuildProfiles(unittest.TestCase):
                     self.assertEqual(record["message"]["message"], diagnostic)
                     self.assertIn("build", check["stderr"])
 
+    def test_optimised_host_checks_keep_assertions_and_overflow_checks(self):
+        self.assertEqual(update_gate.HOST_PROFILE, {
+            "CARGO_PROFILE_TEST_OPT_LEVEL": "3", "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+            "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true"})
+
     def test_signed_loader_requires_an_explicit_policy_profile(self):
         with self.assertRaisesRegex(ValueError, "no configured policy"):
             update_build.build(loader_feature="signed-boot")
@@ -116,10 +121,10 @@ class Layout(unittest.TestCase):
         successor[68:84] = b"\x02" * 16
         before = bytearray(disk.STORE_SIZE)
         before[:8] = disk.STORE_MAGIC
-        struct.pack_into("<IIQ", before, 8, 1, 0, 1)
-        struct.pack_into("<9I", before, 24, *disk.TABLE)
+        struct.pack_into("<IIQ", before, 8, disk.STORE_VERSION, 0, 1)
+        struct.pack_into(f"<{len(disk.TABLE)}I", before, 24, *disk.TABLE)
         after = bytearray(before)
-        struct.pack_into("<IIQ", after, 8, 1, 1, 2)
+        struct.pack_into("<IIQ", after, 8, disk.STORE_VERSION, 1, 2)
         at = disk.SLOT_B_MANIFEST * disk.SECTOR
         after[at:at + len(successor)] = successor
         start = disk.SLOT_B_IMAGE * disk.SECTOR
@@ -152,15 +157,17 @@ class Layout(unittest.TestCase):
         self.assertEqual(int(re.search(r"pub const MLDSA65_SIGNATURE: usize = (\d+);", core).group(1)),
                          disk.MLDSA_SIGNATURE_LEN)
         kernel = (ROOT / "kernel/src/m2/m3/update.rs").read_text()
-        self.assertEqual(int(re.search(r"const SECTORS: u64 = (\d+);", kernel).group(1)), disk.STORE_SECTORS)
+        self.assertEqual(int(re.search(r"const SECTORS: u64 = ([\d_]+);", kernel).group(1)), disk.SERVICE_SECTORS)
+        self.assertEqual(disk.RECOVERY_0_MANIFEST, disk.SERVICE_SECTORS)
         self.assertEqual(int(re.search(r"const CUT_AFTER_WRITES: u64 = (\d+);", kernel).group(1)), 64)
-        self.assertEqual(disk.STORE_SECTORS, 1 + 3 * (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS))
+        self.assertEqual(disk.HEADER_COPY, 1 + 6 * (disk.MANIFEST_SECTORS + disk.IMAGE_CAPACITY_SECTORS))
+        self.assertEqual(disk.STORE_SECTORS, disk.HEADER_COPY + 1)
 
     def test_header_parse_pins_the_table_and_hint(self):
         header = bytearray(disk.SECTOR)
         header[:8] = disk.STORE_MAGIC
-        struct.pack_into("<IIQ", header, 8, 1, 1, 7)
-        struct.pack_into("<9I", header, 24, *disk.TABLE)
+        struct.pack_into("<IIQ", header, 8, disk.STORE_VERSION, 1, 7)
+        struct.pack_into(f"<{len(disk.TABLE)}I", header, 24, *disk.TABLE)
         self.assertEqual(disk.parse_header(bytes(header)), {"active": 1, "generation": 7})
         wrong = bytearray(header)
         struct.pack_into("<I", wrong, 28, disk.SLOT_A_IMAGE + 1)
@@ -188,8 +195,8 @@ class Layout(unittest.TestCase):
     def test_analyse_and_region_helpers_on_a_synthetic_store(self):
         store = bytearray(disk.STORE_SIZE)
         store[:8] = disk.STORE_MAGIC
-        struct.pack_into("<IIQ", store, 8, 1, 0, 1)
-        struct.pack_into("<9I", store, 24, *disk.TABLE)
+        struct.pack_into("<IIQ", store, 8, disk.STORE_VERSION, 0, 1)
+        struct.pack_into(f"<{len(disk.TABLE)}I", store, 24, *disk.TABLE)
         image = bytes(range(256)) * 20  # 5120 bytes
         import hashlib
         manifest = bytearray(disk.MANIFEST_LEN)

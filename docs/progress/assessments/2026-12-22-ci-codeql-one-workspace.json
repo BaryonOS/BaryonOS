@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "67f59f78919cb9638fb052eddd681e13385283d1",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/codeql-one-workspace",
+  "task": "Analyse one joined Cargo workspace in the CodeQL Rust scan",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. CodeQL Rust scans load one joined Cargo workspace built only from committed dependency versions, including the vendored PDF crates that did not load before. The findings are the same. No criterion or acceptance requirement changes."
+}

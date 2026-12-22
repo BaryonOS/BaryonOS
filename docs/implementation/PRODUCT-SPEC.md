@@ -196,7 +196,7 @@ The comparison below is design work, not a measured user trial.
 | Interrupt and resume | Resume object, selection and edit; check permissions again | Resume activity with last step, windows and draft results | Restore full spatial panel layout |
 | Recover from an error | Open object history; restore version as a new revision | Restore the previous activity step, with consequences for linked results | Restore panel configuration or editing history of selected material |
 
-**Trade-off and choice.** Materiaal aligns most directly with ownership, app interchangeability and understandable permissions. Werk helps with long-running activities, but introduces an extra organisational layer early on. Atelier offers strong customisability, but requires more setup and can become restless or inconsistent. P2 implements Materiaal, with simple collections; no automatic combination of all three concepts. Activities and freer work surfaces remain later hypotheses, not extra P2 scope.
+**Trade-off and choice.** Materiaal aligns most directly with ownership, app interchangeability and understandable permissions. Werk helps with long-running activities, but introduces an extra organisational layer early on. Atelier offers strong customisability, but requires more setup and can become restless or inconsistent. P2 implements Materiaal, with simple collections; no automatic combination of all three concepts. Activities and freer work surfaces remain later hypotheses, not extra P2 scope. Since 22 December 2026 the resumption of activities is part of the product design, on top of Materiaal and not as a second way to organise work ([ADR-SYSTEM-LIFECYCLE-20261222](../decisions/ADR-SYSTEM-LIFECYCLE-20261222.md)).
 
 ### Comparison with familiar patterns
 

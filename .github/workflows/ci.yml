@@ -217,7 +217,7 @@ jobs:
         run: |
           mkdir -p build/coverage-raw/python
           python3 -m compileall -q tools tests userspace/tests experiments/quantum/native experiments/quantum/native/job experiments/ai/native-job .agents/skills/os-dev
-          # #494: three independent lanes run concurrently. tools/tests stays in the foreground:
+          # #494: independent lanes run concurrently. tools/tests n-z stays in the foreground:
           # a `&` job inherits ignored SIGINT/SIGQUIT, which test_roadmap_runner's signal test rejects.
           (
             set -e
@@ -238,11 +238,17 @@ jobs:
             coverage run --parallel-mode -m unittest discover -s tests -p 'test_document_session_*.py'
           ) >"$RUNNER_TEMP/python-lane-c.log" 2>&1 &
           lane_c=$!
+          (
+            set -e
+            coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_[a-m]*.py'
+          ) >"$RUNNER_TEMP/python-lane-d.log" 2>&1 &
+          lane_d=$!
           rc=0
-          coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_*.py' || rc=1
+          coverage run --parallel-mode -m unittest discover -s tools/tests -p 'test_[n-z]*.py' || rc=1
           wait "$lane_b" || rc=1
           wait "$lane_c" || rc=1
-          for lane in b c; do
+          wait "$lane_d" || rc=1
+          for lane in b c d; do
             echo "::group::lane-$lane"
             cat "$RUNNER_TEMP/python-lane-$lane.log" && rm -f "$RUNNER_TEMP/python-lane-$lane.log" || rc=1
             echo "::endgroup::"
@@ -276,8 +282,11 @@ jobs:
         run: |
           # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
           CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
-          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p update-tool --all-targets -- -D warnings
+            cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
+          # Thread contention for coverage counters made these crash tests take most of this step (#494).
+          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+            cargo +1.100.0 test --locked -p volume-core --test crash
+          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --all-targets -- -D warnings
           # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
           cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
           # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.

@@ -116,6 +116,66 @@ volumes matched byte for byte and all 16 user objects retained their
 contents and history. In-session retry failed. Personal profiles were outside this
 check.
 
+### Candidate display and lock timers (FR-S05, product task 310)
+
+[bc75f45b0](https://github.com/BaryonOS/BaryonOS/commit/bc75f45b03bcef071d291723bef9bf973a70e144)
+used a new ordinary boot disk with SHA-256
+`c6ab7379808091234bf9e23675b0bcf92797147db781e4f2138ccd18e331d8d8`:
+`native-window-session-net` on QEMU TCG, scale one, no NIC, a public guest.
+Each path below started from its own copy of the third cold boot. Settings
+opened by keyboard: F3, `blank`, Enter, then twelve tabs to **Blank screen**
+or thirteen to **Automatic lock**, and Enter for each next value.
+
+1. Set **Blank screen** to one minute. The screen turned black after 62
+   seconds without input. A click over a document only woke it. The next
+   click opened the document. After a second blank, Esc only woke it and
+   the next Esc closed the document. After S5 and a cold start the screen
+   turned black again. Shift woke it.
+2. Set **Blank screen** to one minute, keep the lock at five minutes and
+   leave a document open. The screen stayed black past the lock deadline, until 310 seconds without input.
+   Twelve frames captured after Esc held only black or lock-screen pixels
+   below the header. The document did not appear.
+3. Set **Automatic lock** to one minute and leave **Blank screen** off.
+   The lock screen appeared after 61 seconds and never turned black in
+   that time. A cold start kept the choice and locked again.
+
+Path 1 left all user objects unchanged, raised the settings generation by
+one and wrote schema 5. Its cold start left the volume byte-identical.
+Host tests cover a modifier key, pointer motion, a held button, blanking
+on the lock screen and refused timer values.
+
+Blanking paints black and does not power down the display. It does not
+lock. Pointer motion also wakes the screen, so a click after it is
+delivered. The lock has no off position, and no app can hold the screen on.
+Blanking is off by default. Older readers reject a valid schema 5 slot,
+including an inactive slot. Keep the compatible reader during rollback.
+A failed flush with these timers, physical displays and human
+accessibility were not tested.
+
+### Candidate idle dimming (FR-S05, product task 346)
+
+[cc0a1b4bf](https://github.com/BaryonOS/BaryonOS/commit/cc0a1b4bfadea02fdb443590645a27cfe0815157)
+used a new ordinary boot disk with SHA-256
+`8c532634922e5d4573118a5d30ae55f5b61e2fcea00ccb7d8a83bcb801cd3bc8`,
+with the guest, profile and Settings path of task 310. **Blank screen** was
+set to one minute.
+
+1. The screen dimmed after 46 seconds without input: sampled pixels below
+   the header had half their brightness. A click over a document opened it
+   at once and restored the screen.
+2. Without input the screen dimmed again after 46 seconds and turned black
+   after 61. Pointer motion restored full brightness.
+3. The three paths of task 310 were repeated on this disk. Blanking, waking
+   and the lock deadline kept their results.
+
+Dimming starts fifteen seconds before the screen turns black and has no
+setting of its own. With **Blank screen** off the screen never dims. It
+darkens the picture and does not control a backlight, so it shows no power
+saving. A host test covers unchanged blank and lock deadlines. Holding the
+screen on during a presentation needs product task 115, which does not
+exist yet, so that part of task 346 stays open. Physical displays and human
+accessibility were not tested.
+
 ### Candidate primary mouse button (FR-S03, case 085)
 
 [9af28f3a8](https://github.com/BaryonOS/BaryonOS/commit/9af28f3a842293d6e862a96dec80b97972a5cf5d)

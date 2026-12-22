@@ -10,7 +10,7 @@ use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
-pub use record::PointerSize;
+pub use record::{PointerSize, Timers};
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -163,6 +163,7 @@ const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
         ("Updates", Icon::Refresh),
     ]
 }
+const DISPLAY: usize = 3;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 pub const SELECTED: usize = PRIVACY;
@@ -179,6 +180,8 @@ pub enum Target {
     PointerSize,
     KeepPointer,
     PrimaryButton,
+    BlankTimer,
+    LockTimer,
     Reset,
     UndoReset,
     Access,
@@ -212,6 +215,8 @@ impl Target {
             Self::Reset => 88,
             Self::UndoReset => 89,
             Self::PrimaryButton => 90,
+            Self::BlankTimer => 91,
+            Self::LockTimer => 92,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -234,6 +239,8 @@ impl Target {
             88 => Self::Reset,
             89 => Self::UndoReset,
             90 => Self::PrimaryButton,
+            91 => Self::BlankTimer,
+            92 => Self::LockTimer,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -263,6 +270,8 @@ impl Target {
             Self::KeepPointer if pointer.1 => UI.keep_pointer_on,
             Self::KeepPointer => UI.keep_pointer,
             Self::PrimaryButton => UI.primary_left,
+            Self::BlankTimer => UI.blank_never,
+            Self::LockTimer => UI.lock_5,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
             Self::Access => UI.permissions,
@@ -284,7 +293,9 @@ impl Target {
             | Self::Motion
             | Self::KeepPointer
             | Self::PointerSize
-            | Self::PrimaryButton => Icon::Settings,
+            | Self::PrimaryButton
+            | Self::BlankTimer
+            | Self::LockTimer => Icon::Settings,
             Self::Reset | Self::UndoReset => Icon::Settings,
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
@@ -393,8 +404,20 @@ fn category_matches(index: usize, query: &str) -> bool {
     const NL: [(&str, Icon); 11] = categories(&DUTCH);
     matches(EN[index].0, query) || matches(NL[index].0, query)
 }
+/// Match the name of an action, independent of its current value.
+fn name_matches(label: &str, query: &str) -> bool {
+    matches(
+        label.split_once(" · ").map_or(label, |(name, _)| name),
+        query,
+    )
+}
 /// Direct titles, including Dutch "Over", precede indirect action matches.
 fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
+    let extra_display = !category_matches(DISPLAY, query)
+        && [&ENGLISH, &DUTCH]
+            .into_iter()
+            .flat_map(|labels| [labels.blank_never, labels.lock_5])
+            .any(|label| name_matches(label, query));
     let extra_accessibility = !category_matches(ACCESSIBILITY, query)
         && [&ENGLISH, &DUTCH].into_iter().any(|labels| {
             // Search the action, independent of the current toggle or size.
@@ -410,12 +433,7 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
                     labels.primary_left,
                 ]
                 .into_iter()
-                .any(|label| {
-                    matches(
-                        label.split_once(" · ").map_or(label, |(name, _)| name),
-                        query,
-                    )
-                })
+                .any(|label| name_matches(label, query))
         });
     let extra_privacy = !category_matches(PRIVACY, query)
         && [
@@ -438,6 +456,7 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         .chain(about_matches(query).then_some(CATEGORIES.len()))
         .chain(extra_privacy.then_some(PRIVACY))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
+        .chain(extra_display.then_some(DISPLAY))
 }
 pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
     navigation_matches(query).map(|index| {
@@ -469,6 +488,7 @@ fn matches(text: &str, query: &str) -> bool {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
     pub right_primary: bool,
+    pub timers: Timers,
     category: usize,
     theme: Theme,
     focus_visible: bool,
@@ -483,6 +503,7 @@ impl Settings {
     pub const fn new() -> Self {
         Self {
             right_primary: false,
+            timers: Timers::DEFAULT,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -528,7 +549,7 @@ impl Settings {
         }
         match self.category {
             0 => UI.session_controls,
-            3 => UI.display_scope,
+            DISPLAY => UI.display_scope,
             4 => UI.apps_scope,
             5 => UI.profile_scope,
             6 => UI.storage_scope,
@@ -552,7 +573,7 @@ impl Settings {
                 Target::Shutdown,
                 Target::Restart,
             ],
-            3 => &[Target::Theme],
+            DISPLAY => &[Target::Theme, Target::BlankTimer, Target::LockTimer],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
             ACCESSIBILITY => &[
@@ -606,6 +627,19 @@ impl Settings {
                 bounds: physical(area, scale, l.bounds(target, row, rows)),
                 label: match target {
                     Target::PrimaryButton if self.right_primary => UI.primary_right,
+                    Target::BlankTimer => match self.timers.blank_minutes() {
+                        0 => UI.blank_never,
+                        1 => UI.blank_1,
+                        5 => UI.blank_5,
+                        15 => UI.blank_15,
+                        _ => UI.blank_60,
+                    },
+                    Target::LockTimer => match self.timers.lock_minutes() {
+                        1 => UI.lock_1,
+                        5 => UI.lock_5,
+                        15 => UI.lock_15,
+                        _ => UI.lock_60,
+                    },
                     _ => target.label(self.theme, view.reduced_motion, view.pointer),
                 },
                 icon: match target {
@@ -899,7 +933,11 @@ impl Client {
     pub fn right_primary(&self) -> bool {
         self.committed.is_some_and(record::Settings::right_primary)
     }
-    /// Editing the original settings leaves the confirmed primary button unchanged.
+    pub fn timers(&self) -> Timers {
+        self.committed
+            .map_or(Timers::DEFAULT, record::Settings::timers)
+    }
+    /// Editing the original settings leaves the other confirmed choices unchanged.
     pub fn set(
         &mut self,
         now: u64,
@@ -907,17 +945,25 @@ impl Client {
         reduced_motion: bool,
         pointer: (PointerSize, bool),
     ) -> Option<(Kind, [u8; proto::SIZE])> {
-        self.set_with_primary(now, theme, reduced_motion, pointer, self.right_primary())
+        self.set_all(
+            now,
+            theme,
+            reduced_motion,
+            pointer,
+            self.right_primary(),
+            self.timers(),
+        )
     }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.
-    pub(super) fn set_with_primary(
+    pub(super) fn set_all(
         &mut self,
         now: u64,
         theme: Theme,
         reduced_motion: bool,
         pointer: (PointerSize, bool),
         right_primary: bool,
+        timers: Timers,
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
@@ -935,7 +981,8 @@ impl Client {
             .ok()?
             .with_contrast(contrast)
             .with_pointer(pointer.0, pointer.1)
-            .with_right_primary(right_primary);
+            .with_right_primary(right_primary)
+            .with_timers(timers);
         self.set_record(now, desired)
             .map(|frame| (Kind::Set, frame))
     }

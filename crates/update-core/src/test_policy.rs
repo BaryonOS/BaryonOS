@@ -44,6 +44,16 @@ pub fn verify_manifest(bytes: &[u8; MANIFEST_LEN]) -> Result<Manifest, Reject> {
     TrustPolicy::new(&SIGNERS)?.verify_manifest(bytes)
 }
 
+/// The same TEST signers for an `ENROLL` record.
+pub fn verify_enrollment(file: &[u8]) -> Result<crate::enroll::Enrollment, Reject> {
+    TrustPolicy::new(&SIGNERS)?.verify_enrollment(file)
+}
+
+/// The same TEST signers for a manifest of the recovery role.
+pub fn verify_recovery(bytes: &[u8; MANIFEST_LEN]) -> Result<Manifest, Reject> {
+    TrustPolicy::new(&SIGNERS)?.verify_role(bytes, crate::TARGET_RECOVERY)
+}
+
 /// B04 TEST root for signed policy envelopes: the public synthetic root of the
 /// policy fixtures (`examples/policy_probe_fixtures.rs`). Never a release root.
 #[cfg(feature = "experimental-policy-test")]

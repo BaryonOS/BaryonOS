@@ -68,6 +68,8 @@ KEYRING_FEATURES = ("native-keyring", *(f"test-keyring-{case}" for case in KEYRI
 UPDATE_FEATURES = ("native-update", "test-update-cut", "native-update-policy-probe")
 # B03 P1 product trial loaders (ADR-B03-PRODUCT-TPM-20261217): TEST-signed slots, no floor writes.
 PRODUCT_LOADERS = ("product-boot-test", "product-tpm-fault-test")
+# The same decision in front of a product desktop image, which comes from a signed slot.
+SIGNED_DESKTOP_LOADER = "signed-desktop-test"
 # B04 TEST policy ingress loader: signers from a signed ESP policy envelope.
 POLICY_LOADERS = ("policy-ingress-test",)
 NETWORK_SYSTEM_FEATURES = ("native-system-net", "test-system-net-recover")
@@ -426,9 +428,10 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
                 else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
-        if loader_feature not in (None,wanted):
+        signed = loader_feature == SIGNED_DESKTOP_LOADER and kernel_feature in PRODUCT_DISPLAY_FEATURES
+        if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
-        loader_feature=wanted
+        loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted
     elif kernel_feature == "native-dispi-probe":
         if loader_feature not in (None, "desktop-mode"):
             raise ValueError("DISPI mode-set fixture requires the 1280x720 desktop-mode loader")
@@ -441,7 +444,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         if loader_feature not in (None, "framebuffer"):
             raise ValueError("Framebuffer transport requires its paired loader")
         loader_feature = "framebuffer"
-    elif loader_feature in ("graphics-g0", "framebuffer", "desktop-mode", "desktop-hidpi", "desktop-product"):
+    elif loader_feature in ("graphics-g0", "framebuffer", "desktop-mode", "desktop-hidpi", "desktop-product", SIGNED_DESKTOP_LOADER):
         raise ValueError("Graphics loader requires a matching framebuffer kernel")
     if kernel_feature not in HWINV_FEATURES and set(HWINV_FEATURES) & set((kernel_feature or "").split(",")):
         raise ValueError("native-hw-inventory is a single-feature profile")
@@ -910,7 +913,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     esp = BUILD / "esp"
     (esp / "EFI/BOOT").mkdir(parents=True, exist_ok=True)
     shutil.copy2(loader, esp / "EFI/BOOT/BOOTX64.EFI")
-    if loader_feature in ("signed-boot-test", "signed-policy-probe-test", *PRODUCT_LOADERS, *POLICY_LOADERS):
+    if loader_feature in ("signed-boot-test", "signed-policy-probe-test", SIGNED_DESKTOP_LOADER, *PRODUCT_LOADERS, *POLICY_LOADERS):
         # B03: the signed loader only boots from the slot store; leave no
         # unsigned fallback target on the ESP at all.
         (esp / "kernel.elf").unlink(missing_ok=True)
@@ -924,7 +927,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test", *PRODUCT_LOADERS, *POLICY_LOADERS])
+    parser.add_argument("--loader-feature", choices=["test-ebs-retry", "graphics-g0", "framebuffer", "signed-boot-test", "signed-policy-probe-test", "signed-boot", "smp-handoff", "hw-inventory", "tpm-loader-probe-test", "tpm-hauth-verify-test", "tpm-hauth-provision-test", SIGNED_DESKTOP_LOADER, *PRODUCT_LOADERS, *POLICY_LOADERS])
     parser.add_argument("--image-version", type=int, help="B03: NOS_IMAGE_VERSION of an update kernel")
     parser.add_argument("--kernel-feature", choices=KERNEL_FEATURES)
     args = parser.parse_args()

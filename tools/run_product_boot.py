@@ -2,14 +2,19 @@
 """B03 P1 native cases (ADR-B03-PRODUCT-TPM-20261217): the product trial
 loader (`product-boot-test`) classifies the TPM, decides with
 `update_core::trial::product_step` and boots only the slot at the UEFI floor.
-Recovery slots arrive with P2, so every restricted row halts.
+When no release slot may run, it boots the lowest qualifying signed recovery
+image (ADR-B03-RECOVERY-SLOTS-20261222) or halts. The TEST recovery image is the
+healthy M1 kernel under the recovery role: it shows the boot path, not a
+recovery environment.
 
 One disposable QEMU boot per case, on a freshly packed slot store. The floor-1
 variable store is seeded by a real boot of the TEST loader (`signed-boot-test`)
 on slot A v1; `nvram-reset` keeps the fresh template. Each case passes only on
 the exact ordered loader/kernel markers and the raw exit, plus three no-write
 oracles: the store bytes, the floor-variable records in OVMF_VARS and, where a
-swtpm is attached, the `tpm_seed.observe` NV facts before and after.
+swtpm is attached, the `tpm_seed.observe` NV facts before and after, with the
+contents of the update indices. The endorsement key Name in an `ENROLL` record
+is computed by `tpm_seed`, not by the loader's code.
 Public TEST keys only; QEMU/TCG only."""
 from __future__ import annotations
 import argparse
@@ -34,12 +39,20 @@ FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
+LOST_A = "BOOT:SLOT:A:REJECTED:DIGEST"
+EMPTY_R0, EMPTY_R1 = ("BOOT:RECOVERY:0:REJECTED:FORMAT", "BOOT:RECOVERY:1:REJECTED:FORMAT")
+REQUIRED = "BOOT:RECOVERY:REQUIRED"
 SEED = ("BOOT:FLOOR:0", EMPTY_B, "BOOT:SLOT:A:VERSION:1")
 FLOOR_1 = ("BOOT:FLOOR:1", "BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1")
 # loader: which ESP; slots: packed regions (k2 is a test-panic kernel, a
 # signed but broken release); active: header hint; mutate: host tampering;
-# floor: seeded floor (None = fresh template); tpm: attach a swtpm; lines:
-# exact loader lines; boots: whether the healthy v1 kernel must run.
+# recovery: recovery slots 0 and 1 (r1 to r3; m2 is the broken release k2, which
+# must never run from there);
+# floor: seeded floor (None = fresh template); tpm: attach a swtpm, or the name
+# of its `tpm_seed` seed; enroll: the ENROLL record on the ESP, naming this TPM
+# ("own"), another one ("other") or with one changed signature byte ("forged");
+# rng: a virtio-rng device; lines: exact loader lines; boots: whether the healthy
+# v1 kernel must run.
 CASES = {
     "absent": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=False,
                    lines=(EMPTY_B, "BOOT:TPM:ABSENT", *FLOOR_1), boots=True),
@@ -47,16 +60,87 @@ CASES = {
                                 lines=("BOOT:TPM:ABSENT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1), boots=True),
     "floor-slot-lost": dict(loader="product", slots=("a", "b"), active="A", mutate=[("flip_image", "A", 1000)],
                             floor=1, tpm=False,
-                            lines=("BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:TPM:ABSENT", "BOOT:FAIL:NO_VALID_SLOT",
-                                   "BOOT:RECOVERY:REQUIRED"), boots=False),
+                            lines=(LOST_A, EMPTY_R0, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:NO_VALID_SLOT", REQUIRED),
+                            boots=False),
     "nvram-reset": dict(loader="product", slots=("a",), active="A", mutate=[], floor=None, tpm=False,
-                        lines=(EMPTY_B, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING",
-                               "BOOT:RECOVERY:REQUIRED"), boots=False),
+                        lines=(EMPTY_B, EMPTY_R0, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING",
+                               REQUIRED), boots=False),
     "extend-fail": dict(loader="fault", slots=("a",), active="A", mutate=[], floor=1, tpm=True,
                         lines=(EMPTY_B, "BOOT:TPM:FAULT", *FLOOR_1, "BOOT:FAIL:TPM_EXTEND"), boots=False),
     "unenrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=True,
-                       lines=(EMPTY_B, "BOOT:FAIL:TPM_UNENROLLED", "BOOT:RECOVERY:REQUIRED"), boots=False),
+                       lines=(EMPTY_B, EMPTY_R0, EMPTY_R1, "BOOT:FAIL:TPM_UNENROLLED", REQUIRED), boots=False),
+    # The lowest qualifying version runs, not the first slot or the newest.
+    "recovery-lowest": dict(loader="product", slots=("a", "b"), active="A", mutate=[("flip_image", "A", 1000)],
+                            floor=1, tpm=False, recovery=("r3", "r2"),
+                            lines=(LOST_A, "BOOT:TPM:ABSENT", "BOOT:FAIL:NO_VALID_SLOT",
+                                   "BOOT:MODE:RECOVERY:SLOT:1:VERSION:2"), boots=True),
+    # r3 has the size of a desktop image.
+    "recovery-damaged": dict(loader="product", slots=("a",), active="A",
+                             mutate=[("flip_image", "A", 1000), ("flip_image", "recovery-0", 1000)],
+                             floor=1, tpm=False, recovery=("r2", "r3"),
+                             lines=(LOST_A, EMPTY_B, "BOOT:RECOVERY:0:REJECTED:DIGEST", "BOOT:TPM:ABSENT",
+                                    "BOOT:FAIL:NO_VALID_SLOT", "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), boots=True),
+    "recovery-nvram-reset": dict(loader="product", slots=("a",), active="A", mutate=[], floor=None, tpm=False,
+                                 recovery=("r2",),
+                                 lines=(EMPTY_B, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING",
+                                        "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # An ordinary boot neither runs nor reports a recovery slot, even a damaged one.
+    "recovery-unused": dict(loader="product", slots=("a",), active="A", mutate=[("flip_image", "recovery-1", 1000)],
+                            floor=1, tpm=False, recovery=("r3", "r2"),
+                            lines=(EMPTY_B, "BOOT:TPM:ABSENT", *FLOOR_1), boots=True),
+    # The first header, which the update service may write, is lost: its copy still leads to recovery.
+    "recovery-header-lost": dict(loader="product", slots=("a",), active="A",
+                                 mutate=[("flip_header",), ("flip_image", "A", 1000)], floor=1, tpm=False,
+                                 recovery=("r2",),
+                                 lines=("BOOT:HEADER:REJECTED:FORMAT", LOST_A, EMPTY_B, EMPTY_R1, "BOOT:TPM:ABSENT",
+                                        "BOOT:FAIL:NO_VALID_SLOT", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # Below the compiled-in minimum, which an NVRAM reset cannot lower.
+    "recovery-old": dict(loader="product", slots=("a",), active="A", mutate=[], floor=None, tpm=False,
+                         recovery=("r1",),
+                         lines=(EMPTY_B, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING", REQUIRED),
+                         boots=False),
+    # A release image (here a rejected trial) and a recovery image, each correctly signed, in the other's place.
+    "recovery-wrong-role": dict(loader="product", slots=("a",), active="A", mutate=[("place", "A", "r2")],
+                                floor=1, tpm=False, recovery=("m2",),
+                                lines=("BOOT:SLOT:A:REJECTED:FORMAT", EMPTY_B, EMPTY_R0, EMPTY_R1, "BOOT:TPM:ABSENT",
+                                       "BOOT:FAIL:NO_VALID_SLOT", REQUIRED), boots=False),
+    "recovery-unenrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=True,
+                                recovery=("r2",),
+                                lines=(EMPTY_B, EMPTY_R1, "BOOT:FAIL:TPM_UNENROLLED",
+                                       "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    "recovery-extend-fail": dict(loader="fault", slots=("a",), active="A", mutate=[("flip_image", "A", 1000)],
+                                 floor=1, tpm=True, recovery=("r2",),
+                                 lines=(LOST_A, EMPTY_B, EMPTY_R1, "BOOT:TPM:FAULT", "BOOT:FAIL:NO_VALID_SLOT",
+                                        "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
+    # REL-05 section 10.5: an ENROLL record on the ESP, and the proof that this TPM is the enrolled one.
+    "enrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
+                     enroll="own", rng=True, lines=(EMPTY_B, *FLOOR_1), boots=True),
+    # Only a verified identity may start a trial, and not without an installed recovery image.
+    "enrolled-trial-held": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
+                                tpm="update-provisioned", enroll="own", rng=True,
+                                lines=(*FLOOR_1, "BOOT:RECOVERY:NOT_INSTALLED:2"), boots=True),
+    "enrolled-cleared": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-cleared",
+                             enroll="own", rng=True, recovery=("r2",),
+                             lines=(EMPTY_B, EMPTY_R1, "BOOT:TPM:ANCHOR_LOST", "BOOT:FAIL:TPM_ANCHOR",
+                                    "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # The replacement TPM holds the same indices with the same contents: they are no evidence of identity.
+    "enrolled-replaced": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
+                              enroll="other", rng=True, recovery=("r2",),
+                              lines=(EMPTY_B, EMPTY_R1, "BOOT:FAIL:TPM_IDENTITY",
+                                     "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    "enrolled-forged": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm="update-provisioned",
+                            enroll="forged", rng=True,
+                            lines=("BOOT:ENROLL:REJECTED:SIGNATURE", EMPTY_B, EMPTY_R0, EMPTY_R1,
+                                   "BOOT:FAIL:TPM_IDENTITY", REQUIRED), boots=False),
+    # Without firmware entropy there is no proof; the TPM is not used and no trial starts.
+    "enrolled-no-rng": dict(loader="product", slots=("a", "b"), active="B", mutate=[], floor=1,
+                            tpm="update-provisioned", enroll="own",
+                            lines=("BOOT:TPM:FAULT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1), boots=True),
+    "enrolled-absent": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=False, enroll="other",
+                            lines=(EMPTY_B, "BOOT:TPM:ABSENT:ENROLLED", *FLOOR_1), boots=True),
 }
+# Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
+DESKTOP_IMAGE = 6 * 1024 * 1024
 LOADERS = {"test": "signed-boot-test", "product": "product-boot-test", "fault": "product-tpm-fault-test"}
 
 
@@ -119,6 +203,10 @@ def prepare(env) -> None:
         ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST",
                        "--image", str(OUT / f"k{version}.elf"), "--version", str(version),
                        "--out", str(OUT / f"m{version}.bin"))
+    healthy = (OUT / "k1.elf").read_bytes()
+    for version in (1, 2, 3):
+        (OUT / f"r{version}.elf").write_bytes(healthy.ljust(DESKTOP_IMAGE, b"\0") if version == 3 else healthy)
+        sign(env, f"r{version}", version, "recovery")
 
 
 def pack(env, path, slots, active) -> None:
@@ -130,12 +218,44 @@ def pack(env, path, slots, active) -> None:
     ru.update_tool(env, *args)
 
 
-def boot(name, loader, state_dir, qemu, env, tpm_control=None):
+def sign(env, name: str, version: int, role: str = "release") -> None:
+    """OUT/<name>.elf to the TEST-signed manifest OUT/<name>.bin."""
+    ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST", "--role", role,
+                   "--image", str(OUT / f"{name}.elf"), "--version", str(version), "--out", str(OUT / f"{name}.bin"))
+
+
+def place(store: bytearray, region: str, name: str) -> None:
+    """Write a signed bundle into any region, as an attacker with the disk can."""
+    manifest, image = ("m2.bin", "k2.elf") if name == "m2" else (f"{name}.bin", f"{name}.elf")
+    for sector, size, file in zip(disk.REGIONS[region], (disk.MANIFEST_SECTORS * disk.SECTOR, disk.MAX_IMAGE_LEN),
+                                  (manifest, image)):
+        start = sector * disk.SECTOR
+        store[start:start + size] = (OUT / file).read_bytes().ljust(size, b"\0")
+
+
+def enroll(env, state_dir, which: str, directory) -> bytes:
+    """A signed ENROLL record for the TPM in `directory`, or for another one."""
+    own = directory is not None and which != "other"
+    name = tpm_seed.ek_name(*run_tpm.swtpm(), directory if own else run_tpm.fresh_state())
+    path = state_dir / "ENROLL"
+    ru.update_tool(env, "enroll", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST",
+                   "--ek-name", name.hex(), "--serial", "1", "--min-floor", "1", "--out", str(path))
+    record = bytearray(path.read_bytes())
+    if which == "forged":
+        record[-1] ^= 1
+    return bytes(record)
+
+
+def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, rng=False):
     run_dir = OUT / "run" / f"{name}-{uuid.uuid4().hex[:8]}"
     run_dir.mkdir(parents=True)
     shutil.copytree(OUT / f"esp-{loader}", run_dir / "esp")
     shutil.copy2(firmware()[0], run_dir / "OVMF_CODE.fd")
+    if enrollment is not None:
+        (run_dir / "esp/ENROLL").write_bytes(enrollment)
     args = ru.qemu_command(qemu, run_dir, state_dir)
+    if rng:
+        args += ["-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0"]
     if tpm_control is not None:
         args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
                  "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]
@@ -167,7 +287,13 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
     state_dir.mkdir(parents=True)
     pack(env, state_dir / "store.img", case["slots"], case["active"])
     store = bytearray((state_dir / "store.img").read_bytes())
-    ru.mutate(store, case["mutate"])
+    for index, image in enumerate(case.get("recovery", ())):
+        place(store, f"recovery-{index}", image)
+    for step in case["mutate"]:
+        if step[0] == "place":
+            place(store, *step[1:])
+        else:
+            ru.mutate(store, [step])
     (state_dir / "store.img").write_bytes(store)
     vars_path = state_dir / "OVMF_VARS.fd"
     if case["floor"] is None:
@@ -179,14 +305,19 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
         timezone.utc).isoformat(), source_sha256=frozen, expected=expected_lines(case["lines"], case["boots"]),
         floor_records_before=[[s, a, d.hex()] for s, a, d in floor_records(vars_before)], passed=False)
     try:
+        directory = run_tpm.fresh_state() if case["tpm"] else None
+        if isinstance(case["tpm"], str):
+            tpm_seed.seed(*run_tpm.swtpm(), directory, case["tpm"])
+        options = dict(rng=case.get("rng", False))
+        if "enroll" in case:
+            options["enrollment"] = enroll(env, state_dir, case["enroll"], directory)
         if case["tpm"]:
-            directory = run_tpm.fresh_state()
             report["tpm_before"] = tpm_seed.snapshot(*run_tpm.swtpm(), directory)
             with run_tpm.backend(report, directory) as control:
-                report.update(boot(name, case["loader"], state_dir, qemu, env, control))
+                report.update(boot(name, case["loader"], state_dir, qemu, env, control, **options))
             report["tpm_after"] = tpm_seed.snapshot(*run_tpm.swtpm(), directory)
         else:
-            report.update(boot(name, case["loader"], state_dir, qemu, env))
+            report.update(boot(name, case["loader"], state_dir, qemu, env, **options))
         after, vars_after = (state_dir / "store.img").read_bytes(), vars_path.read_bytes()
         report.update(store_sha256=disk.sha256(after), store_unchanged=after == bytes(store),
                       floor_records_after=[[s, a, d.hex()] for s, a, d in floor_records(vars_after)])

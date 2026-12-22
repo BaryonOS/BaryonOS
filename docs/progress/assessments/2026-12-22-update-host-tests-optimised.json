@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "53f31dec4e1db54281215b8f78298d82a615d5b8",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/update-host-tests-optimised",
+  "task": "Compile the update host tests with optimisation",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The exhaustive host tests of update-core and update-tool are compiled with optimisation level 3, with debug assertions and overflow checks on. The same 112 tests run. No criterion or acceptance requirement changes."
+}

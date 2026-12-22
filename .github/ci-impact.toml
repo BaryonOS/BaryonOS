@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 43
+revision = 44
 
 [policy]
 mode = "select"
@@ -619,6 +619,22 @@ variant = [
   { id = "volume", check_name = "kvm-pilot-volume", matrix = { gate = "volume" }, evidence = ["kvm-pilot-volume"] },
   { id = "window", check_name = "kvm-pilot-window", matrix = { gate = "window" }, evidence = ["kvm-pilot-window"] },
 ]
+
+[[workflow]]
+# Manual replay of one test before and after a commit on main; never a gate, never selected.
+path = ".github/workflows/test-replay.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch"]
+obligation = []
+
+[[workflow.job]]
+id = "test-replay"
+class = "manual"
+activation = "dispatch"
+condition = "${{ github.ref == 'refs/heads/main' }}"
+timeout_minutes = 45
+evidence = []
 
 [[workflow]]
 path = ".github/workflows/materiaal-probe.yml"
@@ -1741,9 +1757,10 @@ evidence = ["s08-storage-resilience-report"]
 path = ".github/workflows/volume-acceptance.yml"
 owner = "ci-owner"
 granularity = "workflow"
-events = ["workflow_dispatch", "pull_request", "merge_group"]
+events = ["workflow_dispatch", "pull_request", "merge_group", "push"]
 obligation = [{ cite = "docs/PROGRESS.md:94", anchor = "Space reuse and scalable volumes**" }, { cite = "tests/test_ci_workflows.py:1160", anchor = "self.workflows[\".github/workflows/volume-acceptance.yml\"][\"jobs\"][\"m6e\"]" }]
 trigger.pull_request = { paths = ["tools/**", "kernel/**", "boot/**", "userspace/**", "services/**", "drivers/**", "crates/**", ".cargo/**", "sdk/**", "ui/**", "experiments/**", "tests/**", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".github/workflows/volume-acceptance.yml", ".github/actions/**", ".github/actions/preserve-evidence/**"] }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
 [[workflow.job]]
