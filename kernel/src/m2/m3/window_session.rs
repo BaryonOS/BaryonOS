@@ -7,6 +7,9 @@ use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
+#[cfg(feature = "test-window-session-net-recovery")]
+#[path = "window_faults.rs"]
+mod faults;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_net.rs"]
 mod net;
@@ -1377,6 +1380,8 @@ pub(super) fn poll(s: &mut State) {
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "test-window-session-net-recovery")]
+    faults::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.

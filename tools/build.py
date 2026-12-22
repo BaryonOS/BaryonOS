@@ -89,8 +89,12 @@ WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
 # ADR-AUTOMATIC-RESET-20261222 TEST: the product net profile whose session fails on its own.
 WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
+# ADR-SERVICE-RECOVERY-20261222 TEST: the product net profile with host-chosen process faults.
+# It takes the product loader, because the comparison with the product image needs an equal one.
+WINDOW_RECOVERY_FEATURE = "test-window-session-net-recovery"
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
-                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE)
+                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
+                       WINDOW_RECOVERY_FEATURE)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -413,7 +417,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # #1209 slice 1: the product images (net, apps) select the best approved
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
-                else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
+                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
                   and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
