@@ -639,6 +639,14 @@ fn a_restore_needs_the_users_permission() {
     assert!(c.raw(SHELL, TAG, &yes.encode()[..HEADER - 1]).is_none());
     let long = [&yes.encode()[..], b"x"].concat();
     assert!(c.raw(SHELL, TAG, &long).is_none());
+    let odd = Header { offset: 1, ..yes };
+    assert!(c.raw(SHELL, TAG, &odd.encode()).is_none());
+    let odd = Header {
+        total: n,
+        offset: 1,
+        ..header(op::ASKED, 0, 0)
+    };
+    assert_eq!(c.exact(odd, b""), no(Status::Invalid));
     for (number, answer) in [
         (n + 1, outcome::ALLOWED),
         (0, outcome::ALLOWED),
@@ -734,6 +742,9 @@ fn a_question_ends_with_what_it_is_about() {
             // Allowed and not used yet.
             if i != 5 {
                 let n = c.allow(kind, FIRST, c.revision, version);
+                // A reminder names it, so that a shell that has ended is found.
+                c.service.remind();
+                assert_eq!(c.question(), Some((0, n, [0; 3], 0, vec![])), "end {i}");
                 end(&mut c);
                 assert_eq!(c.asked(n), outcome::WITHDRAWN, "end {i}");
                 assert_eq!(c.question(), None);
@@ -800,8 +811,26 @@ fn without_a_shell_nobody_can_allow_anything() {
         revision: 0,
     };
     c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let older = c.list(0).3[0];
     let refused = Err(Status::NotApproved as u8);
     assert_eq!(c.ask(ask::EXPORT, 0, 0, 0), refused);
+    assert_eq!(c.ask(ask::RESTORE, 0, 0, older), refused);
+    // No answer counts, and the restore itself is refused. The runtime
+    // delivers no message without a sender.
+    let yes = Header {
+        total: 1,
+        ..header(op::ANSWER, outcome::ALLOWED, 0)
+    };
+    assert!(c.raw(SHELL, TAG, &yes.encode()).is_none());
+    let restore = Header {
+        version: older,
+        ..header(op::RESTORE, 0, 0)
+    };
+    assert_eq!(c.call(restore, b""), no(Status::NotApproved));
+    let revision = c.revision;
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.ask(ask::RECOVER, 0, revision, older), refused);
     assert!(c.service.question().is_none());
 }
 
