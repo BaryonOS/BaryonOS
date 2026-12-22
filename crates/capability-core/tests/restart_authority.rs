@@ -1,8 +1,9 @@
 //! No right survives the exit and replacement of a process, a close or a
-//! revocation. Every word of at most `DEPTH` operations runs on the real
-//! engine, for each kind of object, next to an independent ledger of the
-//! handles that were ever issued. After each step every one of them is tried
-//! under every running process; only what the ledger still holds may work.
+//! revocation. Every sequence of at most `DEPTH` operations, each with any
+//! working handle, runs on the real engine for each kind of object, next to an
+//! independent ledger of the handles that were ever issued. After each step,
+//! also a refused one, every one of them is tried under every running process;
+//! only what the ledger still holds may work.
 //!
 //! Bounded: three processes, two of which create, and one object kind at a
 //! time. Handles in messages are covered by `exhaustive_revocation.rs`. The
@@ -66,6 +67,7 @@ const SCOPE: BlockScope = BlockScope {
     sector_count: 1,
 };
 
+/// `Create` and `Replace` name a process, the others a grant in the ledger.
 #[derive(Clone, Copy, Debug)]
 enum Op {
     Create(usize),
@@ -76,21 +78,6 @@ enum Op {
     Replace(usize),
 }
 use Op::*;
-const OPS: [Op; 13] = [
-    Create(0),
-    Create(1),
-    Pass(0, 1),
-    Pass(1, 0),
-    Pass(1, 2),
-    Revoke(0),
-    Revoke(1),
-    Close(0),
-    Close(1),
-    Close(2),
-    Replace(0),
-    Replace(1),
-    Replace(2),
-];
 
 #[derive(Clone, Copy)]
 struct Grant {
@@ -143,10 +130,15 @@ impl State {
         .unwrap();
         self.last_pid
     }
-    /// The newest working handle of a process.
-    fn held(&self, i: usize) -> Option<usize> {
-        let mine = |g: &Grant| g.works && g.pid == self.pids[i];
-        self.ledger.iter().rposition(mine)
+    /// Every step from here: with each working handle, not only the newest.
+    fn steps(&self) -> Vec<Op> {
+        let mut steps = vec![Create(0), Create(1), Replace(0), Replace(1), Replace(2)];
+        for (at, g) in self.ledger.iter().enumerate().filter(|(_, g)| g.works) {
+            steps.extend([Revoke(at), Close(at)]);
+            let others = (0..3).filter(|&to| self.pids[to] != g.pid);
+            steps.extend(others.map(|to| Pass(at, to)));
+        }
+        steps
     }
     /// Ends each grant that has, among itself and its ancestors, a match.
     fn end(&mut self, matches: impl Fn(usize, &Grant) -> bool) {
@@ -160,17 +152,22 @@ impl State {
             }
         }
     }
-    /// False: refused, as the ledger expects, or nothing to do.
+    /// False: refused, as the ledger expects.
     fn step(&mut self, kind: &Kind, op: Op) -> bool {
         self.trace.push(op);
         let passable = kind.right & ALL_RIGHTS != 0;
-        let (Create(i) | Pass(i, _) | Revoke(i) | Close(i) | Replace(i)) = op;
-        let (pid, held) = (self.pids[i], self.held(i));
-        match (op, held) {
-            (Create(_), None) => {
+        let pid = match op {
+            Create(i) | Replace(i) => self.pids[i],
+            Pass(at, _) | Revoke(at) | Close(at) => self.ledger[at].pid,
+        };
+        match op {
+            Create(_) => {
                 let live = self.ledger.iter().filter(|g| g.works);
                 let roots: BTreeSet<_> = live.map(|g| g.root).collect();
-                let free = roots.len() < kind.max;
+                let own = |g: &&Grant| g.works && g.pid == pid && g.parent.is_none();
+                let owned = self.ledger.iter().filter(own).count();
+                let free = roots.len() < kind.max
+                    && (kind.name != "endpoint" || owned < MAX_OWNED_ENDPOINTS);
                 let child = if kind.right == KILL {
                     self.register()
                 } else {
@@ -187,7 +184,7 @@ impl State {
                     works: true,
                 });
             }
-            (Pass(_, to), Some(at)) => {
+            Pass(at, to) => {
                 let (g, to) = (self.ledger[at], self.pids[to]);
                 let rights = kind.right | if passable { PASSED } else { 0 };
                 let made = self.engine.bootstrap_delegate(pid, g.raw, to, rights);
@@ -200,7 +197,7 @@ impl State {
                     ..g
                 });
             }
-            (Revoke(_), Some(at)) => {
+            Revoke(at) => {
                 let done = self.engine.revoke(pid, self.ledger[at].raw);
                 assert_eq!(done.is_ok(), passable, "{} {:?}", kind.name, self.trace);
                 if !passable {
@@ -210,7 +207,7 @@ impl State {
                 self.end(|a, _| a == at);
                 self.ledger[at].works = true;
             }
-            (Close(_), Some(at)) => {
+            Close(at) => {
                 self.engine.close(pid, self.ledger[at].raw).unwrap();
                 self.ledger[at].works = false;
                 if kind.name == "endpoint" && self.ledger[at].parent.is_none() {
@@ -218,7 +215,7 @@ impl State {
                     self.end(|a, _| a == at);
                 }
             }
-            (Replace(_), _) => {
+            Replace(i) => {
                 self.engine.exit(pid).unwrap();
                 let mut orphans = [0; MAX_PROCESS_OBJECTS];
                 let count = self.engine.orphans(&mut orphans);
@@ -229,7 +226,6 @@ impl State {
                 self.end(|_, g| g.pid == pid);
                 self.pids[i] = self.register();
             }
-            _ => return false,
         }
         true
     }
@@ -245,11 +241,12 @@ impl State {
             }
         }
         if kind.right & ALL_RIGHTS == 0 {
-            let live = self.ledger.iter().filter(|g| g.works).count();
+            let live = self.ledger.iter().filter(|g| g.works);
+            let holders: BTreeSet<_> = live.clone().map(|g| g.pid).collect();
             let found = self
                 .engine
                 .right_holders(kind.right, &mut [0; MAX_PROCESSES]);
-            assert_eq!(found, (live, live), "{at}");
+            assert_eq!(found, (holders.len(), live.count()), "{at}");
         }
     }
 }
@@ -257,13 +254,15 @@ impl State {
 /// Returns the number of states, and how often a right came back after it ended.
 fn search(kind: &Kind, state: &State, depth: usize) -> (usize, usize) {
     let mut total = (0, 0);
-    for op in OPS {
+    for op in state.steps() {
         let mut next = state.clone();
-        if !next.step(kind, op) {
+        let done = next.step(kind, op);
+        // A refused step must change nothing either.
+        next.check(kind);
+        if !done {
             continue;
         }
-        next.check(kind);
-        let again = matches!(op, Create(_)) && !state.ledger.is_empty();
+        let again = matches!(op, Create(_)) && state.ledger.iter().any(|g| !g.works);
         total = (total.0 + 1, total.1 + usize::from(again));
         if depth > 1 {
             let (states, returns) = search(kind, &next, depth - 1);

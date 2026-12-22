@@ -120,8 +120,9 @@ fn a_failed_or_replaced_update_never_comes_back() {
         let mut replaced = Machine::new(slot, 3, 0);
         replaced.start();
         replaced.slots[slot] = image(2);
-        for mut m in [failed, replaced] {
-            for _ in 0..3 {
+        for (mut m, ended) in [(failed, &[2][..]), (replaced, &[2, 3])] {
+            for &version in ended.iter().cycle().take(4) {
+                m.slots[slot] = image(version);
                 let plan = m.start();
                 let h = booted(&plan);
                 assert_eq!((h.mode, h.version), (Mode::KnownGood, 1), "{plan:?}");
@@ -130,7 +131,7 @@ fn a_failed_or_replaced_update_never_comes_back() {
                     Marker::TrialRefused(version) => Some(*version),
                     _ => None,
                 });
-                assert_eq!(refused.collect::<Vec<_>>(), [2]);
+                assert_eq!(refused.collect::<Vec<_>>(), [version]);
             }
             // A newer one is welcome.
             m.slots[slot] = image(4);
