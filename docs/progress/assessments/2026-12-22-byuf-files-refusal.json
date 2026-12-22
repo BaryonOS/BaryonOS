@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "624202e9973adc25d81ec81d771adaa8f5f093b4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-files-routing",
+  "task": "Keep BYUF projects out of the text editor and direct restore",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Files refuses to open or restore project bytes, checked by host tests and one guest run for opening. Native creation, reopening, search and export of projects remain open, so FR-A01 and FR-A02 stay open."
+}
