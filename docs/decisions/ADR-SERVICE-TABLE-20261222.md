@@ -22,7 +22,7 @@
 
 The epoch of the network link counts on after a device restart, so an old epoch never names a new link.
 
-The kernel stops the network device after a device error, such as a transmit timeout. The kernel then tells the network service with a separate code, and the service ends, because only a replacement starts the device again. The limits below count this end too. Where a replacement does not help, the service stays and reports that it is offline: a machine without a network card, a device that never acknowledged its reset, and a link that used up its budget of changes. That budget holds for the whole start, so a replacement does not get the device back either.
+The kernel stops the network device after a device error, such as a transmit timeout. The kernel then tells the network service with a separate code, and the service ends, because only a replacement starts the device again. The limits below count this end too. The code is given from the moment the device stops, so the service can end before the reset is acknowledged. When a device then never acknowledges it, no replacement starts and no service reports that the network is off; the session goes on. Where a replacement does not help, the service stays and reports that it is offline: a machine without a network card, a device that never acknowledged its reset, and a link that used up its budget of changes. That budget holds for the whole start, so a replacement does not get the device back either.
 
 ## Address of the replacement
 
