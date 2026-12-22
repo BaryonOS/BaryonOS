@@ -345,7 +345,7 @@ fn check(c: &Case, plan: &Plan) {
 }
 
 /// The Verified class: REL-05 unchanged unless a floor raise or a trial start
-/// lacks a qualifying recovery image (owner decision 4).
+/// lacks a qualifying recovery image (owner decision 4), or no release may run.
 fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &str) {
     let ok = |v: u64| may_raise_floor(&c.recovery, uefi, c.min, v);
     let tpm_floor = c.store.floor_value();
@@ -379,6 +379,36 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
         .chain(trial(rel))
         .filter(|&v| !ok(v))
         .collect();
+    if held.is_empty() && rel.outcome == Outcome::Halt(Halt::NoValidSlot) {
+        // No release may run: the recovery image at or above the committed floor,
+        // else the same halt. Only the heal of the UEFI floor is written; what
+        // REL-05 records about a trial waits until a release may run again.
+        let heal = (c.store.uefi < committed).then_some(Write::UefiFloor(committed));
+        assert_eq!(
+            plan.writes.iter().copied().collect::<Vec<_>>(),
+            heal.into_iter().collect::<Vec<_>>(),
+            "{ctx}"
+        );
+        let floor = Some(rel.floor.max(committed));
+        match (select_recovery(&c.recovery, floor, c.min), plan.outcome) {
+            (Some((slot, view)), Outcome::Handover(h)) => assert_eq!(
+                (h.slot, h.version, h.digest, h.mode, h.extend),
+                (
+                    slot,
+                    view.version,
+                    view.digest,
+                    Mode::Recovery,
+                    Some(Phase::Closed)
+                ),
+                "{ctx}"
+            ),
+            (None, Outcome::Halt(Halt::NoValidSlot)) => {
+                assert!(has(plan, Marker::RecoveryRequired), "{ctx}")
+            }
+            _ => panic!("no release and the wrong start: {ctx}"),
+        }
+        return;
+    }
     if held.is_empty() {
         assert_eq!(*plan, *rel, "Verified differs from REL-05: {ctx}");
         return;
@@ -993,4 +1023,43 @@ fn held_boots_heal_the_floor_and_fall_back_to_recovery() {
     assert!(
         matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery && h.version == 3 && h.class.is_none())
     );
+}
+
+#[test]
+fn a_verified_machine_without_a_release_starts_recovery() {
+    // Both releases lost, or hidden after too many failed starts. FLOOR 3, UEFI 3.
+    let store = Store::provisioned(3, 3);
+    let obs = observe(&store, &[None, None], 0, Dev::Verified);
+    assert_eq!(
+        step(&obs, HEALTH_LIST_1).outcome,
+        Outcome::Halt(Halt::NoValidSlot)
+    );
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    assert!(plan.writes.is_empty(), "{plan:?}");
+    let Outcome::Handover(h) = plan.outcome else {
+        panic!("{plan:?}")
+    };
+    assert_eq!(
+        (h.slot, h.version, h.mode, h.extend, h.class),
+        (0, 3, Mode::Recovery, Some(Phase::Closed), None)
+    );
+    // A recovery image below the floor does not qualify, and neither does none.
+    for rec in [[view(Some((2, 0))), None], [None, None]] {
+        let plan = product_step(&obs, HEALTH_LIST_1, true, &rec, 1);
+        assert_eq!(plan.outcome, Outcome::Halt(Halt::NoValidSlot), "{plan:?}");
+        assert!(has(&plan, Marker::RecoveryRequired), "{plan:?}");
+        assert!(plan.writes.is_empty(), "{plan:?}");
+    }
+    // FLOOR 3, UEFI 2: the heal is kept, and the recovery image must meet FLOOR.
+    let store = Store::provisioned(3, 2);
+    let obs = observe(&store, &[None, None], 0, Dev::Verified);
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((3, 0))), None], 1);
+    assert_eq!(
+        plan.writes.iter().copied().collect::<Vec<_>>(),
+        [Write::UefiFloor(3)],
+        "{plan:?}"
+    );
+    assert!(matches!(plan.outcome, Outcome::Handover(h) if h.mode == Mode::Recovery));
+    let plan = product_step(&obs, HEALTH_LIST_1, true, &[view(Some((2, 0))), None], 1);
+    assert_eq!(plan.outcome, Outcome::Halt(Halt::NoValidSlot), "{plan:?}");
 }
