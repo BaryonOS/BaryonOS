@@ -96,6 +96,24 @@ gets its share of processor time before a missed probe counts, and the period an
 the number of missed probes are measured under load first. A false detection is a
 defect with its own count.
 
+A third sign comes first, because it needs no change in any service: the processor
+time that a service uses without making one system call. The kernel already has both
+numbers. It finds a loop, not a service that waits for ever or that makes calls
+without finishing; the two signs above find those.
+
+- Waiting costs no processor time. A slow disk, a paused virtual machine or a busy
+  computer therefore does not raise this sign.
+- In short KVM runs without a fault the highest value was 1 or 2 ticks of 10 ms. A
+  loop reached 1000 ticks in ten seconds. This is no baseline.
+- The first version only records. The highest normal value in the endurance runs,
+  with a stated margin, becomes the limit per service.
+- The display target of 2 seconds includes detection, so the display limit has to
+  stay near one second. If normal work comes close to it, the service splits its
+  work; the limit does not go up.
+- Init is included, also while it replaces another service. Init cannot replace
+  itself, so the kernel restarts the machine under the restart limit.
+- The sign never ends an application.
+
 ### How old authority ends
 
 `Engine::exit` revokes every capability that the dead process issued or held, and
@@ -292,6 +310,27 @@ To keep protection from causing an outage:
 
 AI may read the incident record, explain it and propose a step, under the user's
 permission. It cannot act on it.
+
+### Signals and reactions
+
+"Today" was read from source for the profile `native-window-session-net`,
+including the pending automatic reset. The last column keeps a false alarm from
+becoming an outage.
+
+| Signal | Today | First reaction | When it repeats | Against a false alarm |
+|---|---|---|---|---|
+| A service exits or causes a processor exception | Only the display service is replaced; the end of six other processes ends the session | Replace the service | Attempt limit, then limited state or restart | None needed: the end is a fact. An ordered end, such as a lock, is not a fault |
+| A service uses processor time without a system call | Not seen | Record; later replace, see [Hang detection](#hang-detection) | As above | Counts processor time of the process, not clock time |
+| A service misses probes or a request deadline | Not seen, except while the display service is replaced or a device request runs | Record; later replace, see Hang detection | As above | Both limits are measured under load first; a service that waits for a device is not at fault |
+| An application does not answer | Not seen | The shell says so and offers Wait and Close | The same choice again | Never ended automatically; unsaved work may still return |
+| A block request passes its deadline | The lane is reset; without an acknowledgement storage stays off | Reset the lane; the result of a write is `Unknown` until checked | Limited state, reading only when a check allows it | One lane reset is no sign of a failing disk or an attack |
+| Stored data fails its checksum | The record is refused; settings use the other copy | Use a valid earlier copy and record it | Limited state for that domain | One damaged document affects only that document |
+| Key state or an encrypted object fails authentication | Refused | Keep it unread, lock what depends on it | Limited; new sign-in or recovery | A wrong password is an ordinary refusal and not this signal |
+| An image or policy fails its signature or version floor | The loader refuses it | Start another verified image | Recovery | Has no tolerance: a failed signature is never accepted |
+| A capability or stale epoch is refused | The caller gets an error; nothing is counted | Record the class, once per process and period | Record. Slow or stop one process only after its rule is measured | A stale epoch is normal just after a replacement and is not counted then |
+| A quota or queue is full | The caller gets an error | Record; the caller waits | Slow that process | High load alone never stops a process |
+| The kernel stops scheduling | The watchdog resets the machine, on one chipset family | Restart | Restart limit, then another image, then stop | The first start has a longer time |
+| Many signals from one component at once | Not combined | One incident with a count | As the strongest signal alone | Repetition does not make a weak signal strong |
 
 ## Crash and incident record
 

@@ -39,9 +39,12 @@ profiles only: no product profile, production key or real disk uses it.
    copies it when it raises the floor. The loader finds the store by sector 0, which
    the service may write, or else by the header copy, which it may not. The service
    or one damaged sector can therefore not make the recovery slots unreachable.
-5. **Read on need.** The loader reads recovery slots only when no release slot may
-   run. A damaged recovery slot cannot delay or stop an ordinary boot. The
-   selected image is read and verified again immediately before handover.
+5. **Read on need.** The loader reads recovery images only when no release slot may
+   run, before a trial, before a raise of the UEFI floor, or when a manifest in a
+   recovery slot is below the floor (a Retire that a power cut left unfinished).
+   An ordinary boot reads only the two manifests, and a damaged recovery slot
+   cannot stop it. The selected image is read and verified again immediately
+   before handover.
 6. **Lowest accepted version.** The recovery floor stays the maximum of the UEFI
    floor and a minimum compiled into the loader. The TEST loader uses 2.
 
@@ -55,11 +58,21 @@ profiles only: no product profile, production key or real disk uses it.
    regions are added together with their first reader and raise the header version
    again; as in item 3, nothing is converted.
 
+8. **Execution order in the loader.** The loader executes the plan of
+   `trial::product_step` in the planned order and flushes every store write.
+   - Install runs when the plan is held for want of a recovery image: verify the
+     inbox image, write the image, then the manifest, read the slot back and
+     verify it again, and make the plan again. It is tried once per boot.
+   - Retire runs directly after F1 and, for an unfinished Retire, before the
+     handover of any class. A failed erase is reported and tried again at the next
+     boot; the slot is below the floor and is never selected.
+   - After its TPM writes the loader compares all update indices with the planned
+     contents in a new proven session. A refused or different write makes the TPM
+     a `FAULT` for the rest of that boot, so only the slot at the floor may run.
+   - A failed write of the UEFI floor stops with `BOOT:FAIL:UEFI_FLOOR_WRITE`.
+
 **Not decided or built here:**
 
-- The loader still writes nothing: installing a recovery image, raising the
-  floor, Retire and the power cuts between those steps follow in the next part of
-  P2. A retire that a power cut left unfinished is therefore not completed yet.
 - The recovery environment. The TEST recovery image is the ordinary M1 test
   kernel under the recovery role; it proves the boot path and nothing about
   repair functions or restricted permissions.

@@ -123,13 +123,17 @@ def main() -> None:
         "-C", "link-arg=--no-pie", "-C", "link-arg=--build-id=none",
         "-C", "link-arg=-zmax-page-size=0x1000", *path_remaps(env),
     ])
-    report["rustflags"] = env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+    # Without the path remaps: they name host directories.
+    report["rustflags"] = [flag.replace(f"{ROOT}/", "") for flag in env["CARGO_ENCODED_RUSTFLAGS"].split("\x1f")
+                           if not flag.startswith("--remap-path-prefix=")]
 
     def run(command: list[str], name: str) -> str:
         completed = subprocess.run(command, cwd=ROOT, env=env, text=True, capture_output=True, timeout=180)
         (output / f"{name}.stdout.txt").write_text(completed.stdout)
         (output / f"{name}.stderr.txt").write_text(completed.stderr)
-        report["commands"].append({"argv": command, "returncode": completed.returncode, "log": name})
+        # Relative to ROOT, the working directory; a file in an external output directory keeps its name.
+        argv = [argument.removeprefix(f"{ROOT}/").removeprefix(f"{output}/") for argument in command]
+        report["commands"].append({"argv": argv, "returncode": completed.returncode, "log": name})
         if completed.returncode:
             raise RuntimeError(f"{name} failed with exit {completed.returncode}: {completed.stderr}")
         return completed.stdout
