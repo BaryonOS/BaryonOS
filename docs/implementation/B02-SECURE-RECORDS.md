@@ -105,7 +105,7 @@ without migration, because only test profiles wrote it
 (ADR-BYUF-PROJECT-SERVICE-20261222).
 
 The wrap key comes from HKDF-SHA-256 with salt
-`nieuw-os persistent key-state v1`, the user secret as IKM and info
+`baryon-os persistent key-state v1`, the user secret as IKM and info
 `wrap`. No home-made crypto primitive. Only format, suite and
 opaque volume ID are outside the encryption; observed sizes and
 access patterns are not hidden metadata.
