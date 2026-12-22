@@ -10,7 +10,8 @@
 use crate::{
     checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
     COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_CHUNKS, NAME,
-    NO_CHUNK, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
+    NO_CHUNK, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, TRANSACT_MAX,
+    VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -372,7 +373,9 @@ impl Service {
     /// A writable instance flushes before it serves any request: the chosen
     /// copy may so far exist only in the device cache, while later commits
     /// may free chunks that the other, fallback copy still references. If
-    /// that flush fails, the instance does not start.
+    /// that flush fails, the instance does not start. In the system domain
+    /// such a chunk is wiped, so the fallback copy no longer leads to the
+    /// earlier content of a record there (ADR-SYSTEM-DOMAIN-WIPE-20261222).
     pub fn recover(epoch: u64, read_only: bool, disk: &mut impl Disk) -> Result<Self, Status> {
         let mut service = Self::new(epoch, Table::EMPTY, read_only);
         service.mount(disk)?;
@@ -430,6 +433,16 @@ impl Service {
                 if !self.read_only && (initialized || !refused) {
                     disk.flush()?;
                     self.counters.flushes += 1;
+                }
+                // What the previous session freed but did not wipe, or uploaded
+                // but did not commit. An error must not close the documents:
+                // the next writable mount tries again.
+                if !self.read_only && self.table.format >= table::version_for(SYSTEM_DOMAIN) {
+                    for chunk in pool(SYSTEM_DOMAIN) {
+                        if !self.table.references(chunk) {
+                            let _ = self.wipe(chunk, disk);
+                        }
+                    }
                 }
                 Ok(Some(initialized))
             });
@@ -1113,6 +1126,15 @@ impl Service {
                 disk.write(sector, &session.sector)?;
                 self.counters.data_sectors += 1;
             }
+            // A chunk can still hold what an upload that never completed or
+            // a failed wipe left. The record takes the whole chunk, so the
+            // part behind a short record is cleared with it.
+            let used = session.length.div_ceil(SECTOR);
+            let rest = (used as u64) % CHUNK_SECTORS;
+            if domain == SYSTEM_DOMAIN && rest != 0 {
+                let next = Self::data_sector(&session, used - 1) + 1;
+                self.zero(next..next + CHUNK_SECTORS - rest, disk)?;
+            }
             disk.flush()?;
             self.counters.flushes += 1;
             Ok::<(), Status>(())
@@ -1145,7 +1167,7 @@ impl Service {
         entry.current.chunks[session.chunk_count..].fill(NO_CHUNK);
         entry.current.sums[session.chunk_count..].fill(0);
         entry.present = true;
-        self.touch(&mut entry, request.request_id, clock)?;
+        self.touch(domain, &mut entry, request.request_id, clock)?;
         self.publish(
             domain,
             &Patch::one(session.object, entry),
@@ -1181,7 +1203,18 @@ impl Service {
     /// object's history by `revision + 1`, so a tombstone can never take
     /// revision `u64::MAX`: refused as exhausted, like the generation, before
     /// anything is published.
-    fn touch(&self, entry: &mut Entry, request_id: u64, clock: u64) -> Result<(), (Status, u64)> {
+    /// The system domain keeps no earlier version: its records have their own
+    /// second slot, and a revoked record must not stay readable.
+    fn touch(
+        &self,
+        domain: usize,
+        entry: &mut Entry,
+        request_id: u64,
+        clock: u64,
+    ) -> Result<(), (Status, u64)> {
+        if domain == SYSTEM_DOMAIN {
+            Self::purge(entry);
+        }
         let limit = if entry.present {
             u64::MAX
         } else {
@@ -1251,7 +1284,7 @@ impl Service {
             }
             _ => return Err((Status::NoSys, 0)),
         }
-        self.touch(&mut entry, request.request_id, clock)?;
+        self.touch(domain, &mut entry, request.request_id, clock)?;
         self.publish(domain, &Patch::one(object, entry), request.request_id, disk)?;
         // Count only durable restores, like transactions.
         if request.operation == wire::RESTORE {
@@ -1483,7 +1516,7 @@ impl Service {
                 wire::SUB_DELETE => Self::delete(&mut entry),
                 _ => Self::purge(&mut entry),
             }
-            self.touch(&mut entry, request.request_id, clock)?;
+            self.touch(domain, &mut entry, request.request_id, clock)?;
             patch.push(object, entry);
         }
         self.publish(domain, &patch, request.request_id, disk)?;
@@ -1561,10 +1594,49 @@ impl Service {
         self.table.clocks = clocks;
         self.table.collections = collections;
         for (object, entry) in next.objects {
-            self.table.entries[*object] = *entry;
+            let old = core::mem::replace(&mut self.table.entries[*object], *entry);
+            if domain == SYSTEM_DOMAIN {
+                for chunk in old.versions().flat_map(Version::chunks) {
+                    if !entry.references(*chunk) {
+                        // The change is durable, and `Io` would tell the client
+                        // that it is not. The next writable mount wipes again.
+                        let _ = self.wipe(*chunk, disk);
+                    }
+                }
+            }
         }
         self.counters.commits += 1;
         Ok(())
+    }
+
+    /// Zero one free chunk.
+    fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
+        let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
+        if self.zero(first..first + CHUNK_SECTORS, disk)? {
+            disk.flush()?;
+            self.counters.flushes += 1;
+        }
+        Ok(())
+    }
+
+    /// Zero the sectors that still hold content, and tell whether one did.
+    fn zero(
+        &mut self,
+        sectors: core::ops::Range<u64>,
+        disk: &mut impl Disk,
+    ) -> Result<bool, Status> {
+        let mut wiped = false;
+        for sector in sectors {
+            let mut bytes = [0; SECTOR];
+            disk.read(sector, &mut bytes)?;
+            self.counters.read_sectors += 1;
+            if bytes != [0; SECTOR] {
+                disk.write(sector, &[0; SECTOR])?;
+                self.counters.data_sectors += 1;
+                wiped = true;
+            }
+        }
+        Ok(wiped)
     }
 
     fn ensure_format_initialized(&mut self, disk: &mut impl Disk) -> Result<(), (Status, u64)> {
@@ -1905,6 +1977,10 @@ impl Service {
     ) -> Outcome {
         if self.sessions[domain].is_some() {
             return Err((Status::Busy, 0));
+        }
+        // This domain keeps one version of a record and no leftovers.
+        if domain == SYSTEM_DOMAIN {
+            return Err((Status::Access, 0));
         }
         let manifest = Manifest::decode(
             wire::data(body, request.length as usize),
