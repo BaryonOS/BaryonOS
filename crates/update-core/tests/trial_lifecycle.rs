@@ -1,7 +1,12 @@
 //! Updates followed from start to start through the stored records: what one
 //! start writes is what the next one reads. The other suites check single
 //! decisions; the cases here are the ones in which a record that is written
-//! but not read back correctly went unnoticed. Host evidence only.
+//! but not read back correctly went unnoticed.
+//!
+//! Host evidence only. Every write succeeds and is applied by the product's own
+//! `AnchorRead::apply`; `trial_state_machine.rs` has an independent one and cuts
+//! between writes. In the cases without a confirmation the other slot always
+//! holds the confirmed version 1, and a refused image is offered four times.
 use update_core::trial::*;
 
 fn image(version: u64) -> Option<SlotView> {
@@ -156,6 +161,11 @@ fn a_confirmation_counts_only_for_what_was_tried_and_required() {
             other.start();
             assert_eq!(other.floors(), (1, 1), "byte {byte}");
         }
+        // The same version with another content was not tried.
+        let mut other = m.clone();
+        other.slots[slot].as_mut().unwrap().digest[1] ^= 1;
+        other.start();
+        assert_eq!(other.floors(), (1, 1));
         // This loader requires other checks than the trial was tried with.
         let plan = m.plan(Tpm::Ready(m.anchor), HEALTH_LIST_1 + 1);
         let raises = |w: &Write| matches!(w, Write::UefiFloor(_) | Write::Floor(_));

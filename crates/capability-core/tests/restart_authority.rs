@@ -1,13 +1,15 @@
 //! No right survives the exit and replacement of a process, a close or a
 //! revocation. Every sequence of at most `DEPTH` operations, each with any
-//! working handle, runs on the real engine for each kind of object, next to an
-//! independent ledger of the handles that were ever issued. After each step,
-//! also a refused one, every one of them is tried under every running process;
-//! only what the ledger still holds may work.
+//! handle that was ever issued, runs on the real engine for each kind of object,
+//! next to an independent ledger of those handles. After each step every one of
+//! them is tried under every process that ever existed; only what the ledger
+//! still holds may work. A refused step must leave the engine as it was.
 //!
-//! Bounded: three processes, two of which create, and one object kind at a
-//! time. Handles in messages are covered by `exhaustive_revocation.rs`. The
-//! kernel code that calls the engine is not covered.
+//! Bounded: three processes, two of which create, one object kind at a time and
+//! one right of each kind. Only endpoints and block devices can be passed on
+//! and revoked; for the other kinds both must be refused. Not covered: `derive`,
+//! a handle in a message while its process ends (`exhaustive_revocation.rs` has
+//! messages, but no exit) and the kernel code that calls the engine.
 use capability_core::*;
 use std::collections::BTreeSet;
 
@@ -130,11 +132,14 @@ impl State {
         .unwrap();
         self.last_pid
     }
-    /// Every step from here: with each working handle, not only the newest.
+    /// Every step from here, with each handle that was ever issued.
     fn steps(&self) -> Vec<Op> {
         let mut steps = vec![Create(0), Create(1), Replace(0), Replace(1), Replace(2)];
-        for (at, g) in self.ledger.iter().enumerate().filter(|(_, g)| g.works) {
-            steps.extend([Revoke(at), Close(at)]);
+        for (at, g) in self.ledger.iter().enumerate() {
+            steps.push(Revoke(at));
+            if g.works {
+                steps.push(Close(at));
+            }
             let others = (0..3).filter(|&to| self.pids[to] != g.pid);
             steps.extend(others.map(|to| Pass(at, to)));
         }
@@ -156,9 +161,12 @@ impl State {
     fn step(&mut self, kind: &Kind, op: Op) -> bool {
         self.trace.push(op);
         let passable = kind.right & ALL_RIGHTS != 0;
-        let pid = match op {
-            Create(i) | Replace(i) => self.pids[i],
-            Pass(at, _) | Revoke(at) | Close(at) => self.ledger[at].pid,
+        let (pid, allowed) = match op {
+            Create(i) | Replace(i) => (self.pids[i], true),
+            Pass(at, _) | Revoke(at) | Close(at) => {
+                let g = self.ledger[at];
+                (g.pid, passable && g.works)
+            }
         };
         match op {
             Create(_) => {
@@ -188,7 +196,7 @@ impl State {
                 let (g, to) = (self.ledger[at], self.pids[to]);
                 let rights = kind.right | if passable { PASSED } else { 0 };
                 let made = self.engine.bootstrap_delegate(pid, g.raw, to, rights);
-                assert_eq!(made.is_ok(), passable, "{} {:?}", kind.name, self.trace);
+                assert_eq!(made.is_ok(), allowed, "{} {:?}", kind.name, self.trace);
                 let Ok(raw) = made else { return false };
                 self.ledger.push(Grant {
                     pid: to,
@@ -199,8 +207,8 @@ impl State {
             }
             Revoke(at) => {
                 let done = self.engine.revoke(pid, self.ledger[at].raw);
-                assert_eq!(done.is_ok(), passable, "{} {:?}", kind.name, self.trace);
-                if !passable {
+                assert_eq!(done.is_ok(), allowed, "{} {:?}", kind.name, self.trace);
+                if !allowed {
                     return false;
                 }
                 // The handle itself stays; everything passed on from it ends.
@@ -233,7 +241,7 @@ impl State {
         let at = format!("{} {:?}", kind.name, self.trace);
         assert!(self.engine.check_invariants(), "{at}");
         for tried in &self.ledger {
-            for pid in self.pids.into_iter().chain([WITNESS, tried.pid]) {
+            for pid in WITNESS..=self.last_pid {
                 let mut own = self.ledger.iter().filter(|g| g.pid == pid);
                 let expected = own.any(|g| g.works && g.raw == tried.raw);
                 let works = (kind.works)(&mut self.engine, pid, tried.raw);
@@ -257,11 +265,17 @@ fn search(kind: &Kind, state: &State, depth: usize) -> (usize, usize) {
     for op in state.steps() {
         let mut next = state.clone();
         let done = next.step(kind, op);
-        // A refused step must change nothing either.
-        next.check(kind);
         if !done {
+            // Only the process that a refused creation names is new.
+            let mut before = state.clone();
+            if kind.right == KILL && matches!(op, Create(_)) {
+                before.register();
+            }
+            let same = next.engine == before.engine;
+            assert!(same, "{} {:?} left a trace", kind.name, next.trace);
             continue;
         }
+        next.check(kind);
         let again = matches!(op, Create(_)) && state.ledger.iter().any(|g| !g.works);
         total = (total.0 + 1, total.1 + usize::from(again));
         if depth > 1 {
