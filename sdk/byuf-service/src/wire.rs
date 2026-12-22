@@ -51,7 +51,8 @@ pub enum Status {
     Invalid = 1,
     /// The handle or revision is not current.
     Stale = 2,
-    /// Another project is open, or the volume has an unfinished upload.
+    /// Another project is open, the volume has an unfinished upload, or too
+    /// many saves came at once. An open project stays open: try again.
     Busy = 3,
     /// The key service refused the key. Also when another program changed or
     /// copied the object, because its keys belong to one stored revision.

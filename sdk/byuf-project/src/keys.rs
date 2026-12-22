@@ -89,6 +89,7 @@ impl<T: Transport> Drop for Broker<T> {
 }
 
 /// Native entropy must come from the already authorised random service.
+/// `Io` means that its rate limit was reached: the caller may try again later.
 pub fn fill<T: Transport>(random: &mut random::Session<T>, out: &mut [u8]) -> Result<()> {
     random.begin(out.len()).map_err(|_| Error::Locked)?;
     loop {
@@ -98,6 +99,8 @@ pub fn fill<T: Transport>(random: &mut random::Session<T>, out: &mut [u8]) -> Re
                 out.copy_from_slice(b.as_slice());
                 return Ok(());
             }
+            // The rate limit ends by itself, so this is not a locked service.
+            Some(random::Outcome::Service(random::ServiceStatus::Quota)) => return Err(Error::Io),
             _ => return Err(Error::Locked),
         }
     }

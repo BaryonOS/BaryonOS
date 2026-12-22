@@ -99,11 +99,13 @@ release acceptance retain their separate evidence requirements.
   running key service it can read but not save, because the random service
   refuses reused request numbers.
   A project that fails authentication refuses only itself. The heap peak for
-  a maximum-size project was 545,364 bytes on the host, during a restore, without the three
-  volume buffers and the stack. A lone project above 40,960 stored bytes can
-  be saved only a few times: the volume keeps two older versions, and its
-  quota is 40 chunks per domain. The next save is then refused and the
-  stored project stays unchanged.
+  a maximum-size project was 501,940 bytes on the host, during a restore,
+  without the three volume buffers and the stack. Create, save and restore
+  refuse a project above 40,960 stored bytes. Four versions of that size fit
+  in the volume quota of 40 chunks per domain. If other documents take that
+  room, a save is refused and the stored project stays unchanged and open.
+  The random service allows 64 calls per second. A save above that rate is
+  refused as busy, and the project stays open.
 - [`Broker::restore`](../../sdk/byuf-project/src/lib.rs) is that path for
   the history of an open project. A one-use grant names the object, its
   current revision and the version to restore. The operation authenticates

@@ -1,7 +1,7 @@
 //! The service on the real KEY1 and v7 handlers. Transport, entropy and disk are host fixtures.
 #[path = "../../byuf-project/tests/common/mod.rs"]
 mod common;
-use byuf_project::MAX_BYTES;
+use byuf_project::{MAX_BYTES, MAX_STORED};
 use byuf_service::{
     wire::{op, part, Header, Status, DATA, HEADER, TAG},
     Service,
@@ -66,6 +66,8 @@ fn host() -> Shared {
         unsealed: Vec::new(),
         break_token: false,
         lose_commit_reply: false,
+        ticks: 0,
+        tick: 2,
     }))
 }
 fn buffers() -> [Vec<u8>; 3] {
@@ -633,7 +635,7 @@ fn the_largest_project_stays_within_the_memory_budget() {
         }
         c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     }
-    assert!(stored > 48 * 1024, "{stored}");
+    assert!(stored > 40 * 1024, "{stored}");
     assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
     let before = HEAP.get().1 - start;
     // A small second version leaves room to restore the large first one.
@@ -655,27 +657,70 @@ fn the_largest_project_stays_within_the_memory_budget() {
     assert!(peak < 1024 * 1024, "{peak}");
 }
 
-/// A save needs room for four versions: the current one, two older ones and
-/// the new one. A lone project of up to 40,960 stored bytes can always be saved.
-/// Text is compressed, so 45,000 characters still fit.
+/// A project of the largest size can always be saved while it is alone. When
+/// other documents take the room, the save is refused and nothing is lost.
 #[test]
-fn repeated_saves_fit_only_up_to_a_quarter_of_the_quota() {
-    for (length, always) in [(45_000, true), (60_000, false)] {
-        let host = host();
-        let mut mem = buffers();
-        let mut c = Client::start(&host, &mut mem, 1, true);
-        let text = noise(length);
-        c.create(0, &text);
-        let results: Vec<_> = (0..6).map(|_| c.save(&text).map(|_| ())).collect();
-        let mut other = buffers();
-        let mut files = document(&host, &mut other);
-        files.open(0).unwrap();
-        let entry = files.draft().unwrap().contents.len();
-        println!("{length}: stored {entry}, {results:?}");
-        assert_eq!(results.iter().all(Result::is_ok), always);
-        if !always {
-            assert_eq!(results.last(), Some(&Err(Status::Full as u8)));
-        }
-        assert!(c.read(part::MARKDOWN).unwrap() == text);
+fn a_full_volume_refuses_the_save_and_keeps_the_project() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    let text = noise(45_000);
+    c.create(0, &text);
+    for _ in 0..5 {
+        c.save(&text).unwrap();
     }
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(0).unwrap();
+    let stored = files.draft().unwrap().contents.to_vec();
+    assert!((36_865..=MAX_STORED).contains(&stored.len()));
+    files.release().unwrap();
+    files.create_available(1, b"note").unwrap();
+    files.replace_contents(b"small").unwrap();
+    files.save().unwrap();
+    assert_eq!(c.save(&text), no(Status::Full));
+    assert!(!c.service.is_spent());
+    assert!(c.read(part::MARKDOWN).unwrap() == text);
+    files.release().unwrap();
+    files.open(0).unwrap();
+    assert!(files.draft().unwrap().contents == stored);
+    // A smaller edit still fits in the same instance.
+    c.save(b"shorter").unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
+
+    // Above the limit both create and save are refused before any write.
+    let large = noise(60_000);
+    let revision = c.revision;
+    assert_eq!(c.save(&large), no(Status::TooLarge));
+    assert_eq!(c.revision, revision);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.call(header(op::NEW, 0, 2), b"Orchard").unwrap();
+    assert_eq!(c.save(&large), no(Status::TooLarge));
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.open(2), no(Status::Missing));
+}
+
+#[test]
+fn a_burst_of_saves_is_refused_without_closing_the_project() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"first");
+    host.borrow_mut().tick = 0;
+    let mut last = b"first".to_vec();
+    let refused = (0..64u8).find_map(|n| {
+        let text = [b'a' + n % 26; 9];
+        let result = c.save(&text).err();
+        if result.is_none() {
+            last = text.to_vec();
+        }
+        result
+    });
+    assert_eq!(refused, Some(Status::Busy as u8));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), last);
+    // A second later the same save succeeds.
+    host.borrow_mut().ticks += 100;
+    c.save(b"later").unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"later");
 }

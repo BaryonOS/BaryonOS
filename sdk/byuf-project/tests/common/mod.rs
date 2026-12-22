@@ -47,6 +47,9 @@ pub struct Host {
     pub unsealed: Vec<u8>,
     pub break_token: bool,
     pub lose_commit_reply: bool,
+    /// Clock of the random service, and its advance per call.
+    pub ticks: u64,
+    pub tick: u64,
 }
 pub type Shared = Rc<RefCell<Host>>;
 pub struct Port(pub Shared, pub Option<Received>);
@@ -66,15 +69,9 @@ impl Transport for Port {
                     assert_eq!(body.len() - key::RECORD_CONTEXT, 72);
                     host.unsealed.push(header.index);
                 }
+                host.ticks += host.tick;
                 let data = if endpoint.handle().raw() == ((1u64 << 32) | 3) {
-                    key::dispatch_random(
-                        &mut host.keys,
-                        &mut Noise,
-                        0,
-                        header.request,
-                        &header,
-                        body,
-                    )
+                    key::dispatch_random(&mut host.keys, &mut Noise, 0, host.ticks, &header, body)
                 } else {
                     key::dispatch_domain(&mut host.keys, &mut Noise, 0, &header, body)
                 };

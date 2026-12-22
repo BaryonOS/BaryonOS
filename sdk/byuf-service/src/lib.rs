@@ -91,7 +91,8 @@ fn status(e: Error) -> Status {
             Format::TooLarge => Status::TooLarge,
             Format::Unsupported => Status::Unsupported,
             Format::Stale => Status::Stale,
-            Format::Io => Status::Unavailable,
+            // Only the rate limit of the random service gives this.
+            Format::Io => Status::Busy,
             _ => Status::Damaged,
         },
         Error::Volume(e) => match e {

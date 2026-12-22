@@ -36,6 +36,8 @@ fn roundtrip() {
         unsealed: Vec::new(),
         break_token: false,
         lose_commit_reply: false,
+        ticks: 0,
+        tick: 2,
     }));
     let buffers = || std::array::from_fn(|_| vec![0; MAX_LENGTH]);
     let text = b"# Orchard report\n";
