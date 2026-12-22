@@ -161,8 +161,9 @@ release acceptance retain their separate evidence requirements.
   a damaged file beside a healthy one, a damaged key state, and a service
   that ends during a save.
   It also renames a file, checks the message for a name that is too long, and
-  finds no typed name on the disk. It shows an older version and checks that a
-  restore without the shell is refused and leaves the disk unchanged.
+  finds no typed name on the disk. It answers the questions of the shell: a
+  refusal leaves the disk unchanged, and an allowance restores an older version,
+  recovers a damaged file or exports a copy.
 - The [name of a project](../decisions/ADR-BYUF-PROJECT-NAMES-20261222.md) is
   an encrypted record of the project itself, kind `0x1004`. The volume only has
   `protected-<object>.byuf`. The number of projects, their sizes and their times
@@ -171,9 +172,13 @@ release acceptance retain their separate evidence requirements.
   the user. It tells the shell what it knows itself and never waits for it. Files
   reads the outcome with its own request. The rules are in the
   [project service decision](../decisions/ADR-BYUF-PROJECT-SERVICE-20261222.md)
-  under Confirmation, and host tests cover those that the service enforces. No
-  profile connects the shell yet, so all three are refused in every image, and
-  Files says so.
+  under Confirmation. Host tests cover the rules of the service and of the
+  [page in the shell](../../sdk/examples/window-session/src/question.rs). Only
+  the test profiles have the service and this link. In another image Files shows no protected files.
+  A native test disturbs the questions: full endpoints, an answer to another
+  question, a setting that changes meanwhile, and the end of the shell or the
+  service. None of these gave a permission. When the service has ended, its question
+  stays on the screen until the user answers. The answer then does nothing.
 - Files offers a recovery when the user opens a damaged file. The question names
   the newest older version. If that one is damaged too, a new question names the
   one before it. Without a yes the file stays closed and unchanged.
