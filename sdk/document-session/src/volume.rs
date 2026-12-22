@@ -102,6 +102,8 @@ pub struct VolumeSession<T> {
     budget: usize,
     next_id: u64,
     closed: bool,
+    /// Sent before the endpoints close: ends a right that may exist.
+    withdraw: Option<wire::Header>,
 }
 
 impl<T: Transport> VolumeSession<T> {
@@ -133,6 +135,7 @@ impl<T: Transport> VolumeSession<T> {
             budget,
             next_id: 1,
             closed: false,
+            withdraw: None,
         })
     }
 
@@ -149,6 +152,11 @@ impl<T: Transport> VolumeSession<T> {
             return Ok(());
         }
         self.closed = true;
+        if let Some(h) = self.withdraw.take() {
+            if let Ok(message) = Outgoing::new(upload::TAG, &upload::encode(&h, &[], 0)) {
+                let _ = self.transport.send(self.send, &message);
+            }
+        }
         let send = self.transport.close(self.send.handle());
         let receive = self.transport.close(self.receive.handle());
         send.and(receive)
@@ -1449,7 +1457,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
 
     /// Let document app `app` read, and with `write` also save, a stored
     /// document as it is at `revision`. Only the session of Files may do this;
-    /// the right replaces the one that the app had.
+    /// the right replaces the one that the app had. After a refusal the app
+    /// keeps that earlier right. An unknown result closes this session, and
+    /// then the app has no right.
     pub fn open_in_app(
         &mut self,
         app: usize,
@@ -1466,10 +1476,26 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         h.revision = revision;
         h.aux = app as u64;
         h.count = u32::from(write);
-        self.session
-            .exchange(&h, &[])
-            .map(drop)
-            .map_err(stale_is_conflict)
+        // The service takes the requests of Files in order, so this one, sent
+        // after GRANT, ends the right also when no answer to GRANT came.
+        self.session.withdraw = Some(self.end_request(app)?);
+        let result = self.session.exchange(&h, &[]);
+        self.session.withdraw = None;
+        result.map(drop).map_err(stale_is_conflict)
+    }
+
+    /// End the right of document app `app`. An app can end only its own.
+    pub fn end_in_app(&mut self, app: usize) -> Result<(), Error> {
+        self.idle()?;
+        let h = self.end_request(app)?;
+        self.session.exchange(&h, &[]).map(drop)
+    }
+
+    fn end_request(&mut self, app: usize) -> Result<wire::Header, Error> {
+        let base = (self.session.domain * PER_DOMAIN) as u64;
+        let mut h = self.session.header(wire::END_GRANT, base)?;
+        h.aux = app as u64;
+        Ok(h)
     }
 
     fn change_closed(

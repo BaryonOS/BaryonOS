@@ -78,6 +78,8 @@ enum Fault {
     ShortRead,
     StaleRead,
     DropMutation,
+    /// The right to open a document in an app exists, but no answer comes.
+    DropGrant,
     LegacyNames,
     WrongObject,
     RefreshRead,
@@ -193,6 +195,11 @@ impl Host {
             assert_eq!(wire::header(&reply).revision, 2);
         }
         if matches!(self.fault, Fault::DropCommit) && header.operation == wire::COMMIT {
+            return;
+        }
+        if matches!(self.fault, Fault::DropGrant)
+            && matches!(header.operation, wire::GRANT | wire::END_GRANT)
+        {
             return;
         }
         // Drop a late tail read only, so the first staged read succeeds.
@@ -2465,4 +2472,39 @@ fn public_deleted_name_never_exposes_a_truncated_or_oversized_value() {
         entry.name_length = length;
         assert!(entry.name().is_empty());
     }
+}
+
+#[test]
+fn a_right_with_an_unknown_result_is_ended() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(1, b"other");
+            let app = |object| {
+                let h = &mut *host.borrow_mut();
+                let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, object), &[]);
+                let binding = Binding::Object(0);
+                let reply = h.service.handle_bound(0, binding, &stat, &mut h.disk);
+                wire::header(&reply).status == 0
+            };
+            assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
+            assert_eq!(e.end_in_app(0), Ok(()));
+            assert!(!app(1));
+            // A refusal gives no right, so the earlier one stays.
+            assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
+            assert_eq!(e.open_in_app(0, 0, 9, true), Err(Error::Conflict));
+            assert!(app(1));
+            host.borrow_mut().fault = Fault::DropGrant;
+            assert!(matches!(
+                e.open_in_app(0, 0, 1, true),
+                Err(Error::Interrupted {
+                    delivery: Delivery::Enqueued,
+                    ..
+                })
+            ));
+            // The service has given the right; the end is in its queue.
+            assert!(app(0));
+            host.borrow_mut().pump();
+            assert!(!app(0) && !app(1));
+        });
+    });
 }

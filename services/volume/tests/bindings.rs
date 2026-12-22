@@ -8,11 +8,12 @@ use common::{fill, Local, SimDisk};
 use volume_core::{
     archive::{self, ArchiveV2, Sink, Source},
     client::{Client, Transport},
+    quota,
     service::{self, Binding, Service, Staged},
     table::Table,
     upload,
     wire::{self, Header, SubOp},
-    Status, DOCUMENT_APPS, MAX_LENGTH, PER_DOMAIN,
+    Status, CHUNK, DOCUMENT_APPS, MAX_LENGTH, PER_DOMAIN,
 };
 #[cfg(feature = "l2-install")]
 use volume_core::{
@@ -1755,6 +1756,9 @@ fn malformed_grant_requests_are_invalid() {
     let apps = DOCUMENT_APPS as u64;
     let (mut named_grant, data) = named(wire::GRANT, 90, 0, 2, b"Notes");
     named_grant.count = 1;
+    // A name length without the name itself.
+    let mut nameless = give(0, 0, 2, 1);
+    nameless.0.name_length = 5;
     let mut counted = plain(wire::END_GRANT, 0, 0, 0);
     counted.0.count = 1;
     for request in [
@@ -1763,6 +1767,7 @@ fn malformed_grant_requests_are_invalid() {
         give(0, 0, 0, 1),
         give(0, 0, 2, 2),
         (named_grant, data),
+        nameless,
         plain(wire::END_GRANT, 0, 0, apps),
         plain(wire::END_GRANT, 0, 2, 0),
         plain(wire::END_GRANT, 1, 0, 0),
@@ -1777,12 +1782,13 @@ fn malformed_grant_requests_are_invalid() {
 fn a_sender_gets_only_the_binding_of_its_own_ingress() {
     let (clients, apps) = ([11, 12, 13, 14], [21, 22]);
     let who = |ingress, sender| service::identify(ingress, sender, &clients, &apps);
-    for ingress in 0..4 {
+    for ingress in 0..6 {
         for sender in 0..30 {
             let expected = match (ingress, sender) {
                 (0, 11) | (1, 12) | (2, 13) | (3, 14) => Some((ingress, Binding::Full)),
-                (1, 21) => Some((0, Binding::Object(0))),
-                (1, 22) => Some((0, Binding::Object(1))),
+                // Not init's ingress: an app could keep init's requests out.
+                (service::APP_INGRESS, 21) => Some((0, Binding::Object(0))),
+                (service::APP_INGRESS, 22) => Some((0, Binding::Object(1))),
                 _ => None,
             };
             assert_eq!(who(ingress, sender), expected, "{ingress} {sender}");
@@ -1790,8 +1796,145 @@ fn a_sender_gets_only_the_binding_of_its_own_ingress() {
     }
     // An image without document apps names none, not even sender 0.
     for sender in [0, 21, 22] {
-        assert_eq!(service::identify(1, sender, &clients, &[0, 0]), None);
+        let found = service::identify(service::APP_INGRESS, sender, &clients, &[0, 0]);
+        assert_eq!(found, None);
     }
+}
+
+#[test]
+fn an_app_cannot_take_the_room_that_files_needs() {
+    const LARGEST: usize = 16;
+    for v7 in [false, true] {
+        let (mut s, mut d) = opened();
+        let mut revision = 2;
+        let mut refusals = 0;
+        for round in 0..12 {
+            let used = s.table().domain_chunks(0);
+            let mut accepted = false;
+            for chunks in (0..=LARGEST).rev() {
+                let (h, data) = save(100 + round, revision, chunks * CHUNK);
+                let status = if v7 {
+                    call7(&mut s, &mut d, APP, &h, &data, 0).0
+                } else {
+                    call(&mut s, &mut d, APP, &h, &data)
+                };
+                let fits = used + chunks + LARGEST <= quota(0);
+                let expected = if fits { Status::Ok } else { Status::Quota };
+                assert_eq!(status, expected, "{used} + {chunks}");
+                if fits {
+                    s.end_grant(0);
+                    s.grant(0, 0, revision, true).unwrap();
+                    let save = bound(&mut s, &mut d, 0, APP).write(
+                        0,
+                        revision,
+                        b"Notes",
+                        chunks * CHUNK,
+                        fill(0, revision),
+                    );
+                    revision = save.unwrap().0;
+                    accepted = true;
+                    break;
+                }
+                refusals += 1;
+            }
+            assert!(accepted);
+            // Still true after the largest save that the app can make.
+            let (h, data) = begin(200 + round, 7, 0, LARGEST * CHUNK);
+            assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
+            let (h, data) = abort(200 + round, 7, 0);
+            assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
+        }
+        assert_ne!(refusals, 0);
+        // An older revision stays a conflict, also without room.
+        let (h, data) = save(300, 2, LARGEST * CHUNK);
+        assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Stale);
+    }
+}
+
+#[cfg(feature = "l2-install")]
+#[test]
+fn an_install_of_files_replaces_a_staged_app_save() {
+    for v7 in [false, true] {
+        for (h, data) in [install_begin(65, 6, 4), install_collection(3)] {
+            let (mut s, mut d) = opened();
+            let (own, own_data) = save(64, 2, 5);
+            assert_eq!(call7(&mut s, &mut d, APP, &own, &own_data, 0).0, Status::Ok);
+            let status = if v7 {
+                call7(&mut s, &mut d, Binding::Full, &h, &data, 0).0
+            } else {
+                call(&mut s, &mut d, Binding::Full, &h, &data)
+            };
+            assert_eq!(status, Status::Ok, "op {} v7 {v7}", h.operation);
+            assert!(s.session(0).is_none());
+        }
+    }
+    // An upload of Files itself still refuses an install.
+    let (mut s, mut d) = opened();
+    stage_full(&mut s, &mut d, true);
+    let (h, data) = install_begin(65, 6, 4);
+    refused(&mut s, &mut d, Binding::Full, &(h, data), Status::Busy);
+}
+
+#[test]
+fn a_stat_tells_an_app_only_about_the_document() {
+    let (mut s, mut d) = opened();
+    let mut files = full(&mut s, &mut d, 0);
+    files.meta(0, 2, 0x12, 7, 1).unwrap();
+    let all = full(&mut s, &mut d, 0).stat(0).unwrap();
+    assert!(all.modified != 0 && all.request_id != 0);
+    assert_eq!((all.tags, all.kind, all.collection), (0x12, 7, 1));
+    let app = bound(&mut s, &mut d, 0, APP).stat(0).unwrap();
+    assert_eq!((app.modified, app.request_id), (0, 0));
+    assert_eq!((app.tags, app.kind, app.collection), (0, 0, 0));
+    assert_eq!(
+        (app.revision, app.name, app.length, app.content_sum),
+        (all.revision, all.name, all.length, all.content_sum)
+    );
+}
+
+#[test]
+fn an_app_waits_for_an_untokened_save_of_files() {
+    let (mut s, mut d) = opened();
+    let token = stage_full(&mut s, &mut d, false);
+    refused(&mut s, &mut d, APP, &save(60, 2, 5), Status::Busy);
+    finish_full(&mut s, &mut d, token);
+}
+
+#[test]
+fn a_read_only_service_gives_and_ends_a_right_to_read() {
+    let (s, mut d) = opened();
+    let mut s = Service::new(EPOCH, service_table(&s), true);
+    let stat = plain(wire::STAT, 0, 0, 0);
+    let (h, data) = give(0, 0, 2, 1);
+    assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
+    assert_eq!(call(&mut s, &mut d, APP, &stat.0, &stat.1), Status::Ok);
+    refused(&mut s, &mut d, APP, &save(61, 2, 5), Status::Access);
+    let end = plain(wire::END_GRANT, PER_DOMAIN as u64, 0, 0);
+    assert_eq!(call_in(&mut s, &mut d, 1, Binding::Full, &end), Status::Ok);
+    refused(&mut s, &mut d, APP, &stat, Status::Access);
+}
+
+#[test]
+fn an_uncertain_service_gives_no_right() {
+    let (mut s, mut d) = opened();
+    let (h, data) = begin(60, 6, 0, 0);
+    assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
+    d.fail_once_at = Some(d.mutating_ops + 1);
+    let (h, data) = commit(60, 6, 0, 0);
+    assert_eq!(
+        call(&mut s, &mut d, Binding::Full, &h, &data),
+        Status::Unknown
+    );
+    assert_eq!(s.grant(1, 1, 1, false), Err(Status::Unknown));
+    // Who may give one is decided before the state of the service.
+    for domain in 1..4 {
+        let request = give(1, (domain * PER_DOMAIN) as u64, 1, 0);
+        let status = call_in(&mut s, &mut d, domain, Binding::Full, &request);
+        assert_eq!(status, Status::Access);
+    }
+    let request = give(1, 1, 1, 0);
+    let status = call_in(&mut s, &mut d, 0, Binding::Full, &request);
+    assert_eq!(status, Status::Unknown);
 }
 
 fn service_table(s: &Service) -> Table {

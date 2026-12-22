@@ -82,7 +82,8 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 && version != 0
                 && version <= h.revision
                 && created != 0
-                && created <= modified
+                // 0: the service does not tell a document app (4.4).
+                && (created <= modified || modified == 0)
                 && ordered
                 && data[80 + history * wire::STAT_HISTORY..]
                     .iter()
