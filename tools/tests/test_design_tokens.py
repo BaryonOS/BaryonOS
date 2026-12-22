@@ -161,6 +161,63 @@ class DesignTokenGenerator(unittest.TestCase):
         self.assertIn("pub mod contrast_increased {", text)
         self.assertIn("pub mod transparency_opaque {", text)
 
+    def test_website_themes_flow_from_the_sheet_without_changing_other_outputs(self):
+        css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
+        self.assertEqual(gen.render_site(self.source, css), css)
+        source = copy.deepcopy(self.source)
+        focus = source["website"]["light"]["--focus"]
+        ink = source["website"]["dark"]["--button-ink"]
+        source["website"]["light"]["--focus"] = "#123456"
+        source["website"]["dark"]["--button-ink"] = "#abcdef"
+        changed = gen.render_site(source, css)
+        before, start, light = css.partition(gen.SITE_BLOCKS["light"][0])
+        expected = before + start + light.replace(f"--focus: {focus}", "--focus: #123456", 1)
+        self.assertEqual(changed, expected.replace(f"--button-ink: {ink}", "--button-ink: #abcdef"))
+        self.assertEqual(gen.render(source), gen.render(self.source))
+        self.assertEqual(gen.render_rust(source), gen.render_rust(self.source))
+        source["base_css"] = [s.replace("--horizon-bg: #11141D", "--horizon-bg: #123ABC")
+                              for s in source["base_css"]]
+        self.assertEqual(gen.render_site(source, changed), changed.replace("--s1: #11141d", "--s1: #123abc"))
+
+    def test_website_colour_block_accepts_blank_lines_and_comments(self):
+        css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
+        for start, _ in gen.SITE_BLOCKS.values():
+            spaced = css.replace(start, start + "\n  /* hand\n  note */\n\n", 1)
+            self.assertNotEqual(spaced, css)
+            self.assertEqual(gen.render_site(self.source, spaced), css)
+
+    def test_website_rejects_bad_roles_colours_and_ambiguous_theme_boundaries(self):
+        css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
+        for update in (
+            lambda site: site.pop("dark"),
+            lambda site: site["light"].pop("--button"),
+            lambda site: site["light"].update({"--other": "#123456"}),
+            lambda site: site["dark"].update({"--s1": "--unknown"}),
+            lambda site: site["dark"].update({"--focus": "#123456; color: red"}),
+            lambda site: site["light"].update({"--button-ink": "#ff000000"}),
+            lambda site: site["dark"].update({"--line": "#invalid!"}),
+            lambda site: site["dark"].update({"--gold": 42}),
+        ):
+            source = copy.deepcopy(self.source)
+            update(source["website"])
+            with self.assertRaises(gen.SourceError):
+                gen.render_site(source, css)
+        for broken in (css + css, css.replace("color-scheme: light;", ""),
+                       css.replace("--s1:", "background: blue; --s1:")):
+            with self.assertRaises(gen.SourceError):
+                gen.render_site(self.source, broken)
+
+    def test_website_drift_fails_check_and_regeneration_is_idempotent(self):
+        expected = gen.SITE_OUTPUT.read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "site.css"
+            path.write_bytes(expected.replace(b"--gold: #ffcb86;", b"--gold: #eeeeee;"))
+            with mock.patch.object(gen, "SITE_OUTPUT", path):
+                self.assertEqual(gen.main(["--check"]), 1)
+                repaired = gen.render_site(self.source, path.read_text(encoding="utf-8"))
+                self.assertEqual(repaired.encode(), expected)
+                self.assertEqual(gen.render_site(self.source, repaired), repaired)
+
     def test_svg_illustrations_take_every_colour_and_font_from_the_dark_theme(self):
         for path, template in gen.SVG_TEMPLATES.items():
             text = gen.render_svg(self.source, template.read_text(encoding="utf-8"))

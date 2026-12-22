@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" preserveAspectRatio="xMidYMid slice">
+  <title>Sunrise</title>
+  <defs>
+    <radialGradient id="dawn">
+      <stop stop-color="#fff"/><stop offset=".06" stop-color="#fffce5"/>
+      <stop offset=".18" stop-color="#ffce80" stop-opacity=".95"/>
+      <stop offset=".4" stop-color="#ff994e" stop-opacity=".54"/>
+      <stop offset=".72" stop-color="#fe834a" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#da551a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="flare">
+      <stop stop-color="#fff"/><stop offset=".23" stop-color="#ffeac1" stop-opacity=".97"/>
+      <stop offset="1" stop-color="#ffd5ad" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="sky"><path d="M-100 -120h1200v330A1390 1390 0 0 0 -100 335Z"/></clipPath>
+  </defs>
+  <g transform="rotate(-8 630 128)">
+    <g clip-path="url(#sky)">
+      <ellipse cx="631" cy="128" rx="418" ry="196" fill="url(#dawn)"/>
+      <circle cx="630" cy="121" r="34" fill="#fffae8"/>
+    </g>
+    <ellipse cx="625" cy="117" rx="332" ry="120" fill="url(#dawn)"/>
+    <ellipse cx="630" cy="123" rx="248" ry="20" fill="url(#dawn)"/>
+    <ellipse cx="630" cy="123" rx="87" ry="63" fill="url(#flare)"/>
+    <ellipse cx="630" cy="123" rx="442" ry="2.1" fill="url(#flare)"/>
+    <ellipse cx="630" cy="123" rx="1.5" ry="102" fill="url(#flare)"/>
+  </g>
+</svg>

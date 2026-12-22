@@ -1,5 +1,39 @@
 {
  "format": "baryon-design-tokens-source/1",
+ "website": {
+  "dark": {
+   "--s0": "#090b11",
+   "--s1": "--horizon-bg",
+   "--s2": "#1b202c",
+   "--line": "#ffffff21",
+   "--rim": "#8996ac",
+   "--text": "#f5f6fb",
+   "--muted": "#bec5d6",
+   "--subtle": "#a7b0c5",
+   "--silver": "#d3ddf2",
+   "--gold": "#ffcb86",
+   "--button": "#ffcf95",
+   "--button-ink": "#271806",
+   "--focus": "#ffce90",
+   "--shadow": "#01030866"
+  },
+  "light": {
+   "--s0": "#fbfaf6",
+   "--s1": "#f4f3ef",
+   "--s2": "#e9e9e5",
+   "--line": "#20232f29",
+   "--rim": "#727881",
+   "--text": "#191c24",
+   "--muted": "#454d5e",
+   "--subtle": "#545d6c",
+   "--silver": "#303e55",
+   "--gold": "#8e540a",
+   "--button": "#282d38",
+   "--button-ink": "#fffaf3",
+   "--focus": "#824300",
+   "--shadow": "#27355126"
+  }
+ },
  "base_css": [
   "/* BaryonOS design system ds-1.1: tokens",
   "   14 November 2026; ds-1.1 accessibility axes 15 November 2026 (DESIGN-SYSTEM.md section 21). DESIGN ARTEFACT, not a working OS and not product code.",
