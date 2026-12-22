@@ -262,7 +262,9 @@ def check(labels: str, atlas_source: str, locales: Path) -> tuple[list[str], lis
             path, english, glyphs & sets["latin"] if path.stem == "nl" else sets[LETTER_SETS.get(path.stem, "latin")])
         errors += found
         if path.stem == "nl":
-            dutch = {key: entry["text"] for key, entry in current.items()}
+            # A critical text without the stricter check stays English.
+            dutch = {key: entry["text"] for key, entry in current.items()
+                     if key not in critical or entry["status"] != "machine-translated"}
         checked = [current[key]["status"] for key in critical & set(current)]
         report.append(f"{path.stem}: {len(current)}/{len(english)} current, {stale} stale, "
                       f"{len(english) - len(current) - stale} missing, {obsolete} obsolete, "

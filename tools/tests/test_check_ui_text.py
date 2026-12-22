@@ -145,13 +145,18 @@ class UiTextTests(unittest.TestCase):
 
     def test_translation_is_counted_and_long_text_is_only_reported(self):
         english = {**ENGLISH, "save": {"text": "Save", "critical": True}}
-        errors, report, _ = self.run_check(en=english, de={"save": entry("Speichern")})
+        errors, report, _ = self.run_check(labels=LABELS.replace('"Opslaan"', '"Save"'), en=english, de={"save": entry("Speichern")})
         self.assertEqual(errors, [])
         self.assertEqual(report[:3], [
             "en: 3 messages, 1 critical",
             "de: 1/3 current, 0 stale, 2 missing, 0 obsolete, 1 over the expansion allowance; "
             "critical verified by a model 0, reviewed by a person 0 of 1",
             "  long: save"])
+
+    def test_a_critical_text_without_the_stricter_check_is_built_in_as_english(self):
+        english = {**ENGLISH, "save": {"text": "Save", "critical": True}}
+        _, _, generated = self.run_check(en=english)
+        self.assertEqual(generated, LABELS.replace('"Opslaan"', '"Save"'))
 
     def test_a_verified_status_holds_only_for_the_listed_text(self):
         for status, listed in itertools.product(checker.PINNED, ("Speichern", "Sichern", None)):

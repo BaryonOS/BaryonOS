@@ -1405,7 +1405,8 @@
   },
   "editor_export_hint": {
    "text": "Export unprotected copy · Ctrl+G",
-   "context": "Tooltip of that button with its keyboard shortcut; Ctrl+G stays as it is"
+   "context": "Tooltip of that button with its keyboard shortcut; Ctrl+G stays as it is",
+   "critical": true
   },
   "fs_damaged_not_searched": {
    "text": "A damaged file was not searched.",
