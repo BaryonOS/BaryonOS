@@ -178,7 +178,7 @@ fn one_status_line_prefers_the_most_relevant_hint() {
         model.status(),
         localized(
             "Select result · Ctrl+R",
-            "Klik resultaat of Ctrl+R: selecteren"
+            "Resultaat selecteren · Ctrl+R"
         )
     );
     model.command(Command::SelectResult);

@@ -37,8 +37,8 @@ def entry(text, english="Save", status="machine-translated"):
     return {"text": text, "source": checker.digest(english), "status": status}
 
 
-DUTCH = {"save": entry("Opslaan", status="imported"), "space": entry("Spatie", "Space", "imported"),
-         "power": entry("Aan/uit", "Power", "imported")}
+DUTCH = {"save": entry("Opslaan", status="machine-translated"), "space": entry("Spatie", "Space", "machine-translated"),
+         "power": entry("Aan/uit", "Power", "machine-translated")}
 
 
 def write_locales(folder, en=ENGLISH, nl=DUTCH, top=None, **files):
@@ -88,7 +88,7 @@ class UiTextTests(unittest.TestCase):
 
     def test_labels_are_generated_from_the_sources(self):
         english = {**ENGLISH, "save": {"text": "Store"}, "open": {"text": "Open", "context": "Button", "critical": True}}
-        dutch = {**DUTCH, "power": entry("Uit", "Power", "imported")}
+        dutch = {**DUTCH, "power": entry("Uit", "Power", "machine-translated")}
         errors, _, generated = self.run_check(en=english, nl=dutch)
         self.assert_error("labels.rs differs from ui/locales", errors)
         # Changed English makes the Dutch stale, so English stands in.
@@ -197,12 +197,12 @@ class UiTextTests(unittest.TestCase):
                 self.assert_error(expected, self.run_check(de={}, top=top)[0])
         with self.assertRaisesRegex(ValueError, "duplicate key"):
             json.loads('{"save": 1, "save": 2}', object_pairs_hook=checker.unique)
-        self.assert_error("known status", self.run_check(de={"save": entry("Speichern", status="imported")})[0])
+        self.assert_error("known status", self.run_check(de={"save": entry("Speichern", status="approved")})[0])
         self.assert_error("longer than max", self.run_check(
             en={**ENGLISH, "save": {"text": "Save", "max": 6}}, de={"save": entry("Speichern")})[0])
         self.assert_error("supported language", self.run_check(xx={"save": entry("Opslaan")})[0])
         self.assert_error("spaces at the ends differ", self.run_check(de={"save": entry(" Speichern")})[0])
-        self.assert_error("cannot hold a quote", self.run_check(nl={**DUTCH, "save": entry('"Op"', status="imported")})[0])
+        self.assert_error("cannot hold a quote", self.run_check(nl={**DUTCH, "save": entry('"Op"', status="machine-translated")})[0])
 
     def test_word_lists_keep_their_length_in_every_language(self):
         for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():

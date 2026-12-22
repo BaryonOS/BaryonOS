@@ -6,2177 +6,2177 @@
   "calc_empty": {
    "text": "Inserisci un calcolo.",
    "source": "0d7fcb1a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_syntax": {
    "text": "Controlla il calcolo.",
    "source": "6ac3e139",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_zero": {
    "text": "Non puoi dividere per zero.",
    "source": "419684bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_range": {
    "text": "Fuori intervallo. Massimo 10 cifre prima della virgola.",
    "source": "8b3b081a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_too_long": {
    "text": "Massimo 256 caratteri. Il tuo input è conservato.",
    "source": "aa0a6082",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_nesting": {
    "text": "Massimo 32 livelli. Input conservato.",
    "source": "cf68ea91",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_invalid": {
    "text": "Usa cifre, + - * / ( ) e una virgola o un punto.",
    "source": "83cb8c3a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_limit": {
    "text": "Massimo 256 caratteri.",
    "source": "5c77bc55",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_lost": {
    "text": "Connessione di input persa.",
    "source": "f641f9dd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_paste": {
    "text": "Incolla solo numeri e + - * / ( ).",
    "source": "3f89f717",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_digits": {
    "text": "Max. 10 cifre prima della virgola.",
    "source": "34ab57f5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_depth": {
    "text": "Massimo 32 livelli annidati.",
    "source": "817f7735",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_character": {
    "text": "Questo carattere non è ammesso qui.",
    "source": "d798f48a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "previous_result": {
    "text": "Risultato precedente",
    "source": "965bc324",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "delete": {
    "text": "Canc",
    "source": "730ead39",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "copy_hint": {
    "text": "Ctrl+C per copiare il risultato",
    "source": "d81447f7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "select_hint": {
    "text": "Seleziona risultato · Ctrl+R",
    "source": "944f4126",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "rounded": {
    "text": "Arrotondato a 9 decimali.",
    "source": "6aa2a1bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "next": {
    "text": "Giù: input successivo o attuale",
    "source": "a03da9cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "previous": {
    "text": "Su: calcolo precedente",
    "source": "68bc14a1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "undo": {
    "text": "Annulla · Ctrl+Z",
    "source": "f616ab4d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "redo": {
    "text": "Ripeti · Ctrl+Y",
    "source": "fab8f424",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "undo_redo": {
    "text": "Ctrl+Z Annulla · Ctrl+Y Ripeti",
    "source": "7c82a33e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_copied": {
    "text": "Testo copiato.",
    "source": "fc86f094",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_empty": {
    "text": "Gli Appunti sono vuoti.",
    "source": "c295a530",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_selection": {
    "text": "Seleziona prima il testo.",
    "source": "c1599008",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_too_long": {
    "text": "Selezione troppo grande per gli Appunti.",
    "source": "179ddc16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_unavailable": {
    "text": "Impossibile copiare o incollare. Riprova.",
    "source": "cbba0b61",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "esc_back": {
    "text": "Indietro · Esc",
    "source": "7a7ce942",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_compact": {
    "text": "Nome/contenuto",
    "source": "35b63363",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_readonly_device": {
    "text": "Sola lettura su questo dispositivo.",
    "source": "b4be3954",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_document_opened": {
    "text": "Documento aperto.",
    "source": "e47673c4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_unsaved_changes": {
    "text": "Modifiche non salvate.",
    "source": "efa5855f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_saving": {
    "text": "Salvataggio…",
    "source": "23e39291",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_saved_device": {
    "text": "Salvato su questo dispositivo.",
    "source": "d2fda512",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_renamed_pending_save": {
    "text": "Rinominato. Salva per mantenere la modifica.",
    "source": "bdff96c8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restored_revision": {
    "text": "Contenuto precedente salvato come nuova revisione.",
    "source": "b08644fe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restore_refresh_failed": {
    "text": "Ripristino salvato, ricarica non riuscita. Non modificare questa vecchia vista.",
    "source": "c0e60f8f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_needs_save": {
    "text": "Salva prima le modifiche o continua a modificare.",
    "source": "f2a12fc1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable": {
    "text": "Nessuna anteprima completa del testo. Nulla ripristinato.",
    "source": "654d18e9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_search_names_only": {
    "text": "Ricerca nel contenuto non riuscita. Controllati solo i nomi.",
    "source": "5da7c914",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_cancelled": {
    "text": "Salvataggio annullato. Il tuo testo resta aperto.",
    "source": "562aea14",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_input_lost": {
    "text": "Input perso. Il tuo testo resta aperto.",
    "source": "611dc686",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_too_long": {
    "text": "Questa selezione non entra ancora negli Appunti.",
    "source": "212a3ce3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_unavailable": {
    "text": "Operazione copia/incolla interrotta. Riprova.",
    "source": "f25cd93e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_project": {
-   "text": "File non può ancora aprire o ripristinare questo progetto.",
+   "text": "L'app File non può ancora aprire o ripristinare questo progetto.",
    "source": "c9fb7f26",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected": {
    "text": "File protetti",
    "source": "687ed453",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_title": {
    "text": "Protetti",
    "source": "b0ed2633",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_names_only": {
    "text": "Nei file protetti si cerca solo per nome.",
    "source": "cb248629",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_not_for_protected": {
    "text": "Non ancora possibile per i file protetti. Nulla è cambiato.",
    "source": "abe470e4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_unavailable": {
    "text": "I file protetti non sono disponibili. Gli altri file funzionano ancora.",
    "source": "a9382c2f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_read_only": {
    "text": "Questo dispositivo non può ancora salvare file protetti. Il testo resta aperto.",
    "source": "d2de7f31",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_full": {
    "text": "Non c'è spazio per un file protetto. Svuota i suoi Eliminati di recente.",
    "source": "a7217d81",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_damaged": {
    "text": "Questo file protetto è danneggiato. Non è stato aperto.",
    "source": "4c9e4d4f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_name_too_long": {
    "text": "Questo nome è troppo lungo.",
    "source": "8a4da0ea",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_invalid_utf8": {
    "text": "Questo file non è testo UTF-8 valido.",
    "source": "e227814f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_no_free_object": {
    "text": "Non c'è spazio per un nuovo documento.",
    "source": "a846a5ff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_readonly_change_denied": {
    "text": "Sola lettura. Modifiche non consentite.",
    "source": "3e6a51b8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_content_too_large": {
    "text": "Il testo non entra nello spazio disponibile.",
    "source": "a3fdfa03",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_conflict": {
    "text": "C'è una nuova versione. Il tuo testo resta aperto.",
    "source": "34001938",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_storage_uncertain": {
    "text": "Salvataggio incerto. Il testo resta aperto.",
    "source": "afc3860c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_storage_closed": {
    "text": "Archiviazione disconnessa. Il testo resta aperto.",
    "source": "e8bbf188",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_busy": {
    "text": "Salvataggio in corso. Il testo resta aperto.",
    "source": "1a2a5ddd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_access_denied": {
    "text": "Nessuna autorizzazione per questo documento. Nulla è cambiato.",
    "source": "6ac283ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_foreign_device": {
    "text": "Questo disco contiene già altri dati. Nulla è cambiato.",
    "source": "18564660",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_full": {
    "text": "Archiviazione piena. Non salvato. Il tuo testo resta aperto.",
    "source": "e8385f5b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_quota": {
    "text": "La tua quota è esaurita. Nulla è stato salvato. Il tuo testo resta aperto.",
    "source": "c197df84",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_io_failed": {
    "text": "Lettura o salvataggio falliti. Nulla confermato.",
    "source": "a62bcc42",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_failed": {
    "text": "Azione non riuscita. Il tuo testo resta aperto.",
    "source": "5720b93b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restored_compact": {
    "text": "Ripristinato come nuova revisione.",
    "source": "b4799aac",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
    "text": "Ripristinato. Riapri prima di modificare.",
    "source": "c48105c9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
    "text": "Rinominato. Salva per mantenerlo.",
    "source": "a4386653",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_needs_save_compact": {
    "text": "Salva prima o continua a modificare.",
    "source": "ac53360e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_assignment_failed_compact": {
    "text": "Non spostato. Riapri e organizza.",
    "source": "ae31ff41",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
    "text": "Nessuna anteprima. Nulla ripristinato.",
    "source": "2d76e57d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
    "text": "Ricerca nel contenuto fallita. Riprova.",
    "source": "eace1062",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_cancelled_compact": {
    "text": "Salvataggio interrotto. Testo aperto.",
    "source": "708657b1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_input_lost_compact": {
    "text": "Input perso. Testo aperto.",
    "source": "a7f93632",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_too_long_compact": {
    "text": "Selezione troppo grande per gli Appunti.",
    "source": "c87b811d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_unavailable_compact": {
    "text": "Errore degli Appunti. Riprova.",
    "source": "4e8fa90e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_project_compact": {
    "text": "Progetto non ancora supportato.",
    "source": "9e44ada8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_names_only_compact": {
    "text": "Protetti: ricerca solo per nome.",
    "source": "f4f34492",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_not_for_protected_compact": {
    "text": "Non ancora per i file protetti.",
    "source": "e40b48dd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
    "text": "File protetti non disponibili.",
    "source": "b14297d7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
    "text": "Ancora impossibile salvare file protetti.",
    "source": "4584a2c1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_full_compact": {
    "text": "Pieno. Svuota Eliminati di recente.",
    "source": "ab4a7355",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_damaged_compact": {
    "text": "Danneggiato. File non aperto.",
    "source": "05f0217e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
    "text": "Testo UTF-8 non valido.",
    "source": "3ea70867",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_no_free_object_compact": {
    "text": "Nessuno spazio per nuovo documento.",
    "source": "9d31eff6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_readonly_change_denied_compact": {
    "text": "Sola lettura. Non modificabile.",
    "source": "6c1dae24",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_content_too_large_compact": {
    "text": "Il testo non entra nello spazio.",
    "source": "875a867a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_conflict_compact": {
    "text": "Nuova versione. Il tuo testo resta aperto.",
    "source": "7fdd1800",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
    "text": "Archiviazione disconnessa. Testo aperto.",
    "source": "64381593",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_full_compact": {
    "text": "Archiviazione piena. Testo non salvato.",
    "source": "d88914cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_quota_compact": {
    "text": "Quota raggiunta. Testo non salvato.",
    "source": "4b0242f9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_io_failed_compact": {
    "text": "Errore di I/O. Nulla confermato.",
    "source": "fa4307a5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_access_denied_compact": {
    "text": "Nessuna autorizzazione. Nulla è cambiato.",
    "source": "cbd88ef2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_foreign_device_compact": {
    "text": "Disco non vuoto. Nulla è cambiato.",
    "source": "949a4e3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_failed_compact": {
    "text": "Non riuscito. Il testo resta aperto.",
    "source": "40b732c9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop": {
    "text": "Scrivania",
    "source": "9bd88f24",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows": {
    "text": "Finestre",
    "source": "d598026a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_out": {
    "text": "Disconnetti",
    "source": "48f0d3d3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "files": {
    "text": "File",
    "source": "abc7e989",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "projects": {
    "text": "Progetti",
    "source": "04e2a972",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "menu": {
    "text": "Menu",
    "source": "99af6606",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search": {
    "text": "Cerca",
    "source": "49c266ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "documents": {
    "text": "Documenti",
    "source": "b4e929d8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new": {
    "text": "Nuovo",
    "source": "18fdd549",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new_document": {
    "text": "Nuovo documento",
    "source": "1b268440",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_back": {
    "text": "Indietro",
    "source": "76900f1b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read": {
    "text": "Leggi",
    "source": "9b9a8d05",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_write": {
    "text": "Scrivi",
    "source": "3f00927a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read_f4": {
    "text": "Leggi · F4",
    "source": "453b537a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_write_f4": {
    "text": "Scrivi · F4",
    "source": "c93439ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_cancel": {
    "text": "Annulla",
    "source": "19766ed6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_save": {
    "text": "Salva",
    "source": "1509f561",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_cancel_save": {
    "text": "Annulla salvataggio",
    "source": "766fb085",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename": {
    "text": "Rinomina",
    "source": "3064d79a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_organize": {
    "text": "Organizza",
    "source": "29cc2fca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_history": {
    "text": "Cronologia",
    "source": "0e769600",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename_hint": {
    "text": "Rinomina · F2",
    "source": "29eee5bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_history_hint": {
    "text": "Cronologia versioni · Alt+H",
    "source": "68b46241",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_actions": {
    "text": "Azioni documento",
    "source": "97fa0725",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_open_actions": {
    "text": "Apri azioni documento",
    "source": "6d00dc1d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_document": {
    "text": "Documento",
    "source": "d6bd8c0a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_name": {
    "text": "Nome documento",
    "source": "380b3582",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_name_taken": {
    "text": "Nome già in uso. Scegline un altro",
    "source": "11d5ab1a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_select_all": {
    "text": "Seleziona tutto",
    "source": "1fc9a387",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_on_device": {
    "text": "Su questo dispositivo",
    "source": "38b9d88c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read_mode": {
    "text": "Modalità lettura",
    "source": "ded8bbe4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_edit_mode": {
    "text": "Leggi e modifica",
    "source": "03b53d7b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read_only": {
    "text": "Sola lettura",
    "source": "8ac76735",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_revision": {
    "text": "Revisione",
    "source": "2e516d68",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_discard": {
    "text": "Scarta modifiche",
    "source": "f9bfa3dc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_unsaved": {
    "text": "Modifiche non salvate",
    "source": "a710c2b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_close_app": {
    "text": "Chiudi app",
    "source": "2e99a1bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_save_or_discard": {
    "text": "Salva o scarta le modifiche.",
    "source": "74fd68a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_save_or_return": {
    "text": "Salva le modifiche o torna indietro.",
    "source": "69bd26bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_unreadable_name": {
    "text": "Nome illeggibile",
    "source": "b46c42ed",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_item": {
    "text": "Documento · Su questo dispositivo",
    "source": "28868869",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_view_versions": {
    "text": "Mostra versioni",
    "source": "f243c308",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_no_matches": {
    "text": "Nessun risultato",
    "source": "a43619f3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_change_query": {
    "text": "Modifica o azzera la ricerca.",
    "source": "b736990e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_change_query_short": {
    "text": "Modifica la ricerca.",
    "source": "74973ac5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_create_short": {
    "text": "Crea il tuo primo documento.",
    "source": "3ed50b45",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_recent": {
    "text": "Eliminati di recente",
    "source": "90a0c00f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_recent_short": {
    "text": "Eliminati",
    "source": "b48ff39c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_recent_hint": {
    "text": "Eliminati di recente · Alt+R",
    "source": "089d6020",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_deleted_empty": {
    "text": "Nessun file eliminato di recente.",
    "source": "676a099d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restore": {
    "text": "Ripristina",
    "source": "a76e13b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge": {
    "text": "Elimina definitivamente",
    "source": "280b10c8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_short": {
    "text": "Elimina per sempre",
    "source": "42b4896d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_erase": {
    "text": "Cancella",
    "source": "511a2da0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_delete": {
    "text": "Elimina",
    "source": "e2d0a549",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
    "text": "Spostato in Eliminati di recente.",
    "source": "7538e269",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_undeleted": {
    "text": "Ripristinato.",
    "source": "54fb6e45",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_refresh_failed": {
    "text": "Cancellato. Aggiornamento non riuscito.",
    "source": "a80eddc0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purged": {
    "text": "Eliminato definitivamente.",
    "source": "4065b223",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_deleted_help": {
    "text": "Invio ripristina. Maiusc+Canc chiede se cancellare.",
    "source": "69609dbf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_title": {
    "text": "Eliminare definitivamente?",
    "source": "c1b15a37",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_warning": {
    "text": "Il file e tutte le versioni vengono cancellati.",
    "source": "e6a6c6d2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_refresh": {
    "text": "Aggiorna",
    "source": "0e916101",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_previous": {
    "text": "File precedenti",
    "source": "49d103d4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_next": {
    "text": "File successivi",
    "source": "1e90d3a7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_previous": {
    "text": "Versione precedente",
    "source": "21d886b7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_earlier": {
    "text": "Versione anteriore",
    "source": "e12fd2a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_content": {
    "text": "Contenuto precedente",
    "source": "d7bb1401",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_all": {
    "text": "Tutti i documenti",
    "source": "68a6651b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_return": {
    "text": "Indietro senza modifiche",
    "source": "6cb8ee48",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_restore": {
    "text": "Ripristina come nuova versione",
    "source": "0323dd89",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_apply_name": {
    "text": "Applica nome",
    "source": "7528a48f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_apply": {
    "text": "Applica",
    "source": "31e392d1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename_title": {
    "text": "Dai un nome al documento",
    "source": "1760fc08",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename_help": {
    "text": "Il nome viene salvato con il testo.",
    "source": "970690f0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_versions": {
    "text": "Cronologia versioni",
    "source": "a6df11e7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_restore_help": {
    "text": "Il ripristino salva il testo precedente come nuova revisione.",
    "source": "00253f1d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_no_preview": {
    "text": "Anteprima completa non disponibile. Nulla è stato ripristinato.",
    "source": "9b783f12",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_lines": {
    "text": "Righe",
    "source": "3b26a542",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_of": {
    "text": "di",
    "source": "28391d3b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_truncated": {
    "text": "Anteprima parziale",
    "source": "f8be2372",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_files": {
    "text": "Cerca per nome o contenuto",
    "source": "e75ef3d6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_hint": {
    "text": "Cerca per nome o contenuto · Ctrl+F",
    "source": "c8a35b16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device": {
    "text": "Questo dispositivo",
    "source": "d052579c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ready": {
    "text": "I tuoi file su questo dispositivo.",
    "source": "e05ffbf7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "empty": {
    "text": "Ancora nessun documento",
    "source": "93e0ee61",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "create_first": {
    "text": "Crea un documento per iniziare.",
    "source": "bc5d2664",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "load_failed": {
    "text": "Impossibile caricare i tuoi file.",
    "source": "cfd115ac",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "loading": {
    "text": "Caricamento dei tuoi file…",
    "source": "13d6145b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_project": {
    "text": "Scegli un progetto",
    "source": "8ba607b1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "back_files": {
    "text": "Torna a File",
    "source": "a428b8ae",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_project": {
    "text": "Aggiungi a progetto · Ctrl+G",
    "source": "23ccae7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "project_name": {
    "text": "Nome progetto",
    "source": "25498193",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new_project": {
    "text": "Nuovo progetto",
    "source": "a41eb2bf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_project": {
    "text": "Nessun progetto",
    "source": "f34c2be0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "save_project": {
    "text": "Salva nel progetto",
    "source": "fa09ff8c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "saved_project": {
    "text": "Documento salvato nel progetto.",
    "source": "d514d2b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "assignment_failed": {
    "text": "Progetto salvato. Documento invariato. Riaprilo prima di riprovare.",
    "source": "639756a9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pick_project": {
    "text": "Scegli un progetto o dai un nome a uno nuovo.",
    "source": "4e053d70",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "organize": {
    "text": "Organizza file",
    "source": "c5a5761c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "browse": {
    "text": "Mostra tutti i file, i documenti non assegnati o un progetto.",
    "source": "82f03d3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "empty_files": {
    "text": "Ancora nessun documento. Creane uno in File.",
    "source": "b585480d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_files": {
-   "text": "Apri File per caricare la tua libreria.",
+   "text": "Apri l'app File per caricare la tua libreria.",
    "source": "3ce7ec68",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_prompt": {
    "text": "Cerca…",
    "source": "7336265a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop_title": {
    "text": "Baryon OS · Scrivania",
    "source": "6d9304e3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "resume_desktop": {
    "text": "Riprendi da dove avevi lasciato",
    "source": "dfbc51e0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "vm_guest": {
    "text": "Ospite · Test VM",
    "source": "4ea85478",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device_documents": {
    "text": "Documenti su questo dispositivo",
    "source": "09b14eaa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "library": {
    "text": "La tua libreria",
    "source": "1ad84286",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_action": {
    "text": "Apri",
    "source": "ed077f3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_error": {
    "text": "Errore di archiviazione",
    "source": "a1645367",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_space": {
    "text": "Spazio esaurito",
    "source": "3f5f3b0e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "failed": {
    "text": "Non riuscito.",
    "source": "794548f2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_matching_documents": {
    "text": "Nessun documento per questa ricerca.",
    "source": "1b6c5ce1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "empty_short": {
    "text": "Vuoto",
    "source": "c6c094bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_app": {
    "text": "Apri app",
    "source": "e51c6b48",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "document_ready": {
    "text": "Documento pronto",
    "source": "9fbbc58e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_app_found": {
    "text": "Nessuna app trovata",
    "source": "543446ee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "short_weekdays": {
    "text": "lun mar mer gio ven sab dom",
    "source": "b83cdf69",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "short_months": {
    "text": "gen feb mar apr mag giu lug ago set ott nov dic",
    "source": "4864b416",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "minimized": {
    "text": "Minimizzata",
    "source": "9960a4ce",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "not_installed": {
    "text": "Questa app non è nell'immagine di avvio.",
    "source": "87b02e8d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "not_responding": {
    "text": "La finestra non risponde",
    "source": "3278cbc5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "window_unavailable": {
    "text": "Finestra non disponibile",
    "source": "83fc6616",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_unavailable": {
    "text": "Non disponibile",
    "source": "ca184496",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_selected": {
    "text": "Selezionata",
    "source": "57fd7a0c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_open": {
    "text": "Finestra aperta",
    "source": "14fc93d0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_hint": {
    "text": "Tab: seleziona · Rilascia Alt o premi Invio · Esc: annulla",
    "source": "e1be1f04",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_hint": {
    "text": "Tab: seleziona · Invio: apri · Esc: annulla",
    "source": "633715cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_windows": {
    "text": "Nessuna finestra aperta.",
    "source": "69c36b9c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "dismiss_notice": {
    "text": "Ignora",
    "source": "48845bff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_notifications": {
    "text": "Nessuna notifica",
    "source": "cbce2040",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "notice_hint": {
    "text": "Tab: seleziona · Canc: ignora · Esc: chiudi",
    "source": "d00a72a7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "minimize_window": {
    "text": "Minimizza",
    "source": "d72e311c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "arrange_windows": {
    "text": "Disponi finestre",
    "source": "6f0c2063",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "show_windows": {
    "text": "Mostra tutte le finestre",
    "source": "b21204a4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "focus_window": {
    "text": "Solo questa finestra",
    "source": "7b31e9bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "close_window": {
    "text": "Chiudi · Alt+F4",
    "source": "ad20cd6b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_window": {
    "text": "Sposta · Alt+F7",
    "source": "70edf120",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "resume_work": {
    "text": "FINESTRE APERTE",
    "source": "3bb2bc5a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "find_window": {
    "text": "Cerca finestre aperte",
    "source": "4b8b95fb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_matching_window": {
    "text": "Nessuna finestra trovata",
    "source": "5b344083",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "enter_key": {
    "text": "Invio",
    "source": "dc8659db",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_window": {
    "text": "Frecce: seleziona · Invio: apri",
    "source": "7bd031b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "internet_unverified": {
    "text": "L'accesso a Internet non è stato verificato.",
    "source": "9c18d887",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "closed": {
    "text": "Questa app è chiusa.",
    "source": "edea68ef",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "theme_changed": {
    "text": "Aspetto modificato per questa sessione.",
    "source": "0a9c0c7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "rights_error": {
    "text": "Impossibile ottenere le autorizzazioni ora.",
    "source": "ec2b2e30",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_error": {
    "text": "Impostazioni di recupero al momento non disponibili.",
    "source": "b524a5a0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_welcome": {
    "text": "Benvenuto",
    "source": "0e2226b5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clock_utc": {
    "text": "Ora di sistema · UTC",
    "source": "4dae7b3f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clock_missing": {
    "text": "Data e ora non ancora disponibili",
    "source": "19e68387",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "locked": {
    "text": "Bloccato",
    "source": "a424e33d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "long_weekdays": {
    "text": "lunedì martedì mercoledì giovedì venerdì sabato domenica",
    "source": "a951045c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "long_months": {
    "text": "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre",
    "source": "61f6e4e0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "select_user": {
    "text": "Chi sta accedendo?",
    "source": "a515b637",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in": {
    "text": "Accedi",
    "source": "bfd402b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "session": {
    "text": "Sessione",
    "source": "6959b415",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pick_local_profile": {
    "text": "Scegli un profilo su questo dispositivo.",
    "source": "696d24b4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "guest_no_keys": {
    "text": "Ospite VM pubblico · nessuna chiave personale",
    "source": "23a5584e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "local_profile": {
    "text": "Profilo locale su questo dispositivo",
    "source": "221311ae",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_account_service": {
    "text": "Ancora nessun servizio account. Non inserire una password.",
    "source": "abda1fbc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "public_session": {
    "text": "Sessione di test VM pubblica",
    "source": "0d7836bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "guest_entry": {
    "text": "Ospite VM · sessione di test pubblica",
    "source": "227f33c9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_linked_user": {
    "text": "Utente locale · non ancora collegato",
    "source": "88837962",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new_profile": {
    "text": "Nuovo profilo",
    "source": "fcf4f3f4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "back_to_lock": {
    "text": "Torna alla schermata di blocco",
    "source": "58ea0b11",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_guest": {
    "text": "Apri sessione di test",
    "source": "253e1dc2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "password": {
    "text": "Password",
    "source": "e7cf3ef4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fingerprint_missing": {
    "text": "Impronta · nessun sensore disponibile",
    "source": "88e02894",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fido_missing": {
    "text": "Chiave FIDO2 · servizio non disponibile",
    "source": "9da2b82d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_unavailable": {
    "text": "Accesso non disponibile al momento.",
    "source": "d52a6813",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "checking": {
    "text": "Controllo…",
    "source": "ec963ffc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "wrong_password": {
    "text": "Password errata",
    "source": "14b55f3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_timeout": {
    "text": "Ci è voluto troppo tempo. Riprova.",
    "source": "36bb331f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "enter_password": {
    "text": "Inserisci la tua password.",
    "source": "f0d4a579",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "method_unavailable": {
    "text": "Non disponibile. La tua sessione resta bloccata.",
    "source": "a60664e1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "retry_prefix": {
    "text": "Troppi tentativi. Riprova tra ",
    "source": "021db289",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "retry_suffix": {
    "text": " s.",
    "source": "5ec0e2ef",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device_storage": {
    "text": "Archiviazione: su questo dispositivo",
    "source": "2a50db42",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "language_input": {
    "text": "Lingua: Italiano · tastiera e mouse",
    "source": "d21fd426",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_language": {
    "text": "Lingua e input",
    "source": "c1c53072",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_name": {
    "text": "Nome profilo",
    "source": "d3663280",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_storage": {
    "text": "Archiviazione",
    "source": "a69c4dec",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "summary": {
    "text": "Riepilogo",
    "source": "8e76a94a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "create_here": {
    "text": "Crea un profilo locale su questo dispositivo.",
    "source": "0a465e95",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "single_language": {
    "text": "Lingua e input sono fissi in questa versione.",
    "source": "effa35a8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Scegli un nome per questo profilo.",
    "source": "8b4c62a8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_password": {
    "text": "Scegli una password e confermala.",
    "source": "d94ffe63",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_vendor": {
    "text": "Non serve un account del fornitore.",
    "source": "930ec51f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "verify_choices": {
    "text": "Controlla le scelte e crea il profilo.",
    "source": "64c39600",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "enter_profile_name": {
    "text": "Inserisci un nome profilo.",
    "source": "0147df87",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "set_password": {
    "text": "Inserisci una password.",
    "source": "f88a41ed",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "password_mismatch": {
    "text": "Le password non corrispondono",
    "source": "b6eb82cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_prefix": {
    "text": "Nome profilo: ",
    "source": "dcf8411a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_created": {
    "text": "Profilo creato. Accedi.",
    "source": "a68678f0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_unavailable": {
    "text": "La creazione di profili non è disponibile in questa versione.",
    "source": "7bf68e78",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_failed": {
    "text": "Impossibile creare il profilo.",
    "source": "375ca828",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_next": {
    "text": "Avanti",
    "source": "1ff57a29",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "confirm_password": {
    "text": "Conferma password",
    "source": "5ac265f3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "create_profile": {
    "text": "Crea profilo",
    "source": "61d30d99",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "permission_example": {
    "text": "Richiesta di esempio. Non verrà concesso alcun accesso.",
    "source": "b9fb3f95",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "broker_missing": {
    "text": "Concedi accesso · servizio non disponibile",
    "source": "590b58bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "animations_off": {
    "text": "Questa vista non ha animazioni.",
    "source": "7e9e0d19",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "service_missing": {
    "text": "Il servizio di sistema non è disponibile.",
    "source": "e0d7ef7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_defaulted": {
    "text": "Nessuna impostazione salvata trovata. In uso le predefinite.",
    "source": "238ec84b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_settings": {
    "text": "Ripristina predefinite",
    "source": "602f8e63",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "undo_reset": {
    "text": "Annulla ripristino",
    "source": "c4961cf5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_already_default": {
    "text": "Predefinite già in uso.",
    "source": "066830b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_reset": {
    "text": "Predefinite ripristinate.",
    "source": "3f680033",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_restored": {
    "text": "Impostazioni precedenti ripristinate.",
    "source": "23c8accf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_not_saved": {
    "text": "Impossibile salvare l'impostazione.",
    "source": "9202743e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "welcome": {
    "text": "Benvenuto in Baryon OS",
    "source": "75205b82",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "product": {
    "text": "Baryon OS",
    "source": "231248e6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings": {
    "text": "Impostazioni",
    "source": "74a883a0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "orbit": {
    "text": "Orbit, dock",
    "source": "5a3b8210",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "haven": {
    "text": "Haven",
    "source": "a7a60ab4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calculator": {
    "text": "Calcolatrice",
    "source": "668b8045",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos": {
    "text": "Foto",
    "source": "5e3147ab",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets": {
    "text": "Fogli di calcolo",
    "source": "fdae6602",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "diagnostics": {
    "text": "Diagnostica",
    "source": "268f14bb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "tools": {
    "text": "Strumenti",
    "source": "ea93d6a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "downloads": {
    "text": "Download",
    "source": "d5fdc1af",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_hint": {
    "text": "Sposta · Frecce 16 px · Maiusc+frecce 1 px · Invio: mantieni · Esc: annulla",
    "source": "fee82110",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_hint_short": {
    "text": "Sposta · Invio: mantieni · Esc: annulla",
    "source": "3c4871ff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_run": {
    "text": "Esegui simulazione quantistica locale",
    "source": "33cd31bf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_running": {
    "text": "Simulazione quantistica avviata",
    "source": "83cecb02",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_busy": {
    "text": "Simulazione quantistica già in corso",
    "source": "e9ce97c4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_result": {
    "text": "Simulazione",
    "source": "45314e97",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_failed": {
    "text": "Simulazione non disponibile",
    "source": "fa67388a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "launcher_hint": {
    "text": "Scegli un'app o digita per cercare.",
    "source": "06e68b4b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_empty": {
    "text": "Nessun risultato. Prova con un altro nome.",
    "source": "85053df3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "cover_screen": {
    "text": "Copri schermo",
    "source": "0f033ab7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "cover_preview": {
    "text": "Copri schermo · Anteprima VM",
    "source": "e4a25ef5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "back_desktop": {
    "text": "Torna alla Scrivania",
    "source": "1ed51374",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_desktop": {
    "text": "Apertura Scrivania",
    "source": "26958abc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop_ready": {
    "text": "Apparirà la tua scrivania locale.",
    "source": "e11a19da",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_detail": {
    "text": "App, impostazioni e azioni",
    "source": "5d7d852c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_apps": {
    "text": "Cerca app, impostazioni o azioni",
    "source": "e8df0b03",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_documents": {
    "text": "Apri documenti",
    "source": "eadd61ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "files_access": {
    "text": "Accesso ai file",
    "source": "4f503dc5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_files": {
    "text": "App · File",
    "source": "014484dc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "selected_file": {
    "text": "File · Documento selezionato",
    "source": "3c68c967",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "read_action": {
    "text": "Lettura · Questo dispositivo",
    "source": "2386c6fe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "once": {
    "text": "Solo questa azione · Revocabile",
    "source": "0b939c85",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_unavailable": {
    "text": "Rete non disponibile",
    "source": "5ad358de",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_down": {
    "text": "Nessuna rete",
    "source": "a5b3016a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_wait": {
    "text": "Acquisizione indirizzo",
    "source": "8a1c2cef",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_up": {
    "text": "Rete connessa",
    "source": "579d3f46",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "notifications": {
    "text": "Notifiche · Alt+N",
    "source": "048f0339",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_cleared": {
    "text": "Appunti svuotati",
    "source": "23ad8291",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_copy": {
    "text": "Testo copiato",
    "source": "d87c6a16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "paste_offered": {
-   "text": "Incolla proposto",
+   "text": "Operazione Incolla proposta",
    "source": "136de965",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_copy": {
    "text": "Nessun testo copiato",
    "source": "b1171355",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_cancelled": {
    "text": "Azione degli Appunti scaduta",
    "source": "044da89a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_window": {
    "text": "CAMBIA FINESTRA",
    "source": "7ebda006",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "system_notifications": {
    "text": "Notifiche di sistema",
    "source": "7a9c359c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_title": {
    "text": "Appunti · Questo dispositivo",
    "source": "a89fe553",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "system": {
    "text": "Sistema",
    "source": "6725e7bb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_device": {
    "text": "Dispositivo",
    "source": "6ba0bdec",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_connections": {
    "text": "Connessioni e dati",
    "source": "84a67c00",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_workspace": {
    "text": "Area di lavoro",
    "source": "87bb59ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_maintenance": {
    "text": "Manutenzione",
    "source": "17ccfa5b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "devices": {
    "text": "Dispositivi",
    "source": "4ba5121d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "internet": {
    "text": "Rete e Internet",
    "source": "fc9fde7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "display": {
    "text": "Schermo",
    "source": "34e108c0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "users": {
    "text": "Utenti",
    "source": "6b0cc904",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage": {
    "text": "Archiviazione e NAS",
    "source": "3ccca546",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "time_language": {
    "text": "Ora e lingua",
    "source": "263180e3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "accessibility": {
    "text": "Accessibilità",
    "source": "d3368cbf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "privacy": {
    "text": "Privacy e sicurezza",
    "source": "c4443d04",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "find_settings": {
    "text": "Cerca impostazioni",
    "source": "255b076d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "about": {
    "text": "Informazioni su Baryon OS",
    "source": "4195dcee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "about_alias": {
    "text": "Informazioni su BaryonOS",
    "source": "8257ef48",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "dark": {
    "text": "Impostazioni · Scuro",
    "source": "74795198",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "light": {
    "text": "Impostazioni · Chiaro",
    "source": "a3530f13",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "contrast": {
    "text": "Impostazioni · Contrasto elevato",
    "source": "6d012bb4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reduce_on": {
    "text": "Riduci movimento · Attivato",
    "source": "906e5a68",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reduce": {
    "text": "Riduci movimento · Disattivato",
    "source": "31bd6aee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_standard": {
    "text": "Dimensione puntatore · Standard",
    "source": "a3ffec7f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_large": {
    "text": "Dimensione puntatore · Grande",
    "source": "893487cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_extra_large": {
    "text": "Dimensione puntatore · Molto grande",
    "source": "e7e1de4c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_pointer_on": {
    "text": "Puntatore sempre visibile · Attivato",
    "source": "712b720b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_pointer": {
    "text": "Puntatore sempre visibile · Disattivato",
    "source": "95bea7df",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "primary_left": {
    "text": "Pulsante principale del mouse · Sinistro",
    "source": "8abf8376",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "primary_right": {
    "text": "Pulsante principale del mouse · Destro",
    "source": "8fe90e25",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_never": {
    "text": "Spegni schermo · Mai",
    "source": "c32ef2fe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_1": {
    "text": "Spegni schermo · Dopo 1 minuto",
    "source": "b8876d32",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_5": {
    "text": "Spegni schermo · Dopo 5 minuti",
    "source": "0fe11b73",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_15": {
    "text": "Spegni schermo · Dopo 15 minuti",
    "source": "b74cd493",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_60": {
    "text": "Spegni schermo · Dopo 60 minuti",
    "source": "9dd6a50a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_1": {
    "text": "Blocco automatico · Dopo 1 minuto",
    "source": "26dd3d5c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_5": {
    "text": "Blocco automatico · Dopo 5 minuti",
    "source": "08b55873",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_15": {
    "text": "Blocco automatico · Dopo 15 minuti",
    "source": "82036a42",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_60": {
    "text": "Blocco automatico · Dopo 60 minuti",
    "source": "374969e6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_changed": {
    "text": "Impostazione puntatore modificata.",
    "source": "732e2e95",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "permissions": {
    "text": "Mostra autorizzazioni",
    "source": "92f9bdbd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery": {
    "text": "Impostazioni di recupero",
    "source": "ce275bcf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock": {
    "text": "Blocca schermo",
    "source": "f59d9abe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_user": {
    "text": "Cambia utente",
    "source": "4f899129",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "unavailable": {
    "text": "App non disponibile",
    "source": "cdcdd07a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "shutdown": {
    "text": "Spegni",
    "source": "a4193461",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "restart": {
    "text": "Riavvia",
    "source": "6b983a81",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_not_ready": {
    "text": "Archiviazione non pronta. Esc per tornare.",
    "source": "5db85f31",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_stop_timeout": {
    "text": "L'app non si è chiusa. Esc per tornare.",
    "source": "13bdf513",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "close": {
    "text": "Chiudi",
    "source": "7d9eb7ac",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_category": {
    "text": "Scegli una categoria o modifica la ricerca.",
    "source": "5b8d0bf6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "session_controls": {
    "text": "Comandi per questa sessione.",
    "source": "c13d056a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "display_scope": {
    "text": "Chiaro e contrasto elevato valgono per la scrivania e le app supportate.",
    "source": "f8ccf93b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "apps_scope": {
    "text": "App incluse in questa immagine di avvio.",
    "source": "8a88b375",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_scope": {
    "text": "Solo il servizio account può aprire i profili.",
    "source": "be881c81",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_scope": {
    "text": "Apri i tuoi documenti in File.",
    "source": "51a3c778",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "input_scope": {
    "text": "Italiano · Tastiera e mouse",
    "source": "27da79e9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "temporary": {
    "text": "Queste scelte vanno perse dopo il riavvio.",
    "source": "268b5aaa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "saved": {
    "text": "Queste scelte restano dopo il riavvio.",
    "source": "8db08d78",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_access": {
    "text": "Informazioni sugli accessi non disponibili.",
    "source": "70028601",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "identity": {
    "text": "Baryon OS · Orbital v2 · Rust nativo",
    "source": "431239f4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_settings": {
    "text": "Queste impostazioni non sono disponibili.",
    "source": "e79d3234",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "unsaved": {
    "text": "Non salvato dopo il riavvio.",
    "source": "341361fd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_results": {
    "text": "Nessuna impostazione trovata.",
    "source": "6e42a971",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "language": {
    "text": "Lingua · Italiano",
    "source": "c3294449",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "input": {
    "text": "Tastiera e mouse",
    "source": "91f8fd1b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "guest_warning": {
    "text": "Anteprima VM · I comandi dello schermo non proteggono un account",
    "source": "6f3f31dd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_actions": {
    "text": "Ricerca e azioni",
    "source": "c34e2978",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "on_screen_keyboard": {
    "text": "Tastiera su schermo",
    "source": "8dc08a0c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "system_keyboard": {
    "text": "Tastiera di sistema",
    "source": "8e706c4b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "space": {
    "text": "Spazio",
    "source": "20eac5aa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "hide_keyboard": {
    "text": "Nascondi tastiera",
    "source": "f6b0718e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_left": {
    "text": "A sinistra",
    "source": "6c94221e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_right": {
    "text": "A destra",
    "source": "8d60decd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "shift": {
    "text": "Maiusc",
    "source": "2e544a29",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "backspace": {
    "text": "Backspace",
    "source": "292fffe3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keyboard_letters": {
    "text": "Lettere",
    "source": "0b438c8a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keyboard_numbers": {
    "text": "Numeri",
    "source": "b0640f0f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keyboard_symbols": {
    "text": "Simboli",
    "source": "9491fc41",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "power": {
-   "text": "Accensione",
+   "text": "Alimentazione",
    "source": "848e9656",
-   "status": "machine-translated"
+   "status": "ai-verified"
   }
  }
 }

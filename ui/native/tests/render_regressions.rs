@@ -132,9 +132,9 @@ fn image(frame: &Frame<'_>, width: u32, height: u32) -> Vec<u32> {
 #[test]
 fn library_search_scope_is_visible_and_accessible_at_both_scales() {
     assert_eq!(ENGLISH.search_hint, "Search by name or content · Ctrl+F");
-    assert_eq!(DUTCH.search_hint, "Zoek op naam en inhoud · Ctrl+F");
+    assert_eq!(DUTCH.search_hint, "Zoek op naam of inhoud · Ctrl+F");
     assert_eq!(ENGLISH.search_files, "Search by name or content");
-    assert_eq!(DUTCH.search_files, "Zoek op naam en inhoud");
+    assert_eq!(DUTCH.search_files, "Zoek op naam of inhoud");
     assert_eq!(ENGLISH.search_compact, "Name/content");
     assert_eq!(DUTCH.search_compact, "Naam/inhoud");
     std::thread::Builder::new()

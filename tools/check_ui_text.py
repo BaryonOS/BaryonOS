@@ -46,13 +46,10 @@ LOCALES = ROOT / "ui/locales"
 SOURCE = "en"
 # The official languages of the European Union, less the source language.
 TAGS = frozenset("bg cs da de el es et fi fr ga hr hu it lt lv mt nl pl pt ro sk sl sv".split())
-# `imported` marks the Dutch text that predates these files; no review of it is recorded.
 # `ai-verified` text was assessed by a language model that did not write it; see ui/locales/README.md.
 # These hold only for a text whose hash is in "<status>.txt", so an edited text loses them.
 PINNED = ("ai-verified", "human-reviewed")
-STATUSES = frozenset(
-    "imported machine-translated ai-verified human-reviewed".split()
-)
+STATUSES = frozenset(("machine-translated", *PINNED))
 # shortcut: no escape sequences, because the catalogue has none; extend the
 # patterns and render() when the first quote or backslash is needed.
 ENTRY = re.compile(r'\s*([a-z][a-z0-9_]*): "([^"\\]*)", "([^"\\]*)";')
@@ -211,8 +208,7 @@ def translation_errors(path: Path, english: dict[str, dict], glyphs: frozenset[s
         if (not isinstance(entry, dict) or set(entry) != {"text", "source", "status"}
                 or not isinstance(entry["text"], str) or not entry["text"].strip()
                 or not re.fullmatch(r"[0-9a-f]{8}", str(entry["source"]))
-                or str(entry["status"]) not in STATUSES
-                or (entry["status"] == "imported" and path.stem != "nl")):
+                or str(entry["status"]) not in STATUSES):
             errors.append(f"{where}: needs text, an eight-digit source hash and a known status")
             continue
         text, source = entry["text"], english[key]["text"]

@@ -6,2177 +6,2177 @@
   "calc_empty": {
    "text": "Kirjoita lasku.",
    "source": "0d7fcb1a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_syntax": {
    "text": "Tarkista lasku.",
    "source": "6ac3e139",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_zero": {
    "text": "Nollalla ei voi jakaa.",
    "source": "419684bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_range": {
    "text": "Alueen ulkopuolella. Enintään 10 numeroa ennen desimaalipilkkua.",
    "source": "8b3b081a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_too_long": {
    "text": "Enintään 256 merkkiä. Syötteesi säilyy.",
    "source": "aa0a6082",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_nesting": {
    "text": "Enintään 32 tasoa. Syöte säilyy.",
    "source": "cf68ea91",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_invalid": {
    "text": "Käytä numeroita, merkkejä + - * / ( ) sekä pilkkua tai pistettä.",
    "source": "83cb8c3a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_limit": {
    "text": "Enintään 256 merkkiä.",
    "source": "5c77bc55",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_lost": {
    "text": "Syöteyhteys katkesi.",
    "source": "f641f9dd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_paste": {
    "text": "Liitä vain numeroita ja merkkejä + - * / ( ).",
    "source": "3f89f717",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_digits": {
    "text": "Enint. 10 numeroa ennen desimaalipilkkua.",
    "source": "34ab57f5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_depth": {
    "text": "Enintään 32 sisäkkäistä tasoa.",
    "source": "817f7735",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calc_character": {
    "text": "Tätä merkkiä ei voi käyttää tässä.",
    "source": "d798f48a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "previous_result": {
    "text": "Edellinen tulos",
    "source": "965bc324",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "delete": {
    "text": "Del",
    "source": "730ead39",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "copy_hint": {
    "text": "Ctrl+C kopioi tuloksen",
    "source": "d81447f7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "select_hint": {
    "text": "Valitse tulos · Ctrl+R",
    "source": "944f4126",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "rounded": {
    "text": "Pyöristetty 9 desimaaliin.",
    "source": "6aa2a1bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "next": {
    "text": "Alas: seuraava tai nykyinen syöte",
    "source": "a03da9cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "previous": {
    "text": "Ylös: edellinen lasku",
    "source": "68bc14a1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "undo": {
    "text": "Kumoa · Ctrl+Z",
    "source": "f616ab4d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "redo": {
    "text": "Tee uudelleen · Ctrl+Y",
    "source": "fab8f424",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "undo_redo": {
    "text": "Ctrl+Z Kumoa · Ctrl+Y Tee uudelleen",
    "source": "7c82a33e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_copied": {
    "text": "Teksti kopioitu.",
    "source": "fc86f094",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_empty": {
    "text": "Leikepöytä on tyhjä.",
    "source": "c295a530",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_selection": {
    "text": "Valitse ensin tekstiä.",
    "source": "c1599008",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_too_long": {
    "text": "Valinta on liian suuri leikepöydälle.",
    "source": "179ddc16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_unavailable": {
    "text": "Kopiointi tai liittäminen epäonnistui. Yritä uudelleen.",
    "source": "cbba0b61",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "esc_back": {
    "text": "Takaisin · Esc",
    "source": "7a7ce942",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_compact": {
    "text": "Nimi/sisältö",
    "source": "35b63363",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_readonly_device": {
    "text": "Vain luku tällä laitteella.",
    "source": "b4be3954",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_document_opened": {
    "text": "Asiakirja avattu.",
    "source": "e47673c4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_unsaved_changes": {
    "text": "Tallentamattomia muutoksia.",
    "source": "efa5855f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_saving": {
    "text": "Tallennetaan…",
    "source": "23e39291",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_saved_device": {
    "text": "Tallennettu tälle laitteelle.",
    "source": "d2fda512",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_renamed_pending_save": {
    "text": "Nimetty uudelleen. Tallenna, jotta muutos säilyy.",
    "source": "bdff96c8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restored_revision": {
    "text": "Aiempi sisältö tallennettu uutena revisiona.",
    "source": "b08644fe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restore_refresh_failed": {
    "text": "Palautus tallennettu, mutta uudelleenlataus epäonnistui. Älä muokkaa tätä vanhaa näkymää.",
    "source": "c0e60f8f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_needs_save": {
    "text": "Tallenna ensin muutoksesi tai jatka muokkaamista.",
    "source": "f2a12fc1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable": {
    "text": "Ei koko tekstin esikatselua. Mitään ei palautettu.",
    "source": "654d18e9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_search_names_only": {
    "text": "Sisältöhaku epäonnistui. Vain nimet tarkistettiin.",
    "source": "5da7c914",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_cancelled": {
    "text": "Tallennus peruttu. Tekstisi pysyy avoinna.",
    "source": "562aea14",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_input_lost": {
    "text": "Syöttö keskeytyi. Tekstisi pysyy avoinna.",
    "source": "611dc686",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_too_long": {
    "text": "Tämä valinta ei vielä mahdu leikepöydälle.",
    "source": "212a3ce3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_unavailable": {
    "text": "Kopiointi tai liittäminen keskeytyi. Yritä uudelleen.",
    "source": "f25cd93e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_project": {
    "text": "Tiedostot-sovellus ei voi vielä avata tai palauttaa tätä projektia.",
    "source": "c9fb7f26",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected": {
    "text": "Suojatut tiedostot",
    "source": "687ed453",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_title": {
    "text": "Suojattu",
    "source": "b0ed2633",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_names_only": {
    "text": "Suojatuista tiedostoista haetaan vain nimen perusteella.",
    "source": "cb248629",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_not_for_protected": {
    "text": "Ei vielä mahdollista suojatuille tiedostoille. Mitään ei muutettu.",
    "source": "abe470e4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_unavailable": {
    "text": "Suojatut tiedostot eivät ole käytettävissä. Muut tiedostot toimivat edelleen.",
    "source": "a9382c2f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_read_only": {
    "text": "Tämä laite ei voi vielä tallentaa suojattuja tiedostoja. Teksti pysyy avoinna.",
    "source": "d2de7f31",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_full": {
    "text": "Suojatulle tiedostolle ei ole tilaa. Tyhjennä suojattujen tiedostojen Äskettäin poistetut.",
    "source": "a7217d81",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_damaged": {
    "text": "Tämä suojattu tiedosto on vioittunut. Sitä ei avattu.",
    "source": "4c9e4d4f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_name_too_long": {
    "text": "Tämä nimi on liian pitkä.",
    "source": "8a4da0ea",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_invalid_utf8": {
    "text": "Tämä tiedosto ei ole kelvollista UTF-8-tekstiä.",
    "source": "e227814f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_no_free_object": {
    "text": "Uudelle asiakirjalle ei ole tilaa.",
    "source": "a846a5ff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_readonly_change_denied": {
    "text": "Vain luku. Muutoksia ei sallita.",
    "source": "3e6a51b8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_content_too_large": {
    "text": "Teksti ei mahdu käytettävissä olevaan tilaan.",
    "source": "a3fdfa03",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_conflict": {
    "text": "Uusi versio on olemassa. Tekstisi pysyy avoinna.",
    "source": "34001938",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_storage_uncertain": {
    "text": "Tallennus epävarma. Teksti pysyy avoinna.",
    "source": "afc3860c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_storage_closed": {
    "text": "Yhteys tallennustilaan katkesi. Teksti pysyy avoinna.",
    "source": "e8bbf188",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_busy": {
    "text": "Tallennetaan. Teksti pysyy avoinna.",
    "source": "1a2a5ddd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_access_denied": {
    "text": "Ei käyttöoikeutta tähän asiakirjaan. Mitään ei muutettu.",
    "source": "6ac283ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_foreign_device": {
    "text": "Tällä levyllä on jo muuta dataa. Mitään ei muutettu.",
    "source": "18564660",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_full": {
    "text": "Tallennustila täynnä. Ei tallennettu. Tekstisi pysyy avoinna.",
    "source": "e8385f5b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_quota": {
    "text": "Kiintiösi on täynnä. Mitään ei tallennettu. Tekstisi pysyy avoinna.",
    "source": "c197df84",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_io_failed": {
    "text": "Luku tai tallennus epäonnistui. Mitään ei vahvistettu.",
    "source": "a62bcc42",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_failed": {
    "text": "Toiminto epäonnistui. Tekstisi pysyy avoinna.",
    "source": "5720b93b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restored_compact": {
    "text": "Palautettu uutena revisiona.",
    "source": "b4799aac",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
    "text": "Palautettu. Avaa uudelleen ennen muokkausta.",
    "source": "c48105c9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
    "text": "Nimetty uudelleen. Tallenna säilyttääksesi.",
    "source": "a4386653",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_needs_save_compact": {
    "text": "Tallenna ensin tai jatka muokkausta.",
    "source": "ac53360e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_assignment_failed_compact": {
    "text": "Ei siirretty. Avaa uudelleen ja järjestä.",
    "source": "ae31ff41",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
    "text": "Ei esikatselua. Mitään ei palautettu.",
    "source": "2d76e57d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
    "text": "Sisältöhaku epäonnistui. Yritä uudelleen.",
    "source": "eace1062",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_cancelled_compact": {
    "text": "Tallennus pysäytetty. Teksti pysyy auki.",
    "source": "708657b1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_input_lost_compact": {
    "text": "Syöttö keskeytyi. Teksti auki.",
    "source": "a7f93632",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_too_long_compact": {
    "text": "Valinta liian suuri leikepöydälle.",
    "source": "c87b811d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_clipboard_unavailable_compact": {
    "text": "Leikepöytävirhe. Yritä uudelleen.",
    "source": "4e8fa90e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_project_compact": {
    "text": "Projektia ei vielä tueta.",
    "source": "9e44ada8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_names_only_compact": {
    "text": "Suojatut: haku vain nimellä.",
    "source": "f4f34492",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_not_for_protected_compact": {
    "text": "Ei vielä suojatuille tiedostoille.",
    "source": "e40b48dd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
    "text": "Suojatut tiedostot eivät ole käytettävissä.",
    "source": "b14297d7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
    "text": "Suojattuja tiedostoja ei voi vielä tallentaa.",
    "source": "4584a2c1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_full_compact": {
    "text": "Täynnä. Tyhjennä Äskettäin poistetut.",
    "source": "ab4a7355",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_protected_damaged_compact": {
    "text": "Vioittunut. Tiedostoa ei avattu.",
    "source": "05f0217e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
    "text": "Ei kelvollista UTF-8-tekstiä.",
    "source": "3ea70867",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_no_free_object_compact": {
    "text": "Ei tilaa uudelle asiakirjalle.",
    "source": "9d31eff6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_readonly_change_denied_compact": {
    "text": "Vain luku. Ei voi muuttaa.",
    "source": "6c1dae24",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_content_too_large_compact": {
    "text": "Teksti ei mahdu tilaan.",
    "source": "875a867a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_conflict_compact": {
    "text": "Uusi versio. Tekstisi pysyy auki.",
    "source": "7fdd1800",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
    "text": "Tallennusyhteys katkesi. Teksti auki.",
    "source": "64381593",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_full_compact": {
    "text": "Tallennustila täynnä. Tekstiä ei tallennettu.",
    "source": "d88914cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_quota_compact": {
    "text": "Kiintiö täynnä. Tekstiä ei tallennettu.",
    "source": "4b0242f9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_io_failed_compact": {
    "text": "I/O-virhe. Mitään ei vahvistettu.",
    "source": "fa4307a5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_access_denied_compact": {
    "text": "Ei käyttöoikeutta. Mitään ei muutettu.",
    "source": "cbd88ef2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_foreign_device_compact": {
    "text": "Levy ei ole tyhjä. Mitään ei muutettu.",
    "source": "949a4e3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_failed_compact": {
    "text": "Epäonnistui. Tekstisi pysyy auki.",
    "source": "40b732c9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop": {
    "text": "Työpöytä",
    "source": "9bd88f24",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows": {
    "text": "Ikkunat",
    "source": "d598026a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_out": {
    "text": "Kirjaudu ulos",
    "source": "48f0d3d3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "files": {
    "text": "Tiedostot",
    "source": "abc7e989",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "projects": {
    "text": "Projektit",
    "source": "04e2a972",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "menu": {
    "text": "Valikko",
    "source": "99af6606",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search": {
    "text": "Haku",
    "source": "49c266ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "documents": {
    "text": "Asiakirjat",
    "source": "b4e929d8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new": {
    "text": "Uusi",
    "source": "18fdd549",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new_document": {
    "text": "Uusi asiakirja",
    "source": "1b268440",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_back": {
    "text": "Takaisin",
    "source": "76900f1b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read": {
    "text": "Lue",
    "source": "9b9a8d05",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_write": {
    "text": "Kirjoita",
    "source": "3f00927a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read_f4": {
    "text": "Lue · F4",
    "source": "453b537a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_write_f4": {
    "text": "Kirjoita · F4",
    "source": "c93439ad",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_cancel": {
    "text": "Peruuta",
    "source": "19766ed6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_save": {
    "text": "Tallenna",
    "source": "1509f561",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_cancel_save": {
    "text": "Peruuta tallennus",
    "source": "766fb085",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename": {
    "text": "Nimeä uudelleen",
    "source": "3064d79a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_organize": {
    "text": "Järjestä",
    "source": "29cc2fca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_history": {
    "text": "Historia",
    "source": "0e769600",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename_hint": {
    "text": "Nimeä uudelleen · F2",
    "source": "29eee5bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_history_hint": {
    "text": "Versiohistoria · Alt+H",
    "source": "68b46241",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_actions": {
    "text": "Asiakirjan toiminnot",
    "source": "97fa0725",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_open_actions": {
    "text": "Avaa asiakirjan toiminnot",
    "source": "6d00dc1d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_document": {
    "text": "Asiakirja",
    "source": "d6bd8c0a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_name": {
    "text": "Asiakirjan nimi",
    "source": "380b3582",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_name_taken": {
    "text": "Nimi on käytössä. Valitse toinen",
    "source": "11d5ab1a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_select_all": {
    "text": "Valitse kaikki",
    "source": "1fc9a387",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_on_device": {
    "text": "Tällä laitteella",
    "source": "38b9d88c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read_mode": {
    "text": "Lukutila",
    "source": "ded8bbe4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_edit_mode": {
    "text": "Lue ja muokkaa",
    "source": "03b53d7b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_read_only": {
    "text": "Vain luku",
    "source": "8ac76735",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_revision": {
    "text": "Revisio",
    "source": "2e516d68",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_discard": {
    "text": "Hylkää muutokset",
    "source": "f9bfa3dc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_unsaved": {
    "text": "Tallentamattomia muutoksia",
    "source": "a710c2b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_close_app": {
    "text": "Sulje sovellus",
    "source": "2e99a1bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_save_or_discard": {
    "text": "Tallenna tai hylkää muutoksesi.",
    "source": "74fd68a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_save_or_return": {
    "text": "Tallenna muutoksesi tai palaa takaisin.",
    "source": "69bd26bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_unreadable_name": {
    "text": "Lukukelvoton nimi",
    "source": "b46c42ed",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_item": {
    "text": "Asiakirja · Tällä laitteella",
    "source": "28868869",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_view_versions": {
    "text": "Näytä versiot",
    "source": "f243c308",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_no_matches": {
    "text": "Ei tuloksia",
    "source": "a43619f3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_change_query": {
    "text": "Muuta hakua tai tyhjennä se.",
    "source": "b736990e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_change_query_short": {
    "text": "Muuta hakuasi.",
    "source": "74973ac5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_create_short": {
    "text": "Luo ensimmäinen asiakirjasi.",
    "source": "3ed50b45",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_recent": {
    "text": "Äskettäin poistetut",
    "source": "90a0c00f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_recent_short": {
    "text": "Poistetut",
    "source": "b48ff39c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_recent_hint": {
    "text": "Äskettäin poistetut · Alt+R",
    "source": "089d6020",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_deleted_empty": {
    "text": "Ei äskettäin poistettuja tiedostoja.",
    "source": "676a099d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restore": {
    "text": "Palauta",
    "source": "a76e13b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge": {
    "text": "Poista pysyvästi",
    "source": "280b10c8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_short": {
    "text": "Poista pysyvästi",
    "source": "42b4896d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_erase": {
    "text": "Hävitä",
    "source": "511a2da0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_delete": {
    "text": "Poista",
    "source": "e2d0a549",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
    "text": "Siirretty Äskettäin poistettuihin.",
    "source": "7538e269",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_undeleted": {
    "text": "Palautettu.",
    "source": "54fb6e45",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_refresh_failed": {
    "text": "Hävitetty. Päivitys epäonnistui.",
    "source": "a80eddc0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purged": {
    "text": "Poistettu pysyvästi.",
    "source": "4065b223",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_deleted_help": {
    "text": "Enter palauttaa. Vaihto+Delete kysyy ennen hävittämistä.",
    "source": "69609dbf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_title": {
    "text": "Poistetaanko pysyvästi?",
    "source": "c1b15a37",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_purge_warning": {
    "text": "Tämä hävittää tiedoston ja kaikki versiot.",
    "source": "e6a6c6d2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_refresh": {
    "text": "Päivitä",
    "source": "0e916101",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_previous": {
    "text": "Edelliset tiedostot",
    "source": "49d103d4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_next": {
    "text": "Seuraavat tiedostot",
    "source": "1e90d3a7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_previous": {
    "text": "Edellinen versio",
    "source": "21d886b7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_earlier": {
    "text": "Aiempi versio",
    "source": "e12fd2a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_content": {
    "text": "Aiempi sisältö",
    "source": "d7bb1401",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_all": {
    "text": "Kaikki asiakirjat",
    "source": "68a6651b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_return": {
    "text": "Takaisin ilman muutoksia",
    "source": "6cb8ee48",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_restore": {
    "text": "Palauta uutena versiona",
    "source": "0323dd89",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_apply_name": {
    "text": "Käytä nimeä",
    "source": "7528a48f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_apply": {
    "text": "Käytä",
    "source": "31e392d1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename_title": {
    "text": "Nimeä asiakirjasi",
    "source": "1760fc08",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_rename_help": {
    "text": "Nimi tallennetaan tekstin mukana.",
    "source": "970690f0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_versions": {
    "text": "Versiohistoria",
    "source": "a6df11e7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_restore_help": {
    "text": "Palautus tallentaa aiemman tekstin uutena revisiona.",
    "source": "00253f1d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_no_preview": {
    "text": "Koko esikatselu ei ole käytettävissä. Mitään ei palautettu.",
    "source": "9b783f12",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_lines": {
    "text": "Rivit",
    "source": "3b26a542",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_of": {
    "text": "/",
    "source": "28391d3b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_truncated": {
    "text": "Osittainen esikatselu",
    "source": "f8be2372",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_files": {
    "text": "Hae nimellä tai sisällöllä",
    "source": "e75ef3d6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_hint": {
    "text": "Hae nimellä tai sisällöllä · Ctrl+F",
    "source": "c8a35b16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device": {
    "text": "Tämä laite",
    "source": "d052579c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ready": {
    "text": "Tiedostosi tällä laitteella.",
    "source": "e05ffbf7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "empty": {
    "text": "Ei vielä asiakirjoja",
    "source": "93e0ee61",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "create_first": {
    "text": "Aloita luomalla asiakirja.",
    "source": "bc5d2664",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "load_failed": {
    "text": "Tiedostojasi ei voitu ladata.",
    "source": "cfd115ac",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "loading": {
    "text": "Ladataan tiedostojasi…",
    "source": "13d6145b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_project": {
    "text": "Valitse projekti",
    "source": "8ba607b1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "back_files": {
    "text": "Takaisin Tiedostoihin",
    "source": "a428b8ae",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_project": {
    "text": "Lisää projektiin · Ctrl+G",
    "source": "23ccae7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "project_name": {
    "text": "Projektin nimi",
    "source": "25498193",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new_project": {
    "text": "Uusi projekti",
    "source": "a41eb2bf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_project": {
    "text": "Ei projektia",
    "source": "f34c2be0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "save_project": {
    "text": "Tallenna projektiin",
    "source": "fa09ff8c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "saved_project": {
    "text": "Asiakirja tallennettu projektiin.",
    "source": "d514d2b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "assignment_failed": {
    "text": "Projekti tallennettu. Asiakirja ennallaan. Avaa se uudelleen ennen uutta yritystä.",
    "source": "639756a9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pick_project": {
    "text": "Valitse projekti tai nimeä uusi.",
    "source": "4e053d70",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "organize": {
    "text": "Järjestä tiedostot",
    "source": "c5a5761c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "browse": {
    "text": "Näytä kaikki tiedostot, projekteihin kuulumattomat asiakirjat tai projekti.",
    "source": "82f03d3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "empty_files": {
    "text": "Ei vielä asiakirjoja. Luo sellainen Tiedostoissa.",
    "source": "b585480d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_files": {
    "text": "Avaa Tiedostot ladataksesi kirjastosi.",
    "source": "3ce7ec68",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_prompt": {
    "text": "Hae…",
    "source": "7336265a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop_title": {
    "text": "Baryon OS · Työpöytä",
    "source": "6d9304e3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "resume_desktop": {
    "text": "Jatka siitä, mihin jäit",
    "source": "dfbc51e0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "vm_guest": {
    "text": "Vieras · VM-testi",
    "source": "4ea85478",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device_documents": {
    "text": "Asiakirjat tällä laitteella",
    "source": "09b14eaa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "library": {
    "text": "Kirjastosi",
    "source": "1ad84286",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_action": {
    "text": "Avaa",
    "source": "ed077f3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_error": {
    "text": "Tallennusvirhe",
    "source": "a1645367",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_space": {
    "text": "Ei tilaa",
    "source": "3f5f3b0e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "failed": {
    "text": "Epäonnistui.",
    "source": "794548f2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_matching_documents": {
    "text": "Mikään asiakirja ei vastaa tätä hakua.",
    "source": "1b6c5ce1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "empty_short": {
    "text": "Tyhjä",
    "source": "c6c094bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_app": {
    "text": "Avaa sovellus",
    "source": "e51c6b48",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "document_ready": {
    "text": "Asiakirja valmis",
    "source": "9fbbc58e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_app_found": {
    "text": "Sovellusta ei löytynyt",
    "source": "543446ee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "short_weekdays": {
    "text": "ma ti ke to pe la su",
    "source": "b83cdf69",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "short_months": {
    "text": "tammi helmi maalis huhti touko kesä heinä elo syys loka marras joulu",
    "source": "4864b416",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "minimized": {
    "text": "Pienennetty",
    "source": "9960a4ce",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "not_installed": {
    "text": "Tämä sovellus ei ole tässä levykuvassa.",
    "source": "87b02e8d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "not_responding": {
    "text": "Ikkuna ei vastaa",
    "source": "3278cbc5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "window_unavailable": {
    "text": "Ikkuna ei käytettävissä",
    "source": "83fc6616",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_unavailable": {
    "text": "Ei käytettävissä",
    "source": "ca184496",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_selected": {
    "text": "Valittu",
    "source": "57fd7a0c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_open": {
    "text": "Avoin ikkuna",
    "source": "14fc93d0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_hint": {
    "text": "Tab valitsee · Vapauta Alt tai paina Enter · Esc peruuttaa",
    "source": "e1be1f04",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "windows_hint": {
    "text": "Tab valitsee · Enter avaa · Esc peruuttaa",
    "source": "633715cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_windows": {
    "text": "Ei avoimia ikkunoita.",
    "source": "69c36b9c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "dismiss_notice": {
    "text": "Hylkää",
    "source": "48845bff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_notifications": {
    "text": "Ei ilmoituksia",
    "source": "cbce2040",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "notice_hint": {
    "text": "Tab valitsee · Delete hylkää · Esc sulkee",
    "source": "d00a72a7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "minimize_window": {
    "text": "Pienennä",
    "source": "d72e311c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "arrange_windows": {
    "text": "Järjestä ikkunat",
    "source": "6f0c2063",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "show_windows": {
    "text": "Näytä kaikki ikkunat",
    "source": "b21204a4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "focus_window": {
    "text": "Kohdista tähän ikkunaan",
    "source": "7b31e9bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "close_window": {
    "text": "Sulje · Alt+F4",
    "source": "ad20cd6b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_window": {
    "text": "Siirrä · Alt+F7",
    "source": "70edf120",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "resume_work": {
    "text": "AVOIMET IKKUNAT",
    "source": "3bb2bc5a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "find_window": {
    "text": "Hae avoimista ikkunoista",
    "source": "4b8b95fb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_matching_window": {
    "text": "Ei vastaavia ikkunoita",
    "source": "5b344083",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "enter_key": {
    "text": "Enter",
    "source": "dc8659db",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_window": {
    "text": "Nuolinäppäimet valitsevat · Enter avaa",
    "source": "7bd031b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "internet_unverified": {
    "text": "Internetyhteyttä ei ole varmistettu.",
    "source": "9c18d887",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "closed": {
    "text": "Tämä sovellus on suljettu.",
    "source": "edea68ef",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "theme_changed": {
    "text": "Ulkoasu muutettu tälle istunnolle.",
    "source": "0a9c0c7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "rights_error": {
    "text": "Käyttöoikeuksia ei voi hakea juuri nyt.",
    "source": "ec2b2e30",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_error": {
    "text": "Palautusasetukset eivät ole nyt käytettävissä.",
    "source": "b524a5a0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_welcome": {
    "text": "Tervetuloa",
    "source": "0e2226b5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clock_utc": {
    "text": "Järjestelmäaika · UTC",
    "source": "4dae7b3f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clock_missing": {
    "text": "Päivämäärä ja aika eivät ole vielä käytettävissä",
    "source": "19e68387",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "locked": {
    "text": "Lukittu",
    "source": "a424e33d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "long_weekdays": {
    "text": "maanantai tiistai keskiviikko torstai perjantai lauantai sunnuntai",
    "source": "a951045c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "long_months": {
    "text": "tammikuu helmikuu maaliskuu huhtikuu toukokuu kesäkuu heinäkuu elokuu syyskuu lokakuu marraskuu joulukuu",
    "source": "61f6e4e0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "select_user": {
    "text": "Kuka kirjautuu sisään?",
    "source": "a515b637",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in": {
    "text": "Kirjaudu sisään",
    "source": "bfd402b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "session": {
    "text": "Istunto",
    "source": "6959b415",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pick_local_profile": {
    "text": "Valitse profiili tältä laitteelta.",
    "source": "696d24b4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "guest_no_keys": {
    "text": "Julkinen VM-vieras · ei henkilökohtaisia avaimia",
    "source": "23a5584e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "local_profile": {
    "text": "Paikallinen profiili tällä laitteella",
    "source": "221311ae",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_account_service": {
    "text": "Tilipalvelua ei vielä ole. Älä kirjoita salasanaa.",
    "source": "abda1fbc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "public_session": {
    "text": "Julkinen VM-testi-istunto",
    "source": "0d7836bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "guest_entry": {
    "text": "VM-vieras · julkinen testi-istunto",
    "source": "227f33c9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_linked_user": {
    "text": "Paikallinen käyttäjä · ei vielä linkitetty",
    "source": "88837962",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "new_profile": {
    "text": "Uusi profiili",
    "source": "fcf4f3f4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "back_to_lock": {
    "text": "Takaisin lukitusnäyttöön",
    "source": "58ea0b11",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_guest": {
    "text": "Avaa testi-istunto",
    "source": "253e1dc2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "password": {
    "text": "Salasana",
    "source": "e7cf3ef4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fingerprint_missing": {
    "text": "Sormenjälki · tunnistinta ei ole käytettävissä",
    "source": "88e02894",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fido_missing": {
    "text": "FIDO2-avain · palvelu ei käytettävissä",
    "source": "9da2b82d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_unavailable": {
    "text": "Sisäänkirjautuminen ei ole nyt käytettävissä.",
    "source": "d52a6813",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "checking": {
    "text": "Tarkistetaan…",
    "source": "ec963ffc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "wrong_password": {
    "text": "Väärä salasana",
    "source": "14b55f3d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_timeout": {
    "text": "Se kesti liian kauan. Yritä uudelleen.",
    "source": "36bb331f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "enter_password": {
    "text": "Kirjoita salasanasi.",
    "source": "f0d4a579",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "method_unavailable": {
    "text": "Ei käytettävissä. Istuntosi pysyy lukittuna.",
    "source": "a60664e1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "retry_prefix": {
    "text": "Liian monta yritystä. Yritä uudelleen ",
    "source": "021db289",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "retry_suffix": {
    "text": " s kuluttua.",
    "source": "5ec0e2ef",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device_storage": {
    "text": "Tallennustila: tällä laitteella",
    "source": "2a50db42",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "language_input": {
    "text": "Kieli: suomi · näppäimistö ja hiiri",
    "source": "d21fd426",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_language": {
    "text": "Kieli ja syöttö",
    "source": "c1c53072",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_name": {
    "text": "Profiilin nimi",
    "source": "d3663280",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_storage": {
    "text": "Tallennustila",
    "source": "a69c4dec",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "summary": {
    "text": "Yhteenveto",
    "source": "8e76a94a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "create_here": {
    "text": "Luo paikallinen profiili tälle laitteelle.",
    "source": "0a465e95",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "single_language": {
    "text": "Kieli ja syöttö ovat kiinteät tässä versiossa.",
    "source": "effa35a8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Valitse nimi tälle profiilille.",
    "source": "8b4c62a8",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_password": {
    "text": "Valitse salasana ja vahvista se.",
    "source": "d94ffe63",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_vendor": {
    "text": "Valmistajan tiliä ei tarvita.",
    "source": "930ec51f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "verify_choices": {
    "text": "Tarkista valinnat ja luo profiili.",
    "source": "64c39600",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "enter_profile_name": {
    "text": "Kirjoita profiilin nimi.",
    "source": "0147df87",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "set_password": {
    "text": "Kirjoita salasana.",
    "source": "f88a41ed",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "password_mismatch": {
    "text": "Salasanat eivät täsmää",
    "source": "b6eb82cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_prefix": {
    "text": "Profiilin nimi: ",
    "source": "dcf8411a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_created": {
    "text": "Profiili luotu. Kirjaudu sisään.",
    "source": "a68678f0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_unavailable": {
    "text": "Profiilin luonti ei ole käytettävissä tässä versiossa.",
    "source": "7bf68e78",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_failed": {
    "text": "Profiilia ei voitu luoda.",
    "source": "375ca828",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_next": {
    "text": "Seuraava",
    "source": "1ff57a29",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "confirm_password": {
    "text": "Vahvista salasana",
    "source": "5ac265f3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "create_profile": {
    "text": "Luo profiili",
    "source": "61d30d99",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "permission_example": {
    "text": "Esimerkkipyyntö. Käyttöoikeutta ei myönnetä.",
    "source": "b9fb3f95",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "broker_missing": {
    "text": "Myönnä käyttöoikeus · palvelu ei käytettävissä",
    "source": "590b58bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "animations_off": {
    "text": "Tässä näkymässä ei ole animaatioita.",
    "source": "7e9e0d19",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "service_missing": {
    "text": "Järjestelmäpalvelu ei ole käytettävissä.",
    "source": "e0d7ef7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_defaulted": {
    "text": "Tallennettuja asetuksia ei löytynyt. Oletukset ovat käytössä.",
    "source": "238ec84b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reset_settings": {
    "text": "Palauta oletukset",
    "source": "602f8e63",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "undo_reset": {
    "text": "Kumoa palautus",
    "source": "c4961cf5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_already_default": {
    "text": "Oletukset ovat jo käytössä.",
    "source": "066830b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_reset": {
    "text": "Oletukset palautettu.",
    "source": "3f680033",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_restored": {
    "text": "Aiemmat asetukset palautettu.",
    "source": "23c8accf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_not_saved": {
    "text": "Asetusta ei voitu tallentaa.",
    "source": "9202743e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "welcome": {
    "text": "Tervetuloa Baryon OS:ään",
    "source": "75205b82",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "product": {
    "text": "Baryon OS",
    "source": "231248e6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings": {
    "text": "Asetukset",
    "source": "74a883a0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "orbit": {
    "text": "Orbit, telakka",
    "source": "5a3b8210",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "haven": {
    "text": "Haven",
    "source": "a7a60ab4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "calculator": {
    "text": "Laskin",
    "source": "668b8045",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "photos": {
    "text": "Kuvat",
    "source": "5e3147ab",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sheets": {
    "text": "Taulukot",
    "source": "fdae6602",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "diagnostics": {
    "text": "Diagnostiikka",
    "source": "268f14bb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "tools": {
    "text": "Työkalut",
    "source": "ea93d6a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "downloads": {
    "text": "Lataukset",
    "source": "d5fdc1af",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_hint": {
    "text": "Siirrä · Nuolet 16 px · Vaihto+nuolet 1 px · Enter säilyttää · Esc peruuttaa",
    "source": "fee82110",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_hint_short": {
    "text": "Siirrä · Enter säilyttää · Esc peruuttaa",
    "source": "3c4871ff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_run": {
    "text": "Suorita paikallinen kvanttisimulaatio",
    "source": "33cd31bf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_running": {
    "text": "Kvanttisimulaatio käynnistetty",
    "source": "83cecb02",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_busy": {
    "text": "Kvanttisimulaatio on jo käynnissä",
    "source": "e9ce97c4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_result": {
    "text": "Simulaatio",
    "source": "45314e97",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_failed": {
    "text": "Simulaatio ei käytettävissä",
    "source": "fa67388a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "launcher_hint": {
    "text": "Valitse sovellus tai hae kirjoittamalla.",
    "source": "06e68b4b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_empty": {
    "text": "Ei osumia. Kokeile toista nimeä.",
    "source": "85053df3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "cover_screen": {
    "text": "Peitä näyttö",
    "source": "0f033ab7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "cover_preview": {
    "text": "Peitä näyttö · VM-esikatselu",
    "source": "e4a25ef5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "back_desktop": {
    "text": "Takaisin työpöydälle",
    "source": "1ed51374",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_desktop": {
    "text": "Avataan työpöytää",
    "source": "26958abc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "desktop_ready": {
    "text": "Paikallinen työpöytäsi tulee näkyviin.",
    "source": "e11a19da",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_detail": {
    "text": "Sovellukset, asetukset ja toiminnot",
    "source": "5d7d852c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_apps": {
    "text": "Hae sovelluksia, asetuksia tai toimintoja",
    "source": "e8df0b03",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "open_documents": {
    "text": "Avaa asiakirjat",
    "source": "eadd61ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "files_access": {
    "text": "Tiedostojen käyttö",
    "source": "4f503dc5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_files": {
    "text": "Sovellus · Tiedostot",
    "source": "014484dc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "selected_file": {
    "text": "Tiedostot · Valittu asiakirja",
    "source": "3c68c967",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "read_action": {
    "text": "Luku · Tämä laite",
    "source": "2386c6fe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "once": {
    "text": "Vain tämä toiminto · Peruttavissa",
    "source": "0b939c85",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_unavailable": {
    "text": "Verkko ei käytettävissä",
    "source": "5ad358de",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_down": {
    "text": "Ei verkkoa",
    "source": "a5b3016a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_wait": {
    "text": "Haetaan osoitetta",
    "source": "8a1c2cef",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "network_up": {
    "text": "Verkko yhdistetty",
    "source": "579d3f46",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "notifications": {
    "text": "Ilmoitukset · Alt+N",
    "source": "048f0339",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_cleared": {
    "text": "Leikepöytä tyhjennetty",
    "source": "23ad8291",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_copy": {
    "text": "Teksti kopioitu",
    "source": "d87c6a16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "paste_offered": {
    "text": "Liittämistä tarjottu",
    "source": "136de965",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_copy": {
    "text": "Ei kopioitua tekstiä",
    "source": "b1171355",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_cancelled": {
    "text": "Leikepöytätoiminto vanheni",
    "source": "044da89a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_window": {
    "text": "VAIHDA IKKUNAA",
    "source": "7ebda006",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "system_notifications": {
    "text": "Järjestelmäilmoitukset",
    "source": "7a9c359c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "clipboard_title": {
    "text": "Leikepöytä · Tämä laite",
    "source": "a89fe553",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "system": {
    "text": "Järjestelmä",
    "source": "6725e7bb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_device": {
    "text": "Laite",
    "source": "6ba0bdec",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_connections": {
    "text": "Yhteydet ja data",
    "source": "84a67c00",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_workspace": {
    "text": "Työtila",
    "source": "87bb59ba",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "settings_maintenance": {
    "text": "Ylläpito",
    "source": "17ccfa5b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "devices": {
    "text": "Laitteet",
    "source": "4ba5121d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "internet": {
    "text": "Verkko ja internet",
    "source": "fc9fde7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "display": {
    "text": "Näyttö",
    "source": "34e108c0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "users": {
    "text": "Käyttäjät",
    "source": "6b0cc904",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage": {
    "text": "Tallennustila ja NAS",
    "source": "3ccca546",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "time_language": {
    "text": "Aika ja kieli",
    "source": "263180e3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "accessibility": {
    "text": "Esteettömyys",
    "source": "d3368cbf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "privacy": {
    "text": "Tietosuoja ja turvallisuus",
    "source": "c4443d04",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "find_settings": {
    "text": "Hae asetuksista",
    "source": "255b076d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "about": {
    "text": "Tietoja Baryon OS:stä",
    "source": "4195dcee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "about_alias": {
    "text": "Tietoja BaryonOS:stä",
    "source": "8257ef48",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "dark": {
    "text": "Asetukset · Tumma",
    "source": "74795198",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "light": {
    "text": "Asetukset · Vaalea",
    "source": "a3530f13",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "contrast": {
    "text": "Asetukset · Suuri kontrasti",
    "source": "6d012bb4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reduce_on": {
    "text": "Vähennä liikettä · Päällä",
    "source": "906e5a68",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "reduce": {
    "text": "Vähennä liikettä · Pois",
    "source": "31bd6aee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_standard": {
    "text": "Osoittimen koko · Vakio",
    "source": "a3ffec7f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_large": {
    "text": "Osoittimen koko · Suuri",
    "source": "893487cd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_extra_large": {
    "text": "Osoittimen koko · Erittäin suuri",
    "source": "e7e1de4c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_pointer_on": {
    "text": "Pidä osoitin näkyvissä · Päällä",
    "source": "712b720b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keep_pointer": {
    "text": "Pidä osoitin näkyvissä · Pois",
    "source": "95bea7df",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "primary_left": {
    "text": "Ensisijainen hiiren painike · Vasen",
    "source": "8abf8376",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "primary_right": {
    "text": "Ensisijainen hiiren painike · Oikea",
    "source": "8fe90e25",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_never": {
    "text": "Näytön sammutus · Ei koskaan",
    "source": "c32ef2fe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_1": {
    "text": "Näytön sammutus · 1 minuutin jälkeen",
    "source": "b8876d32",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_5": {
    "text": "Näytön sammutus · 5 minuutin jälkeen",
    "source": "0fe11b73",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_15": {
    "text": "Näytön sammutus · 15 minuutin jälkeen",
    "source": "b74cd493",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "blank_60": {
    "text": "Näytön sammutus · 60 minuutin jälkeen",
    "source": "9dd6a50a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_1": {
    "text": "Automaattinen lukitus · 1 minuutin jälkeen",
    "source": "26dd3d5c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_5": {
    "text": "Automaattinen lukitus · 5 minuutin jälkeen",
    "source": "08b55873",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_15": {
    "text": "Automaattinen lukitus · 15 minuutin jälkeen",
    "source": "82036a42",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock_60": {
    "text": "Automaattinen lukitus · 60 minuutin jälkeen",
    "source": "374969e6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "pointer_changed": {
    "text": "Osoittimen asetus muutettu.",
    "source": "732e2e95",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "permissions": {
    "text": "Näytä käyttöoikeudet",
    "source": "92f9bdbd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery": {
    "text": "Palautusasetukset",
    "source": "ce275bcf",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "lock": {
    "text": "Lukitse näyttö",
    "source": "f59d9abe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "switch_user": {
    "text": "Vaihda käyttäjää",
    "source": "4f899129",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "unavailable": {
    "text": "Sovellus ei käytettävissä",
    "source": "cdcdd07a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "shutdown": {
    "text": "Sammuta",
    "source": "a4193461",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "restart": {
    "text": "Käynnistä uudelleen",
    "source": "6b983a81",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_not_ready": {
    "text": "Tallennustila ei ole valmis. Esc palaa.",
    "source": "5db85f31",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "app_stop_timeout": {
    "text": "Sovellus ei sulkeutunut. Esc palaa.",
    "source": "13bdf513",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "close": {
    "text": "Sulje",
    "source": "7d9eb7ac",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "choose_category": {
    "text": "Valitse luokka tai muuta hakua.",
    "source": "5b8d0bf6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "session_controls": {
    "text": "Tämän istunnon ohjaimet.",
    "source": "c13d056a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "display_scope": {
    "text": "Vaalea ja suuri kontrasti koskevat työpöytää ja tuettuja sovelluksia.",
    "source": "f8ccf93b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "apps_scope": {
    "text": "Tähän käynnistyslevykuvaan sisältyvät sovellukset.",
    "source": "8a88b375",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "profile_scope": {
    "text": "Vain tilipalvelu voi avata profiileja.",
    "source": "be881c81",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "storage_scope": {
    "text": "Avaa asiakirjasi Tiedostoissa.",
    "source": "51a3c778",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "input_scope": {
    "text": "Suomi · Näppäimistö ja hiiri",
    "source": "27da79e9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "temporary": {
    "text": "Nämä valinnat katoavat uudelleenkäynnistyksessä.",
    "source": "268b5aaa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "saved": {
    "text": "Nämä valinnat säilyvät uudelleenkäynnistyksen jälkeen.",
    "source": "8db08d78",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_access": {
    "text": "Käyttöoikeustiedot eivät ole käytettävissä.",
    "source": "70028601",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "identity": {
    "text": "Baryon OS · Orbital v2 · Native Rust",
    "source": "431239f4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_settings": {
    "text": "Nämä asetukset eivät ole käytettävissä.",
    "source": "e79d3234",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "unsaved": {
    "text": "Ei säily uudelleenkäynnistyksen jälkeen.",
    "source": "341361fd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "no_results": {
    "text": "Asetuksia ei löytynyt.",
    "source": "6e42a971",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "language": {
    "text": "Kieli · suomi",
    "source": "c3294449",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "input": {
    "text": "Näppäimistö ja hiiri",
    "source": "91f8fd1b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "guest_warning": {
-   "text": "VM-esikatselu · Näytön ohjaimet eivät suojaa tiliä",
+   "text": "VM-esikatselu · Näytöllä näkyvät ohjaimet eivät suojaa tiliä",
    "source": "6f3f31dd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_actions": {
    "text": "Haku ja toiminnot",
    "source": "c34e2978",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "on_screen_keyboard": {
    "text": "Näyttönäppäimistö",
    "source": "8dc08a0c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "system_keyboard": {
    "text": "Järjestelmän näppäimistö",
    "source": "8e706c4b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "space": {
    "text": "Välilyönti",
    "source": "20eac5aa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "hide_keyboard": {
    "text": "Piilota näppäimistö",
    "source": "f6b0718e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_left": {
    "text": "Siirry vasemmalle",
    "source": "6c94221e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "move_right": {
    "text": "Siirry oikealle",
    "source": "8d60decd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "shift": {
    "text": "Vaihto",
    "source": "2e544a29",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "backspace": {
    "text": "Askelpalautin",
    "source": "292fffe3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keyboard_letters": {
    "text": "Kirjaimet",
    "source": "0b438c8a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keyboard_numbers": {
    "text": "Numerot",
    "source": "b0640f0f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keyboard_symbols": {
    "text": "Symbolit",
    "source": "9491fc41",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "power": {
    "text": "Virta",
    "source": "848e9656",
-   "status": "machine-translated"
+   "status": "ai-verified"
   }
  }
 }

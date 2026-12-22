@@ -11,9 +11,10 @@ presence does not make a language available in Baryon OS.
 | Item | State |
 |---|---|
 | English | Source, `en.json`; the text of every built image |
-| Dutch | `nl.json`, the text that predates these files (status `imported`, no recorded review). It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
+| Dutch | `nl.json`, 435 of 435 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
-| Danish, Estonian, Finnish, French, German, Irish, Italian, Portuguese, Spanish, Swedish | 435 of 435 messages each, machine-translated, without human review and without a rendering check |
+| Danish, Estonian, Finnish, French, German, Irish, Italian, Portuguese, Spanish, Swedish | 435 of 435 messages each, without a rendering check |
+| Checks so far | Every text of these eleven languages has status `ai-verified`; the 84 critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
 | The other 12 official languages of the European Union | Not started: the default atlas lacks letters they need |
 
 Sign-in, recovery, installation and system errors must never depend on a
@@ -47,8 +48,7 @@ Every other language has one file, named after its two-letter code:
 - `source` is the first eight hexadecimal digits of the SHA-256 of the UTF-8
   bytes of the English text that was translated. When the English text changes, the translation is
   stale until it is renewed.
-- `status` is `machine-translated`, `ai-verified` or `human-reviewed`;
-  `imported` is reserved for the existing Dutch text.
+- `status` is `machine-translated`, `ai-verified` or `human-reviewed`.
 
 ## Verification
 
