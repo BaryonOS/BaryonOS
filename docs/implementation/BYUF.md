@@ -82,8 +82,10 @@ release acceptance retain their separate evidence requirements.
   [v7 restore operation](../../services/volume/src/service.rs) assigns
   a new content revision to unchanged historical bytes. The SDK binds
   each envelope to the original revision, so those bytes cannot be
-  opened as the new revision. Prevent direct restore of protected projects
-  in Files. A trusted broker must authenticate the selected historical
+  opened as the new revision. Files therefore leaves any version with the
+  project signature closed, and [DocumentSession](../../sdk/document-session/src/volume.rs)
+  refuses to restore it from history or Recently deleted before writing.
+  The version stays where it was. A trusted broker must authenticate the selected historical
   version under an explicit recovery grant and seal a new revision.
   Test reopening after history and trash recovery, preserve the original
   on failure and continue to reject unapproved rollback. A service restart

@@ -1160,6 +1160,39 @@ fn recovery_rejects_live_revision_without_restore() {
 }
 
 #[test]
+fn restore_refuses_project_bytes_from_history_and_trash_without_writing() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            let project = b"BYUF\r\n\x1a\nPRV1\xff\xfe";
+            host.borrow_mut().seed(0, project);
+            host.borrow_mut().seed(0, b"BYUF notes");
+            e.open(0).unwrap();
+            let writes = host.borrow().disk.writes;
+            assert_eq!(e.restore_history(3, 1), Err(Error::ProtectedProject));
+            assert_eq!(host.borrow().disk.writes, writes);
+            assert!(!e.is_uncertain() && !e.is_conflicted());
+            assert_eq!(e.draft().unwrap().contents, b"BYUF notes");
+            // Text that merely starts with the word stays restorable.
+            assert_eq!(e.restore_history(3, 2), Ok(4));
+            assert_eq!(e.restore_history(4, 1), Ok(5));
+            assert_eq!(e.draft().unwrap().contents, b"BYUF notes");
+
+            host.borrow_mut().seed(0, project);
+            e.open(0).unwrap();
+            assert_eq!(e.delete(6), Ok(7));
+            let mut deleted = [Deleted::EMPTY; PER_DOMAIN];
+            assert_eq!(e.deleted(&mut deleted), Ok(1));
+            let writes = host.borrow().disk.writes;
+            assert_eq!(e.undelete(&deleted[0]), Err(Error::ProtectedProject));
+            assert_eq!(host.borrow().disk.writes, writes);
+            assert!(!e.is_uncertain() && !e.is_conflicted());
+            assert_eq!(e.deleted(&mut deleted), Ok(1));
+            assert_eq!(deleted[0].revision, 7);
+        })
+    });
+}
+
+#[test]
 fn delete_lists_undeletes_and_purges_recently_deleted() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {

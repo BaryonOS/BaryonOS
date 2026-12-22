@@ -20,6 +20,10 @@ cases and their totals separate. Neither count measures implementation.
   and its [work packages](../FULL-TEST-RELEASE.md#release-tasks-20261220).
   App headings identify integration points, not additional release rows.
 
+The [application control study](app-controls/README.md) maps tasks to
+interaction paths, control locations, privacy choices and recovery cases.
+Use its task IDs to extend the existing scenario in place.
+
 ## Delivery and evidence
 
 Keep the [agreed release scope](../decisions/ADR-RELEASE-SCOPE-20261203.md)

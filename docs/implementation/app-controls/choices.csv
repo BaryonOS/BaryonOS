@@ -1,0 +1,3686 @@
+Choice ID,Area,Control or option
+A01.01.01,Writer,Empty Document
+A01.01.02,Writer,Select Template
+A01.01.03,Writer,Recent
+A01.01.04,Writer,Local Folder
+A01.01.05,Writer,Open as a copy
+A01.01.06,Writer,Open read-only
+A01.02.01,Writer,Save
+A01.02.02,Writer,Save as
+A01.02.03,Writer,Save Copy
+A01.02.04,Writer,Choose Location
+A01.02.05,Writer,Choose Type
+A01.02.06,Writer,Character encoding
+A01.02.07,Writer,Line Ends
+A01.02.08,Writer,Autosave
+A01.02.09,Writer,Version History
+A01.02.10,Writer,Close
+A01.03.01,Writer,Restore unsaved text
+A01.03.02,Writer,View previous version
+A01.03.03,Writer,Compare
+A01.03.04,Writer,Open Copy
+A01.03.05,Writer,Restore
+A01.04.01,Writer,Restrict Edit
+A01.04.02,Writer,Configure Access
+A01.04.03,Writer,Signature
+A01.04.04,Writer,Document inspection
+A01.04.05,Writer,Hidden text
+A01.04.06,Writer,Personal data
+A01.04.07,Writer,Remarks
+A01.04.08,Writer,Accessibility
+A01.04.09,Writer,Compatibility
+A01.05.01,Writer,Print
+A01.05.02,Writer,Printer
+A01.05.03,Writer,Copies
+A01.05.04,Writer,Current Page
+A01.05.05,Writer,Selection
+A01.05.06,Writer,Page Range
+A01.05.07,Writer,Single-sided
+A01.05.08,Writer,Double-sided
+A01.05.09,Writer,Sort
+A01.05.10,Writer,Print Mode
+A01.05.11,Writer,Paper
+A01.05.12,Writer,Margins
+A01.05.13,Writer,Pages per sheet
+A01.06.01,Writer,Send Copy
+A01.06.02,Writer,Create Link
+A01.06.03,Writer,Recipient
+A01.06.04,Writer,Date of expiry
+A01.06.05,Writer,PDF
+A01.06.06,Writer,Fixed Page File
+A01.06.07,Writer,Change file type
+A01.06.08,Writer,Web Version
+A01.06.09,Writer,Publication
+A01.07.01,Writer,Save
+A01.07.02,Writer,Display
+A01.07.03,Writer,Control
+A01.07.04,Writer,Language
+A01.07.05,Writer,Advanced
+A01.07.06,Writer,Customize Commands
+A01.07.07,Writer,Quick access
+A01.07.08,Writer,Add-ons
+A01.07.09,Writer,Trust
+A01.07.10,Writer,Profile
+A01.07.11,Writer,Voluntary feedback
+A01.08.01,Writer,Paste
+A01.08.02,Writer,Source Formatting
+A01.08.03,Writer,Combine formatting
+A01.08.04,Writer,Text only
+A01.08.05,Writer,Image
+A01.08.06,Writer,Paste Special
+A01.08.07,Writer,As a link
+A01.08.08,Writer,Default behaviour
+A01.08.09,Writer,Cut
+A01.08.10,Writer,Copy
+A01.08.11,Writer,Take Layout
+A01.09.01,Writer,Font family
+A01.09.02,Writer,Size
+A01.09.03,Writer,Enlarge
+A01.09.04,Writer,Shrink
+A01.09.05,Writer,Capital letters
+A01.09.06,Writer,Clear formatting
+A01.09.07,Writer,Bold
+A01.09.08,Writer,Italic
+A01.09.09,Writer,Underline
+A01.09.10,Writer,Underline style
+A01.09.11,Writer,Delete
+A01.09.12,Writer,Subscript
+A01.09.13,Writer,Superscript
+A01.09.14,Writer,Mark Color
+A01.09.15,Writer,Text color
+A01.09.16,Writer,Text Effect
+A01.10.01,Writer,Double-Drop
+A01.10.02,Writer,Small capital
+A01.10.03,Writer,Hidden
+A01.10.04,Writer,Drawing distance
+A01.10.05,Writer,Scale
+A01.10.06,Writer,Position
+A01.10.07,Writer,Spacing
+A01.10.08,Writer,Layers
+A01.10.09,Writer,Figure form
+A01.10.10,Writer,Style Sets
+A01.11.01,Writer,Bullets
+A01.11.02,Writer,Numbering
+A01.11.03,Writer,Multiple levels
+A01.11.04,Writer,Resume Numbering
+A01.11.05,Writer,Decrease indentation
+A01.11.06,Writer,Increase Indentation
+A01.11.07,Writer,Sort
+A01.11.08,Writer,Layout Marks
+A01.11.09,Writer,Left
+A01.11.10,Writer,Center
+A01.11.11,Writer,Right
+A01.11.12,Writer,Fill
+A01.11.13,Writer,Reading direction
+A01.11.14,Writer,Line spacing
+A01.11.15,Writer,Arcation
+A01.11.16,Writer,Edges
+A01.12.01,Writer,Left and right
+A01.12.02,Writer,First line
+A01.12.03,Writer,Negative indentation
+A01.12.04,Writer,Distance for
+A01.12.05,Writer,Distance after
+A01.12.06,Writer,Line distance exactly
+A01.12.07,Writer,Tabs
+A01.12.08,Writer,Behavior
+A01.12.09,Writer,Keeping with next
+A01.12.10,Writer,Rules meeting
+A01.12.11,Writer,Page End
+A01.12.12,Writer,Do Not Abort
+A01.13.01,Writer,Normal
+A01.13.02,Writer,Header 1
+A01.13.03,Writer,Header 2
+A01.13.04,Writer,Title
+A01.13.05,Writer,Quote
+A01.13.06,Writer,New
+A01.13.07,Writer,Change
+A01.13.08,Writer,Update to Selection
+A01.13.09,Writer,Based on
+A01.13.10,Writer,Next style
+A01.13.11,Writer,Sort
+A01.13.12,Writer,Import
+A01.13.13,Writer,Clear instant formatting
+A01.14.01,Writer,Search
+A01.14.02,Writer,Replace
+A01.14.03,Writer,Replace all
+A01.14.04,Writer,Go to
+A01.14.05,Writer,Capital letters
+A01.14.06,Writer,Whole word
+A01.14.07,Writer,Joker signs
+A01.14.08,Writer,Special characters
+A01.14.09,Writer,Find format
+A01.14.10,Writer,Restrict Selection
+A01.14.11,Writer,Select All
+A01.14.12,Writer,Objects
+A01.14.13,Writer,Equal formatting
+A01.15.01,Writer,Dictating
+A01.15.02,Writer,Pause
+A01.15.03,Writer,Transcription
+A01.15.04,Writer,Spelling
+A01.15.05,Writer,Style
+A01.15.06,Writer,Synonyms
+A01.15.07,Writer,Rewrite
+A01.15.08,Writer,Consume
+A01.15.09,Writer,Extensions
+A01.16.01,Writer,Front page
+A01.16.02,Writer,Empty Page
+A01.16.03,Writer,Page End
+A01.16.04,Writer,Remove Front Sheet
+A01.17.01,Writer,Grid with rows and columns
+A01.17.02,Writer,Exact number
+A01.17.03,Writer,Draw
+A01.17.04,Writer,Convert text
+A01.17.05,Writer,Embed Worksheet
+A01.17.06,Writer,Example tables
+A01.17.07,Writer,Column width
+A01.18.01,Writer,Drive above it
+A01.18.02,Writer,Ride underneath
+A01.18.03,Writer,Left Column
+A01.18.04,Writer,Right Column
+A01.18.05,Writer,Split Cells
+A01.18.06,Writer,Merge
+A01.18.07,Writer,Repeat line
+A01.18.08,Writer,Do not split rows
+A01.18.09,Writer,Distribution
+A01.18.10,Writer,Sort
+A01.18.11,Writer,Cell Margins
+A01.18.12,Writer,Edges
+A01.18.13,Writer,Style
+A01.19.01,Writer,Local Image
+A01.19.02,Writer,Media Library
+A01.19.03,Writer,External Image
+A01.19.04,Writer,Shape
+A01.19.05,Writer,Icon
+A01.19.06,Writer,3D Object
+A01.19.07,Writer,Process diagram
+A01.19.08,Writer,Chart
+A01.19.09,Writer,Screen fragment
+A01.19.10,Writer,Video
+A01.19.11,Writer,Enlargement
+A01.20.01,Writer,Link
+A01.20.02,Writer,Display Text
+A01.20.03,Writer,Bookmark
+A01.20.04,Writer,Cross-reference
+A01.20.05,Writer,Purpose
+A01.20.06,Writer,To Source
+A01.20.07,Writer,Remove Link
+A01.21.01,Writer,Header
+A01.21.02,Writer,Footer
+A01.21.03,Writer,Page Number
+A01.21.04,Writer,Number notation
+A01.21.05,Writer,First page different
+A01.21.06,Writer,Even and odd
+A01.21.07,Writer,Link to Previous
+A01.21.08,Writer,Restart
+A01.21.09,Writer,Distance to edge
+A01.22.01,Writer,Text Box
+A01.22.02,Writer,Quick Text
+A01.22.03,Writer,Building blocks
+A01.22.04,Writer,Property
+A01.22.05,Writer,Field
+A01.22.06,Writer,Ornamental text
+A01.22.07,Writer,Initial
+A01.22.08,Writer,Signature rule
+A01.22.09,Writer,Date
+A01.22.10,Writer,Time
+A01.22.11,Writer,Enclose object
+A01.22.12,Writer,Text from File
+A01.23.01,Writer,Comparison
+A01.23.02,Writer,Broken
+A01.23.03,Writer,Root
+A01.23.04,Writer,Integral
+A01.23.05,Writer,Matrix
+A01.23.06,Writer,Linear input
+A01.23.07,Writer,Symbol
+A01.23.08,Writer,Special characters
+A01.23.09,Writer,Emoji
+A01.24.01,Writer,Selection
+A01.24.02,Writer,Lasso
+A01.24.03,Writer,Gum by region
+A01.24.04,Writer,Pen
+A01.24.05,Writer,Pencil
+A01.24.06,Writer,Marker
+A01.24.07,Writer,Thickness
+A01.24.08,Writer,Color
+A01.24.09,Writer,Ink by shape
+A01.24.10,Writer,Ink by formula
+A01.24.11,Writer,Character canvas
+A01.24.12,Writer,Play Ink
+A01.25.01,Writer,Theme
+A01.25.02,Writer,Style Set
+A01.25.03,Writer,Colors
+A01.25.04,Writer,Font pairs
+A01.25.05,Writer,Paragraph distance
+A01.25.06,Writer,Effects
+A01.25.07,Writer,Set as Default
+A01.26.01,Writer,Watermark text
+A01.26.02,Writer,Image watermark
+A01.26.03,Writer,Transparency
+A01.26.04,Writer,Page color
+A01.26.05,Writer,Page Edge
+A01.26.06,Writer,Scope
+A01.27.01,Writer,Margins
+A01.27.02,Writer,Binding margin
+A01.27.03,Writer,Standing
+A01.27.04,Writer,Lying
+A01.27.05,Writer,A4
+A01.27.06,Writer,A3
+A01.27.07,Writer,Letter
+A01.27.08,Writer,Own format
+A01.27.09,Writer,Columns
+A01.27.10,Writer,Page End
+A01.27.11,Writer,Section ongoing
+A01.27.12,Writer,Next Page
+A01.27.13,Writer,Even Page
+A01.27.14,Writer,Odd Page
+A01.27.15,Writer,Line numbers
+A01.27.16,Writer,Word Break
+A01.28.01,Writer,Position
+A01.28.02,Writer,In text
+A01.28.03,Writer,Square
+A01.28.04,Writer,Contour
+A01.28.05,Writer,Behind text
+A01.28.06,Writer,For text
+A01.28.07,Writer,Fasten anchor
+A01.28.08,Writer,Layer Forward
+A01.28.09,Writer,Back Layer
+A01.28.10,Writer,Selection Panel
+A01.28.11,Writer,Align
+A01.28.12,Writer,Group
+A01.28.13,Writer,Rotate
+A01.28.14,Writer,Crop
+A01.28.15,Writer,Alternative text
+A01.29.01,Writer,Automatic content
+A01.29.02,Writer,Add Level
+A01.29.03,Writer,Choose Levels
+A01.29.04,Writer,Page Numbers Only
+A01.29.05,Writer,Full update
+A01.29.06,Writer,Delete
+A01.29.07,Writer,Main document
+A01.29.08,Writer,Share file
+A01.30.01,Writer,Footnote
+A01.30.02,Writer,Endnote
+A01.30.03,Writer,Next note
+A01.30.04,Writer,Show notes
+A01.30.05,Writer,Song style
+A01.30.06,Writer,Initial value
+A01.30.07,Writer,Restart by section
+A01.30.08,Writer,Convert
+A01.31.01,Writer,Search Locally
+A01.31.02,Writer,Research source
+A01.31.03,Writer,Insert Quote
+A01.31.04,Writer,Temporary indication
+A01.31.05,Writer,Edit Source
+A01.31.06,Writer,Manage Sources
+A01.31.07,Writer,Quote style
+A01.31.08,Writer,Bibliography
+A01.31.09,Writer,Update List
+A01.32.01,Writer,Caption
+A01.32.02,Writer,Label
+A01.32.03,Writer,Chapter No
+A01.32.04,Writer,Above or below
+A01.32.05,Writer,Image List
+A01.32.06,Writer,Table List
+A01.32.07,Writer,Cross-reference
+A01.32.08,Writer,Update
+A01.33.01,Writer,Mark Keyword
+A01.33.02,Writer,Subitem
+A01.33.03,Writer,All Findouts
+A01.33.04,Writer,Range
+A01.33.05,Writer,Create Index
+A01.33.06,Writer,Mark Source
+A01.33.07,Writer,Source type
+A01.33.08,Writer,List of instances
+A01.33.09,Writer,Update
+A01.34.01,Writer,Envelope
+A01.34.02,Writer,Label
+A01.34.03,Writer,Letter
+A01.34.04,Writer,Message
+A01.34.05,Writer,Address List
+A01.34.06,Writer,Step Help
+A01.34.07,Writer,Existing list
+A01.34.08,Writer,Contacts
+A01.34.09,Writer,New List
+A01.34.10,Writer,Edit
+A01.34.11,Writer,Filter
+A01.34.12,Writer,Sort
+A01.35.01,Writer,Mark Fields
+A01.35.02,Writer,Address Block
+A01.35.03,Writer,Greetings
+A01.35.04,Writer,Insert Field
+A01.35.05,Writer,If-then-other
+A01.35.06,Writer,Link Fields
+A01.35.07,Writer,Preview
+A01.35.08,Writer,First
+A01.35.09,Writer,Previous
+A01.35.10,Writer,Next
+A01.35.11,Writer,Last
+A01.35.12,Writer,Error Check
+A01.35.13,Writer,Separate documents
+A01.35.14,Writer,Print
+A01.35.15,Writer,Send
+A01.36.01,Writer,Spelling
+A01.36.02,Writer,Grammar
+A01.36.03,Writer,Synonyms
+A01.36.04,Writer,Word count
+A01.36.05,Writer,Read aloud
+A01.36.06,Writer,Accessibility check
+A01.36.07,Writer,Translate selection
+A01.36.08,Writer,Translate Document
+A01.36.09,Writer,Control language
+A01.36.10,Writer,Custom dictionary
+A01.36.11,Writer,Automatic corrections
+A01.37.01,Writer,New comment
+A01.37.02,Writer,Answers
+A01.37.03,Writer,Previous
+A01.37.04,Writer,Next
+A01.37.05,Writer,Resolve
+A01.37.06,Writer,Reopen
+A01.37.07,Writer,Delete
+A01.37.08,Writer,Show All
+A01.37.09,Writer,Filter by Author
+A01.38.01,Writer,Keep track
+A01.38.02,Writer,Lock
+A01.38.03,Writer,Simple
+A01.38.04,Writer,All markings
+A01.38.05,Writer,Without markings
+A01.38.06,Writer,Original
+A01.38.07,Writer,Show Species
+A01.38.08,Writer,Revision window
+A01.38.09,Writer,Accept
+A01.38.10,Writer,Reject
+A01.38.11,Writer,Next
+A01.38.12,Writer,Previous
+A01.38.13,Writer,Compare
+A01.38.14,Writer,Combine
+A01.38.15,Writer,Restrict Operation
+A01.38.16,Writer,Limit concurrent operation
+A01.39.01,Writer,Read Mode
+A01.39.02,Writer,Print Layout
+A01.39.03,Writer,Web View
+A01.39.04,Writer,Overview
+A01.39.05,Writer,Concept
+A01.39.06,Writer,Focus
+A01.39.07,Writer,Read Support
+A01.39.08,Writer,Vertical
+A01.39.09,Writer,Next to each other
+A01.39.10,Writer,Ruler
+A01.39.11,Writer,Grid
+A01.39.12,Writer,Navigation
+A01.39.13,Writer,One page
+A01.39.14,Writer,Multiple page puffs
+A01.39.15,Writer,Page Width
+A01.39.16,Writer,100 percent
+A01.40.01,Writer,New Window
+A01.40.02,Writer,Arrange
+A01.40.03,Writer,Split
+A01.40.04,Writer,Next to each other
+A01.40.05,Writer,Scroll Synchronized
+A01.40.06,Writer,Reset Position
+A01.40.07,Writer,Choose Window
+A01.40.08,Writer,Properties
+A01.41.01,Writer,Design Mode
+A01.41.02,Writer,Formatting text
+A01.41.03,Writer,Plain text
+A01.41.04,Writer,Image
+A01.41.05,Writer,Selection Box
+A01.41.06,Writer,Selection list
+A01.41.07,Writer,Choice of input
+A01.41.08,Writer,Date Selector
+A01.41.09,Writer,Repeat Block
+A01.41.10,Writer,Properties
+A01.41.11,Writer,Group
+A01.41.12,Writer,XML Allocation
+A01.41.13,Writer,Link Template
+A01.41.14,Writer,Restrict Operation
+A01.42.01,Writer,Editor
+A01.42.02,Writer,Show macrovalues
+A01.42.03,Writer,Record
+A01.42.04,Writer,Pause
+A01.42.05,Writer,Stop
+A01.42.06,Writer,Testing
+A01.42.07,Writer,Authorisations
+A01.42.08,Writer,Document Extensions
+A01.42.09,Writer,System Extensions
+A01.42.10,Writer,Check older elements
+A01.43.01,Writer,All commands
+A01.43.02,Writer,Outside the toolbar
+A01.43.03,Writer,Own group
+A01.43.04,Writer,Order
+A01.43.05,Writer,Add
+A01.43.06,Writer,Delete
+A01.43.07,Writer,Assign Shortcut
+A01.43.08,Writer,Show Conflict
+A01.43.09,Writer,Restore
+A01.44.01,Writer,Copy
+A01.44.02,Writer,Cut
+A01.44.03,Writer,Copy Format
+A01.44.04,Writer,Font
+A01.44.05,Writer,Size
+A01.44.06,Writer,Bold
+A01.44.07,Writer,Italic
+A01.44.08,Writer,Text color
+A01.44.09,Writer,Comment
+A01.44.10,Writer,Paragraph
+A01.44.11,Writer,Synonyms
+A01.44.12,Writer,Link
+A02.01.01,Sheets,File
+A02.01.02,Sheets,Preview
+A02.01.03,Sheets,Separator
+A02.01.04,Sheets,Decimal character
+A02.01.05,Sheets,Encoding
+A02.01.06,Sheets,Column type
+A02.01.07,Sheets,Split
+A02.01.08,Sheets,Fill Pattern
+A02.01.09,Sheets,Merge Tables
+A02.01.10,Sheets,Refresh
+A02.02.01,Sheets,Add
+A02.02.02,Sheets,Move
+A02.02.03,Sheets,Copy
+A02.02.04,Sheets,Rename
+A02.02.05,Sheets,Hide
+A02.02.06,Sheets,Secure Row
+A02.02.07,Sheets,Secure Column
+A02.02.08,Sheets,Split
+A02.02.09,Sheets,Name Box
+A02.02.10,Sheets,Search in Work Folder
+A02.02.11,Sheets,Undo
+A02.03.01,Sheets,Equation
+A02.03.02,Sheets,Define Range
+A02.03.03,Sheets,Relative
+A02.03.04,Sheets,Absolutely.
+A02.03.05,Sheets,Mixed
+A02.03.06,Sheets,Find Functions
+A02.03.07,Sheets,Search Value
+A02.03.08,Sheets,Matrix runoff
+A02.03.09,Sheets,Manage Names
+A02.03.10,Sheets,Own Function
+A02.03.11,Sheets,Capture Error
+A02.04.01,Sheets,Sum of conditions
+A02.04.02,Sheets,Completion
+A02.04.03,Sheets,Currency
+A02.04.04,Sheets,Term amount
+A02.04.05,Sheets,Interest
+A02.04.06,Sheets,Redemption
+A02.04.07,Sheets,Net present value
+A02.04.08,Sheets,Yield value
+A02.04.09,Sheets,Unequal dates
+A02.04.10,Sheets,Day count
+A02.04.11,Sheets,Write-off
+A02.04.12,Sheets,Coupon date
+A02.05.01,Sheets,List
+A02.05.02,Sheets,Minimum content
+A02.05.03,Sheets,Maximum content
+A02.05.04,Sheets,Date
+A02.05.05,Sheets,Custom Formula
+A02.05.06,Sheets,Input tip
+A02.05.07,Sheets,Error style
+A02.05.08,Sheets,Allow empty
+A02.05.09,Sheets,Lock
+A02.05.10,Sheets,Rights
+A02.05.11,Sheets,Show Changes
+A02.06.01,Sheets,Rows
+A02.06.02,Sheets,Columns
+A02.06.03,Sheets,Values
+A02.06.04,Sheets,Filters
+A02.06.05,Sheets,Timescale
+A02.06.06,Sheets,Group
+A02.06.07,Sheets,Subtotals
+A02.06.08,Sheets,Sort
+A02.06.09,Sheets,Relationships
+A02.06.10,Sheets,Calculated size
+A02.06.11,Sheets,Combine periods
+A02.06.12,Sheets,Refresh
+A02.07.01,Sheets,Target cell
+A02.07.02,Sheets,Target value
+A02.07.03,Sheets,Adjustable cells
+A02.07.04,Sheets,Cross-compliance
+A02.07.05,Sheets,Method
+A02.07.06,Sheets,Prognosis interval
+A02.07.07,Sheets,Statistics
+A02.07.08,Sheets,Resolve
+A02.07.09,Sheets,Reset
+A02.08.01,Sheets,Predecessors
+A02.08.02,Sheets,Dependencies
+A02.08.03,Sheets,Calculation steps
+A02.08.04,Sheets,Errors
+A02.08.05,Sheets,Circle references
+A02.08.06,Sheets,Iterations
+A02.08.07,Sheets,Tolerance
+A02.08.08,Sheets,Recalculate Now
+A02.09.01,Sheets,Fill series
+A02.09.02,Sheets,Working days
+A02.09.03,Sheets,Number notation
+A02.09.04,Sheets,Conditional formatting
+A02.09.05,Sheets,Colorbar
+A02.09.06,Sheets,Line Chart
+A02.09.07,Sheets,Axes
+A02.09.08,Sheets,Legend
+A02.09.09,Sheets,Thumbnail per row
+A02.10.01,Sheets,Print Range
+A02.10.02,Sheets,Title Row
+A02.10.03,Sheets,Scale
+A02.10.04,Sheets,Page Ends
+A02.10.05,Sheets,Source List
+A02.10.06,Sheets,External Links
+A02.10.07,Sheets,Rate date
+A02.10.08,Sheets,Macrophtalates
+A02.10.09,Sheets,XLSX
+A02.10.10,Sheets,ODS
+A02.10.11,Sheets,Values only
+A02.11.01,Sheets,Number
+A02.11.02,Sheets,Currency
+A02.11.03,Sheets,Financial
+A02.11.04,Sheets,Date
+A02.11.05,Sheets,Time
+A02.11.06,Sheets,Percentage
+A02.11.07,Sheets,Broken
+A02.11.08,Sheets,Scientific
+A02.11.09,Sheets,Text
+A02.11.10,Sheets,Custom
+A02.11.11,Sheets,Alignment
+A02.11.12,Sheets,Text Wrap
+A02.11.13,Sheets,Font
+A02.11.14,Sheets,Edge
+A02.11.15,Sheets,Fill
+A02.11.16,Sheets,Locked
+A02.11.17,Sheets,Hide Formula
+A02.12.01,Sheets,New Name
+A02.12.02,Sheets,Range
+A02.12.03,Sheets,Cell Reference
+A02.12.04,Sheets,Constant
+A02.12.05,Sheets,Formula
+A02.12.06,Sheets,Comment
+A02.12.07,Sheets,Filter
+A02.12.08,Sheets,Edit
+A02.12.09,Sheets,Delete
+A02.12.10,Sheets,To Range
+A02.13.01,Sheets,Cell Value
+A02.13.02,Sheets,Formula
+A02.13.03,Sheets,Double values
+A02.13.04,Sheets,Upper values
+A02.13.05,Sheets,Color Scale
+A02.13.06,Sheets,Data Bar
+A02.13.07,Sheets,Icon
+A02.13.08,Sheets,Scope
+A02.13.09,Sheets,Line Up
+A02.13.10,Sheets,Line Down
+A02.13.11,Sheets,Stop if true
+A03.01.01,Slides,Theme
+A03.01.02,Slides,Model
+A03.01.03,Slides,Classification
+A03.01.04,Slides,Temporary indication
+A03.01.05,Slides,Colors
+A03.01.06,Slides,Font pairs
+A03.01.07,Slides,Format
+A03.01.08,Slides,Recycle slide
+A03.02.01,Slides,Guide
+A03.02.02,Slides,X and Y
+A03.02.03,Slides,Equal distance
+A03.02.04,Slides,Group
+A03.02.05,Slides,Unifying forms
+A03.02.06,Slides,Cross-section
+A03.02.07,Slides,Table
+A03.02.08,Slides,Diagram
+A03.02.09,Slides,Chart
+A03.02.10,Slides,Link or Embed
+A03.03.01,Slides,Transition
+A03.03.02,Slides,Duration
+A03.03.03,Slides,Effect
+A03.03.04,Slides,Start by click
+A03.03.05,Slides,With previous
+A03.03.06,Slides,After previous
+A03.03.07,Slides,Delay
+A03.03.08,Slides,Trigger
+A03.03.09,Slides,Cut Media
+A03.03.10,Slides,Subtitles
+A03.04.01,Slides,Custom Series
+A03.04.02,Slides,Hide Slide
+A03.04.03,Slides,Action button
+A03.04.04,Slides,Branch
+A03.04.05,Slides,Repeat
+A03.04.06,Slides,Kiosk
+A03.04.07,Slides,Keys
+A03.04.08,Slides,External operation
+A03.04.09,Slides,Follow Remotely
+A03.05.01,Slides,Choose Screen
+A03.05.02,Slides,Exchange
+A03.05.03,Slides,Next slide
+A03.05.04,Slides,Private Notes
+A03.05.05,Slides,Timer
+A03.05.06,Slides,Practice
+A03.05.07,Slides,Record
+A03.05.08,Slides,Pointer
+A03.05.09,Slides,Ink
+A03.05.10,Slides,Black Image
+A03.05.11,Slides,Subtitles
+A03.06.01,Slides,Read order
+A03.06.02,Slides,Alternative text
+A03.06.03,Slides,Contrast
+A03.06.04,Slides,Remarks
+A03.06.05,Slides,Compare
+A03.06.06,Slides,Fonts
+A03.06.07,Slides,Collecting Media
+A03.06.08,Slides,PPTX
+A03.06.09,Slides,ODP
+A03.07.01,Slides,Hand-out
+A03.07.02,Slides,Number per sheet
+A03.07.03,Slides,Note page
+A03.07.04,Slides,Editable document
+A03.07.05,Slides,PDF
+A03.07.06,Slides,Video
+A03.07.07,Slides,Images
+A03.07.08,Slides,Resolution
+A03.07.09,Slides,Timing
+A03.08.01,Slides,Expand selection
+A03.08.02,Slides,Create Section
+A03.08.03,Slides,Rename Section
+A03.08.04,Slides,Order
+A03.08.05,Slides,Hide
+A03.08.06,Slides,Duplicate
+A03.08.07,Slides,View Duration
+A03.08.08,Slides,Remarks
+A04.01.01,Layers,New Layer
+A04.01.02,Layers,Group
+A04.01.03,Layers,Visibility
+A04.01.04,Layers,Lockdown
+A04.01.05,Layers,Blend Mode
+A04.01.06,Layers,Coverage
+A04.01.07,Layers,Layer Mask
+A04.01.08,Layers,Cut-off Mask
+A04.01.09,Layers,Linked Source
+A04.01.10,Layers,Filter
+A04.01.11,Layers,Layer Version
+A04.02.01,Layers,Rectangle
+A04.02.02,Layers,Lasso
+A04.02.03,Layers,Object
+A04.02.04,Layers,Add
+A04.02.05,Layers,Subtract
+A04.02.06,Layers,Cross-section
+A04.02.07,Layers,Dozzler
+A04.02.08,Layers,Refine Edge
+A04.02.09,Layers,Channel
+A04.02.10,Layers,Output to Mask
+A04.03.01,Layers,Levels
+A04.03.02,Layers,Curves
+A04.03.03,Layers,Channel
+A04.03.04,Layers,Pipette
+A04.03.05,Layers,White Balance
+A04.03.06,Layers,Lens correction
+A04.03.07,Layers,Work Color Space
+A04.03.08,Layers,Bit depth
+A04.03.09,Layers,Pressure test
+A04.03.10,Layers,Color observation
+A04.04.01,Layers,Restore
+A04.04.02,Layers,Cloning
+A04.04.03,Layers,Source point
+A04.04.04,Layers,Sample all layers
+A04.04.05,Layers,Size
+A04.04.06,Layers,Hardness
+A04.04.07,Layers,Current
+A04.04.08,Layers,Pressure
+A04.04.09,Layers,Tilt
+A04.04.10,Layers,Brushes folder
+A04.04.11,Layers,History
+A04.04.12,Layers,Moment recording
+A04.05.01,Layers,Scale
+A04.05.02,Layers,Rotate
+A04.05.03,Layers,Mirror
+A04.05.04,Layers,Perspective
+A04.05.05,Layers,Distort
+A04.05.06,Layers,Grid
+A04.05.07,Layers,Disappearance point
+A04.05.08,Layers,Cut-out
+A04.05.09,Layers,Ratio
+A04.05.10,Layers,Navigator
+A04.06.01,Layers,Font family
+A04.06.02,Layers,Style
+A04.06.03,Layers,Distance
+A04.06.04,Layers,Alignment
+A04.06.05,Layers,Effect
+A04.06.06,Layers,Path text
+A04.06.07,Layers,Note
+A04.06.08,Layers,Answer
+A04.07.01,Layers,Align
+A04.07.02,Layers,Projection
+A04.07.03,Layers,Panorama
+A04.07.04,Layers,Flood
+A04.07.05,Layers,Stack
+A04.07.06,Layers,Median
+A04.07.07,Layers,Crop Borders
+A04.08.01,Layers,Operation
+A04.08.02,Layers,Series
+A04.08.03,Layers,Sequence
+A04.08.04,Layers,Video Layer
+A04.08.05,Layers,Indexed palette
+A04.08.06,Layers,Grid variant
+A04.08.07,Layers,Keep Layers
+A04.08.08,Layers,Large File
+A04.08.09,Layers,Metadata
+A04.08.10,Layers,Temporary Disc
+A04.09.01,Layers,Pixels
+A04.09.02,Layers,Physical dimension
+A04.09.03,Layers,Resolution
+A04.09.04,Layers,Secure Ratio
+A04.09.05,Layers,Re-sample
+A04.09.06,Layers,Method
+A04.09.07,Layers,Anchor Point
+A04.09.08,Layers,Cloak color
+A04.10.01,Layers,Flooding
+A04.10.02,Layers,Fill
+A04.10.03,Layers,Drop Shadow
+A04.10.04,Layers,Glow
+A04.10.05,Layers,Line
+A04.10.06,Layers,Relief
+A04.10.07,Layers,Gradient cover
+A04.10.08,Layers,Range
+A04.10.09,Layers,Angle
+A04.10.10,Layers,Global Light
+A04.10.11,Layers,Preview
+A04.11.01,Layers,Rulers
+A04.11.02,Layers,Guide
+A04.11.03,Layers,Grid
+A04.11.04,Layers,Click
+A04.11.05,Layers,Measurement point
+A04.11.06,Layers,Color Value
+A04.11.07,Layers,Distance
+A04.11.08,Layers,Angle
+A04.11.09,Layers,Dimensions
+A04.11.10,Layers,Units
+A05.01.01,Notebooks,Block
+A05.01.02,Notebooks,Section
+A05.01.03,Notebooks,Page
+A05.01.04,Notebooks,Subpage
+A05.01.05,Notebooks,Quick note
+A05.01.06,Notebooks,Daily Template
+A05.01.07,Notebooks,Link
+A05.01.08,Notebooks,Secure
+A05.02.01,Notebooks,Text Block
+A05.02.02,Notebooks,Pen
+A05.02.03,Notebooks,Lasso
+A05.02.04,Notebooks,Print
+A05.02.05,Notebooks,Annex
+A05.02.06,Notebooks,Link
+A05.02.07,Notebooks,Screen Part
+A05.02.08,Notebooks,Web snippet
+A05.02.09,Notebooks,Text recognition
+A05.03.01,Notebooks,This block
+A05.03.02,Notebooks,All accessible blocks
+A05.03.03,Notebooks,Task
+A05.03.04,Notebooks,Tag
+A05.03.05,Notebooks,Reference
+A05.03.06,Notebooks,Teaching materials
+A05.03.07,Notebooks,Assign
+A05.04.01,Notebooks,Audio Record
+A05.04.02,Notebooks,Time anchor
+A05.04.03,Notebooks,Meeting details
+A05.04.04,Notebooks,Convert Handwriting
+A05.04.05,Notebooks,Calculate
+A05.04.06,Notebooks,Chart
+A05.05.01,Notebooks,Lock Section
+A05.05.02,Notebooks,Previous page
+A05.05.03,Notebooks,Trash
+A05.05.04,Notebooks,Differences
+A05.05.05,Notebooks,Merge
+A05.05.06,Notebooks,Export including attachments
+A06.01.01,Forms,Choice
+A06.01.02,Forms,Text
+A06.01.03,Forms,Date
+A06.01.04,Forms,Scale
+A06.01.05,Forms,Ranking
+A06.01.06,Forms,File
+A06.01.07,Forms,Mandatory
+A06.01.08,Forms,Limit
+A06.01.09,Forms,Section
+A06.01.10,Forms,Progress
+A06.02.01,Forms,Branch
+A06.02.02,Forms,Next section
+A06.02.03,Forms,Language variant
+A06.02.04,Forms,Shake
+A06.02.05,Forms,Correct answer
+A06.02.06,Forms,Points
+A06.02.07,Forms,Feedback
+A06.03.01,Forms,Fill-in
+A06.03.02,Forms,Co-designer
+A06.03.03,Forms,Start time
+A06.03.04,Forms,End Time
+A06.03.05,Forms,Time limit
+A06.03.06,Forms,Once
+A06.03.07,Forms,Anonymous
+A06.03.08,Forms,Copy as Template
+A06.03.09,Forms,Proof of receipt
+A06.03.10,Forms,Close
+A06.04.01,Forms,Import
+A06.04.02,Forms,Uncertain recognition
+A06.04.03,Forms,Per Reply
+A06.04.04,Forms,Summary
+A06.04.05,Forms,Double Input
+A06.04.06,Forms,Worksheet
+A06.04.07,Forms,Blank Print
+A07.01.01,Records,Type
+A07.01.02,Records,Key
+A07.01.03,Records,Required
+A07.01.04,Records,Default value
+A07.01.05,Records,Validation
+A07.01.06,Records,Index
+A07.01.07,Records,Calculated field
+A07.01.08,Records,Relationship
+A07.01.09,Records,Integrity
+A07.02.01,Records,Tables
+A07.02.02,Records,Connection
+A07.02.03,Records,Field
+A07.02.04,Records,Parameter
+A07.02.05,Records,Criterion
+A07.02.06,Records,Sorting
+A07.02.07,Records,Total
+A07.02.08,Records,Double
+A07.02.09,Records,Cross-table
+A07.02.10,Records,Unifying
+A07.03.01,Records,Source
+A07.03.02,Records,Pair
+A07.03.03,Records,Key allocation
+A07.03.04,Records,Add
+A07.03.05,Records,Update
+A07.03.06,Records,Delete
+A07.03.07,Records,Trying
+A07.03.08,Records,Confirm
+A07.04.01,Records,Main form
+A07.04.02,Records,Share data
+A07.04.03,Records,Grouping
+A07.04.04,Records,Header
+A07.04.05,Records,Detail
+A07.04.06,Records,Feet
+A07.04.07,Records,Total
+A07.04.08,Records,Print Preview
+A07.05.01,Records,Version Number
+A07.05.02,Records,Lockdown
+A07.05.03,Records,Conflict
+A07.05.04,Records,Compare
+A07.05.05,Records,Restore Copy
+A08.01.01,Mail,Mailbox
+A08.01.02,Mail,Series
+A08.01.03,Mail,Search Folder
+A08.01.04,Mail,Filter
+A08.01.05,Mail,Category
+A08.01.06,Mail,Flag
+A08.01.07,Mail,Archive
+A08.01.08,Mail,Clean
+A08.01.09,Mail,Restore
+A08.02.01,Mail,From
+A08.02.02,Mail,To
+A08.02.03,Mail,Copy
+A08.02.04,Mail,Blind Copy
+A08.02.05,Mail,Answers
+A08.02.06,Mail,All
+A08.02.07,Mail,Forward
+A08.02.08,Mail,Formatting
+A08.02.09,Mail,Annex
+A08.02.10,Mail,Signature
+A08.02.11,Mail,Alias
+A08.02.12,Mail,Protection
+A08.02.13,Mail,Meeting
+A08.03.01,Mail,Account
+A08.03.02,Mail,Offline period
+A08.03.03,Mail,Import
+A08.03.04,Mail,Rules
+A08.03.05,Mail,Order
+A08.03.06,Mail,Absence
+A08.03.07,Mail,Unwanted
+A08.03.08,Mail,External Content
+A08.03.09,Mail,Read Confirmations
+A08.04.01,Mail,Now
+A08.04.02,Mail,Plans
+A08.04.03,Mail,Time zone
+A08.04.04,Mail,Delay
+A08.04.05,Mail,Withdrawal before dispatch
+A08.04.06,Mail,Try Again
+A08.04.07,Mail,Get Status
+A09.01.01,Contacts,Search
+A09.01.02,Contacts,Name Order
+A09.01.03,Contacts,Email
+A09.01.04,Contacts,Phone
+A09.01.05,Contacts,Address
+A09.01.06,Contacts,Add
+A09.01.07,Contacts,Preference
+A09.01.08,Contacts,Group
+A09.02.01,Contacts,Pair
+A09.02.02,Contacts,Compare
+A09.02.03,Contacts,Keep Field
+A09.02.04,Contacts,Combine
+A09.02.05,Contacts,Split
+A09.02.06,Contacts,Restore
+A09.03.01,Contacts,Contact File
+A09.03.02,Contacts,CSV
+A09.03.03,Contacts,Link Column
+A09.03.04,Contacts,Empty Fields
+A09.03.05,Contacts,Address List
+A09.03.06,Contacts,Business Card
+A09.03.07,Contacts,Share
+A09.03.08,Contacts,Only selected fields
+A10.01.01,Calendar,Today
+A10.01.02,Calendar,Previous
+A10.01.03,Calendar,Next
+A10.01.04,Calendar,Day
+A10.01.05,Calendar,Work Week
+A10.01.06,Calendar,Week
+A10.01.07,Calendar,Month
+A10.01.08,Calendar,Combining calendar debt instruments
+A10.01.09,Calendar,Task
+A10.01.10,Calendar,Category
+A10.01.11,Calendar,Private
+A10.01.12,Calendar,Reminder
+A10.02.01,Calendar,Home
+A10.02.02,Calendar,End
+A10.02.03,Calendar,Time zone
+A10.02.04,Calendar,Interval
+A10.02.05,Calendar,Weekdays
+A10.02.06,Calendar,End date
+A10.02.07,Calendar,Only this
+A10.02.08,Calendar,From here
+A10.02.09,Calendar,Whole series
+A10.02.10,Calendar,On behalf of
+A10.02.11,Calendar,Answer
+A10.03.01,Calendar,People
+A10.03.02,Calendar,Space
+A10.03.03,Calendar,Free or occupied
+A10.03.04,Calendar,Proposals
+A10.03.05,Calendar,Time Survey
+A10.03.06,Calendar,Bookable window
+A10.03.07,Calendar,Buffer
+A10.04.01,Calendar,Import File
+A10.04.02,Calendar,Subscribe
+A10.04.03,Calendar,Read only
+A10.04.04,Calendar,Edit
+A10.04.05,Calendar,Refresh
+A10.04.06,Calendar,Retract
+A10.04.07,Calendar,Dealing with conflict
+A11.01.01,Tasks,List
+A11.01.02,Tasks,Board
+A11.01.03,Tasks,Phase
+A11.01.04,Tasks,Label
+A11.01.05,Tasks,Priority
+A11.01.06,Tasks,Step
+A11.01.07,Tasks,Repeat
+A11.01.08,Tasks,Reminder
+A11.01.09,Tasks,Today
+A11.01.10,Tasks,Source message
+A11.02.01,Tasks,Predecessor
+A11.02.02,Tasks,Delay
+A11.02.03,Tasks,Milestone
+A11.02.04,Tasks,Critical Path
+A11.02.05,Tasks,Occupation
+A11.02.06,Tasks,Sprint
+A11.02.07,Tasks,Purpose
+A11.02.08,Tasks,Baseline
+A11.03.01,Tasks,Assign
+A11.03.02,Tasks,Comment
+A11.03.03,Tasks,Progress
+A11.03.04,Tasks,Amendments
+A11.03.05,Tasks,Personal
+A11.03.06,Tasks,Shared
+A11.03.07,Tasks,Report
+A12.01.01,Review,Selection
+A12.01.02,Review,Point
+A12.01.03,Review,Framework
+A12.01.04,Review,Text
+A12.01.05,Review,Free Line
+A12.01.06,Review,Time code
+A12.01.07,Review,Time Range
+A12.01.08,Review,Answer
+A12.01.09,Review,Filter
+A12.01.10,Review,Resolve
+A12.02.01,Review,Left and right
+A12.02.02,Review,Overlay
+A12.02.03,Review,Play Synchronized
+A12.02.04,Review,Link Magnification
+A12.02.05,Review,Import a reply separately
+A12.02.06,Review,Reconnect
+A12.03.01,Review,Assign
+A12.03.02,Review,Just look
+A12.03.03,Review,Note
+A12.03.04,Review,Accept
+A12.03.05,Review,Ask for amendment
+A12.03.06,Review,Date of expiry
+A12.03.07,Review,Retract
+A12.03.08,Review,Report
+A13.01.01,Workflows,Find Action
+A13.01.02,Workflows,Add
+A13.01.03,Workflows,Input
+A13.01.04,Workflows,Output
+A13.01.05,Workflows,Type
+A13.01.06,Workflows,Condition
+A13.01.07,Workflows,Other
+A13.01.08,Workflows,Lus
+A13.01.09,Workflows,Numerator
+A13.01.10,Workflows,Part process
+A13.02.01,Workflows,Time
+A13.02.02,Workflows,Event
+A13.02.03,Workflows,Record
+A13.02.04,Workflows,Window
+A13.02.05,Workflows,Control element
+A13.02.06,Workflows,Timeout
+A13.02.07,Workflows,Webstep
+A13.02.08,Workflows,Workbook
+A13.02.09,Workflows,Range
+A13.03.01,Workflows,Home
+A13.03.02,Workflows,Pause
+A13.03.03,Workflows,Next step
+A13.03.04,Workflows,Breakpoint
+A13.03.05,Workflows,In case of error
+A13.03.06,Workflows,Redo
+A13.03.07,Workflows,Skip
+A13.03.08,Workflows,Resume
+A13.03.09,Workflows,Working stock
+A13.03.10,Workflows,Result
+A13.04.01,Workflows,Difference
+A13.04.02,Workflows,Accept
+A13.04.03,Workflows,Retract
+A13.04.04,Workflows,Variable shielding
+A13.04.05,Workflows,Previous version
+A14.01.01,Draw,Anchor
+A14.01.02,Draw,Directional arm
+A14.01.03,Draw,Angle Point
+A14.01.04,Draw,Smooth
+A14.01.05,Draw,Unifying
+A14.01.06,Draw,Subtract
+A14.01.07,Draw,Cross-section
+A14.01.08,Draw,Override View
+A14.01.09,Draw,Fill Area
+A14.02.01,Draw,Character Area
+A14.02.02,Draw,Layer
+A14.02.03,Draw,Equal objects
+A14.02.04,Draw,Key Object
+A14.02.05,Draw,Split
+A14.02.06,Draw,Angle
+A14.02.07,Draw,Scale
+A14.02.08,Draw,Perspective
+A14.02.09,Draw,Coating
+A14.03.01,Draw,Path Text
+A14.03.02,Draw,Starting point
+A14.03.03,Draw,Reverse
+A14.03.04,Draw,Symbol
+A14.03.05,Draw,Brush
+A14.03.06,Draw,Symmetry
+A14.03.07,Draw,Steps in between
+A14.03.08,Draw,Pattern tile
+A14.04.01,Draw,Fill
+A14.04.02,Draw,Line
+A14.04.03,Draw,Steel
+A14.04.04,Draw,Gradient Hidden
+A14.04.05,Draw,Meadow
+A14.04.06,Draw,Recolor
+A14.04.07,Draw,Pipette
+A14.04.08,Draw,Palette from Photo
+A14.05.01,Draw,Choose Areas
+A14.05.02,Draw,Name
+A14.05.03,Draw,Scale
+A14.05.04,Draw,SVG
+A14.05.05,Draw,Contours
+A14.05.06,Draw,Keep text
+A14.05.07,Draw,Preview
+A15.01.01,Develop,Camera Profile
+A15.01.02,Develop,White Balance
+A15.01.03,Develop,Hue
+A15.01.04,Develop,Exposure
+A15.01.05,Develop,Highlights
+A15.01.06,Develop,Shadow
+A15.01.07,Develop,White dot
+A15.01.08,Develop,Black Point
+A15.01.09,Develop,Show curve
+A15.01.10,Develop,Noise
+A15.01.11,Develop,Detail
+A15.01.12,Develop,Lens
+A15.01.13,Develop,HDR
+A15.02.01,Develop,Cut-out
+A15.02.02,Develop,Straighten
+A15.02.03,Develop,Brush
+A15.02.04,Develop,Linear
+A15.02.05,Develop,Radial
+A15.02.06,Develop,Subject matter
+A15.02.07,Develop,Air
+A15.02.08,Develop,Subtract
+A15.02.09,Develop,Remove Dust
+A15.02.10,Develop,Improving detail
+A15.03.01,Develop,Before and after
+A15.03.02,Develop,Version
+A15.03.03,Develop,Preset
+A15.03.04,Develop,Sync
+A15.03.05,Develop,Panorama
+A15.03.06,Develop,Combine Lighting
+A15.03.07,Develop,Remount
+A15.03.08,Develop,Edit as a copy
+A15.04.01,Develop,Paper profile
+A15.04.02,Develop,Gamut Warning
+A15.04.03,Develop,Test Copy
+A15.04.04,Develop,Resolution
+A15.04.05,Develop,Dimensions
+A15.04.06,Develop,Edge
+A15.04.07,Develop,Sharpening
+A16.01.01,Layout,Format
+A16.01.02,Layout,Opposite
+A16.01.03,Layout,Bleed
+A16.01.04,Layout,Columns
+A16.01.05,Layout,Margins
+A16.01.06,Layout,Baseline
+A16.01.07,Layout,Master page
+A16.01.08,Layout,Local exception
+A16.01.09,Layout,Alternative edition
+A16.02.01,Layout,Link Frameworks
+A16.02.02,Layout,Overflow
+A16.02.03,Layout,Paragraph Style
+A16.02.04,Layout,Character style
+A16.02.05,Layout,Abort
+A16.02.06,Layout,Optical margin
+A16.02.07,Layout,Row
+A16.02.08,Layout,Cell style
+A16.02.09,Layout,Style Line
+A16.02.10,Layout,Footnote
+A16.03.01,Layout,Chapter
+A16.03.02,Layout,Order
+A16.03.03,Layout,Style Source
+A16.03.04,Layout,Resources
+A16.03.05,Layout,Page Numbers
+A16.03.06,Layout,Contents
+A16.03.07,Layout,Reference
+A16.03.08,Layout,Variable field
+A16.03.09,Layout,Merge data
+A16.04.01,Layout,Reconnect
+A16.04.02,Layout,Effective Resolution
+A16.04.03,Layout,Support Color
+A16.04.04,Layout,Pressure relief
+A16.04.05,Layout,Separation
+A16.04.06,Layout,Missing font
+A16.04.07,Layout,Package
+A16.04.08,Layout,Pressure profile
+A16.04.09,Layout,Book
+A16.04.10,Layout,Archive import
+A16.05.01,Layout,Read order
+A16.05.02,Layout,Alternative text
+A16.05.03,Layout,Anchor
+A16.05.04,Layout,Button
+A16.05.05,Layout,Replaceable text
+A16.05.06,Layout,Fixed Layout
+A16.05.07,Layout,EPUB
+A17.01.01,Reader,Thumbnails
+A17.01.02,Reader,Bookmarks
+A17.01.03,Reader,Annexes
+A17.01.04,Reader,Search
+A17.01.05,Reader,Multiple Files
+A17.01.06,Reader,Continuous
+A17.01.07,Reader,Page appropriate
+A17.01.08,Reader,Reflux text
+A17.01.09,Reader,Reading location
+A17.02.01,Reader,Insert
+A17.02.02,Reader,Combine
+A17.02.03,Reader,Rotate
+A17.02.04,Reader,Recast
+A17.02.05,Reader,Exclude
+A17.02.06,Reader,Scan
+A17.02.07,Reader,OCR Language
+A17.02.08,Reader,Sequence
+A17.02.09,Reader,Header
+A17.02.10,Reader,Watermark
+A17.02.11,Reader,Series
+A17.03.01,Reader,Text
+A17.03.02,Reader,View
+A17.03.03,Reader,Marking
+A17.03.04,Reader,Comment
+A17.03.05,Reader,Field Type
+A17.03.06,Reader,Mandatory
+A17.03.07,Reader,Tab Order
+A17.03.08,Reader,Visible signature
+A17.03.09,Reader,Check signature
+A17.04.01,Reader,Compare
+A17.04.02,Reader,Tags
+A17.04.03,Reader,Read order
+A17.04.04,Reader,Production profile
+A17.04.05,Reader,Mark Cover
+A17.04.06,Reader,Permanently Remove
+A17.04.07,Reader,Hidden data
+A17.04.08,Reader,Shrink
+A17.04.09,Reader,Access Security
+A18.01.01,Board,Map
+A18.01.02,Board,Pen
+A18.01.03,Board,Shape
+A18.01.04,Board,Connector
+A18.01.05,Board,Mind Folder
+A18.01.06,Board,Template
+A18.01.07,Board,Table
+A18.01.08,Board,Process job
+A18.01.09,Board,Background fixed
+A18.01.10,Board,Overview
+A18.02.01,Board,Presentation Framework
+A18.02.02,Board,Follow
+A18.02.03,Board,Private ideas
+A18.02.04,Board,Reveal
+A18.02.05,Board,Voting limit
+A18.02.06,Board,Timer
+A18.02.07,Board,Pause
+A18.02.08,Board,Stop Session
+A18.03.01,Board,Create Task
+A18.03.02,Board,Existing task
+A18.03.03,Board,Show Relationship
+A18.03.04,Board,Order
+A18.03.05,Board,Text Alternative
+A18.03.06,Board,Export Box
+A19.01.01,Cut,Read
+A19.01.02,Cut,Folder
+A19.01.03,Cut,Working Copy
+A19.01.04,Cut,Point
+A19.01.05,Cut,Outline
+A19.01.06,Cut,Time code
+A19.01.07,Cut,Sync
+A19.01.08,Cut,Multicamera
+A19.01.09,Cut,Scene Limit
+A19.01.10,Cut,Reconnect
+A19.02.01,Cut,Insert
+A19.02.02,Cut,Overwrite
+A19.02.03,Cut,Split
+A19.02.04,Cut,Following Trimming
+A19.02.05,Cut,Rolling Trimming
+A19.02.06,Cut,Shift
+A19.02.07,Cut,Track target
+A19.02.08,Cut,Nest
+A19.02.09,Cut,Speed
+A19.02.10,Cut,Still image
+A19.02.11,Cut,Transition
+A19.03.01,Cut,Position
+A19.03.02,Cut,Scale
+A19.03.03,Cut,Key View
+A19.03.04,Cut,Curve
+A19.03.05,Cut,Color Range
+A19.03.06,Cut,Mask
+A19.03.07,Cut,Follow
+A19.03.08,Cut,Remove Green
+A19.03.09,Cut,Corrugated shape
+A19.03.10,Cut,Color Vector
+A19.04.01,Cut,Transcript
+A19.04.02,Cut,Text Cut
+A19.04.03,Cut,Speaker
+A19.04.04,Cut,Subtitles
+A19.04.05,Cut,Track style
+A19.04.06,Cut,Chapter
+A19.04.07,Cut,Music duration
+A19.04.08,Cut,Volume
+A19.04.09,Cut,Peak
+A19.05.01,Cut,Aspect Ratio
+A19.05.02,Cut,Reframe
+A19.05.03,Cut,Record Source
+A19.05.04,Cut,Read-only lock
+A19.05.05,Cut,Extensions
+A19.05.06,Cut,Transfer format
+A19.05.07,Cut,Codec
+A19.05.08,Cut,Sound
+A19.05.09,Cut,Queue
+A20.01.01,Sound,Entry
+A20.01.02,Sound,Channel
+A20.01.03,Sound,Pre-attach
+A20.01.04,Sound,Done
+A20.01.05,Sound,Home
+A20.01.06,Sound,Pause
+A20.01.07,Sound,Pierce
+A20.01.08,Sound,Lus
+A20.01.09,Sound,Fragment from recording
+A20.01.10,Sound,Cut
+A20.02.01,Sound,Entry
+A20.02.02,Sound,Exit
+A20.02.03,Sound,Bus
+A20.02.04,Sound,Send Level
+A20.02.05,Sound,Solo
+A20.02.06,Sound,Quiet.
+A20.02.07,Sound,Panorama
+A20.02.08,Sound,Fader
+A20.02.09,Sound,Effect order
+A20.02.10,Sound,Bypass
+A20.02.11,Sound,Automation
+A20.02.12,Sound,Delay
+A20.02.13,Sound,Surround
+A20.03.01,Sound,Frequency range
+A20.03.02,Sound,Time window
+A20.03.03,Sound,Noise preview
+A20.03.04,Sound,Click Restore
+A20.03.05,Sound,Phase
+A20.03.06,Sound,Peak
+A20.03.07,Sound,Loudness
+A20.03.08,Sound,Normalize
+A20.04.01,Sound,Move it! Move it!
+A20.04.02,Sound,Size
+A20.04.03,Sound,Note
+A20.04.04,Sound,Attack
+A20.04.05,Sound,Correct Rhythm
+A20.04.06,Sound,Instrument
+A20.04.07,Sound,External operation
+A20.04.08,Sound,Start Clip
+A20.04.09,Sound,Scene
+A20.04.10,Sound,Stop everything
+A20.05.01,Sound,Frequency
+A20.05.02,Sound,Bit depth
+A20.05.03,Sound,Channels
+A20.05.04,Sound,Time code
+A20.05.05,Sound,Selection
+A20.05.06,Sound,Individual tracks
+A20.05.07,Sound,Collecting Files
+A21.01.01,Motion,Layer
+A21.01.02,Motion,Part Composition
+A21.01.03,Motion,Stopwatch
+A21.01.04,Motion,Key View
+A21.01.05,Motion,Value
+A21.01.06,Motion,Speed
+A21.01.07,Motion,Accelerate
+A21.01.08,Motion,Text Range
+A21.01.09,Motion,Link
+A21.01.10,Motion,Effect
+A21.02.01,Motion,Path
+A21.02.02,Motion,Mask mode
+A21.02.03,Motion,Dozzler
+A21.02.04,Motion,Alpha channel
+A21.02.05,Motion,Subject matter
+A21.02.06,Motion,Follow-up
+A21.02.07,Motion,Stabilisation
+A21.02.08,Motion,Reconstructing camera
+A21.03.01,Motion,3D Layer
+A21.03.02,Motion,Camera
+A21.03.03,Motion,Light
+A21.03.04,Motion,Draw per image
+A21.03.05,Motion,Prev and Next Show-Out
+A21.03.06,Motion,Symbol
+A21.03.07,Motion,Repeat
+A21.04.01,Motion,Field of action
+A21.04.02,Motion,Test quality
+A21.04.03,Motion,Transparency
+A21.04.04,Motion,Sequence
+A21.04.05,Motion,Image Frequency
+A21.04.06,Motion,Template Parameters
+A21.04.07,Motion,Target programme
+A22.01.01,Objects,Object
+A22.01.02,Objects,Edit
+A22.01.03,Objects,Modelling
+A22.01.04,Objects,Point
+A22.01.05,Objects,Edge
+A22.01.06,Objects,Flat
+A22.01.07,Objects,Axis
+A22.01.08,Objects,Size
+A22.01.09,Objects,Rotation Point
+A22.01.10,Objects,Click
+A22.01.11,Objects,Extrude
+A22.01.12,Objects,Bevel
+A22.01.13,Objects,Operation stack
+A22.02.01,Objects,Seam
+A22.02.02,Objects,Expand
+A22.02.03,Objects,Islands
+A22.02.04,Objects,Color Layer
+A22.02.05,Objects,Texture
+A22.02.06,Objects,Relief
+A22.02.07,Objects,Baking
+A22.02.08,Objects,Node
+A22.02.09,Objects,Connect
+A22.02.10,Objects,Procedure
+A22.03.01,Objects,Bone
+A22.03.02,Objects,Weight
+A22.03.03,Objects,Limit
+A22.03.04,Objects,Attitude
+A22.03.05,Objects,Key View
+A22.03.06,Objects,Curve
+A22.03.07,Objects,Gravity
+A22.03.08,Objects,Collision
+A22.03.09,Objects,Save Simulation
+A22.03.10,Objects,Recalculate
+A22.04.01,Objects,Focal Point
+A22.04.02,Objects,Light
+A22.04.03,Objects,Resolution
+A22.04.04,Objects,Samples
+A22.04.05,Objects,Color Management
+A22.04.06,Objects,Film background
+A22.04.07,Objects,Tracking points
+A22.04.08,Objects,Post-processing
+A22.05.01,Objects,Import
+A22.05.02,Objects,Pair
+A22.05.03,Objects,Copy
+A22.05.04,Objects,Secure Version
+A22.05.05,Objects,Missing material
+A22.05.06,Objects,Axes
+A22.05.07,Objects,Unit
+A22.05.08,Objects,Export
+A23.01.01,Sites,Home Page
+A23.01.02,Sites,Page
+A23.01.03,Sites,Folder
+A23.01.04,Sites,Navigation
+A23.01.05,Sites,Gallery
+A23.01.06,Sites,Medium
+A23.01.07,Sites,Display width
+A23.01.08,Sites,Breakpoint
+A23.02.01,Sites,Source
+A23.02.02,Sites,Shared screen
+A23.02.03,Sites,Element Chooser
+A23.02.04,Sites,Line
+A23.02.05,Sites,Formatting
+A23.02.06,Sites,Component
+A23.02.07,Sites,Fragment
+A23.02.08,Sites,Form Field
+A23.02.09,Sites,Error message
+A23.02.10,Sites,Focus Order
+A23.03.01,Sites,Syntax
+A23.03.02,Sites,Links
+A23.03.03,Sites,Differences
+A23.03.04,Sites,Package
+A23.03.05,Sites,Destination
+A23.03.06,Sites,Preview
+A23.03.07,Sites,Publish
+A23.03.08,Sites,Restore Previous Version
+A24.01.01,Photo Library,Map
+A24.01.02,Photo Library,Folder
+A24.01.03,Photo Library,Connected camera
+A24.01.04,Photo Library,Copy
+A24.01.05,Photo Library,Refer
+A24.01.06,Photo Library,Rename
+A24.01.07,Photo Library,Double
+A24.01.08,Photo Library,Guarded Source
+A24.01.09,Photo Library,Remount
+A24.01.10,Photo Library,Catalogue Copy
+A24.02.01,Photo Library,Stars
+A24.02.02,Photo Library,Flag
+A24.02.03,Photo Library,Compare
+A24.02.04,Photo Library,Stack
+A24.02.05,Photo Library,Smart album
+A24.02.06,Photo Library,Keyword Tree
+A24.02.07,Photo Library,Filter
+A24.02.08,Photo Library,Double
+A24.02.09,Photo Library,Version
+A24.03.01,Photo Library,Description
+A24.03.02,Photo Library,Origin
+A24.03.03,Photo Library,Rights
+A24.03.04,Photo Library,Location
+A24.03.05,Photo Library,Map
+A24.03.06,Photo Library,People
+A24.03.07,Photo Library,Share with household
+A24.03.08,Photo Library,Remove data from copy
+A24.04.01,Photo Library,Selected Recordings
+A24.04.02,Photo Library,Order
+A24.04.03,Photo Library,Name
+A24.04.04,Photo Library,Dimensions
+A24.04.05,Photo Library,Contact Sheet
+A24.04.06,Photo Library,Book
+A24.04.07,Photo Library,Slideshow
+A25.01.01,Code,Folder
+A25.01.02,Code,Additional project
+A25.01.03,Code,Multiple cursors
+A25.01.04,Code,Search Range
+A25.01.05,Code,Compare
+A25.01.06,Code,Definition
+A25.01.07,Code,References
+A25.01.08,Code,Rename Symbol
+A25.01.09,Code,Formatting
+A25.01.10,Code,Encoding
+A25.01.11,Code,Line End
+A25.02.01,Code,Task
+A25.02.02,Code,Build
+A25.02.03,Code,Test filter
+A25.02.04,Code,Redo
+A25.02.05,Code,Breakpoint
+A25.02.06,Code,Get in.
+A25.02.07,Code,Step over
+A25.02.08,Code,Process
+A25.02.09,Code,Call stack
+A25.02.10,Code,Variable
+A25.03.01,Code,Choose Block
+A25.03.02,Code,Preparing
+A25.03.03,Code,Capture
+A25.03.04,Code,Choose Branch
+A25.03.05,Code,Basic
+A25.03.06,Code,Left
+A25.03.07,Code,Right
+A25.03.08,Code,Result
+A25.03.09,Code,History
+A25.04.01,Code,Open Limited
+A25.04.02,Code,Terminal
+A25.04.03,Code,Extensions
+A25.04.04,Code,Environment
+A25.04.05,Code,Profile
+A25.04.06,Code,Find Settings
+A25.04.07,Code,Local or per project
+A25.04.08,Code,Transfer
+A25.05.01,Code,Cell
+A25.05.02,Code,Run
+A25.05.03,Code,Stop
+A25.05.04,Code,Clear Result
+A25.05.05,Code,Source preview
+A25.05.06,Code,Internal interconnection
+A25.05.07,Code,Local Image
+A26.01.01,Terminal,New Tab
+A26.01.02,Terminal,Split Horizontally
+A26.01.03,Terminal,Split Vertically
+A26.01.04,Terminal,Active Panel
+A26.01.05,Terminal,Font
+A26.01.06,Terminal,Color
+A26.01.07,Terminal,Cursor
+A26.01.08,Terminal,Screen Reader
+A26.01.09,Terminal,Start Folder
+A26.01.10,Terminal,Start Layout
+A26.02.01,Terminal,Commands
+A26.02.02,Terminal,Alias
+A26.02.03,Terminal,Local help
+A26.02.04,Terminal,History
+A26.02.05,Terminal,Scroll Buffer
+A26.02.06,Terminal,Next result
+A26.02.07,Terminal,Output by contract
+A26.03.01,Terminal,Multiline Preview
+A26.03.02,Terminal,Quoting Path
+A26.03.03,Terminal,Arguments
+A26.03.04,Terminal,Working Folder
+A26.03.05,Terminal,Environment
+A26.03.06,Terminal,Pipe line
+A26.03.07,Terminal,Output File
+A26.03.08,Terminal,Source programme
+A26.04.01,Terminal,Active process
+A26.04.02,Terminal,Interrupt
+A26.04.03,Terminal,Resume
+A26.04.04,Terminal,Background
+A26.04.05,Terminal,Stop
+A26.04.06,Terminal,Shutdown Status
+A26.04.07,Terminal,Close Panel
+A27.01.01,Puppet,Layer
+A27.01.02,Puppet,Origin
+A27.01.03,Puppet,Joint
+A27.01.04,Puppet,Pin
+A27.01.05,Puppet,Movement limit
+A27.01.06,Puppet,Bending
+A27.01.07,Puppet,Ledemate
+A27.01.08,Puppet,Attitude
+A27.02.01,Puppet,Key
+A27.02.02,Puppet,Toggle Group
+A27.02.03,Puppet,Alternating Layer
+A27.02.04,Puppet,Cycle
+A27.02.05,Puppet,Running pace
+A27.02.06,Puppet,Gravity
+A27.02.07,Puppet,Muffling
+A27.03.01,Puppet,Camera
+A27.03.02,Puppet,Microphone
+A27.03.03,Puppet,Rest
+A27.03.04,Puppet,Face
+A27.03.05,Puppet,Body
+A27.03.06,Puppet,Mouth shape
+A27.03.07,Puppet,Activate Track
+A27.03.08,Puppet,Recording
+A27.03.09,Puppet,Decor
+A27.03.10,Puppet,Live Output
+A27.03.11,Puppet,Stop
+A27.04.01,Puppet,Selected scene
+A27.04.02,Puppet,Movement data
+A27.04.03,Puppet,Sequence
+A27.04.04,Puppet,Transparency
+A27.04.05,Puppet,Reopen
+A28.01.01,Convert,Add Source
+A28.01.02,Convert,Second export
+A28.01.03,Convert,Order
+A28.01.04,Convert,Pause
+A28.01.05,Convert,Resume
+A28.01.06,Convert,Skip
+A28.01.07,Convert,Working Copy
+A28.01.08,Convert,Guarded Folder
+A28.01.09,Convert,Errors
+A28.02.01,Convert,Format
+A28.02.02,Convert,Preset
+A28.02.03,Convert,Cut-out
+A28.02.04,Convert,Image Rate
+A28.02.05,Convert,Bitrate
+A28.02.06,Convert,Color
+A28.02.07,Convert,Dynamics
+A28.02.08,Convert,Channels
+A28.02.09,Convert,Subtitles
+A28.02.10,Convert,Watermark
+A28.02.11,Convert,Time code
+A28.03.01,Convert,File Name
+A28.03.02,Convert,Numbering
+A28.03.03,Convert,In case of conflict
+A28.03.04,Convert,Metadata
+A28.03.05,Convert,Format check
+A28.03.06,Convert,Available space
+A29.01.01,Spectrum,Description
+A29.01.02,Spectrum,Model
+A29.01.03,Spectrum,Resources
+A29.01.04,Spectrum,Start value
+A29.01.05,Spectrum,Style
+A29.01.06,Spectrum,Composition
+A29.01.07,Spectrum,Ratio
+A29.01.08,Spectrum,Camera
+A29.01.09,Spectrum,Variants
+A29.01.10,Spectrum,Favorites
+A29.01.11,Spectrum,Clear History
+A29.02.01,Spectrum,Add
+A29.02.02,Spectrum,Subtract
+A29.02.03,Spectrum,Brush Size
+A29.02.04,Spectrum,Insert
+A29.02.05,Spectrum,Delete
+A29.02.06,Spectrum,Expand
+A29.02.07,Spectrum,Before and after
+A29.02.08,Spectrum,Revert
+A29.03.01,Spectrum,Origin
+A29.03.02,Spectrum,Editable shape
+A29.03.03,Spectrum,Image Duration
+A29.03.04,Spectrum,Effect noise
+A29.03.05,Spectrum,Music
+A29.03.06,Spectrum,Voice variant
+A29.03.07,Spectrum,Target App
+A29.03.08,Spectrum,Copy
+A30.01.01,Prototype,Framework
+A30.01.02,Prototype,Grid
+A30.01.03,Prototype,Distance
+A30.01.04,Prototype,Automatic layout
+A30.01.05,Prototype,Solid or growing
+A30.01.06,Prototype,Component
+A30.01.07,Prototype,Version
+A30.01.08,Prototype,Variable
+A30.01.09,Prototype,Theme
+A30.01.10,Prototype,Library
+A30.02.01,Prototype,Starting point
+A30.02.02,Prototype,Trigger
+A30.02.03,Prototype,Condition
+A30.02.04,Prototype,Purpose
+A30.02.05,Prototype,Overlay
+A30.02.06,Prototype,Close
+A30.02.07,Prototype,Scroll position
+A30.02.08,Prototype,Transition
+A30.02.09,Prototype,Return Focus
+A30.02.10,Prototype,Test values
+A30.03.01,Prototype,Difference
+A30.03.02,Prototype,Comment
+A30.03.03,Prototype,Measurements
+A30.03.04,Prototype,Property
+A30.03.05,Prototype,Key Order
+A30.03.06,Prototype,Accessible Name
+A30.03.07,Prototype,Resources
+A30.03.08,Prototype,Import loss
+A30.03.09,Prototype,Extensions
+A31.01.01,Stage,Import
+A31.01.02,Stage,Unit
+A31.01.03,Stage,Axis direction
+A31.01.04,Stage,Basic form
+A31.01.05,Stage,Scale
+A31.01.06,Stage,Rotate
+A31.01.07,Stage,Surface
+A31.01.08,Stage,Collision
+A31.01.09,Stage,Reset
+A31.02.01,Stage,Material
+A31.02.02,Stage,Texture
+A31.02.03,Stage,Label
+A31.02.04,Stage,Background
+A31.02.05,Stage,Perspective
+A31.02.06,Stage,Environment Light
+A31.02.07,Stage,Lamp
+A31.02.08,Stage,Shadow
+A31.02.09,Stage,Focal Point
+A31.02.10,Stage,Framework
+A31.03.01,Stage,Test quality
+A31.03.02,Stage,End quality
+A31.03.03,Stage,Resolution
+A31.03.04,Stage,Camera series
+A31.03.05,Stage,Turntable
+A31.03.06,Stage,Transparency
+A31.03.07,Stage,Spatial exports
+A32.01.01,Fonts,Test Text
+A32.01.02,Fonts,Font Size
+A32.01.03,Fonts,Weight
+A32.01.04,Fonts,Width
+A32.01.05,Fonts,Optical Size
+A32.01.06,Fonts,Restore Axes
+A32.01.07,Fonts,Language
+A32.01.08,Fonts,Character table
+A32.01.09,Fonts,Comparison
+A32.02.01,Fonts,Check file
+A32.02.02,Fonts,Compare Version
+A32.02.03,Fonts,Double
+A32.02.04,Fonts,Activate for user
+A32.02.05,Fonts,Disable
+A32.02.06,Fonts,Replace
+A32.02.07,Fonts,Restore
+A32.03.01,Fonts,Origin
+A32.03.02,Fonts,Version
+A32.03.03,Fonts,Conditions of use
+A32.03.04,Fonts,Enclosure status
+A32.03.05,Fonts,Web Version
+A32.03.06,Fonts,Project Package
+A32.03.07,Fonts,Alternative
+A33.01.01,Browser,Back
+A33.01.02,Browser,Forward
+A33.01.03,Browser,Choose the previous page
+A33.01.04,Browser,Reload
+A33.01.05,Browser,Stop
+A33.01.06,Browser,Loading without cache
+A33.01.07,Browser,Home Page
+A33.01.08,Browser,New Tab
+A33.01.09,Browser,New Window
+A33.02.01,Browser,Enter Address
+A33.02.02,Browser,Search
+A33.02.03,Browser,Choose Suggestion
+A33.02.04,Browser,Clear Suggestion
+A33.02.05,Browser,Search in Open Tabs
+A33.02.06,Browser,Search in History
+A33.02.07,Browser,Search in Bookmarks
+A33.02.08,Browser,Site Search
+A33.02.09,Browser,Copy Address
+A33.02.10,Browser,Paste and go
+A33.03.01,Browser,Connection
+A33.03.02,Browser,Certificate
+A33.03.03,Browser,Origin
+A33.03.04,Browser,Cookies
+A33.03.05,Browser,Permission used
+A33.03.06,Browser,Allow temporary
+A33.03.07,Browser,Retract
+A33.03.08,Browser,Site Settings
+A33.03.09,Browser,Clear Site Data
+A33.04.01,Browser,Bookmark
+A33.04.02,Browser,Translate
+A33.04.03,Browser,Read
+A33.04.04,Browser,Restore Magnification Level
+A33.04.05,Browser,Install
+A33.04.06,Browser,Share
+A33.04.07,Browser,QR code
+A33.04.08,Browser,To Device
+A33.04.09,Browser,Popup notification
+A33.05.01,Browser,New Right Tab
+A33.05.02,Browser,Refresh
+A33.05.03,Browser,Duplicate
+A33.05.04,Browser,Secure
+A33.05.05,Browser,Site dampen
+A33.05.06,Browser,To other window
+A33.05.07,Browser,Close
+A33.05.08,Browser,Close others
+A33.05.09,Browser,Close Right
+A33.05.10,Browser,Restore Closed Tab
+A33.06.01,Browser,Add
+A33.06.02,Browser,New Group
+A33.06.03,Browser,Name
+A33.06.04,Browser,Color
+A33.06.05,Browser,Collapse
+A33.06.06,Browser,Move
+A33.06.07,Browser,From Group
+A33.06.08,Browser,Quit Group
+A33.06.09,Browser,Close
+A33.06.10,Browser,Reopen
+A33.06.11,Browser,Storage Instructions
+A33.06.12,Browser,Share
+A33.07.01,Browser,Find Open Tabs
+A33.07.02,Browser,Recently closed
+A33.07.03,Browser,Choose Window
+A33.07.04,Browser,Multiple Select
+A33.07.05,Browser,Change Order
+A33.07.06,Browser,Detach Tab
+A33.07.07,Browser,Other windows
+A33.08.01,Browser,Add Tab
+A33.08.02,Browser,Choose second page
+A33.08.03,Browser,Switch left and right
+A33.08.04,Browser,Drag Separation
+A33.08.05,Browser,Link in other half
+A33.08.06,Browser,Remove split view
+A33.09.01,Browser,New Private Window
+A33.09.02,Browser,Recognize Window
+A33.09.03,Browser,View site data
+A33.09.04,Browser,Close last private window
+A33.09.05,Browser,End all private sessions
+A33.10.01,Browser,Local User
+A33.10.02,Browser,Guest
+A33.10.03,Browser,Name
+A33.10.04,Browser,Image
+A33.10.05,Browser,Profile Color
+A33.10.06,Browser,Switch
+A33.10.07,Browser,New Profile
+A33.10.08,Browser,Shortcut
+A33.10.09,Browser,Select on startup
+A33.10.10,Browser,Delete
+A33.11.01,Browser,Pair
+A33.11.02,Browser,Check identity
+A33.11.03,Browser,Choose Category
+A33.11.04,Browser,Bookmarks
+A33.11.05,Browser,Open Tabs
+A33.11.06,Browser,Settings
+A33.11.07,Browser,Passwords
+A33.11.08,Browser,Pause
+A33.11.09,Browser,Unmount
+A33.11.10,Browser,Keep local copy
+A33.12.01,Browser,Background
+A33.12.02,Browser,Color
+A33.12.03,Browser,Add Shortcut
+A33.12.04,Browser,Rename
+A33.12.05,Browser,Order
+A33.12.06,Browser,Delete
+A33.12.07,Browser,Frequently visited
+A33.12.08,Browser,Maps
+A33.12.09,Browser,Hide
+A33.12.10,Browser,Restore
+A33.13.01,Browser,Cut
+A33.13.02,Browser,Copy
+A33.13.03,Browser,Paste
+A33.13.04,Browser,Search by Page
+A33.13.05,Browser,Previous hit
+A33.13.06,Browser,Next hit
+A33.13.07,Browser,Shrink
+A33.13.08,Browser,100 percent
+A33.13.09,Browser,Enlarge
+A33.13.10,Browser,Full screen
+A33.13.11,Browser,Quit
+A33.14.01,Browser,Copy
+A33.14.02,Browser,Paste without formatting
+A33.14.03,Browser,Select All
+A33.14.04,Browser,Search
+A33.14.05,Browser,Translate
+A33.14.06,Browser,Read aloud
+A33.14.07,Browser,Link to marked text
+A33.14.08,Browser,Spelling
+A33.14.09,Browser,Dictionary
+A33.15.01,Browser,Open in tab
+A33.15.02,Browser,Open in window
+A33.15.03,Browser,Open Private
+A33.15.04,Browser,Copy Address
+A33.15.05,Browser,Save as
+A33.15.06,Browser,Image in new tab
+A33.15.07,Browser,Copy Image
+A33.15.08,Browser,Description
+A33.15.09,Browser,Find Image
+A33.16.01,Browser,Play
+A33.16.02,Browser,Pause
+A33.16.03,Browser,Timeline
+A33.16.04,Browser,Sound
+A33.16.05,Browser,Play speed
+A33.16.06,Browser,Subtitles
+A33.16.07,Browser,Lus
+A33.16.08,Browser,Floating image
+A33.16.09,Browser,Full screen
+A33.16.10,Browser,Output Device
+A33.16.11,Browser,Stop Sharing
+A33.17.01,Browser,Save Page
+A33.17.02,Browser,Save All Tabs
+A33.17.03,Browser,Folder
+A33.17.04,Browser,Name
+A33.17.05,Browser,Address
+A33.17.06,Browser,Move
+A33.17.07,Browser,Search
+A33.17.08,Browser,Show Bar
+A33.17.09,Browser,Management
+A33.17.10,Browser,Import
+A33.17.11,Browser,Export
+A33.17.12,Browser,Undo
+A33.18.01,Browser,Read Later
+A33.18.02,Browser,Read
+A33.18.03,Browser,Delete
+A33.18.04,Browser,Font
+A33.18.05,Browser,Size
+A33.18.06,Browser,Line height
+A33.18.07,Browser,Text Width
+A33.18.08,Browser,Contrast
+A33.18.09,Browser,Read aloud
+A33.18.10,Browser,Voice
+A33.18.11,Browser,Speed
+A33.18.12,Browser,Marking
+A33.19.01,Browser,Search
+A33.19.02,Browser,By date
+A33.19.03,Browser,Per group
+A33.19.04,Browser,Recently closed
+A33.19.05,Browser,Other appliances
+A33.19.06,Browser,Remove Item
+A33.19.07,Browser,Clear selection
+A33.19.08,Browser,Clear per site
+A33.20.01,Browser,Open
+A33.20.02,Browser,Progress
+A33.20.03,Browser,Pause
+A33.20.04,Browser,Resume
+A33.20.05,Browser,Cancel
+A33.20.06,Browser,Redo
+A33.20.07,Browser,Show in Folder
+A33.20.08,Browser,Out of List
+A33.20.09,Browser,Delete File
+A33.20.10,Browser,View blocked download
+A33.21.01,Browser,Only Format Source
+A33.21.02,Browser,Complete Page
+A33.21.03,Browser,Print
+A33.21.04,Browser,Printer
+A33.21.05,Browser,PDF
+A33.21.06,Browser,Page Range
+A33.21.07,Browser,Standing
+A33.21.08,Browser,Lying
+A33.21.09,Browser,Scale
+A33.21.10,Browser,Margins
+A33.21.11,Browser,Background
+A33.21.12,Browser,Header and footer
+A33.22.01,Browser,Thumbnails
+A33.22.02,Browser,Bookmarks
+A33.22.03,Browser,Page
+A33.22.04,Browser,Search
+A33.22.05,Browser,Page Width
+A33.22.06,Browser,Rotate
+A33.22.07,Browser,Select Text
+A33.22.08,Browser,Fill in
+A33.22.09,Browser,Note
+A33.22.10,Browser,Print
+A33.22.11,Browser,Save Copy
+A33.22.12,Browser,Open in Reader
+A33.23.01,Browser,Secure
+A33.23.02,Browser,Hide
+A33.23.03,Browser,Details
+A33.23.04,Browser,Site Range
+A33.23.05,Browser,Only when clicking
+A33.23.06,Browser,Sites selected
+A33.23.07,Browser,Private Access
+A33.23.08,Browser,File Addresses
+A33.23.09,Browser,Enable
+A33.23.10,Browser,Delete
+A33.23.11,Browser,Shortcuts
+A33.24.01,Browser,Install
+A33.24.02,Browser,Shortcut
+A33.24.03,Browser,Own window
+A33.24.04,Browser,Open in Browser
+A33.24.05,Browser,Deal with Links
+A33.24.06,Browser,Start on login
+A33.24.07,Browser,Delete
+A33.24.08,Browser,Keep data
+A33.25.01,Browser,Theme
+A33.25.02,Browser,Mode
+A33.25.03,Browser,Start Button
+A33.25.04,Browser,Bookmark Bar
+A33.25.05,Browser,Customize Toolbar
+A33.25.06,Browser,Tab Position
+A33.25.07,Browser,Side Panel Side
+A33.25.08,Browser,Tab Previews
+A33.25.09,Browser,Memory Card
+A33.25.10,Browser,Font size
+A33.25.11,Browser,Minimum size
+A33.25.12,Browser,Page Magnification
+A33.25.13,Browser,Restore Default
+A33.26.01,Browser,New Tab
+A33.26.02,Browser,Continue where stopped
+A33.26.03,Browser,Custom page _Top
+A33.26.04,Browser,Current Set
+A33.26.05,Browser,Order
+A33.26.06,Browser,Delete
+A33.26.07,Browser,Select as default
+A33.27.01,Browser,Choose Default
+A33.27.02,Browser,Site Search
+A33.27.03,Browser,Keyword
+A33.27.04,Browser,Address Template
+A33.27.05,Browser,Shortcut
+A33.27.06,Browser,Activate
+A33.27.07,Browser,Edit
+A33.27.08,Browser,Delete
+A33.27.09,Browser,Suggestions
+A33.28.01,Browser,Addresses
+A33.28.02,Browser,Contact details
+A33.28.03,Browser,Payment method
+A33.28.04,Browser,Save proposals
+A33.28.05,Browser,Edit
+A33.28.06,Browser,Delete
+A33.28.07,Browser,Confirmation before completion
+A33.29.01,Browser,Questions saved
+A33.29.02,Browser,Never before this site
+A33.29.03,Browser,Automatically login
+A33.29.04,Browser,Access Key
+A33.29.05,Browser,Check Login Data
+A33.29.06,Browser,Import
+A33.29.07,Browser,Export
+A33.29.08,Browser,Recheck
+A33.30.01,Browser,Time Range
+A33.30.02,Browser,History
+A33.30.03,Browser,Download List
+A33.30.04,Browser,Cookies
+A33.30.05,Browser,Temporary files
+A33.30.06,Browser,Saved logins
+A33.30.07,Browser,Fill-in details
+A33.30.08,Browser,Site Choices
+A33.30.09,Browser,Confirm
+A33.31.01,Browser,External cookies
+A33.31.02,Browser,Exception
+A33.31.03,Browser,Only this session
+A33.31.04,Browser,Local Storage
+A33.31.05,Browser,Enclosed content
+A33.31.06,Browser,Use by domain
+A33.31.07,Browser,Search
+A33.31.08,Browser,Clear
+A33.32.01,Browser,Location
+A33.32.02,Browser,Camera
+A33.32.03,Browser,Microphone
+A33.32.04,Browser,Notifications
+A33.32.05,Browser,Movement
+A33.32.06,Browser,Clipboard
+A33.32.07,Browser,Background synchronization
+A33.32.08,Browser,Automatic downloads
+A33.32.09,Browser,Window Manager
+A33.32.10,Browser,Full screen
+A33.33.01,Browser,Images
+A33.33.02,Browser,Scripts
+A33.33.03,Browser,Pop-ups
+A33.33.04,Browser,Reroutes
+A33.33.05,Browser,Sound
+A33.33.06,Browser,Ads
+A33.33.07,Browser,Insecure content
+A33.33.08,Browser,PDF behaviour
+A33.33.09,Browser,Secure media
+A33.33.10,Browser,Zoom
+A33.33.11,Browser,Local fonts
+A33.34.01,Browser,USB Device
+A33.34.02,Browser,Serial port
+A33.34.03,Browser,Control device
+A33.34.04,Browser,Music Device
+A33.34.05,Browser,Files
+A33.34.06,Browser,Local network destination
+A33.34.07,Browser,Payment handling
+A33.34.08,Browser,Federal notification
+A33.34.09,Browser,Spatial View
+A33.34.10,Browser,App installation
+A33.35.01,Browser,Connection security
+A33.35.02,Browser,Name solution
+A33.35.03,Browser,Certificates
+A33.35.04,Browser,Download Warnings
+A33.35.05,Browser,Inactive rights
+A33.35.06,Browser,Harmful extensions
+A33.35.07,Browser,Security updates
+A33.35.08,Browser,Detection of undesirable content
+A33.36.01,Browser,Memory saving
+A33.36.02,Browser,Inactive tab
+A33.36.03,Browser,Exceptions
+A33.36.04,Browser,Energy saving
+A33.36.05,Browser,Preload
+A33.36.06,Browser,Warnings
+A33.36.07,Browser,Memory usage
+A33.37.01,Browser,Language Order
+A33.37.02,Browser,Offer translations
+A33.37.03,Browser,Never translate
+A33.37.04,Browser,Spelling
+A33.37.05,Browser,Custom dictionary
+A33.37.06,Browser,Live Subtitles
+A33.37.07,Browser,Text Size
+A33.37.08,Browser,Subtitle Color
+A33.37.09,Browser,Background
+A33.37.10,Browser,Key navigation
+A33.38.01,Browser,Destination folder
+A33.38.02,Browser,Questions
+A33.38.03,Browser,Behavior after download
+A33.38.04,Browser,Background processes
+A33.38.05,Browser,Graphic gear
+A33.38.06,Browser,Network Settings
+A33.38.07,Browser,Restore Settings
+A33.38.08,Browser,Version
+A33.38.09,Browser,Update
+A33.39.01,Browser,Tab
+A33.39.02,Browser,Enlargement
+A33.39.03,Browser,Memory usage
+A33.39.04,Browser,Calculation time
+A33.39.05,Browser,Network activity
+A33.39.06,Browser,Sort
+A33.39.07,Browser,Stop Task
+A33.40.01,Browser,Choose Element
+A33.40.02,Browser,Structure
+A33.40.03,Browser,Styles
+A33.40.04,Browser,Calculated values
+A33.40.05,Browser,Accessibility
+A33.40.06,Browser,Console
+A33.40.07,Browser,Sources
+A33.40.08,Browser,Interruptions
+A33.40.09,Browser,Network Timeline
+A33.40.10,Browser,Performance
+A33.40.11,Browser,Memory
+A33.40.12,Browser,Local Storage
+A33.40.13,Browser,App View
+A33.40.14,Browser,Device Preview
+A33.40.15,Browser,Secure
+A33.41.01,Browser,Offline
+A33.41.02,Browser,Name not found
+A33.41.03,Browser,Timeout
+A33.41.04,Browser,Certificate problem
+A33.41.05,Browser,Rejected destination
+A33.41.06,Browser,Tab stopped
+A33.41.07,Browser,Try Again
+A33.41.08,Browser,Local Copy
+A33.41.09,Browser,Back
+A33.42.01,Browser,Target programme
+A33.42.02,Browser,Origin
+A33.42.03,Browser,Single
+A33.42.04,Browser,Cancel
+A33.42.05,Browser,Manage Handlers
+A33.42.06,Browser,Choose File
+A33.42.07,Browser,Choose Folder
+A33.42.08,Browser,Retract selection
+A33.43.01,Browser,Selection
+A33.43.02,Browser,Page fragment
+A33.43.03,Browser,Consume
+A33.43.04,Browser,Formulating
+A33.43.05,Browser,Show Source
+A33.43.06,Browser,Insert
+A33.43.07,Browser,Stop
+A33.43.08,Browser,Delete
+A01.45.01,Writer,Whitespace between page pedigrees
+A01.45.02,Writer,Tab Marks
+A01.45.03,Writer,Spaces
+A01.45.04,Writer,Hidden text
+A01.45.05,Writer,Optional aborting characters
+A01.45.06,Writer,Anchors
+A01.45.07,Writer,All characters
+A01.45.08,Writer,Print Hidden Text
+A02.14.01,Sheets,Automatic except tables
+A02.14.02,Sheets,Manual calculation
+A02.14.03,Sheets,Recalculate on storage
+A02.14.04,Sheets,Enable iteration
+A02.14.05,Sheets,Maximum number of steps
+A02.14.06,Sheets,Maximum change
+A03.09.01,Slides,New selection
+A03.09.02,Slides,Available slideshops
+A03.09.03,Slides,Add to sequence
+A03.09.04,Slides,Up or down
+A03.09.05,Slides,Rename Series
+A03.09.06,Slides,Back Afterwards
+A04.12.01,Layers,Grey or color channel
+A04.12.02,Layers,This Layer
+A04.12.03,Layers,Underlying Layer
+A04.12.04,Layers,Black Point
+A04.12.05,Layers,White dot
+A04.12.06,Layers,Split handle
+A04.12.07,Layers,Soft transition
+A05.06.01,Notebooks,Secure Section
+A05.06.02,Notebooks,Lock all sections
+A05.06.03,Notebooks,Lock after Inactivity
+A05.06.04,Notebooks,Lock on exit
+A05.06.05,Notebooks,Add-in Access
+A06.05.01,Forms,Destination by Reply
+A06.05.02,Forms,Next question
+A06.05.03,Forms,Go to later section
+A06.05.04,Forms,End of form
+A06.05.05,Forms,Restore Branches
+A07.06.01,Records,Mandatory digit
+A07.06.02,Records,Optional digit
+A07.06.03,Records,Letter or digit
+A07.06.04,Records,Force character
+A07.06.05,Records,Save fixed characters
+A07.06.06,Records,Placeholder
+A07.06.07,Records,Test input
+A08.05.01,Mail,Proposed time
+A08.05.02,Mail,Custom Time
+A08.05.03,Mail,Time Review
+A08.05.04,Mail,Send directly
+A08.05.05,Mail,Cancel Planning
+A09.04.01,Contacts,Identical map
+A09.04.02,Contacts,Incomplete duplication
+A09.04.03,Contacts,Multiple sources
+A09.04.04,Contacts,Conflicting Field
+A09.04.05,Contacts,View original map separately
+A10.05.01,Calendar,Current Zone
+A10.05.02,Calendar,Second time rule
+A10.05.03,Calendar,Third time rule
+A10.05.04,Calendar,Name next to scale
+A10.05.05,Calendar,Switch Zones
+A11.04.01,Tasks,By working day
+A11.04.02,Tasks,Every n weeks
+A11.04.03,Tasks,Specific week days
+A11.04.04,Tasks,Month pattern
+A11.04.05,Tasks,Next task after completion
+A12.04.01,Review,Initial marking
+A12.04.02,Review,End marking
+A12.04.03,Review,Modify time code
+A12.04.04,Review,Drawing above view
+A12.04.05,Review,Internal or visible to evaluators
+A13.05.01,Workflows,Number of attempts
+A13.05.02,Workflows,Break between attempts
+A13.05.03,Workflows,Continue to step
+A13.05.04,Workflows,Reduce block error
+A13.05.05,Workflows,Show error details
+A14.06.01,Draw,Track paths more closely
+A14.06.02,Draw,Angle threshold
+A14.06.03,Draw,Noise in pixels
+A14.06.04,Draw,Adjacent planes
+A14.06.05,Draw,Overlapping planes
+A14.06.06,Draw,Ignore Color
+A14.06.07,Draw,Lines or planes
+A15.05.01,Develop,Display Range
+A15.05.02,Develop,Print Range
+A15.05.03,Develop,Relative
+A15.05.04,Develop,Perceptual
+A15.05.05,Develop,Simulate paper and ink
+A15.05.06,Develop,Test version at first adjustment
+A16.06.01,Layout,Use frame setting
+A16.06.02,Layout,Start Shift
+A16.06.03,Layout,Relative to Page
+A16.06.04,Layout,Relative to framework
+A16.06.05,Layout,Step Size
+A16.06.06,Layout,Grid Color
+A17.05.01,Reader,Fully clean
+A17.05.02,Reader,Choose Categories
+A17.05.03,Reader,Metadata
+A17.05.04,Reader,Remarks
+A17.05.05,Reader,Annexes
+A17.05.06,Reader,Hidden Layers
+A17.05.07,Reader,Save as Cleaned Copy
+A18.04.01,Board,Start Private
+A18.04.02,Board,Protect Author Names
+A18.04.03,Board,Show your own card earlier
+A18.04.04,Board,Reveal All Cards
+A18.04.05,Board,End Round
+A19.06.01,Cut,Choose Source
+A19.06.02,Cut,Compare by Name
+A19.06.03,Cut,Ignore Extension
+A19.06.04,Cut,Reconnect other files
+A19.06.05,Cut,Show light version
+A19.06.06,Cut,Original Reconnect
+A20.06.01,Sound,Recording cross-profile
+A20.06.02,Sound,Only hear deleted noise
+A20.06.03,Sound,Reduction rate
+A20.06.04,Sound,Reduction in decibels
+A20.06.05,Sound,Block size
+A20.06.06,Sound,Spectral Expand Time
+A20.06.07,Sound,Transition width
+A21.05.01,Motion,In time or space
+A21.05.02,Motion,Hold
+A21.05.03,Motion,Linear
+A21.05.04,Motion,Continuous curve
+A21.05.05,Motion,Automatic curve
+A21.05.06,Motion,Move freely in time
+A22.06.01,Objects,Connected only
+A22.06.02,Objects,Projection from the current direction
+A22.06.03,Objects,Influence radius
+A22.06.04,Objects,Smooth
+A22.06.05,Objects,Sharp
+A22.06.06,Objects,Conversely Quadratic
+A22.06.07,Objects,Random
+A23.04.01,Sites,Enable exclusion
+A23.04.02,Sites,Exclude Folder
+A23.04.03,Sites,Extension List
+A23.04.04,Sites,Remove exclusion
+A23.04.05,Sites,Clear all exclusions
+A24.05.01,Photo Library,Group
+A24.05.02,Photo Library,Choose the front photo
+A24.05.03,Photo Library,Expand All
+A24.05.04,Photo Library,Play
+A24.05.05,Photo Library,Image speed
+A24.05.06,Photo Library,Show previous images
+A25.06.01,Code,Begin empty
+A25.06.02,Code,Copy existing profile
+A25.06.03,Code,Choose Settings
+A25.06.04,Code,Choose Shortcuts
+A25.06.05,Code,Temporary profile
+A25.06.06,Code,Link Work Folder
+A25.06.07,Code,Export Profile
+A26.05.01,Terminal,Suppress Title Changes
+A26.05.02,Terminal,Text Settlement
+A26.05.03,Terminal,AltGr behaviour
+A26.05.04,Terminal,Reporting signal
+A26.05.05,Terminal,Close to Success
+A26.05.06,Terminal,Keep open on error
+A27.05.01,Puppet,Default Layer
+A27.05.02,Puppet,Add Group
+A27.05.03,Puppet,Assign Key
+A27.05.04,Puppet,Hold until release
+A27.05.05,Puppet,Switch locked
+A27.05.06,Puppet,Back to default
+A28.04.01,Convert,Add Folder
+A28.04.02,Convert,Link Output Profile
+A28.04.03,Convert,Multiple outputs
+A28.04.04,Convert,Target by profile
+A28.04.05,Convert,Automatic encoding
+A28.04.06,Convert,Pause
+A29.04.01,Spectrum,Select Reference
+A29.04.02,Spectrum,Remove Preview
+A29.04.03,Spectrum,Style Strength
+A29.04.04,Spectrum,Visual intensity
+A29.04.05,Spectrum,Again with the same input
+A30.04.01,Prototype,Cut contents
+A30.04.02,Prototype,Horizontal
+A30.04.03,Prototype,Vertical
+A30.04.04,Prototype,Both directions
+A30.04.05,Prototype,Fixed position
+A30.04.06,Prototype,Fix at border
+A30.04.07,Prototype,Save scroll position
+A31.04.01,Stage,Customize Cover
+A31.04.02,Stage,Take over the ratio
+A31.04.03,Stage,Approach Perspective
+A31.04.04,Stage,Light out of image
+A31.04.05,Stage,Modify Camera
+A31.04.06,Stage,Manual correction
+A32.04.01,Fonts,Show all warnings
+A32.04.02,Fonts,Show errors only
+A32.04.03,Fonts,Versions next to each other
+A32.04.04,Fonts,Choose Active Copy
+A32.04.05,Fonts,Manually dissolve
+A33.44.01,Browser,Only when clicking
+A33.44.02,Browser,Named Sites
+A33.44.03,Browser,All authorized sites
+A33.44.04,Browser,In private window
+A33.44.05,Browser,Local Files
+A33.44.06,Browser,Attach to Toolbar
+A01.46.01,Writer,Question value
+A01.46.02,Writer,Fill in with each record
+A01.46.03,Writer,Next record as
+A01.46.04,Writer,Skip record as
+A01.46.05,Writer,Order No
+A01.46.06,Writer,Set Bookmark Value
+A02.15.01,Sheets,Ignore empty
+A02.15.02,Sheets,Input Message
+A02.15.03,Sheets,Stop
+A02.15.04,Sheets,Warning
+A02.15.05,Sheets,Inform
+A02.15.06,Sheets,Encircle Invalid Cells
+A02.15.07,Sheets,Clear Circles
+A03.10.01,Slides,Current Slide Time
+A03.10.02,Slides,Total Time
+A03.10.03,Slides,Pause
+A03.10.04,Slides,Again for this slide
+A03.10.05,Slides,Manual input
+A03.10.06,Slides,Reject Times
+A04.13.01,Layers,Move Tool
+A04.13.02,Layers,Additional tools
+A04.13.03,Layers,Split Group
+A04.13.04,Layers,Keyboard shortcut for hidden tool
+A04.13.05,Layers,Store preset
+A04.13.06,Layers,Default Back
+A05.07.01,Notebooks,Deleted Page
+A05.07.02,Notebooks,Deleted section
+A05.07.03,Notebooks,Move to other section
+A05.07.04,Notebooks,Reset Copy
+A05.07.05,Notebooks,Empty Trash
+A06.06.01,Forms,Questions mixed
+A06.06.02,Forms,Fixed start questions
+A06.06.03,Forms,Fixed End Questions
+A06.06.04,Forms,Order per entry
+A06.06.05,Forms,No randomness in incompatible sections
+A07.07.01,Records,Child Table
+A07.07.02,Records,Main columns
+A07.07.03,Records,Coupled Columns
+A07.07.04,Records,Height
+A07.07.05,Records,Automatically Expand
+A07.07.06,Records,Remove Link
+A08.06.01,Mail,Add Condition
+A08.06.02,Mail,Add Exception
+A08.06.03,Mail,Line up or down
+A08.06.04,Mail,Skip the next lines
+A08.06.05,Mail,Applying to existing headings
+A09.05.01,Contacts,Add From Message
+A09.05.02,Contacts,More addresses per map
+A09.05.03,Contacts,Add a paragraph
+A09.05.04,Contacts,Remove member from list
+A09.05.05,Contacts,Rename Contact List
+A10.06.01,Calendar,Start Later
+A10.06.02,Calendar,End earlier
+A10.06.03,Calendar,Minutes under one hour
+A10.06.04,Calendar,Minutes from one hour
+A11.05.01,Tasks,End to Start
+A11.05.02,Tasks,Start to Begin
+A11.05.03,Tasks,End to End
+A11.05.04,Tasks,Start to End
+A11.05.05,Tasks,Overlap
+A11.05.06,Tasks,Delay in percentage
+A12.05.01,Review,Disconnect Control
+A12.05.02,Review,Both Align
+A12.05.03,Review,Transparency
+A12.05.04,Review,Difference View
+A12.05.05,Review,Switch Versions
+A13.06.01,Workflows,Add Stop point
+A13.06.02,Workflows,Start from here
+A13.06.03,Workflows,Continue per operation
+A13.06.04,Workflows,Set next step
+A13.06.05,Workflows,View Variables
+A14.07.01,Draw,Create Latitude
+A14.07.02,Draw,Change one side
+A14.07.03,Draw,Scale both sides
+A14.07.04,Draw,Duplicate Point
+A14.07.05,Draw,Numeric Width
+A14.07.06,Draw,Remove Point
+A15.06.01,Develop,Time between stacks
+A15.06.02,Develop,Expected number of stacks
+A15.06.03,Develop,Loose photo terephthalate
+A15.06.04,Develop,Expand the pack
+A15.06.05,Develop,Change folder
+A16.07.01,Layout,Duplicate Profile
+A16.07.02,Layout,Checks by category
+A16.07.03,Layout,Minimum Resolution
+A16.07.04,Layout,Missing links
+A16.07.05,Layout,Profile in document
+A16.07.06,Layout,Control range
+A17.06.01,Reader,Content groups
+A17.06.02,Reader,Order Numbers
+A17.06.03,Reader,Figure or background
+A17.06.04,Reader,Header Level
+A17.06.05,Reader,Table Editor
+A17.06.06,Reader,Adjust order
+A18.05.01,Board,Select Area
+A18.05.02,Board,Allowed object types
+A18.05.03,Board,Votes per participant
+A18.05.04,Board,Multiple voices on one object
+A18.05.05,Board,Duration
+A18.05.06,Board,Results only after completion
+A19.07.01,Cut,Read
+A19.07.02,Cut,Write
+A19.07.03,Cut,During touch
+A19.07.04,Cut,Hold on after release
+A19.07.05,Cut,Automation off
+A19.07.06,Cut,Show recorded points
+A20.07.01,Sound,Silence threshold
+A20.07.02,Sound,Minimum Quiet Time
+A20.07.03,Sound,Signal threshold
+A20.07.04,Sound,Scan
+A20.07.05,Sound,Listen to results
+A20.07.06,Sound,Shorten to
+A20.07.07,Sound,Mark Only
+A21.06.01,Motion,Set by Layer
+A21.06.02,Motion,Example switch
+A21.06.03,Motion,Shutter Angle
+A21.06.04,Motion,Shutter phase
+A21.06.05,Motion,Examples per image
+A21.06.06,Motion,Adaptive limit
+A22.07.01,Objects,Nearest point
+A22.07.02,Objects,Active Point
+A22.07.03,Objects,Center
+A22.07.04,Objects,Angle or edge
+A22.07.05,Objects,Flat
+A22.07.06,Objects,Align rotation to target
+A22.07.07,Objects,Absolute Grid Step
+A23.05.01,Sites,Pick Up Only
+A23.05.02,Sites,Place only
+A23.05.03,Sites,Both directions
+A23.05.04,Sites,Newer files
+A23.05.05,Sites,Change action by row
+A23.05.06,Sites,Skip File
+A23.05.07,Sites,Logbook
+A24.06.01,Photo Library,Existing Name
+A24.06.02,Photo Library,Search Pattern
+A24.06.03,Photo Library,Replacement
+A24.06.04,Photo Library,Match case
+A24.06.05,Photo Library,Order number with zeros
+A24.06.06,Photo Library,Old Name in Metadata
+A24.06.07,Photo Library,View target conflicts
+A25.07.01,Code,Changed only
+A25.07.02,Code,By language
+A25.07.03,Code,User or working directory
+A25.07.04,Code,Take Value
+A25.07.05,Code,Reset Change
+A25.07.06,Code,Copying technical key
+A26.06.01,Terminal,Duplicate in pane
+A26.06.02,Terminal,Focus in direction
+A26.06.03,Terminal,Increase part
+A26.06.04,Terminal,Move to Other Tab
+A26.06.05,Terminal,Read-only
+A26.06.06,Terminal,Back to distribution
+A27.06.01,Puppet,Each image
+A27.06.02,Puppet,Forward or back
+A27.06.03,Puppet,Ping-pong
+A27.06.04,Puppet,Hold last layer
+A27.06.05,Puppet,Finish Cycle
+A27.06.06,Puppet,Start on activation
+A28.05.01,Convert,Start after inactivity
+A28.05.02,Convert,Provide seconds
+A28.05.03,Convert,Parallel Processing
+A28.05.04,Convert,Output Name Ascending Number
+A28.05.05,Convert,Remove Rounded Items
+A28.05.06,Convert,Bring Metadata
+A29.05.01,Spectrum,Choose Layout
+A29.05.02,Spectrum,Replace reference
+A29.05.03,Spectrum,Configure Agreement
+A29.05.04,Spectrum,Undo Composition
+A29.05.05,Spectrum,Keep Style
+A30.05.01,Prototype,When designated
+A30.05.02,Prototype,After delay
+A30.05.03,Prototype,Change to variant
+A30.05.04,Prototype,Transition between matching layers
+A30.05.05,Prototype,Take-over interaction
+A30.05.06,Prototype,Restore Local Deviation
+A31.05.01,Stage,Interactive Display
+A31.05.02,Stage,End View
+A31.05.03,Stage,Noise reduction
+A31.05.04,Stage,Calculation quality
+A31.05.05,Stage,Choose Camera
+A31.05.06,Stage,File Output
+A32.05.01,Fonts,Family name contains
+A32.05.02,Fonts,Design style
+A32.05.03,Fonts,All criteria
+A32.05.04,Fonts,One criterion
+A32.05.05,Fonts,Add Line
+A32.05.06,Fonts,Remove Line
+A33.45.01,Browser,Choose Open Tabs
+A33.45.02,Browser,Manually Add Address
+A33.45.03,Browser,Edit exception
+A33.45.04,Browser,Remove Exception
+A33.45.05,Browser,Memory usage when pointing
+A01.47.01,Writer,Characters used only
+A01.47.02,Writer,Skip general system letters
+A01.47.03,Writer,Check editability
+A01.47.04,Writer,Missing entry rights
+A02.16.01,Sheets,Expand selection
+A02.16.02,Sheets,Recognize header
+A02.16.03,Sheets,Check Columns
+A02.16.04,Sheets,Unselect All
+A02.16.05,Sheets,Keep first row
+A03.11.01,Slides,Summary
+A03.11.02,Slides,Section Jump
+A03.11.03,Slides,Diajump
+A03.11.04,Slides,Back after jump
+A03.11.05,Slides,Replace thumbnail
+A03.11.06,Slides,Transitional period
+A04.14.01,Layers,Size variation
+A04.14.02,Layers,Minimum diameter
+A04.14.03,Layers,Angle Variation
+A04.14.04,Layers,Roundness
+A04.14.05,Layers,Penprint
+A04.14.06,Layers,Tilt
+A04.14.07,Layers,Minimum roundness
+A05.08.01,Notebooks,Page color
+A05.08.02,Notebooks,Lined paper
+A05.08.03,Notebooks,Waste paper
+A05.08.04,Notebooks,Line color
+A05.08.05,Notebooks,New page lines
+A06.07.01,Forms,Number of files
+A06.07.02,Forms,Size by file
+A06.07.03,Forms,Allowed file types
+A06.07.04,Forms,Storage destination
+A06.07.05,Forms,Limit access to fill-ins
+A07.08.01,Records,Line by Field
+A07.08.02,Records,Line by record
+A07.08.03,Records,Build Expression
+A07.08.04,Records,Own Feedback
+A07.08.05,Records,Check existing rows
+A08.07.01,Mail,Accept or reject
+A08.07.02,Mail,Yes or no
+A08.07.03,Mail,Maybe
+A08.07.04,Mail,Enter replies yourself
+A08.07.05,Mail,Following Results
+A09.06.01,Contacts,Field order
+A09.06.02,Contacts,Image Position
+A09.06.03,Contacts,Image Size
+A09.06.04,Contacts,Background
+A09.06.05,Contacts,Empty Line
+A09.06.06,Contacts,Restore Preview
+A10.07.01,Calendar,First weekday
+A10.07.02,Calendar,First week of the year
+A10.07.03,Calendar,Select Workdays
+A10.07.04,Calendar,Show week numbers
+A11.06.01,Tasks,Per phase
+A11.06.02,Tasks,Per person
+A11.06.03,Tasks,By end date
+A11.06.04,Tasks,Per progress
+A11.06.05,Tasks,By Label
+A11.06.06,Tasks,Combine multiple filters
+A11.06.07,Tasks,Clear Filters
+A12.06.01,Review,Allow download
+A12.06.02,Review,Allow comments
+A12.06.03,Review,Show Versions
+A12.06.04,Review,Stop Access
+A12.06.05,Review,Example as receiver
+A13.07.01,Workflows,External Name
+A13.07.02,Workflows,Default fill-in
+A13.07.03,Workflows,Change Type
+A13.07.04,Workflows,Sensitive value
+A13.07.05,Workflows,Pass value
+A13.07.06,Workflows,Unused variable
+A14.08.01,Draw,Top Path as Mask
+A14.08.02,Draw,Select contents
+A14.08.03,Draw,Move Path Separately
+A14.08.04,Draw,Add Contents
+A14.08.05,Draw,Release Mask
+A15.07.01,Develop,Replace candidate
+A15.07.02,Develop,Promote Selection
+A15.07.03,Develop,Both Switch
+A15.07.04,Develop,Zoom in paired
+A15.07.05,Develop,Align Position
+A15.07.06,Develop,Shrink Overview
+A16.08.01,Layout,Recording Paragraph Styles
+A16.08.02,Layout,Level
+A16.08.03,Layout,Order
+A16.08.04,Layout,Page Number Format
+A16.08.05,Layout,Create Bookmarks
+A16.08.06,Layout,Update contents
+A17.07.01,Reader,Old and new version
+A17.07.02,Reader,Page Range
+A17.07.03,Reader,Text only
+A17.07.04,Reader,Format changes
+A17.07.05,Reader,Compare comments
+A17.07.06,Reader,Report
+A18.06.01,Board,Last used pen
+A18.06.02,Board,Ink Mode
+A18.06.03,Board,Selection Mode
+A18.06.04,Board,Clear
+A18.06.05,Board,Focus on Objects
+A18.06.06,Board,Focus Back to Toolbar
+A19.08.01,Cut,Pause duration
+A19.08.02,Cut,Next Break
+A19.08.03,Cut,Select All
+A19.08.04,Cut,Listen to Fragment
+A19.08.05,Cut,Leave Hole
+A19.08.06,Cut,Close Timeline
+A20.08.01,Sound,Measurement standard
+A20.08.02,Sound,Target
+A20.08.03,Sound,Allowed derogation
+A20.08.04,Sound,Maximum real peak
+A20.08.05,Sound,Analyze
+A20.08.06,Sound,Processed copy
+A21.07.01,Motion,Mark Layer
+A21.07.02,Motion,Hide marked layers
+A21.07.03,Motion,Show All Again
+A21.07.04,Motion,Only this layer
+A21.07.05,Motion,Layer As Auxiliary Layer
+A22.08.01,Objects,Container
+A22.08.02,Objects,Image Encoding
+A22.08.03,Objects,Image Quality
+A22.08.04,Objects,Key Image Interval
+A22.08.05,Objects,Sound Format
+A22.08.06,Objects,Channels
+A22.08.07,Objects,Sampling frequency
+A23.06.01,Sites,Book
+A23.06.02,Sites,Replace
+A23.06.03,Sites,Undo reservation
+A23.06.04,Sites,Editor Name
+A23.06.05,Sites,Compare Local Changes
+A24.07.01,Photo Library,Paper Size
+A24.07.02,Photo Library,Rows and columns
+A24.07.03,Photo Library,Distance
+A24.07.04,Photo Library,Caption file name
+A24.07.05,Photo Library,Head and foot
+A24.07.06,Photo Library,Watermark
+A24.07.07,Photo Library,Preview Page
+A25.08.01,Code,Record Keystroke
+A25.08.02,Code,Show the same combination
+A25.08.03,Code,Change Condition
+A25.08.04,Code,Add second key
+A25.08.05,Code,Recover by Command
+A26.07.01,Terminal,Deviating background
+A26.07.02,Terminal,Transparency
+A26.07.03,Terminal,Cursor shape
+A26.07.04,Terminal,Character Weight
+A26.07.05,Terminal,Line spacing
+A26.07.06,Terminal,Color Scheme
+A27.07.01,Puppet,Start Shortening
+A27.07.02,Puppet,Abort End
+A27.07.03,Puppet,Transition to Begin
+A27.07.04,Puppet,Transition at end
+A27.07.05,Puppet,Split recording
+A27.07.06,Puppet,Move recording
+A28.06.01,Convert,Source range
+A28.06.02,Convert,Fixed format
+A28.06.03,Convert,Make Fit
+A28.06.04,Convert,Fill by crop
+A28.06.05,Convert,Stretch
+A28.06.06,Convert,Compare Output
+A29.06.01,Spectrum,Brush hardness
+A29.06.02,Spectrum,Refine Edge
+A29.06.03,Spectrum,Expand selection
+A29.06.04,Spectrum,Reduce Selection
+A29.06.05,Spectrum,Choose Background
+A29.06.06,Spectrum,Cancel Generation
+A30.06.01,Prototype,Manual Positioning
+A30.06.02,Prototype,Align
+A30.06.03,Prototype,Close on click outside
+A30.06.04,Prototype,Dimming Background
+A30.06.05,Prototype,Switch Window
+A31.06.01,Stage,Ground height
+A31.06.02,Stage,Shadow strength
+A31.06.03,Stage,Reflective strength
+A31.06.04,Stage,Reflective blurment
+A31.06.05,Stage,Light direction
+A31.06.06,Stage,Background visible
+A32.06.01,Fonts,Catalogue
+A32.06.02,Fonts,Character Repertoire
+A32.06.03,Fonts,Preview in ascending size
+A32.06.04,Fonts,Start and end measures
+A32.06.05,Fonts,Preview Text
+A33.46.01,Browser,Unused sites
+A33.46.02,Browser,Automatically withdrawn consent
+A33.46.03,Browser,Allow Again
+A33.46.04,Browser,Maintain withdrawal
+A33.46.05,Browser,Quiet notification requests
+A34.01.01,Calculator,Number Block
+A34.01.02,Calculator,Decimal character
+A34.01.03,Calculator,Switch Character
+A34.01.04,Calculator,Percent
+A34.01.05,Calculator,Brackets
+A34.01.06,Calculator,Clear Previous Input
+A34.01.07,Calculator,Clear All
+A34.01.08,Calculator,Step back
+A34.01.09,Calculator,Recycle Answer
+A34.02.01,Calculator,Clear Memory
+A34.02.02,Calculator,Retrieve
+A34.02.03,Calculator,Add
+A34.02.04,Calculator,Subtract
+A34.02.05,Calculator,Multiple values
+A34.02.06,Calculator,Edit Rule
+A34.02.07,Calculator,Copy as formula
+A34.02.08,Calculator,Copy as Value
+A34.02.09,Calculator,Forgot all
+A34.03.01,Calculator,Degrees
+A34.03.02,Calculator,Radians
+A34.03.03,Calculator,Sine
+A34.03.04,Calculator,Cosine
+A34.03.05,Calculator,Tangent
+A34.03.06,Calculator,Inverse Functions
+A34.03.07,Calculator,Hyperbolic Functions
+A34.03.08,Calculator,Logarithm
+A34.03.09,Calculator,Basic
+A34.03.10,Calculator,Powers
+A34.03.11,Calculator,Roots
+A34.03.12,Calculator,Faculty
+A34.03.13,Calculator,Combinations
+A34.03.14,Calculator,Permutations
+A34.03.15,Calculator,Constants
+A34.04.01,Calculator,Fracture
+A34.04.02,Calculator,Factors
+A34.04.03,Calculator,Edit
+A34.04.04,Calculator,Simplify
+A34.04.05,Calculator,Substitution
+A34.04.06,Calculator,Fix Comparison
+A34.04.07,Calculator,Solving system
+A34.04.08,Calculator,Exact form
+A34.04.09,Calculator,Decimal approach
+A34.04.10,Calculator,Complex notation
+A34.05.01,Calculator,Add Function
+A34.05.02,Calculator,Hide
+A34.05.03,Calculator,Color
+A34.05.04,Calculator,Line Pattern
+A34.05.05,Calculator,Point label
+A34.05.06,Calculator,Folder
+A34.05.07,Calculator,Comment
+A34.05.08,Calculator,Order
+A34.05.09,Calculator,Duplicate
+A34.05.10,Calculator,Domain boundary
+A34.05.11,Calculator,Piece-by-piece function
+A34.05.12,Calculator,Inequality
+A34.05.13,Calculator,Asymptoot
+A34.06.01,Calculator,Minimum x
+A34.06.02,Calculator,Maximum x
+A34.06.03,Calculator,Step x
+A34.06.04,Calculator,Minimum y
+A34.06.05,Calculator,Maximum y
+A34.06.06,Calculator,Step y
+A34.06.07,Calculator,Assemblage
+A34.06.08,Calculator,Show Numbers
+A34.06.09,Calculator,Main grid
+A34.06.10,Calculator,Help grid
+A34.06.11,Calculator,Equal scale
+A34.06.12,Calculator,Pool grid
+A34.06.13,Calculator,Restore Start View
+A34.07.01,Calculator,Minimum content
+A34.07.02,Calculator,Maximum content
+A34.07.03,Calculator,Step
+A34.07.04,Calculator,Animation speed
+A34.07.05,Calculator,One direction
+A34.07.06,Calculator,Retract
+A34.07.07,Calculator,Lus
+A34.07.08,Calculator,Pause
+A34.07.09,Calculator,Reset All Values
+A34.07.10,Calculator,Manual step
+A34.08.01,Calculator,Following Curve
+A34.08.02,Calculator,Enter x
+A34.08.03,Calculator,Root
+A34.08.04,Calculator,Cutting point
+A34.08.05,Calculator,Minimum content
+A34.08.06,Calculator,Maximum content
+A34.08.07,Calculator,Left boundary
+A34.08.08,Calculator,Right boundary
+A34.08.09,Calculator,Approach
+A34.08.10,Calculator,Save coordinate
+A34.09.01,Calculator,Initial number
+A34.09.02,Calculator,Step Size
+A34.09.03,Calculator,Manual x values
+A34.09.04,Calculator,Add Column
+A34.09.05,Calculator,Formula column
+A34.09.06,Calculator,Missing value
+A34.09.07,Calculator,Connect Points
+A34.09.08,Calculator,Column as List
+A34.09.09,Calculator,Copy
+A34.09.10,Calculator,Import Table
+A34.10.01,Calculator,Mean
+A34.10.02,Calculator,Median
+A34.10.03,Calculator,Quartiles
+A34.10.04,Calculator,Sampling spread
+A34.10.05,Calculator,Population distribution
+A34.10.06,Calculator,Histogram
+A34.10.07,Calculator,Boxplot
+A34.10.08,Calculator,Distribution diagram
+A34.10.09,Calculator,Linear model
+A34.10.10,Calculator,Quadratic model
+A34.10.11,Calculator,Exponential model
+A34.10.12,Calculator,Residues
+A34.10.13,Calculator,Log Mode
+A34.10.14,Calculator,Model deviation
+A34.11.01,Calculator,Normal
+A34.11.02,Calculator,Binomial
+A34.11.03,Calculator,Poisson
+A34.11.04,Calculator,Parameter values
+A34.11.05,Calculator,Density
+A34.11.06,Calculator,Cumulative opportunity
+A34.11.07,Calculator,Left tail
+A34.11.08,Calculator,Right tail
+A34.11.09,Calculator,Intermediate area
+A34.11.10,Calculator,Quantile
+A34.12.01,Calculator,Symbol for derivative
+A34.12.02,Calculator,Point value
+A34.12.03,Calculator,Slope
+A34.12.04,Calculator,Hit Line
+A34.12.05,Calculator,Lower limit
+A34.12.06,Calculator,Upper limit
+A34.12.07,Calculator,Certain integrals
+A34.12.08,Calculator,Mark Surface
+A34.13.01,Calculator,Radius as function of angle
+A34.13.02,Calculator,Pool Angle
+A34.13.03,Calculator,Angle Range
+A34.13.04,Calculator,x as function of t
+A34.13.05,Calculator,y as function of t
+A34.13.06,Calculator,Parameter interval
+A34.13.07,Calculator,Show Direction
+A34.14.01,Calculator,Rows
+A34.14.02,Calculator,Columns
+A34.14.03,Calculator,Change Element
+A34.14.04,Calculator,Unit Matrix
+A34.14.05,Calculator,Transpose
+A34.14.06,Calculator,Add
+A34.14.07,Calculator,Product concerned
+A34.14.08,Calculator,Inverse
+A34.14.09,Calculator,Determinant
+A34.14.10,Calculator,Driving reduction
+A34.15.01,Calculator,Point
+A34.15.02,Calculator,Line
+A34.15.03,Calculator,Flat
+A34.15.04,Calculator,Surface
+A34.15.05,Calculator,Cross-section
+A34.15.06,Calculator,External borders
+A34.15.07,Calculator,Projection
+A34.15.08,Calculator,Rotate
+A34.15.09,Calculator,Restore Camera
+A34.15.10,Calculator,Distance
+A34.15.11,Calculator,Angle
+A34.16.01,Calculator,Line piece
+A34.16.02,Calculator,Vector
+A34.16.03,Calculator,Circle by Points
+A34.16.04,Calculator,Lead line
+A34.16.05,Calculator,Similar Line
+A34.16.06,Calculator,Medium lead line
+A34.16.07,Calculator,Translation
+A34.16.08,Calculator,Mirror
+A34.16.09,Calculator,Dependencies
+A34.17.01,Calculator,Binary
+A34.17.02,Calculator,Octal
+A34.17.03,Calculator,Decimal
+A34.17.04,Calculator,Hexadecimal
+A34.17.05,Calculator,8 to 64 bits
+A34.17.06,Calculator,With or without sign
+A34.17.07,Calculator,Bit on or off
+A34.17.08,Calculator,AND
+A34.17.09,Calculator,OR
+A34.17.10,Calculator,Exclusive OR
+A34.17.11,Calculator,Inversion
+A34.17.12,Calculator,Shift
+A34.17.13,Calculator,Rotate
+A34.18.01,Calculator,Length
+A34.18.02,Calculator,Surface
+A34.18.03,Calculator,Contents
+A34.18.04,Calculator,Mass
+A34.18.05,Calculator,Temperature
+A34.18.06,Calculator,Angle
+A34.18.07,Calculator,Speed
+A34.18.08,Calculator,Data Size
+A34.18.09,Calculator,Date difference
+A34.18.10,Calculator,Switch source and target
+A34.18.11,Calculator,Manual rate
+A34.18.12,Calculator,Cash Value
+A34.18.13,Calculator,Duration
+A34.18.14,Calculator,Interest period
+A34.19.01,Calculator,Navigate Variable
+A34.19.02,Calculator,Overwrite Value
+A34.19.03,Calculator,Recognize handwriting
+A34.19.04,Calculator,Correct Interpretation
+A34.19.05,Calculator,Reference to previous line
+A34.19.06,Calculator,Insert Chart
+A34.19.07,Calculator,Update output
+A34.20.01,Calculator,Audio View
+A34.20.02,Calculator,Switch Curve
+A34.20.03,Calculator,Point by point
+A34.20.04,Calculator,Speed
+A34.20.05,Calculator,Read Coordinates
+A34.20.06,Calculator,Special point
+A34.20.07,Calculator,Volume
+A34.20.08,Calculator,Stop
+A34.20.09,Calculator,Text Table
+A34.20.10,Calculator,High contrast
+A34.21.01,Calculator,Store locally
+A34.21.02,Calculator,Save Parameter Values
+A34.21.03,Calculator,Image
+A34.21.04,Calculator,Print
+A34.21.05,Calculator,Data table
+A34.21.06,Calculator,Formulas as text
+A34.21.07,Calculator,Screen Reader Explanation
+A34.21.08,Calculator,Preview without history
+A35.01.01,Haven,Categories
+A35.01.02,Haven,New
+A35.01.03,Haven,Highlighted
+A35.01.04,Haven,Top Lists
+A35.01.05,Haven,Games
+A35.01.06,Haven,Extensions
+A35.01.07,Haven,Paid
+A35.01.08,Haven,Free
+A35.01.09,Haven,Editorial collections
+A35.02.01,Haven,Name
+A35.02.02,Haven,Developer
+A35.02.03,Haven,Function
+A35.02.04,Haven,Device Type
+A35.02.05,Haven,Language
+A35.02.06,Haven,Age
+A35.02.07,Haven,Price
+A35.02.08,Haven,Accessibility
+A35.02.09,Haven,Offline usable
+A35.02.10,Haven,No account
+A35.02.11,Haven,Permission Filter
+A35.02.12,Haven,Clear Sort
+A35.03.01,Haven,Images
+A35.03.02,Haven,Preview Video
+A35.03.03,Haven,Full description
+A35.03.04,Haven,Other Provider Apps
+A35.03.05,Haven,Version
+A35.03.06,Haven,Amendments
+A35.03.07,Haven,Volume
+A35.03.08,Haven,Required space
+A35.03.09,Haven,Language
+A35.03.10,Haven,Compatibility
+A35.03.11,Haven,Support
+A35.03.12,Haven,Conditions
+A35.04.01,Haven,Data collected
+A35.04.02,Haven,Shared with third parties
+A35.04.03,Haven,Targets
+A35.04.04,Haven,Disposal option
+A35.04.05,Haven,Camera
+A35.04.06,Haven,Microphone
+A35.04.07,Haven,Files
+A35.04.08,Haven,Network
+A35.04.09,Haven,Screen Reader
+A35.04.10,Haven,Subtitles
+A35.04.11,Haven,Input without pointer
+A35.05.01,Haven,Package Source
+A35.05.02,Haven,Issuer
+A35.05.03,Haven,Trust status
+A35.05.04,Haven,Dependencies
+A35.05.05,Haven,Available space
+A35.05.06,Haven,Requested additional access
+A35.05.07,Haven,Installation target
+A35.05.08,Haven,Cancel
+A35.06.01,Haven,Current Device
+A35.06.02,Haven,Other linked device
+A35.06.03,Haven,Compatibility per device
+A35.06.04,Haven,Offline Destination
+A35.06.05,Haven,Show Queue
+A35.06.06,Haven,Retract command
+A35.07.01,Haven,Wait
+A35.07.02,Haven,Busy
+A35.07.03,Haven,Pause
+A35.07.04,Haven,Resume
+A35.07.05,Haven,Cancel
+A35.07.06,Haven,Redo
+A35.07.07,Haven,Progress by component
+A35.07.08,Haven,Error Details
+A35.07.09,Haven,Remeasure free space
+A35.08.01,Haven,Search for updates
+A35.08.02,Haven,Update All
+A35.08.03,Haven,Update by App
+A35.08.04,Haven,Automatic update
+A35.08.05,Haven,Only via selected connection
+A35.08.06,Haven,New rights
+A35.08.07,Haven,Show Changes
+A35.08.08,Haven,Restart required
+A35.09.01,Haven,Installed
+A35.09.02,Haven,Not on this device
+A35.09.03,Haven,Restore purchase
+A35.09.04,Haven,Redownload
+A35.09.05,Haven,Hidden purchases
+A35.09.06,Haven,Family Library
+A35.09.07,Haven,Search in library
+A35.10.01,Haven,Archive App
+A35.10.02,Haven,Keeping documents
+A35.10.03,Haven,Reinstall
+A35.10.04,Haven,Clear local data
+A35.10.05,Haven,Delete
+A35.10.06,Haven,View unused apps
+A35.11.01,Haven,Date Filter
+A35.11.02,Haven,Order
+A35.11.03,Haven,Proof of receipt
+A35.11.04,Haven,Refund status
+A35.11.05,Haven,Report problem
+A35.11.06,Haven,Follow the request
+A35.11.07,Haven,Recover order
+A35.12.01,Haven,Single
+A35.12.02,Haven,In the app
+A35.12.03,Haven,Subscription
+A35.12.04,Haven,Trial period
+A35.12.05,Haven,Total on renewal
+A35.12.06,Haven,Next Date
+A35.12.07,Haven,Payer
+A35.12.08,Haven,Accept
+A35.12.09,Haven,Reject
+A35.13.01,Haven,Members
+A35.13.02,Haven,Age limit
+A35.13.03,Haven,Parts of purchases
+A35.13.04,Haven,Ask permission
+A35.13.05,Haven,Pending
+A35.13.06,Haven,Allow once
+A35.13.07,Haven,Reject
+A35.13.08,Haven,Stop Access
+A35.14.01,Haven,Breakdown by score
+A35.14.02,Haven,Sort by Date
+A35.14.03,Haven,Write Review
+A35.14.04,Haven,Edit
+A35.14.05,Haven,Delete
+A35.14.06,Haven,Provider's response
+A35.14.07,Haven,Report Review
+A35.14.08,Haven,Report App
+A35.15.01,Haven,Availability
+A35.15.02,Haven,Participate
+A35.15.03,Haven,Recognize beta version
+A35.15.04,Haven,Private Feedback
+A35.15.05,Haven,Unsubscribe
+A35.15.06,Haven,Back to Stable
+A35.16.01,Haven,Automatic downloads
+A35.16.02,Haven,Autoplay
+A35.16.03,Haven,Assessment requests
+A35.16.04,Haven,Update Messages
+A35.16.05,Haven,Wishlist
+A35.16.06,Haven,Price message
+A35.16.07,Haven,Connection limit
+A35.16.08,Haven,Clear Search History
+A36.01.01,Settings,Categories
+A36.01.02,Settings,Search for synonyms
+A36.01.03,Settings,Path to Results
+A36.01.04,Settings,Back
+A36.01.05,Settings,Forward
+A36.01.06,Settings,Recently modified
+A36.01.07,Settings,Only derogations
+A36.01.08,Settings,Recovery by component
+A36.02.01,Settings,Recognize Screens
+A36.02.02,Settings,Classification
+A36.02.03,Settings,Primary
+A36.02.04,Settings,Mirror
+A36.02.05,Settings,Expand
+A36.02.06,Settings,Resolution
+A36.02.07,Settings,Scale per screen
+A36.02.08,Settings,Refresh
+A36.02.09,Settings,Rotation
+A36.02.10,Settings,Night colour
+A36.02.11,Settings,Color profile
+A36.03.01,Settings,Exit
+A36.03.02,Settings,Entry
+A36.03.03,Settings,Per App
+A36.03.04,Settings,Left and right
+A36.03.05,Settings,Test Tone
+A36.03.06,Settings,Import level
+A36.03.07,Settings,Mute
+A36.03.08,Settings,Warning sound
+A36.03.09,Settings,Silent Mode
+A36.04.01,Settings,Power supply
+A36.04.02,Settings,Battery
+A36.04.03,Settings,Energy mode
+A36.04.04,Settings,Screen Off
+A36.04.05,Settings,Sleep Mode
+A36.04.06,Settings,Cover Behavior
+A36.04.07,Settings,Load limit
+A36.04.08,Settings,Consumption by app
+A36.04.09,Settings,Device temperature
+A36.05.01,Settings,Wireless
+A36.05.02,Settings,Cabled
+A36.05.03,Settings,Aeroplane mode
+A36.05.04,Settings,Mobile connection
+A36.05.05,Settings,Hotspot
+A36.05.06,Settings,Measurement limit
+A36.05.07,Settings,Known Networks
+A36.05.08,Settings,Forgotten
+A36.05.09,Settings,Automatically Connect
+A36.05.10,Settings,Connection Details
+A36.06.01,Settings,Automatic address
+A36.06.02,Settings,Manual Address
+A36.06.03,Settings,Name Servers
+A36.06.04,Settings,Proxy
+A36.06.05,Settings,Private network connection
+A36.06.06,Settings,Choose Certificate
+A36.06.07,Settings,Traffic limit
+A36.06.08,Settings,Address Privacy
+A36.06.09,Settings,Restore
+A36.07.01,Settings,Search on request
+A36.07.02,Settings,Device Class
+A36.07.03,Settings,Compare Identity
+A36.07.04,Settings,Pair
+A36.07.05,Settings,Battery level
+A36.07.06,Settings,Disconnect
+A36.07.07,Settings,Forgotten
+A36.07.08,Settings,Auto Resume
+A36.08.01,Settings,Pointer speed
+A36.08.02,Settings,Primary Button
+A36.08.03,Settings,Scrolling natural
+A36.08.04,Settings,Tap
+A36.08.05,Settings,Signs
+A36.08.06,Settings,Pen Buttons
+A36.08.07,Settings,Pressure curve
+A36.08.08,Settings,Left-handed
+A36.08.09,Settings,Repeat delay
+A36.08.10,Settings,Repeat Speed
+A36.08.11,Settings,Classification
+A36.09.01,Settings,Add Printer
+A36.09.02,Settings,Default Printer
+A36.09.03,Settings,Queue
+A36.09.04,Settings,Pause
+A36.09.05,Settings,Stop Task
+A36.09.06,Settings,Test Page
+A36.09.07,Settings,Duplex
+A36.09.08,Settings,Color
+A36.09.09,Settings,Scan Quality
+A36.09.10,Settings,Destination folder
+A36.10.01,Settings,Background
+A36.10.02,Settings,Light or dark
+A36.10.03,Settings,Accent
+A36.10.04,Settings,Magnify icons
+A36.10.05,Settings,Bar position
+A36.10.06,Settings,Auto Hide
+A36.10.07,Settings,Windows next to each other
+A36.10.08,Settings,Worksheets
+A36.10.09,Settings,Active corners
+A36.11.01,Settings,Allow by App
+A36.11.02,Settings,Lock Preview
+A36.11.03,Settings,Time Windows
+A36.11.04,Settings,Interruptions
+A36.11.05,Settings,Priority List
+A36.11.06,Settings,Just quiet.
+A36.11.07,Settings,History
+A36.11.08,Settings,Per Screen
+A36.11.09,Settings,Screenshot
+A36.12.01,Settings,By File Type
+A36.12.02,Settings,By Protocol
+A36.12.03,Settings,Open With
+A36.12.04,Settings,Background activity
+A36.12.05,Settings,Start on login
+A36.12.06,Settings,Extensions
+A36.12.07,Settings,Retracting access
+A36.12.08,Settings,Restore
+A36.12.09,Settings,Delete
+A36.13.01,Settings,Per application
+A36.13.02,Settings,By type of data
+A36.13.03,Settings,Location
+A36.13.04,Settings,Camera
+A36.13.05,Settings,Microphone
+A36.13.06,Settings,Screenshot
+A36.13.07,Settings,Files
+A36.13.08,Settings,Network Destination
+A36.13.09,Settings,Last use
+A36.13.10,Settings,Single
+A36.13.11,Settings,Retract
+A36.14.01,Settings,Time to lock
+A36.14.02,Settings,Lock after sleep
+A36.14.03,Settings,Hide Preview
+A36.14.04,Settings,Temporary files
+A36.14.05,Settings,Recent documents
+A36.14.06,Settings,Trash
+A36.14.07,Settings,Automatic retention period
+A36.15.01,Settings,Local profile
+A36.15.02,Settings,Guest
+A36.15.03,Settings,Administrator
+A36.15.04,Settings,Confirm on change
+A36.15.05,Settings,Login Options
+A36.15.06,Settings,Remedies
+A36.15.07,Settings,Family
+A36.15.08,Settings,Switch
+A36.15.09,Settings,Delete Profile
+A36.16.01,Settings,System language
+A36.16.02,Settings,Language per app
+A36.16.03,Settings,Keyboard Order
+A36.16.04,Settings,Direction of writing
+A36.16.05,Settings,Number notation
+A36.16.06,Settings,Measurement system
+A36.16.07,Settings,First weekday
+A36.16.08,Settings,Time zone
+A36.16.09,Settings,Automatic Time
+A36.16.10,Settings,Date Preview
+A36.17.01,Settings,Text Size
+A36.17.02,Settings,High contrast
+A36.17.03,Settings,Color Filters
+A36.17.04,Settings,Screen Reader
+A36.17.05,Settings,Reading voice
+A36.17.06,Settings,Read order
+A36.17.07,Settings,Magnification lens
+A36.17.08,Settings,Focus Tracking
+A36.17.09,Settings,Pointer
+A36.17.10,Settings,Reduce motion
+A36.18.01,Settings,Mononoise
+A36.18.02,Settings,Visual signals
+A36.18.03,Settings,Subtitles
+A36.18.04,Settings,Sticky keys
+A36.18.05,Settings,Slow keys
+A36.18.06,Settings,Ignore Repeat
+A36.18.07,Settings,Screen Keyboard
+A36.18.08,Settings,Switch Control
+A36.18.09,Settings,Voice control
+A36.18.10,Settings,Duration of impressions
+A36.19.01,Settings,Per Disc
+A36.19.02,Settings,By Category
+A36.19.03,Settings,Large Files
+A36.19.04,Settings,Temporary files
+A36.19.05,Settings,Default Locations
+A36.19.06,Settings,Backup
+A36.19.07,Settings,Versions
+A36.19.08,Settings,Test repair
+A36.19.09,Settings,Link Personal Storage
+A36.20.01,Settings,Available version
+A36.20.02,Settings,Download limit
+A36.20.03,Settings,Active hours
+A36.20.04,Settings,Restart plans
+A36.20.05,Settings,Update History
+A36.20.06,Settings,Troubleshooting
+A36.20.07,Settings,Recovery point
+A36.20.08,Settings,Previous version
+A36.20.09,Settings,Transfer
+A36.20.10,Settings,Restart
+A36.21.01,Settings,Load Defaults
+A36.21.02,Settings,View Changes
+A36.21.03,Settings,Apply
+A36.21.04,Settings,Not yet saved
+A36.21.05,Settings,Reset by Field
+A36.21.06,Settings,Managed Value
+A36.21.07,Settings,Reason for blocking
+A36.22.01,Settings,Current workload
+A36.22.02,Settings,Measurement value
+A36.22.03,Settings,Purpose
+A36.22.04,Settings,Proposed change
+A36.22.05,Settings,Previous Value
+A36.22.06,Settings,Manually fasten
+A36.22.07,Settings,Safe relapse
+A36.22.08,Settings,Back to default
+A37.01.01,Assistants,New chat
+A37.01.02,Assistants,Temporary session
+A37.01.03,Assistants,Project Folder
+A37.01.04,Assistants,View Memory
+A37.01.05,Assistants,Forgot one fact
+A37.01.06,Assistants,Forgot all
+A37.01.07,Assistants,Pause Memory
+A37.01.08,Assistants,Clear Call
+A37.01.09,Assistants,Search history
+A37.02.01,Assistants,Research question
+A37.02.02,Assistants,Choose Sources
+A37.02.03,Assistants,View Plan
+A37.02.04,Assistants,Change Plan
+A37.02.05,Assistants,Progress
+A37.02.06,Assistants,Interrupt
+A37.02.07,Assistants,Open Sources
+A37.02.08,Assistants,Conclusions with references
+A37.03.01,Assistants,Choose voice
+A37.03.02,Assistants,Interrupt Listening
+A37.03.03,Assistants,Muffle microphone
+A37.03.04,Assistants,Abort reply
+A37.03.05,Assistants,Subtitles
+A37.03.06,Assistants,Open Transcript
+A37.03.07,Assistants,Background conversation
+A37.03.08,Assistants,Stop
+A37.04.01,Assistants,Single
+A37.04.02,Assistants,Repeat
+A37.04.03,Assistants,Time zone
+A37.04.04,Assistants,Next implementation
+A37.04.05,Assistants,Result report
+A37.04.06,Assistants,Pause
+A37.04.07,Assistants,Change Command
+A37.04.08,Assistants,Delete
+A37.05.01,Assistants,Editable result
+A37.05.02,Assistants,Back Version
+A37.05.03,Assistants,Forward Version
+A37.05.04,Assistants,Show Difference
+A37.05.05,Assistants,Change per component
+A37.05.06,Assistants,Copy
+A37.05.07,Assistants,Save as File
+A37.05.08,Assistants,Private conversation
+A37.06.01,Assistants,Customized instructions
+A37.06.02,Assistants,Knowledge files
+A37.06.03,Assistants,Start Camera
+A37.06.04,Assistants,Pause View
+A37.06.05,Assistants,Select Window
+A37.06.06,Assistants,End Parts
+A37.06.07,Assistants,Modify decision
+A37.07.01,Assistants,Add Source
+A37.07.02,Assistants,Select or exclude source
+A37.07.03,Assistants,Open Source Line
+A37.07.04,Assistants,Save answer as note
+A37.07.05,Assistants,Note as source
+A37.07.06,Assistants,Refresh old source
+A37.07.07,Assistants,Delete Document
+A37.08.01,Assistants,Terminology card
+A37.08.02,Assistants,Expand Branch
+A37.08.03,Assistants,Listening summary
+A37.08.04,Assistants,Customize Subject
+A37.08.05,Assistants,Practice Map
+A37.08.06,Assistants,Reverse Answer
+A37.08.07,Assistants,Practice key
+A37.08.08,Assistants,Explain the answer
+A37.08.09,Assistants,Back to Source
+A37.09.01,Assistants,New document
+A37.09.02,Assistants,Add to existing page
+A37.09.03,Assistants,Rewrite Selection
+A37.09.04,Assistants,Compare Versions
+A37.09.05,Assistants,Ask for a response
+A37.09.06,Assistants,Maintain Change
+A37.09.07,Assistants,Revert
+A37.10.01,Assistants,Project instruction
+A37.10.02,Assistants,Local Files
+A37.10.03,Assistants,Selected External Source
+A37.10.04,Assistants,Check Connection
+A37.10.05,Assistants,Document range
+A37.10.06,Assistants,Disable Source
+A37.10.07,Assistants,Retracting access
+A37.11.01,Assistants,Select Files
+A37.11.02,Assistants,Difference per line
+A37.11.03,Assistants,Accept Block
+A37.11.04,Assistants,Reject Block
+A37.11.05,Assistants,Reset All
+A37.11.06,Assistants,Control point
+A37.11.07,Assistants,Make test proposals
+A37.11.08,Assistants,Checking results
+A37.12.01,Assistants,Key to speak
+A37.12.02,Assistants,Alternative types
+A37.12.03,Assistants,Language
+A37.12.04,Assistants,Voice
+A37.12.05,Assistants,Reaction aloud
+A37.12.06,Assistants,Spoken notifications
+A37.12.07,Assistants,Active on locked screen
+A37.13.01,Assistants,Trial reading
+A37.13.02,Assistants,Show Customize
+A37.13.03,Assistants,Shortening
+A37.13.04,Assistants,Consume
+A37.13.05,Assistants,Key points
+A37.13.06,Assistants,Table of proposals
+A37.13.07,Assistants,Compare original
+A37.13.08,Assistants,Reduce Proposal
+A37.14.01,Assistants,Model present
+A37.14.02,Assistants,Model size
+A37.14.03,Assistants,Language support
+A37.14.04,Assistants,Memory usage
+A37.14.05,Assistants,Note battery consumption
+A37.14.06,Assistants,View Context
+A37.14.07,Assistants,Disconnect File
+A37.14.08,Assistants,Remove Model
+A37.14.09,Assistants,No model available
+A37.15.01,Assistants,Target App
+A37.15.02,Assistants,Objects concerned
+A37.15.03,Assistants,Proposed amendment
+A37.15.04,Assistants,Effect
+A37.15.05,Assistants,Allow once
+A37.15.06,Assistants,Restrict Range
+A37.15.07,Assistants,Deny
+A37.15.08,Assistants,Cancel
+A37.15.09,Assistants,Show recovery
+A38.01.01,Text Editor,System theme
+A38.01.02,Text Editor,Light
+A38.01.03,Text Editor,Dark
+A38.01.04,Text Editor,Color Scheme
+A38.01.05,Text Editor,System Font
+A38.01.06,Text Editor,Custom font
+A38.01.07,Text Editor,Font style
+A38.01.08,Text Editor,Size
+A38.01.09,Text Editor,Line height
+A38.01.10,Text Editor,Preview Text
+A38.02.01,Text Editor,Open in New Tab
+A38.02.02,Text Editor,Open in New Window
+A38.02.03,Text Editor,New empty tab
+A38.02.04,Text Editor,Next Tab
+A38.02.05,Text Editor,Previous Tab
+A38.02.06,Text Editor,Detach Tab
+A38.02.07,Text Editor,Close other tabs
+A38.02.08,Text Editor,Close All
+A38.03.01,Text Editor,Begin empty
+A38.03.02,Text Editor,Resume previous session
+A38.03.03,Text Editor,Recover unsaved text
+A38.03.04,Text Editor,Close individual tab
+A38.03.05,Text Editor,Compare recovered version
+A38.03.06,Text Editor,Discard recovery copy
+A38.04.01,Text Editor,Recently closed files
+A38.04.02,Text Editor,Re-open file
+A38.04.03,Text Editor,Clear List
+A38.04.04,Text Editor,Disable recent list
+A38.04.05,Text Editor,Select missing file
+A38.05.01,Text Editor,Word wrap
+A38.05.02,Text Editor,Move Horizontally
+A38.05.03,Text Editor,Line numbers
+A38.05.04,Text Editor,Status bar
+A38.05.05,Text Editor,Line and column
+A38.05.06,Text Editor,Selection Length
+A38.05.07,Text Editor,Character count
+A38.05.08,Text Editor,Show line endings
+A38.05.09,Text Editor,Draw spaces and tabs
+A38.06.01,Text Editor,Zoom In
+A38.06.02,Text Editor,Zoom Out
+A38.06.03,Text Editor,100 percent
+A38.06.04,Text Editor,Percentage in Status bar
+A38.06.05,Text Editor,Modifier and wheel
+A38.06.06,Text Editor,Back to text size
+A38.07.01,Text Editor,Auto detect
+A38.07.02,Text Editor,UTF-8
+A38.07.03,Text Editor,UTF-16 little endian
+A38.07.04,Text Editor,UTF-16 big endian
+A38.07.05,Text Editor,Legacy encoding
+A38.07.06,Text Editor,Reopen with other encoding
+A38.07.07,Text Editor,Preview
+A38.07.08,Text Editor,Flag unreadable bytes
+A38.08.01,Text Editor,Character encoding
+A38.08.02,Text Editor,UTF-8 with or without byte order mark
+A38.08.03,Text Editor,LF
+A38.08.04,Text Editor,CRLF
+A38.08.05,Text Editor,CR
+A38.08.06,Text Editor,Keep mixed line endings
+A38.08.07,Text Editor,Final newline
+A38.08.08,Text Editor,Choose Extension
+A38.08.09,Text Editor,No automatic extension
+A38.09.01,Text Editor,Tab Width
+A38.09.02,Text Editor,Indentation width
+A38.09.03,Text Editor,Insert spaces instead of tabs
+A38.09.04,Text Editor,Automatic indentation
+A38.09.05,Text Editor,Deduce from existing file
+A38.09.06,Text Editor,Indent selection
+A38.09.07,Text Editor,Outdent selection
+A38.10.01,Text Editor,Mark current line
+A38.10.02,Text Editor,Matching brackets
+A38.10.03,Text Editor,Right margin
+A38.10.04,Text Editor,Margin column
+A38.10.05,Text Editor,Document map
+A38.10.06,Text Editor,Grid
+A38.10.07,Text Editor,Code fragments
+A38.10.08,Text Editor,Language mode
+A38.11.01,Text Editor,Selection as search term
+A38.11.02,Text Editor,Next
+A38.11.03,Text Editor,Previous
+A38.11.04,Text Editor,Match case
+A38.11.05,Text Editor,Whole words
+A38.11.06,Text Editor,Wrap search
+A38.11.07,Text Editor,Selection only
+A38.11.08,Text Editor,Find Pattern
+A38.11.09,Text Editor,Replace once
+A38.11.10,Text Editor,Replace all
+A38.12.01,Text Editor,Line Number
+A38.12.02,Text Editor,Column
+A38.12.03,Text Editor,Start of document
+A38.12.04,Text Editor,End of document
+A38.12.05,Text Editor,Jump to selection
+A38.12.06,Text Editor,Position in Status bar
+A38.13.01,Text Editor,Check Spelling
+A38.13.02,Text Editor,Autocorrect
+A38.13.03,Text Editor,Exception by file type
+A38.13.04,Text Editor,Disable for this file
+A38.13.05,Text Editor,Suggestions
+A38.13.06,Text Editor,Ignore
+A38.13.07,Text Editor,Ignore All
+A38.13.08,Text Editor,Custom dictionary
+A38.14.01,Text Editor,Plain text
+A38.14.02,Text Editor,Show markup
+A38.14.03,Text Editor,Headers
+A38.14.04,Text Editor,Bold
+A38.14.05,Text Editor,Italic
+A38.14.06,Text Editor,Link
+A38.14.07,Text Editor,Bullets
+A38.14.08,Text Editor,Numbering
+A38.14.09,Text Editor,Clear formatting
+A38.14.10,Text Editor,Hide Toolbar
+A38.15.01,Text Editor,Smart quotes
+A38.15.02,Text Editor,Smart dashes
+A38.15.03,Text Editor,Text replacement
+A38.15.04,Text Editor,Typographical corrections
+A38.15.05,Text Editor,Identifying Links
+A38.15.06,Text Editor,Paste without formatting
+A38.15.07,Text Editor,Show web document source text
+A38.16.01,Text Editor,Paper Size
+A38.16.02,Text Editor,Orientation
+A38.16.03,Text Editor,Margins
+A38.16.04,Text Editor,Header
+A38.16.05,Text Editor,Footer
+A38.16.06,Text Editor,Place Left or Right
+A38.16.07,Text Editor,File Name
+A38.16.08,Text Editor,Page Number
+A38.16.09,Text Editor,Date
+A38.16.10,Text Editor,Time
+A38.16.11,Text Editor,Print Preview
+A38.17.01,Text Editor,Hide Help
+A38.17.02,Text Editor,Rewrite Selection
+A38.17.03,Text Editor,Shorter
+A38.17.04,Text Editor,Longer
+A38.17.05,Text Editor,Other tone
+A38.17.06,Text Editor,Summary
+A38.17.07,Text Editor,Compare Proposal
+A38.17.08,Text Editor,Reject
+A38.18.01,Text Editor,Autosave
+A38.18.02,Text Editor,Interval
+A38.18.03,Text Editor,Backup
+A38.18.04,Text Editor,Save as Copy
+A38.18.05,Text Editor,Read only
+A38.18.06,Text Editor,Externally modified
+A38.18.07,Text Editor,Reload
+A38.18.08,Text Editor,View Difference
+A38.18.09,Text Editor,Choose a different name
+A34.22.01,Calculator,Set value
+A34.22.02,Calculator,Switch bottom two
+A34.22.03,Calculator,Roll Up
+A34.22.04,Calculator,Roll Down
+A34.22.05,Calculator,Delete bottom value
+A34.22.06,Calculator,Show stack again
+A34.23.01,Calculator,Image as Bottom
+A34.23.02,Calculator,Center
+A34.23.03,Calculator,Width and height
+A34.23.04,Calculator,Rotation Angle
+A34.23.05,Calculator,Coverage
+A34.23.06,Calculator,Collapse folder
+A34.23.07,Calculator,Repeat step timer
+A34.23.08,Calculator,Stop timer
+A34.24.01,Calculator,Mathematically Read
+A34.24.02,Calculator,Braille rule
+A34.24.03,Calculator,Input code for Braille
+A34.24.04,Calculator,Exports in Braille
+A34.24.05,Calculator,Key navigation
+A34.24.06,Calculator,Contrast Mode
+A34.24.07,Calculator,Expression to text
+A34.25.01,Calculator,Select Sample
+A34.25.02,Calculator,Reference value
+A34.25.03,Calculator,Single
+A34.25.04,Calculator,Two-sided
+A34.25.05,Calculator,Reliability level
+A34.25.06,Calculator,Interval Borders
+A34.25.07,Calculator,Review quantity
+A35.17.01,Haven,Active and expired plans
+A35.17.02,Haven,Extension date
+A35.17.03,Haven,Change the payment method
+A35.17.04,Haven,Break if available
+A35.17.05,Haven,Resume
+A35.17.06,Haven,Stop extension
+A35.17.07,Haven,Access end date
+A35.17.08,Haven,View Confirmation
+A35.18.01,Haven,Enter Code
+A35.18.02,Haven,Check Region
+A35.18.03,Haven,Receiving Account
+A35.18.04,Haven,Available balance
+A35.18.05,Haven,Exchange
+A35.18.06,Haven,Check receipt
+A35.19.01,Haven,Select Month
+A35.19.02,Haven,Configure Budget
+A35.19.03,Haven,Show consumption
+A35.19.04,Haven,Report approach
+A35.19.05,Haven,Customize Budget
+A35.19.06,Haven,Delete Budget
+A35.20.01,Haven,App or Extension
+A35.20.02,Haven,Only selected parts
+A35.20.03,Haven,Automatically on other devices
+A35.20.04,Haven,Download additional content
+A35.20.05,Haven,Mute assessment requests
+A36.23.01,Settings,Allow History
+A36.23.02,Settings,Secure Line
+A36.23.03,Settings,Paste as plain text
+A36.23.04,Settings,Remove Component
+A36.23.05,Settings,Clear All
+A36.23.06,Settings,Parts between devices
+A36.24.01,Settings,Display language
+A36.24.02,Settings,Add language package
+A36.24.03,Settings,Scripture and Input
+A36.24.04,Settings,Composite character key
+A36.24.05,Settings,Enter character by number
+A36.24.06,Settings,Switch key
+A36.24.07,Settings,Preview Field
+A36.25.01,Settings,Full file space
+A36.25.02,Settings,App Data
+A36.25.03,Settings,Screen observation
+A36.25.04,Settings,Access by location
+A36.25.05,Settings,View Reason
+A36.25.06,Settings,Retracting access
+A36.26.01,Settings,Start Discovering
+A36.26.02,Settings,Own Devices
+A36.26.03,Settings,Choose Recipient
+A36.26.04,Settings,View Contents
+A36.26.05,Settings,Confirm Receive
+A36.26.06,Settings,Save Folder
+A36.26.07,Settings,Stop Transfer
+A36.27.01,Settings,Choose Screen
+A36.27.02,Settings,Support Status
+A36.27.03,Settings,Extended range
+A36.27.04,Settings,Brightness plain content
+A36.27.05,Settings,Battery behaviour
+A36.27.06,Settings,Preview View
+A37.16.01,Assistants,Add existing chat
+A37.16.02,Assistants,Change project instruction
+A37.16.03,Assistants,Only this project
+A37.16.04,Assistants,Create branch
+A37.16.05,Assistants,Get From Project
+A37.16.06,Assistants,Delete Project
+A37.17.01,Assistants,Use Memory
+A37.17.02,Assistants,Disable Memory
+A37.17.03,Assistants,Clear separate event
+A37.17.04,Assistants,Clear Call
+A37.17.05,Assistants,End Session
+A37.17.06,Assistants,Export data in a file
+A38.19.01,Text Editor,First line .LOG
+A38.19.02,Text Editor,Date and time at the bottom
+A38.19.03,Text Editor,Manual Timestamp
+A38.19.04,Text Editor,Continue Writing
+A38.19.05,Text Editor,Reopen as plain text
+A38.20.01,Text Editor,Choose Rows and Columns
+A38.20.02,Text Editor,Select Cell
+A38.20.03,Text Editor,Insert Row
+A38.20.04,Text Editor,Insert Column
+A38.20.05,Text Editor,Remove Row
+A38.20.06,Text Editor,Remove Column
+A38.20.07,Text Editor,Clear Table
+A38.20.08,Text Editor,Source View
+A38.21.01,Text Editor,Save full copy
+A38.21.02,Text Editor,Remove formatting
+A38.21.03,Text Editor,List attachments
+A38.21.04,Text Editor,Target Encoding
+A38.21.05,Text Editor,Name and extension
+A38.21.06,Text Editor,Cancel
+A38.22.01,Text Editor,Insert File Name
+A38.22.02,Text Editor,Insert Date
+A38.22.03,Text Editor,Insert Time
+A38.22.04,Text Editor,Insert Page Number
+A38.22.05,Text Editor,Align Left
+A38.22.06,Text Editor,Center
+A38.22.07,Text Editor,Align Right
+A38.22.08,Text Editor,Show field code literally
+A38.23.01,Text Editor,Show intermediate text
+A38.23.02,Text Editor,Stop
+A38.23.03,Text Editor,Keep current text
+A38.23.04,Text Editor,Compare complete result
+A38.23.05,Text Editor,Insert selected part
+A38.23.06,Text Editor,Clear Proposal
+A38.24.01,Text Editor,New
+A38.24.02,Text Editor,Open
+A38.24.03,Text Editor,Save
+A38.24.04,Text Editor,Save as
+A38.24.05,Text Editor,Save all
+A38.24.06,Text Editor,Print
+A38.24.07,Text Editor,Undo
+A38.24.08,Text Editor,Redo
+A38.24.09,Text Editor,Cut
+A38.24.10,Text Editor,Copy
+A38.24.11,Text Editor,Paste
+A38.24.12,Text Editor,Delete
+A38.24.13,Text Editor,Select All
+A38.24.14,Text Editor,Reject Changes
+A38.24.15,Text Editor,Close

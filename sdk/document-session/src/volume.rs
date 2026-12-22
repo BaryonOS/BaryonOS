@@ -59,6 +59,9 @@ pub enum Error {
         revision: u64,
     },
     Service(Status),
+    /// RESTORE would give unchanged project bytes a new revision, which their
+    /// revision-bound keys reject. Refused before anything is written.
+    ProtectedProject,
     Interrupted {
         delivery: Delivery,
         transport: Option<RuntimeError>,
@@ -485,6 +488,23 @@ impl<T: Transport> VolumeSession<T> {
         self.read_chunks(object, revision, selector, out.len(), |offset, bytes| {
             out[offset..offset + bytes.len()].copy_from_slice(bytes);
         })
+    }
+
+    /// Refuse a version that carries the project signature. Read-only.
+    fn refuse_project(&mut self, object: u64, revision: u64, selector: usize) -> Result<(), Error> {
+        let mut h = self.header(wire::READ, object)?;
+        h.revision = revision;
+        h.count = 8;
+        h.name_length = selector as u32;
+        let (reply, body) = self.exchange(&h, &[])?;
+        let amount = reply.length as usize;
+        if amount > 8 {
+            return Err(self.protocol());
+        }
+        if crate::byuf::is_project(wire::data(&body, amount)) {
+            return Err(Error::ProtectedProject);
+        }
+        Ok(())
     }
 
     fn read_chunks(
@@ -1138,6 +1158,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             return Err(Error::ContentTooLarge);
         }
         let object = self.loaded.unwrap().object;
+        if let Err(error) = self
+            .session
+            .refuse_project(object, expected_revision, selector)
+        {
+            return Err(self.failed(error, false));
+        }
         let mut h = self.session.header(wire::RESTORE, object)?;
         h.revision = expected_revision;
         h.aux = selector as u64;
@@ -1264,6 +1290,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// sticky uncertainty and a failed reload is CommittedRefreshFailed.
     pub fn undelete(&mut self, deleted: &Deleted) -> Result<u64, Error> {
         self.check_deleted(deleted)?;
+        self.session
+            .refuse_project(deleted.object, deleted.revision, 1)
+            .map_err(stale_is_conflict)?;
         let mut h = self.session.header(wire::RESTORE, deleted.object)?;
         h.revision = deleted.revision;
         h.aux = 1;
