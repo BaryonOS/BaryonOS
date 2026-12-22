@@ -62,13 +62,17 @@ def run_case(name: str, env: dict, qemu: str, variables: bytes, roms: tuple, tim
     if mutation:
         rpb.ru.mutate(store, [(mutation, "A", 1000)])
     (directory / "store.img").write_bytes(store)
+    # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
+    esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
+            "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if name == "recovery"
+           else ["-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"])
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none",
                # Leaves the first slot to the ESP, as in the seed boot: OVMF 2024.02 tries its shell before a moved disk.
                "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+               *esp,
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
