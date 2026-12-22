@@ -8,54 +8,60 @@
   document.addEventListener("click", (event) => {
     if (!menu.contains(event.target)) menu.open = false;
   });
-  menu.addEventListener("keydown", (event) => {
+  document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || !menu.open) return;
+    const inside = menu.contains(document.activeElement);
     menu.open = false;
-    summary.focus();
+    if (inside) summary.focus();
   });
   menu.addEventListener("focusout", (event) => {
     if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
   });
+  window.addEventListener("pageshow", () => { menu.open = false; });
 
-  // Without storage a dismissal cannot be remembered, so nothing is suggested.
+  // Without storage an answer cannot be remembered, so nothing is suggested.
   const key = "language-suggestion";
   let answered;
   try {
     answered = localStorage.getItem(key);
+    if (!answered) {
+      localStorage.setItem(key, "");
+      localStorage.removeItem(key);
+    }
   } catch {
     return;
   }
+  let offer;
   const remember = () => {
-    try {
-      localStorage.setItem(key, "answered");
-    } catch {
-      // The suggestion returns on the next page; the visitor's choice still works.
-    }
+    localStorage.setItem(key, "answered");
+    offer?.remove();
   };
-  for (const link of document.querySelectorAll(".language-menu a, #languages a")) link.addEventListener("click", remember);
+  const rememberChoice = (link) => {
+    link.addEventListener("click", remember);
+    link.addEventListener("auxclick", (event) => { if (event.button === 1) remember(); });
+  };
+  for (const link of document.querySelectorAll(".language-menu a, #languages a")) rememberChoice(link);
   if (answered) return;
 
+  const page = document.documentElement.lang;
   const links = [...menu.querySelectorAll("a")];
-  const wanted = navigator.languages
-    .map((language) => language.toLowerCase().split("-")[0])
-    .find((language) => links.some((link) => link.hreflang === language));
-  const target = links.find((link) => link.hreflang === wanted);
-  if (!target?.dataset.offer || wanted === document.documentElement.lang) return;
+  const find = (language) => links.find((link) => link.hreflang === language && (link.dataset.offer || language === page));
+  const target = navigator.languages.map((language) => find(language.toLowerCase().split("-")[0])).find(Boolean);
+  if (!target || target.hreflang === page) return;
 
-  const offer = document.createElement("aside");
+  offer = document.createElement("aside");
   offer.className = "language-offer";
-  offer.lang = wanted;
+  offer.lang = target.hreflang;
   offer.setAttribute("aria-label", target.dataset.label);
   const link = document.createElement("a");
   link.href = target.href;
   link.textContent = target.dataset.offer;
-  link.addEventListener("click", remember);
+  rememberChoice(link);
   const close = document.createElement("button");
   close.type = "button";
   close.textContent = target.dataset.close;
   close.addEventListener("click", () => {
     remember();
-    offer.remove();
     summary.focus();
   });
   offer.append(link, close);

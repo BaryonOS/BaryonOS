@@ -175,7 +175,7 @@ def language_chooser(current, route, languages):
         links.append(f'        <a href="{href}" lang="{language.code}" hreflang="{language.code}"{state}>{mark}{language.name}</a>')
         # language.js suggests a language only for a page that exists in it, in words of that language.
         offer = ""
-        if language is not current and route in language.routes and {"language.offer", "language.close"} <= language.translated.keys():
+        if language is not current and route in language.routes and {"language.offer", "language.close", "language.heading"} <= language.translated.keys():
             offer = "".join(
                 f' data-{name}="{language.html(key)}"'
                 for name, key in (("offer", "language.offer"), ("close", "language.close"), ("label", "language.heading"))

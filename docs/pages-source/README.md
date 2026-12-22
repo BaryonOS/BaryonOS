@@ -34,7 +34,7 @@ The rules are:
 
 Known limit: search covers the English pages only, and the search form on a translated page opens the English search page. The page at the former address `/docs/contribute/` is also English only.
 
-The design workstream set the form of the language chooser: a list in the footer and one link in the header, without a new component. It appears once a second language is active.
+The language chooser is a list in the footer, a menu in the header and one suggestion below the header. The project owner asked for the menu and the suggestion on 22 December 2026. Their form is provisional until the design workstream has reviewed it. The chooser appears once a second language is active.
 
 ## Design and implementation
 

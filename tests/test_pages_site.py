@@ -4,8 +4,10 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
+import subprocess
 import tempfile
 import unittest
 from html.parser import HTMLParser
@@ -291,18 +293,31 @@ class PagesSiteTests(unittest.TestCase):
 
     def test_language_menu_and_suggestion(self):
         """The menu works without the script, and a suggestion names only a page that exists in that language."""
+        languages = {language.code: language for language in self.builder.active_languages()}
         for path, content in self.pages.items():
             with self.subTest(path=path):
                 menu = re.search(r'<li class="language-menu">.*?</details>', content, re.S)[0]
-                self.assertEqual(menu.count("<a "), len(self.builder.LANGUAGES))
+                self.assertEqual(menu.count("<a "), len(languages))
                 self.assertEqual(menu.count('aria-current="true"'), 1)
                 self.assertIn("script-src 'self'", content)
                 alternates = dict(re.findall(r'<link rel="alternate" hreflang="([a-z]{2})" href="([^"]*)"', content))
-                for href, code in re.findall(r'<a href="([^"]*)" lang="([a-z]{2})"[^>]* data-offer="[^"]+"', menu):
+                offers = {}
+                for href, code, offer in re.findall(r'<a href="([^"]*)" lang="([a-z]{2})"[^>]* data-offer="([^"]+)"', menu):
                     self.assertEqual(alternates[code], self.builder.SITE_URL + href)
+                    offers[code] = offer
+                page = re.search(r'<html lang="([a-z]+)"', content)[1]
+                self.assertEqual(offers, {code: languages[code].html("language.offer") for code in alternates if code != page})
         script = (SITE / "assets" / "language.js").read_text(encoding="utf-8")
-        for word in ("fetch(", "cookie", "http", "location", "innerHTML"):
+        for word in ("fetch(", "cookie", "http", "location", "innerHTML", "open("):
             self.assertNotIn(word, script)
+
+    @unittest.skipUnless(shutil.which("node") or os.environ.get("CI"), "needs Node.js")
+    def test_language_suggestion_behaviour(self):
+        result = subprocess.run(
+            ["node", ROOT / "tests" / "pages_language_check.js", SITE / "assets" / "language.js"],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
 
     def test_unknown_address_page_is_labelled_and_not_indexed(self):
         page = self.builder.render_assets()[SITE / "404.html"]
@@ -348,7 +363,10 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertNotIn("hreflang", content)
                 self.assertNotIn('id="languages"', content)
                 self.assertNotIn("#languages", content)
+                self.assertNotIn("language.js", content)
                 self.assertNotIn("xhtml", content)
+                if path.suffix == ".html" and path.parent.name != "search":
+                    self.assertIn("script-src 'none'", content)
 
 
 class LanguageTests(unittest.TestCase):
