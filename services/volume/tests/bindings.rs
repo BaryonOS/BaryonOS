@@ -1275,7 +1275,8 @@ fn grant_classifier_is_an_exact_allow_list() {
                     wire::BEGIN,
                     wire::APPEND,
                     wire::COMMIT,
-                    wire::ABORT
+                    wire::ABORT,
+                    wire::END_GRANT
                 ]
                 .contains(&operation),
                 "{operation}"
@@ -1630,6 +1631,166 @@ fn a_power_cut_during_an_app_save_keeps_the_old_or_the_new_document() {
         }
     }
     assert!(old_seen && new_seen);
+}
+
+/// GRANT of `object` at `revision` to `app`; `count` 1 also lets it save.
+fn give(app: u64, object: u64, revision: u64, count: u32) -> (Header, Vec<u8>) {
+    let (mut h, data) = plain(wire::GRANT, object, revision, app);
+    h.count = count;
+    (h, data)
+}
+
+fn call_in(
+    s: &mut Service,
+    d: &mut SimDisk,
+    domain: usize,
+    binding: Binding,
+    (h, data): &(Header, Vec<u8>),
+) -> Status {
+    status(&wire::header(&s.handle_bound(
+        domain,
+        binding,
+        &wire::encode(h, data),
+        d,
+    )))
+}
+
+#[test]
+fn only_files_gives_a_grant() {
+    let (mut s, mut d) = opened();
+    s.end_grant(0);
+    s.grant(1, 1, 1, true).unwrap();
+    let portal = Binding::CreateOnly(s.open_create_only(0).unwrap());
+    for binding in [APP, Binding::Object(1), Binding::ReadOnly, portal] {
+        refused(&mut s, &mut d, binding, &give(0, 0, 2, 1), Status::Access);
+        refused(&mut s, &mut d, binding, &give(1, 0, 2, 1), Status::Access);
+    }
+    // Init, the settings client and the project service, each for an object of
+    // its own domain and for a document of Files.
+    full(&mut s, &mut d, 1)
+        .write(8, 0, b"Eigen", 5, fill(8, 1))
+        .unwrap();
+    for domain in 1..4 {
+        for object in [0, (domain * PER_DOMAIN) as u64] {
+            let request = give(0, object, if object == 0 { 2 } else { 1 }, 1);
+            assert_eq!(
+                call_in(&mut s, &mut d, domain, Binding::Full, &request),
+                Status::Access
+            );
+        }
+    }
+    let stat = plain(wire::STAT, 0, 0, 0);
+    refused(&mut s, &mut d, APP, &stat, Status::Access);
+    // Files gets the reason of a refusal, and nothing else changes.
+    for (request, expected) in [
+        (give(0, 0, 1, 1), Status::Stale),
+        (give(0, 2, 2, 1), Status::NotFound),
+        (give(0, 8, 1, 1), Status::Access),
+    ] {
+        refused(&mut s, &mut d, Binding::Full, &request, expected);
+    }
+    for (count, saves) in [(0, Status::Access), (1, Status::Ok)] {
+        let (h, data) = give(0, 0, 2, count);
+        let before = snapshot(&s, &d);
+        assert_eq!(
+            call7(&mut s, &mut d, Binding::Full, &h, &data, 0).0,
+            Status::Ok
+        );
+        assert_eq!(snapshot(&s, &d), before);
+        assert_eq!(call(&mut s, &mut d, APP, &stat.0, &stat.1), Status::Ok);
+        let (h, data) = save(80, 2, 1);
+        assert_eq!(call(&mut s, &mut d, APP, &h, &data), saves);
+    }
+}
+
+#[test]
+fn a_grant_is_ended_by_files_by_init_and_by_its_own_app_only() {
+    let end = |domain: usize, app| plain(wire::END_GRANT, (domain * PER_DOMAIN) as u64, 0, app);
+    for (domain, binding) in [(0, Binding::Full), (1, Binding::Full), (0, APP)] {
+        let (mut s, mut d) = opened();
+        s.grant(1, 1, 1, true).unwrap();
+        let portal = Binding::CreateOnly(s.open_create_only(0).unwrap());
+        let (h, data) = save(81, 2, 1);
+        assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+        for binding in [Binding::Object(1), Binding::ReadOnly, portal] {
+            refused(&mut s, &mut d, binding, &end(0, 0), Status::Access);
+        }
+        for other in [2, 3] {
+            assert_eq!(
+                call_in(&mut s, &mut d, other, Binding::Full, &end(other, 0)),
+                Status::Access
+            );
+        }
+        assert!(s.staged(0).is_some());
+        // Once for the right and its staged save, and again without any.
+        for _ in 0..2 {
+            assert_eq!(
+                call_in(&mut s, &mut d, domain, binding, &end(domain, 0)),
+                Status::Ok
+            );
+            assert!(s.staged(0).is_none());
+            refused(
+                &mut s,
+                &mut d,
+                APP,
+                &plain(wire::STAT, 0, 0, 0),
+                Status::Access,
+            );
+        }
+        // The other app keeps its right.
+        assert_eq!(
+            bound(&mut s, &mut d, 0, Binding::Object(1))
+                .stat(1)
+                .unwrap()
+                .revision,
+            1
+        );
+    }
+}
+
+#[test]
+fn malformed_grant_requests_are_invalid() {
+    let (mut s, mut d) = opened();
+    let apps = DOCUMENT_APPS as u64;
+    let (mut named_grant, data) = named(wire::GRANT, 90, 0, 2, b"Notes");
+    named_grant.count = 1;
+    let mut counted = plain(wire::END_GRANT, 0, 0, 0);
+    counted.0.count = 1;
+    for request in [
+        give(apps, 0, 2, 1),
+        give(u64::MAX, 0, 2, 1),
+        give(0, 0, 0, 1),
+        give(0, 0, 2, 2),
+        (named_grant, data),
+        plain(wire::END_GRANT, 0, 0, apps),
+        plain(wire::END_GRANT, 0, 2, 0),
+        plain(wire::END_GRANT, 1, 0, 0),
+        counted,
+    ] {
+        refused(&mut s, &mut d, Binding::Full, &request, Status::Invalid);
+    }
+    assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 2);
+}
+
+#[test]
+fn a_sender_gets_only_the_binding_of_its_own_ingress() {
+    let (clients, apps) = ([11, 12, 13, 14], [21, 22]);
+    let who = |ingress, sender| service::identify(ingress, sender, &clients, &apps);
+    for ingress in 0..4 {
+        for sender in 0..30 {
+            let expected = match (ingress, sender) {
+                (0, 11) | (1, 12) | (2, 13) | (3, 14) => Some((ingress, Binding::Full)),
+                (1, 21) => Some((0, Binding::Object(0))),
+                (1, 22) => Some((0, Binding::Object(1))),
+                _ => None,
+            };
+            assert_eq!(who(ingress, sender), expected, "{ingress} {sender}");
+        }
+    }
+    // An image without document apps names none, not even sender 0.
+    for sender in [0, 21, 22] {
+        assert_eq!(service::identify(1, sender, &clients, &[0, 0]), None);
+    }
 }
 
 fn service_table(s: &Service) -> Table {

@@ -47,7 +47,7 @@ fn hits<T: Transport>(c: &mut Client<T>, domain: usize, query: &[u8]) -> Result<
 #[test]
 fn served_set_names_search_explicitly() {
     assert!(wire::served(wire::SEARCH));
-    assert!(!wire::served(wire::SEARCH + 1));
+    assert!(!wire::served(wire::END_GRANT + 1));
 }
 
 #[test]

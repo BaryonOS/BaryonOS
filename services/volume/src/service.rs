@@ -169,6 +169,30 @@ pub enum Binding {
     Object(usize),
 }
 
+/// The domain and binding of a message on `ingress` from the kernel-stamped
+/// `sender` (I1); `None` when nobody may send there under that number.
+/// `clients` holds the one client of each ingress. Document apps share the
+/// second ingress with init and always work on domain 0; 0 in `apps` is an
+/// app that this image does not have.
+pub fn identify(
+    ingress: usize,
+    sender: u64,
+    clients: &[u64; DOMAINS],
+    apps: &[u64; DOCUMENT_APPS],
+) -> Option<(usize, Binding)> {
+    if sender == 0 {
+        return None;
+    }
+    if sender == clients[ingress] {
+        return Some((ingress, Binding::Full));
+    }
+    let app = apps.iter().position(|app| *app == sender)?;
+    (ingress == APP_INGRESS).then_some((0, Binding::Object(app)))
+}
+
+/// The ingress that init and the document apps share.
+const APP_INGRESS: usize = 1;
+
 /// The right of one document app on one object of domain 0 (3.4). It lives
 /// only in memory, so it never outlives this service instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -227,7 +251,13 @@ pub const fn permitted(binding: Binding, operation: u16) -> bool {
         }
         Binding::Object(_) => matches!(
             operation,
-            wire::STAT | wire::READ | wire::BEGIN | wire::APPEND | wire::COMMIT | wire::ABORT
+            wire::STAT
+                | wire::READ
+                | wire::BEGIN
+                | wire::APPEND
+                | wire::COMMIT
+                | wire::ABORT
+                | wire::END_GRANT
         ),
     }
 }
@@ -673,7 +703,7 @@ impl Service {
         discarded
     }
 
-    /// Trusted adapter only: give document app `app` the right to read, and
+    /// GRANT, admitted only from Files: give document app `app` the right to read, and
     /// with `write` also to save, `object` of domain 0 as it is at `revision`
     /// (3.4). The new grant replaces the app's previous one and discards its
     /// staged upload. A refusal changes nothing.
@@ -706,8 +736,8 @@ impl Service {
         Ok(())
     }
 
-    /// Trusted adapter only: end the grant of `app` and discard its staged
-    /// upload. Idempotent.
+    /// END_GRANT, or the end of the document: end the grant of `app` and
+    /// discard its staged upload. Idempotent.
     pub fn end_grant(&mut self, app: usize) {
         if let Some(grant) = self.grants.get_mut(app).and_then(Option::take) {
             self.end_binding(grant.id);
@@ -757,6 +787,14 @@ impl Service {
                     _ => Ok(()),
                 }
             }
+            // An app can give up its own right, and nobody else's.
+            Binding::Object(app) if operation == wire::END_GRANT => {
+                if request.aux == app as u64 {
+                    Ok(())
+                } else {
+                    Err(Status::Access)
+                }
+            }
             Binding::Object(app) => {
                 let Some(grant) = self.grants.get(app).copied().flatten() else {
                     return Err(Status::Access);
@@ -775,6 +813,14 @@ impl Service {
                     return Err(Status::Busy);
                 }
                 Ok(())
+            }
+            // Only Files opens a document in an app; Files and init (the
+            // client of domain 1) end that right.
+            Binding::Full
+                if operation == wire::GRANT && domain != 0
+                    || operation == wire::END_GRANT && domain >= LEGACY_DOMAINS =>
+            {
+                Err(Status::Access)
             }
             Binding::Full => {
                 let foreign = owner.is_some_and(|owner| owner != 0);
@@ -928,6 +974,9 @@ impl Service {
                 | wire::VERSION_STAT
                 | wire::PROVENANCE_STAT
                 | wire::SEARCH
+                // Rights in memory; nothing on the volume changes.
+                | wire::GRANT
+                | wire::END_GRANT
         );
         let rule = match binding {
             Binding::CreateOnly(id) if mutating => self.create_only_rule(domain, id, &request),
@@ -953,6 +1002,16 @@ impl Service {
                 wire::LIST => Ok(self.list(domain, &request)),
                 #[cfg(feature = "content-search")]
                 wire::SEARCH => self.search(domain, &request, body, disk),
+                wire::GRANT => {
+                    let (app, object) = (request.aux as usize, request.object as usize);
+                    self.grant(app, object, request.revision, request.count == 1)
+                        .map(|()| reply(&request, self.epoch, request.revision, 0, 0, &[]))
+                        .map_err(|status| (status, 0))
+                }
+                wire::END_GRANT => {
+                    self.end_grant(request.aux as usize);
+                    Ok(reply(&request, self.epoch, 0, 0, 0, &[]))
+                }
                 wire::COLLECTION_STAT => Ok(self.collection_stat(domain, &request)),
                 wire::TRANSACT => self.transact(domain, &request, body, disk),
                 wire::COLLECTION => self.collection(domain, &request, body, disk),

@@ -15,7 +15,7 @@ use nieuw_os_sdk_runtime::{
 use std::{cell::RefCell, rc::Rc};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
-    service::Service,
+    service::{Binding, Service},
     table::{self, Table},
     upload, wire, Disk, Status, NAME, PER_DOMAIN, SECTOR, VOLUME_SECTORS,
 };
@@ -1169,6 +1169,36 @@ fn recovery_rejects_live_revision_without_restore() {
             assert_eq!(host.borrow().service.table().entries[0].revision, 2);
             assert!(!e.is_conflicted());
             assert_eq!(e.draft().unwrap().contents, b"first");
+        });
+    });
+}
+
+#[test]
+fn a_document_opens_in_an_app_only_as_it_is_stored() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(1, b"other");
+            let app = |object| {
+                let h = &mut *host.borrow_mut();
+                let stat = wire::encode(&wire::Header::new(wire::STAT, 1, EPOCH, object), &[]);
+                let reply = h
+                    .service
+                    .handle_bound(0, Binding::Object(0), &stat, &mut h.disk);
+                wire::header(&reply).status
+            };
+            assert_eq!(e.open_in_app(0, 1, 2, true), Err(Error::Conflict));
+            assert!(!e.is_conflicted());
+            assert_ne!(app(1), 0);
+            assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
+            assert_eq!(app(1), 0);
+            // Unsaved changes would not be in the document that the app reads.
+            e.replace_contents(b"changed").unwrap();
+            assert_eq!(e.open_in_app(0, 0, 1, true), Err(Error::UnsavedChanges));
+            assert_eq!(app(1), 0);
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+            assert_eq!(e.open_in_app(0, 0, 2, false), Ok(()));
+            assert_eq!(app(0), 0);
+            assert_ne!(app(1), 0);
         });
     });
 }

@@ -178,6 +178,17 @@ object of domain 0, a write flag and an identifier.
   same slot needs a new grant.
 - Grants exist only in memory. A new service instance has none.
 
+Two wire operations reach these calls. A reply repeats the request's revision
+and carries nothing else.
+
+| Operation | Fields | Accepted from |
+|---|---|---|
+| GRANT (25) | object, revision, app in `aux`, 1 in `count` to save as well | `Full` on domain 0, which is Files |
+| END_GRANT (26) | base object of the sender's domain, app in `aux` | `Full` on domain 0 or 1 (Files, init), or that app itself |
+
+Every other sender gets `Access`. An app number beyond `DOCUMENT_APPS` is
+malformed (`Invalid`).
+
 The revision is checked when the grant is given. Later saves are guarded by
 the revision in each BEGIN and COMMIT, as for every other client.
 
@@ -256,7 +267,7 @@ a `CreateOnly` binding began on the same domain:
 ### 4.4 Object(app)
 
 Permitted: STAT, READ, BEGIN, APPEND, COMMIT and ABORT, and only on the object
-of the live grant. Everything else is refused with `Access`, also without a
+of the live grant; and END_GRANT for the app itself. Everything else is refused with `Access`, also without a
 grant, so an app cannot tell an absent object from one it may not reach.
 
 | Operation | Rule |
@@ -304,6 +315,16 @@ and how the end of a destination lane reaches `end_binding` are R5/R6 work, to
 be agreed with K for any kernel profile change. No kernel ABI change is
 proposed here. Until that mapping exists, N19 and N20 are host evidence only;
 R8 requires them natively.
+
+### 5.2 Native mapping of document apps
+
+`service::identify` turns the ingress and the kernel-stamped sender into a
+domain and a binding. Document apps send on the second ingress, beside init,
+and work on domain 0; an unknown sender gets no answer. The startup page names
+each app by a reply endpoint and a process number, words 400 and 408 for app 0
+and 416 and 424 for app 1. Zero means that the image has no such app; half a
+pair, or a number that another client has, stops the service before it mounts.
+No kernel profile fills these words yet.
 
 ## 6. Residual risks (accepted, not I3 violations)
 
@@ -360,7 +381,9 @@ save under another name; a read-only grant; a change, a rename and a save in
 Files during a save of the app; deletion and a new document in the same slot;
 a refused, a replacing and an ended grant; two apps; and a power cut at every
 device write of a save, after which the old or the new document exists and no
-grant does.
+grant does. For the wire operations: a grant that does not come from Files, an
+app that ends another app's grant, malformed requests, and every sender on every
+ingress.
 
 ## 8. Route
 

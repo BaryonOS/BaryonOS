@@ -1431,6 +1431,31 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.change_closed(wire::DELETE, object, revision, &[])
     }
 
+    /// Let document app `app` read, and with `write` also save, a stored
+    /// document as it is at `revision`. Only the session of Files may do this;
+    /// the right replaces the one that the app had.
+    pub fn open_in_app(
+        &mut self,
+        app: usize,
+        object: u64,
+        revision: u64,
+        write: bool,
+    ) -> Result<(), Error> {
+        self.available()?;
+        self.idle()?;
+        if self.loaded.is_some_and(|l| l.object == object) && self.is_dirty() {
+            return Err(Error::UnsavedChanges);
+        }
+        let mut h = self.session.header(wire::GRANT, object)?;
+        h.revision = revision;
+        h.aux = app as u64;
+        h.count = u32::from(write);
+        self.session
+            .exchange(&h, &[])
+            .map(drop)
+            .map_err(stale_is_conflict)
+    }
+
     fn change_closed(
         &mut self,
         operation: u16,

@@ -36,6 +36,7 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 
 - Files and an app cannot save at the same moment. A save that Files starts takes the place of an unfinished save of the app, which must then start again. An app waits while Files is saving.
 - When the document changed in the meantime, the app gets a conflict. What the person then sees is part of the work on each app.
+- The volume keeps two older versions of a document. An app that may save can push these out by saving several times, as Files can.
 - A right does not protect against an app that misuses the document it was given. That app has no network right.
 - The service has room for two apps with a right.
 

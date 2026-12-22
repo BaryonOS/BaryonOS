@@ -146,7 +146,7 @@ pub fn validate_reply(request: &Header, body: &[u8; SIZE], epoch: u64) -> Result
                 && h.aux != 0
                 && h.aux < h.revision
         }
-        wire::ABORT | wire::SHUTDOWN => {
+        wire::ABORT | wire::SHUTDOWN | wire::GRANT | wire::END_GRANT => {
             h.revision == request.revision && bare && h.count == 0 && h.aux == 0
         }
         wire::READ => {
