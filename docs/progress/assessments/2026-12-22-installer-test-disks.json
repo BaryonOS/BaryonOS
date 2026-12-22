@@ -1,8 +1,8 @@
 {
   "date": "2026-12-22",
-  "source_commit": "5eedc5adb016a9de39d9feb9bb966c59992138b1",
+  "source_commit": "7558f970a8c5560b8281a02e9a4d20e6a540c3ce",
   "assessment_basis": "parent_commit",
-  "branch": "claude/install-harness",
+  "branch": "claude/install-test-disks",
   "task": "Test disks for the installer and a check of the installed disk layout",
   "previous_score": 49,
   "summary": "49/100 unchanged. Test tools only: a run with the signed desktop beside five disposable disks, of which none may be written, and a check of the partition layout of an installed system. There is no installer yet. No product code, criterion or acceptance requirement changes."
