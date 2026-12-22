@@ -1,7 +1,7 @@
-<!-- source: 5d79608d status: machine-translated -->
+<!-- source: 10e19e88 status: ai-verified -->
 <h2>¿Qué significa aquí la independencia?</h2>
-<p>La independencia no es una sola propiedad. Un sistema puede ejecutarse sobre su propio kernel y aun así depender de la cuenta de un proveedor, y un escritorio respetuoso con la privacidad puede, pese a ello, estar construido sobre una infraestructura que el usuario no controla. Por eso, Baryon OS trata la independencia como un conjunto de capas, cada una con su propio requisito, su propia evidencia y su propia dependencia restante.</p>
-<p><strong class="status-mark" data-status="planned">Estado: previsto, salvo la cadena de arranque y el kernel.</strong> Estos se han demostrado en una máquina virtual aislada. Los requisitos sobre el uso diario, la IA local y las aplicaciones son decisiones de diseño vinculantes; la capa de datos es una dirección de diseño. La mayoría de estos requisitos aún no están implementados en una compilación que una persona pueda usar a diario, y ninguno está certificado.</p>
+<p>La independencia no es una sola propiedad. Un sistema puede ejecutarse sobre su propio kernel y aun así depender de una cuenta de un proveedor, y un escritorio respetuoso con la privacidad puede, pese a ello, estar construido sobre una infraestructura que el usuario no controla. Por eso, Baryon OS trata la independencia como un conjunto de capas, cada una con su propio requisito, su propia evidencia y su propia dependencia restante.</p>
+<p><strong class="status-mark" data-status="planned">Estado: previsto en su conjunto.</strong> Ya existen partes: el cargador de arranque y el kernel se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Los requisitos sobre el uso diario, la IA local y las aplicaciones son decisiones de diseño vinculantes; la capa de datos es una dirección de diseño. La mayoría de estos requisitos aún no están implementados en una compilación que una persona pueda usar a diario, y ninguno está certificado.</p>
 
 <h2>¿Qué capas se distinguen?</h2>
 <ul>
@@ -26,7 +26,7 @@
 </ul>
 
 <h2>¿Qué se ha demostrado hasta ahora?</h2>
-<p>La cadena de arranque y el kernel independientes se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Todavía no existe una instalación que una persona pueda usar a diario, por lo que su comportamiento en la red no se ha medido, y una compilación parcial no puede demostrar que una versión completa respete la privacidad. <a href="/docs/progress/">Hoja de ruta y evidencia</a> enumera lo que está aceptado.</p>
+<p>El cargador de arranque y el kernel independientes se ejecutan en una máquina virtual aislada, y determinadas rutas de almacenamiento, red y permisos cuentan con evidencia registrada. Todavía no existe una instalación que una persona pueda usar a diario, por lo que su comportamiento en la red no se ha medido, y una compilación parcial no puede demostrar que una versión completa respete la privacidad. <a href="/docs/progress/">Hoja de ruta y evidencia</a> enumera lo que está aceptado.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrato de privacidad vinculante <span aria-hidden="true">↗</span></a>

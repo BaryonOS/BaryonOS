@@ -1,7 +1,7 @@
-<!-- source: 5d79608d status: machine-translated -->
+<!-- source: 10e19e88 status: ai-verified -->
 <h2>Que signifie ici l’indépendance ?</h2>
 <p>L’indépendance n’est pas une propriété unique. Un système peut fonctionner sur son propre noyau et dépendre malgré tout d’un compte auprès d’un éditeur, et un bureau respectueux de la confidentialité peut malgré tout reposer sur une infrastructure qui échappe au contrôle de l’utilisateur. Baryon OS traite donc l’indépendance comme un ensemble de couches, chacune avec sa propre exigence, ses propres preuves et sa propre dépendance restante.</p>
-<p><strong class="status-mark" data-status="planned">État : prévu, à l’exception de la chaîne de démarrage et du noyau.</strong> Ceux-ci sont démontrés dans une machine virtuelle isolée. Les exigences relatives à l’usage quotidien, à l’IA locale et aux applications sont des décisions de conception contraignantes ; la couche des données est une orientation de conception. La plupart de ces exigences ne sont pas encore mises en œuvre dans une version compilée qu’une personne pourrait utiliser tous les jours, et aucune n’est certifiée.</p>
+<p><strong class="status-mark" data-status="planned">État : prévu dans son ensemble.</strong> Des parties existent : le chargeur de démarrage et le noyau fonctionnent dans une machine virtuelle isolée, et certains parcours de stockage, de réseau et d’autorisation disposent de preuves consignées. Les exigences relatives à l’usage quotidien, à l’IA locale et aux applications sont des décisions de conception contraignantes ; la couche des données est une orientation de conception. La plupart de ces exigences ne sont pas encore mises en œuvre dans une version compilée qu’une personne pourrait utiliser tous les jours, et aucune n’est certifiée.</p>
 
 <h2>Quelles couches sont distinguées ?</h2>
 <ul>
@@ -26,7 +26,7 @@
 </ul>
 
 <h2>Qu’est-ce qui a été démontré jusqu’à présent ?</h2>
-<p>La chaîne de démarrage et le noyau indépendants fonctionnent dans une machine virtuelle isolée, et certains parcours de stockage, de réseau et d’autorisation disposent de preuves consignées. Une installation qu’une personne pourrait utiliser tous les jours n’existe pas encore ; son comportement réseau n’a donc pas été mesuré, et une version compilée partielle ne peut pas montrer qu’une version publiée complète respecte la confidentialité. La page <a href="/docs/progress/">Feuille de route et preuves</a> énumère ce qui est accepté.</p>
+<p>Le chargeur de démarrage et le noyau indépendants fonctionnent dans une machine virtuelle isolée, et certains parcours de stockage, de réseau et d’autorisation disposent de preuves consignées. Une installation qu’une personne pourrait utiliser tous les jours n’existe pas encore ; son comportement réseau n’a donc pas été mesuré, et une version compilée partielle ne peut pas montrer qu’une version publiée complète respecte la confidentialité. La page <a href="/docs/progress/">Feuille de route et preuves</a> énumère ce qui est accepté.</p>
 
 <div class="guide-links">
   <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Contrat de confidentialité contraignant <span aria-hidden="true">↗</span></a>

@@ -73,7 +73,8 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn(expected, header)
 
     def test_primary_links_do_not_route_status_or_contribute_through_docs(self):
-        pages = list(self.pages.values())
+        pages = [content for content in self.pages.values() if '<html lang="en"' in content]
+        self.assertTrue(pages)
         for content in pages:
             header = content.split("</header>", 1)[0]
             self.assertIn('href="/status/"', header)
@@ -257,14 +258,20 @@ class PagesSiteTests(unittest.TestCase):
         self.assertEqual(json.loads(block.split(">", 1)[1].rsplit("<", 1)[0]), {"name": "</script><b>"})
 
     def test_status_marks_match_their_words(self):
-        words = {"demonstrated": "demonstrated", "experimental": "experimental", "planned": "planned", "direction": "long-term direction"}
+        words = {
+            "en": {"demonstrated": "demonstrated", "experimental": "experimental", "planned": "planned", "direction": "long-term direction"},
+            "nl": {"demonstrated": "aangetoond", "experimental": "experimenteel", "planned": "gepland", "direction": "richting op lange termijn"},
+            "de": {"demonstrated": "nachgewiesen", "experimental": "experimentell", "planned": "geplant", "direction": "langfristige Richtung"},
+            "fr": {"demonstrated": "démontré", "experimental": "expérimental", "planned": "prévu", "direction": "orientation à long terme"},
+            "es": {"demonstrated": "demostrado", "experimental": "experimental", "planned": "previsto", "direction": "dirección a largo plazo"},
+        }
         for path, content in self.pages.items():
             with self.subTest(path=path):
-                labels = re.findall(r'<strong class="status-mark" data-status="([^"]*)">Status: ([^<]*)', content)
-                self.assertEqual(len(labels), content.count(">Status: "))
+                language = re.search(r'<html lang="([a-z]+)"', content)[1]
+                labels = re.findall(r'<strong class="status-mark" data-status="([^"]*)">(?:Status|État|Estado)\s?: ([^<]*)', content)
                 self.assertEqual(len(labels), content.count("data-status="))
                 for state, text in labels:
-                    self.assertTrue(text.startswith(words[state]), text)
+                    self.assertIn(words[language][state], text)
 
     def test_unknown_address_page_is_labelled_and_not_indexed(self):
         page = self.builder.render_assets()[SITE / "404.html"]
@@ -300,7 +307,12 @@ class PagesSiteTests(unittest.TestCase):
                     self.assertTrue(target.is_file(), f"missing local page target {target}")
 
     def test_english_only_output_has_no_language_markup(self):
-        for path, content in (self.pages | self.builder.render_assets()).items():
+        builder = load_builder()
+        with tempfile.TemporaryDirectory() as locales:
+            shutil.copy(builder.LOCALES / "en.json", locales)
+            builder.LOCALES = Path(locales)
+            output = builder.render() | builder.render_assets()
+        for path, content in output.items():
             with self.subTest(path=path):
                 self.assertNotIn("hreflang", content)
                 self.assertNotIn('id="languages"', content)

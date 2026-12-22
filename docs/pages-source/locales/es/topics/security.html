@@ -1,0 +1,18 @@
+<!-- source: 3266e0b7 status: ai-verified -->
+<h2>¿Qué es una capacidad?</h2>
+<p>Una capacidad es una autoridad acotada sobre un recurso y una operación. El diseño utiliza descriptores validados por el kernel en lugar de confiar en un nombre o un puntero arbitrarios. La IPC transporta solicitudes acotadas entre procesos aislados; aun así, el servicio receptor debe validar las entradas y los derechos delegados.</p>
+
+<h2>¿Qué es el Security Floor?</h2>
+<p>Las preferencias de privacidad pueden cambiar las explicaciones o el uso compartido seleccionado, pero no deben desactivar el aislamiento de procesos, la aplicación obligatoria de las capacidades, el aislamiento de las claves, la protección de la memoria, la autenticidad de los paquetes y las actualizaciones ni la protección de los datos que no guardan relación. Instalar una aplicación o seleccionar un almacenamiento remoto no crea una autoridad implícita amplia. El Security Floor es un requisito de diseño vinculante; su implementación nativa sigue en curso.</p>
+
+<h2>¿Qué amenazas se contemplan?</h2>
+<p>Los contratos abarcan las aplicaciones maliciosas o defectuosas, la IPC no válida, el agotamiento de recursos, los fallos de almacenamiento, la manipulación de paquetes, la denegación de red y determinadas rutas de claves y de recuperación. Otros límites requieren su propia evidencia: un kernel o un servicio de confianza comprometidos, los ataques físicos, el firmware, la cadena de suministro, la reversión a un estado anterior, los canales laterales y el hardware no compatible no se pueden descartar con una sola prueba de un subsistema.</p>
+
+<h2>¿Está demostrado que el sistema operativo es seguro?</h2>
+<p>No. Los criterios aceptados solo acreditan las configuraciones y los casos registrados en ellos. La versión completa todavía requiere una integración nativa más amplia, evidencia en hardware físico y una revisión específica por expertos independientes. Los problemas de seguridad deberían notificarse de forma privada y no divulgarse en los canales públicos del proyecto.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Contrato del kernel y de seguridad <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Política de seguridad <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">Notificación privada de una vulnerabilidad <span aria-hidden="true">↗</span></a>
+</div>

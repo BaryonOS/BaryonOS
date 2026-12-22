@@ -1,0 +1,20 @@
+<!-- source: af4a18f0 status: ai-verified -->
+<h2>Baryon OS peut-il être installé sur un appareil personnel ?</h2>
+<p>Aucune installation prise en charge sur un PC ou un téléphone physique n’est disponible. La voie documentée est une machine virtuelle QEMU isolée, destinée au développement et aux tests. Il ne s’agit ni d’une version publiée pour un usage quotidien ni d’un programme d’installation.</p>
+
+<h2>Comment démarrer une version de développement ?</h2>
+<p>Compiler ou exécuter Baryon OS nécessite une licence écrite du propriétaire du projet ; lire le code source n’en nécessite pas. Consultez d’abord les <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">conditions de licence</a>. Suivez ensuite le <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guide de développement</a> actuel pour la chaîne d’outils dont la version est figée, le micrologiciel et la configuration de l’hôte. Depuis une copie de travail du dépôt, exécutez les contrôles de base dans l’ordre :</p>
+<ol class="guide-steps">
+  <li><code>python3 -B tools/preflight.py --strict</code></li>
+  <li><code>python3 -B tools/build.py</code></li>
+  <li><code>python3 -B tools/run.py --smoke</code></li>
+</ol>
+<p>Utilisez uniquement des images virtuelles jetables, jamais un disque réel de l’hôte. Le profil de développement sélectionné et sa sortie documentée déterminent si le test de base a réussi. Le contrôle préalable vérifie les outils ; la compilation vérifie qu’une version se compile ; aucun des deux ne prouve à lui seul le comportement à l’exécution.</p>
+
+<h2>Que montre le test de base ?</h2>
+<p>Un test de base réussi établit un parcours natif délimité dans la configuration QEMU consignée. Il n’établit ni un bureau complet, ni du matériel pris en charge, ni une utilisation sûre avec des données personnelles, ni l’acceptation pour la publication. Consultez <a href="/docs/progress/">Feuille de route et preuves</a> avant d’interpréter un résultat.</p>
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Configuration pour le développement <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Ce que démontrent les tests <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Acceptation pour la publication <span aria-hidden="true">↗</span></a>
+</div>

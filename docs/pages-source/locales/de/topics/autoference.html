@@ -1,0 +1,33 @@
+<!-- source: abe5972d status: ai-verified -->
+<h2>Was macht Autoference in Baryon OS?</h2>
+<p>In Baryon OS ist Autoference der Name zweier Funktionen, die noch nicht gebaut sind. Als Pilot für automatische Einstellungen soll es bei der Installation und beim ersten Start unterstützte Hardware erkennen, die besten bekannten geeigneten Einstellungen wählen und dafür zugelassene Einstellungen anpassen, wenn sich die Arbeitslast ändert. Gewöhnliche Nutzer sollten technische Leistungseinstellungen nur selten selbst verwalten müssen. Als KI-Tuner soll es ermitteln, wie ein lokales Modell auf der vorhandenen Hardware am besten läuft: mit welchem Ausführungs-Backend, welcher Zahlendarstellung, wie viel Arbeitsspeicher und welcher Laufzeitkonfiguration. Beide sind als native Bestandteile von Baryon OS entworfen, und das System selbst entscheidet, was angewendet wird.</p>
+<p><strong class="status-mark" data-status="direction">Status: langfristige Richtung.</strong> Der Einstellungspilot ist als Vorschlag festgehalten, der Platz des KI-Tunings im System als Entwurf. Keines von beiden ist im nativen System implementiert, und keines hat die Abnahme bestanden oder ist Teil der aktuellen Abnahmematrix für das Release. Diese Seite behauptet weder eine universelle Hardwareunterstützung noch einen gemessenen Gewinn oder eine optimale Konfiguration.</p>
+
+<h2>Wie soll der Einstellungspilot funktionieren?</h2>
+<p>Ein kleiner, isolierter Dienst liest verifiziertes, versioniertes Wissen über Klassen von Hardware und Arbeitslasten und schlägt Einstellungen vor. Kernel, Treiber und Systemdienste behalten die Entscheidungsgewalt über Scheduling, Ressourcen und Sicherheit und entscheiden, ob ein Vorschlag angewendet wird.</p>
+<ul>
+  <li>Änderungen sind begrenzt und werden als Transaktion angewendet, mit einer kompatiblen Rückfalloption.</li>
+  <li>Der Nutzer kann eine Einstellung überschreiben, und eine automatische Anpassung setzt sich niemals über eine Entscheidung zur Barrierefreiheit hinweg.</li>
+  <li>Die routinemäßige Anpassung braucht kein Sprachmodell, keinen Cloud-Aufruf und keinen Verlauf dessen, was der Nutzer tut.</li>
+  <li>Isolation, Durchsetzung von Capabilities, Speicherschutz und Schlüsselschutz werden nicht für einen Leistungswert abgeschwächt.</li>
+</ul>
+
+<h2>Wie fügt sich das KI-Tuning in das System ein?</h2>
+<p>Lokale KI in Baryon OS ist so entworfen, dass sie optional und kontrollierbar ist und sich vollständig abschalten lässt; die Inferenz muss auf dem Gerät laufen, ohne Netzwerkberechtigung. Es gibt nur Arbeiten auf dem Host und unvollständige Testarbeiten; ein nützlicher nativer Assistent ist nicht abgenommen. Für das Tuning gelten dieselben Regeln für Datenschutz und Kontrolle. Der Entwurf sieht eine einzige Optimierungs-Engine für lokale KI vor. Ein Start wartet niemals auf einen vollständigen Benchmark, und eine neue Messung braucht einen Anlass, etwa geänderte Hardware oder einen geänderten Treiber. <a href="/docs/local-ai/">Lokale KI</a> beschreibt die Richtung für den Assistenten selbst.</p>
+
+<h2>Wie verhält sich das zu Autoference auf anderen Systemen?</h2>
+<p>Autoference gibt es auch als eigenständige Forschungsplattform in einem eigenen öffentlichen Repository. Sie soll herausfinden, welche Kombinationen aus Hardware, Software und Konfiguration gut funktionieren, unter welchen Bedingungen und warum. Lokale KI ist das erste Einsatzgebiet, nicht die Grenze der Forschung. Auf anderen Betriebssystemen soll die Plattform begrenzte, umkehrbare Experimente mit einem endlichen Budget durchführen. Eine dauerhafte, systemweite adaptive Konfiguration ist allein Baryon OS vorbehalten.</p>
+<p>Die Forschungsplattform soll über eine portable, versionierte Schnittstelle Nachweise und mögliche Einstellungen liefern. Baryon OS entscheidet nativ, was angewendet wird, und setzt seine eigenen Grenzen durch. Ergebnisse, die auf einem anderen Betriebssystem gemessen wurden, können Hypothesen nahelegen, aber sie können das native Verhalten von Scheduling, Treibern, Energieverwaltung oder Anzeige nicht zertifizieren.</p>
+
+<h2>Verlangt Baryon OS die Teilnahme an der Forschung?</h2>
+<p>Nein. Baryon OS, einschließlich des Einstellungspiloten, ist so entworfen, dass die Nutzung keine Teilnahme an der Autoference-Forschung, kein Herstellerkonto, keine Telemetrie und keine dauerhafte Verbindung erfordert. Der Entwurf erfasst keinen Nutzungsverlauf und liest keine persönlichen Inhalte. Die separate offizielle Autoference-Anwendung für andere Betriebssysteme ist für Teilnehmer am Forschungsprogramm von Autoference vorgesehen. Die Teilnahme ist freiwillig. Gegenseitigkeit ist das Prinzip des Programms, keine Zugangssperre: Teilnehmer können Ergebnisse automatisch, einzeln oder gar nicht senden, ohne Funktionen zu verlieren. Das Senden ist noch nicht aktiv.</p>
+
+<h2>Was gibt es heute?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Laut dem Autoference-Repository erkennt die Entwicklungsanwendung einen Teil der Hardware und die installierten Modelle und speichert lokale Einstellungen. Verifizierte Modellempfehlungen, Modellinstallation oder Inferenz bietet sie noch nicht. Der erwartete Nutzen gemeinsamer Forschungsergebnisse ist eine Hypothese, kein gesichertes Ergebnis. In Baryon OS selbst läuft kein Teil des Einstellungspiloten.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-ADAPTIVE-SETTINGS-PILOT-20261208.md">Entscheidungsprotokoll zum Einstellungspiloten <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SYSTEM-LIFECYCLE-20261222.md">Entwurf zum Systemlebenszyklus <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/Autoference">Autoference-Repository <span aria-hidden="true">↗</span></a>
+  <a href="/docs/security/">Sicherheitsmodell <span aria-hidden="true">→</span></a>
+</div>
