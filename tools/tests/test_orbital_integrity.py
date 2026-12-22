@@ -44,6 +44,15 @@ class Scan(unittest.TestCase):
         self.assertEqual(found["legacy-font"], {"ui/design/x.svg": 1})
         self.assertEqual(found["native-colour"], {"ui/graphics/src/theme.rs": 2, "sdk/examples/app/src/render.rs": 2})
 
+    def test_the_former_product_name_may_not_return_to_a_native_screen(self):
+        found = self.found({
+            "kernel/src/m2/m3/desktop.rs": 'for byte in b"nieuw os werkt" {}',
+            "ui/native/tests/fixture.rs": 'const T: &str = "Nieuw OS"; use nieuw_os_graphics;',
+            "sdk/examples/app/verification/build.json": "Nieuw OS",
+            "services/pdf-render/vendor/x/lib.rs": "nieuw OS",
+        })
+        self.assertEqual(found, {"old-product-name": {"kernel/src/m2/m3/desktop.rs": 1, "ui/native/tests/fixture.rs": 1}})
+
     def test_shared_canonical_colours_records_and_generated_tokens_are_not_findings(self):
         found = self.found({
             "ui/graphics/src/tokens.rs": "pub const BG: u32 = 0x101010; // Segoe",

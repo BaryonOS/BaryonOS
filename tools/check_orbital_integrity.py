@@ -16,6 +16,8 @@ tracked product tree and counts, per file and rule:
   brand-colour        a brand identity token (--brand-*, brand::, BRAND_*) outside the brand surfaces
   brand-semantic      a semantic place, status, warning or network colour token on a brand surface
                       (ADR-ORBITAL-BRAND-COLOURS-20261217; DESIGN-SYSTEM.md section 22)
+  old-product-name    the written former product name, also in test text that a native screen
+                      shows (ADR-PRODUCT-NAME-20261209); not in stored evidence, fixtures or vendored code
 
 The counts must equal .github/orbital-integrity-baseline.json exactly. A higher count or
 a new file fails: that is a reintroduction. A lower count also fails until the baseline
@@ -204,6 +206,8 @@ def scan(files: list[str], read=read_file) -> dict[str, dict[str, int]]:
             "brand-colour": 0 if path in CANONICAL or brand_surface(path) else (
                 len(BRAND_TOKEN.findall(text)) + brand_aliases(path, text)),
             "brand-semantic": len(SEMANTIC_TOKEN.findall(text)) if brand_surface(path) else 0,
+            "old-product-name": 0 if re.search(r"/(fixtures|vendor|verification)/", path) else len(
+                re.findall(r"nieuw os", text, re.I)),
         }
         for rule, n in counts.items():
             if n:
