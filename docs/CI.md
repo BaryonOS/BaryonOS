@@ -77,9 +77,11 @@ Superseded PR runs are cancelled through the existing concurrency groups.
 The SMP workflow also protects the running main run; this does not guarantee
 that every queued intermediate commit is executed separately.
 
-The component matrix was reduced from 16 to **14 jobs**, with at most four
-running concurrently so that the matrix does not occupy all capacity needed
-by the other gates. `ui/native` is already checked in full in
+The component matrix was reduced from 16 to 14 jobs at that time and has 20
+today. They all start at once, for pull requests, merge groups and `main`:
+until 22 December 2026 at most four ran at the same time, and with busy
+runners each round of these short jobs then waited for a runner again.
+`ui/native` is already checked in full in
 `native-display-input.yml`. `artifact-store-core` has its own workflow, now
 also with the scalar freestanding build flags from the former matrix entry.
 No component test or native test case was removed for this change.
@@ -259,6 +261,13 @@ resolved and the branch had to be up to date. The required number of
 approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
+
+GitHub applies the rule on review conversations when a pull request enters
+the merge queue, not afterwards. `merge-hold` therefore reads the
+conversations of the pull request of a merge group again, after all other
+gates have finished, and fails when one is open. The review bot needs about
+five minutes after a pull request is marked ready: wait for its check, answer
+and resolve its remarks, and only then queue.
 
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the

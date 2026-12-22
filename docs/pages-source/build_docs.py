@@ -14,6 +14,13 @@ DOCS_OUTPUT = SITE / "docs"
 # The published host name is the one GitHub Pages serves, kept in one place.
 SITE_URL = "https://" + (SITE / "CNAME").read_text(encoding="utf-8").strip()
 STATIC_ROUTES = ["/", "/docs/", "/status/", "/contribute/", "/search/"]
+# Topics the project owner placed at the top level of the site instead of under /docs/.
+TOP_LEVEL_TOPICS = {"autoference"}
+assert not {f"/{slug}/" for slug in TOP_LEVEL_TOPICS} & set(STATIC_ROUTES), "a top-level topic would replace a static page"
+
+
+def topic_route(slug):
+    return f"/{slug}/" if slug in TOP_LEVEL_TOPICS else f"/docs/{slug}/"
 
 
 class SearchTextParser(HTMLParser):
@@ -36,7 +43,8 @@ GROUPS = {
     "Decide if it fits": [
         ("project", "About Baryon OS", "Why the project exists, what the name means and what makes the OS independent."),
         ("mission", "Mission and vision", "The European research question, the mission it produced and the future experience being pursued."),
-        ("fit", "Is Baryon OS for me?", "A direct suitability guide for curious visitors, testers, contributors and daily-use seekers."),
+        ("independence", "European independence", "What independence means at each layer, from daily use to hosting, and where dependencies remain."),
+        ("fit", "Is Baryon OS for me?", "Who the project is useful for today, who should wait, and what the licence allows."),
         ("capabilities", "Planned capabilities", "The intended product experience, from everyday apps to storage, networking and recovery."),
         ("choices", "Why these choices?", "The main product and technology decisions explained in everyday language and linked to their evidence."),
         ("progress", "Roadmap and evidence", "How development progress is measured and how to interpret the available evidence."),
@@ -46,6 +54,7 @@ GROUPS = {
         ("design", "Desktop and Material", "How Orbit, familiar desktop interactions and the document model fit together."),
         ("profiles", "Profiles and accessibility", "The intended first start, local accounts, trusted sign-in and adaptive experience."),
         ("apps", "Apps and permissions", "How apps, packages, data access and replaceable tools are meant to remain separate."),
+        ("haven", "Haven app store", "The planned app store: free apps without an account, no advertising and no access granted by installing."),
         ("storage", "Storage, sync and NAS", "Local work, encrypted remote copies, personal NAS roles, conflicts and recovery."),
         ("privacy", "Privacy and data control", "Where data may go, which choices remain explicit and what local-first actually means."),
         ("local-ai", "Local AI", "The on-device assistant direction, model boundaries and current experiment limits."),
@@ -54,10 +63,11 @@ GROUPS = {
         ("architecture", "System architecture", "Follow the boot chain from firmware and the Rust kernel through services to apps."),
         ("security", "Security model", "Capabilities, isolation, the Security Floor, threat boundaries and evidence limits."),
         ("packages", "Packages and updates", "Provenance, installation, permissions, system updates and remaining integration work."),
-        ("research", "Research tracks", "Explore work on local AI, post-quantum protection and quantum execution."),
+        ("autoference", "Autoference in Baryon OS", "The automatic settings pilot and the tuner for local AI: what they are meant to do and what exists today."),
+        ("research", "Research tracks", "Explore work on local AI, post-quantum protection and quantum-circuit simulation."),
     ],
     "Try and verify": [
-        ("try", "Try the development build", "How to start a bounded QEMU experiment without treating it as an installer."),
+        ("try", "The development build", "What the isolated QEMU route shows, and the written licence that building or running it requires."),
         ("hardware", "Hardware and release readiness", "Why virtual-machine progress differs from PC support and a maintained release."),
         ("testing", "Testing and evidence", "What host, build, QEMU, physical-hardware and human evidence can establish."),
     ],
@@ -70,10 +80,10 @@ GROUPS = {
 }
 
 
-def nav_state(active):
+def nav_state(active, route):
     return {
         "overview_current": ' aria-current="page"' if active == "overview" else "",
-        "docs_current": ' aria-current="page"' if active == "docs" else "",
+        "docs_current": (' aria-current="page"' if route == "/docs/" else ' aria-current="true"') if active == "docs" else "",
         "status_current": ' aria-current="page"' if active == "status" else "",
         "contribute_current": ' aria-current="page"' if active == "contribute" else "",
         "search_current": ' aria-current="page"' if active == "search" else "",
@@ -110,7 +120,7 @@ def render_page(template, *, route, title, heading, description, breadcrumb, bod
         csp_script="'self'" if interactive else "'none'",
         csp_form="'self'",
         scripts='<script src="/assets/search.js?v=site-search" defer></script>' if interactive else "",
-        **nav_state(active),
+        **nav_state(active, route),
     )
 
 
@@ -118,7 +128,7 @@ def directory():
     groups = []
     for heading, topics in GROUPS.items():
         cards = "\n".join(
-            f'          <li id="{slug}"><a class="resource-card topic-card" href="/docs/{slug}/">'
+            f'          <li id="{slug}"><a class="resource-card topic-card" href="{topic_route(slug)}">'
             f'<strong>{escape(title)} <span aria-hidden="true">→</span></strong>'
             f'<span>{escape(summary)}</span></a></li>'
             for slug, title, summary in topics
@@ -143,7 +153,7 @@ def topic_navigation(current_slug):
         items.append(f'          <li class="guide-topic-heading">{escape(heading)}</li>')
         for slug, title, _ in topics:
             current = ' aria-current="page"' if slug == current_slug else ""
-            items.append(f'          <li><a href="/docs/{slug}/"{current}>{escape(title)}</a></li>')
+            items.append(f'          <li><a href="{topic_route(slug)}"{current}>{escape(title)}</a></li>')
         break
     items.extend([
         '          <li class="guide-topic-heading">Explore</li>',
@@ -219,7 +229,7 @@ def search_entries():
             "title": "Contribute",
             "route": "/contribute/",
             "group": "Start",
-            "summary": "Ways to help through feedback, reports, documentation, testing or code.",
+            "summary": "Ways to help through questions, feedback and reports, and the current limit on code contributions.",
             "text": source_text(SOURCE / "contribute.html"),
         },
     ]
@@ -227,7 +237,7 @@ def search_entries():
         for slug, title, summary in topics:
             entries.append({
                 "title": title,
-                "route": f"/docs/{slug}/",
+                "route": topic_route(slug),
                 "group": group,
                 "summary": summary,
                 "text": source_text(SOURCE / "topics" / f"{slug}.html"),
@@ -237,7 +247,7 @@ def search_entries():
 
 def sitemap_routes():
     """Every page a search engine should list; the moved Contribute page is left out."""
-    return STATIC_ROUTES + [f"/docs/{slug}/" for group in GROUPS.values() for slug, _, _ in group]
+    return STATIC_ROUTES + [topic_route(slug) for group in GROUPS.values() for slug, _, _ in group]
 
 
 def render_assets():
@@ -299,7 +309,7 @@ def render():
             route="/contribute/",
             title="Contribute · Baryon OS",
             heading="Contribute",
-            description="Help through questions, product feedback, reproducible reports, documentation, testing or code.",
+            description="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet.",
             active="contribute",
             breadcrumb='<p class="breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span>Contribute</p>',
             body=standalone("contribute"),
@@ -329,10 +339,10 @@ def render():
     }
     for slug, title, summary in topics:
         heading = escape(title)
-        pages[DOCS_OUTPUT / slug / "index.html"] = render_page(
+        pages[SITE / topic_route(slug).strip("/") / "index.html"] = render_page(
             template,
-            route=f"/docs/{slug}/",
-            structured=breadcrumb_data(("Docs", "/docs/"), (title, f"/docs/{slug}/")),
+            route=topic_route(slug),
+            structured=breadcrumb_data(("Docs", "/docs/"), (title, topic_route(slug))),
             title=f"{heading} · Baryon OS Docs",
             heading=heading,
             description=escape(summary),
@@ -352,8 +362,7 @@ def main():
     outputs = pages | assets
     if args.check:
         stale = [path for path, content in outputs.items() if not path.is_file() or path.read_text(encoding="utf-8") != content]
-        expected_docs = {path for path in pages if DOCS_OUTPUT in path.parents}
-        unexpected = set(DOCS_OUTPUT.rglob("index.html")) - expected_docs
+        unexpected = set(SITE.rglob("index.html")) - set(pages)
         if stale or unexpected:
             for path in sorted(set(stale) | unexpected):
                 print(f"Stale or unexpected visitor page: {path.relative_to(SITE)}")

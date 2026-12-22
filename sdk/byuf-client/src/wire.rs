@@ -20,7 +20,8 @@ pub mod op {
     /// only renames: that version replaces the current one, and the older
     /// versions stay.
     pub const SAVE: u8 = 4;
-    /// `part`, `offset` -> `total` and data. Start at offset 0.
+    /// `part`, `offset` -> `total` and data. Start at offset 0. `version` = 0,
+    /// or the content revision of an older version.
     pub const READ: u8 = 5;
     /// data = one whole word in any case -> `total` is 1 when found, else 0.
     pub const SEARCH: u8 = 6;
@@ -185,7 +186,7 @@ fn fields(op: u8) -> Option<u8> {
         op::PUT => HANDLE | PART | RANGE | BODY,
         op::SAVE => HANDLE | BODY,
         op::CLOSE => HANDLE,
-        op::READ => HANDLE | PART | RANGE,
+        op::READ => HANDLE | PART | RANGE | VERSION,
         op::SEARCH => HANDLE | BODY,
         op::RESTORE => HANDLE | VERSION,
         op::LOCK => 0,

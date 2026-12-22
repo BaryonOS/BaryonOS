@@ -27,7 +27,7 @@
 
 ## Limits
 
-- One object holds at most 64 KiB. Larger projects need another object layout, which is separate work.
+- One object holds at most 64 KiB. The limit of the project format is a little lower: 64,896 stored bytes, with all framing. Larger projects need another object layout, which is separate work.
 - One user. A second user needs a domain of its own.
 - Permanent deletion releases the space. It does not erase the encrypted bytes, and the interface must not claim that it does.
 - Backup and the archive format do not contain domain 3. A product profile needs a backup path for projects, or must say that there is none.
