@@ -43,6 +43,7 @@ FAULT = FEATURE + "-end"
 FIRST, SECOND = 24, 25
 STATUS = (50, 574, 880, 602)  # x0, y0, x1, y1 of the status line
 TEXT = (60, 344, 880, 372)  # the first line of the editor
+PREVIEW = (110, 296, 830, 324)  # the first line of an older version
 # Fingerprints of the light pixels in STATUS.
 SAYS = {
     "unsaved": "bca558e5d96a7b87",  # Unsaved changes.
@@ -52,12 +53,14 @@ SAYS = {
     "opened": "4198b367fd78741d",  # Document opened.
     "damaged": "4e486fbd5307b07c",  # This protected file is damaged. It was not opened.
     "unavailable": "9b4ae300f87bafce",  # Protected files are unavailable. Other files still work.
+    "not allowed": "9304c9b7d97e7511",  # Not allowed. Nothing changed.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
 ROWS = (110, 226, 440, 250)  # the first name in the list
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
+OLDER = "cde53aceb4c2550f"  # orchard notes
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
@@ -276,6 +279,12 @@ def works(start, report: dict) -> None:
         files.ready(1)
         files.protected()
         renamed = files.rows()
+        files.keys("tab")
+        files.opens(changed)
+        files.keys("alt+h")
+        files.until("the older version", lambda: fingerprint(files.frame(), PREVIEW) == OLDER)
+        files.keys("tab", "tab", "ret")
+        files.says("not allowed")
         expect("disk after a look", files.stop() == saved, True)
     damaged = projects.edit(saved, FIRST)
     with start("damaged-file", damaged) as files:

@@ -78,7 +78,7 @@ release acceptance retain their separate evidence requirements.
   one Markdown part, one tab-separated index and at most one PNG. It
   refuses wider layouts and loss of an existing image. General streaming
   and table updates are demonstrated by the separate host reader.
-- **History and trash restore remain open.** The ordinary
+- **The volume cannot restore a project by itself.** The ordinary
   [v7 restore operation](../../services/volume/src/service.rs) assigns
   a new content revision to unchanged historical bytes. The SDK binds
   each envelope to the original revision, so those bytes cannot be
@@ -113,8 +113,8 @@ release acceptance retain their separate evidence requirements.
   current revision and the version to restore. The operation authenticates
   every part under the original revision and seals a new revision. A host
   test covers reopening, wrong or missing grants, failed entropy, a stale
-  session and an unreadable current version. Files cannot reach it before
-  the project service exists.
+  session and an unreadable current version. Files reaches it only through the
+  project service.
 - The service's `RECOVER` request does the same for a project that cannot be
   opened. It works only when the stored bytes themselves are damaged or not
   authentic. A device error, a timeout or an unavailable key service never
@@ -153,7 +153,7 @@ release acceptance retain their separate evidence requirements.
   save runs in steps, so the window stays responsive. Until the text is with
   the service it can be cancelled. When the service has ended, the list says
   that protected files are unavailable, unsaved text stays open, and documents
-  keep working. Versions, groups and search in the text are not available for
+  keep working. Groups and search in the text are not available for
   protected files yet. The name keeps its suffix and has at most 27 bytes
   before it.
   The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
@@ -161,7 +161,8 @@ release acceptance retain their separate evidence requirements.
   a damaged file beside a healthy one, a damaged key state, and a service
   that ends during a save.
   It also renames a file, checks the message for a name that is too long, and
-  finds no typed name on the disk.
+  finds no typed name on the disk. It shows an older version and checks that a
+  restore without the shell is refused and leaves the disk unchanged.
 - The [name of a project](../decisions/ADR-BYUF-PROJECT-NAMES-20261222.md) is
   an encrypted record of the project itself, kind `0x1004`. The volume only has
   `protected-<object>.byuf`. The number of projects, their sizes and their times
@@ -171,8 +172,16 @@ release acceptance retain their separate evidence requirements.
   reads the outcome with its own request. The rules are in the
   [project service decision](../decisions/ADR-BYUF-PROJECT-SERVICE-20261222.md)
   under Confirmation, and host tests cover those that the service enforces. No
-  profile connects the shell yet, so all three are refused in every image, and
-  Files does not offer them.
+  profile connects the shell yet, so all three are refused in every image. Files
+  offers the restore and says that it was not allowed. It does not offer the
+  recovery and the export yet.
+- Version history in Files also works for a protected file. Reading an older
+  version of the open project needs no question, because it changes nothing and
+  Files can already read that project. The service authenticates a whole part of
+  that version first. A damaged older version has no preview and cannot be
+  restored from there, and the open file stays usable. While the question waits,
+  Files looks for the outcome and stays responsive. Choosing another version or
+  leaving the screen gives the question up.
 - The service does not export. Files writes the exported copy itself after the
   user confirmed it in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,
