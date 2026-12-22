@@ -246,6 +246,18 @@ pub fn fail(code: &'static [u8]) -> ! {
     exit(0x11)
 }
 
+/// A failure in one part of the system. The next start reports the reason.
+#[allow(dead_code)] // The smallest profiles have no such parts.
+pub fn fail_in(part: &[u8], reason: &[u8]) -> ! {
+    write(part);
+    write(b":FAIL:");
+    write(reason);
+    write(b"\n");
+    #[cfg(feature = "automatic-reset")]
+    crate::m2::session::end(boot_protocol::session::State::Failed, reason);
+    exit(0x11)
+}
+
 pub fn exit(value: u32) -> ! {
     // HW-INV may boot physical PCs, where port 0xF4 is undefined: every terminal
     // path (panic, M1/M2 failure, serial timeout) only halts (H06-T5).
