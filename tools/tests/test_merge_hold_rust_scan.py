@@ -64,7 +64,10 @@ class MergeGroupDiffTests(unittest.TestCase):
                      ".github/actions/setup-python/requirements.txt", ".github/ci-impact.toml", ".gitattributes",
                      "tools/build.py", "tools/build_users.py", "tools/common.py", "tools/codeql_one_workspace.py",
                      "tools/merge_hold.py", "docs/verification/a/reader.rs", "docs/verification/a/Cargo.toml",
-                     "tests/fixture.c", "ui/system/icons.json", "services/image-codec/seed.bin",
+                     "tests/fixture.c", "docs/a/entry.S", "tests/a/link.ld", "tests/a/x.h", "tests/build.py",
+                     "docs/build.py/a.json", "docs/a/rust-toolchain", "tests/a/build.cxx", "docs/a.inc", "docs/a.a",
+                     "docs/a.RS", "docs/a/src", "userspace/probe/data.bin", "userspace/probe/README.md",
+                     "tools/windows-qemu/a.toml", "ui/system/icons.json", "services/image-codec/seed.bin",
                      "a new kind of file", "newtop/readme.md"):
             with self.subTest(name=name):
                 self.run_git("checkout", "-q", "--detach", self.base)

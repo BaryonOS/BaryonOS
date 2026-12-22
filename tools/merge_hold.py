@@ -190,12 +190,14 @@ PLAN_ID = re.compile(r"sha256:[0-9a-f]{64}")
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
 # The Rust scan of a queue commit (job `Analyze (rust)`): the name under which codeql.yml asks merge_group_skip.
 RUST_SCAN = ".github/workflows/codeql.yml#rust"
-# The scan may be left out only when every changed path is one of these: text, evidence, host tests and
-# the runners that start a finished image. Everything else runs it, so a new kind of file is scanned.
+# The scan may be left out only when every changed path is one of these: text and evidence of a named type,
+# host tests and the runners that start a finished image. Everything else runs it, wherever it is stored.
 RUST_SCAN_UNAFFECTED = re.compile(
-    r"docs/.+|[^/]+\.md|(tests|tools/tests|userspace/tests)/.+|tools/(run|test)_[^/]+\.py|tools/windows-qemu/.+")
-# Source, manifests and build inputs run the scan wherever they are stored, also below docs/ or tests/.
-RUST_SCAN_INPUT = re.compile(r".*\.(rs|toml|lock|c|cc|cpp|h|hpp|S|s|asm|ld|lds|x)|(.*/)?(\.cargo|vendor|build\.py)(/.*)?")
+    r"docs/(.+\.(css|csv|gz|html|jpg|json|log|md|patch|pdf|png|py|sha256|svg|tsv|txt|webp|xml)|(.+/)?SHA256SUMS)"
+    r"|[^/]+\.md|(tests|tools/tests|userspace/tests)/.+\.(md|py)|tools/(run|test)_[^/]+\.py"
+    r"|tools/windows-qemu/.+\.(md|ps1)")
+# Cargo configuration, vendored code and build scripts run the scan also below docs/ or tests/.
+RUST_SCAN_INPUT = re.compile(r"(.*/)?(\.cargo|vendor|build\.py)(/.*)?")
 
 
 def decide(labels, comments, head_sha):
@@ -1420,7 +1422,9 @@ def merge_group_hold(token, repo):
     enforce, clean = plan.get("policy_mode") != "shadow", not failed and not pending
     ok = clean or not enforce
     members = group_members(token, repo, head_ref, head_sha)
-    lines = [rust_scan(plan, trusted, head_sha)[1]]
+    # The rule's answer for this base; the scan job may have used a newer base and prints its own reason.
+    lines = [f"Rule at base {trusted[:9]}, the job Analyze (rust) shows what it did: "
+             f"{rust_scan(plan, trusted, head_sha)[1]}"]
     for node in members:
         pull, entry_commit = node["pullRequest"], node["headCommit"]["oid"]
         number, pr_head = pull["number"], pull["headRefOid"]

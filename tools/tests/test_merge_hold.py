@@ -967,6 +967,7 @@ class MergeGroupTests(TestCase):
         self.assertEqual(self.plans, [((BASE, GROUP, GROUP, "main"), {"event": "merge_group"})])
         self.assertIn("Passed: quality (viewer): success in run 2 attempt 1", out)
         self.assertIn(f"queue commit {GROUP} ({QUEUE_BRANCH})", out)
+        self.assertIn(f"Rule at base {BASE[:9]}, the job Analyze (rust) shows what it did: Rust scan runs: ", out)
         listings = [i for i, url in enumerate(calls) if f"/actions/runs?head_sha={GROUP}&event=merge_group&" in url]
         self.assertEqual(len(listings), 2)  # one wait poll, then the full report
         last_poll = max(i for i, url in enumerate(calls) if "/check-runs?" in url)
