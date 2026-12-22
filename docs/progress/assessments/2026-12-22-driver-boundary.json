@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "bd3188a344cf4a60abcef7a1d265db7155411e9e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/driver-boundary",
+  "task": "Describe per driver what moves out of the kernel, the interface and the behaviour on failure",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: a proposal for the kernel owner. No code, test, criterion or acceptance requirement changes."
+}

@@ -69,7 +69,8 @@ may change the disk. The host fills the remaining objects in this pool.
 `--case settings-write-fail` (TEST kernel feature
 test-window-session-net-settings-fault: the product net profile whose settings
 service fails its first volume COMMIT with Io before sending it, after BEGIN and
-APPEND) seeds one valid record. Boot 1: the ordinary-UI Motion change is refused
+APPEND) seeds one valid record and leftovers in a free chunk of that domain, which
+the start must wipe. Boot 1: the ordinary-UI Motion change is refused
 (SERVING 2 marks the injected fault) and reported as not saved; the domain-2
 slots on the stopped disk still decode to the seed bytes. Boot 2 (cold, same
 disk, no input) shows the old record and writes nothing. It is not the product image.
@@ -226,6 +227,11 @@ SETTINGS_INPUT = {case: SETTINGS_SHOWN[case][0] for case in ("settings-corrupt",
 SERVING_FAULT = 2
 
 
+# The last chunk of the system domain, which no record in settings-write-fail uses.
+_FREE = (volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
+LEFTOVER = slice(_FREE, _FREE + volume_disk.CHUNK)
+
+
 def settings_seed(case: str) -> bytes:
     """Disposable v4 volume for the requested domain-2 recovery case."""
     first, second = run_settings.SLOT_OBJECTS_SYSTEM
@@ -245,7 +251,10 @@ def settings_seed(case: str) -> bytes:
             raise ValueError("the private settings pool is not full")
         return image
     if case == "settings-write-fail":
-        return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)))
+        # An unfinished save left content in a free chunk; the start must wipe it.
+        image = bytearray(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
+        image[LEFTOVER] = b"\xa5" * volume_disk.CHUNK
+        return bytes(image)
     if case == "settings-unavailable":
         return unreadable(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
     return run_settings.system_image((first, encode(1, SETTINGS_OLDER, None)),
@@ -861,6 +870,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
             try:
                 if settings_slots(after) != settings_slots(seed):
                     raise ValueError("the domain-2 settings slots changed after the refused write")
+                if any(after[LEFTOVER]):
+                    raise ValueError("a free chunk of the system domain kept its old content")
             except (ValueError, KeyError, IndexError) as problem:
                 if passed:
                     passed, error = False, report_error(problem, build=BUILD)
