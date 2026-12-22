@@ -20,7 +20,7 @@
 //! image.
 use super::{aligned, check, serial, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
-use core::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{arch::asm, ffi::c_void, ptr};
 use r_efi::{efi, protocols::block_io};
 #[cfg(not(feature = "product-boot-test"))]
@@ -664,8 +664,9 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
                 retire(&store, recovery.get_or_insert([None; 2]), uefi_floor, scratch);
                 continue;
             }
-            written = !write_refused()
-                && tcg2.is_some_and(|p| super::tpm_probe::write_index(fw, p, step).is_ok());
+            written = !tpm_write_fault(b'F')
+                && (tpm_write_fault(b'L')
+                    || tcg2.is_some_and(|p| super::tpm_probe::write_index(fw, p, step).is_ok()));
             if !written {
                 break;
             }
@@ -780,20 +781,21 @@ fn retire(store: &Store, slots: &mut [Option<Manifest>; 2], uefi_floor: u64, scr
 }
 
 /// TEST fault injection (`product-cut-test`): persistent writes left before the
-/// fault, and whether the fault is a refused TPM write instead of a power cut.
+/// fault, and its kind: `P` power cut, `F` a refused TPM write, `L` a TPM write
+/// that is lost although it reports success.
 #[cfg(feature = "product-boot-test")]
 static CUT: AtomicI32 = AtomicI32::new(0);
 #[cfg(feature = "product-boot-test")]
-static CUT_REFUSES: AtomicBool = AtomicBool::new(false);
+static CUT_KIND: AtomicU8 = AtomicU8::new(0);
 
-/// `\CUT` on the ESP: one decimal digit, then `F` for a refused TPM write.
+/// `\CUT` on the ESP: one decimal digit and the kind.
 #[cfg(feature = "product-boot-test")]
 fn plan_cut(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<()> {
     if let EspFile::Read(2..) = esp_file(fw, device, utf16(b"\\CUT\0"), buffer)? {
         // SAFETY: `esp_file` wrote at least two bytes into the dedicated file buffer.
         let [digit, kind] = unsafe { *(buffer as *const [u8; 2]) };
         CUT.store(i32::from(digit) - 48, Ordering::Relaxed);
-        CUT_REFUSES.store(kind == b'F', Ordering::Relaxed);
+        CUT_KIND.store(kind, Ordering::Relaxed);
     }
     Ok(())
 }
@@ -803,7 +805,7 @@ fn plan_cut(fw: &Firmware, device: efi::Handle, buffer: u64) -> Result<()> {
 fn cut() {
     if cfg!(feature = "product-cut-test")
         && CUT.fetch_sub(1, Ordering::Relaxed) == 1
-        && !CUT_REFUSES.load(Ordering::Relaxed)
+        && CUT_KIND.load(Ordering::Relaxed) == b'P'
     {
         serial::write(b"BOOT:CUT\n");
         serial::exit(0x12);
@@ -811,9 +813,9 @@ fn cut() {
 }
 
 #[cfg(feature = "product-boot-test")]
-fn write_refused() -> bool {
+fn tpm_write_fault(kind: u8) -> bool {
     cfg!(feature = "product-cut-test")
-        && CUT_REFUSES.load(Ordering::Relaxed)
+        && CUT_KIND.load(Ordering::Relaxed) == kind
         && CUT.load(Ordering::Relaxed) <= 0
 }
 

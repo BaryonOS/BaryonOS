@@ -39,8 +39,8 @@ product-boot-test = ["signed-boot-test", "dep:nieuw-os-tpm-crb", "dep:tpm-sessio
 # command and the PCR 13 extend fail (a malfunctioning TPM).
 product-tpm-fault-test = ["product-boot-test"]
 # TEST faults for product-boot-test: the ESP file `\CUT` holds N and a letter.
-# After its Nth persistent write the loader leaves QEMU (`P`, a power cut) or
-# treats the next TPM write as refused (`F`).
+# After its Nth persistent write the loader leaves QEMU (`P`, a power cut), or
+# the next TPM writes are refused (`F`) or lost without an error (`L`).
 product-cut-test = ["product-boot-test"]
 # B04 TEST policy ingress: the signer table comes from a `\policy.bin` envelope on
 # the ESP, verified against the pinned synthetic TEST root; a version floor in

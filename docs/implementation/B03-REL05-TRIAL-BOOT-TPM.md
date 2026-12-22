@@ -728,6 +728,13 @@ kernel side (S7) is open:
   the finalizing boot (Install image, Install manifest, T1, T2; F1, Retire, F2,
   F3), and a refused TPM write in place of T1, T2, F2 and F3. Every variant ends
   with the same slots, floors and records as the uninterrupted update;
+- a TPM write that is lost although it reports success, for T2 and for F2 with
+  F3: the read in the new proven session differs and the boot continues as a TPM
+  fault;
+- a power cut after the write that records the exhaustion;
+- a TPM that is absent after the commit point: the floor slot runs, Retire is
+  completed, and the TPM records follow when the TPM returns;
+- the heal of C25 on the enrolled TPM: an old variable store is raised to `FLOOR`;
 - C27 up to the halt: a lost variable store after Retire stops a verified device,
   and an unenrolled one runs the new recovery image, never the retired one.
 

@@ -19,12 +19,14 @@ is computed by `tpm_seed`, not by the loader's code.
 A chain is a series of boots on one store, one variable store and one TPM: a
 trial of v3 with its recovery image, its confirmation (written by `tpm_seed` in
 place of the trial kernel, which cannot do it yet) and its finalization. The
-chain repeats with a power cut, or a refused TPM write, after each persistent
-write of the loader; every variant must end in the same state.
+chain repeats with a power cut after each persistent write of the loader and with
+refused or lost TPM writes; every variant must end in the same state. Only a boot
+with an injected fault uses the `product-cut-test` loader.
 Public TEST keys only; QEMU/TCG only."""
 from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from datetime import datetime, timezone
 import hashlib
 import shutil
@@ -175,7 +177,7 @@ def final(generation):
     return (f"BOOT:CONFIRM:FINALIZED:{generation}:3", *KNOWN_3)
 
 
-# Per boot: the content of `\\CUT` (N writes, then P = power cut or F = refused TPM write), the exact
+# Per boot: the content of `\\CUT` (N writes, then P power cut, F refused or L lost TPM write), the exact
 # loader lines and the raw exit. Strings are steps of the harness between two boots.
 CUT, HALT, RUNS = 37, 35, 33
 START = (None, (*INSTALLED, *trial(2, 1)), RUNS)
@@ -204,6 +206,18 @@ CHAINS = {
     "finish-cut-4": [START, "confirm", ("4P", (RETIRED, "BOOT:CUT"), CUT), PLAIN],
     "finish-refused-3": [START, "confirm", ("1F", (RETIRED, *REFUSED_3), RUNS), (None, final(2), RUNS), PLAIN],
     "finish-refused-4": [START, "confirm", ("3F", (RETIRED, *REFUSED_3), RUNS), (None, final(2), RUNS), PLAIN],
+    # A lost write reports success; only the read in a new proven session shows it.
+    "start-lost-4": [("3L", (*INSTALLED, *REFUSED_1), RUNS), (None, trial(3, 1), RUNS), "confirm",
+                     (None, (RETIRED, *final(3)), RUNS), PLAIN],
+    "finish-lost-3": [START, "confirm", ("1L", (RETIRED, *REFUSED_3), RUNS), (None, final(2), RUNS), PLAIN],
+    "exhausted-cut-1": [START, (None, trial(3, 2), RUNS), (None, trial(4, 3), RUNS), ("1P", ("BOOT:CUT",), CUT),
+                        (None, ("BOOT:TRIAL:REFUSED:3", *FLOOR_1), RUNS)],
+    # The TPM is gone after the commit point: Retire still runs, and the TPM records follow when it returns.
+    "finish-cut-1-absent": [START, "confirm", ("1P", ("BOOT:CUT",), CUT), "tpm-out",
+                            (None, (RETIRED, "BOOT:TPM:ABSENT:ENROLLED", *KNOWN_3), RUNS), "tpm-in",
+                            (None, final(2), RUNS), PLAIN],
+    # An old variable store: the floor in the TPM restores the UEFI floor.
+    "heal": [START, "confirm", FINISH, "uefi-rollback", (None, (EMPTY_R0, *KNOWN_3), RUNS), PLAIN],
     # A variable store that is lost right after Retire must not bring the old recovery image back.
     "finish-cut-2-nvram": [START, "confirm", ("2P", (RETIRED, "BOOT:CUT"), CUT), "nvram-reset",
                            (None, (EMPTY_R0, "BOOT:FAIL:UEFI_FLOOR_MISSING", REQUIRED), HALT), "unenroll",
@@ -429,21 +443,27 @@ def run_chain(name, env, qemu, template, seeded, frozen) -> dict:
     try:
         swtpm, directory = run_tpm.swtpm(), run_tpm.fresh_state()
         tpm_seed.seed(*swtpm, directory, "update-provisioned")
-        enrollment, floors = enroll(env, state_dir, "own", directory), (1, 1)
+        enrollment, floors, present = enroll(env, state_dir, "own", directory), (1, 1), True
         for step in CHAINS[name]:
             if step == "confirm":
                 tpm_seed.confirm_trial(*swtpm, directory, digest)
             elif step == "nvram-reset":
                 shutil.copy2(template, state_dir / "OVMF_VARS.fd")
                 floors = (0, floors[1])
+            elif step == "uefi-rollback":
+                (state_dir / "OVMF_VARS.fd").write_bytes(seeded)
+                floors = (1, floors[1])
+            elif step in ("tpm-out", "tpm-in"):
+                present = step == "tpm-in"
             elif step == "unenroll":
                 enrollment = None
             else:
                 cut, lines, code = step
                 result = dict(expected=list(lines), cut=cut)
                 report["boots"].append(result)
-                with run_tpm.backend(result, directory) as control:
-                    result.update(boot(name, "cut", state_dir, qemu, env, control, enrollment, True, cut))
+                with run_tpm.backend(result, directory) if present else nullcontext() as control:
+                    result.update(boot(name, "cut" if cut else "product", state_dir, qemu, env, control,
+                                       enrollment, True, cut))
                 markers = evaluate(lines, code == RUNS, result["stdout"], result["raw_qemu_exit"],
                                    result["timed_out"], code)
                 facts = result["tpm"] = tpm_seed.snapshot(*swtpm, directory)
