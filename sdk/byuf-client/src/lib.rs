@@ -262,10 +262,10 @@ impl<T: Transport> Client<T> {
             }
         }
     }
-    /// `true` when the open, stored project contains this one word.
-    pub fn search(&mut self, word: &str) -> Result<bool> {
-        let (_, h) = self.current(op::SEARCH)?;
-        Ok(self.exchange(h, word.as_bytes(), &mut [])?.0.total == 1)
+    /// `true` when the stored text of this project contains `query` in any case.
+    pub fn search(&mut self, object: u64, query: &[u8]) -> Result<bool> {
+        let h = at(op::SEARCH, object, 0);
+        Ok(self.exchange(h, query, &mut [])?.0.total == 1)
     }
     /// Close without saving. Closed for the caller, whatever the service says.
     pub fn close(&mut self) {

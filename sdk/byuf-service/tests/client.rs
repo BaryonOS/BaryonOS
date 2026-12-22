@@ -212,7 +212,7 @@ fn files_can_do_everything_with_a_project() {
             c.read(wire::part::PNG, &mut out[..n - 1]),
             Err(Error::TooLarge)
         );
-        assert_eq!(c.search("a"), Ok(false));
+        assert_eq!(c.search(24, b"a"), Ok(false));
         let e = c.list(24).unwrap().unwrap();
         assert_eq!((e.object, e.revision, e.version), (24, 4, 4));
         assert_eq!(
@@ -232,7 +232,7 @@ fn files_can_do_everything_with_a_project() {
         assert_eq!(c.asked(n), Ok(outcome::ALLOWED));
         assert_eq!(c.restore(2), Ok(5));
         assert_eq!(c.read(wire::part::MARKDOWN, &mut out), Ok(wire::DATA));
-        assert_eq!(c.search(&"a".repeat(wire::DATA)), Ok(true));
+        assert_eq!(c.search(24, "A".repeat(wire::DATA).as_bytes()), Ok(true));
         assert_eq!(c.rename("Pears"), Ok(6));
         assert_eq!(c.list(24).unwrap().unwrap().listed.retained, [4, 3]);
         c.close();

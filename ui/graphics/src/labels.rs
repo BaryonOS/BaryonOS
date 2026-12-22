@@ -68,7 +68,7 @@ catalog! {
     fs_protected_project: "Files cannot open or restore this project yet.", "Bestanden kan dit project nog niet openen of terugzetten.";
     fs_protected: "Protected files", "Beveiligde bestanden";
     fs_protected_title: "Protected", "Beveiligd";
-    fs_protected_names_only: "Protected files are searched by name only.", "Beveiligde bestanden worden alleen op naam doorzocht.";
+    fs_damaged_not_searched: "A damaged file was not searched.", "Een beschadigd bestand is niet doorzocht.";
     fs_answer_question: "Answer the question on the screen.", "Beantwoord de vraag op het scherm.";
     fs_not_allowed: "Not allowed. Nothing changed.", "Niet toegestaan. Er is niets gewijzigd.";
     fs_protected_unavailable: "Protected files are unavailable. Other files still work.", "Beveiligde bestanden zijn niet beschikbaar. Andere bestanden werken nog.";
@@ -102,7 +102,7 @@ catalog! {
     fs_clipboard_too_long_compact: "Selection too large for clipboard.", "Selectie te groot voor klembord.";
     fs_clipboard_unavailable_compact: "Clipboard error. Try again.", "Klembordfout. Probeer opnieuw.";
     fs_protected_project_compact: "Project not supported yet.", "Project nog niet ondersteund.";
-    fs_protected_names_only_compact: "Protected: searched by name only.", "Beveiligd: alleen op naam gezocht.";
+    fs_damaged_not_searched_compact: "A damaged file was not searched.", "Beschadigd bestand niet doorzocht.";
     fs_protected_unavailable_compact: "Protected files unavailable.", "Beveiligd: niet beschikbaar.";
     fs_protected_read_only_compact: "Cannot save protected files yet.", "Beveiligd bewaren kan nog niet.";
     fs_protected_full_compact: "Full. Empty Recently deleted.", "Vol. Leeg Recent verwijderd.";

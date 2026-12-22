@@ -339,6 +339,24 @@ impl<T: Transport> Broker<T> {
         object: u64,
         stat: &Stat,
     ) -> Result<String> {
+        self.stored(doc, object, stat, |p, s, k| name_of(p, s, k))
+    }
+    /// The text inside a stored project that need not be open.
+    pub fn stored_text<V: Volume>(
+        &mut self,
+        doc: &mut DocumentSession<'_, V>,
+        object: u64,
+        stat: &Stat,
+    ) -> Result<Bytes> {
+        self.stored(doc, object, stat, |p, s, k| p.read(s, k, TEXT, 0))
+    }
+    fn stored<'b, V: Volume, R>(
+        &mut self,
+        doc: &mut DocumentSession<'b, V>,
+        object: u64,
+        stat: &Stat,
+        f: impl FnOnce(&Project, &mut Pieces<'_, 'b, V>, &mut Bound<'_, T>) -> Core<R>,
+    ) -> Result<R> {
         let mut s = Pieces {
             doc,
             object,
@@ -346,12 +364,12 @@ impl<T: Transport> Broker<T> {
             length: stat.length,
             failed: None,
         };
-        let name = self.elsewhere(object, |broker| {
-            broker.opened(&mut s, stat.version_revision, |p, s, k| name_of(p, s, k))
+        let found = self.elsewhere(object, |broker| {
+            broker.opened(&mut s, stat.version_revision, f)
         });
         match s.failed {
             Some(e) => Err(e.into()),
-            None => name,
+            None => found,
         }
     }
     /// The name inside a deleted project.

@@ -108,6 +108,12 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         }
         Ok(())
     }
+    /// Whether the stored text of a project contains `query` in any case.
+    pub fn search_project(&mut self, object: u64, query: &[u8]) -> Result<bool, Error> {
+        self.available()?;
+        self.idle()?;
+        self.client()?.search(object, query).map_err(refused)
+    }
     #[inline(never)]
     pub(super) fn list_projects(
         &mut self,

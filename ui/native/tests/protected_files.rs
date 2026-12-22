@@ -326,15 +326,30 @@ fn waiting_for_the_service_paints_nothing_and_cannot_be_cancelled() {
 }
 
 #[test]
-fn content_search_says_it_is_not_available() {
-    shown(|ui, _| {
-        ui.set_search_query("secret").unwrap();
+fn search_finds_names_and_text() {
+    shown(|ui, host| {
+        host.borrow_mut().projects.add(25, "Pears.byuf", b"damaged");
+        ui.refresh().unwrap();
+        for (query, found, status) in [
+            ("ecre", &["Orchard.byuf"][..], Status::DamagedNotSearched),
+            ("orch", &["Orchard.byuf"], Status::DamagedNotSearched),
+            ("plain", &[], Status::DamagedNotSearched),
+            ("byuf", &["Orchard.byuf", "Pears.byuf"], Status::Ready),
+            ("", &["Orchard.byuf", "Pears.byuf"], Status::Ready),
+        ] {
+            ui.set_search_query(query).unwrap();
+            assert_eq!(
+                (names(ui), ui.view().status),
+                (found.iter().map(|n| n.to_string()).collect(), status),
+                "{query}"
+            );
+        }
+        // Without the service there is no list, and it says so.
+        host.borrow_mut().projects.ended = true;
+        assert!(ui.set_search_query("secret").is_err());
         assert!(names(ui).is_empty());
-        assert_eq!(ui.view().status, Status::ProtectedNamesOnly);
-        ui.set_search_query("orch").unwrap();
-        assert_eq!(names(ui), ["Orchard.byuf"]);
-        ui.set_search_query("").unwrap();
-        assert_eq!(ui.view().status, Status::Ready);
+        let gone = Error::Storage(StorageError::ProjectsUnavailable);
+        assert_eq!(ui.view().status, Status::Failed(gone));
     });
 }
 

@@ -136,6 +136,13 @@ impl Fake {
                 let body = [&listed.encode()[..], s.name.as_bytes()].concat();
                 return Ok((reply, body));
             }
+            op::SEARCH => {
+                let s = self.stored.get(&h.object).ok_or(Status::Missing)?;
+                if s.text == b"damaged" {
+                    return Err(Status::Damaged);
+                }
+                reply.total = s.text.windows(data.len()).any(|part| part == data).into();
+            }
             op::OPEN => {
                 assert!(self.open.is_none());
                 let s = self.stored.get(&h.object).ok_or(Status::Missing)?;

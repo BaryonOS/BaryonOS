@@ -193,6 +193,10 @@ impl<'a> Client<'a> {
         (self.handle, self.revision) = (r.handle, r.revision);
         Ok((r, body))
     }
+    fn search(&mut self, object: u64, query: &[u8]) -> Result<bool, u8> {
+        let (r, _) = self.exact(header(op::SEARCH, 0, object), query)?;
+        Ok(r.total == 1)
+    }
     /// The number of the new question. RECOVER names an object and a revision.
     fn ask(&mut self, kind: u8, object: u64, revision: u64, version: u64) -> Result<u32, u8> {
         let mut h = Header {
@@ -437,12 +441,10 @@ fn hostile_frames_change_nothing() {
         (put(1, 5, 0), b"", Status::Invalid),
         (put(0, 1, 0), b"x", Status::Invalid),
         (put(3, 1, 0), b"x", Status::Invalid),
-        (header(op::SEARCH, 0, 0), b"two words", Status::Invalid),
-        (header(op::SEARCH, 0, 0), b"-", Status::Invalid),
         (put(255, 1, 0), b"x", Status::Invalid),
         (header(op::SAVE, 1, 0), b"", Status::Invalid),
         (header(op::SAVE, 0, 0), b"/", Status::Invalid),
-        (header(op::SEARCH, 0, 0), b"\xff", Status::Invalid),
+        (header(op::SEARCH, 0, 0), b"x", Status::Invalid),
         (header(0, 0, 0), b"", Status::Invalid),
         (header(11, 0, 0), b"", Status::Invalid),
         (header(7, 1, 1), b"a.md", Status::Invalid),
@@ -1239,6 +1241,7 @@ fn a_list_leaves_the_open_project_and_its_upload_alone() {
     assert_eq!(c.list(FIRST).4, b"Orchard.byuf");
     let damaged = c.list(FIRST + 1);
     assert_eq!((damaged.0, damaged.4), (state::STORED, vec![]));
+    assert_eq!(c.search(FIRST + 1, b"x"), Err(Status::Damaged as u8));
     assert_eq!(c.list(FIRST + 2).4, b"Orchard.byuf");
     c.call(header(op::SAVE, 0, 0), b"").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"edited");
@@ -1404,14 +1407,10 @@ fn a_lost_reply_closes_only_what_that_peer_had_open() {
 }
 
 #[test]
-fn the_service_makes_the_index_from_the_text() {
+fn search_finds_a_piece_of_the_stored_text_in_any_case() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
-    let search = |c: &mut Client, word: &str| {
-        let reply = c.call(header(op::SEARCH, 0, 0), word.as_bytes());
-        reply.map(|(r, _)| r.total == 1)
-    };
     let text = "# Größe\n\nThe apple\ttree, **apple**-pie; İstanbul 2026.\r\nend";
     c.create(0, text.as_bytes());
     for word in [
@@ -1425,19 +1424,36 @@ fn the_service_makes_the_index_from_the_text() {
         "2026",
         "end",
     ] {
-        assert_eq!(search(&mut c, word), Ok(true), "{word}");
+        assert_eq!(c.search(0, word.as_bytes()), Ok(true), "{word}");
     }
-    for word in ["app", "stanbul", "r", "0", "pear"] {
-        assert_eq!(search(&mut c, word), Ok(false), "{word}");
+    for word in ["PP", "**-p", "apple\tTREE", "# g", "end"] {
+        assert_eq!(c.search(0, word.as_bytes()), Ok(true), "{word}");
     }
-    for word in ["", "-", "apple pie", "apple\t2", "a\n"] {
-        assert_eq!(search(&mut c, word), Err(Status::Invalid as u8), "{word:?}");
+    for word in ["pear", "apple tree", "endx", "-"] {
+        let found = text.contains(word);
+        assert_eq!(c.search(0, word.as_bytes()), Ok(found), "{word}");
     }
+    for word in [&b""[..], b"\xff"] {
+        assert_eq!(c.search(0, word), Err(Status::Invalid as u8), "{word:?}");
+    }
+    // Another project is searched while this one is open with unsaved text,
+    // and that text is not stored yet. The trash is not searched.
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.create(1, b"plum");
+    c.put(part::MARKDOWN, b"cherry");
+    assert_eq!(c.search(0, b"apple"), Ok(true));
+    assert_eq!(c.search(1, b"plum"), Ok(true));
+    assert_eq!(c.search(1, b"cherry"), Ok(false));
+    c.call(header(op::SAVE, 0, 0), b"").unwrap();
+    assert_eq!(c.search(1, b"cherry"), Ok(true));
+    assert_eq!(c.search(2, b"plum"), Err(Status::Missing as u8));
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.open(0).unwrap();
     // It follows every save, and a text without words is allowed.
     for text in ["pear", "", "---\n"] {
         c.save(text.as_bytes()).unwrap();
-        assert_eq!(search(&mut c, "apple"), Ok(false));
-        assert_eq!(search(&mut c, "pear"), Ok(text == "pear"));
+        assert_eq!(c.search(0, b"apple"), Ok(false));
+        assert_eq!(c.search(0, b"pear"), Ok(text == "pear"));
     }
     assert_eq!(c.save(b"\xff"), no(Status::Invalid));
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"---\n");
@@ -1486,16 +1502,15 @@ fn the_largest_project_stays_within_the_memory_budget() {
     c.call(restore, b"").unwrap();
     assert!(c.read(part::MARKDOWN).unwrap() == text);
     // Text that cannot be compressed, with thousands of different words. Its
-    // index does not fit beside it, and the save and SEARCH work without it.
+    // index does not fit beside it, and the save and search do not need it.
     let text = noise(MAX_BYTES - PNG.len() - 10);
     c.save(&text).unwrap();
     assert!(c.read(part::MARKDOWN).unwrap() == text);
     let last = text
         .split(|b| !b.is_ascii_alphanumeric())
         .rfind(|w| w.len() > 4);
-    for (term, found) in [(last.unwrap(), 1), (b"absent", 0)] {
-        let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
-        assert_eq!(r.total, found);
+    for (term, found) in [(last.unwrap(), true), (b"absent", false)] {
+        assert_eq!(c.search(OBJECT + 1, term), Ok(found));
     }
     // The most words that fit, which costs the index the most memory.
     let words = b"a ".repeat(MAX_BYTES / 2);

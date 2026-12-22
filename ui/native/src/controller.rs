@@ -111,8 +111,8 @@ pub enum Status {
     PreviewUnavailable,
     /// Content search is unavailable: the list shows name matches only.
     SearchNamesOnly,
-    /// Protected files are never searched by content, so nothing failed.
-    ProtectedNamesOnly,
+    /// The text of a damaged protected file is unknown, so it is not in the list.
+    DamagedNotSearched,
     /// The system asks the user about a protected file.
     Asking,
     CollectionSavedAssignmentFailed,
@@ -931,15 +931,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         let query = (self.workspace.query, self.workspace.query_len);
         if matches!(
             self.status,
-            Status::SearchNamesOnly | Status::ProtectedNamesOnly
+            Status::SearchNamesOnly | Status::DamagedNotSearched
         ) {
             self.status = self.idle_status;
         }
-        if query.1 > 0 && self.workspace.filter == ListFilter::Projects {
-            if !matches!(self.status, Status::Failed(_)) {
-                self.status = Status::ProtectedNamesOnly;
-            }
-        } else if query.1 > 0 {
+        let protected = self.workspace.filter == ListFilter::Projects;
+        if query.1 > 0 && !protected {
             match self.document.search_filtered(
                 self.workspace.filter,
                 &query.0[..query.1],
@@ -966,9 +963,26 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             self.objects.fill(ListEntry::EMPTY);
         }
-        for entry in &self.unfiltered[..self.unfiltered_count] {
-            if self.workspace.matches(&entry.name[..entry.name_length]) {
-                self.objects[self.object_count] = *entry;
+        for i in 0..self.unfiltered_count {
+            let entry = self.unfiltered[i];
+            let mut found = self.workspace.matches(&entry.name[..entry.name_length]);
+            if !found && protected {
+                let query = &query.0[..query.1];
+                match self.document.search_project(entry.object, query) {
+                    Ok(inside) => found = inside,
+                    Err(StorageError::ProjectDamaged) => {
+                        if !matches!(self.status, Status::Failed(_)) {
+                            self.status = Status::DamagedNotSearched;
+                        }
+                    }
+                    Err(error) => {
+                        self.forget_library();
+                        return Err(self.failed(Error::Storage(error)));
+                    }
+                }
+            }
+            if found {
+                self.objects[self.object_count] = entry;
                 self.object_count += 1;
             }
         }
