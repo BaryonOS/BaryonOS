@@ -52,7 +52,7 @@ One key per project does not fit. A project uses three keys (content, metadata a
 
 - **The volume service cannot limit an endpoint to one existing object.** Its bindings (`Full`, `ReadOnly` and `CreateOnly` in `services/volume/src/service.rs`) apply to a whole domain of eight objects. The project service must therefore enforce the granted object itself, on every request.
 - **Files can still overwrite or delete the stored project bytes**, because it holds a volume endpoint for the same domain. The project's encryption keeps the contents confidential, and authentication detects changed bytes. Neither preserves availability. The rule that Files only lists, renames, moves to Recently deleted and deletes a project is a rule in Files, not an enforced boundary. Enforcing it needs a change in the volume service.
-- **Space.** One object holds at most 65,536 bytes and the whole volume 262,144 bytes. The volume keeps two older versions, so three retained versions of one maximum-size project use 196,608 bytes. A project format limit of 64,896 bytes already applies.
+- **Space.** One object holds at most 65,536 bytes, and a project at most 64,896. The quota is 40 chunks (163,840 bytes) per domain, shared with the user's other documents and their older versions. The volume keeps two older versions and needs room for the new one beside them. A lone project of up to 40,960 stored bytes can therefore always be saved. A larger one can be saved only a few times. After that every save is refused, and the stored project stays unchanged. A host test confirms this.
 - **Messages.** One IPC payload is 256 bytes. The volume protocol carries 160 data bytes in each, so 64 KiB needs 410 messages.
 
 ## Open items
@@ -77,9 +77,15 @@ Files can overwrite or delete project bytes, as described above. This must be cl
 
 The first option gives the clearest boundary. The choice belongs to Builder.
 
-### D. Restart within a session
+**Condition for the product profile:** a corrupt read reported by the volume service must affect only that object. Today it closes the volume client and ends the service instance, so one damaged object makes every project unavailable until a restart. The test profile may keep this behaviour. A project that only fails authentication or format checks already refuses itself alone.
 
-If a later version restarts the service, two limits of the current code need a solution. The random service refuses request numbers that it has already seen, and a new client session starts at 1. A restarted project service can then open projects but not save them while the key service keeps running. A corrupt read also closes the volume client, so one damaged project makes the running instance unusable for the others. Host tests in `sdk/byuf-service` record both.
+### D. Space for larger projects
+
+The quota limit above must be settled before the product profile. Possible answers are a larger quota, dropping the oldest version when space is short, or a lower project size limit. Dropping a version reduces recovery, so it needs a clear message to the user. No option has been measured.
+
+### E. Restart within a session
+
+If a later version restarts the service, one limit of the current code needs a solution. The random service refuses request numbers that it has already seen, and a new client session starts at 1. A restarted project service can then open projects but not save them while the key service keeps running. A host test in `sdk/byuf-service` records this.
 
 ## Verification
 
