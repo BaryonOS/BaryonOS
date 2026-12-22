@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "7e4fa57648c545594bd90574becddc4834836cce",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/future-concepts",
+  "task": "Assess 97 future interaction concepts against the shared future vision and record the result per concept",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: an assessment of design and native state, read from source. No acceptance row changes."
+}

@@ -37,6 +37,15 @@ class VolumeEvidenceParsing(unittest.TestCase):
 class VolumeStageTables(unittest.TestCase):
     """Every gate stage has a feature, a marker, a built case and an allowed parent."""
 
+    def test_optimised_host_checks_keep_assertions_and_overflow_checks(self):
+        tools = Path(__file__).resolve().parents[1] / "tools"
+        tree = ast.parse((tools / "test_volume.py").read_text(encoding="utf-8"))
+        profile = next(ast.literal_eval(node.value) for node in tree.body
+                       if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", None) == "HOST_PROFILE")
+        self.assertEqual(profile, {
+            "CARGO_PROFILE_TEST_OPT_LEVEL": "3", "CARGO_PROFILE_TEST_DEBUG_ASSERTIONS": "true",
+            "CARGO_PROFILE_TEST_OVERFLOW_CHECKS": "true"})
+
     def test_plan_matches_the_runner_tables(self):
         tools = Path(__file__).resolve().parents[1] / "tools"
         tree = ast.parse((tools / "test_volume.py").read_text(encoding="utf-8"))

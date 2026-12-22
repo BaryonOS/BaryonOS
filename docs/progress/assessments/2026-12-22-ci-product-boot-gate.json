@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "c5124cc4443445c97d1fb9a0fb14069a985047ca",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/product-boot-gate",
+  "task": "Run the product boot cases in the signed-updates workflow",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The signed-updates job also runs the 15 product boot cases with an emulated TPM. TEST profiles only. No criterion or acceptance requirement changes."
+}
