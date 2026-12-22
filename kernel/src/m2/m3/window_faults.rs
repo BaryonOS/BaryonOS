@@ -5,7 +5,8 @@
 //! `opt/baryonos/fault`: one to four times "SLOT KIND TICK COUNT" in decimal, with
 //! ";" between them. KIND is 0 for an exit, 1 for an invalid instruction, 2 for
 //! a loop that never answers and 3 for a network device that stops while the
-//! process runs. COUNT is how many successive processes in that slot
+//! process runs. KIND 4, 5 and 6 are the first three again, but wait after TICK
+//! until the process has a random-data request pending. COUNT is how many successive processes in that slot
 //! get the fault. Equal ticks give failures at the same time. Without the item
 //! no fault happens, and only a virtual machine has it. The item outlives a reset,
 //! so after an automatic restart the same fault comes again at the same tick.
@@ -76,7 +77,7 @@ fn load() {
         .unwrap_or_else(|| fail(b"FAULT_PLAN"));
     let mut cells = PLANS.iter();
     for part in text.split(|b| *b == b';') {
-        let plan = parse(part).filter(|[slot, kind, ..]| *slot < SLOTS as u64 && *kind <= 3);
+        let plan = parse(part).filter(|[slot, kind, ..]| *slot < SLOTS as u64 && *kind <= 6);
         let (Some(plan), Some(cell)) = (plan, cells.next()) else {
             fail(b"FAULT_PLAN")
         };
@@ -135,6 +136,7 @@ fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
         || s.ticks < tick
         || s.processes[slot].status != Status::Ready
         || s.processes[slot].pid == last_pid
+        || kind & 4 != 0 && !keyring::entropy_pending(s.processes[slot].pid)
     {
         return;
     }
@@ -144,6 +146,7 @@ fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
         print_number(b"RECOVERY:T0:", slot as u64);
         return network::fail_device(s.ticks);
     }
+    let kind = kind & 3;
     let target = match kind {
         0 => find(s, slot, |a, b| (a, b) == (0xcd, 0x80)),
         1 => find(s, slot, |a, b| (a, b) == (0x0f, 0x0b)),
