@@ -181,8 +181,9 @@ magick share.png -strip -sampling-factor 4:4:4 -quality 90 docs/pages/assets/sha
 
 A page names it with an absolute address in `og:image`, with
 `og:image:width` 1200, `og:image:height` 630 and `og:image:alt` "Baryon OS".
-The lockup inside `share.svg` is a copy of `lockup-dark.svg`; when the lockup
-changes, the copy changes with it.
+The lockup inside `share.svg` is a copy of the site's
+`docs/pages/assets/lockup-dark.svg`; when that lockup changes, the copy changes
+with it.
 
 **The four states of a claim.** The site says of each claim how far it is:
 Demonstrated, Experimental, Planned or Long-term direction. The word carries
@@ -194,10 +195,18 @@ dashed ring. Use it as
 <strong class="status-mark" data-status="demonstrated">Demonstrated</strong>
 ```
 
-with `experimental`, `planned` and `direction` for the other three. The mark is
-drawn by `site.css`, takes the colour of the text, and keeps its four shapes in
-forced colours. It is not a button, has no background tile, and never stands
-without its word.
+with `experimental`, `planned` and `direction` for the other three. Any other
+value draws no mark. The mark is drawn by `site.css` and takes the colour of
+the text; one rule is there to keep the four shapes in forced colours, and one
+to keep the fills in print. Use it in running text, a list or a table, at 14 px
+or larger, not inside a heading or the title of a card. It is not a button, has
+no background tile, and never stands without its word. A long word may wrap;
+the mark stays before its first word.
+
+**A site without a mark of its own.** A site of the family that has no mark
+yet, such as the Autoference site, shows its name as text in the place of the
+lockup: `<a class="brand brand-name" href="/">Autoference <small>by Baryon
+OS</small></a>`. It never borrows the Baryon OS lockup as its own.
 
 ## 7. Regeneration
 
