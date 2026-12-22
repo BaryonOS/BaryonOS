@@ -63,19 +63,15 @@ impl<L: Link> Client<'_, L> {
         self.call(h, data)?.ok()
     }
     fn save(&mut self, revision: u64) -> Option<()> {
-        for (part, data) in [
-            (part::MARKDOWN, text(revision).as_bytes()),
-            (part::INDEX, b"revision\t1\n"),
-        ] {
-            for (i, chunk) in data.chunks(DATA).enumerate() {
-                let h = Header {
-                    part,
-                    total: data.len() as u32,
-                    offset: (i * DATA) as u32,
-                    ..of(op::PUT)
-                };
-                self.must(h, chunk)?;
-            }
+        let data = text(revision);
+        for (i, chunk) in data.as_bytes().chunks(DATA).enumerate() {
+            let h = Header {
+                part: part::MARKDOWN,
+                total: data.len() as u32,
+                offset: (i * DATA) as u32,
+                ..of(op::PUT)
+            };
+            self.must(h, chunk)?;
         }
         self.must(of(op::SAVE), b"")?;
         (self.revision == revision).then_some(())

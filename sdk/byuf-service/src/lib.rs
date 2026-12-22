@@ -4,9 +4,9 @@
 //! (ADR-BYUF-PROJECT-SERVICE-20261222). One client, one open project, and the
 //! trusted shell that confirms a restore. The process around this crate owns the endpoints, the wait loop and restarts.
 extern crate alloc;
-pub mod wire;
+pub use byuf_client::wire;
 
-use alloc::string::String;
+use alloc::{string::String, vec::Vec};
 use baryon_format::{Bytes, Error as Format};
 use byuf_project::{file_name, Broker, Error, Part, Parts, RecoveryGrant, MAX_BYTES};
 use nieuw_os_catalog_client::Transport as Volume;
@@ -34,7 +34,7 @@ struct Open {
     revision: u64,
     /// Present until the first successful save.
     title: Option<String>,
-    staged: [Option<Staged>; 3],
+    staged: [Option<Staged>; 2],
     /// The authenticated part that READ is returning in chunks.
     reading: Option<(u8, Bytes)>,
 }
@@ -60,6 +60,48 @@ fn readable(p: u8) -> Result<Part> {
         part::PNG => Ok(Part::Png),
         _ => Err(Status::Invalid),
     }
+}
+/// Every word of the text once, in lower case, with its number of uses.
+fn index(text: &str) -> Result<Bytes> {
+    let room = |n| {
+        let mut b = Bytes::default();
+        b.try_reserve_exact(n).map_err(|_| Status::Unavailable)?;
+        Ok(b)
+    };
+    // Enough for every lower case form, so growing leaves no copy behind.
+    let mut lower = room(text.len() * 3 / 2 + 1)?;
+    for word in text.split(|c: char| !c.is_alphanumeric()) {
+        for c in word.chars().flat_map(char::to_lowercase) {
+            lower.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+        // A lower case form can hold a mark that is not alphanumeric itself.
+        lower.push(b'\n');
+    }
+    let lower = core::str::from_utf8(&lower).map_err(|_| Status::Invalid)?;
+    let mut words: Vec<&str> = Vec::new();
+    let all = || lower.lines().filter(|w| !w.is_empty());
+    words
+        .try_reserve_exact(all().count())
+        .map_err(|_| Status::Unavailable)?;
+    words.extend(all());
+    words.sort_unstable();
+    let uses = || words.chunk_by(|a, b| a == b);
+    // A tab, at most five digits and a newline for each word.
+    let mut out = room(uses().map(|w| w[0].len() + 7).sum::<usize>().max(4))?;
+    for w in uses() {
+        out.extend_from_slice(w[0].as_bytes());
+        out.extend_from_slice(alloc::format!("\t{}\n", w.len()).as_bytes());
+    }
+    if out.is_empty() {
+        // The format has no empty index, and SEARCH refuses this as a word.
+        out.extend_from_slice(b"-\t0\n");
+    }
+    Ok(out)
+}
+fn word(data: &[u8]) -> Result<String> {
+    let word = text(data)?;
+    let whole = word.chars().all(char::is_alphanumeric);
+    whole.then(|| word.to_lowercase()).ok_or(Status::Invalid)
 }
 fn text(data: &[u8]) -> Result<&str> {
     core::str::from_utf8(data)
@@ -277,7 +319,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             }
             op::SEARCH => {
                 self.stored(h)?;
-                let found = self.broker.search(&mut self.doc, text(data)?);
+                let found = self.broker.search(&mut self.doc, &word(data)?);
                 reply.total = self.done(found)?.into();
             }
             op::RESTORE => {
@@ -359,7 +401,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             object,
             revision,
             title,
-            staged: [None, None, None],
+            staged: [None, None],
             reading: None,
         });
         Ok(())
@@ -519,12 +561,9 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     /// The staged parts are used once. The client keeps its input until `Ok`.
     fn save(&mut self, rng: &mut impl FnMut(&mut [u8]) -> Core<()>) -> Result<()> {
         let open = self.open.as_mut().ok_or(Status::Stale)?;
-        let [markdown, png, index] = core::mem::take(&mut open.staged);
-        // The index follows the text, so one cannot be stored without the other.
-        let (Some(markdown), Some(index)) = (markdown, index) else {
-            return Err(Status::Invalid);
-        };
-        if [Some(&markdown), png.as_ref(), Some(&index)]
+        let [markdown, png] = core::mem::take(&mut open.staged);
+        let markdown = markdown.ok_or(Status::Invalid)?;
+        if [Some(&markdown), png.as_ref()]
             .into_iter()
             .flatten()
             .any(|s| s.data.len() != s.total)
@@ -532,6 +571,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             return Err(Status::Invalid);
         }
         let (object, title) = (open.object, open.title.clone());
+        let text = core::str::from_utf8(&markdown.data).map_err(|_| Status::Invalid)?;
         let png = match png {
             Some(new) => new.data,
             None if title.is_some() => Bytes::default(),
@@ -544,7 +584,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         let parts = Parts {
             markdown: &markdown.data,
             png: &png,
-            index: &index.data,
+            index: &index(text)?,
         };
         let saved = match &title {
             Some(title) => self.broker.create(&mut self.doc, title, parts, rng),

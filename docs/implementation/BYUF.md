@@ -101,7 +101,7 @@ release acceptance retain their separate evidence requirements.
   running key service it can read but not save, because the random service
   refuses reused request numbers.
   A project that fails authentication refuses only itself. The heap peak for
-  a maximum-size project was 646,012 bytes on the host, during a restore,
+  a maximum-size project was 820,298 bytes on the host, during a save,
   without the three volume buffers and the stack. Create, save and restore
   refuse a project above 64,896 stored bytes. Projects have a volume domain of
   their own with room for eight projects of that size, two older versions of
@@ -134,6 +134,13 @@ release acceptance retain their separate evidence requirements.
   space, but the encrypted bytes stay on the disk until that space is used
   again. A list entry is not authenticated, except for the project that is
   open. The shell may list, and nothing else besides approving a restore.
+- The service makes the search index from the text at every save: each word
+  once, in lower case. The two therefore always belong together, and the index
+  counts toward the size limit. A search takes one whole word in any case.
+- [`byuf-client`](../../sdk/byuf-client/src/lib.rs) is the side of Files. It has
+  no cryptography, keys or allocation. When the service has ended or was never
+  there, every call returns `Gone` and Files keeps its own list. A change
+  without a reply is reported as uncertain and is never repeated.
 - The service does not export. Files writes the exported copy itself after the
   user confirmed in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,

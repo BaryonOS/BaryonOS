@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 baryon-format = {path="../baryon-format"}
+byuf-client = {path="../byuf-client"}
 byuf-project = {path="../byuf-project"}
 nieuw-os-catalog-client = {path="../catalog-client"}
 nieuw-os-document-session = {path="../document-session"}
