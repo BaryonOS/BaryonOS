@@ -75,6 +75,8 @@ jobs:
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          swtpm: 'true'
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict
       - name: Fetch locked dependencies before offline TEST builds
@@ -97,6 +99,13 @@ jobs:
         run: |
           set -o pipefail
           python3 -B -u tools/run_policy_ingress.py 2>&1 | tee build/policy-ingress.txt
+      - name: Product TPM modes and signed recovery slots in the loader (14 cases, emulated TPM)
+        # The runner clears build/run/product-boot. Every store takes about 100 MB; df shows what is left.
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
+          df -h .
       - name: Preserve compact evidence and report archive availability
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -116,6 +125,9 @@ jobs:
             build/policy-ingress.txt
             build/run/policy-ingress/*.json
             build/run/policy-ingress/run/*/serial.txt
+            build/product-boot.txt
+            build/run/product-boot/*.json
+            build/run/product-boot/run/*/serial.txt
 
   b04-secure-boot-test:
     # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
