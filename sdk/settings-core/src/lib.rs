@@ -6,14 +6,16 @@
 
 use sha2::{Digest, Sha256};
 
-/// Newest supported schema. Records without a right primary button still use schema 3.
-pub const SCHEMA_VERSION: u32 = 4;
+/// Newest supported schema. A record uses the oldest schema that can hold it.
+pub const SCHEMA_VERSION: u32 = 5;
 /// Schema 1 has no contrast byte; it decodes as `Contrast::Standard`.
 const SCHEMA_V1: u32 = 1;
 /// Schema 2 has no pointer bytes; they decode as the defaults.
 const SCHEMA_V2: u32 = 2;
 /// Schema 3 defines only the keep-visible bit in the pointer flags.
 const SCHEMA_V3: u32 = 3;
+/// Schema 4 adds only the right-primary bit to those flags.
+const SCHEMA_V4: u32 = 4;
 pub const SLOT_LEN: usize = 96;
 pub const MIN_TEXT_SCALE_PERCENT: u16 = 75;
 pub const MAX_TEXT_SCALE_PERCENT: u16 = 300;
@@ -44,6 +46,60 @@ pub enum PointerSize {
     ExtraLarge,
 }
 
+/// Selectable idle minutes before the session locks; the first is the default.
+/// The longest is over ten times the default (ACCESSIBILITY-MATRIX.md, input timing).
+pub const LOCK_MINUTES: [u8; 4] = [5, 15, 60, 1];
+/// Selectable idle minutes before the screen goes black; 0 (the default) is never.
+pub const BLANK_MINUTES: [u8; 5] = [0, 1, 5, 15, 60];
+
+/// Two independent idle timers, stored as positions in the lists above.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Timers {
+    lock: u8,
+    blank: u8,
+}
+
+impl Timers {
+    /// Lock after five minutes, never blank.
+    pub const DEFAULT: Self = Self { lock: 0, blank: 0 };
+
+    /// Canonical six bits: blank position in 0-2, lock position in 3-5.
+    pub const fn bits(self) -> u8 {
+        self.blank | self.lock << 3
+    }
+
+    /// Strict inverse of `bits`; an unknown position is refused.
+    pub const fn from_bits(bits: u8) -> Option<Self> {
+        let (blank, lock) = (bits & 7, bits >> 3);
+        if blank as usize >= BLANK_MINUTES.len() || lock as usize >= LOCK_MINUTES.len() {
+            return None;
+        }
+        Some(Self { lock, blank })
+    }
+
+    pub const fn lock_minutes(self) -> u8 {
+        LOCK_MINUTES[self.lock as usize]
+    }
+
+    pub const fn blank_minutes(self) -> u8 {
+        BLANK_MINUTES[self.blank as usize]
+    }
+
+    pub const fn next_lock(self) -> Self {
+        Self {
+            lock: (self.lock + 1) % LOCK_MINUTES.len() as u8,
+            ..self
+        }
+    }
+
+    pub const fn next_blank(self) -> Self {
+        Self {
+            blank: (self.blank + 1) % BLANK_MINUTES.len() as u8,
+            ..self
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Settings {
     theme: Theme,
@@ -53,6 +109,7 @@ pub struct Settings {
     pointer_size: PointerSize,
     keep_pointer_visible: bool,
     right_primary: bool,
+    timers: Timers,
 }
 
 impl Settings {
@@ -75,6 +132,7 @@ impl Settings {
             pointer_size: PointerSize::Standard,
             keep_pointer_visible: false,
             right_primary: false,
+            timers: Timers::DEFAULT,
         })
     }
 
@@ -105,6 +163,14 @@ impl Settings {
 
     pub const fn right_primary(self) -> bool {
         self.right_primary
+    }
+
+    pub const fn with_timers(self, timers: Timers) -> Self {
+        Self { timers, ..self }
+    }
+
+    pub const fn timers(self) -> Timers {
+        self.timers
     }
 
     pub const fn with_contrast(self, contrast: Contrast) -> Self {
@@ -329,7 +395,9 @@ fn encode_settings(settings: Settings) -> [u8; 8] {
         PointerSize::Large => 1,
         PointerSize::ExtraLarge => 2,
     };
-    bytes[6] = u8::from(settings.keep_pointer_visible) | u8::from(settings.right_primary) << 1;
+    bytes[6] = u8::from(settings.keep_pointer_visible)
+        | u8::from(settings.right_primary) << 1
+        | settings.timers.bits() << 2;
     bytes
 }
 
@@ -344,23 +412,25 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
     // mean the defaults.
     let contrast = match (version, bytes[4]) {
         (_, 0) => Contrast::Standard,
-        (SCHEMA_V2 | SCHEMA_V3 | SCHEMA_VERSION, 1) => Contrast::High,
+        (SCHEMA_V2.., 1) => Contrast::High,
         _ => return None,
     };
     let pointer_size = match (version, bytes[5]) {
         (_, 0) => PointerSize::Standard,
-        (SCHEMA_V3 | SCHEMA_VERSION, 1) => PointerSize::Large,
-        (SCHEMA_V3 | SCHEMA_VERSION, 2) => PointerSize::ExtraLarge,
+        (SCHEMA_V3.., 1) => PointerSize::Large,
+        (SCHEMA_V3.., 2) => PointerSize::ExtraLarge,
         _ => return None,
     };
     let allowed_flags = match version {
-        SCHEMA_VERSION => 0b11,
+        SCHEMA_VERSION => 0xff,
+        SCHEMA_V4 => 0b11,
         SCHEMA_V3 => 0b01,
         _ => 0,
     };
     if bytes[1] > 1 || bytes[6] & !allowed_flags != 0 || bytes[7] != 0 {
         return None;
     }
+    let timers = Timers::from_bits(bytes[6] >> 2)?;
     Settings::new(
         theme,
         u16::from_le_bytes([bytes[2], bytes[3]]),
@@ -372,6 +442,7 @@ fn decode_settings(bytes: &[u8], version: u32) -> Option<Settings> {
             .with_contrast(contrast)
             .with_pointer(pointer_size, bytes[6] & 1 != 0)
             .with_right_primary(bytes[6] & 2 != 0)
+            .with_timers(timers)
     })
 }
 
@@ -379,12 +450,15 @@ fn encode(record: Record) -> [u8; SLOT_LEN] {
     let mut bytes = [0; SLOT_LEN];
     bytes[..8].copy_from_slice(MAGIC);
     // Older readers reject either slot with an unknown schema, even the inactive one.
-    let version =
-        if record.current.right_primary || record.previous.is_some_and(Settings::right_primary) {
-            SCHEMA_VERSION
-        } else {
-            SCHEMA_V3
-        };
+    let needs =
+        |test: fn(Settings) -> bool| test(record.current) || record.previous.is_some_and(test);
+    let version = if needs(|settings| settings.timers != Timers::default()) {
+        SCHEMA_VERSION
+    } else if needs(Settings::right_primary) {
+        SCHEMA_V4
+    } else {
+        SCHEMA_V3
+    };
     bytes[8..12].copy_from_slice(&version.to_le_bytes());
     bytes[12] = u8::from(record.previous.is_some());
     bytes[16..24].copy_from_slice(&record.generation.to_le_bytes());
@@ -405,7 +479,7 @@ fn probe(bytes: &[u8; SLOT_LEN]) -> Result<Probe, Error> {
         return Ok(Probe::Bad);
     }
     let version = u32::from_le_bytes(bytes[8..12].try_into().map_err(|_| Error::Corrupt)?);
-    if !matches!(version, SCHEMA_V1 | SCHEMA_V2 | SCHEMA_V3 | SCHEMA_VERSION) {
+    if !matches!(version, SCHEMA_V1..=SCHEMA_VERSION) {
         return Err(Error::UnsupportedVersion);
     }
     let generation = u64::from_le_bytes(bytes[16..24].try_into().map_err(|_| Error::Corrupt)?);
