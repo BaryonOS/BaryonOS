@@ -30,6 +30,8 @@ version = "0.1.0"
 name = "auth-core"
 version = "0.1.0"
 dependencies = [
+ "keyring-core",
+ "nieuw-os-tpm-crb",
  "subtle",
  "zeroize",
 ]

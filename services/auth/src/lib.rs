@@ -17,6 +17,7 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
+pub mod protector;
 pub mod wire;
 
 use subtle::{Choice, ConstantTimeEq};
