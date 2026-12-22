@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "bc83be18c8f259221e21bb83b1fc7cf51659e9d5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sheets-frozen-header",
+  "task": "Keep the header row and first column of a table in view while the rest scrolls.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A small addition to an existing sample application, with host tests and one native virtual machine run in which the table does not scroll. No criterion is accepted."
+}
