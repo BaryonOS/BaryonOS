@@ -355,6 +355,9 @@ class WorkflowContractTests(unittest.TestCase):
                 ".github/workflows/ci.yml": {
                     "ignore": ['unknown permission scope "code-quality"'],
                 },
+                ".github/workflows/merge-queue-cleanup.yml": {
+                    "ignore": ['unexpected key "cache-mode" for "job" section'],
+                },
                 ".github/workflows/security-alerts.yml": {
                     "ignore": ['unknown permission scope "vulnerability-alerts"'],
                 },

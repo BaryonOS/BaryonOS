@@ -453,6 +453,61 @@ class MergeGroupPriorityTests(TestCase):
         self.assertEqual(text.count("(dry run)"), 2)
         self.assertIn("deferred 1, resumed 1 (dry run, planned only)", lines[-1])
 
+    def restart(self, api, run_ids=(900,)):
+        self.sleeps = []
+        return list(cleanup.restart_unrecorded(REPO, list(run_ids), api.get, api.post, sleep=self.sleeps.append))
+
+    def test_an_unrecorded_deferral_is_restarted_and_reported(self):
+        api = FakeApi()
+        api.add(pr_run(900, status="completed", conclusion="cancelled"), [], recorded=False)
+        line, = self.restart(api)
+        self.assertRegex(line, r"^::error::.*run 900 was not recorded; restarted\.$")
+        self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/900/rerun"])
+
+    def test_a_recorded_deferral_is_left_to_the_resume_pass(self):
+        api = FakeApi()
+        api.add(pr_run(900, status="completed", conclusion="cancelled"), [])
+        self.assertEqual(self.restart(api), [])
+        self.assertEqual(api.posts, [])
+
+    def test_an_unrecorded_run_is_not_restarted_for_an_older_head_or_another_conclusion(self):
+        for change in ({"sha": OLD_HEAD}, {"conclusion": "success"}, {"closed": True}):
+            with self.subTest(change):
+                api = FakeApi()
+                if change.pop("closed", False):
+                    api.pulls[7]["state"] = "closed"
+                api.add(pr_run(900, **{"status": "completed", "conclusion": "cancelled", **change}),
+                        [], recorded=False)
+                line, = self.restart(api)
+                self.assertIn("check it by hand", line)
+                self.assertEqual(api.posts, [])
+
+    def test_an_unrecorded_run_waits_for_its_cancellation(self):
+        api = FakeApi()
+        done = pr_run(900, status="completed", conclusion="cancelled")
+        api.add(done, [], recorded=False)
+        api.overrides[f"{PREFIX}/actions/runs/900"] = lambda _, count: (
+            {**done, "status": "in_progress", "conclusion": None} if count == 1 else done)
+        self.restart(api)
+        self.assertEqual(api.posts, [f"{PREFIX}/actions/runs/900/rerun"])
+        # Two late listings of the record, then one wait for the cancellation.
+        self.assertEqual(self.sleeps, [cleanup.QUEUE_REREAD_SECONDS] * 3)
+
+    def test_unfinished_cancellations_share_one_wait(self):
+        api = FakeApi()
+        for run_id in (900, 901, 902):
+            api.add(pr_run(run_id, status="in_progress", conclusion=None), [], recorded=False)
+        lines = self.restart(api, (900, 901, 902))
+        self.assertEqual(len(lines), 3)
+        self.assertEqual(api.posts, [])
+        self.assertEqual(len(self.sleeps), 2 + cleanup.QUEUE_LISTING_READS)
+
+    def test_jobs_held_back_by_their_own_workflow_do_not_count_as_waiting(self):
+        api = FakeApi(wait_minutes=12)
+        self.assertGreater(cleanup.queue_wait(api.get, REPO, api.queue, NOW), cleanup.PRIORITY_WAIT)
+        api.queue[0]["path"] = ".github/workflows/component-leaves.yml"
+        self.assertEqual(cleanup.queue_wait(api.get, REPO, api.queue, NOW), timedelta(0))
+
     def test_priority_is_off_unless_requested(self):
         api = FakeApi(10)
         api.add(pr_run(1), [job()])
