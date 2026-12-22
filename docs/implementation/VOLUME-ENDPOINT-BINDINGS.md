@@ -346,7 +346,32 @@ never keeps the requests of Files or init out of their own queues. The apps do
 share one queue, so one app can keep the requests of the other out. The service
 tries once to deliver a reply to an app, so an app that does not read its
 replies cannot hold up Files.
-No kernel profile fills these words yet.
+
+`kernel/src/m2/m3/window_documents.rs` fills these words in every image with
+document apps (`native-window-session-apps` and the profiles on top of it):
+
+| Page | Words | Meaning |
+|---|---|---|
+| Volume service | 80, 72 | the second ingress, and the reply to it: init |
+| Volume service | 104 | 2: only domain 1, init, may close the volume |
+| Volume service | 432; 400, 408; 416, 424 | the ingress of the apps; reply and number of each app |
+| Init | 608, 616, 624, 664 | request, answer, number of the service, epoch |
+| Init | 704, 712 | the place of each document app in init's list of apps, plus one; 0: none |
+| Document app | 720, 728, 736, 744, 752 | request, answer, number of the service, epoch, its number as a document app |
+| Files | 720 | one bit for each document app of this image |
+
+Every ingress of the service refuses a message that carries a capability, in the
+kernel. An answer reaches an app on an endpoint of its own, to which only the
+service can send. With these four ingresses the service owns as many endpoints
+as one process may, so an image cannot hold document apps and the key state of
+protected projects; the build refuses it.
+
+Init ends the right of an app when it sees that the app has ended, and closes
+the volume before the power goes off. Both wait at most two seconds for an
+answer, and a failure stops nothing: the number of the ended app is never used
+again, and a confirmed save is on the disk already. The epoch is the same number
+at every start of the machine, which is enough while the service starts once
+per start, together with all its clients (5.3).
 
 ### 5.3 A client that starts again *[design, not built]*
 

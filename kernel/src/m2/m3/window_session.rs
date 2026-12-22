@@ -8,6 +8,9 @@ use capability_core::{
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 use system_journal::ServiceIdentity;
+#[cfg(feature = "native-window-session-apps")]
+#[path = "window_documents.rs"]
+mod documents;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
@@ -398,9 +401,16 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
     }
 }
 fn channel(e: &mut Engine, owner: u64, sender: u64) -> (u64, u64) {
-    let root = e
-        .create_endpoint(owner)
-        .expect("preflighted window endpoint");
+    let root = e.create_endpoint(owner);
+    ends(e, root, owner, sender)
+}
+/// The same, but the kernel refuses every message that carries a capability.
+fn plain_channel(e: &mut Engine, owner: u64, sender: u64) -> (u64, u64) {
+    let root = e.create_capless_endpoint(owner);
+    ends(e, root, owner, sender)
+}
+fn ends(e: &mut Engine, root: Result<u64, Error>, owner: u64, sender: u64) -> (u64, u64) {
+    let root = root.expect("preflighted window endpoint");
     let rx = e.derive(owner, root, RECV).unwrap();
     let tx = e.bootstrap_delegate(owner, root, sender, SEND).unwrap();
     e.close(owner, root).unwrap();
@@ -470,7 +480,7 @@ pub(super) fn manifest(s: &mut State) {
         observe
     });
     let (doc_reply, volume_reply) = channel(e, app, volume);
-    let (doc_ingress, app_document) = channel(e, volume, app);
+    let (doc_ingress, app_document) = plain_channel(e, volume, app);
     let root = e.create_endpoint(volume).unwrap();
     let other_doc = e.derive(volume, root, RECV).unwrap();
     e.close(volume, root).unwrap();
@@ -687,6 +697,8 @@ pub(super) fn manifest(s: &mut State) {
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
     settings::manifest(s);
+    #[cfg(feature = "native-window-session-apps")]
+    documents::manifest(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s, registry_root);
     // The product gate asserts the loader's selected mode, so a fallback to
@@ -1437,6 +1449,8 @@ pub(super) fn poll(s: &mut State) {
     net::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "native-window-session-apps")]
+    documents::poll(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::poll(s);
     #[cfg(feature = "test-window-session-projects-end")]
