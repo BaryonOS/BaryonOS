@@ -407,7 +407,8 @@ fn a_side_that_cannot_be_read_is_not_an_empty_side() {
             part.copy_from_slice(&long[offset..offset + part.len()]);
         })
         .unwrap();
-    assert_eq!(host.read(0), Err(DAMAGED));
+    // A newer release can store a longer side: no revision to replace it with.
+    assert_eq!(host.read(0), Err(FAILED));
     // A read that can still succeed later does not call for a replacement.
     assert_eq!(host.write(1, 0, &[1]), (DONE, 1));
     for operation in [wire::STAT, wire::READ] {

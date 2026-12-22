@@ -102,8 +102,9 @@ impl<T: Transport> VolumeMedia<T> {
             Err(_) => return Err((Fault::Failed, 0)),
         };
         let damaged = (Fault::Damaged, stat.revision);
-        // The reported length is untrusted service output.
-        let data = output.get_mut(..stat.length).ok_or(damaged)?;
+        // Longer than any side of this version: a newer release can have stored
+        // it, so it is not called damaged and nothing replaces it.
+        let data = output.get_mut(..stat.length).ok_or((Fault::Failed, 0))?;
         let read = self
             .client
             .read(object, stat.revision, stat.length, |offset, bytes| {
