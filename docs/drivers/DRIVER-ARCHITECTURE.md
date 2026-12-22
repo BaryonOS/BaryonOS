@@ -292,6 +292,11 @@ One interface serves all drivers. It extends the lease model; it is not a second
 | Reset | Kernel | Works without help from the driver: bus mastering off and read back, mapping removed and invalidation completed, then the reset of the device family |
 | Release | Kernel, at process end | Part of `Engine::exit`, in the order of the [contract](../implementation/SERVICE-STATE-CONTRACT.md#rules) |
 
+The first driver process requires an active domain and does not start without one.
+Without a domain the driver stays in the kernel as it is today, under the policy of
+the hardware profile. A driver process on a machine without an IOMMU needs its own decision, because its
+device would need physical addresses, which rule 3 keeps out of the driver.
+
 The client side keeps the operations that exist now: for the network send,
 completion, receive and link state, with a ticket per request. The transport under
 them changes from a kernel call to a channel, so the network service keeps its logic.
@@ -322,7 +327,9 @@ nothing copied from old memory. The service above it is not replaced with it.
 
 Without an IOMMU the fifth row does not exist: the fault is not seen, and memory may
 already be damaged. The kernel then cannot claim that the rest of the system is
-intact, and the [isolation table](#what-isolation-may-be-claimed) applies.
+intact, and the [isolation table](#what-isolation-may-be-claimed) applies. Under
+[the interface](#the-interface) no driver process starts on such a machine, so this
+case concerns a driver that is still in the kernel.
 
 Effect for each client:
 
