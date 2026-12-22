@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "c21b25d965b700e16026402dd7651f2abdada1e5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/horizon-1-2",
+  "task": "Compare an earlier version with the current text before restoring it",
+  "criteria": [
+    "A04",
+    "U04"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The Files history screen shows the current text and the chosen earlier version beside each other, differences first, readable by keyboard and in the semantic tree; a file that changed after the comparison is compared again instead of restored. Host tests and a local native run of the new versions case pass. No criterion is accepted by this: A04 and U04 stay open, and there is no hosted native gate, hardware or user evidence for the comparison."
+}

@@ -43,6 +43,54 @@ IME and a native screen reader remain separately unproven.
   be shown as successful only after a confirmed service operation.
 - Alt+H opens history. Restore reads an existing version and creates
   a new revision; it does not replace evidence of the previous revision.
+  The chosen version is first compared with the current text; see
+  [Comparison before restore](#comparison-before-restore).
+
+## Comparison before restore
+
+Added on 22 December 2026 for Horizon 1.2. The history screen shows the current
+text and the chosen earlier version beside each other, so that a restore is
+decided on what it changes. `ui/native/src/compare.rs` compares the two texts
+line by line and lays the result out in pages of at most twelve visual lines.
+
+- The differences come first, each under a caption that names the line and the
+  kind of difference: changed, only in the current text, or only in the
+  proposed text. The whole text follows in reading order. Both texts are
+  covered completely; the earlier preview stopped after 2048 bytes.
+- Below an inner width of 496 logical pixels the two columns are stacked, with
+  "Current" and "Proposed" in front of the lines. Both layouts show the same
+  lines and captions in the same order.
+- PgUp and PgDn page through the comparison. Two buttons beside the title do
+  the same for a pointer; they are in the Tab order and in the semantic tree.
+  Each caption and each side of a line is a semantic text node, so a
+  difference is never carried by colour or position alone.
+- Restore is available only while a version is shown, and it restores that
+  version. The storage layer records which version it read last
+  (`DocumentSession::viewed_history`); without one, a restore is refused.
+- A file that changed after the comparison is not restored. The app loads the
+  file as it is now, selects the same earlier version by its revision,
+  compares again and says so. The decision then starts again.
+- Selecting another version or leaving the screen erases the earlier text from
+  the staging buffer.
+
+Limits: the comparison works on whole lines, and a run of more than 32 added or
+removed lines shows as changed lines. The smallest window, 320 by 240 logical
+pixels, shows one line per page. Paging is not announced to a screen reader.
+Protected project files do not use this screen yet. The volume keeps two
+earlier versions, and the screen states this.
+
+Native evidence: `tools/run_materiaal_probe.py --case versions` continues the
+disk of a passing `normal` run with real keys. It saves a changed text and then
+the first text again, opens history, restores the earlier version, opens
+history once more and restores again. The harness checks the screen, the
+unsaved state and the text after every step from the serial snapshots, and then
+reads the disk image. A restore is a new revision; it takes the restored
+version out of the history and puts the replaced one in. After two restores the
+image therefore holds the first text as revision 5, the changed text as
+revision 4 and the first text of revision 1. The hosted workflow runs the
+`normal` case only; the `versions` case is a local run until the workflow
+includes it. It does not show the comparison to a person, and it is no
+accessibility or hardware evidence.
 
 <a id="dienstgrens"></a>
 
@@ -146,3 +194,13 @@ places every section below 2 GiB. On the same source the RX code goes from
 Two clean builds are identical. The deepest call path, by adding up the frames
 in the binary, goes from 61,544 to 60,464 bytes of the 64 KiB stack; indirect
 calls are not part of that count.
+
+The comparison of 22 December 2026 adds about 9 KiB of code where
+3,791 bytes were free. The budget stays 176 KiB. Two changes to existing
+code return slightly more than that: the semantic tree passes the fields of a node to one
+shared function instead of a closure that stored them twice at each of its 41
+calls, and the layout is borrowed where it was copied. The app now measures
+175,930 bytes, which leaves 4,294. Counted per function as return address,
+saved registers and frame, the deepest path over direct calls goes from
+26,576 to 27,216 bytes; indirect calls are not followed, so this figure
+is not comparable with the count above.
