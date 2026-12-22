@@ -120,7 +120,7 @@ jobs:
           gate = os.environ["PILOT_GATE"]
           root = Path(os.environ["NOS_BUILD_DIR"])
           patterns = {
-              "system": ("run/system-*/result.json", 2, "system-gate.json"),
+              "system": ("run/system-*/result.json", 6, "system-gate.json"),
               "volume": ("run/volume-*/result.json", 54, "volume-gate.json"),
               "window": ("window-session-report.json", 1, None),
           }

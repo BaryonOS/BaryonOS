@@ -134,17 +134,19 @@ jobs:
       - name: Real scene and protocol host checks
         run: |
           # Pixel-heavy host tests dominate this job. Keep test assertions and overflow checks.
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
             cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host.txt"
           cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy.txt"
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
             cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
           cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
           cargo +1.100.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
           cargo +1.100.0 test --offline --locked --manifest-path ui/surface-protocol/Cargo.toml --features client 2>&1 | tee "$CI_EVIDENCE_DIR/surface-host.txt"
-          cargo +1.100.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host.txt"
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+            cargo +1.100.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host.txt"
           for crate in materiaal calculator; do
-            cargo +1.100.0 test --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-host.txt"
+            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.100.0 test --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-host.txt"
             cargo +1.100.0 clippy --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-clippy.txt"
             cargo +1.100.0 fmt --manifest-path "sdk/examples/$crate/Cargo.toml" -- --check
           done
@@ -364,7 +366,7 @@ jobs:
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           assert report["scale"] == int(os.environ["NOS_WINDOW_SCALE"])
           assert report["native_scale200_gate"] is (report["scale"] == 2)
-          volume = Path(report["run_directory"]) / "volume.img"
+          volume = Path(report["run_directory"]).resolve() / "volume.img"
           with volume.open("rb") as image:
               digest = hashlib.file_digest(image, "sha256").hexdigest()
           (Path(os.environ["CI_EVIDENCE_DIR"]) / "native-volume.sha256").write_text(

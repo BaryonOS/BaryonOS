@@ -41,3 +41,7 @@ required-features = ["l2-install"]
 [[test]]
 name = "search"
 required-features = ["content-search"]
+
+[lints.rust]
+# cargo-llvm-cov sets it; tests/crash.rs is left out of the coverage run.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }

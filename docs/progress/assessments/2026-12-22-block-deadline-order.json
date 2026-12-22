@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "0b04b42faba7bc5cca8314c35b599cecb0eb75d7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/block-deadline-order",
+  "task": "Poll block completions before judging the deadline in M5, M6, M6c, volume, update and AI",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The M5, M6, M6c, volume, update and AI artifact block brokers take a completion that is already in the used ring before they judge the deadline, as M6b does. Deadlines and errors for unanswered requests are unchanged. No criterion or acceptance requirement changes."
+}

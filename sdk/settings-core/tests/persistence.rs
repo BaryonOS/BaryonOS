@@ -1,6 +1,7 @@
 use nieuw_os_settings_core::{
     Contrast, Error, MediaError, PointerSize, Settings, SettingsMedia, SettingsStore, Theme,
-    MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT, SCHEMA_VERSION, SLOT_LEN,
+    Timers, BLANK_MINUTES, LOCK_MINUTES, MAX_TEXT_SCALE_PERCENT, MIN_TEXT_SCALE_PERCENT,
+    SCHEMA_VERSION, SLOT_LEN,
 };
 use sha2::{Digest, Sha256};
 
@@ -683,16 +684,68 @@ fn primary_button_round_trips_independently_of_pointer_appearance_and_revert() {
 }
 
 #[test]
+fn timers_round_trip_independently_and_use_schema_5_only_when_needed() {
+    let plain = large_pointer().with_right_primary(true);
+    assert_eq!(plain.timers(), Timers::default());
+    assert_eq!(plain.timers().lock_minutes(), 5);
+    assert_eq!(plain.timers().blank_minutes(), 0);
+    let blank = plain.with_timers(Timers::default().next_blank());
+    assert_eq!(blank.timers().lock_minutes(), 5);
+    assert_eq!(blank.timers().blank_minutes(), 1);
+    let lock = plain.with_timers(Timers::default().next_lock());
+    assert_eq!(lock.timers().lock_minutes(), 15);
+    assert_eq!(lock.timers().blank_minutes(), 0);
+    assert!(lock.with_pointer(PointerSize::Standard, false).timers() == lock.timers());
+
+    let (mut media, mut store) = initialized();
+    assert_eq!(store.set(&mut media, plain), Ok(2));
+    assert_eq!(&media.slots[1][8..12], &4u32.to_le_bytes());
+    assert_eq!(store.set(&mut media, blank), Ok(3));
+    assert_eq!(&media.slots[0][8..12], &5u32.to_le_bytes());
+    let mut reloaded = SettingsStore::new();
+    assert_eq!(reloaded.recover(&mut media), Ok(3));
+    assert_eq!(reloaded.get(), Ok(blank));
+    // The previous value still needs schema 5; the next change does not.
+    assert_eq!(reloaded.revert(&mut media), Ok(4));
+    assert_eq!(&media.slots[1][8..12], &5u32.to_le_bytes());
+    assert_eq!(reloaded.get(), Ok(plain));
+    assert_eq!(reloaded.set(&mut media, changed()), Ok(5));
+    assert_eq!(&media.slots[0][8..12], &4u32.to_le_bytes());
+
+    // Every listed position is reachable and canonical; all others are refused.
+    let valid = (0..=u8::MAX).filter_map(Timers::from_bits);
+    assert_eq!(
+        valid.clone().count(),
+        LOCK_MINUTES.len() * BLANK_MINUTES.len()
+    );
+    assert!(valid
+        .clone()
+        .all(|timers| Timers::from_bits(timers.bits()) == Some(timers)));
+    let (mut locks, mut blanks) = (Timers::default(), Timers::default());
+    for _ in LOCK_MINUTES {
+        locks = locks.next_lock();
+    }
+    for _ in BLANK_MINUTES {
+        blanks = blanks.next_blank();
+    }
+    assert_eq!((locks, blanks), (Timers::default(), Timers::default()));
+}
+
+#[test]
 fn invalid_pointer_bytes_are_rejected_and_reserved_in_older_schemas() {
     // (schema, byte offset in the slot, value): out-of-range values in the
     // current schema, and any pointer byte in a schema that predates it.
     let cases = [
         (SCHEMA_VERSION, 29, 3u8),
-        (SCHEMA_VERSION, 30, 4),
+        (SCHEMA_VERSION, 30, 5 << 2),
+        (SCHEMA_VERSION, 30, 4 << 5),
         (SCHEMA_VERSION, 31, 1),
         (SCHEMA_VERSION, 37, 3),
-        (SCHEMA_VERSION, 38, 4),
+        (SCHEMA_VERSION, 38, 5 << 2),
+        (SCHEMA_VERSION, 38, 4 << 5),
         (SCHEMA_VERSION, 39, 1),
+        (4, 30, 4),
+        (4, 38, 4),
         (3, 29, 3),
         (3, 30, 2),
         (3, 31, 1),

@@ -54,7 +54,9 @@ def verify_frame(raw: bytes, expected_size: tuple[int, int] = (WIDTH, HEIGHT)) -
     width, height, pixels = ppm(raw)
     if (width, height) != expected_size:
         raise ValueError(f"Wrong native framebuffer size: {width}x{height}")
-    colors = {pixels[index:index + 3] for index in range(0, len(pixels), 3)}
+    # Most rows repeat, so read each distinct row once; the set of colors is the same.
+    rows = {pixels[start:start + width * 3] for start in range(0, len(pixels), width * 3)}
+    colors = {row[index:index + 3] for row in rows for index in range(0, len(row), 3)}
     if len(colors) < 8:
         raise ValueError("Framebuffer is blank or lacks a visible native scene")
     return {"width": width, "height": height, "distinct_colors": len(colors)}

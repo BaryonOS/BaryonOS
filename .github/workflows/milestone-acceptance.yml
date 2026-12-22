@@ -102,6 +102,8 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          run-in-memory: 'true'
       - name: Fetch locked build dependencies before offline host tests
         # The device and catalog drivers run cargo test --locked --offline on the root workspace.
         run: cargo +1.100.0 fetch --locked
