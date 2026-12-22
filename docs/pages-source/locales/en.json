@@ -202,6 +202,21 @@
       "context": "Button to the Contribute page. Page at the former Contribute address, which exists in English only.",
       "critical": false
     },
+    "not_found.title": {
+      "text": "Page not found",
+      "context": "Heading. Page for an unknown address, which exists in English only.",
+      "critical": false
+    },
+    "not_found.description": {
+      "text": "There is no page at this address. It may have moved, or the link may be incomplete.",
+      "context": "Introduction. Page for an unknown address, which exists in English only.",
+      "critical": false
+    },
+    "not_found.link": {
+      "text": "Open Docs",
+      "context": "Button to the Docs index. Page for an unknown address, which exists in English only.",
+      "critical": false
+    },
     "group.fit": {
       "text": "Decide if it fits",
       "context": "Heading of a group of documentation topics.",

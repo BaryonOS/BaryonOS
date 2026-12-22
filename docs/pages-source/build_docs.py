@@ -393,12 +393,32 @@ def sitemap(languages):
     )
 
 
+def not_found_page(languages):
+    """The page the web server shows for an unknown address; English only, because it has no language of its own."""
+    english = languages[0]
+    return render_page(
+        LayoutTemplate((SOURCE / "layout.html").read_text(encoding="utf-8")), english, languages,
+        route="/404.html",
+        title=english.html("page.title", title=english.text("not_found.title")),
+        heading=english.html("not_found.title"),
+        description=english.html("not_found.description"),
+        active="",
+        breadcrumb=breadcrumb(english, "/", "nav.overview", "not_found.title"),
+        body=f"""    <div class="wrap standalone-layout">
+      <article class="guide-topic section-divider" aria-labelledby="guide-title">
+        <p><a class="button button-primary" href="/docs/">{english.html("not_found.link")} <span aria-hidden="true">→</span></a></p>
+      </article>
+    </div>""",
+    )
+
+
 def render_assets():
     languages = active_languages()
     script = (SOURCE / "search.js.template").read_text(encoding="utf-8")
     index = json.dumps(search_entries(languages[0]), ensure_ascii=False, separators=(",", ":"))
     return {
         SITE / "assets" / "search.js": script.replace("__SEARCH_INDEX__", index),
+        SITE / "404.html": not_found_page(languages),
         SITE / "sitemap.xml": sitemap(languages),
         SITE / "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {SITE_URL}/sitemap.xml\n",
     }

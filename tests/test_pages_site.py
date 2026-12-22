@@ -252,11 +252,19 @@ class PagesSiteTests(unittest.TestCase):
         self.assertEqual(json.loads(block.split(">", 1)[1].rsplit("<", 1)[0]), {"name": "</script><b>"})
 
     def test_root_relative_page_links_resolve(self):
-        pages = dict(self.pages)
+        not_found = SITE / "404.html"
+        pages = self.pages | {not_found: self.builder.render_assets()[not_found]}
+        parsers = {}
         for source, content in pages.items():
-            parser = VisitorParser()
-            parser.feed(content)
+            parsers[source] = VisitorParser()
+            parsers[source].feed(content)
+        for source, parser in parsers.items():
             for href in parser.links:
+                if "#" in href and href.startswith(("/", "#")):
+                    route, anchor = href.split("?", 1)[0].split("#", 1)
+                    page = SITE / route.strip("/") / "index.html" if route else source
+                    with self.subTest(source=source, href=href):
+                        self.assertIn(anchor, parsers[page].ids)
                 if not href.startswith("/"):
                     continue
                 route = href.split("#", 1)[0].split("?", 1)[0]
