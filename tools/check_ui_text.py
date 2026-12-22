@@ -48,8 +48,8 @@ SOURCE = "en"
 TAGS = frozenset("bg cs da de el es et fi fr ga hr hu it lt lv mt nl pl pt ro sk sl sv".split())
 # `imported` marks the Dutch text that predates these files; no review of it is recorded.
 # `ai-verified` text was assessed by a language model that did not write it; see ui/locales/README.md.
-# It holds only for a text whose hash is in this file, so an edited text loses it.
-VERIFIED = "ai-verified.txt"
+# These hold only for a text whose hash is in "<status>.txt", so an edited text loses them.
+PINNED = ("ai-verified", "human-reviewed")
 STATUSES = frozenset(
     "imported machine-translated ai-verified human-reviewed".split()
 )
@@ -201,8 +201,8 @@ def translation_errors(path: Path, english: dict[str, dict], glyphs: frozenset[s
     except (OSError, ValueError, KeyError, TypeError) as error:
         return [f"{path.name}: {error!r}"], {}, 0, 0, []
     errors, current, stale, obsolete, long = [], {}, 0, 0, []
-    listed = path.with_name(VERIFIED)
-    verified = set(listed.read_text(encoding="utf-8").split()) if listed.is_file() else set()
+    pins = {status: set(file.read_text(encoding="utf-8").split()) if file.is_file() else set()
+            for status in PINNED for file in [path.with_name(f"{status}.txt")]}
     for key, entry in messages.items():
         where = f"{path.name}: {key}"
         if key not in english:  # the English message was removed; the entry can go later
@@ -220,8 +220,9 @@ def translation_errors(path: Path, english: dict[str, dict], glyphs: frozenset[s
             stale += 1
             continue
         current[key] = entry
-        if entry["status"] == "ai-verified" and verified_digest(path.stem, key, source, text) not in verified:
-            errors.append(f"{where}: ai-verified is only for a text listed in {VERIFIED}")
+        status = entry["status"]
+        if status in pins and verified_digest(path.stem, key, source, text) not in pins[status]:
+            errors.append(f"{where}: {status} is only for a text listed in {status}.txt")
         errors += [f"{where}: {error}" for error in
                    text_errors(key, text, glyphs, english[key].get("max"), compiled=path.stem == "nl")]
         # Code joins some messages with a value, so the spaces at the ends count.

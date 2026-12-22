@@ -66,7 +66,7 @@ hexadecimal digits of the SHA-256 of the JSON array
 for any other text. Models of one family can share an error, so the status is not
 evidence of legal or linguistic equivalence and never stands for a review by a person.
 `human-reviewed` requires approval by a qualified person who did not write the
-translation; no text has it.
+translation, and is pinned in the same way in `human-reviewed.txt`; no text has it.
 
 ## Changing text
 

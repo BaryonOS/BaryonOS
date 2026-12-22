@@ -2,6 +2,7 @@
 from pathlib import Path
 import contextlib
 import io
+import itertools
 import json
 import sys
 import tempfile
@@ -152,21 +153,20 @@ class UiTextTests(unittest.TestCase):
 
     def test_translation_is_counted_and_long_text_is_only_reported(self):
         english = {**ENGLISH, "save": {"text": "Save", "critical": True}}
-        for status, reviewed in (("machine-translated", 0), ("human-reviewed", 1)):
-            errors, report, _ = self.run_check(en=english, de={"save": entry("Speichern", status=status)})
-            self.assertEqual(errors, [])
-            self.assertEqual(report[:3], [
-                "en: 3 messages, 1 critical",
-                "de: 1/3 current, 0 stale, 2 missing, 0 obsolete, 1 over the expansion allowance; "
-                f"critical verified by a model 0, reviewed by a person {reviewed} of 1",
-                "  long: save"])
+        errors, report, _ = self.run_check(en=english, de={"save": entry("Speichern")})
+        self.assertEqual(errors, [])
+        self.assertEqual(report[:3], [
+            "en: 3 messages, 1 critical",
+            "de: 1/3 current, 0 stale, 2 missing, 0 obsolete, 1 over the expansion allowance; "
+            "critical verified by a model 0, reviewed by a person 0 of 1",
+            "  long: save"])
 
     def test_a_verified_status_holds_only_for_the_listed_text(self):
-        for listed in ("Speichern", "Sichern", None):
+        for status, listed in itertools.product(checker.PINNED, ("Speichern", "Sichern", None)):
             with tempfile.TemporaryDirectory() as folder:
-                write_locales(folder, de={"save": entry("Speichern", status="ai-verified")})
+                write_locales(folder, de={"save": entry("Speichern", status=status)})
                 if listed:
-                    Path(folder, checker.VERIFIED).write_text(
+                    Path(folder, f"{status}.txt").write_text(
                         checker.verified_digest("de", "save", "Save", listed) + "\n", encoding="utf-8")
                 errors = checker.check(LABELS, ATLAS, Path(folder))[0]
             if listed == "Speichern":
