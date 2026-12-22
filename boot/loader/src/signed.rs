@@ -23,9 +23,11 @@ use core::{arch::asm, ffi::c_void, ptr};
 use r_efi::{efi, protocols::block_io};
 #[cfg(not(feature = "product-boot-test"))]
 use update_core::{choose, Choice};
+#[cfg(feature = "product-boot-test")]
+use update_core::{recovery_image_sector, recovery_manifest_sector};
 use update_core::{
     image_sector, image_sectors, manifest_sector, verify_image,
-    Header, Manifest, Reject, SlotResult, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
+    Header, Manifest, Reject, SlotResult, HEADER_COPY_SECTOR, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
     STORE_MAGIC, STORE_SECTORS,
 };
 
@@ -124,7 +126,10 @@ fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
         return Err(b"LOCATE_BLOCK_IO");
     }
     let mut found = None;
-    for index in 0..count.min(MAX_HANDLES) {
+    // Every device is tried for the first header before any for the copy.
+    let headers = [HEADER_SECTOR, HEADER_COPY_SECTOR];
+    let count = count.min(MAX_HANDLES);
+    for (sector, index) in headers.into_iter().flat_map(|s| (0..count).map(move |i| (s, i))) {
         // SAFETY: The firmware filled `count` handles into the pool buffer.
         let handle = unsafe { *handles.add(index) };
         let Ok(protocol) = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)
@@ -148,7 +153,7 @@ fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
             protocol,
             media_id: media.media_id,
         };
-        if store.read(HEADER_SECTOR, 1, scratch).is_err() {
+        if store.read(sector, 1, scratch).is_err() {
             continue;
         }
         // SAFETY: The firmware wrote one sector into our scratch page.
@@ -211,11 +216,12 @@ fn raise_floor<const N: usize>(fw: &Firmware, mut name: [u16; N], version: u64) 
     check(status, b"FLOOR_WRITE")
 }
 
-/// The store header is a hint only; a bad one reads as slot A first.
-fn header(scratch: u64) -> Header {
-    // SAFETY: `locate` left the matching header sector in the scratch page.
+/// The store header is a hint only; a bad or unreadable one reads as slot A first.
+fn header(store: &Store, scratch: u64) -> Header {
+    let read = store.read(HEADER_SECTOR, 1, scratch);
+    // SAFETY: One sector of our own scratch page, initialised by `locate`.
     let header_bytes = unsafe { &*(scratch as *const [u8; SECTOR]) };
-    Header::decode(header_bytes).unwrap_or_else(|_| {
+    read.and_then(|()| Header::decode(header_bytes)).unwrap_or_else(|_| {
         serial::write(b"BOOT:HEADER:REJECTED:FORMAT\n");
         Header {
             active: 0,
@@ -226,11 +232,11 @@ fn header(scratch: u64) -> Header {
 
 fn manifest(
     store: &Store,
-    slot: u8,
+    sector: u32,
     scratch: u64,
     verify: impl Fn(&[u8; MANIFEST_LEN]) -> SlotResult,
 ) -> SlotResult {
-    store.read(manifest_sector(slot), MANIFEST_SECTORS, scratch)?;
+    store.read(sector, MANIFEST_SECTORS, scratch)?;
     // SAFETY: Seven sectors (3584 bytes) were written into our 4 KiB scratch page.
     let bytes = unsafe { &*(scratch as *const [u8; MANIFEST_LEN]) };
     verify(bytes)
@@ -238,15 +244,15 @@ fn manifest(
 
 fn image(
     store: &Store,
-    slot: u8,
+    sector: u32,
     manifest: &Manifest,
     file_address: u64,
 ) -> core::result::Result<usize, Reject> {
     let sectors = image_sectors(manifest.image_length);
-    store.read(image_sector(slot), sectors, file_address)?;
+    store.read(sector, sectors, file_address)?;
     let length = manifest.image_length as usize;
-    // SAFETY: The file buffer is a dedicated MAX_FILE_SIZE allocation (>= 2 MiB);
-    // the firmware wrote sectors * 512 >= length bytes; no other view exists.
+    // SAFETY: The file buffer is a dedicated MAX_FILE_SIZE allocation (at least
+    // MAX_IMAGE_LEN, asserted below); the firmware wrote sectors * 512 >= length bytes; no other view exists.
     let bytes = unsafe { core::slice::from_raw_parts(file_address as *const u8, length) };
     verify_image(manifest, bytes)?;
     // A correctly signed image the loader cannot load is still not a valid
@@ -255,6 +261,8 @@ fn image(
     elf_loader_core::parse(bytes).map_err(|_| Reject::Format)?;
     Ok(length)
 }
+
+const _: () = assert!(update_core::MAX_IMAGE_LEN as usize <= elf_loader_core::MAX_FILE_SIZE);
 
 fn slot_name(slot: u8) -> &'static [u8] {
     if slot == 0 {
@@ -407,7 +415,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
         // An unsigned ESP kernel is never an alternative for this loader.
         fail(b"NO_STORE");
     };
-    let header = header(scratch);
+    let header = header(&store, scratch);
     serial::write(b"BOOT:FLOOR:");
     serial::decimal(floor);
     serial::write(b"\n");
@@ -416,8 +424,8 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
     #[cfg(not(feature = "policy-ingress-test"))]
     let effective = floor;
     let mut slots: [SlotResult; 2] = [
-        manifest(&store, 0, scratch, verify),
-        manifest(&store, 1, scratch, verify),
+        manifest(&store, manifest_sector(0), scratch, verify),
+        manifest(&store, manifest_sector(1), scratch, verify),
     ];
     let mut printed = [false; 2];
     loop {
@@ -430,7 +438,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
             }
             fail(b"NO_VALID_SLOT");
         };
-        match image(&store, slot, &manifest, file_address) {
+        match image(&store, image_sector(slot), &manifest, file_address) {
             Ok(length) => {
                 // B04 TEST: the chosen image must also be bound to this policy.
                 #[cfg(feature = "policy-ingress-test")]
@@ -484,8 +492,10 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
 /// nothing: no UEFI floor (it has no `SetVariable` call), no TPM NV and no
 /// store. Its only TPM change is the PCR 13 `CLOSED` extend the plan requires
 /// before handover; a failed extend halts (`BOOT:FAIL:TPM_EXTEND`).
-/// Recovery slots arrive with P2: both are `None`, so every restricted row
-/// halts with `BOOT:RECOVERY:REQUIRED` and the compiled-in minimum is unused.
+/// The two recovery slots are read only when no release slot may run: an
+/// ordinary boot neither waits for them nor reports them. A restricted row
+/// runs the lowest qualifying recovery image or halts with
+/// `BOOT:RECOVERY:REQUIRED`.
 #[cfg(feature = "product-boot-test")]
 fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
     use core::fmt::Write;
@@ -504,28 +514,46 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
     let Some(store) = locate(fw, scratch)? else {
         fail(b"NO_STORE");
     };
-    let header = header(scratch);
+    let header = header(&store, scratch);
     let uefi_floor = floor(fw, FLOOR_NAME)?;
     let (tpm, tcg2) = super::tpm_probe::classify(fw);
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
     let mut printed = [false; 2];
     for slot in 0..2u8 {
-        let verified = manifest(&store, slot, scratch, update_core::test_policy::verify_manifest)
-            .and_then(|m| image(&store, slot, &m, file_address).map(|_| m));
-        match verified {
+        match verified(&store, slot, false, scratch, file_address) {
             Ok(m) => manifests[usize::from(slot)] = Some(m),
             Err(reject) => report(slot, reject, &mut printed),
         }
     }
+    let mut recovery: Option<[Option<Manifest>; 2]> = None;
+    let mut recovery_printed = [false; 2];
+    let views = |slots: [Option<Manifest>; 2]| slots.map(|m| m.as_ref().map(SlotView::of));
     loop {
         let observation = Observation {
             tpm,
             uefi_floor,
-            slots: manifests.map(|m| m.as_ref().map(SlotView::of)),
+            slots: views(manifests),
             hint: header.active,
         };
-        let mut plan = product_step(&observation, HEALTH_LIST_1, false, &[None, None], 0);
+        let mut plan = product_step(
+            &observation,
+            HEALTH_LIST_1,
+            false,
+            &views(recovery.unwrap_or_default()),
+            MIN_RECOVERY_VERSION,
+        );
+        if recovery.is_none() && matches!(plan.outcome, Outcome::Halt(_)) {
+            let mut slots = [None; 2];
+            for slot in 0..2u8 {
+                match verified(&store, slot, true, scratch, file_address) {
+                    Ok(m) => slots[usize::from(slot)] = Some(m),
+                    Err(reject) => report_recovery(slot, reject, &mut recovery_printed),
+                }
+            }
+            recovery = Some(slots);
+            continue;
+        }
         if !plan.writes.is_empty() {
             fail(b"PRODUCT_WRITE"); // unreachable without a verified identity
         }
@@ -534,18 +562,29 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
             slot, mode, extend, ..
         }) = plan.outcome
         {
-            if mode != Mode::KnownGood {
-                fail(b"PRODUCT_MODE"); // trials and recovery images arrive with P2
-            }
-            let Some(m) = manifests[usize::from(slot)] else {
+            let from_recovery = match mode {
+                Mode::KnownGood => false,
+                Mode::Recovery => true,
+                _ => fail(b"PRODUCT_MODE"), // trials arrive with P2
+            };
+            let (slots, sector) = if from_recovery {
+                (recovery.get_or_insert([None; 2]), recovery_image_sector(slot))
+            } else {
+                (&mut manifests, image_sector(slot))
+            };
+            let Some(m) = slots[usize::from(slot)] else {
                 fail(b"PRODUCT_SLOT");
             };
             // The file buffer holds the last slot verified: read and verify again.
-            match image(&store, slot, &m, file_address) {
+            match image(&store, sector, &m, file_address) {
                 Ok(len) => length = len,
                 Err(reject) => {
-                    report(slot, reject, &mut printed);
-                    manifests[usize::from(slot)] = None;
+                    slots[usize::from(slot)] = None;
+                    if from_recovery {
+                        report_recovery(slot, reject, &mut recovery_printed);
+                    } else {
+                        report(slot, reject, &mut printed);
+                    }
                     continue;
                 }
             }
@@ -568,6 +607,36 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
         }
         serial::write(b"BOOT:SIGNED:OK\n");
         return Ok(length);
+    }
+}
+
+/// Lowest recovery image this TEST loader accepts, whatever the UEFI floor says
+/// (REL-05 step S9). 2, so the native cases can show both sides of it.
+#[cfg(feature = "product-boot-test")]
+const MIN_RECOVERY_VERSION: u64 = 2;
+
+/// One slot whose manifest, signed role, signer and image all verify.
+#[cfg(feature = "product-boot-test")]
+fn verified(store: &Store, slot: u8, recovery: bool, scratch: u64, file_address: u64) -> SlotResult {
+    use update_core::test_policy::{verify_manifest, verify_recovery};
+    let (m, sector) = if recovery {
+        let sector = recovery_manifest_sector(slot);
+        (manifest(store, sector, scratch, verify_recovery)?, recovery_image_sector(slot))
+    } else {
+        let sector = manifest_sector(slot);
+        (manifest(store, sector, scratch, verify_manifest)?, image_sector(slot))
+    };
+    image(store, sector, &m, file_address).map(|_| m)
+}
+
+#[cfg(feature = "product-boot-test")]
+fn report_recovery(slot: u8, reject: Reject, printed: &mut [bool; 2]) {
+    if !core::mem::replace(&mut printed[usize::from(slot)], true) {
+        serial::write(b"BOOT:RECOVERY:");
+        serial::decimal(slot.into());
+        serial::write(b":REJECTED:");
+        serial::write(reject_name(reject));
+        serial::write(b"\n");
     }
 }
 
