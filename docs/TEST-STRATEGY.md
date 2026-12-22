@@ -31,6 +31,37 @@ Use tools such as Miri/sanitizers only for components/targets they support; do n
 - Do not change a test merely to make a bug pass without a requirements decision.
 - Bounded, reproducible inputs; timeouts; no real personal data.
 
+## Service recovery (proposal, not a release criterion)
+Measure before setting limits. The project owner decides whether any value below becomes binding.
+
+| Measure | How | Bound in source today | Proposed target |
+|---|---|---|---|
+| Detection time | Fault or hang injected, to first recovery action | None for a hang | From baseline |
+| Compositor recovery time | Fault to first usable frame | 60 s deadline | 2 s |
+| Service recovery time | Fault to first correct answer | None | 5 s |
+| Automatic reset | Fatal failure to restart | None; the system halts | 30 s |
+| Lost confirmed writes | Independent disk check after recovery | Existing storage contract | 0 |
+| Services recovering after their own fault | Count over all resident system services | 1 of 8 | From baseline |
+| Recovery without a restart | Recovered runs over injected faults | Not measured | From baseline |
+| Availability during partial failure | Share of other user tasks that still complete | Not measured | From baseline |
+| Affected trust domain | Processes and grants lost per fault | Not measured | From baseline |
+
+Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEMENT.md#93-proposed-order)):
+
+| Step | Criterion | Test form |
+|---|---|---|
+| A: reset | Every injected kernel and critical-service failure restarts without human action; proposed limit 30 s | Virtual machine without the debug-exit device; later the reference hardware |
+| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in the 24-hour run | Virtual-machine hang injection and soak; hardware for the real timer |
+| A: restart limit | The configured maximum is never exceeded, also across resets; then the limited state or recovery route starts | Host test of the state machine; virtual-machine crash loop |
+| A: state contract | Each restartable service lists lost, kept and unknown state; no unknown write is acknowledged or replayed | Contract review; negative tests per service |
+| A: incident record | After a reset the previous failure is readable, bounded and free of user content | Virtual-machine reset with record check; host tests for damaged records |
+| B: network | A new connection works within the limit after a fault; applications and unsaved work survive; old handles fail | Virtual-machine fault injection during transfer |
+| B: volume, keyring | No confirmed write is lost; no key leaves the service; old handles fail | Fault injection before, during and after commit; independent disk check |
+| B: hang detection | Each injected hang is detected within the configured period; false detections are counted under load | Virtual-machine hang and load tests |
+| B: memory access protection | The kernel refuses to start in the product profile when a required processor protection is absent or off | Virtual machine with and without the processor feature |
+
+Inject exit, fault, hang and repeated failure per service, in disposable virtual machines only. Also check that old handles fail after recovery and that the restart limit holds. Process termination alone does not represent real driver defects.
+
 ## Binding privacy checks
 After introducing networking, NAS or AI, all relevant LP tests from LOCAL-PRIVACY-CONTRACT.md apply. Test peer identity, single-use invitations, explicit remote access, encryption of content and names, administrator deletion without a user key, stale uploads after revocation, quotas/restarts, network transitions, no vendor fallback, networkless inference, a separate model downloader, combinations of app permissions and independent recovery of NAS backups. These are future acceptance criteria, not completed results.
 
