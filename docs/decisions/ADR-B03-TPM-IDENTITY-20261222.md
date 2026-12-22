@@ -93,6 +93,12 @@ default loader do not.
   (case C28) stays open.
 - An attacker who controls the bus while the machine runs can still refuse
   service. An attacker who can extract the EK is outside this design.
+- The proof shows that the holder of the enrolled key answered, not that this
+  TPM sits in this machine. A replacement device that relays the session to the
+  original TPM elsewhere passes. The salted session cannot prevent that.
+- `PCR_Extend` happens outside the session. Only an authenticated PCR read after
+  the last extend shows that the extend arrived, so a caller that relies on the
+  phase must read the PCR again.
 
 **Verification:** `crates/tpm-session/examples/swtpm.rs` runs the protocol on a
 disposable swtpm; `crates/tpm-session/tests/transcript.rs` replays that exchange
