@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "b38743809b6ca87c0a19aaffc03f8375672f38ff",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/volume-main-run",
+  "task": "Run the scalable volume gate on every main push, as independent TCG evidence beside the pre-merge gate (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The volume workflow gains a main push run with the metadata filter; its pre-merge gate is unchanged. No criterion or acceptance requirement changes."
+}

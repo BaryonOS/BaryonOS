@@ -260,7 +260,7 @@ def main() -> int:
                     return False, str(missing)
             return healthy and got == wanted, error or (None if got == wanted else f"{got}, expected {wanted}")
 
-        run = net.stopped_boot("projects", command, directory, env, args.timeout, check, hook)
+        run = net.stopped_boot("projects", command, directory, env, args.timeout, check, hook=hook)
         passed, error = check(None, run["serial"], None)
         error = run["control_error"] or error
         if not error and not (run["alive"] and run["settle_completed"]):

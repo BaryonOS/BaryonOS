@@ -202,6 +202,7 @@ mod service {
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
     use nieuw_os_settings_core::PointerSize;
+    use nieuw_os_settings_core::Timers;
 
     const PEER: u64 = 42;
 
@@ -236,6 +237,7 @@ mod service {
             pointer,
             pointer.with_right_primary(true),
             defaults().with_right_primary(true),
+            pointer.with_timers(Timers::default().next_lock().next_blank()),
         ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }
@@ -249,7 +251,8 @@ mod service {
             good & !(0xffff << 16) | 301 << 16,
             good | 1 << 33, // unused high bit
             good | 3 << 40, // pointer size
-            good | 1 << 50, // unused pointer flag
+            good | 5 << 50, // blank timer
+            good | 4 << 53, // lock timer
             good | 1 << 56,
         ] {
             assert_eq!(decode(bad), None, "{bad:#x}");
@@ -333,7 +336,7 @@ mod service {
         let mut again = Svc::new(service.into_media(), PEER);
         assert_eq!(call(&mut again, OP_GET, 2, 0), (COMMITTED, right));
         assert_eq!(
-            call(&mut again, OP_SET, 3, right | 1 << 50),
+            call(&mut again, OP_SET, 3, right | 5 << 50),
             (REJECTED, right)
         );
         assert_eq!(again.generation(), Ok(1));

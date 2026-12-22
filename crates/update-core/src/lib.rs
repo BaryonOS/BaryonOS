@@ -15,6 +15,7 @@ use ml_dsa::{
 use sha2::{Digest, Sha256};
 
 pub mod anchor;
+pub mod enroll;
 pub mod policy;
 #[cfg(feature = "experimental-policy-test")]
 pub mod policy_anchor;
@@ -36,13 +37,19 @@ pub const MLDSA65_SIGNATURE: usize = 3309;
 pub const ED25519_PUBLIC: usize = 32;
 pub const MLDSA65_PUBLIC: usize = 1952;
 pub const TARGET_KERNEL: u32 = 1;
+/// Signed role of a restricted recovery image. The role is part of the signed
+/// bytes, so a release image never verifies in a recovery slot (it could be a
+/// rejected trial) and a recovery image never verifies in a release slot.
+pub const TARGET_RECOVERY: u32 = 2;
+/// Manifest format; the store header has its own version.
 pub const FORMAT_VERSION: u32 = 1;
-/// Largest image a slot holds: 2 MiB = 4096 sectors (a kernel image with
-/// its embedded ring-3 programs is about 1.5 MiB).
-pub const IMAGE_CAPACITY_SECTORS: u32 = 4096;
+/// Largest image a slot holds: 16 MiB = 32768 sectors (the desktop image is
+/// about 5.5 MiB).
+pub const IMAGE_CAPACITY_SECTORS: u32 = 32768;
 pub const MAX_IMAGE_LEN: u32 = IMAGE_CAPACITY_SECTORS * SECTOR as u32;
 
 pub const STORE_MAGIC: [u8; 8] = *b"NOSSLOT1";
+pub const STORE_VERSION: u32 = 2;
 /// Fixed slot table (sectors). The header repeats it; decoders check equality.
 pub const HEADER_SECTOR: u32 = 0;
 pub const SLOT_A_MANIFEST: u32 = 1;
@@ -51,7 +58,20 @@ pub const SLOT_B_MANIFEST: u32 = SLOT_A_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const SLOT_B_IMAGE: u32 = SLOT_B_MANIFEST + MANIFEST_SECTORS;
 pub const INBOX_MANIFEST: u32 = SLOT_B_IMAGE + IMAGE_CAPACITY_SECTORS;
 pub const INBOX_IMAGE: u32 = INBOX_MANIFEST + MANIFEST_SECTORS;
-pub const STORE_SECTORS: u32 = INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const RECOVERY_INBOX_MANIFEST: u32 = INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const RECOVERY_INBOX_IMAGE: u32 = RECOVERY_INBOX_MANIFEST + MANIFEST_SECTORS;
+/// The update service's block grant ends here: only the loader writes the
+/// recovery slots behind it (ADR-B03-PRODUCT-TPM-20261217 item 2).
+pub const SERVICE_SECTORS: u32 = RECOVERY_INBOX_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const RECOVERY_0_MANIFEST: u32 = SERVICE_SECTORS;
+pub const RECOVERY_0_IMAGE: u32 = RECOVERY_0_MANIFEST + MANIFEST_SECTORS;
+pub const RECOVERY_1_MANIFEST: u32 = RECOVERY_0_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const RECOVERY_1_IMAGE: u32 = RECOVERY_1_MANIFEST + MANIFEST_SECTORS;
+/// Second header, outside the update service's grant: a store whose sector 0 is
+/// lost is still found, so recovery stays reachable. It only locates the store;
+/// its slot hint is never read.
+pub const HEADER_COPY_SECTOR: u32 = RECOVERY_1_IMAGE + IMAGE_CAPACITY_SECTORS;
+pub const STORE_SECTORS: u32 = HEADER_COPY_SECTOR + 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reject {
@@ -94,7 +114,11 @@ impl Manifest {
         b
     }
     /// Structural decode only: magic, versions, bounds and canonical zero tail.
+    /// Release images only; `decode_role` names another signed role.
     pub fn decode(bytes: &[u8; MANIFEST_LEN]) -> Result<Self, Reject> {
+        Self::decode_role(bytes, TARGET_KERNEL)
+    }
+    pub fn decode_role(bytes: &[u8; MANIFEST_LEN], target: u32) -> Result<Self, Reject> {
         if bytes[..8] != MANIFEST_MAGIC {
             return Err(Reject::Format);
         }
@@ -112,7 +136,7 @@ impl Manifest {
             ed25519_key_id: bytes[68..76].try_into().unwrap(),
             mldsa_key_id: bytes[76..84].try_into().unwrap(),
         };
-        if manifest.target != TARGET_KERNEL
+        if manifest.target != target
             || manifest.image_length == 0
             || manifest.image_length > MAX_IMAGE_LEN
             || manifest.version == 0
@@ -160,7 +184,16 @@ pub fn verify_manifest(
     bytes: &[u8; MANIFEST_LEN],
     anchors: &TrustAnchors,
 ) -> Result<Manifest, Reject> {
-    let manifest = Manifest::decode(bytes)?;
+    verify_role(bytes, anchors, TARGET_KERNEL)
+}
+
+/// `verify_manifest` for the signed role `target`.
+pub fn verify_role(
+    bytes: &[u8; MANIFEST_LEN],
+    anchors: &TrustAnchors,
+    target: u32,
+) -> Result<Manifest, Reject> {
+    let manifest = Manifest::decode_role(bytes, target)?;
     if manifest.ed25519_key_id != anchors.ed25519_key_id()
         || manifest.mldsa_key_id != anchors.mldsa_key_id()
     {
@@ -267,7 +300,6 @@ impl SigningKeys {
         }
     }
     pub fn sign(&self, manifest: &Manifest) -> Result<[u8; MANIFEST_LEN], Reject> {
-        use ed25519_dalek::Signer;
         let anchors = self.anchors();
         if manifest.ed25519_key_id != anchors.ed25519_key_id()
             || manifest.mldsa_key_id != anchors.mldsa_key_id()
@@ -277,16 +309,22 @@ impl SigningKeys {
         let message = manifest.signed_bytes();
         let mut out = [0u8; MANIFEST_LEN];
         out[..SIGNED_LEN].copy_from_slice(&message);
-        let ed = self.ed25519.sign(&message);
-        out[SIGNED_LEN..SIGNED_LEN + ED25519_SIGNATURE].copy_from_slice(&ed.to_bytes());
+        let end = SIGNED_LEN + ED25519_SIGNATURE + MLDSA65_SIGNATURE;
+        self.sign_hybrid(&message, &mut out[SIGNED_LEN..end])?;
+        Ok(out)
+    }
+    /// Both signatures over `message`, in the layout `verify_hybrid` reads.
+    fn sign_hybrid(&self, message: &[u8], out: &mut [u8]) -> Result<(), Reject> {
+        use ed25519_dalek::Signer;
+        let ed = self.ed25519.sign(message);
+        out[..ED25519_SIGNATURE].copy_from_slice(&ed.to_bytes());
         let pq = self
             .mldsa65
             .expanded_key()
-            .sign_deterministic(&message, b"")
+            .sign_deterministic(message, b"")
             .map_err(|_| Reject::Signature)?;
-        let start = SIGNED_LEN + ED25519_SIGNATURE;
-        out[start..start + MLDSA65_SIGNATURE].copy_from_slice(&pq.encode());
-        Ok(out)
+        out[ED25519_SIGNATURE..].copy_from_slice(&pq.encode());
+        Ok(())
     }
 }
 
@@ -328,7 +366,7 @@ impl Header {
     pub fn encode(&self) -> [u8; SECTOR] {
         let mut b = [0u8; SECTOR];
         b[..8].copy_from_slice(&STORE_MAGIC);
-        b[8..12].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+        b[8..12].copy_from_slice(&STORE_VERSION.to_le_bytes());
         b[12..16].copy_from_slice(&u32::from(self.active).to_le_bytes());
         b[16..24].copy_from_slice(&self.generation.to_le_bytes());
         for (i, value) in [
@@ -340,6 +378,15 @@ impl Header {
             IMAGE_CAPACITY_SECTORS,
             INBOX_MANIFEST,
             INBOX_IMAGE,
+            IMAGE_CAPACITY_SECTORS,
+            RECOVERY_INBOX_MANIFEST,
+            RECOVERY_INBOX_IMAGE,
+            IMAGE_CAPACITY_SECTORS,
+            RECOVERY_0_MANIFEST,
+            RECOVERY_0_IMAGE,
+            IMAGE_CAPACITY_SECTORS,
+            RECOVERY_1_MANIFEST,
+            RECOVERY_1_IMAGE,
             IMAGE_CAPACITY_SECTORS,
         ]
         .into_iter()
@@ -354,7 +401,7 @@ impl Header {
             return Err(Reject::Format);
         }
         let u32_at = |at: usize| u32::from_le_bytes(sector[at..at + 4].try_into().unwrap());
-        if u32_at(8) != FORMAT_VERSION {
+        if u32_at(8) != STORE_VERSION {
             return Err(Reject::Format);
         }
         let active = u32_at(12);
@@ -386,6 +433,20 @@ pub const fn image_sector(slot: u8) -> u32 {
         SLOT_A_IMAGE
     } else {
         SLOT_B_IMAGE
+    }
+}
+pub const fn recovery_manifest_sector(slot: u8) -> u32 {
+    if slot == 0 {
+        RECOVERY_0_MANIFEST
+    } else {
+        RECOVERY_1_MANIFEST
+    }
+}
+pub const fn recovery_image_sector(slot: u8) -> u32 {
+    if slot == 0 {
+        RECOVERY_0_IMAGE
+    } else {
+        RECOVERY_1_IMAGE
     }
 }
 pub const fn other(slot: u8) -> u8 {
@@ -634,9 +695,21 @@ mod tests {
         tail[511] = 1;
         assert_eq!(Header::decode(&tail), Err(Reject::Format));
         assert_eq!(SLOT_A_IMAGE, 8);
-        assert_eq!(SLOT_B_MANIFEST, 4104);
-        assert_eq!(INBOX_IMAGE, 8214);
-        assert_eq!(STORE_SECTORS, 12310);
+        assert_eq!(SLOT_B_MANIFEST, 32776);
+        assert_eq!(INBOX_IMAGE, 65558);
+        // The update service's grant ends exactly where recovery slot 0 starts.
+        assert_eq!(SERVICE_SECTORS, 131_101);
+        assert_eq!(recovery_manifest_sector(0), SERVICE_SECTORS);
+        assert_eq!(recovery_manifest_sector(1), 163_876);
+        assert_eq!(
+            recovery_image_sector(1) + IMAGE_CAPACITY_SECTORS,
+            HEADER_COPY_SECTOR
+        );
+        assert_eq!(STORE_SECTORS, 196_652);
+        // A header of the first layout is refused, not reinterpreted.
+        let mut version_1 = bytes;
+        version_1[8] = 1;
+        assert_eq!(Header::decode(&version_1), Err(Reject::Format));
         assert_eq!(image_sectors(1), 1);
         assert_eq!(image_sectors(70_000), 137);
         assert_eq!(
@@ -645,6 +718,35 @@ mod tests {
                 active: 0,
                 generation: 8
             }
+        );
+    }
+
+    #[test]
+    fn a_signed_role_never_verifies_as_the_other() {
+        let (bytes, release, anchors) = signed(3);
+        let recovery = Manifest {
+            target: TARGET_RECOVERY,
+            ..release
+        };
+        let recovery_bytes = keys().sign(&recovery).unwrap();
+        assert_eq!(
+            verify_role(&recovery_bytes, &anchors, TARGET_RECOVERY),
+            Ok(recovery)
+        );
+        assert_eq!(
+            verify_manifest(&recovery_bytes, &anchors),
+            Err(Reject::Format)
+        );
+        assert_eq!(
+            verify_role(&bytes, &anchors, TARGET_RECOVERY),
+            Err(Reject::Format)
+        );
+        // Relabelling the role breaks both signatures.
+        let mut relabelled = bytes;
+        relabelled[12] = TARGET_RECOVERY as u8;
+        assert_eq!(
+            verify_role(&relabelled, &anchors, TARGET_RECOVERY),
+            Err(Reject::Signature)
         );
     }
 
