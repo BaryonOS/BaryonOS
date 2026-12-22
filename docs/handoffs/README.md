@@ -320,10 +320,10 @@ Security Floor and enqueue autonomy unchanged.
   subagents.
 - Who reads a pull request before its owner queues it (working agreement of
   the project coordinator, 22 December 2026, within the existing rules; not an
-  owner decision on this text). The project owner's instructions of that day,
-  maximum autonomous and parallel progress and subagents per workstream, set
-  aside the soft default of one reviewer, as `AGENTS.md` (Collaboration)
-  allows:
+  owner decision on this text). The coordinator takes the project owner's
+  instruction of that day for maximum autonomous and parallel progress as the
+  explicit instruction that overrides the soft default of one reviewer
+  (`AGENTS.md`, Collaboration):
   - An ordinary pull request: one subagent of the owning workstream with a
     clean context. It receives the diff, the requirements and the rules, not
     the author's explanation or conclusion. It only reads, looks for faults and
