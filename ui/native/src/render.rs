@@ -2791,7 +2791,8 @@ enum ButtonStyle {
 #[derive(Clone, Copy)]
 pub(crate) struct Label {
     bytes: [u8; 112],
-    len: usize,
+    // Small on purpose: the native 64 KiB stack holds many labels.
+    len: u8,
     full: bool,
 }
 impl Label {
@@ -2803,7 +2804,7 @@ impl Label {
         }
     }
     pub(crate) fn as_str(&self) -> &str {
-        core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or("")
     }
 }
 // Labels need only text and whole numbers; `core::fmt` costs 3 KiB of code.
@@ -2811,11 +2812,12 @@ impl Label {
     /// Adds the whole `value`. The first one without room ends the label.
     #[inline(never)]
     pub(crate) fn text(&mut self, value: &str) -> &mut Self {
-        let end = self.len + value.len();
-        match self.bytes.get_mut(self.len..end) {
+        let start = usize::from(self.len);
+        let end = start + value.len();
+        match self.bytes.get_mut(start..end) {
             Some(room) if !self.full => {
                 room.copy_from_slice(value.as_bytes());
-                self.len = end;
+                self.len = end as u8;
             }
             _ => self.full = true,
         }
