@@ -548,7 +548,8 @@ def check_messages(code, english, errors, notices):
         if message["source"] != source_hash(current):
             notices.append(f"{name}: {key}: stale, the English text has changed")
         if not usable(source.get("critical"), status, message["source"], current):
-            notices.append(f"{name}: {key}: no verified version of the {"current " if source.get("critical") else ""}English text, English is used")
+            needed = "current " if source.get("critical") else ""
+            notices.append(f"{name}: {key}: no verified version of the {needed}English text, English is used")
     notices.extend(f"{name}: {key}: missing translation" for key in english if key not in messages)
 
 
