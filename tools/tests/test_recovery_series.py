@@ -163,6 +163,18 @@ class RecoverySeries(unittest.TestCase):
         self.assertEqual((series.fault(7, quiet, 1), series.fault(7, quiet | {"load": "processor"}, 1)), ("", "7 2 900 1"))
         series.check_cases({"cases": [quiet]})
 
+    def test_another_process_can_be_the_load(self):
+        looped = CASE | {"load": "loop-3"}
+        series.check_cases({"cases": [looped]})
+        self.assertRegex(series.fault(7, looped, 1), r"^3 2 900 1;8 0 \d{4} 1$")
+        for change in ({"load": "loop-8"}, {"component": "display", "load": "loop-4"}):
+            with self.assertRaisesRegex(ValueError, "loops the slot"):
+                series.check_cases({"cases": [CASE | change]})
+        with self.assertRaises(ValueError):
+            series.check_cases({"cases": [CASE | {"load": "loop-10"}]})
+        with mock.patch.dict(series.LOADS, {"idle": ["0 2 900 1"] * 4}), self.assertRaisesRegex(ValueError, "plans"):
+            series.check_cases({"cases": [CASE]})
+
     def test_the_seed_fixes_the_moment(self):
         chosen = [series.fault(7, CASE, run) for run in range(1, 50)]
         self.assertEqual(chosen, [series.fault(7, CASE, run) for run in range(1, 50)])

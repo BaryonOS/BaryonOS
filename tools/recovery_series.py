@@ -14,7 +14,8 @@ command of that report with another fault, on a fresh disk and fresh firmware va
              "none", for component "system" and expected "undisturbed": no fault for QUIET_S;
              T0 is the ready session and T1 any fault, hang or replacement that is reported;
              such a report before the ready session ends the run as "stopped", "early-report"
-  load       "idle", or "processor": the calculator app loops from tick LOAD_TICK
+  load       "idle", "processor" (the calculator app loops from tick LOAD_TICK) or "loop-SLOT"
+             (the process in slot 0 to 9 does; not the slot that gets the fault)
   T0..T3     host monotonic time at which these serial lines arrive: RECOVERY:T0,
              WINDOW:FAULT_SLOT or EXIT_SLOT, then for the network SERVICE:RESTART_SLOT and
              the new NIC record, for the display PRESENTATION_RETIRED and the ready report
@@ -60,7 +61,10 @@ TICKS = (1000, 3000)
 QUIET_S = 60
 # Before every fault. A loop in an app takes all the processor time that the kernel gives it.
 LOAD_TICK = 900
-LOADS = {"idle": [], "processor": [f"7 2 {LOAD_TICK} 1"]}
+LOADS = {"idle": [], "processor": [f"7 2 {LOAD_TICK} 1"],
+         **{f"loop-{slot}": [f"{slot} 2 {LOAD_TICK} 1"] for slot in range(10)}}
+# The kernel refuses a start with more.
+PLANS = 4
 REPORTS = (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT", b"SERVICE:SILENT")
 # Each of these in a run without a fault is a false one.
 DETECTIONS = (*REPORTS, b"SERVICE:RESTART_SLOT", b"WINDOW:RESTART_GENERATION")
@@ -354,6 +358,11 @@ def check_cases(plan: dict) -> None:
                 or repeated and (case["component"] == "display" or injection == "hang-repeated")
                 or case["expected"] != ("undisturbed" if quiet else "limited" if repeated else "recovered")):
             raise ValueError(f"this runner cannot perform case {case['case']}")
+        slots = [int(load.split()[0]) for load in LOADS[case["load"]]]
+        if SLOTS[case["component"]] in slots:
+            raise ValueError(f"case {case['case']}: load {case['load']} loops the slot that gets the fault")
+        if len(slots) + (not quiet) > PLANS:
+            raise ValueError(f"case {case['case']}: more than {PLANS} fault plans in one start")
 
 
 def series(plan_path: Path, runs_path: Path, cores: list[int], per_run: int) -> None:
