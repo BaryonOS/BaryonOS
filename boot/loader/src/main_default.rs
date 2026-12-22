@@ -568,9 +568,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
-    let file_length = {
-        signed::load(&fw, device, file_address)?
-    };
+    let (file_length, trial) = signed::load(&fw, device, file_address)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let file_length = {
         let (root, kernel) = fw.open_kernel(device)?;
@@ -630,6 +628,16 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
         // extension at offset 256, after the ACPI extension (192..256).
         unsafe {
             ((info_address + FACTS_OFFSET) as *mut [u8; FACTS_SIZE]).write(facts);
+        }
+    }
+
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(trial) = trial {
+        use boot_protocol::trial::{TRIAL_OFFSET, TRIAL_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 64-byte
+        // extension at offset 352, clear of every other one (checked there).
+        unsafe {
+            ((info_address + TRIAL_OFFSET) as *mut [u8; TRIAL_SIZE]).write(trial.to_bytes());
         }
     }
 

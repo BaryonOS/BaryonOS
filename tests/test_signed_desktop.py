@@ -23,6 +23,15 @@ class SignedDesktop(unittest.TestCase):
         lines = rsd.CASES["release"][1]
         self.assertFalse(rsd.verdict("".join(f"{line}\n" for line in lines).encode() + b"desktop\n", lines)[0])
 
+    def test_a_trial_needs_exactly_its_own_kernel_lines(self):
+        for _, lines, trial, runs in rsd.TRIAL:
+            head = "".join(f"{line}\n" for line in lines).encode() + rsd.SIGNED
+            kernel = b"".join(b"UPDATE:TRIAL:%s\n" % line for line in trial)
+            with self.subTest(trial), mock.patch.object(rsd.net, "evaluate_product", return_value=(True, None)):
+                self.assertEqual(rsd.verdict(head + kernel, lines, trial, "swtpm-crb", runs), (True, None))
+                for wrong in (kernel + b"UPDATE:TRIAL:CONFIRMED\n", b"" if trial else b"UPDATE:TRIAL:UNHEALTHY\n"):
+                    self.assertFalse(rsd.verdict(head + wrong, lines, trial, "swtpm-crb", runs)[0])
+
     def test_only_a_product_desktop_takes_the_signed_loader(self):
         for kernel in (None, "native-window-session", "framebuffer"):
             with self.subTest(kernel), self.assertRaises(ValueError), \

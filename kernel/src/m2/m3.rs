@@ -331,6 +331,8 @@ compile_error!("the local NAS probe requires its own diagnostic process manifest
 compile_error!("window session and legacy desktop manifests are separate profiles");
 #[cfg(feature = "tpm-crb-core")]
 mod tpm_fixture;
+#[cfg(feature = "native-window-session-net")]
+pub(super) use tpm_fixture::trial::take as take_trial;
 #[cfg(any(
     all(feature = "native-system-random", feature = "native-system-net"),
     all(feature = "native-system-random", feature = "native-system-images"),

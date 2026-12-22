@@ -20,6 +20,9 @@
 //! image.
 use super::{aligned, check, serial, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
+use boot_protocol::trial::HEALTH_LIST_DESKTOP;
+use boot_protocol::trial::TrialHandoff;
+#[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{arch::asm, ffi::c_void, ptr};
 use r_efi::{efi, protocols::block_io};
@@ -340,8 +343,11 @@ struct Context {
     device: efi::Handle,
     scratch: u64,
     file_address: u64,
-    result: Result<usize>,
+    result: Result<Loaded>,
 }
+
+/// Bytes of the verified image in the file buffer, and the trial it starts.
+type Loaded = (usize, Option<TrialHandoff>);
 
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
@@ -350,7 +356,8 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: The firmware handle outlives `load`; no other reference is live.
     let fw = unsafe { &*context.fw };
     #[cfg(not(feature = "product-boot-test"))]
-    let selected = select(fw, context.device, context.scratch, context.file_address);
+    let selected = select(fw, context.device, context.scratch, context.file_address)
+        .map(|length| (length, None));
     #[cfg(feature = "product-boot-test")]
     let selected = product(fw, context.device, context.scratch, context.file_address);
     context.result = selected;
@@ -360,7 +367,7 @@ extern "efiapi" fn trampoline(context: *mut Context) {
 /// buffer and the floor covers its version. Every other outcome stops the
 /// boot: structural firmware errors propagate, missing or invalid stores
 /// end in `BOOT:FAIL:*`.
-pub fn load(fw: &Firmware, device: efi::Handle, file_address: u64) -> Result<usize> {
+pub fn load(fw: &Firmware, device: efi::Handle, file_address: u64) -> Result<Loaded> {
     let scratch = fw.pages(1, efi::LOADER_DATA, None)?;
     let stack = fw.pages(STACK_PAGES, efi::LOADER_DATA, None)?;
     let mut context = Context {
@@ -520,12 +527,12 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
 ///   (REL-05 sections 7.2 and 7.3).
 /// - PCR 13 is extended last; a failed extend halts (`BOOT:FAIL:TPM_EXTEND`).
 #[cfg(feature = "product-boot-test")]
-fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -> Result<usize> {
+fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -> Result<Loaded> {
     use core::fmt::Write;
     use update_core::test_policy::verify_recovery;
     use update_core::trial::{
         product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
-        Write as Step, HEALTH_LIST_1,
+        Write as Step,
     };
     use update_core::trial_tpm::{EVENT_CLOSED, EVENT_OPEN, PCR_ZERO, P_CLOSED, P_OPEN};
     struct Serial;
@@ -579,7 +586,7 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
         };
         let mut plan = product_step(
             &observation,
-            HEALTH_LIST_1,
+            HEALTH_LIST_DESKTOP,
             enrollment.is_some(),
             &views(&recovery.unwrap_or_default()),
             MIN_RECOVERY_VERSION,
@@ -618,10 +625,21 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
             continue;
         }
         let mut length = 0;
+        let mut trial = None;
         if let Outcome::Handover(Handover {
             slot, mode, ..
         }) = plan.outcome
         {
+            if let Mode::Trial(binding) = mode {
+                trial = Some(TrialHandoff {
+                    slot: binding.slot,
+                    attempt: binding.attempt,
+                    health_list: binding.health_list,
+                    generation: binding.generation,
+                    version: binding.version,
+                    digest: binding.digest,
+                });
+            }
             let from_recovery = mode == Mode::Recovery;
             let (slots, sector) = if from_recovery {
                 (recovery.get_or_insert([None; 2]), recovery_image_sector(slot))
@@ -704,7 +722,7 @@ fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) 
             serial::exit(0x11);
         }
         serial::write(b"BOOT:SIGNED:OK\n");
-        return Ok(length);
+        return Ok((length, trial));
     }
 }
 

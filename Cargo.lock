@@ -876,6 +876,7 @@ dependencies = [
 name = "update-core"
 version = "0.1.0"
 dependencies = [
+ "boot-protocol",
  "ed25519-dalek",
  "hex-literal",
  "ml-dsa",
