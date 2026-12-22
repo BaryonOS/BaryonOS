@@ -102,8 +102,10 @@ class PagesSiteTests(unittest.TestCase):
         self.assertNotIn('/docs/contribute/"', directory)
         for slug, title, _ in topics:
             with self.subTest(slug=slug):
-                self.assertIn(f'href="/docs/{slug}/"', directory)
+                self.assertIn(f'href="{self.builder.topic_route(slug)}"', directory)
                 self.assertIn(title, directory)
+        self.assertEqual(self.builder.topic_route("autoference"), "/autoference/")
+        self.assertEqual(self.builder.topic_route("faq"), "/docs/faq/")
 
     def test_mission_page_preserves_eurobarometer_evidence_boundary(self):
         mission = self.pages[SITE / "docs" / "mission" / "index.html"]
@@ -149,7 +151,7 @@ class PagesSiteTests(unittest.TestCase):
         for group in self.builder.GROUPS.values():
             for slug, title, _ in group:
                 with self.subTest(slug=slug):
-                    self.assertIn(f'"route":"/docs/{slug}/"', script)
+                    self.assertIn(f'"route":"{self.builder.topic_route(slug)}"', script)
                     self.assertIn(f'"title":"{title}"', script)
 
     def test_faq_and_search_tips_use_native_disclosures(self):

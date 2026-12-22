@@ -1,0 +1,35 @@
+<h2>What is Haven?</h2>
+<p>Haven is the planned app store and distribution environment of Baryon OS, for the project's own apps and for external developers. It extends the existing package, source, installation, permission and update design. It adds no second package format and no second permission system.</p>
+<p><strong>Status: planned.</strong> The decision was accepted on 22 December 2026. No native store exists yet, and a browser prototype of the design is not evidence that the store works.</p>
+
+<h2>Which rules are fixed?</h2>
+<p>The decision fixes these rules for the design:</p>
+<ul>
+  <li><strong>No account for free apps.</strong> Browsing, installing, updating and removing a free app works without a store account.</li>
+  <li><strong>Local first.</strong> Installed apps and their permissions work without a connection. An app does not stop because the store is unreachable.</li>
+  <li><strong>Installation grants nothing.</strong> Source, signature and review never give an app access to files, devices or the network. Each permission remains a separate choice.</li>
+  <li><strong>No advertising or commercial tracking.</strong> The order of a list has a visible reason. There is no paid position, no sponsored result and no commercial profile of the user. Refusing or cancelling takes no more steps than accepting.</li>
+  <li><strong>Reviews from users of the app.</strong> Only a verified user of an app can review it.</li>
+</ul>
+
+<h2>Does Haven take payments?</h2>
+<p>No. The design covers paid apps, purchases that can be restored or refunded, a spending limit and approval of a purchase by an adult in a family. No build handles real money. Where a test build shows a purchase, it uses test money in an isolated environment and says so in the interface.</p>
+
+<h2>What exists today?</h2>
+<p><strong>Status: experimental.</strong> The repository contains the parts that Haven is meant to reuse, as libraries tested on a development computer:</p>
+<ul>
+  <li>a package format whose metadata carries two signatures, one classical and one post-quantum;</li>
+  <li>a register of app sources and developer keys with rotation and revocation;</li>
+  <li>an app-management library with a catalogue, a transaction and a journal.</li>
+</ul>
+<p>The limit is integration. Durable registration of sources, a native installation service, the store itself, starting an installed app from it, and reviewing or revoking permissions per app in Settings are not built.</p>
+
+<h2>How do system updates relate to Haven?</h2>
+<p>They stay separate. System updates are designed to come through the signed update store, which is not part of Haven.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-HAVEN-STORE-20261222.md">Haven decision record <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Package format <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Apps and permissions <span aria-hidden="true">→</span></a>
+  <a href="/docs/packages/">Packages and updates <span aria-hidden="true">→</span></a>
+</div>
