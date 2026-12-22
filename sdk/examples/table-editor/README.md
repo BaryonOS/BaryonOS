@@ -105,6 +105,10 @@ Shift+Delete the column. Delete the data rows before removing the header
 to prevent a data row from becoming a label. Other Ctrl/Alt/Super
 combinations are ignored.
 
+While the table scrolls, the header row and the first column stay in view, so
+a value keeps its heading. A window with room for one row or one column of cells
+shows the cursor cell instead.
+
 `render::Frame` draws the table with the project's 5x7 font (read back from
 `ui_core::Canvas`) into SUR1 tiles. `src/app.rs` (feature `native`,
 `build.py`, `linker.ld`) runs it in the window-session calculator slot via
