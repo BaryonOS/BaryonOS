@@ -138,10 +138,7 @@ fn marker() -> &'static [u8] {
     }
 }
 fn fail(reason: &[u8]) -> ! {
-    serial::write(b"SUPERVISOR:FAIL:");
-    serial::write(reason);
-    serial::write(b"\n");
-    serial::exit(0x11)
+    serial::fail_in(b"SUPERVISOR", reason)
 }
 fn put(s: &State, slot: usize, offset: u64, value: u64) {
     #[cfg(feature = "native-smp-m3")]

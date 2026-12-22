@@ -6,7 +6,7 @@
 //! The TPM blobs are opaque here: the TPM checks them when it loads them.
 
 use super::epoch::SEALED_E_BYTES;
-use super::{sha256, O2Error, DIGEST_BYTES};
+use super::{policy, sha256, O2Error, DIGEST_BYTES};
 
 pub const RECORD_MAX: usize = 1024;
 pub const PUBLIC_MAX: usize = 128;
@@ -170,7 +170,7 @@ impl State {
     pub fn new(fields: State) -> Result<Self, O2Error> {
         if !NV_INDEX.contains(&fields.epoch_index)
             || fields.epoch_name[..2] != SHA256_ALG
-            || fields.pak_name != name(&fields.pak_public)
+            || fields.pak_name != policy::name(fields.pak_public.as_slice())
         {
             return Err(O2Error::Format);
         }
@@ -322,13 +322,6 @@ fn approval(r: &mut Reader<'_>) -> Result<Approval, O2Error> {
         r: r.array()?,
         s: r.array()?,
     })
-}
-
-fn name(public: &Blob<PUBLIC_MAX>) -> [u8; NAME_BYTES] {
-    let mut out = [0u8; NAME_BYTES];
-    out[..2].copy_from_slice(&SHA256_ALG);
-    out[2..].copy_from_slice(&sha256(&[public.as_slice()]));
-    out
 }
 
 struct Writer<'a> {

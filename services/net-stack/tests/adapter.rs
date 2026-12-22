@@ -1,5 +1,5 @@
 //! Algorithm/model tests only: timestamps and Ethernet frames are fixtures.
-//! They do not exercise the Nieuw OS kernel, NIC, clock or capability boundary.
+//! They do not exercise the Baryon OS kernel, NIC, clock or capability boundary.
 use nieuw_os_net_stack::{Config, Error, PacketDevice, SocketStorage, Stack, State};
 use smoltcp::{
     phy::{Device, RxToken, TxToken},

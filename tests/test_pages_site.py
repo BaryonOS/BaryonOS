@@ -51,8 +51,8 @@ class PagesSiteTests(unittest.TestCase):
     def test_primary_destination_has_one_active_navigation_item(self):
         cases = {
             SITE / "docs" / "index.html": 'href="/docs/" aria-current="page"',
-            SITE / "docs" / "progress" / "index.html": 'href="/docs/" aria-current="page"',
-            SITE / "docs" / "contribute" / "index.html": 'href="/docs/" aria-current="page"',
+            SITE / "docs" / "progress" / "index.html": 'href="/docs/" aria-current="true"',
+            SITE / "docs" / "contribute" / "index.html": 'href="/docs/" aria-current="true"',
             SITE / "status" / "index.html": 'href="/status/" aria-current="page"',
             SITE / "contribute" / "index.html": 'href="/contribute/" aria-current="page"',
             SITE / "search" / "index.html": 'form class="header-search" role="search" action="/search/" method="get" aria-current="page"',
@@ -61,7 +61,8 @@ class PagesSiteTests(unittest.TestCase):
             with self.subTest(path=path):
                 content = self.pages[path]
                 header = content.split("</header>", 1)[0]
-                self.assertEqual(header.count('aria-current="page"'), 1)
+                self.assertEqual(header.count("aria-current="), 1)
+                self.assertLessEqual(self.pages[path].count('aria-labelledby="guide-title"'), 1)
                 self.assertIn(expected, header)
 
     def test_primary_links_do_not_route_status_or_contribute_through_docs(self):
@@ -102,8 +103,10 @@ class PagesSiteTests(unittest.TestCase):
         self.assertNotIn('/docs/contribute/"', directory)
         for slug, title, _ in topics:
             with self.subTest(slug=slug):
-                self.assertIn(f'href="/docs/{slug}/"', directory)
+                self.assertIn(f'href="{self.builder.topic_route(slug)}"', directory)
                 self.assertIn(title, directory)
+        self.assertEqual(self.builder.topic_route("autoference"), "/autoference/")
+        self.assertEqual(self.builder.topic_route("faq"), "/docs/faq/")
 
     def test_mission_page_preserves_eurobarometer_evidence_boundary(self):
         mission = self.pages[SITE / "docs" / "mission" / "index.html"]
@@ -117,7 +120,7 @@ class PagesSiteTests(unittest.TestCase):
         for heading in (
             "Why keep the desktop familiar?",
             "Why build an independent kernel?",
-            "Why organize work around Material?",
+            "Why organise work around Material?",
             "Why are app permissions narrow?",
             "Why is local-first still connected?",
             "Why is accessibility part of the identity?",
@@ -149,7 +152,7 @@ class PagesSiteTests(unittest.TestCase):
         for group in self.builder.GROUPS.values():
             for slug, title, _ in group:
                 with self.subTest(slug=slug):
-                    self.assertIn(f'"route":"/docs/{slug}/"', script)
+                    self.assertIn(f'"route":"{self.builder.topic_route(slug)}"', script)
                     self.assertIn(f'"title":"{title}"', script)
 
     def test_faq_and_search_tips_use_native_disclosures(self):

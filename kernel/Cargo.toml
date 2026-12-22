@@ -141,7 +141,11 @@ native-window-session-probe = ["native-window-session"]
 # the kernel only reads its lease report into a read-only status record.
 # FR-R02: the product profile also follows the NIC carrier (native-net-link),
 # so the service withdraws and re-acquires its lease across a link down/up.
-native-window-session-net = ["native-window-session", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings"]
+native-window-session-net = ["native-window-session", "native-system-tcp", "native-net-link", "tpm-crb-core", "native-window-session-settings", "automatic-reset"]
+# The product restarts itself after a failure (ADR-AUTOMATIC-RESET-20261222).
+automatic-reset = ["acpi-s5-core"]
+# TEST: the session fails on its own, each start in another way.
+test-window-session-net-failure = ["native-window-session-net"]
 # #1198 part D: the resident desktop settings service on volume domain 2.
 native-window-session-settings = ["native-window-session"]
 # C4 (FR-N01/N02, TEST only): the same window session, but the service runs its
