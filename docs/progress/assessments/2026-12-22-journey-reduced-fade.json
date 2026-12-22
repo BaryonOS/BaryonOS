@@ -5,5 +5,5 @@
   "branch": "claude/journey-reduced-fade",
   "task": "Keep the opacity fade of the prototype journey entrances in Reduced",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The journey entrances of the browser prototype lost their fade in Reduced; they now fade with opacity only for 140 ms, as ADR-MOTION-PROFILES-20261222 allows. Browser prototype only, no native evidence."
+  "summary": "49/100 unchanged. The popovers and the edit chip of the browser prototype's journey lost their fade in Reduced; they now fade with opacity only for 140 ms, as ADR-MOTION-PROFILES-20261222 allows. Windows stay instant, and with contrast nothing fades. Browser prototype only, no native evidence."
 }

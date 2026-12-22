@@ -39,19 +39,28 @@ test('no colour literal in journey.css, index.html, sweep.html or journey script
   }
 })
 
-test('Reduced keeps a fade for every entrance that has one, and stops what only moves (ADR-MOTION-PROFILES-20261222)', () => {
-  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
-  const frames = Object.fromEntries([...plain.matchAll(/@keyframes (jr-[\w-]+) \{(.*)\}/g)].map((m) => [m[1], m[2]]));
-  const used = [...plain.matchAll(/([^{}]+)\{[^{}]*?animation: (jr-[\w-]+) /g)].map((m) => [m[1].trim().match(/\.jr-[\w-]+(?=[^.]*$)/)[0], m[2]]);
-  const reduced = plain.split('\n').filter((l) => /data-motion="(full|reduce)"/.test(l) && l.includes('!important'));
-  const has = (name, rule) => reduced.filter((l) => l.includes(name) && l.includes(rule)).length;
-  assert.ok(used.length >= 6);
-  for (const [name, key] of used) {
-    if (name === '.jr-converge') continue; // the boot, whose duration is 0 ms in Reduced
-    const fades = /opacity: 0/.test(frames[key]);
-    // once for the device preference, once for the choice in the system
-    assert.equal(has(name, 'animation-name: ds-fade'), fades ? 2 : 0, name);
-    assert.equal(has(name, 'animation-duration: 0s'), fades ? 0 : 2, name);
+test('every animation of journey.css has its Reduced and contrast rule (ADR-MOTION-PROFILES-20261222)', () => {
+  const fades = '.jr-pop, .jr-edit-on[data-anim]', still = '.jr-grow-in, .jr-fold, .jr-route-dot, .jr-sheet[data-lift]';
+  const boot = '.jr-converge img'; // the boot token is 0 ms in Reduced
+  let rest = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const rule of [
+    `:root:not([data-motion="full"]) :is(${fades}) { animation-name: ds-fade !important; }`,
+    `:root:not([data-motion="full"]) :is(${still}) { animation-duration: 0s !important; }`,
+    `:is([data-motion="reduce"], [data-motion="none"]) :is(${fades}) { animation-name: ds-fade !important; }`,
+    `:is([data-motion="reduce"], [data-motion="none"]) :is(${still}) { animation-duration: 0s !important; }`,
+    `[data-theme="contrast"] :is(${fades}) { animation: none; }`,
+  ]) {
+    assert.ok(rest.includes(rule), rule);
+    rest = rest.replace(rule, '');
+  }
+  assert.match(rd('../system/components.css'), /@keyframes ds-fade \{ from \{ opacity: 0; \} \}/);
+  // Whatever else animates must be one of these classes, with a time from the tokens.
+  const known = [...fades.split(', '), ...still.split(', '), boot];
+  for (const [, selectors, body] of rest.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+    if (!/(^|[;\s])(animation|transition)[\w-]*\s*:/.test(body)) continue;
+    assert.match(body, /animation: jr-[\w-]+ var\(--motion-duration-\w+\) /, selectors);
+    assert.doesNotMatch(body, /transition|animation-/, selectors);
+    for (const s of selectors.split(',')) assert.ok(known.some((k) => s.trim() === k || s.trim().endsWith(' ' + k)), s.trim());
   }
 });
 
