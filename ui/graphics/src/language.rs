@@ -33,20 +33,30 @@ const TABLE: usize = 16;
 const ENTRY: usize = 20;
 
 /// Identifies an ordered list of message names, so that words of another list are refused.
-pub const fn message_list(names: &[&str]) -> u32 {
-    let mut sum = 0x811c_9dc5u32;
+#[derive(Clone, Copy)]
+pub struct MessageList {
+    /// FNV-1a over the names, each followed by a line feed.
+    sum: u32,
+    len: usize,
+}
+
+pub const fn message_list(names: &[&str]) -> MessageList {
+    let mut sum = 2_166_136_261u32;
     let mut index = 0;
     while index < names.len() {
         let name = names[index].as_bytes();
         let mut at = 0;
         while at <= name.len() {
             let byte = if at < name.len() { name[at] } else { b'\n' };
-            sum = (sum ^ byte as u32).wrapping_mul(0x0100_0193);
+            sum = (sum ^ byte as u32).wrapping_mul(16_777_619);
             at += 1;
         }
         index += 1;
     }
-    sum
+    MessageList {
+        sum,
+        len: names.len(),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -107,7 +117,7 @@ impl<'a> Resource<'a> {
         (set.name() == name).then_some(set).ok_or(Fault::Header)
     }
     /// The words of the language `tag` for the messages that `list` identifies.
-    pub fn words(&self, tag: &str, list: u32) -> Result<Words<'a>, Fault> {
+    pub fn words(&self, tag: &str, list: MessageList) -> Result<Words<'a>, Fault> {
         Words::parse(self.part(tag)?, tag, list)
     }
 }
@@ -121,12 +131,12 @@ pub struct Words<'a> {
 }
 
 impl<'a> Words<'a> {
-    fn parse(file: &'a [u8], tag: &str, list: u32) -> Result<Self, Fault> {
+    fn parse(file: &'a [u8], tag: &str, list: MessageList) -> Result<Self, Fault> {
         let (head, body) = open(file, b"BNLW")?;
         if head[6..8] != [0; 2] || name(&head[20..CHECK])? != tag {
             return Err(Fault::Header);
         }
-        if u32_at(head, 8) != list {
+        if u32_at(head, 8) != list.sum || usize::try_from(u32_at(head, 12)) != Ok(list.len) {
             return Err(Fault::Messages);
         }
         let (letters, body) = body.split_at_checked(12).ok_or(Fault::Length)?;
@@ -181,7 +191,7 @@ mod tests {
 
     /// Written by `tools/language_resource.py`: a cut-off letter set, `nl` and `bg`.
     const EXAMPLE: &[u8] = include_bytes!("../tests/data/language.bnlr");
-    const LIST: u32 = message_list(&["save", "quit"]);
+    const LIST: MessageList = message_list(&["save", "quit"]);
     const PARTS: usize = TABLE + 3 * ENTRY;
 
     fn put(file: &mut [u8], at: usize, value: u32) {
@@ -226,7 +236,12 @@ mod tests {
         assert_eq!(resource.letters("greek").err(), Some(Fault::Missing));
         let other = message_list(&["quit", "save"]);
         assert_eq!(resource.words("nl", other).err(), Some(Fault::Messages));
-        assert_ne!(message_list(&["ab", "c"]), message_list(&["a", "bc"]));
+        let shorter = MessageList { len: 1, ..LIST };
+        assert_eq!(resource.words("nl", shorter).err(), Some(Fault::Messages));
+        assert_ne!(
+            message_list(&["ab", "c"]).sum,
+            message_list(&["a", "bc"]).sum
+        );
     }
 
     #[test]

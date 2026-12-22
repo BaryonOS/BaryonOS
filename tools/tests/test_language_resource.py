@@ -1,5 +1,7 @@
 """The language resource that the tool writes is the one that ui/graphics reads."""
 from pathlib import Path
+import hashlib
+import json
 import sys
 import unittest
 
@@ -39,6 +41,13 @@ class LanguageResourceTests(unittest.TestCase):
     def test_the_repository_packs_every_language(self):
         parts = tool.repository()
         self.assertEqual(int.from_bytes(parts[6:8], "little"), 3 + len(list(tool.text.LOCALES.glob("*.json"))) - 1)
+
+    def test_the_letter_sets_are_the_recorded_ones(self):
+        assets = ROOT / "ui/graphics/assets"
+        recorded = json.loads((assets / "inter-atlas-provenance.json").read_text(encoding="utf-8"))["letter_sets"]
+        self.assertEqual({name: entry["sha256"] for name, entry in recorded.items()},
+                         {path.stem.removeprefix("letters-"): hashlib.sha256(path.read_bytes()).hexdigest()
+                          for path in assets.glob("*.bnls")})
 
     def test_unusable_input_is_refused(self):
         for make in (lambda: tool.words("nl", "latin", {"save": ""}),

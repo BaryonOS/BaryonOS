@@ -73,8 +73,8 @@ pub(crate) fn u32_at(bytes: &[u8], at: usize) -> u32 {
 pub(crate) fn checksum(bytes: &[u8], at: usize) -> u32 {
     let (before, rest) = bytes.split_at(at);
     let all = before.iter().chain(&[0; 4]).chain(&rest[4..]);
-    all.fold(0x811c_9dc5, |sum, &byte| {
-        (sum ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    all.fold(2_166_136_261, |sum, &byte| {
+        (sum ^ u32::from(byte)).wrapping_mul(16_777_619)
     })
 }
 /// The name in a 12-byte field: lower-case ASCII, padded with zeros.
@@ -297,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn one_altered_byte_anywhere_in_the_header_or_tables_is_refused() {
+    fn an_altered_byte_is_refused() {
         let file = SETS[0].1;
         let mut copy = file.to_vec();
         for at in (0..FIRST_GLYPH + 24).chain((FIRST_GLYPH..file.len()).step_by(997)) {
