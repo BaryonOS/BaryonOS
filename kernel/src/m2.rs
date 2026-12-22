@@ -20,6 +20,8 @@ pub(crate) mod paging;
 pub(crate) mod power;
 #[cfg(any(feature = "native-rtc", feature = "native-system-clock"))]
 mod rtc;
+#[cfg(feature = "automatic-reset")]
+pub(crate) mod session;
 #[cfg(feature = "acpi-s3-core")]
 mod sleep;
 #[cfg(feature = "native-smp")]
@@ -93,6 +95,8 @@ extern "C" fn run() -> ! {
             &mut *ptr::addr_of_mut!(FRAMES),
         )
     };
+    #[cfg(feature = "automatic-reset")]
+    session::adopt(info);
     #[cfg(feature = "framebuffer")]
     boot_protocol::graphics::validate_graphics_memory_map(info, map_bytes)
         .expect("copied graphics map");

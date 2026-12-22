@@ -1,0 +1,36 @@
+<!-- source: 10e19e88 status: ai-verified -->
+<h2>Was bedeutet Unabhängigkeit hier?</h2>
+<p>Unabhängigkeit ist nicht eine einzelne Eigenschaft. Ein System kann auf einem eigenen Kernel laufen und trotzdem von einem Herstellerkonto abhängen, und auch ein datenschutzfreundlicher Desktop kann auf Infrastruktur aufbauen, die sich der Kontrolle der Nutzer entzieht. Baryon OS behandelt Unabhängigkeit deshalb als eine Reihe von Ebenen, jede mit eigener Anforderung, eigenen Nachweisen und eigener verbleibender Abhängigkeit.</p>
+<p><strong class="status-mark" data-status="planned">Status: als Ganzes geplant.</strong> Teile sind vorhanden: Bootloader und Kernel laufen in einer isolierten virtuellen Maschine, und für ausgewählte Datenspeicher-, Netzwerk- und Berechtigungspfade liegen dokumentierte Nachweise vor. Die Anforderungen an den täglichen Einsatz, die lokale KI und die Anwendungen sind verbindliche Entwurfsentscheidungen; die Datenebene ist eine Entwurfsrichtung. Die meisten dieser Anforderungen sind noch nicht in einem Build umgesetzt, den eine Person täglich nutzen könnte, und keine ist zertifiziert.</p>
+
+<h2>Welche Ebenen werden unterschieden?</h2>
+<ul>
+  <li><strong>Das System selbst.</strong> Bootkette und Kernel werden vom Projekt geschrieben und bauen nicht auf einem vorhandenen Betriebssystem-Kernel auf. <a href="/docs/project/">Über Baryon OS</a> beschreibt, was das umfasst und was nicht.</li>
+  <li><strong>Täglicher Einsatz.</strong> Die Basisinstallation soll mit einem lokalen Konto funktionieren. Die Datenschutzvorgaben verlangen, dass gespeicherte persönliche Daten auf dem Gerät, auf einem ausdrücklich gekoppelten persönlichen oder familiären NAS mit Ende-zu-Ende-Verschlüsselung oder als Chiffretext bei einem vom Nutzer ausgewählten Speicheranbieter bleiben, dass keine Hersteller-Cloud verpflichtend ist, dass kein Remote-Dienst zur stillschweigenden Ausweichlösung wird und dass das Betriebssystem keine Telemetrie sendet. Einzelheiten stehen unter <a href="/docs/privacy/">Datenschutz und Datenkontrolle</a>.</li>
+  <li><strong>Lokale KI.</strong> Die Inferenz der System-KI muss auf dem Gerät laufen, ohne Netzwerkberechtigung. Siehe <a href="/docs/local-ai/">Lokale KI</a>.</li>
+  <li><strong>Daten.</strong> Arbeit soll auffindbar und zwischen austauschbaren Werkzeugen übertragbar bleiben, statt an eine einzige Anwendung gebunden zu sein.</li>
+  <li><strong>Anwendungen.</strong> Apps von Drittanbietern bleiben möglich. Die Installation gewährt für sich genommen keinen Zugriff, und jede Berechtigung ist eine eigene Entscheidung. Siehe <a href="/docs/apps/">Apps und Berechtigungen</a>.</li>
+</ul>
+
+<h2>Was kommt durch die europäische Ausrichtung hinzu?</h2>
+<p>Zwei Anforderungen veranschaulichen das. Zu den Anforderungen an die Barrierefreiheit gehören vollständige Tastaturbedienung, ein klar erkennbarer Fokus, skalierbarer Text, ausreichender Kontrast, reduzierte Bewegung und Screenreader-Unterstützung. Der geplante App-Store soll Anbieter und Datenstandorte in der Europäischen Union bevorzugen.</p>
+<p>Die Ausrichtung ist ein Gestaltungsauftrag. Sie ist keine Zertifizierung, keine Erklärung der Rechtskonformität und kein Nachweis dafür, dass das Produkt datenschutzgerecht oder sicher ist. Solche Aussagen brauchen eigene Tests.</p>
+
+<h2>Wo bleiben Abhängigkeiten bestehen?</h2>
+<ul>
+  <li><strong>Hardware und Firmware.</strong> Prozessoren, Firmware und Geräte behalten ihre eigenen externen Abhängigkeiten. Ein unabhängiger Kernel macht Hardware nicht überprüfbar.</li>
+  <li><strong>Werkzeuge und Bibliotheken.</strong> Compiler, der für Tests verwendete Emulator und geprüfte Bibliotheken von Drittanbietern werden nicht vom Projekt geschrieben. Für Abhängigkeiten mit festgelegter Version sind Herkunft und Lizenzen erfasst; das vollständige Verzeichnis ist noch in Arbeit.</li>
+  <li><strong>Projektinfrastruktur.</strong> Das Quellcode-Repository, der Issue-Tracker und diese Website werden auf GitHub gehostet, einer externen Plattform außerhalb der Kontrolle des Projekts. Der Verlauf des Codes bleibt durch Git übertragbar.</li>
+  <li><strong>Lizenzierung.</strong> Der Quellcode ist öffentlich lesbar, aber Baryon OS ist proprietäre Software mit einsehbarem Quellcode („source-available“) und keine Open-Source-Software. Wer es bauen oder ausführen will, benötigt eine schriftliche Lizenz des Projektinhabers.</li>
+  <li><strong>Apps mit Netzwerkzugriff.</strong> Eine App, die sowohl ein Dokument lesen als auch das Internet erreichen darf, kann dieses Dokument an andere Orte senden. Der Entwurf macht diese Kombination sichtbar; er verspricht nicht, dass ein Datenabfluss unmöglich ist.</li>
+</ul>
+
+<h2>Was wurde bisher gezeigt?</h2>
+<p>Der unabhängige Bootloader und der unabhängige Kernel laufen in einer isolierten virtuellen Maschine, und für ausgewählte Datenspeicher-, Netzwerk- und Berechtigungspfade liegen dokumentierte Nachweise vor. Eine Installation, die eine Person täglich nutzen könnte, gibt es noch nicht. Ihr Netzwerkverhalten wurde daher nicht gemessen, und ein unvollständiger Build kann nicht zeigen, dass ein vollständiges Release den Datenschutz wahrt. <a href="/docs/progress/">Fahrplan und Nachweise</a> führt auf, was abgenommen ist.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Verbindliche Datenschutzvorgaben <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzbedingungen <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEPENDENCIES.md">Herkunft der Abhängigkeiten <span aria-hidden="true">↗</span></a>
+  <a href="/docs/mission/">Mission und Vision <span aria-hidden="true">→</span></a>
+</div>

@@ -48,9 +48,22 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Full history for the decision below: T is the merge base of the queue commit and main.
+          fetch-depth: ${{ github.event_name == 'merge_group' && matrix.language == 'rust' && '0' || '1' }}
+
+      # Owner decision of 22 Dec 2026: a merge group in which no file can affect the Rust scan leaves it
+      # out. The rule is merge_hold.rust_scan of the trusted base; pull requests, main and the schedule
+      # always scan. A failed decision leaves the output empty, and then the scan runs.
+      - name: Decide whether this merge group needs the Rust scan
+        id: scope
+        if: github.event_name == 'merge_group' && matrix.language == 'rust'
+        continue-on-error: true
+        uses: ./.github/actions/merge-group-gate
+        with:
+          workflow: .github/workflows/codeql.yml#rust
 
       - name: Prepare Rust toolchain
-        if: matrix.language == 'rust'
+        if: matrix.language == 'rust' && steps.scope.outputs.run != 'false'
         shell: bash
         run: |
           # Follow the toolchain and targets in rust-toolchain.toml.
@@ -63,11 +76,13 @@ jobs:
       # own. One joined workspace is faster and analyses more. Every scan uses it, so that alerts on main
       # and on pull requests come from the same view of the code.
       - name: Join the Cargo workspaces of this checkout
-        if: matrix.language == 'rust'
+        if: matrix.language == 'rust' && steps.scope.outputs.run != 'false'
         run: python3 -B tools/codeql_one_workspace.py
 
       - name: Initialize CodeQL for pre-merge analysis
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        if: >-
+          github.event_name == 'pull_request' ||
+          (github.event_name == 'merge_group' && steps.scope.outputs.run != 'false')
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
@@ -94,6 +109,7 @@ jobs:
           queries: security-extended
 
       - name: Perform CodeQL Analysis
+        if: steps.scope.outputs.run != 'false'
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"

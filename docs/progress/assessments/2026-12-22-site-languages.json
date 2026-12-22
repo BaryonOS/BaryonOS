@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "5087100c3432ab0efb596e0fd07ff273c6cdabde",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/site-applications-recovery",
+  "task": "Prepare the visitor site for five languages, and add pages on applications and the .byuf format and on recovery.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website only: the generator reads its texts from a locale file, can build translated pages with a language chooser, and refuses unreviewed or outdated translations of licence and security text. No translation is included. Two new pages report existing evidence and planned rules. No product behaviour changed and no criterion gained evidence."
+}

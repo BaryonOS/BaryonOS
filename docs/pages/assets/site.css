@@ -122,6 +122,9 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
 .header-inner { display: flex; align-items: center; gap: 2rem; min-height: 76px; }
 .brand { display: block; flex: none; width: 154px; max-width: 100%; }
 .brand img { display: block; width: 100%; height: auto; }
+/* A site of the family that has no mark of its own yet shows its name as text. */
+.brand-name { width: auto; color: var(--text); font-size: 1.125rem; font-weight: 650; line-height: 1.15; letter-spacing: -.01em; text-decoration: none; }
+.brand-name small { display: block; color: var(--muted); font-size: .75rem; font-weight: 450; letter-spacing: 0; }
 .header-inner nav { flex: 1; }
 .nav-list { display: flex; align-items: center; justify-content: center; gap: 2rem; margin: 0; padding: 0; list-style: none; }
 .nav-list li:first-child, .nav-search { margin-inline-start: auto; }
@@ -372,6 +375,14 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
 .status-facts span { color: var(--muted); font-size: 0.8125rem; }
 .decision-callout { max-width: 68ch; margin-block: 20px; padding: 18px 20px; border-left: 2px solid var(--gold); border-radius: 0 12px 12px 0; background: var(--s1); color: var(--muted); }
 .decision-callout strong { color: var(--text); }
+/* One of four states of a claim. The word says it; the mark repeats it by shape, never by colour.
+   The mark is its own inline box, so it keeps its shape whatever the display of the word around it. */
+.status-mark { color: var(--text); font-weight: 600; }
+.status-mark::before { content: ""; display: none; box-sizing: border-box; width: .85em; height: .85em; margin-inline-end: .45em; border: .125em solid currentColor; border-radius: 50%; vertical-align: -.08em; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.status-mark:is([data-status="demonstrated"], [data-status="experimental"], [data-status="planned"], [data-status="direction"])::before { display: inline-block; }
+.status-mark[data-status="demonstrated"]::before { background: currentColor; }
+.status-mark[data-status="experimental"]::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.status-mark[data-status="direction"]::before { border-style: dashed; }
 .search-panel { min-width: 0; padding-block: 28px 36px; }
 .search-panel > h2 { margin-bottom: 20px; font-size: clamp(24px,2.6vw,34px); letter-spacing: -.035em; }
 .site-search { max-width: 760px; }
@@ -405,6 +416,8 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
 .footer-inner { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.25rem; padding-block: 2rem; color: var(--subtle); font-size: .8125rem; }
 .footer-inner p span { padding-inline: .5rem; }
 .footer-inner > div { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; }
+#languages h2 { color: inherit; font-size: inherit; font-weight: 650; line-height: inherit; letter-spacing: 0; }
+#languages p { flex-basis: 100%; margin: 0; }
 
 @media (max-width: 64rem) {
   .nav-list { gap: 1.25rem; }
@@ -423,7 +436,7 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
   .nav-search { grid-area: 1 / 3 / auto / span 2; width: 100%; max-width: 16rem; }
   .nav-list li:first-child { margin: 0; }
   .brand { grid-column: span 2; width: 144px; }
-  .nav-list a { width: fit-content; margin-inline: auto; }
+  .nav-list a { width: fit-content; margin-inline: auto; white-space: nowrap; }
   .header-search input { font-size: 1rem; height: 2.625rem; }
 }
 @media (max-width: 53rem) {
@@ -469,11 +482,11 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
   .locations { justify-content: space-between; }
   .locations::after { display: none; }
 }
-@container header (max-width: 19.5rem) {
+@container header (max-width: 21.5rem) {
   .header-inner { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .brand { grid-column: 1 / -1; }
   .nav-search { grid-area: auto / 1 / auto / -1; max-width: none; }
-  .nav-list a { font-size: .875rem; }
+  .nav-list a { font-size: .875rem; white-space: normal; }
 }
 @container header (max-width: 11rem) {
   .header-inner { grid-template-columns: minmax(0,1fr); }
@@ -509,6 +522,7 @@ h1, h2, h3 { font-weight: 550; line-height: 1.18; letter-spacing: -.035em; text-
   .note-art { background: Canvas; height: auto; }
   .note-art::before, .note-art::after { display: none; }
   .timeline label::before { border: 1px solid ButtonText; }
+  .status-mark::before { forced-color-adjust: none; color: CanvasText; }
   #v1:checked ~ .timeline [for=v1], #v2:checked ~ .timeline [for=v2], #v3:checked ~ .timeline [for=v3] { text-decoration: underline; }
   .disclosure summary::after { content: "+"; height: auto; }
   .disclosure[open] summary::after { content: "−"; transform: none; }

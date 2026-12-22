@@ -5,7 +5,7 @@
 //! authority: only the role-specific kernel-granted endpoints authorize use.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
-compile_error!("native NAS probe requires Nieuw OS, never host int80");
+compile_error!("native NAS probe requires Baryon OS, never host int80");
 
 #[path = "../../../../sdk/examples/system/src/support.rs"]
 mod support;

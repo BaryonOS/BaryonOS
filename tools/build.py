@@ -87,12 +87,15 @@ WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 # #1198 TEST: the product net profile whose settings service fails its first COMMIT
 # (settings-volume feature test-write-fault); the only feature that builds that fault.
 WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
+# ADR-AUTOMATIC-RESET-20261222 TEST: the product net profile whose session fails on its own.
+WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
 # BYUF TEST: the product net profile with the project service, its key state and a probe client.
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
                             "test-window-session-projects-files", "test-window-session-projects-files-end",
                             "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
-                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, *WINDOW_PROJECTS_FEATURES)
+                       WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
+                       *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -428,7 +431,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
                 else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
-        signed = loader_feature == SIGNED_DESKTOP_LOADER and kernel_feature in PRODUCT_DISPLAY_FEATURES
+        signed = (loader_feature == SIGNED_DESKTOP_LOADER
+                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted

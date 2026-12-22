@@ -118,7 +118,7 @@ fn offline_help_in_both_languages_has_the_exact_product_name() {
                 );
                 // Retired user-visible names must not come back (owner decisions).
                 assert!(
-                    !text.contains("Materiaal") && !text.contains("Nieuw OS"),
+                    !text.contains("Materiaal") && !text.contains(concat!("Nieuw", " OS")),
                     "{text}"
                 );
             }

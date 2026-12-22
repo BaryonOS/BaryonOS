@@ -1,0 +1,35 @@
+<h2>What does independence mean here?</h2>
+<p>Independence is not one property. A system can run on its own kernel and still depend on a vendor account, and a privacy-respecting desktop can still be built on infrastructure outside the user's control. Baryon OS therefore treats independence as a set of layers, each with its own requirement, its own evidence and its own remaining dependency.</p>
+<p><strong class="status-mark" data-status="planned">Status: planned as a whole.</strong> Parts exist: the boot loader and kernel run in an isolated virtual machine, and selected storage, networking and permission paths have recorded evidence. The requirements for daily use, local AI and applications are binding design decisions; the data layer is design direction. Most of these requirements are not yet implemented in a build that a person could use every day, and none is certified.</p>
+
+<h2>Which layers are distinguished?</h2>
+<ul>
+  <li><strong>The system itself.</strong> The boot chain and kernel are written by the project and are not built on an existing operating-system kernel. <a href="/docs/project/">About Baryon OS</a> describes what that does and does not cover.</li>
+  <li><strong>Daily use.</strong> The base installation is meant to work with a local account. The privacy contract requires that personal storage stays on the device, on an explicitly paired personal or family NAS with end-to-end encryption, or as ciphertext with a storage provider that the user selects, that no vendor cloud is mandatory, that no remote service becomes a silent fallback and that the operating system sends no telemetry. <a href="/docs/privacy/">Privacy and data control</a> gives the detail.</li>
+  <li><strong>Local AI.</strong> System AI inference is required to run on the device, without network permission. See <a href="/docs/local-ai/">Local AI</a>.</li>
+  <li><strong>Data.</strong> Work is meant to stay findable and portable between replaceable tools, not locked to one application.</li>
+  <li><strong>Applications.</strong> Third-party apps remain possible. Installation grants no access by itself, and each permission is a separate decision. See <a href="/docs/apps/">Apps and permissions</a>.</li>
+</ul>
+
+<h2>What does the European orientation add?</h2>
+<p>Two requirements illustrate it. The accessibility requirements include full keyboard operation, clear focus, scalable text, sufficient contrast, reduced motion and screen-reader support. The planned app store is to give preference to providers and data locations in the European Union.</p>
+<p>The orientation is a design brief. It is not a certification, a declaration of legal conformity or evidence that the product is private or secure. Those claims need their own tests.</p>
+
+<h2>Where do dependencies remain?</h2>
+<ul>
+  <li><strong>Hardware and firmware.</strong> Processors, firmware and devices keep their own external dependencies. An independent kernel does not make hardware auditable.</li>
+  <li><strong>Tools and libraries.</strong> Compilers, the emulator used for testing and reviewed third-party libraries are not written by the project. Provenance and licences are recorded for pinned dependencies; the full inventory is still in progress.</li>
+  <li><strong>Project infrastructure.</strong> The source repository, the issue tracker and this website are hosted on GitHub, an external platform outside the project's control. The code history remains portable through Git.</li>
+  <li><strong>Licensing.</strong> The source is publicly readable, but Baryon OS is proprietary, source-available software and not open source. Building or running it requires a written licence from the project owner.</li>
+  <li><strong>Apps with network access.</strong> An app that may both read a document and reach the internet can send that document elsewhere. The design makes the combination visible; it does not promise that leakage is impossible.</li>
+</ul>
+
+<h2>What has been shown so far?</h2>
+<p>The independent boot loader and kernel run in an isolated virtual machine, and selected storage, networking and permission paths have recorded evidence. An installation that a person could use every day does not exist yet, so its network behaviour has not been measured, and a partial build cannot show that a complete release respects privacy. <a href="/docs/progress/">Roadmap and evidence</a> lists what is accepted.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Binding privacy contract <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing terms <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEPENDENCIES.md">Dependency provenance <span aria-hidden="true">↗</span></a>
+  <a href="/docs/mission/">Mission and vision <span aria-hidden="true">→</span></a>
+</div>
