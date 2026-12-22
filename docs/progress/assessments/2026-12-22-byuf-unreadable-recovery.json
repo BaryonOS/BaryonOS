@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "e26843c41cd35590ec18035e06d79d28514ad014",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-service-recover",
+  "task": "Restore an older version of a BYUF project whose current version is unreadable",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The project service replaces an unreadable or damaged current version by an older one after confirmation. Host tests only; the native confirmation in the shell does not exist, so FR-A01 and FR-A02 stay open."
+}

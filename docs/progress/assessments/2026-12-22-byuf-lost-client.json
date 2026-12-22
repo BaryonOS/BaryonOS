@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "9685f5dd52cb1dc081fa73e0b01fb6192274c4a9",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-project-process",
+  "task": "Keep the BYUF project service running when a client ends during its request",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. An undeliverable reply is dropped and closes only what that client had open. Host tests use the real capability engine; there is no native run of this case yet."
+}

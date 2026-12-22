@@ -715,7 +715,27 @@ fn advance(s: &State) {
         return;
     }
     let request = r.policy.request().unwrap();
-    if r.policy.timeout(now) {
+    // These faults alter only a local completion snapshot AFTER an actual
+    // used-ring advance. They do not manufacture a device write or force a
+    // physical disk error, and the disk may already contain the new record.
+    let injection = if fault_target(r) && !r.injected {
+        match (case(), request.operation) {
+            (8, Operation::Write { .. }) | (9, Operation::Flush) => 10,
+            (14, Operation::Write { .. }) | (15, Operation::Flush) => 20,
+            _ => 0,
+        }
+    } else {
+        0
+    };
+    // Poll before judging the deadline: ticks advance in batches, so a
+    // completion already in the used ring must not be counted as a timeout.
+    // A held completion stays unobserved, so its real deadline still applies.
+    let completion = if r.hold_completion {
+        Ok(None)
+    } else {
+        r.device.as_mut().unwrap().poll(injection)
+    };
+    if matches!(&completion, Ok(None)) && r.policy.timeout(now) {
         r.timeouts += 1;
         block_timeout_diagnostic(
             &request,
@@ -737,22 +757,6 @@ fn advance(s: &State) {
         reset(r, now);
         return;
     }
-    if r.hold_completion {
-        return;
-    }
-    // These faults alter only a local completion snapshot AFTER an actual
-    // used-ring advance. They do not manufacture a device write or force a
-    // physical disk error, and the disk may already contain the new record.
-    let injection = if fault_target(r) && !r.injected {
-        match (case(), request.operation) {
-            (8, Operation::Write { .. }) | (9, Operation::Flush) => 10,
-            (14, Operation::Write { .. }) | (15, Operation::Flush) => 20,
-            _ => 0,
-        }
-    } else {
-        0
-    };
-    let completion = r.device.as_mut().unwrap().poll(injection);
     // Err also follows an observed used-ring advance (malformed completion).
     // Only Ok(None) means that no completion arrived.
     if !matches!(&completion, Ok(None)) {

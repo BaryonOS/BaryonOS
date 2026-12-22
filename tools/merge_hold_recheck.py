@@ -485,15 +485,18 @@ def queue_identity(run, repo):
     return (branch, run["head_sha"], int(match[1]))
 
 
-def listed_runs(get, repo, query):
-    """One complete, validated run listing; a listing still short after re-reads raises."""
+def listed_runs(get, repo, query, gaps=None):
+    """One validated run listing. Still short after re-reads: note it in `gaps`, or raise without one."""
     for attempt in range(QUEUE_LISTING_READS):
         runs, total = one_listing(get, repo, query)
         if len(runs) >= total:
             return runs
         if attempt + 1 < QUEUE_LISTING_READS:
             time.sleep(QUEUE_REREAD_SECONDS)
-    raise ValueError("run listing changed or was truncated while paging")
+    if gaps is None:
+        raise ValueError("run listing changed or was truncated while paging")
+    gaps.append(query)
+    return runs
 
 
 def one_listing(get, repo, query):
@@ -514,11 +517,11 @@ def one_listing(get, repo, query):
     return runs, total
 
 
-def active_queue_runs(get, repo):
-    """Snapshot both active listings completely before any cancellation."""
+def active_queue_runs(get, repo, gaps=None):
+    """Snapshot both active listings before any cancellation; `gaps` as in listed_runs."""
     result = {}
     for status in sorted(QUEUE_ACTIVE):
-        result.update(listed_runs(get, repo, f"event=merge_group&status={status}"))
+        result.update(listed_runs(get, repo, f"event=merge_group&status={status}", gaps))
     # Validate the whole snapshot before mutating; foreign events/refs are never candidates.
     return [run for run in result.values()
             if queue_identity(run, repo) and run.get("status") in QUEUE_ACTIVE]
@@ -844,9 +847,11 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
         return raw_get(path)
 
     get = bounded_get
-    lines = []
+    lines, gaps = [], []
     try:
-        runs = [] if scheduled else active_queue_runs(get, repo)
+        # The listing changes most while the queue rebuilds, when retired groups hold runners.
+        # A missing row only hides a candidate: each cancellation below proves its own case.
+        runs = [] if scheduled else active_queue_runs(get, repo, gaps)
         groups = {}
         for run in runs:
             # A deliberate rerun may be investigating old evidence; leave it alone.
@@ -892,7 +897,11 @@ def cleanup_retired_groups(event, repo, get, post, apply=False, priority=False, 
                     raise ValueError("the cancelled run changed identity or attempt")
                 if confirmed.get("status") == "completed":
                     lines[-1] = f"{where}: terminal conclusion {json.dumps(confirmed.get('conclusion'))}."
-        if priority:
+        if gaps:
+            # The priority pass measures the queue wait over all runs, so it needs a complete listing.
+            lines.append("The run listing stayed incomplete: missed runs and the priority pass wait "
+                         "for the next CI activity.")
+        elif priority:
             prioritise_pull_runs(get, post, repo,
                                  (lambda: active_queue_runs(get, repo)) if scheduled
                                  else (lambda: [run for run in runs if run["id"] not in cancelled]),
