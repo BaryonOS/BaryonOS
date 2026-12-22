@@ -588,6 +588,8 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
                 Ok(false) => {}
                 Err(_) => increment(&mut self.evidence.errors)?,
             }
+        } else if self.controller.advance_question().is_err() {
+            increment(&mut self.evidence.errors)?;
         }
         Ok(())
     }

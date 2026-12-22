@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "04c8d333c4c074bcc1325de344e8cfc63959b248",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/product-name-identifiers",
+  "task": "Record the owner decision that the former product name also leaves technical identifiers",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A decision record and one rule change; no code, criterion or acceptance requirement changes."
+}

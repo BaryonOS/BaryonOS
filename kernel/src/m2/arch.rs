@@ -537,6 +537,8 @@ extern "C" fn m2_exception(frame: *const u64) -> ! {
         }
     }
     serial::write_terminal(b"M2:FAIL:KERNEL_EXCEPTION\n");
+    #[cfg(feature = "automatic-reset")]
+    super::session::end(boot_protocol::session::State::Failed, b"KERNEL_EXCEPTION");
     serial::exit(0x11)
 }
 
