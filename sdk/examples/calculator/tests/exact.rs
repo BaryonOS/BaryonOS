@@ -60,6 +60,7 @@ fn known_values_are_exact_reduced_and_rounded_once() {
         ("9999999998/3+3", "3333333335,666666667", true, ""),
         // Too wide to show, yet the value is the exact one rounded: `decimal` has 0,999999999.
         ("1/3*3.0000000003", "1", true, ""),
+        ("\t1 /\t3 * 3", "1", false, ""),
     ] {
         let expected = (value.to_owned(), rounded, fraction.to_owned());
         assert_eq!(shown(evaluate(text).unwrap()), expected, "{text}");
@@ -73,7 +74,7 @@ fn every_answer_matches_the_independent_fraction_reference() {
         .output()
         .expect("python3 is the independent reference; not run is not a pass");
     assert!(output.status.success(), "{output:?}");
-    let [mut fractions, mut finite, mut wide, mut unknown, mut refused] = [0; 5];
+    let [mut fractions, mut finite, mut wide, mut unknown, mut refused, mut large] = [0; 6];
     for line in String::from_utf8(output.stdout).unwrap().lines() {
         let mut fields = line.split('\t');
         let text = fields.next().unwrap();
@@ -86,6 +87,10 @@ fn every_answer_matches_the_independent_fraction_reference() {
             (Ok(answer), []) => {
                 unknown += 1;
                 Ok(from_decimal(answer))
+            }
+            (Ok(_), [_, _]) => {
+                large += 1;
+                Err(out_of_range(text))
             }
             (Ok(_), &[billionths, n, d]) => {
                 let rounded = SCALE % d != 0;
@@ -106,7 +111,7 @@ fn every_answer_matches_the_independent_fraction_reference() {
         };
         assert_eq!(evaluate(text), expected, "{text}");
     }
-    let counts = [fractions, finite, wide, unknown, refused];
+    let counts = [fractions, finite, wide, unknown, refused, large];
     assert!(counts.iter().all(|count| *count >= 100), "{counts:?}");
 }
 
@@ -202,14 +207,48 @@ fn a_calculation_that_grows_too_large_keeps_the_rounded_decimal_answer() {
         "0.1234567890123456789012345678901",
         "0.00000000090000000000000000000000000001",
         "1/4294967296/4294967296/4294967296/8388608",
-        // Exactly 1/0, and an exact value of ten billion: `decimal` accepts both.
+        // Exactly 1/0, which `decimal` accepts.
         "1/(1/3*3-1)",
-        "9999999999.9999999994+0.0000000004",
     ] {
         let decimal = decimal::evaluate(text).unwrap();
         assert!(decimal.rounded, "{text}");
         assert_eq!(evaluate(text).unwrap(), from_decimal(decimal), "{text}");
     }
+}
+
+fn out_of_range(text: &str) -> decimal::Error {
+    decimal::Error {
+        kind: decimal::Kind::Range,
+        position: text.len(),
+    }
+}
+
+#[test]
+fn an_exact_value_out_of_range_is_an_error_and_not_a_small_wrong_answer() {
+    for (text, stepwise) in [
+        // The first factor rounds to zero.
+        ("0.0000000004*9999999999*9999999999", "0"),
+        ("-0.0000000004*9999999999*9999999999", "0"),
+        // Its billionths no longer fit in 128 bits.
+        ("0.0000000004*9999999999*9999999999*9999999999", "0"),
+        // Exactly ten billion, and a tie that rounds up to it.
+        ("(1/3+1/3+1/3)*5000000000*2", "9999999990"),
+        ("9999999999.9999999994+0.0000000001", "9999999999,999999999"),
+    ] {
+        let decimal = decimal::evaluate(text).unwrap();
+        assert_eq!(decimal.value.format().as_str(), stepwise, "{text}");
+        assert_eq!(evaluate(text), Err(out_of_range(text)), "{text}");
+    }
+    let last = evaluate("9999999999.9999999994+0.00000000009").unwrap();
+    assert_eq!(last.value.format().as_str(), "9999999999,999999999");
+
+    let mut model = Model::new();
+    calculate(&mut model, "1/3");
+    let answer = model.answer();
+    calculate(&mut model, "0.0000000004*9999999999*9999999999");
+    assert_eq!(model.status(), UI.calc_digits);
+    assert_eq!(model.answer(), answer);
+    assert!(!model.current());
 }
 
 fn calculate(model: &mut Model, expression: &str) {
@@ -372,6 +411,11 @@ fn the_fraction_stands_beside_the_whole_answer_in_every_window_and_theme() {
                 "300000000/900000001",
                 "-9999999997/9999999998",
                 "9999999998/3+3",
+                // To the pixel: these just fit at scale 1 and 2, and these miss by one.
+                "-99999999/333337",
+                "-1111111/3333333337",
+                "-99999999/33337",
+                "-99999999/7",
                 "7/2",
                 "1/3*3",
                 "-9999999999,999999999",
@@ -428,7 +472,9 @@ fn selecting_a_rounded_answer_marks_only_the_text_that_copy_takes() {
             let fraction = row..row + (value_x - 2 * scale) as usize;
             assert!(before[fraction.clone()] == after[fraction]);
         }
+        // Between its border, the mark covers the whole answer.
         let inside = ((bounds.y + 1) * scale * width + value_x) as usize;
-        assert_eq!(after[inside], ORBITAAL_DARK.accent_soft);
+        let marked = &after[inside..][..(font.measure("0,666666667") - scale) as usize];
+        assert!(marked.iter().all(|p| *p == ORBITAAL_DARK.accent_soft));
     }
 }

@@ -3,7 +3,8 @@
 
 Prints one line per expression: the text and, when every integer of the
 calculation fits in 128 signed bits, the exact value in billionths (half to
-even), its numerator and its denominator.
+even), its numerator and its denominator. Without the first when the calculator
+cannot show the value: it has ten digits before the decimal separator.
 """
 import ast
 from fractions import Fraction
@@ -51,10 +52,11 @@ def reference(text):
 
     try:
         value = node(ast.parse(text, mode='eval').body)
-        fitting(value.numerator * SCALE)
+        if abs(value) < 10**10:
+            fitting(value.numerator * SCALE)
         billionths = round(value * SCALE)
         if abs(billionths) > LARGEST:
-            raise Unknown
+            return [value.numerator, value.denominator]
         return [billionths, value.numerator, value.denominator]
     except Unknown:
         return []
@@ -63,7 +65,8 @@ def reference(text):
 def cases():
     rng = random.Random(0x4558414354)
     special = ['0', '1', '0.0000000005', '0,0000000015', '0.000000001', '1.000000002500000001',
-               '9999999999.999999999', '0.12345678901234567890123456789012345678', '33333.123456789012345']
+               '9999999999.999999999', '0.12345678901234567890123456789012345678', '33333.123456789012345',
+               '(0.0000000004*9999999999*9999999999)', '((1/3+1/3+1/3)*5000000000*2)']
 
     def generate(depth):
         if depth == 0 or rng.randrange(4) == 0:
@@ -76,7 +79,7 @@ def cases():
         inner = generate(depth - 1) + rng.choice(['+', '-', '*', '/', '/', ' / ']) + generate(depth - 1)
         return rng.choice(['', '-', '+ ']) + f'({inner})' if rng.randrange(3) else inner
 
-    drawn = [generate(rng.randrange(1, 5)) for _ in range(6000)]
+    drawn = [generate(rng.randrange(1, 5)) for _ in range(8000)]
     return [text for text in drawn if len(text) <= 256]
 
 

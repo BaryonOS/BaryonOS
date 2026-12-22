@@ -1,6 +1,6 @@
-//! Exact value of an expression that nine decimals must round. `decimal` alone
-//! decides which input is valid, and reports every error.
-use crate::decimal::{self, Error, Value, SCALE};
+//! Exact value of an expression that nine decimals must round. `decimal` decides
+//! which input is valid. The only error added here is an exact value out of range.
+use crate::decimal::{self, Error, Kind, Value, MAX_RAW, SCALE};
 use core::iter::Peekable;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,21 +15,28 @@ pub struct Answer {
 pub fn evaluate(input: &str) -> Result<Answer, Error> {
     let decimal = decimal::evaluate(input)?;
     let exact = if decimal.rounded { exact(input) } else { None };
-    Ok(exact.unwrap_or(Answer {
+    exact.unwrap_or(Ok(Answer {
         value: decimal.value,
         rounded: decimal.rounded,
         fraction: None,
     }))
 }
 
-/// `None` when an integer does not fit, the exact divisor is zero or the exact
-/// value is out of range. The answer of `decimal` then stands.
-fn exact(accepted: &str) -> Option<Answer> {
+/// `None` when an integer does not fit or the exact divisor is zero. The answer
+/// of `decimal` then stands.
+fn exact(accepted: &str) -> Option<Result<Answer, Error>> {
     let mut bytes = accepted
         .bytes()
         .filter(|b| !matches!(b, b' ' | b'\t'))
         .peekable();
     let Ratio(n, d) = sum(&mut bytes)?;
+    let range = Err(Error {
+        kind: Kind::Range,
+        position: accepted.len(),
+    });
+    if !(-MAX_RAW / SCALE..=MAX_RAW / SCALE).contains(&(n / d)) {
+        return Some(range);
+    }
     let scaled = n.checked_mul(SCALE)?;
     let (mut raw, rest) = (scaled / d, scaled % d);
     let twice = rest.checked_abs()?.checked_mul(2)?;
@@ -37,13 +44,16 @@ fn exact(accepted: &str) -> Option<Answer> {
     if twice > d || twice == d && raw % 2 != 0 {
         raw = raw.checked_add(scaled.signum())?;
     }
-    Some(Answer {
-        value: Value::from_raw(raw)?,
+    let Some(value) = Value::from_raw(raw) else {
+        return Some(range);
+    };
+    Some(Ok(Answer {
+        value,
         rounded: rest != 0,
         fraction: Value::from_raw(scaled)
             .zip(d.checked_mul(SCALE).and_then(Value::from_raw))
             .filter(|_| rest != 0),
-    })
+    }))
 }
 
 /// Numerator and positive denominator in lowest terms.
