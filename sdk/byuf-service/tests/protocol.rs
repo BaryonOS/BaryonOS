@@ -1617,3 +1617,203 @@ fn a_burst_of_saves_is_refused_without_closing_the_project() {
     c.save(b"later").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"later");
 }
+
+/// Long random sessions of Files, the shell and a program that damages stored
+/// projects. A small model knows what every revision contained and what the
+/// user allowed. The service may refuse anything, but it never returns other
+/// text and never replaces a version without a matching permission.
+#[test]
+fn random_sessions_follow_the_model() {
+    let mut done = [0; 5];
+    for seed in 1..=RANDOM_SESSIONS {
+        random_session(seed, &mut done);
+    }
+    // The sessions did reach what they are about.
+    assert!(done.iter().all(|n| *n > 0), "{done:?}");
+}
+const RANDOM_SESSIONS: u64 = 12;
+fn random_session(mut seed: u64, done: &mut [u32; 5]) {
+    seed = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    let mut below = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 20) % n
+    };
+    let host = host();
+    let (mut mem, mut other) = (buffers(), buffers());
+    let mut c = Client::projects(&host, &mut mem);
+    // The text of every revision that the service wrote. A damaged one is not here.
+    let mut texts = std::collections::BTreeMap::<(u64, u64), Vec<u8>>::new();
+    let mut open = None::<u64>;
+    // Number, kind, object, revision and version of the last question.
+    let mut asked = (0, 0, [0; 3]);
+    let mut allowed = false;
+    let mut next = None;
+    for step in 0..400 {
+        // Mostly plausible requests, or no permission is ever used.
+        let object = match below(3) {
+            0 => open.unwrap_or(FIRST),
+            1 if asked.0 != 0 => asked.2[0],
+            _ => FIRST + below(3),
+        };
+        let (_, stored, _, older, _) = c.list(object);
+        let version = [older[0], older[0], older[1], stored, below(9)][below(5) as usize];
+        let text = format!("text {step} of {object}").into_bytes();
+        let current = c.revision;
+        // Usually go on with the last question.
+        let choice = below(16);
+        match next.take().filter(|_| below(4) > 0).unwrap_or(choice) {
+            0 | 1 => {
+                if c.open(object).is_ok() {
+                    (open, allowed) = (Some(object), false);
+                }
+            }
+            2 => {
+                if c.call(header(op::NEW, 0, object), b"Plums").is_ok() {
+                    (open, allowed) = (None, false);
+                    if c.save(&text).is_ok() {
+                        open = Some(object);
+                        texts.insert((object, c.revision), text);
+                    }
+                }
+            }
+            3 | 4 => {
+                if let Some(object) = open {
+                    if c.save(&text).is_ok() {
+                        allowed = false;
+                        texts.insert((object, c.revision), text);
+                    }
+                }
+            }
+            5 => {
+                if let Some(object) = open {
+                    if c.call(header(op::SAVE, 0, 0), b"Pears").is_ok() {
+                        allowed = false;
+                        let same = texts[&(object, current)].clone();
+                        texts.insert((object, c.revision), same);
+                    }
+                }
+            }
+            6 => {
+                if c.call(header(op::CLOSE, 0, 0), b"").is_ok() {
+                    (open, allowed) = (None, false);
+                }
+            }
+            7 | 8 => {
+                let kind = match below(4) {
+                    0 => 1 + below(3) as u8,
+                    1 => ask::EXPORT,
+                    _ if open.is_some() => ask::RESTORE,
+                    _ => ask::RECOVER,
+                };
+                let version = if kind == ask::EXPORT { 0 } else { version };
+                if let Ok(n) = c.ask(kind, object, stored, version) {
+                    allowed = false;
+                    let about = match open {
+                        Some(object) if kind != ask::RECOVER => [object, current, version],
+                        _ => [object, stored, version],
+                    };
+                    let shown = c.question().unwrap();
+                    assert_eq!((shown.0, shown.1, shown.2), (kind, n, about));
+                    asked = (n, kind, about);
+                    next = Some(9);
+                }
+            }
+            9 | 10 => {
+                let wrong = below(4) == 0;
+                let answer = 1 + (below(6) as u8).saturating_sub(3);
+                let waiting = c.asked(asked.0) == outcome::WAITING;
+                c.answer(asked.0 + u32::from(wrong), answer);
+                if waiting && !wrong {
+                    allowed = answer == outcome::ALLOWED;
+                    next = Some(if asked.1 == ask::EXPORT { 15 } else { 11 });
+                }
+            }
+            11 | 12 => {
+                let recover = open.is_none();
+                let version = if below(4) > 0 { asked.2[2] } else { version };
+                let mut h = header(if recover { op::RECOVER } else { op::RESTORE }, 0, 0);
+                h.version = version;
+                let (object, kind, before) = match open {
+                    Some(object) => (object, ask::RESTORE, current),
+                    None => (object, ask::RECOVER, stored),
+                };
+                let result = if recover {
+                    (h.object, h.revision) = (object, stored);
+                    c.exact(h, b"")
+                } else {
+                    c.call(h, b"")
+                };
+                if let Ok((r, _)) = result {
+                    (c.handle, c.revision) = (r.handle, r.revision);
+                    assert!(allowed, "step {step}");
+                    assert_eq!((kind, [object, before, version]), (asked.1, asked.2));
+                    assert_eq!(recover, !texts.contains_key(&(object, before)));
+                    let same = texts[&(object, version)].clone();
+                    texts.insert((object, c.revision), same);
+                    open = Some(object);
+                    done[usize::from(recover)] += 1;
+                }
+                allowed = false;
+            }
+            13 => {
+                let op = [op::TRASH, op::UNTRASH, op::PURGE][below(3) as usize];
+                let h = Header {
+                    revision: stored,
+                    ..header(op, 0, object)
+                };
+                if let Ok((r, _)) = c.exact(h, b"") {
+                    if op == op::UNTRASH {
+                        (c.handle, c.revision) = (r.handle, r.revision);
+                        (open, allowed) = (Some(object), false);
+                        let last = texts.range(..(object, stored)).next_back().unwrap();
+                        let same = (*last.0, last.1.clone());
+                        assert_eq!(same.0 .0, object);
+                        texts.insert((object, c.revision), same.1);
+                        done[2] += 1;
+                    }
+                }
+            }
+            14 => {
+                // Another program writes over a project that is not open.
+                let mut files = document_in(&host, &mut other, PROJECT_DOMAIN);
+                if open != Some(object) && files.open(object).is_ok() {
+                    files.replace_contents(b"garbage").unwrap();
+                    files.save().unwrap();
+                    done[3] += 1;
+                }
+            }
+            _ => {
+                let state = c.asked(asked.0);
+                if state == outcome::ALLOWED {
+                    assert!(allowed, "step {step}");
+                    // An allowed export is reported once.
+                    allowed = asked.1 != ask::EXPORT;
+                    next = Some(15);
+                }
+            }
+        }
+        if let Some(object) = open {
+            let read = |c: &mut Client, version| {
+                let h = Header {
+                    version,
+                    ..header(op::READ, part::MARKDOWN, 0)
+                };
+                c.call(h, b"").map(|(_, text)| text)
+            };
+            match read(&mut c, 0) {
+                Ok(text) => assert_eq!(text, texts[&(object, c.revision)], "step {step}"),
+                Err(_) => open = None,
+            }
+            if open.is_some() {
+                if let Ok(text) = read(&mut c, version) {
+                    let version = if version == 0 { c.revision } else { version };
+                    assert_eq!(text, texts[&(object, version)], "step {step}");
+                    done[4] += 1;
+                }
+            }
+        }
+        assert!(!c.service.is_spent(), "step {step}");
+    }
+}
