@@ -3,9 +3,8 @@
 use alloc::{format, string::String, vec::Vec};
 use byuf_service::wire::{op, part, Header, Status, DATA, HEADER};
 
-/// Fixed object of the first document domain. No other program of the TEST
-/// profile may use it.
-pub const OBJECT: u64 = 5;
+/// First object of the project domain.
+pub const OBJECT: u64 = 24;
 /// Startup words with the result.
 pub const FOUND: u64 = 480;
 pub const SAVED: u64 = 488;
@@ -160,7 +159,7 @@ pub fn run(link: &mut impl Link) -> Result<u64, u64> {
         ..current
     };
     c.refused(stale, Status::Stale).ok_or(15u64)?;
-    // Without the trusted shell nobody can approve a restore or an export.
+    // Without the trusted shell nobody can approve a restore.
     let restore = Header {
         part: 0,
         op: op::RESTORE,

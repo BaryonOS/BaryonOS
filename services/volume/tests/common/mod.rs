@@ -6,7 +6,7 @@
 //! leave one torn sector.
 use volume_core::{
     client::Transport, service::Service, table, wire, Disk, Status, SECTOR, VOLUME_SECTORS,
-    VOLUME_SECTORS_V4,
+    VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,10 +42,13 @@ impl SimDisk {
     pub fn v4() -> Self {
         Self::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize])
     }
+    /// A volume with room for domain 3's pool and its v5 extension as well.
+    pub fn v5() -> Self {
+        Self::from_image(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize])
+    }
     pub fn from_image(durable: Vec<[u8; SECTOR]>) -> Self {
-        assert!(
-            durable.len() == VOLUME_SECTORS as usize || durable.len() == VOLUME_SECTORS_V4 as usize
-        );
+        assert!([VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5]
+            .contains(&(durable.len() as u64)));
         Self {
             durable,
             pending: Vec::new(),

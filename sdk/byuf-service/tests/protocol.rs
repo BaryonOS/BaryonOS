@@ -1,14 +1,15 @@
 //! The service on the real KEY1 and v7 handlers. Transport, entropy and disk are host fixtures.
 #[path = "../../byuf-project/tests/common/mod.rs"]
 mod common;
-use byuf_project::{MAX_BYTES, MAX_STORED};
+use byuf_project::MAX_BYTES;
 use byuf_service::{
-    wire::{op, part, Header, Status, DATA, HEADER, TAG},
+    wire::{op, part, state, Header, Listed, Status, DATA, HEADER, TAG},
     Service,
 };
 use capability_core::Message;
-use common::{broker, document, random, Host, Memory, Noise, Port, Shared};
+use common::{broker, document, document_in, random, Host, Memory, Noise, Port, Shared};
 use keyring_core::Service as Keys;
+use nieuw_os_document_session::volume::DocumentSession;
 use nieuw_os_sdk_runtime::Received;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
@@ -18,7 +19,7 @@ use std::{
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+    MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
 };
 
 /// Heap use per test thread: in use now, and the peak.
@@ -52,7 +53,7 @@ const PNG: &[u8] = include_bytes!("../../byuf-project/tests/pixel.png");
 const INDEX: &[u8] = b"orchard\t1\n";
 
 fn host() -> Shared {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize]);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();
@@ -101,13 +102,41 @@ struct Client<'a> {
     handle: u64,
     revision: u64,
 }
+/// An image that no compressor makes smaller.
+fn image(length: usize) -> Vec<u8> {
+    let mut seed = 1u64;
+    let bytes = std::iter::repeat_with(|| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 32) as u8
+    });
+    b"\x89PNG\r\n\x1a\n"
+        .iter()
+        .copied()
+        .chain(bytes)
+        .take(length)
+        .collect()
+}
 impl<'a> Client<'a> {
     /// A new service process. The keys and the volume outlive it.
     fn start(host: &Shared, mem: &'a mut [Vec<u8>; 3], epoch: u32, durable: bool) -> Self {
+        Self::on_document(host, document(host, mem), epoch, durable)
+    }
+    /// In the domain that the native service uses.
+    fn projects(host: &Shared, mem: &'a mut [Vec<u8>; 3]) -> Self {
+        Self::on_document(host, document_in(host, mem, PROJECT_DOMAIN), 1, true)
+    }
+    fn on_document(
+        host: &Shared,
+        doc: DocumentSession<'a, Port>,
+        epoch: u32,
+        durable: bool,
+    ) -> Self {
         let keys = broker(host, Some(0), Some(2));
         Self {
             rng: Box::new(random(host)),
-            service: Service::new(CLIENT, SHELL, epoch, durable, keys, document(host, mem)),
+            service: Service::new(CLIENT, SHELL, epoch, durable, keys, doc),
             handle: 0,
             revision: 0,
         }
@@ -214,7 +243,7 @@ fn no(s: Status) -> Result<(Header, Vec<u8>), u8> {
 }
 
 #[test]
-fn edits_survive_restart_restore_and_export() {
+fn edits_survive_restart_and_restore() {
     let host = host();
     let long: Vec<u8> = (0..20_000).map(|i| b'a' + (i % 26) as u8).collect();
     {
@@ -254,25 +283,6 @@ fn edits_survive_restart_restore_and_export() {
     c.open(0).unwrap();
     assert_eq!(c.revision, 3);
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"first");
-    let export = |object| header(op::EXPORT, part::MARKDOWN, object);
-    let confirm = Header {
-        version: 1,
-        revision: 3,
-        ..header(op::APPROVE_EXPORT, part::MARKDOWN, 0)
-    };
-    assert_eq!(c.call(export(0), b"note.md"), no(Status::Invalid));
-    assert_eq!(c.call(export(1), b"note.png"), no(Status::Invalid));
-    assert_eq!(c.approve(confirm, b"note.md"), 0);
-    let (r, _) = c.call(export(1), b"note.md").unwrap();
-    assert!(r.version > 0 && r.handle != 0);
-    // An existing file is never replaced, and the project stays open.
-    assert_eq!(c.approve(confirm, b"note.md"), 0);
-    assert_eq!(c.call(export(1), b"note.md"), no(Status::Occupied));
-    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"first");
-    let mut other = buffers();
-    let mut files = document(&host, &mut other);
-    files.open(1).unwrap();
-    assert_eq!(files.draft().unwrap().contents, b"first");
 }
 
 #[test]
@@ -387,8 +397,9 @@ fn hostile_frames_change_nothing() {
         (header(op::SEARCH, 0, 0), b"\xff", Status::Invalid),
         (header(0, 0, 0), b"", Status::Invalid),
         (header(op::APPROVE_RESTORE, 0, 0), b"", Status::Invalid),
-        (header(op::APPROVE_EXPORT, 1, 0), b"a.md", Status::Invalid),
-        (header(13, 0, 0), b"", Status::Invalid),
+        (header(7, 1, 1), b"a.md", Status::Invalid),
+        (header(12, 1, 0), b"a.md", Status::Invalid),
+        (header(19, 0, 0), b"", Status::Invalid),
     ] {
         assert_eq!(c.call(h, data), no(status), "{h:?}");
     }
@@ -418,7 +429,7 @@ fn hostile_frames_change_nothing() {
             *b = if seed & 0x300 == 0 { seed as u8 } else { 0 };
         }
         // Everything except LOCK, and SAVE and RESTORE that could succeed.
-        frame[0] = [1, 2, 3, 5, 6, 7, 0, 11][seed as usize >> 20 & 7];
+        frame[0] = [1, 2, 3, 5, 6, 14, 0, 11][seed as usize >> 20 & 7];
         if seed & 0x400 != 0 {
             frame[8..16].copy_from_slice(&c.handle.to_le_bytes());
             frame[16..24].copy_from_slice(&c.revision.to_le_bytes());
@@ -443,8 +454,11 @@ fn another_writer_is_detected() {
     let mut bytes = files.draft().unwrap().contents.to_vec();
     let middle = bytes.len() / 2;
     bytes[middle] ^= 1;
+    assert_eq!(c.list(SHELL, 0).0, state::OPEN);
     files.replace_contents(&bytes).unwrap();
     files.save().unwrap();
+    // The new bytes were never authenticated, although a handle is open.
+    assert_eq!(c.list(SHELL, 0).0, state::STORED);
     assert_eq!(c.save(b"mine"), no(Status::Stale));
     assert_eq!(c.exact(header(op::CLOSE, 0, 0), b""), no(Status::Stale));
     // The key records belong to the replaced revision, so the bytes are
@@ -506,12 +520,11 @@ fn damaged_sectors_are_refused() {
         disk[first + 1][0] ^= 1;
     }
     assert_eq!(c.open(0), no(Status::Damaged));
-    // The volume client closes after a corrupt read. A new instance continues.
-    assert!(c.service.is_spent());
-    drop(c);
-    let mut c = Client::start(&host, &mut mem, 2, true);
+    // Only that project is refused. The same instance reads and saves others.
+    assert!(!c.service.is_spent());
     c.open(1).unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    c.save(b"three").unwrap();
 }
 
 /// The random service refuses request numbers that it has seen, and a new
@@ -533,7 +546,7 @@ fn a_restart_beside_a_running_key_service_is_read_only() {
 }
 
 #[test]
-fn restore_and_export_need_the_users_confirmation() {
+fn a_restore_needs_the_users_confirmation() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
@@ -544,49 +557,18 @@ fn restore_and_export_need_the_users_confirmation() {
         version: 1,
         ..header(op::RESTORE, 0, 0)
     };
-    let export = header(op::EXPORT, part::MARKDOWN, 1);
     let yes = Header {
         version: 1,
         revision: 2,
         ..header(op::APPROVE_RESTORE, 0, 0)
     };
-    let yes_export = Header {
-        op: op::APPROVE_EXPORT,
-        part: part::MARKDOWN,
-        ..yes
-    };
     assert_eq!(c.call(restore, b""), refused);
-    assert_eq!(c.call(export, b"a.md"), refused);
-    // An approval fits one request only, and a wrong attempt uses it up.
-    for (h, name) in [
-        (Header { version: 2, ..yes }, &b""[..]),
-        (yes_export, b"a.md"),
-    ] {
-        assert_eq!(c.approve(h, name), 0);
-        assert_eq!(c.call(restore, b""), refused);
-        assert_eq!(c.call(restore, b""), refused);
-    }
-    for (h, name) in [
-        (yes, &b""[..]),
-        (yes_export, b"b.md"),
-        (
-            Header {
-                version: 2,
-                ..yes_export
-            },
-            b"a.md",
-        ),
-        (
-            Header {
-                part: part::PNG,
-                ..yes_export
-            },
-            b"a.md",
-        ),
-    ] {
-        assert_eq!(c.approve(h, name), 0);
-        assert_eq!(c.call(export, b"a.md"), refused);
-    }
+    // It fits one request only, and a wrong attempt uses it up.
+    assert_eq!(c.approve(Header { version: 2, ..yes }, b""), 0);
+    assert_eq!(c.call(restore, b""), refused);
+    assert_eq!(c.approve(yes, b""), 0);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    assert_eq!(c.call(restore, b""), refused);
     // It names the open project at its current revision.
     for wrong in [Header { object: 1, ..yes }, Header { revision: 1, ..yes }] {
         assert_eq!(c.approve(wrong, b""), Status::Stale as u8);
@@ -612,38 +594,439 @@ fn restore_and_export_need_the_users_confirmation() {
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
 }
 
+/// The current version cannot be read, so the project never opens. An older
+/// version still comes back, and only after the user chose exactly that one.
+#[test]
+fn an_unreadable_current_version_can_be_replaced_by_an_older_one() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    // Another program with volume access replaces the project.
+    let replace = |bytes: &[u8]| {
+        let mut other = buffers();
+        let mut files = document(&host, &mut other);
+        files.open(0).unwrap();
+        files.replace_contents(bytes).unwrap();
+        files.save().unwrap();
+    };
+    let recover = |revision, version| Header {
+        revision,
+        version,
+        ..header(op::RECOVER, 0, 0)
+    };
+    let yes = |revision, version| Header {
+        op: op::APPROVE_RESTORE,
+        ..recover(revision, version)
+    };
+    let refused = no(Status::NotApproved);
+    replace(b"garbage");
+    // While the project counts as open, only RESTORE with its handle exists.
+    assert_eq!(c.exact(recover(3, 2), b""), no(Status::Busy));
+    assert_eq!(c.approve(yes(3, 2), b""), Status::Stale as u8);
+    assert_eq!(c.save(b"mine"), no(Status::Stale));
+    assert!(c.open(0).is_err());
+
+    // The client cannot confirm, and the shell cannot recover by itself.
+    assert_eq!(c.exact(recover(3, 2), b""), refused);
+    assert_eq!(c.exact(yes(3, 2), b""), no(Status::Invalid));
+    assert_eq!(c.approve(recover(3, 2), b""), Status::Invalid as u8);
+    // Any other request uses the approval up.
+    let other_object = Header {
+        object: 1,
+        ..recover(3, 2)
+    };
+    for other in [
+        other_object,
+        recover(2, 2),
+        recover(3, 1),
+        header(op::OPEN, 0, 0),
+        header(op::READ, part::MARKDOWN, 0),
+    ] {
+        assert_eq!(c.approve(yes(3, 2), b""), 0);
+        assert!(c.exact(other, b"").is_err());
+        assert_eq!(c.exact(recover(3, 2), b""), refused);
+    }
+    // So does any other message of the shell, and one that is no request.
+    assert_eq!(c.approve(yes(3, 2), b""), 0);
+    assert_eq!(c.approve(recover(3, 2), b""), Status::Invalid as u8);
+    assert_eq!(c.exact(recover(3, 2), b""), refused);
+    assert_eq!(c.approve(yes(3, 2), b""), 0);
+    assert!(c.raw(CLIENT, TAG, b"short").is_none());
+    assert_eq!(c.exact(recover(3, 2), b""), refused);
+    // A stranger cannot use it up.
+    assert_eq!(c.approve(yes(3, 9), b""), 0);
+    assert!(c.raw(9, TAG, &recover(3, 9).encode()).is_none());
+    assert_eq!(c.exact(recover(3, 9), b""), no(Status::Missing));
+    // A version that does not exist, one that is not a project, and a
+    // revision that another program moved on change nothing.
+    assert_eq!(c.approve(yes(3, 9), b""), 0);
+    assert_eq!(c.exact(recover(3, 9), b""), no(Status::Missing));
+    replace(b"more garbage");
+    assert_eq!(c.approve(yes(3, 2), b""), 0);
+    assert_eq!(c.exact(recover(3, 2), b""), no(Status::Stale));
+    assert_eq!(c.approve(yes(4, 3), b""), 0);
+    assert!(c.exact(recover(4, 3), b"").is_err());
+    assert_eq!(stored(&host), 4);
+    assert!(!c.service.is_spent());
+
+    assert_eq!(c.approve(yes(4, 2), b""), 0);
+    let (r, _) = c.exact(recover(4, 2), b"").unwrap();
+    (c.handle, c.revision) = (r.handle, r.revision);
+    assert_eq!(r.revision, 5);
+    // The replaced bytes are still there.
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(0).unwrap();
+    let mut old = [0; 32];
+    let n = files.read_history(5, 1, &mut old).unwrap();
+    assert_eq!(&old[..n], b"more garbage");
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    assert_eq!(c.read(part::PNG).unwrap(), PNG);
+    // The handle works like any other, and the approval is gone.
+    c.save(b"three").unwrap();
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.exact(recover(6, 5), b""), refused);
+    drop(c);
+    let mut c = Client::start(&host, &mut mem, 2, true);
+    c.open(0).unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"three");
+}
+
+/// The disk damaged the current version. Recovery does not read it.
+#[test]
+fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    let before = host.borrow().disk.0.clone();
+    c.save(b"two").unwrap();
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let new = (volume_core::DATA_START as usize..before.len())
+        .find(|i| before[*i] != host.borrow().disk.0[*i])
+        .unwrap();
+    // Another object takes its place in the volume cache.
+    c.create(1, b"other");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    host.borrow_mut().disk.0[new][0] ^= 1;
+    assert_eq!(c.open(0), no(Status::Damaged));
+    let recover = Header {
+        revision: 2,
+        version: 1,
+        ..header(op::RECOVER, 0, 0)
+    };
+    let yes = Header {
+        op: op::APPROVE_RESTORE,
+        ..recover
+    };
+    assert_eq!(c.approve(yes, b""), 0);
+    let (r, _) = c.exact(recover, b"").unwrap();
+    (c.handle, c.revision) = (r.handle, r.revision);
+    assert_eq!(c.revision, 3);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
+    assert_eq!(c.read(part::PNG).unwrap(), PNG);
+}
+
+/// Another program replaced the project. Returns the client that made it.
+fn spoiled(mem: &mut [Vec<u8>; 3]) -> (Shared, Client<'_>) {
+    let host = host();
+    let mut c = Client::start(&host, mem, 1, true);
+    c.create(0, b"one");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(0).unwrap();
+    files.replace_contents(b"garbage").unwrap();
+    files.save().unwrap();
+    (host, c)
+}
+fn stored(host: &Shared) -> u64 {
+    let mut other = buffers();
+    let mut files = document(host, &mut other);
+    files.open(0).unwrap();
+    files.draft().unwrap().loaded_revision
+}
+
+#[test]
+fn a_failed_recovery_keeps_every_stored_version() {
+    let recover = Header {
+        revision: 2,
+        version: 1,
+        ..header(op::RECOVER, 0, 0)
+    };
+    let yes = Header {
+        op: op::APPROVE_RESTORE,
+        ..recover
+    };
+    // Keys that would not survive a restart.
+    let (mut mem, mut mem2) = (buffers(), buffers());
+    let (host, _) = spoiled(&mut mem);
+    let mut c = Client::start(&host, &mut mem2, 2, false);
+    assert_eq!(c.approve(yes, b""), 0);
+    assert_eq!(c.exact(recover, b""), no(Status::NotDurable));
+    assert_eq!(stored(&host), 2);
+    // A lock ends the approval.
+    let (host, mut c) = spoiled(&mut mem);
+    assert_eq!(c.approve(yes, b""), 0);
+    c.exact(header(op::LOCK, 0, 0), b"").unwrap();
+    assert_eq!(c.exact(recover, b""), no(Status::Locked));
+    assert_eq!(c.approve(yes, b""), Status::Locked as u8);
+    assert_eq!(stored(&host), 2);
+    // The project does open, so there is nothing to recover.
+    let (host, mut c) = spoiled(&mut mem);
+    c.create(1, b"good");
+    c.save(b"better").unwrap();
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let good = |h| Header { object: 1, ..h };
+    assert_eq!(c.approve(good(yes), b""), 0);
+    assert_eq!(c.exact(good(recover), b""), no(Status::Invalid));
+    // Nor when the key service is what fails.
+    host.borrow_mut().keys = Keys::new();
+    assert_eq!(c.approve(good(yes), b""), 0);
+    assert_eq!(c.exact(good(recover), b""), no(Status::Locked));
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(1).unwrap();
+    assert_eq!(files.draft().unwrap().loaded_revision, 2);
+    // The keys are gone.
+    let (host, mut c) = spoiled(&mut mem);
+    host.borrow_mut().keys = Keys::new();
+    assert_eq!(c.approve(yes, b""), 0);
+    assert!(c.exact(recover, b"").is_err());
+    assert_eq!(stored(&host), 2);
+    // The reply to the commit is lost: stored once and never repeated.
+    let (host, mut c) = spoiled(&mut mem);
+    assert_eq!(c.approve(yes, b""), 0);
+    host.borrow_mut().lose_commit_reply = true;
+    assert_eq!(c.exact(recover, b""), no(Status::Uncertain));
+    host.borrow_mut().lose_commit_reply = false;
+    assert!(c.service.is_spent());
+    assert_eq!(stored(&host), 3);
+    let mut c = Client::start(&host, &mut mem2, 2, true);
+    c.open(0).unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
+}
+
+impl Client<'_> {
+    /// LIST: state, revision, content revision, retained versions and name.
+    fn list(&mut self, sender: u64, object: u64) -> (u8, u64, u64, [u64; 2], Vec<u8>) {
+        let frame = header(op::LIST, 0, object).encode();
+        let reply = self.raw(sender, TAG, &frame).unwrap();
+        let (h, body) = Header::decode(&reply).unwrap();
+        assert_eq!((h.op, h.status, h.handle), (op::LIST, 0, 0));
+        let (l, name) = Listed::decode(body).unwrap_or_default();
+        (h.part, h.revision, h.version, l.retained, name.to_vec())
+    }
+    fn on(&mut self, op: u8, object: u64, revision: u64, data: &[u8]) -> Result<u64, u8> {
+        let h = Header {
+            revision,
+            ..header(op, 0, object)
+        };
+        self.exact(h, data).map(|(r, _)| r.revision)
+    }
+}
+fn refused<T>(s: Status) -> Result<T, u8> {
+    Err(s as u8)
+}
+
+#[test]
+fn projects_are_listed_renamed_trashed_restored_and_purged() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    assert_eq!(c.list(CLIENT, 0), Default::default());
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let name = b"Orchard.byuf".to_vec();
+    // The shell sees the same as the client, and only an open project counts
+    // as authenticated.
+    for sender in [CLIENT, SHELL] {
+        assert_eq!(c.list(sender, 0), (state::OPEN, 2, 2, [1, 0], name.clone()));
+    }
+    // Nothing here touches the open project.
+    for op in [op::RENAME, op::TRASH, op::PURGE] {
+        let data: &[u8] = if op == op::RENAME { b"x" } else { b"" };
+        assert_eq!(c.on(op, 0, 2, data), refused(Status::Busy));
+        // The shell can only look.
+        let h = Header {
+            revision: 2,
+            ..header(op, 0, 0)
+        };
+        assert_eq!(c.approve(h, data), Status::Invalid as u8);
+    }
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+
+    // A new name keeps the content revision, so the project still opens.
+    assert_eq!(c.on(op::RENAME, 0, 1, b"Pears"), refused(Status::Stale));
+    assert_eq!(c.on(op::RENAME, 0, 2, b" "), refused(Status::Invalid));
+    assert_eq!(
+        c.on(op::RENAME, 0, 2, &[b'x'; 28]),
+        refused(Status::Invalid)
+    );
+    assert_eq!(c.on(op::RENAME, 0, 2, b"Pears"), Ok(3));
+    assert_eq!(
+        c.list(CLIENT, 0),
+        (state::STORED, 3, 2, [1, 0], b"Pears.byuf".to_vec())
+    );
+    c.open(0).unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+
+    // Trash and back, while another project stays open and usable.
+    c.create(1, b"other");
+    assert_eq!(c.on(op::TRASH, 0, 2, b""), refused(Status::Stale));
+    assert_eq!(c.on(op::TRASH, 0, 3, b""), Ok(4));
+    assert_eq!(c.on(op::TRASH, 0, 4, b""), refused(Status::Missing));
+    assert_eq!(
+        c.list(SHELL, 0),
+        (state::TRASH, 4, 2, [0, 0], b"Pears.byuf".to_vec())
+    );
+    assert_eq!(c.on(op::UNTRASH, 0, 4, b""), refused(Status::Busy));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"other");
+    c.save(b"still here").unwrap();
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert!(c.open(0).is_err());
+    // A new project does not take the place of one in the trash.
+    let new = c.call(header(op::NEW, 0, 0), b"Plums");
+    assert_eq!(new, no(Status::Occupied));
+    assert_eq!(c.on(op::UNTRASH, 0, 3, b""), refused(Status::Stale));
+    let h = Header {
+        revision: 4,
+        ..header(op::UNTRASH, 0, 0)
+    };
+    let (r, _) = c.exact(h, b"").unwrap();
+    (c.handle, c.revision) = (r.handle, r.revision);
+    assert_eq!(c.revision, 5);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    assert_eq!(c.read(part::PNG).unwrap(), PNG);
+    c.save(b"three").unwrap();
+    assert_eq!(c.list(CLIENT, 0).4, b"Pears.byuf");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+
+    // Only something in the trash can be purged. Its place is free again.
+    assert_eq!(c.on(op::PURGE, 0, 6, b""), refused(Status::Stale));
+    assert_eq!(c.on(op::TRASH, 0, 6, b""), Ok(7));
+    assert_eq!(c.on(op::PURGE, 0, 6, b""), refused(Status::Stale));
+    assert_eq!(c.on(op::PURGE, 0, 7, b""), Ok(8));
+    assert_eq!(c.list(CLIENT, 0).0, state::FREE);
+    assert_eq!(c.on(op::UNTRASH, 0, 8, b""), refused(Status::Stale));
+    c.create(0, b"new");
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"new");
+    // An object outside the domain is out of reach.
+    assert_eq!(c.on(op::TRASH, 8, 1, b""), refused(Status::Unavailable));
+}
+
+#[test]
+fn an_unreadable_project_can_be_trashed_but_not_brought_back() {
+    let mut mem = buffers();
+    let (host, mut c) = spoiled(&mut mem);
+    assert_eq!(c.on(op::TRASH, 0, 2, b""), Ok(3));
+    let before = c.list(CLIENT, 0);
+    assert_eq!((before.0, before.2), (state::TRASH, 2));
+    // Nothing is written when the kept content is not authentic.
+    assert!(c.on(op::UNTRASH, 0, 3, b"").is_err());
+    assert_eq!(c.list(CLIENT, 0), before);
+    assert!(!c.service.is_spent());
+
+    // An old copy in the place of the newest version is refused as well.
+    c.create(1, b"old");
+    c.save(b"new").unwrap();
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let mut other = buffers();
+    let mut files = document(&host, &mut other);
+    files.open(1).unwrap();
+    let mut old = vec![0; MAX_LENGTH];
+    let n = files.read_history(2, 1, &mut old).unwrap();
+    files.replace_contents(&old[..n]).unwrap();
+    files.save().unwrap();
+    assert_eq!(c.on(op::TRASH, 1, 3, b""), Ok(4));
+    assert_eq!(c.on(op::UNTRASH, 1, 4, b""), refused(Status::Access));
+    assert_eq!(c.list(CLIENT, 1).0, state::TRASH);
+}
+
+#[test]
+fn a_lost_reply_while_restoring_from_the_trash_loses_nothing() {
+    let host = host();
+    let (mut mem, mut mem2) = (buffers(), buffers());
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.on(op::TRASH, 0, 1, b""), Ok(2));
+    host.borrow_mut().lose_commit_reply = true;
+    assert_eq!(c.on(op::UNTRASH, 0, 2, b""), refused(Status::Uncertain));
+    host.borrow_mut().lose_commit_reply = false;
+    assert!(c.service.is_spent());
+    let mut c = Client::start(&host, &mut mem2, 2, true);
+    c.open(0).unwrap();
+    assert_eq!(
+        (c.revision, c.read(part::MARKDOWN).unwrap()),
+        (3, b"one".to_vec())
+    );
+}
+
+#[test]
+fn a_lost_reply_closes_only_what_that_peer_had_open() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let approve = Header {
+        version: 1,
+        revision: 2,
+        ..header(op::APPROVE_RESTORE, 0, 0)
+    };
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    // The shell: its confirmation is void, the project stays open.
+    assert_eq!(c.approve(approve, b""), 0);
+    c.service.undelivered(SHELL);
+    assert_eq!(c.call(restore, b""), no(Status::NotApproved));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    // The client: its handle and what it had not saved are gone.
+    c.put(part::MARKDOWN, b"unsaved");
+    c.service.undelivered(CLIENT);
+    assert_eq!(c.read(part::MARKDOWN), Err(Status::Stale as u8));
+    assert!(!c.service.is_spent());
+    c.open(0).unwrap();
+    assert_eq!(c.revision, 2);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+}
+
 /// Heap of the service for the largest project, without the three volume
 /// buffers of 64 KiB and without the stack. Includes the host fixtures.
 #[test]
 fn the_largest_project_stays_within_the_memory_budget() {
+    const OBJECT: u64 = (PROJECT_DOMAIN * PER_DOMAIN) as u64;
     let host = host();
     let mut mem = buffers();
-    let mut c = Client::start(&host, &mut mem, 1, true);
-    // Text that does not compress well, just below the limit of one project.
-    let text = noise(MAX_BYTES);
+    let mut c = Client::projects(&host, &mut mem);
+    let all = image(MAX_BYTES);
     let start = HEAP.get().0;
     HEAP.set((start, start));
-    let mut stored = 0;
-    for n in (1024..=MAX_BYTES - 1024).rev().step_by(512) {
-        c.call(header(op::NEW, 0, 0), b"Orchard").unwrap();
-        match c.save(&text[..n]) {
-            Ok(_) => {
-                stored = n;
-                break;
-            }
+    let largest = (1024..MAX_BYTES - 1024).rev().step_by(256).find(|n| {
+        c.call(header(op::NEW, 0, OBJECT), b"Orchard").unwrap();
+        c.put(part::PNG, &all[..*n]);
+        match c.save(b"text") {
+            Ok(_) => return true,
             Err(e) => assert_eq!(e, Status::TooLarge as u8),
         }
         c.call(header(op::CLOSE, 0, 0), b"").unwrap();
-    }
-    assert!(stored > 40 * 1024, "{stored}");
-    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
+        false
+    });
+    let largest = largest.unwrap();
+    assert!(largest > 56 * 1024, "{largest}");
+    assert!(c.read(part::PNG).unwrap() == all[..largest]);
     let before = HEAP.get().1 - start;
-    // A small second version leaves room to restore the large first one.
-    c.save(b"small").unwrap();
+    c.save(b"second").unwrap();
     let yes = Header {
         version: 1,
         revision: 2,
-        ..header(op::APPROVE_RESTORE, 0, 0)
+        ..header(op::APPROVE_RESTORE, 0, OBJECT)
     };
     assert_eq!(c.approve(yes, b""), 0);
     let restore = Header {
@@ -651,14 +1034,69 @@ fn the_largest_project_stays_within_the_memory_budget() {
         ..header(op::RESTORE, 0, 0)
     };
     c.call(restore, b"").unwrap();
-    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+    assert!(c.read(part::PNG).unwrap() == all[..largest]);
+    // Text of the largest size needs the compressor as well.
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let text = noise(MAX_BYTES - PNG.len() - INDEX.len());
+    c.create(OBJECT + 1, &text);
+    c.save(b"second").unwrap();
+    let yes = Header {
+        object: OBJECT + 1,
+        ..yes
+    };
+    assert_eq!(c.approve(yes, b""), 0);
+    c.call(restore, b"").unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text);
     let peak = HEAP.get().1 - start;
-    println!("text {stored} bytes, heap peak {before} bytes, with restore {peak} bytes");
+    println!(
+        "image {largest} bytes, heap peak {before} bytes, with text and restores {peak} bytes"
+    );
     assert!(peak < 1024 * 1024, "{peak}");
 }
 
-/// A project of the largest size can always be saved while it is alone. When
-/// other documents take the room, the save is refused and nothing is lost.
+/// The project domain has room for eight projects of the largest size with
+/// their older versions, so a save never fails for lack of space.
+#[test]
+fn eight_of_the_largest_projects_can_always_be_saved() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    let picture = image(60_000);
+    let first = (PROJECT_DOMAIN * PER_DOMAIN) as u64;
+    let objects = first..first + PER_DOMAIN as u64;
+    for round in 0..5u8 {
+        for object in objects.clone() {
+            if round == 0 {
+                c.call(header(op::NEW, 0, object), b"Orchard").unwrap();
+                c.put(part::PNG, &picture);
+            } else {
+                c.open(object).unwrap();
+            }
+            c.save(&[b'a' + round]).unwrap();
+            c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        }
+    }
+    // Trashed projects keep their place until they are purged.
+    assert_eq!(c.on(op::TRASH, first, 5, b""), Ok(6));
+    assert!(objects.clone().all(|o| c.list(CLIENT, o).0 != state::FREE));
+    let new = c.call(header(op::NEW, 0, first), b"Ninth");
+    assert_eq!(new, no(Status::Occupied));
+    assert_eq!(c.on(op::PURGE, first, 6, b""), Ok(7));
+    c.create(first, b"ninth");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    for object in objects.skip(1) {
+        let (_, revision, _, retained, _) = c.list(SHELL, object);
+        assert_eq!((revision, retained), (5, [4, 3]));
+        c.open(object).unwrap();
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), b"e");
+        assert!(c.read(part::PNG).unwrap() == picture);
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    }
+}
+
+/// Outside the project domain other documents can take the room. The save is
+/// then refused and nothing is lost.
 #[test]
 fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     let host = host();
@@ -673,7 +1111,8 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     let mut files = document(&host, &mut other);
     files.open(0).unwrap();
     let stored = files.draft().unwrap().contents.to_vec();
-    assert!((36_865..=MAX_STORED).contains(&stored.len()));
+    // Ten of the 40 chunks of this domain, so four versions fit exactly.
+    assert!((36_865..=40_960).contains(&stored.len()));
     files.release().unwrap();
     files.create_available(1, b"note").unwrap();
     files.replace_contents(b"small").unwrap();
@@ -689,14 +1128,16 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
 
     // Above the limit both create and save are refused before any write.
-    let large = noise(60_000);
+    let large = image(MAX_BYTES - 1024);
     let revision = c.revision;
-    assert_eq!(c.save(&large), no(Status::TooLarge));
+    c.put(part::PNG, &large);
+    assert_eq!(c.save(b"text"), no(Status::TooLarge));
     assert_eq!(c.revision, revision);
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     c.call(header(op::NEW, 0, 2), b"Orchard").unwrap();
-    assert_eq!(c.save(&large), no(Status::TooLarge));
+    c.put(part::PNG, &large);
+    assert_eq!(c.save(b"text"), no(Status::TooLarge));
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     assert_eq!(c.open(2), no(Status::Missing));
 }

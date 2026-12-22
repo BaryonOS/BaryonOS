@@ -4,6 +4,7 @@ pub mod support;
 
 use core::{mem::MaybeUninit, ptr::addr_of_mut};
 use nieuw_os_heap_allocator::UserAllocator;
+use nieuw_os_project_service::peer_gone;
 use nieuw_os_sdk_runtime::{
     native, supports_ipc_wait, Outgoing, ReceiveEndpoint, Received, SendEndpoint, WaitCondition,
 };
@@ -60,19 +61,22 @@ fn after(ticks: u64) -> u64 {
 pub fn wait(conditions: &[WaitCondition], ticks: u64) -> bool {
     native::ipc_wait(conditions, after(ticks)).unwrap_or_else(|_| fail(4)) != 0
 }
-/// `false` when the peer left its queue full for a second.
+/// `false` when the peer has ended or left its queue full for a second. One
+/// lost peer must not end the service for the others.
 pub fn send(to: SendEndpoint, message: &Outgoing) -> bool {
     let end = after(100);
     loop {
         match native::send(to, message) {
             Ok(()) => return true,
             Err(e) if e.is_again() => {}
+            Err(e) if peer_gone(e) => return false,
             Err(_) => fail(5),
         }
         if after(0) >= end {
             return false;
         }
-        wait(&[WaitCondition::send(to)], 10);
+        // This fails when the peer ends meanwhile. The next send tells why.
+        let _ = native::ipc_wait(&[WaitCondition::send(to)], after(10));
     }
 }
 /// The next message, without waiting. Attached capabilities are closed; the

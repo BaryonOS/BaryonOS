@@ -482,30 +482,78 @@ fn v4_upgrade_and_later_commits_recover_to_before_or_after() {
     eprintln!("checked {checked} table v4 crash images");
 }
 
-/// Test 3 of the v4 brief: a crash at every single write or flush of the
-/// upgrade commit, with every prefix of the write cache and a torn next
-/// sector, plus only the base copy persisted. Each image mounts as the v2
-/// generation before (domain 2 empty, domains 0 and 1 intact) or as the
-/// complete v4 generation; from every "before" image a fresh instance
+/// Table v5: the same scenario with a domain-3 upgrade in the middle, so
+/// commits of every domain cross both extensions.
+#[test]
+fn v5_upgrade_and_later_commits_recover_to_before_or_after() {
+    let project = |length| Step::Write { object: 24, length };
+    let steps = [
+        &D2_UPGRADE[..3],
+        &[project(3 * CHUNK)],
+        &D2_UPGRADE[3..5],
+        &[project(CHUNK + 1), Step::Delete { object: 24 }],
+    ]
+    .concat();
+    let checked = crash_every_step_on(SimDisk::v5(), &steps);
+    assert!(checked > 1000, "only {checked} crash images checked");
+    eprintln!("checked {checked} table v5 crash images");
+}
+
+/// Test 3 of the v4 brief, for v4 and v5: a crash at every single write or
+/// flush of the upgrade commit, with every prefix of the write cache and a torn next
+/// sector, plus only the base copy persisted. Each image mounts as the
+/// generation before (the new domain empty, the others intact) or as the
+/// complete upgraded generation; from every "before" image a fresh instance
 /// retries the same commit successfully.
 #[test]
 fn interrupted_v4_upgrade_mounts_the_previous_generation_and_a_retry_succeeds() {
-    let upgrade = D2_UPGRADE[2];
-    let mut disk = SimDisk::v4();
+    interrupted_upgrade(SimDisk::v4(), &D2_UPGRADE[..3], table::VERSION, 16);
+}
+
+/// The same for v5, from each version that can precede it.
+#[test]
+fn interrupted_v5_upgrade_mounts_the_previous_generation_and_a_retry_succeeds() {
+    let project = Step::Write {
+        object: 24,
+        length: 3 * CHUNK,
+    };
+    let steps = |before: &[Step]| [before, &[project]].concat();
+    interrupted_upgrade(SimDisk::v5(), &steps(&D2_UPGRADE[..2]), table::VERSION, 24);
+    interrupted_upgrade(
+        SimDisk::v5(),
+        &steps(&D2_UPGRADE[..3]),
+        table::VERSION_V4,
+        24,
+    );
+    #[cfg(feature = "l2-install")]
+    interrupted_upgrade(
+        SimDisk::v5(),
+        &steps(&L2_COLLECTION_UPGRADE[..2]),
+        table::VERSION_V3,
+        24,
+    );
+}
+
+/// The last of `steps` upgrades a volume in version `from`; `object` is the
+/// first object of the domain it adds.
+fn interrupted_upgrade(mut disk: SimDisk, steps: &[Step], from: u16, object: usize) {
+    let (upgrade, earlier) = steps.split_last().unwrap();
+    let upgrade = *upgrade;
+    let version = table::version_for(volume_core::domain_of(object));
     table::write_format_marker(&mut disk).unwrap();
     disk.flush().unwrap();
     let mut service = Service::new(EPOCH, Table::EMPTY, false);
-    for step in &D2_UPGRADE[..2] {
+    for step in earlier {
         apply(&mut service, &mut disk, *step).unwrap();
     }
     let before = *service.table();
-    assert_eq!(before.format, table::VERSION);
+    assert_eq!(before.format, from);
     let image = disk.settled();
     let mut reference = SimDisk::from_image(image.clone());
     let mut upgraded = Service::new(EPOCH, before, false);
     apply(&mut upgraded, &mut reference, upgrade).unwrap();
     let after = *upgraded.table();
-    assert_eq!(after.format, table::VERSION_V4);
+    assert_eq!(after.format, version);
     let operations = reference.mutating_ops;
     let (mut retried, mut complete) = (0, 0);
     for crash in 0..operations {
@@ -528,7 +576,7 @@ fn interrupted_v4_upgrade_mounts_the_previous_generation_and_a_retry_succeeds() 
                 complete += 1;
                 continue;
             }
-            assert!(recovered.entries[16..].iter().all(|e| e.revision == 0));
+            assert!(recovered.entries[object..].iter().all(|e| e.revision == 0));
             let mut disk = SimDisk::from_image(image);
             let mut service = Service::recover(EPOCH, false, &mut disk).unwrap();
             apply(&mut service, &mut disk, upgrade)
@@ -536,9 +584,9 @@ fn interrupted_v4_upgrade_mounts_the_previous_generation_and_a_retry_succeeds() 
             let settled = disk.settled();
             let mounted = common::recover(settled.clone()).unwrap();
             assert_eq!(&mounted, service.table());
-            assert_eq!(mounted.format, table::VERSION_V4);
-            assert_eq!(mounted.entries[..16], before.entries[..16]);
-            assert!(mounted.entries[16].present);
+            assert_eq!(mounted.format, version);
+            assert_eq!(mounted.entries[..object], before.entries[..object]);
+            assert!(mounted.entries[object].present);
             verify_content(&mounted, settled);
             retried += 1;
         }

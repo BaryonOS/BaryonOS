@@ -92,8 +92,8 @@ release acceptance retain their separate evidence requirements.
   on the same revision does not exercise this case.
 - [`byuf-service`](../../sdk/byuf-service/src/lib.rs) handles the typed
   requests of the confined project service: one client, one open project and
-  a new handle for every revision. Restoring an older version and exporting
-  plaintext each need a one-use approval from the trusted shell. Uploads are bounded before the first byte,
+  a new handle for every revision. Restoring an older version needs a one-use
+  approval from the trusted shell. Uploads are bounded before the first byte,
   and a part is authenticated before any of it is returned. Host tests cover
   foreign senders, missing or mismatched approvals, stale handles, malformed frames, a second writer, damaged
   sectors, a lost commit reply, lock and restart. The native process, its
@@ -101,11 +101,11 @@ release acceptance retain their separate evidence requirements.
   running key service it can read but not save, because the random service
   refuses reused request numbers.
   A project that fails authentication refuses only itself. The heap peak for
-  a maximum-size project was 501,940 bytes on the host, during a restore,
+  a maximum-size project was 646,012 bytes on the host, during a restore,
   without the three volume buffers and the stack. Create, save and restore
-  refuse a project above 40,960 stored bytes. Four versions of that size fit
-  in the volume quota of 40 chunks per domain. If other documents take that
-  room, a save is refused and the stored project stays unchanged and open.
+  refuse a project above 64,896 stored bytes. Projects have a volume domain of
+  their own with room for eight projects of that size, two older versions of
+  each and one save in progress. Projects in the trash count toward the eight.
   The random service allows 64 calls per second. A save above that rate is
   refused as busy, and the project stays open.
 - [`Broker::restore`](../../sdk/byuf-project/src/lib.rs) is that path for
@@ -115,12 +115,35 @@ release acceptance retain their separate evidence requirements.
   test covers reopening, wrong or missing grants, failed entropy, a stale
   session and an unreadable current version. Files cannot reach it before
   the project service exists.
-  Recovery from Recently deleted still lacks an equivalent operation.
+- The service's `RECOVER` request does the same for a project that cannot be
+  opened. It works only when the stored bytes themselves are damaged or not
+  authentic. A device error, a timeout or an unavailable key service never
+  leads to it. The shell confirms object, current revision and version, and
+  the client's next request must match all three. Any other message uses the
+  confirmation up. The older version is authenticated before the first write,
+  and the unreadable one stays in the history. A damaged chunk refuses only
+  its own project, and the service keeps serving the others.
+  Limit: the volume keeps two earlier versions per object. Another program
+  with write access to the project therefore removes the last readable version
+  with three saves.
+- The service also lists, renames, trashes, restores and purges projects, so
+  that Files needs no access to their bytes. Renaming keeps the revision that
+  wrote the content, because the keys belong to it. Restoring from the trash
+  authenticates the kept content first and writes a new revision over the
+  deletion in one commit. A damaged project can be trashed. Purging frees the
+  space, but the encrypted bytes stay on the disk until that space is used
+  again. A list entry is not authenticated, except for the project that is
+  open. The shell may list, and nothing else besides approving a restore.
+- The service does not export. Files writes the exported copy itself after the
+  user confirmed in the shell. That confirmation is a conscious choice by the
+  user. It is no barrier against a compromised Files while a project is open,
+  because Files can then read every part.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind
-  shutdown and lock to session invalidation. The approved experiment for
-  that process boundary remains confined to the integration branch.
+  shutdown and lock to session invalidation. The
+  [project service decision](../decisions/ADR-BYUF-PROJECT-SERVICE-20261222.md)
+  defines that process boundary for the native release and its open items.
   The SDK library alone supplies no process separation. Preserve the
   existing kernel ABI and volume service.
 - Preserve external freshness state independently of the untrusted file.

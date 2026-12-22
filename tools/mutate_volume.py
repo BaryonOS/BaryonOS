@@ -185,10 +185,10 @@ MUTANTS = [
     # Table v3 decode and validate checks (section 2.1). The v2 history
     # reserved range and the `decode_head` excess are equivalent (section 11).
     *[(f"table-unknown-version-as-{name}", TABLE,
-       "                    VERSION_V4 => SYSTEM_CLOCK_END,\n                    _ => return Err(Status::Corrupt),\n",
-       f"                    VERSION_V4 => SYSTEM_CLOCK_END,\n                    _ => {end},\n", "rust")
+       "                    VERSION_V5 => PROJECT_CLOCK_END,\n                    _ => return Err(Status::Corrupt),\n",
+       f"                    VERSION_V5 => PROJECT_CLOCK_END,\n                    _ => {end},\n", "rust")
       for name, end in (("v2", "COLLECTION_ORIGINS"), ("v3", "COLLECTION_ORIGINS_END"),
-                        ("v4", "SYSTEM_CLOCK_END"))],
+                        ("v4", "SYSTEM_CLOCK_END"), ("v5", "PROJECT_CLOCK_END"))],
     ("table-v2-header-reserved", TABLE, "                    VERSION => COLLECTION_ORIGINS,\n",
      "                    VERSION => COLLECTION_ORIGINS_END,\n", "rust"),
     ("table-v3-header-reserved", TABLE, "VERSION_V3 => COLLECTION_ORIGINS_END,", "VERSION_V3 => TRAILER,", "rust"),
@@ -265,7 +265,7 @@ MUTANTS = [
      "    // A mid-restore Invalid",
      "    // A mid-restore Invalid", "rust"),
     ("oracle-format-sticky", ORACLE, 'if newer["format"] < older["format"]:', "if False:", "python"),
-    ("oracle-frozen-v2-reader", ORACLE, "fmt not in ((2, 3) if allow_v3 else (2,))", "fmt not in (2, 3)", "python"),
+    ("oracle-frozen-v2-reader", ORACLE, "else 3 if allow_v3 else 2", "else 3", "python"),
     ("oracle-v2-provenance-bytes", ORACLE,
      "elif any(head[HEAD + VERSION_BYTES:TRAILER]) or any(history[HISTORY * VERSION_BYTES:TRAILER]):",
      "elif False:", "python"),

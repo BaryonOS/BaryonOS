@@ -20,8 +20,13 @@ waits for 2 or 3. It uses neither the key nor the volume session
 before the first message. With 2 it also requires exactly three keys in its
 domain. A 3 or a key error sets word 40 to 2 and every request gets `Unavailable`.
 
-Without a shell (its three words are zero) nobody can approve, so restore and
-plaintext export are always refused.
+Without a shell (its three words are zero) nobody can approve, so a restore is
+always refused.
+
+When a peer has ended, closed its endpoint or left its queue full for a second,
+its reply is dropped and word 488 counts it. The service goes on for the others.
+An undelivered reply to Files closes its project without saving. An undelivered
+reply to the shell voids its confirmation.
 
 ## Probe
 
