@@ -4,7 +4,7 @@
 [#494](https://github.com/BaryonOS/BaryonOS/issues/494). It replaces one part of the decision of
 16 December 2026 (PR 1248): a commit of `main` no longer needs a complete run of its own when the
 merge queue completed the same run on that commit. The rest stays: a later merge never cancels a
-run on `main`.
+running run on `main`.
 
 ## Context
 
@@ -28,12 +28,14 @@ night finds those too, and at a quieter moment.
    and at least one passed. The queue then ran the same jobs on the same tree.
 2. **Any doubt runs everything.** That covers a commit that did not pass the queue, a workflow the
    queue's selection left out, an incomplete listing, an API error and a restarted run.
-3. **Always after a landing.** The required checks, which also fill the caches; the extended
+3. **Always started by a landing.** The required checks, which also fill the caches; the extended
    security scan; reproducibility and the Windows package, which the queue does not run; and the
    three workflows with a `select` job (`app-management-quality`, `component-leaves`,
-   `net-tls-quality`), which can test less in the queue.
-4. **The full round.** `main-round.yml` restarts everything left out on the newest `main` commit
-   once a night. It passes only when every push run of that commit passed and every gated workflow
+   `net-tls-quality`), which can test less in the queue. `ci.yml` keeps one waiting run on `main`,
+   so a newer landing can still replace it before it starts: 40 of its last 100 runs ended so.
+4. **The full round.** `main-round.yml` restarts everything left out or replaced on the newest
+   `main` commit once a night. A restarted `ci.yml` run has its own group, so no landing replaces
+   it. The round passes only when every push run of that commit passed and every gated workflow
    has a run there. A failure opens or updates one issue with the runs and the landings since the
    last round that passed.
 5. **Before a release** the full round runs on the release commit and must pass. A GitHub rerun is

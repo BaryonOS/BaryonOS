@@ -2099,8 +2099,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(diagnostics["if"], "${{ always() }}")
         self.assertEqual(diagnostics["env"]["HOST_BUILD_HIT"], "${{ steps.host-build-cache.outputs.cache-hit }}")
         # #494 B1: a later merge must not cancel main's running push run, or the save never happens.
-        self.assertEqual(self.workflows[".github/workflows/ci.yml"]["concurrency"]["cancel-in-progress"],
-                         "${{ github.event_name == 'pull_request' }}")
+        self.assertEqual(self.workflows[".github/workflows/ci.yml"]["concurrency"], {
+            "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+            # A landing cannot replace a run that the full round restarted (ADR-CI-MAIN-REPEATS-20261223).
+            "group": "ci-${{ github.workflow }}-${{ github.ref }}-"
+                     "${{ github.event_name == 'push' && github.run_attempt > 1 && github.sha || '' }}"})
 
     def test_native_jobs_leave_shared_format_and_clippy_to_host_quality(self):
         """#494 B5: host-quality runs on every pull request, merge group and main push with the same

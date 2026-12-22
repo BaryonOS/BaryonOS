@@ -82,6 +82,10 @@ def gate(env, get=None):
     return "false", f"merge queue run {run['id']} passed these jobs on this commit; the next full round repeats them"
 
 
+def replaced(get, repo, run):
+    """Was this run cancelled before it had a result, as a newer landing does to a waiting ci.yml run?"""
+    return run["conclusion"] == "cancelled" and set(tested_jobs(get, repo, run)) <= {"cancelled", "skipped", "success"}
+
 def left_out(get, repo, run):
     """Did this push run skip every job below its gate?"""
     jobs = tested_jobs(get, repo, run)
@@ -102,7 +106,7 @@ def newest_commit(get, repo):
 
 
 def full_round(get, post, repo, sha, expected, sleep=time.sleep, clock=time.monotonic):
-    """Restart what was left out on `sha` and return the runs that did not pass.
+    """Restart what was left out or replaced on `sha` and return the runs that did not pass.
 
     A round without a run of every `expected` workflow stops: it would pass without testing.
     """
@@ -126,7 +130,7 @@ def full_round(get, post, repo, sha, expected, sleep=time.sleep, clock=time.mono
         if not waiting and attempts is None:
             attempts = {}
             for run in runs:
-                if left_out(get, repo, run):
+                if left_out(get, repo, run) or replaced(get, repo, run):
                     post(f"/repos/{repo}/actions/runs/{run['id']}/rerun")
                     attempts[run["id"]] = run["run_attempt"] + 1
                     print(f"restarted {run['name']}: {run['html_url']}", flush=True)
@@ -190,19 +194,25 @@ def main(argv=None):
             output.write(f"run={run}\n")
         return 0
     get, post = client(env["GH_TOKEN"])
-    repo, sha = env["GITHUB_REPOSITORY"], env.get("ROUND_SHA") or newest_commit(get, env["GITHUB_REPOSITORY"])
-    if not SHA.fullmatch(sha):
+    repo, sha = env["GITHUB_REPOSITORY"], env.get("ROUND_SHA")
+    if sha and not SHA.fullmatch(sha):
         parser.error("ROUND_SHA must be a full commit SHA")
-    print(f"full round on {sha}", flush=True)
     failed, problem = [], None
     try:
+        sha = sha or newest_commit(get, repo)
+        print(f"full round on {sha}; API budget: {get('/rate_limit')['resources']['core']}", flush=True)
         failed = full_round(get, post, repo, sha, gated_workflows())
     except Exception as error:  # a round that breaks is reported, never silent
         problem = f"{type(error).__name__}: {error}"[:300]
     if not failed and not problem:
         print("every test passed on this commit")
         return 0
-    body = report(sha, failed, *landings(get, repo, sha),
+    try:
+        since, commits = landings(get, repo, sha or "main")
+    except Exception as error:  # the report matters more than its list
+        since, commits = None, []
+        problem = f"{problem or 'the list of landings is missing'}; {type(error).__name__}: {error}"[:300]
+    body = report(sha or "the newest commit", failed, since, commits,
                   f"https://github.com/{repo}/actions/runs/{env['GITHUB_RUN_ID']}", problem)
     print(body)
     print("::error::full round failed, reported in " + publish(get, repo, env["GH_TOKEN"], body))

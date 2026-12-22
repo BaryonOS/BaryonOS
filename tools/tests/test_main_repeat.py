@@ -4,9 +4,8 @@ import io
 import pathlib
 import sys
 import tomllib
-import unittest
 from contextlib import redirect_stdout
-from unittest import mock
+from unittest import TestCase, main, mock
 
 import yaml
 
@@ -51,7 +50,7 @@ class Api:
         self.jobs[number] = [self.restarted]
 
 
-class GateTests(unittest.TestCase):
+class GateTests(TestCase):
     def answer(self, runs, jobs, **env):
         return main_repeat.gate({**ENV, **env}, Api(runs, jobs).get)[0]
 
@@ -92,7 +91,7 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(main_repeat.gate(ENV, incomplete)[0], "true")
 
 
-class RoundTests(unittest.TestCase):
+class RoundTests(TestCase):
     def full(self, api, expected=("nas-core.yml",), limit=10 ** 6):
         clock = iter(range(0, 10 ** 9, 600))
         with redirect_stdout(io.StringIO()), mock.patch.object(main_repeat, "ROUND_SECONDS", limit):
@@ -104,6 +103,31 @@ class RoundTests(unittest.TestCase):
         api = Api([run(1, "push"), run(2, "push", real)], {1: ["skipped"], 2: ["success", "skipped"]})
         self.assertEqual(self.full(api), [])
         self.assertEqual(api.posts, [1])
+
+    def test_restarts_a_run_that_a_newer_landing_replaced_but_never_a_failure(self):
+        ci = ".github/workflows/ci.yml"
+        for jobs, restarted in (([], True), (["success", "cancelled"], True), (["failure", "cancelled"], False)):
+            with self.subTest(jobs=jobs):
+                api = Api([run(1, "push"), run(2, "push", ci, conclusion="cancelled")], {1: ["success"], 2: jobs})
+                self.assertEqual([item["id"] for item in self.full(api)], [] if restarted else [2])
+                self.assertEqual(api.posts, [2] if restarted else [])
+
+    def test_an_error_around_the_round_is_reported_too(self):
+        def broken(path):
+            asked.append(path)
+            if "main-round.yml" in path:
+                return {"workflow_runs": []}
+            raise OSError("HTTP 500")
+        asked, bodies = [], []
+        with (mock.patch.object(main_repeat, "client", return_value=(broken, None)),
+              mock.patch.object(main_repeat, "publish", side_effect=lambda get, repo, token, body: bodies.append(body) or "url"),
+              mock.patch.dict(main_repeat.os.environ, {"GH_TOKEN": "t", "GITHUB_REPOSITORY": REPO, "GITHUB_RUN_ID": "9"}),
+              redirect_stdout(io.StringIO())):
+            main_repeat.os.environ.pop("ROUND_SHA", None)
+            self.assertEqual(main_repeat.main(["round"]), 1)
+        self.assertIn("the newest commit did not pass", bodies[0])
+        self.assertEqual(bodies[0].count("HTTP 500"), 2)
+        self.assertNotIn("None", "".join(asked))
 
     def test_failures_are_returned_whether_restarted_or_not(self):
         api = Api([run(1, "push")], {1: ["skipped"]}, restarted="failure")
@@ -161,7 +185,7 @@ class RoundTests(unittest.TestCase):
         self.assertNotIn("body", text)
 
 
-class WorkflowTests(unittest.TestCase):
+class WorkflowTests(TestCase):
     """What makes a queue run a proof for main, checked against the real workflows."""
 
     @classmethod
@@ -206,4 +230,4 @@ class WorkflowTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()
