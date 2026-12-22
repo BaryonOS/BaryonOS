@@ -1693,7 +1693,12 @@ python3() {
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
         self.assertEqual(command[cargo:cargo + 4], ["cargo", "+1.100.0", "llvm-cov", "--locked"])
         self.assertIn("--cobertura", command)
-        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), len(CHECKED_HOST_PROFILE))
+        # tests/crash.rs is compiled out of the coverage run, so this step must run it with the same checks.
+        crash, = (shlex.split(line) for line in lines if "--test crash" in line)
+        cargo = crash.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in crash[:cargo]), CHECKED_HOST_PROFILE)
+        self.assertEqual(crash[cargo:], ["cargo", "+1.100.0", "test", "--locked", "-p", "volume-core", "--test", "crash"])
+        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), 2 * len(CHECKED_HOST_PROFILE))
 
     def test_cargo_llvm_cov_step_fails_closed(self):
         """#494 B3: a bad checksum installs nothing and a wrong version fails the step."""
