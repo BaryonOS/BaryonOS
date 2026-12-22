@@ -971,6 +971,7 @@ impl Client {
     }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn set_all(
         &mut self,
         now: u64,

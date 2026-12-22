@@ -808,6 +808,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// Local mode applies at once; service mode only sends and waits.
+    #[allow(clippy::too_many_arguments)]
     fn change_setting(
         &mut self,
         theme: settings::Theme,
