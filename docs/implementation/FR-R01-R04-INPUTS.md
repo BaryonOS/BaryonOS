@@ -131,7 +131,7 @@ opened by keyboard: F3, `blank`, Enter, then Tab to the row and Enter.
    the next Esc closed the document. After S5 and a cold start the screen
    turned black again. Shift woke it.
 2. Keep the lock at five minutes and leave a document open. The screen
-   stayed black past the lock deadline, until 308 seconds without input.
+   stayed black past the lock deadline, until 310 seconds without input.
    Twelve frames captured after Esc held only black or lock-screen pixels
    below the header. The document did not appear.
 3. Set **Automatic lock** to one minute and leave **Blank screen** off.
