@@ -250,7 +250,11 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 
 // Compiler intrinsics: exact scalar byte ranges, no host libc or SIMD.
 #[no_mangle]
-unsafe extern "C" fn memcpy(dst: *mut core::ffi::c_void, src: *const core::ffi::c_void, size: usize) -> *mut core::ffi::c_void {
+unsafe extern "C" fn memcpy(
+    dst: *mut core::ffi::c_void,
+    src: *const core::ffi::c_void,
+    size: usize,
+) -> *mut core::ffi::c_void {
     let dst = dst.cast::<u8>();
     let src = src.cast::<u8>();
     // SAFETY: C caller provides readable/writable nonoverlapping `size` bytes.
@@ -262,7 +266,11 @@ unsafe extern "C" fn memcpy(dst: *mut core::ffi::c_void, src: *const core::ffi::
 }
 
 #[no_mangle]
-unsafe extern "C" fn memset(dst: *mut core::ffi::c_void, byte: i32, size: usize) -> *mut core::ffi::c_void {
+unsafe extern "C" fn memset(
+    dst: *mut core::ffi::c_void,
+    byte: i32,
+    size: usize,
+) -> *mut core::ffi::c_void {
     let dst = dst.cast::<u8>();
     // SAFETY: C caller provides writable `size` bytes; no alignment assumption.
     unsafe {
@@ -273,7 +281,11 @@ unsafe extern "C" fn memset(dst: *mut core::ffi::c_void, byte: i32, size: usize)
 }
 
 #[no_mangle]
-unsafe extern "C" fn memmove(dst: *mut core::ffi::c_void, src: *const core::ffi::c_void, size: usize) -> *mut core::ffi::c_void {
+unsafe extern "C" fn memmove(
+    dst: *mut core::ffi::c_void,
+    src: *const core::ffi::c_void,
+    size: usize,
+) -> *mut core::ffi::c_void {
     let dst = dst.cast::<u8>();
     let src = src.cast::<u8>();
     if dst as usize <= src as usize {
@@ -296,7 +308,11 @@ unsafe extern "C" fn memmove(dst: *mut core::ffi::c_void, src: *const core::ffi:
 }
 
 #[no_mangle]
-unsafe extern "C" fn memcmp(a: *const core::ffi::c_void, b: *const core::ffi::c_void, size: usize) -> i32 {
+unsafe extern "C" fn memcmp(
+    a: *const core::ffi::c_void,
+    b: *const core::ffi::c_void,
+    size: usize,
+) -> i32 {
     let a = a.cast::<u8>();
     let b = b.cast::<u8>();
     for offset in 0..size {
