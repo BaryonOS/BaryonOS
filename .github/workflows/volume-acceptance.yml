@@ -96,6 +96,8 @@ jobs:
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          run-in-memory: 'true'
       - name: Strict preflight
         run: python3 -B tools/preflight.py --strict
       - name: M6e/S06 native volume gate (54 QEMU runs)

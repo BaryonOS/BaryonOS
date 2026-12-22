@@ -1699,6 +1699,19 @@ python3() {
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
         self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
 
+    def test_disk_gates_keep_their_images_in_memory(self):
+        """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
+        action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
+        mount = action["runs"]["steps"][-1]
+        self.assertEqual(mount["if"], "${{ inputs.run-in-memory == 'true' }}")
+        self.assertIn('tmpfs "$NOS_BUILD_DIR/run"', mount["run"])
+        for name, job in (("milestone-acceptance", "milestone-acceptance"),
+                          ("storage-resilience", "s08"), ("volume-acceptance", "m6e")):
+            job = self.workflows[f".github/workflows/{name}.yml"]["jobs"][job]
+            setup, = (step for step in job["steps"] if step.get("uses") == "./.github/actions/setup-qemu")
+            self.assertEqual(setup["with"], {"run-in-memory": "true"})
+            self.assertIn("NOS_BUILD_DIR", job["env"])
+
     def test_checked_profile_is_local_to_rust_coverage(self):
         ci = self.workflows[".github/workflows/ci.yml"]
         steps = ci["jobs"]["host-quality"]["steps"]
@@ -1709,7 +1722,12 @@ python3() {
         self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]), CHECKED_HOST_PROFILE)
         self.assertEqual(command[cargo:cargo + 4], ["cargo", "+1.100.0", "llvm-cov", "--locked"])
         self.assertIn("--cobertura", command)
-        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), len(CHECKED_HOST_PROFILE))
+        # tests/crash.rs is compiled out of the coverage run, so this step must run it with the same checks.
+        crash, = (shlex.split(line) for line in lines if "--test crash" in line)
+        cargo = crash.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in crash[:cargo]), CHECKED_HOST_PROFILE)
+        self.assertEqual(crash[cargo:], ["cargo", "+1.100.0", "test", "--locked", "-p", "volume-core", "--test", "crash"])
+        self.assertEqual(json.dumps(ci).count("CARGO_PROFILE_TEST_"), 2 * len(CHECKED_HOST_PROFILE))
 
     def test_cargo_llvm_cov_step_fails_closed(self):
         """#494 B3: a bad checksum installs nothing and a wrong version fails the step."""
@@ -3440,18 +3458,36 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
 
+    def test_update_host_tests_are_optimised_with_their_checks_on(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/signed-updates.yml").read_text(encoding="utf-8")
+        line, = (line for line in workflow.replace("\\\n", " ").splitlines() if "test-policy-envelope-probe" in line)
+        command = shlex.split(line)
+        cargo = command.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]),
+                         {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
+        self.assertEqual(command[cargo:], [
+            "cargo", "+1.100.0", "test", "--offline", "--locked", "-p", "update-core", "-p", "update-tool",
+            "--features", "update-core/test-policy-envelope-probe",
+        ])
+
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
         lines = script.replace("\\\n", " ").splitlines()
         # The U04 assist link decode is tested with its feature on, under the same profile.
-        for evidence, features in (("scene-host.txt", []), ("scene-host-assist.txt", ["--features", "assist-link"])):
+        scene = "sdk/examples/window-session/Cargo.toml"
+        for evidence, manifest, features in (
+            ("scene-host.txt", scene, []),
+            ("scene-host-assist.txt", scene, ["--features", "assist-link"]),
+            ("graphics-host.txt", "ui/graphics/Cargo.toml", []),
+            ("$crate-host.txt", "sdk/examples/$crate/Cargo.toml", []),
+        ):
             command, = (shlex.split(line.split("|")[0]) for line in lines if evidence in line)
             cargo = command.index("cargo")
             settings = dict(arg.split("=", 1) for arg in command[:cargo])
-            self.assertEqual(settings, CHECKED_HOST_PROFILE)
+            self.assertEqual(settings, {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
             self.assertEqual(command[cargo:], [
                 "cargo", "+1.100.0", "test", "--offline", "--locked", "--manifest-path",
-                "sdk/examples/window-session/Cargo.toml", *features, "2>&1",
+                manifest, *features, "2>&1",
             ])
         tcg = self.step("native-window-session", "gate_timeout=1800")
         kvm = self.step(KVM_TWIN_JOB, "tools/run_window_session.py")
@@ -3460,7 +3496,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
             self.assertEqual(step["env"], CHECKED_HOST_PROFILE)
             self.assertIn("tools/run_window_session.py", step["run"])
             self.assertNotIn("tools/build.py", step["run"])
-        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 5 * len(CHECKED_HOST_PROFILE))
+        self.assertEqual(self.text.count("CARGO_PROFILE_TEST_"), 7 * len(CHECKED_HOST_PROFILE))
 
     def test_native_legs_are_independent_isolated_and_bounded(self):
         job = self.jobs["native-window-session"]

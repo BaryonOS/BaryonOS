@@ -15,6 +15,7 @@ use ml_dsa::{
 use sha2::{Digest, Sha256};
 
 pub mod anchor;
+pub mod enroll;
 pub mod policy;
 #[cfg(feature = "experimental-policy-test")]
 pub mod policy_anchor;
@@ -299,7 +300,6 @@ impl SigningKeys {
         }
     }
     pub fn sign(&self, manifest: &Manifest) -> Result<[u8; MANIFEST_LEN], Reject> {
-        use ed25519_dalek::Signer;
         let anchors = self.anchors();
         if manifest.ed25519_key_id != anchors.ed25519_key_id()
             || manifest.mldsa_key_id != anchors.mldsa_key_id()
@@ -309,16 +309,22 @@ impl SigningKeys {
         let message = manifest.signed_bytes();
         let mut out = [0u8; MANIFEST_LEN];
         out[..SIGNED_LEN].copy_from_slice(&message);
-        let ed = self.ed25519.sign(&message);
-        out[SIGNED_LEN..SIGNED_LEN + ED25519_SIGNATURE].copy_from_slice(&ed.to_bytes());
+        let end = SIGNED_LEN + ED25519_SIGNATURE + MLDSA65_SIGNATURE;
+        self.sign_hybrid(&message, &mut out[SIGNED_LEN..end])?;
+        Ok(out)
+    }
+    /// Both signatures over `message`, in the layout `verify_hybrid` reads.
+    fn sign_hybrid(&self, message: &[u8], out: &mut [u8]) -> Result<(), Reject> {
+        use ed25519_dalek::Signer;
+        let ed = self.ed25519.sign(message);
+        out[..ED25519_SIGNATURE].copy_from_slice(&ed.to_bytes());
         let pq = self
             .mldsa65
             .expanded_key()
-            .sign_deterministic(&message, b"")
+            .sign_deterministic(message, b"")
             .map_err(|_| Reject::Signature)?;
-        let start = SIGNED_LEN + ED25519_SIGNATURE;
-        out[start..start + MLDSA65_SIGNATURE].copy_from_slice(&pq.encode());
-        Ok(out)
+        out[ED25519_SIGNATURE..].copy_from_slice(&pq.encode());
+        Ok(())
     }
 }
 
