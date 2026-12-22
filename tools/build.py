@@ -92,6 +92,7 @@ WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
 # ADR-SERVICE-RECOVERY-20261222 TEST: the product net profile with host-chosen process faults.
 # It takes the product loader, because the comparison with the product image needs an equal one.
 WINDOW_RECOVERY_FEATURE = "test-window-session-net-recovery"
+WINDOW_RECOVERY_MARKER = b"RECOVERY:T0:"
 # BYUF TEST: the product net profile with the project service, its key state and a probe client.
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
                             "test-window-session-projects-files", "test-window-session-projects-files-end")
@@ -273,6 +274,13 @@ KERNEL_FEATURES += ["test-tpm-s7-anchor-ambiguous"]
 KERNEL_FEATURES += ["test-tpm-s7-anchor-revoke"]
 S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous",
                       "test-tpm-s7-anchor-revoke")
+
+
+def check_injection(kernel_feature, kernel: bytes) -> None:
+    """The fault injection of window_faults.rs is in the kernel of its own TEST profile and in no other."""
+    expected = kernel_feature == WINDOW_RECOVERY_FEATURE
+    if (WINDOW_RECOVERY_MARKER in kernel) != expected:
+        raise ValueError(f"fault injection {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
 
 
 def inspect_elf(path):
@@ -852,6 +860,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError("AI job source changed during the build; rebuild on an unchanged source")
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
+    check_injection(kernel_feature, kernel.read_bytes())
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},
