@@ -234,6 +234,39 @@ fn main() {
     assert_eq!(epoch(&mut tpm), genuine.bound);
     println!("CHECK a forged approval does not move the counter");
 
+    // The same with the policy digest that fits the running state: the TPM
+    // sees this approval and refuses its signature.
+    let mut reply = [0; Op::EpochRead.reply_len()];
+    tpm.run(Op::EpochRead, &[], &mut reply).expect("epoch");
+    let mut pcrs = [0; Op::Pcrs.reply_len()];
+    tpm.run(Op::Pcrs, &[], &mut pcrs).expect("pcrs");
+    let (pcr7, pcr13) = (
+        pcrs[..32].try_into().unwrap(),
+        pcrs[32..].try_into().unwrap(),
+    );
+    let fitting = Approval {
+        approved_policy: policy::approved(
+            &pcr7,
+            &pcr13,
+            reply[8..].try_into().unwrap(),
+            forged.bound,
+        ),
+        ..forged
+    };
+    let length = Approvals::new(&[genuine, fitting])
+        .unwrap()
+        .encode(&mut record);
+    let mut slots = set.slots();
+    slots[2] = Some(&record[..length]);
+    // TPM_RC_SIGNATURE for parameter 2 of VerifySignature: no attempt is spent.
+    assert_eq!(
+        refused(unlock(&mut tpm, &slots, SECRET)),
+        Error::Tpm(Fault::Refused(0x2DB))
+    );
+    assert_eq!(epoch(&mut tpm), genuine.bound);
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("unlock") == *u);
+    println!("CHECK a forged approval that fits the state blocks the unlock and nothing else");
+
     let long = Blob::new(&[0xA5; 128]).unwrap();
     let state = State::decode(set.slots()[0].unwrap()).unwrap();
     let seal = Seal::decode(set.slots()[1].unwrap()).unwrap();

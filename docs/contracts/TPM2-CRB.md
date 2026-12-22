@@ -311,8 +311,8 @@ reports the account as created.
 Only the approval that the TPM verified during the unseal moves the epoch
 counter. `unlock` takes the approval with the highest bound whose policy digest
 fits the running state, so a record with an altered or added approval can make
-an unlock fail, as any altered record can, but cannot open the account or move
-the counter.
+an unlock fail, as any altered record can, but cannot open the account, move
+the counter or use up an attempt: the TPM refuses its signature.
 
 Three limits must be resolved before a release uses these operations:
 
