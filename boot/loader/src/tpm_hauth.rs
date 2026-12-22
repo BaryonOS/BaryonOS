@@ -12,9 +12,10 @@
 //! firmware event log must show that extend as its only PCR 13 entry. Markers
 //! carry results only, never secret bytes.
 use super::tpm_probe::{
-    active_banks, codec_fail, exchange, extend_closed, locate, Fail, Submit, Tcg2, EV_IPL,
-    TCG2_GUID,
+    active_banks, codec_fail, exchange, extend, Fail, Tpm, Wiped, EV_IPL,
 };
+#[cfg(feature = "tpm-hauth-provision-test")]
+use super::tpm_probe::random;
 use super::Firmware;
 use crate::serial;
 use core::{ptr, slice};
@@ -24,7 +25,7 @@ use nieuw_os_tpm_crb::codec::{
 };
 use nieuw_os_tpm_crb::event_log::{self, Log};
 use nieuw_os_tpm_crb::transport::{BASE, BUFFER_OFFSET, BUFFER_SIZE};
-use r_efi::{efi, protocols::rng};
+use r_efi::efi;
 use update_core::trial::{hauth_binding, LoaderRecord};
 use update_core::trial_tpm::{self as rel05, NvSpec};
 
@@ -53,22 +54,6 @@ const DA_PARAMETERS: [u32; 3] = [32, 600, 86_400];
 const LOG_FORMAT_TCG_2: u32 = 2;
 /// Upper bound on the log bytes before the last entry (OVMF reserves 64 KiB).
 const MAX_LOG: u64 = 1 << 20;
-
-/// Zeroed with volatile writes when dropped, on every exit path.
-struct Wiped<const N: usize>([u8; N]);
-impl<const N: usize> Drop for Wiped<N> {
-    fn drop(&mut self) {
-        for byte in &mut self.0 {
-            // SAFETY: Valid exclusive byte of a live local; volatile keeps the wipe.
-            unsafe { ptr::write_volatile(byte, 0) };
-        }
-    }
-}
-
-struct Tpm {
-    protocol: *mut Tcg2,
-    submit: Submit,
-}
 
 pub fn run(fw: &Firmware) {
     serial::write(b"LOADER-HAUTH:BEGIN\n");
@@ -334,61 +319,7 @@ fn define(spec: &'static NvSpec) -> Result<Request<'static>, Fail> {
     })
 }
 
-/// Firmware `EFI_RNG_PROTOCOL` (U25); all-zero output is refused.
-fn random(fw: &Firmware, out: &mut [u8]) -> Result<(), Fail> {
-    let protocol = locate::<rng::Protocol>(fw, rng::PROTOCOL_GUID)?.ok_or((b"RNG_ABSENT" as &[u8], 0))?;
-    // SAFETY: Firmware RNG call before EBS; null selects the default algorithm
-    // and the length bounds the caller's live buffer.
-    let status =
-        unsafe { ((*protocol).get_rng)(protocol, ptr::null_mut(), out.len(), out.as_mut_ptr()) };
-    if status != efi::Status::SUCCESS {
-        return Err((b"RNG", status.as_usize() as u64));
-    }
-    if out.iter().all(|byte| *byte == 0) {
-        return Err((b"RNG_ZERO", 0));
-    }
-    Ok(())
-}
-
 impl Tpm {
-    fn locate(fw: &Firmware) -> Result<Option<Self>, Fail> {
-        let Some(protocol) = locate::<Tcg2>(fw, TCG2_GUID)? else {
-            return Ok(None);
-        };
-        // SAFETY: Aligned, firmware-owned TCG2 instance; one pointer is copied.
-        let submit = unsafe { (*protocol).submit_command }.ok_or((b"TCG2_TABLE" as &[u8], 0))?;
-        Ok(Some(Self { protocol, submit }))
-    }
-
-    /// One command; both buffers are wiped because some frames carry secrets.
-    fn command(&self, request: Request) -> Result<Response, Fail> {
-        let mut buffer = Wiped([0u8; MAX_COMMAND]);
-        let command = encode(request, &mut buffer.0).map_err(|_| (b"ENCODE" as &[u8], 0))?;
-        let mut response = Wiped([0u8; MAX_RESPONSE]);
-        let size = exchange(self.protocol, self.submit, command.bytes(), &mut response.0)?;
-        command.decode(&response.0[..size]).map_err(codec_fail)
-    }
-
-    /// A policy-authorised command; a failure leaves the session loaded.
-    fn authorized(&self, session: PolicySession, request: Request) -> Result<Response, Fail> {
-        self.command(request).inspect_err(|_| self.flush(session))
-    }
-
-    fn flush(&self, session: PolicySession) {
-        let _ = self.command(Request::FlushContext { session });
-    }
-
-    fn session(&self, fw: &Firmware) -> Result<PolicySession, Fail> {
-        let mut nonce = [0u8; 16];
-        random(fw, &mut nonce)?;
-        match self.command(Request::StartPolicySession {
-            nonce_caller: &nonce,
-        })? {
-            Response::Session { handle, .. } => Ok(handle),
-            _ => Err((b"SESSION", 0)),
-        }
-    }
-
     /// `PolicySecret(TPM_RH_OWNER)` in a fresh session: changes no TPM state, and
     /// a wrong ownerAuth is `TPM_RC_BAD_AUTH`, not DA-counted (`after` checks).
     fn owner_proof(&self, fw: &Firmware, owner_auth: &[u8]) -> Result<(), Fail> {
@@ -406,14 +337,6 @@ impl Tpm {
             // Fail closed: a loaded session that satisfied the owner secret is an authorisation.
             Ok(_) => self.command(Request::FlushContext { session }).map(drop),
         }
-    }
-
-    /// `PolicyPCR(13)` with the current value plus `PolicyCommandCode(code)`.
-    fn policy(&self, fw: &Firmware, code: u32) -> Result<PolicySession, Fail> {
-        let handle = self.session(fw)?;
-        self.authorized(handle, Request::PolicyPcr { session: handle, pcr: 13 })?;
-        self.authorized(handle, Request::PolicyCommandCode { session: handle, code })?;
-        Ok(handle)
     }
 
     fn read_secret(
@@ -500,7 +423,7 @@ impl Tpm {
     }
 
     fn extend_closed(&self) -> Result<(), Fail> {
-        extend_closed(self.protocol)
+        extend(self.protocol, rel05::EVENT_CLOSED)
     }
 
     /// The firmware crypto-agile log must explain PCR 13: no earlier entry for

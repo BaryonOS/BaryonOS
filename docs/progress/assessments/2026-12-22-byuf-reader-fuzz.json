@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "bd3188a344cf4a60abcef7a1d265db7155411e9e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-fuzz-evidence",
+  "task": "Record the coverage-guided fuzzing of the BYUF reader",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Three runs with 268 million inputs on a reader without encryption found no failure in the project and transfer profiles. This is host evidence only and does not replace native acceptance."
+}
