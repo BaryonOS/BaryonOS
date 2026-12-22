@@ -12,7 +12,11 @@
   <meta property="og:title" content="Haven app store · Baryon OS Docs">
   <meta property="og:description" content="The planned app store: free apps without an account, no advertising and no access granted by installing.">
   <meta property="og:url" content="https://baryonos.org/docs/haven/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -70,7 +74,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>What is Haven?</h2>
         <p>Haven is the planned app store and distribution environment of Baryon OS, for the project's own apps and for external developers. It extends the existing package, source, installation, permission and update design. It adds no second package format and no second permission system.</p>
-        <p><strong>Status: planned.</strong> The decision was accepted on 22 December 2026. No native store exists yet, and a browser prototype of the design is not evidence that the store works. Free apps from one managed source come first; external developers, reviews, family functions and purchases follow after the first professional release.</p>
+        <p><strong class="status-mark" data-status="planned">Status: planned.</strong> The decision was accepted on 22 December 2026. No native store exists yet, and a browser prototype of the design is not evidence that the store works. Free apps from one managed source come first; external developers, reviews, family functions and purchases follow after the first professional release.</p>
 
         <h2>Which rules are fixed?</h2>
         <p>The decision fixes these rules for the design:</p>
@@ -86,7 +90,7 @@
         <p>No. The design covers paid apps, purchases that can be restored or refunded, a spending limit and approval of a purchase by an adult in a family. No build handles real money, and no purchase function exists. The decision allows only test money, in an isolated environment and labelled as a test, until legal, financial and privacy reviews have passed and the project owner activates payments.</p>
 
         <h2>What exists today?</h2>
-        <p><strong>Status: experimental.</strong> The repository contains the parts that Haven is meant to reuse, as libraries tested on a development computer:</p>
+        <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> The repository contains the parts that Haven is meant to reuse, as libraries tested on a development computer:</p>
         <ul>
           <li>a package format whose metadata carries two signatures, one classical and one post-quantum;</li>
           <li>a register of app sources and developer keys with rotation and revocation;</li>

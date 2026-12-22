@@ -12,7 +12,11 @@
   <meta property="og:title" content="Autoference in Baryon OS · Baryon OS Docs">
   <meta property="og:description" content="The automatic settings pilot and the tuner for local AI: what they are meant to do and what exists today.">
   <meta property="og:url" content="https://baryonos.org/autoference/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -70,7 +74,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>What does Autoference do in Baryon OS?</h2>
         <p>In Baryon OS, Autoference is the name of two functions that are not yet built. As the automatic settings pilot, it is meant to recognise supported hardware at installation and first start, choose the best known suitable settings and adjust eligible settings as the workload changes. An ordinary user should rarely have to manage technical performance settings. As the AI tuner, it is meant to work out how a local model runs best on the hardware at hand: which execution backend, which numerical representation, how much memory and which runtime configuration. Both are designed as native parts of Baryon OS, and the system itself decides what is applied.</p>
-        <p><strong>Status: long-term direction.</strong> The settings pilot is recorded as a proposal, and the place of AI tuning in the system as a design. Neither is implemented in the native system, and neither has passed acceptance or is part of the current release acceptance matrix. This page claims no universal hardware support, no measured gain and no optimal configuration.</p>
+        <p><strong class="status-mark" data-status="direction">Status: long-term direction.</strong> The settings pilot is recorded as a proposal, and the place of AI tuning in the system as a design. Neither is implemented in the native system, and neither has passed acceptance or is part of the current release acceptance matrix. This page claims no universal hardware support, no measured gain and no optimal configuration.</p>
 
         <h2>How is the settings pilot meant to work?</h2>
         <p>A small, isolated service reads verified, versioned knowledge about classes of hardware and workload, and proposes settings. The kernel, drivers and system services keep authority over scheduling, resources and safety, and decide whether a proposal is applied.</p>
@@ -92,7 +96,7 @@
         <p>No. Using Baryon OS, including the settings pilot, is designed to require no participation in Autoference research, no vendor account, no telemetry and no permanent connection. The design collects no usage history and reads no personal content. Participation in the shared research programme is meant to be voluntary, and that programme is not active.</p>
 
         <h2>What exists today?</h2>
-        <p><strong>Status: experimental.</strong> According to the Autoference repository, its development application discovers part of the hardware and the installed models and stores local preferences. It does not yet provide verified model recommendations, model installation or inference. The expected benefits of shared research results are hypotheses, not established results. In Baryon OS itself no part of the settings pilot runs.</p>
+        <p><strong class="status-mark" data-status="experimental">Status: experimental.</strong> According to the Autoference repository, its development application discovers part of the hardware and the installed models and stores local preferences. It does not yet provide verified model recommendations, model installation or inference. The expected benefits of shared research results are hypotheses, not established results. In Baryon OS itself no part of the settings pilot runs.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-ADAPTIVE-SETTINGS-PILOT-20261208.md">Settings pilot decision record <span aria-hidden="true">↗</span></a>

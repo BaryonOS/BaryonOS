@@ -222,6 +222,13 @@ class PagesSiteTests(unittest.TestCase):
                 head.feed(content)
                 self.assertTrue(head.title)
                 self.assertEqual(head.meta["og:title"], head.title)
+                self.assertEqual(head.meta["og:image"], f"{self.builder.SITE_URL}/assets/share.jpg")
+                self.assertTrue((SITE / "assets" / "share.jpg").is_file())
+                self.assertTrue(
+                    set(re.findall(r'data-status="([^"]*)"', content))
+                    <= {"demonstrated", "experimental", "planned", "direction"}
+                )
+                self.assertNotIn("<strong>Status: ", content)
                 self.assertEqual(head.meta["og:description"], head.meta["description"])
                 for block in head.data:
                     json.loads(block)

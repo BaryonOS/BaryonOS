@@ -12,7 +12,11 @@
   <meta property="og:title" content="European independence · Baryon OS Docs">
   <meta property="og:description" content="What independence means at each layer, from daily use to hosting, and where dependencies remain.">
   <meta property="og:url" content="https://baryonos.org/docs/independence/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -70,7 +74,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>What does independence mean here?</h2>
         <p>Independence is not one property. A system can run on its own kernel and still depend on a vendor account, and a privacy-respecting desktop can still be built on infrastructure outside the user's control. Baryon OS therefore treats independence as a set of layers, each with its own requirement, its own evidence and its own remaining dependency.</p>
-        <p><strong>Status: planned, except the boot chain and kernel.</strong> Those are demonstrated in an isolated virtual machine. The requirements for daily use, local AI and applications are binding design decisions; the data layer is design direction. Most of these requirements are not yet implemented in a build that a person could use every day, and none is certified.</p>
+        <p><strong class="status-mark" data-status="planned">Status: planned, except the boot chain and kernel.</strong> Those are demonstrated in an isolated virtual machine. The requirements for daily use, local AI and applications are binding design decisions; the data layer is design direction. Most of these requirements are not yet implemented in a build that a person could use every day, and none is certified.</p>
 
         <h2>Which layers are distinguished?</h2>
         <ul>
