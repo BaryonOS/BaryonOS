@@ -217,8 +217,8 @@ def failure_log(name: str, image: bytes) -> list[dict]:
     else:
         wanted = [(None, "KernelPanic", code, "Restarted", number, 1) for number, code in
                   enumerate(("KERNEL_PANIC", "KERNEL_EXCEPTION", "TEST_FAILURE"), 1)]
-        if name == "failure":
-            wanted.append((None, "Timeout", "", "Restarted", 4, 1))
+        # The fifth start also runs for a while without a recovery slot, before it stops.
+        wanted.append((None, "Timeout", "", "Restarted", 4, 1))
     if seen != wanted:
         raise ValueError(f"incidents {seen}, expected {wanted}")
     return entries
