@@ -418,7 +418,7 @@ def package_bundle(
             temporary_output.unlink(missing_ok=True)
 
     return {
-        "output": str(output),
+        "output": output.name,
         "sha256": sha256(output),
         "source_commit": package_manifest["source_commit"],
         "source_sha256": package_manifest["source_sha256"],
