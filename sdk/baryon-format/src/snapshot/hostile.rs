@@ -225,7 +225,7 @@ fn compressed_part_must_match_its_declared_size_and_end_exactly() {
             ..Default::default()
         })
     };
-    let z = compress_to_vec(&text, 1);
+    let z = miniz_oxide::deflate::compress_to_vec(&text, 1);
     assert_eq!(&**deflated(z.clone(), text.len()).unwrap(), &text);
     for plain in [z.len() + 1, text.len() - 1, text.len() + 1, BLOCK] {
         assert!(deflated(z.clone(), plain).is_err(), "declared {plain}");

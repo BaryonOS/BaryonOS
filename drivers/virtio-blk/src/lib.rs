@@ -712,6 +712,14 @@ impl Device {
             }
         }
     }
+    /// Diagnostic only: available index, last used index taken by the driver, and the
+    /// device's current used index. An unequal pair of used indices means that a
+    /// completion is waiting; an equal pair means that the device has not answered.
+    pub fn queue_indices(&self) -> [u16; 3] {
+        // SAFETY: Volatile read of the owned used ring, which the device may update.
+        let device_used = unsafe { read16(self.pool.used + 2) };
+        [self.available, self.used, device_used]
+    }
     pub fn status(&self) -> u8 {
         // SAFETY: Bounded read of own mapped status register.
         unsafe { read8(self.common + 20) }

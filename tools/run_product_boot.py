@@ -2,7 +2,10 @@
 """B03 P1 native cases (ADR-B03-PRODUCT-TPM-20261217): the product trial
 loader (`product-boot-test`) classifies the TPM, decides with
 `update_core::trial::product_step` and boots only the slot at the UEFI floor.
-Recovery slots arrive with P2, so every restricted row halts.
+When no release slot may run, it boots the lowest qualifying signed recovery
+image (ADR-B03-RECOVERY-SLOTS-20261222) or halts. The TEST recovery image is the
+healthy M1 kernel under the recovery role: it shows the boot path, not a
+recovery environment.
 
 One disposable QEMU boot per case, on a freshly packed slot store. The floor-1
 variable store is seeded by a real boot of the TEST loader (`signed-boot-test`)
@@ -34,10 +37,15 @@ FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
 EMPTY_B = "BOOT:SLOT:B:REJECTED:FORMAT"
+LOST_A = "BOOT:SLOT:A:REJECTED:DIGEST"
+EMPTY_R0, EMPTY_R1 = ("BOOT:RECOVERY:0:REJECTED:FORMAT", "BOOT:RECOVERY:1:REJECTED:FORMAT")
+REQUIRED = "BOOT:RECOVERY:REQUIRED"
 SEED = ("BOOT:FLOOR:0", EMPTY_B, "BOOT:SLOT:A:VERSION:1")
 FLOOR_1 = ("BOOT:FLOOR:1", "BOOT:MODE:KNOWN_GOOD", "BOOT:SLOT:A:VERSION:1")
 # loader: which ESP; slots: packed regions (k2 is a test-panic kernel, a
 # signed but broken release); active: header hint; mutate: host tampering;
+# recovery: recovery slots 0 and 1 (r1 to r3; m2 is the broken release k2, which
+# must never run from there);
 # floor: seeded floor (None = fresh template); tpm: attach a swtpm; lines:
 # exact loader lines; boots: whether the healthy v1 kernel must run.
 CASES = {
@@ -47,16 +55,61 @@ CASES = {
                                 lines=("BOOT:TPM:ABSENT", "BOOT:TRIAL:REFUSED:2", *FLOOR_1), boots=True),
     "floor-slot-lost": dict(loader="product", slots=("a", "b"), active="A", mutate=[("flip_image", "A", 1000)],
                             floor=1, tpm=False,
-                            lines=("BOOT:SLOT:A:REJECTED:DIGEST", "BOOT:TPM:ABSENT", "BOOT:FAIL:NO_VALID_SLOT",
-                                   "BOOT:RECOVERY:REQUIRED"), boots=False),
+                            lines=(LOST_A, EMPTY_R0, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:NO_VALID_SLOT", REQUIRED),
+                            boots=False),
     "nvram-reset": dict(loader="product", slots=("a",), active="A", mutate=[], floor=None, tpm=False,
-                        lines=(EMPTY_B, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING",
-                               "BOOT:RECOVERY:REQUIRED"), boots=False),
+                        lines=(EMPTY_B, EMPTY_R0, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING",
+                               REQUIRED), boots=False),
     "extend-fail": dict(loader="fault", slots=("a",), active="A", mutate=[], floor=1, tpm=True,
                         lines=(EMPTY_B, "BOOT:TPM:FAULT", *FLOOR_1, "BOOT:FAIL:TPM_EXTEND"), boots=False),
     "unenrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=True,
-                       lines=(EMPTY_B, "BOOT:FAIL:TPM_UNENROLLED", "BOOT:RECOVERY:REQUIRED"), boots=False),
+                       lines=(EMPTY_B, EMPTY_R0, EMPTY_R1, "BOOT:FAIL:TPM_UNENROLLED", REQUIRED), boots=False),
+    # The lowest qualifying version runs, not the first slot or the newest.
+    "recovery-lowest": dict(loader="product", slots=("a", "b"), active="A", mutate=[("flip_image", "A", 1000)],
+                            floor=1, tpm=False, recovery=("r3", "r2"),
+                            lines=(LOST_A, "BOOT:TPM:ABSENT", "BOOT:FAIL:NO_VALID_SLOT",
+                                   "BOOT:MODE:RECOVERY:SLOT:1:VERSION:2"), boots=True),
+    # r3 has the size of a desktop image.
+    "recovery-damaged": dict(loader="product", slots=("a",), active="A",
+                             mutate=[("flip_image", "A", 1000), ("flip_image", "recovery-0", 1000)],
+                             floor=1, tpm=False, recovery=("r2", "r3"),
+                             lines=(LOST_A, EMPTY_B, "BOOT:RECOVERY:0:REJECTED:DIGEST", "BOOT:TPM:ABSENT",
+                                    "BOOT:FAIL:NO_VALID_SLOT", "BOOT:MODE:RECOVERY:SLOT:1:VERSION:3"), boots=True),
+    "recovery-nvram-reset": dict(loader="product", slots=("a",), active="A", mutate=[], floor=None, tpm=False,
+                                 recovery=("r2",),
+                                 lines=(EMPTY_B, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING",
+                                        "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # An ordinary boot neither runs nor reports a recovery slot, even a damaged one.
+    "recovery-unused": dict(loader="product", slots=("a",), active="A", mutate=[("flip_image", "recovery-1", 1000)],
+                            floor=1, tpm=False, recovery=("r3", "r2"),
+                            lines=(EMPTY_B, "BOOT:TPM:ABSENT", *FLOOR_1), boots=True),
+    # The first header, which the update service may write, is lost: its copy still leads to recovery.
+    "recovery-header-lost": dict(loader="product", slots=("a",), active="A",
+                                 mutate=[("flip_header",), ("flip_image", "A", 1000)], floor=1, tpm=False,
+                                 recovery=("r2",),
+                                 lines=("BOOT:HEADER:REJECTED:FORMAT", LOST_A, EMPTY_B, EMPTY_R1, "BOOT:TPM:ABSENT",
+                                        "BOOT:FAIL:NO_VALID_SLOT", "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    # Below the compiled-in minimum, which an NVRAM reset cannot lower.
+    "recovery-old": dict(loader="product", slots=("a",), active="A", mutate=[], floor=None, tpm=False,
+                         recovery=("r1",),
+                         lines=(EMPTY_B, EMPTY_R1, "BOOT:TPM:ABSENT", "BOOT:FAIL:UEFI_FLOOR_MISSING", REQUIRED),
+                         boots=False),
+    # A release image (here a rejected trial) and a recovery image, each correctly signed, in the other's place.
+    "recovery-wrong-role": dict(loader="product", slots=("a",), active="A", mutate=[("place", "A", "r2")],
+                                floor=1, tpm=False, recovery=("m2",),
+                                lines=("BOOT:SLOT:A:REJECTED:FORMAT", EMPTY_B, EMPTY_R0, EMPTY_R1, "BOOT:TPM:ABSENT",
+                                       "BOOT:FAIL:NO_VALID_SLOT", REQUIRED), boots=False),
+    "recovery-unenrolled": dict(loader="product", slots=("a",), active="A", mutate=[], floor=1, tpm=True,
+                                recovery=("r2",),
+                                lines=(EMPTY_B, EMPTY_R1, "BOOT:FAIL:TPM_UNENROLLED",
+                                       "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2"), boots=True),
+    "recovery-extend-fail": dict(loader="fault", slots=("a",), active="A", mutate=[("flip_image", "A", 1000)],
+                                 floor=1, tpm=True, recovery=("r2",),
+                                 lines=(LOST_A, EMPTY_B, EMPTY_R1, "BOOT:TPM:FAULT", "BOOT:FAIL:NO_VALID_SLOT",
+                                        "BOOT:MODE:RECOVERY:SLOT:0:VERSION:2", "BOOT:FAIL:TPM_EXTEND"), boots=False),
 }
+# Size of the desktop image, rounded up: r3 is k1 with zero padding behind its last section.
+DESKTOP_IMAGE = 6 * 1024 * 1024
 LOADERS = {"test": "signed-boot-test", "product": "product-boot-test", "fault": "product-tpm-fault-test"}
 
 
@@ -119,6 +172,12 @@ def prepare(env) -> None:
         ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST",
                        "--image", str(OUT / f"k{version}.elf"), "--version", str(version),
                        "--out", str(OUT / f"m{version}.bin"))
+    healthy = (OUT / "k1.elf").read_bytes()
+    for version in (1, 2, 3):
+        (OUT / f"r{version}.elf").write_bytes(healthy.ljust(DESKTOP_IMAGE, b"\0") if version == 3 else healthy)
+        ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST", "--role", "recovery",
+                       "--image", str(OUT / f"r{version}.elf"), "--version", str(version),
+                       "--out", str(OUT / f"r{version}.bin"))
 
 
 def pack(env, path, slots, active) -> None:
@@ -128,6 +187,15 @@ def pack(env, path, slots, active) -> None:
         args += [f"--slot-{slot}-manifest", str(OUT / f"m{version}.bin"),
                  f"--slot-{slot}-image", str(OUT / f"k{version}.elf")]
     ru.update_tool(env, *args)
+
+
+def place(store: bytearray, region: str, name: str) -> None:
+    """Write a signed bundle into any region, as an attacker with the disk can."""
+    manifest, image = ("m2.bin", "k2.elf") if name == "m2" else (f"{name}.bin", f"{name}.elf")
+    for sector, size, file in zip(disk.REGIONS[region], (disk.MANIFEST_SECTORS * disk.SECTOR, disk.MAX_IMAGE_LEN),
+                                  (manifest, image)):
+        start = sector * disk.SECTOR
+        store[start:start + size] = (OUT / file).read_bytes().ljust(size, b"\0")
 
 
 def boot(name, loader, state_dir, qemu, env, tpm_control=None):
@@ -167,7 +235,13 @@ def run_case(name, env, qemu, template, seeded, frozen) -> dict:
     state_dir.mkdir(parents=True)
     pack(env, state_dir / "store.img", case["slots"], case["active"])
     store = bytearray((state_dir / "store.img").read_bytes())
-    ru.mutate(store, case["mutate"])
+    for index, image in enumerate(case.get("recovery", ())):
+        place(store, f"recovery-{index}", image)
+    for step in case["mutate"]:
+        if step[0] == "place":
+            place(store, *step[1:])
+        else:
+            ru.mutate(store, [step])
     (state_dir / "store.img").write_bytes(store)
     vars_path = state_dir / "OVMF_VARS.fd"
     if case["floor"] is None:

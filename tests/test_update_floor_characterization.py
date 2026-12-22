@@ -32,7 +32,7 @@ def manifest(image: bytes, version: int) -> bytes:
 def store(active: int, files: dict[str, bytes]) -> bytes:
     data = bytearray(disk.STORE_SIZE)
     data[:8] = disk.STORE_MAGIC
-    struct.pack_into("<IIQ9I", data, 8, disk.FORMAT_VERSION, active, 1, *disk.TABLE)
+    struct.pack_into(f"<IIQ{len(disk.TABLE)}I", data, 8, disk.STORE_VERSION, active, 1, *disk.TABLE)
     for slot, version in (("A", 1), ("B", 2)):
         manifest_sector, image_sector = disk.REGIONS[slot]
         for sector, blob in ((manifest_sector, files[f"m{version}"]), (image_sector, files[f"k{version}"])):
