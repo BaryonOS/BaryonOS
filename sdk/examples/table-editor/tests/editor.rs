@@ -465,6 +465,7 @@ fn header_row_and_first_column_stay_in_view_while_the_rest_scrolls() {
         editor
     };
     let (home, last_row, last_column, last_cell) = (at(1, 1), at(59, 1), at(1, 9), at(59, 9));
+    let row_before = at(58, 1);
     // Three columns and nine rows fit: gutter 24, cells of 72 by 12, grid at 24.
     let (width, height) = (24 + 3 * 72, 24 + 10 * 12);
     for scale in [1, 2] {
@@ -497,6 +498,21 @@ fn header_row_and_first_column_stay_in_view_while_the_rest_scrolls() {
         // The cursor is in the last visible cell, not under the pinned ones.
         let (x, y) = ((width - 2) * scale, (height - 2) * scale);
         assert_eq!(corner.pixel(x, y), render::CURSOR);
+        // Between the pinned row and the cursor the rows follow each other.
+        let before = frame(&row_before);
+        for y in 48 * scale..120 * scale {
+            for x in 0..width * scale {
+                assert_eq!(rows.pixel(x, y), before.pixel(x, y + 12 * scale));
+            }
+        }
+        // Two rows and two columns: one pinned, one with the cursor.
+        let two = Frame::new(&last_cell, (24 + 2 * 72) * scale, 60 * scale, scale);
+        assert_eq!(two.pixel(166 * scale, 58 * scale), render::CURSOR);
+        for y in 36 * scale..48 * scale {
+            for x in 0..96 * scale {
+                assert_eq!(two.pixel(x, y), home.pixel(x, y));
+            }
+        }
         // A window with one cell keeps showing the cursor.
         let small = Frame::new(&last_cell, (24 + 72) * scale, 48 * scale, scale);
         assert_eq!(small.pixel(88 * scale, 46 * scale), render::CURSOR);
