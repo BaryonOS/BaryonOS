@@ -254,6 +254,8 @@ class MergeGroupPriorityTests(TestCase):
             with self.subTest(status=status):
                 api = FakeApi(0)
                 api.add(pr_run(1, status=status), [job("in_progress", started=True)])
+                api.markers.append({"id": 1001, "key": "merge-queue-deferred-1", "ref": "refs/heads/main",
+                                    "created_at": api.queued[0]["updated_at"]})
                 lines = self.apply(api)
                 self.assertEqual((api.posts, api.deleted), ([], []))
                 self.assertIn("cancellation not finished 1", lines[-1])
