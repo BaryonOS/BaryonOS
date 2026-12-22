@@ -185,6 +185,16 @@ impl<'a> Service<'a> {
     /// Retry scheduling remains with the service loop; Busy never builds a
     /// second frame or changes the conservative first-request lease clock.
     pub fn start(&mut self, xid: u32, ticks: u64, timeout_seconds: u64) -> Result<(), Error> {
+        self.start_with(xid, ticks, timeout_seconds, None)
+    }
+
+    fn start_with(
+        &mut self,
+        xid: u32,
+        ticks: u64,
+        timeout_seconds: u64,
+        previous: Option<[u8; 4]>,
+    ) -> Result<(), Error> {
         let now = self.now(ticks)?;
         if ticks < self.retry_after {
             return Err(Error::ConflictRateLimit);
@@ -192,7 +202,8 @@ impl<'a> Service<'a> {
         if self.declining.is_some() {
             return Err(StackError::Busy.into());
         }
-        self.client.start(xid, now, timeout_seconds)?;
+        self.client
+            .start_with(xid, now, timeout_seconds, previous)?;
         self.transaction_id = xid;
         self.fenced = false;
         Ok(())
