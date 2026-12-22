@@ -268,10 +268,27 @@ class PagesSiteTests(unittest.TestCase):
         for path, content in self.pages.items():
             with self.subTest(path=path):
                 language = re.search(r'<html lang="([a-z]+)"', content)[1]
-                labels = re.findall(r'<strong class="status-mark" data-status="([^"]*)">(?:Status|État|Estado)\s?: ([^<]*)', content)
+                label = {"fr": "État\u00a0: ", "es": "Estado: "}.get(language, "Status: ")
+                labels = re.findall(rf'<strong class="status-mark" data-status="([^"]*)">{label}([^<]*)', content)
+                self.assertEqual(len(labels), content.count(">" + label))
                 self.assertEqual(len(labels), content.count("data-status="))
                 for state, text in labels:
-                    self.assertIn(words[language][state], text)
+                    if language == "de":
+                        text = re.sub(r"^als (Ganzes|vollständiger \w+) ", "", text)
+                    self.assertTrue(text.startswith(words[language][state]), text)
+
+    def test_links_stay_in_the_language_of_the_page(self):
+        for language in self.builder.active_languages():
+            for path, content in self.pages.items():
+                if language.english or f'<html lang="{language.code}"' not in content:
+                    continue
+                with self.subTest(path=path):
+                    main = content.split("<main", 1)[1].split("</main>", 1)[0]
+                    for route in re.findall(r'<a\b[^>]*?\shref="(/[^"#?]*)', main):
+                        self.assertNotIn(route, language.routes)
+                    header = content.split("</header>", 1)[0]
+                    for route in ("/docs/", "/status/", "/contribute/"):
+                        self.assertIn(f'href="{language.url(route)}"', header)
 
     def test_unknown_address_page_is_labelled_and_not_indexed(self):
         page = self.builder.render_assets()[SITE / "404.html"]

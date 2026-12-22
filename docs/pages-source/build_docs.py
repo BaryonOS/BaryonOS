@@ -94,6 +94,9 @@ def usable(critical, status, source, english):
     return status in SHOWN and (not critical or source == source_hash(english))
 
 
+PAGE_LINK = re.compile(r'(<a\b[^>]*?\shref=")(/[^"#?]*)')
+
+
 class Language:
     """The texts, page bodies and addresses of one language, with English where a translation is missing."""
 
@@ -123,6 +126,8 @@ class Language:
                 text = text[header.end():]
             self.bodies[route] = text
         self.routes = {*self.bodies, "/docs/"} | ({"/search/", "/docs/contribute/"} if self.english else set())
+        for route, text in self.bodies.items():
+            self.bodies[route] = PAGE_LINK.sub(lambda link: link[1] + self.url(link[2]), text)
 
     def text(self, key, **values):
         text = self.messages[key]
