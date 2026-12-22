@@ -184,6 +184,7 @@ fn rounded_values_remain_visible_through_dependencies() {
         ("=C1", "0,333333333~"),
         ("=C1*3", "0,999999999~"),
         ("=C1+1", "1,333333333~"),
+        ("=1+C1", "1,333333333~"),
         ("=1-C1", "0,666666667~"),
         ("=-C1", "-0,333333333~"),
         ("=1/2*3", "1,5"),
@@ -329,6 +330,9 @@ fn spelling_mistakes_carry_the_byte_position_as_typed() {
         ("=1+", "P9 Syntax 3"),
         ("  = 1 + ", "P9 Syntax 8"),
         ("  =1/0", "P9 DivideByZero 4"),
+        ("=1/0+foo", "P9 UnknownName 5"),
+        ("=A5+1/0", "A5 DivideByZero 2"),
+        ("\u{a0}=1 +\u{a0}2\u{a0}", "3"),
         ("=\"é\"+1", "P9 Text 5"),
         ("=\"é\" 1", "P9 Syntax 6"),
         ("=\"open", "P9 Syntax 1"),
@@ -517,6 +521,7 @@ fn if_compares_and_calculates_only_the_chosen_branch() {
         ("=IF(0;A5;\"no\")", "\"no\""),
         ("=IF(1;P9;2)", "P9 Cycle"),
         ("=IF(0;P9;2)", "2"),
+        ("=IF(1/0;1;P9)", "P9 DivideByZero 5"),
         ("=IF(1;2;99999999999)", "2"),
         // The branch that is not chosen must be well formed.
         ("=IF(1;2;1+)", "P9 Syntax 10"),
@@ -691,6 +696,14 @@ fn cycles_that_share_a_cell_are_all_found_in_every_order() {
         ],
         &["A1 Cycle", "B1 Cycle", "3", "D1 Cycle", "E1 Cycle", "7"],
     );
+    // A formula with a spelling mistake reads no cell, so it is on no cycle.
+    for mistake in ["=B1+foo", "=foo+B1"] {
+        let error = format!("A1 UnknownName {}", mistake.find('f').unwrap());
+        check_in_every_order(
+            &[("A1", mistake), ("B1", "=A1"), ("C1", "=IFERROR(B1;0)")],
+            &[&error, &error, "0"],
+        );
+    }
     // A branch that is not chosen makes no cycle.
     check_in_every_order(
         &[("A1", "=IF(B1=0;1;C1)"), ("B1", ""), ("C1", "=A1+1")],
@@ -907,6 +920,35 @@ fn lack_of_memory_is_reported_uncaught_and_leaves_no_false_cycle() {
         refused += 1;
     }
     assert!(refused > 5);
+}
+
+#[test]
+fn lack_of_memory_keeps_earlier_results_and_gives_the_work_back() {
+    let mut grid = Grid::new(&[]);
+    for index in 0..4095 {
+        let input = if index % 16 == 0 {
+            "1"
+        } else {
+            "=SUM($A$1:A256)"
+        };
+        grid.set(Grid::at(index), input);
+    }
+    grid.set(address("P256"), "=SUM(A1:P255)");
+    let mut calculation = grid.calculation();
+    for index in 0..1000 {
+        assert!(calculation.value(Grid::at(index)).is_ok());
+    }
+    // The results no longer fit after 2,048 cells, halfway through this sum.
+    ALLOWED.set(1);
+    let refused = calculation.value(address("P256"));
+    ALLOWED.set(usize::MAX);
+    assert_eq!(refused, Err(Error::OutOfMemory));
+    // One calculation has work for this sheet once, but not one and a half times.
+    assert_eq!(show(calculation.value(address("P256"))), "979455");
+    for index in 0..4095 {
+        let expected = if index % 16 == 0 { "1" } else { "256" };
+        assert_eq!(show(calculation.value(Grid::at(index))), expected);
+    }
 }
 
 #[test]

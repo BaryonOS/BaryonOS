@@ -38,7 +38,8 @@ AVERAGE are marked when any number they read is. The condition of IF passes no m
 
 ## Cells
 
-An `Input` is read as follows. Spaces around a formula or a number do not count.
+An `Input` is read as follows. Spaces around a formula or a number do not count, also
+not a no-break space from pasted text.
 
 - Nothing is an empty cell.
 - `'` at the very start: the rest is literal text, also `'=A1`.
@@ -58,7 +59,7 @@ row does not change the value.
 | --- | --- | --- |
 | `SUM` | `SOM` | the sum; 0 without numbers |
 | `MIN`, `MAX` | | the lowest or highest number; an error without numbers |
-| `AVERAGE` | `GEMIDDELDE` | the sum divided by the count; an error without numbers |
+| `AVERAGE` | `GEMIDDELDE` | the sum divided by the count; an error without numbers, or if the sum is too large |
 | `IF(condition; then; else)` | `ALS` | the chosen branch |
 | `IFERROR(value; replacement)` | `ALS.FOUT` | the value, or the replacement if it is an error |
 
@@ -85,7 +86,8 @@ but it must be well formed.
 position in that cell: the number of bytes before it in the input as typed, with the
 `=` and leading spaces, so the first byte is position 0. It points at the operator,
 the name, the comma, or the place where reading stopped. Cycle and "too much
-calculation" have no position. The first error in reading order is the result.
+calculation" have no position. A spelling mistake in the formula comes first, and such a
+formula reads no cell. After that, the first error in reading order is the result.
 
 IFERROR catches errors in values and every error of a referenced cell. It does not
 catch a spelling mistake in its own formula, a reference outside the sheet, lack of

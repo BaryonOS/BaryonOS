@@ -276,10 +276,16 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Calculation<'a, F> {
         if let Some(known) = self.known(at) {
             return known;
         }
+        let (finished, reads) = (self.results.len(), self.reads);
         if let Err(error) = self.visit(at).and_then(|()| self.run()) {
             // Unfinished cells hold `Cycle`, which must not outlive this call.
-            self.places.fill(0);
-            self.results.clear();
+            for place in &mut self.places {
+                if usize::from(*place) > finished {
+                    *place = 0;
+                }
+            }
+            self.results.truncate(finished);
+            self.reads = reads;
             self.frames.clear();
             self.open.clear();
             self.groups.clear();
@@ -424,16 +430,19 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Calculation<'a, F> {
             depth: 0,
             functions: 0,
             semicolon: text.split('"').step_by(2).any(|part| part.contains(';')),
-            skip: false,
+            skip: true,
         };
+        let start = formula.at;
         if formula.byte().is_none() {
             return Err(formula.stop(CellError::Arithmetic(Kind::Empty), formula.at));
         }
-        let result = formula.sum()?;
+        // The spelling first: a formula with a mistake reads no cell.
+        let _ = formula.sum()?;
         if formula.byte().is_some() {
             return Err(formula.syntax());
         }
-        Ok(result)
+        (formula.at, formula.skip) = (start, false);
+        formula.sum()
     }
 }
 
@@ -461,7 +470,7 @@ const FUNCTIONS: [(&str, Function); 10] = [
 ];
 
 /// One evaluation of one formula by recursive descent. Reading goes on after an
-/// error, so that spelling mistakes and cycles do not hide behind a value.
+/// error, so that a cycle does not hide behind a value.
 struct Formula<'c, 'a, F: Fn(Address) -> Cell<'a>> {
     cells: &'c mut Calculation<'a, F>,
     address: Address,
@@ -488,9 +497,7 @@ impl<'a, F: Fn(Address) -> Cell<'a>> Formula<'_, 'a, F> {
 
     /// The next byte after spaces.
     fn byte(&mut self) -> Option<u8> {
-        while let Some(b' ' | b'\t') = self.text.as_bytes().get(self.at) {
-            self.at += 1;
-        }
+        self.at = self.text.len() - self.text[self.at..].trim_start().len();
         self.text.as_bytes().get(self.at).copied()
     }
     fn take(&mut self, byte: u8) -> bool {
