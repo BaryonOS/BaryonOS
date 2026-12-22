@@ -1254,7 +1254,7 @@ impl<'a> Frame<'a> {
                 let label = if self.view.saving {
                     UI.editor_cancel
                 } else {
-                    UI.editor_save
+                    self.view.save_label()
                 };
                 let focus = if self.view.saving {
                     Focus::CancelSave
@@ -1525,7 +1525,7 @@ impl<'a> Frame<'a> {
                 layout.modal_save,
                 UI.editor_save,
                 matches!(self.view.focus, Focus::SaveAndBack),
-                self.view.save_works(),
+                self.view.can_save,
                 ButtonStyle::Primary,
                 d::DIALOG_BUTTON_RADIUS,
             );
@@ -1948,7 +1948,7 @@ impl<'a> Frame<'a> {
                     if self.view.saving {
                         UI.editor_cancel_save
                     } else {
-                        UI.editor_save
+                        self.view.save_label()
                     },
                     None,
                     l.save,
@@ -2455,7 +2455,7 @@ impl<'a> Frame<'a> {
                     None,
                     l.modal_save,
                     Some(Focus::SaveAndBack),
-                    self.view.save_works(),
+                    self.view.can_save,
                 );
                 push!(
                     SemanticId::KeepEditing,

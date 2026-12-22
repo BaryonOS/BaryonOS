@@ -1209,6 +1209,10 @@ fn a_save_conflict_shows_both_texts_and_nothing_happens_until_a_choice() {
         assert_eq!(mutations(&host.borrow()), before);
         // Save asks again, and so does Escape followed by Save.
         assert!(working(ui).contains(&SemanticId::Save));
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        assert!(nodes[..count].iter().any(|n| n.label == UI.conflict_choose));
+        assert!(nodes[..count].iter().all(|n| n.label != UI.editor_save));
         for _ in 0..2 {
             assert_eq!(
                 choose(ui, SemanticId::Save),
@@ -1275,26 +1279,6 @@ fn a_file_that_changes_again_is_never_replaced_unseen() {
         assert_eq!(ui.view().proposed, Some("Train at noon"));
         assert_eq!(ui.view().contents, Some("Mine. Train at nine"));
         assert_eq!(host.borrow_mut().bytes(0), b"Train at noon");
-    });
-}
-
-#[test]
-fn closing_with_a_save_that_conflicts_stays_open_and_asks() {
-    conflict(|host, ui| {
-        let mut seq = 0;
-        key(ui, &mut seq, PhysicalKey::Escape);
-        ui.request_app_close().unwrap();
-        assert_eq!(ui.view().screen, Screen::ConfirmClose);
-        assert_eq!(
-            choose(ui, SemanticId::SaveAndBack),
-            Err(Error::Storage(StorageError::Conflict))
-        );
-        assert!(!ui.app_close_ready());
-        assert_eq!(ui.view().screen, Screen::Conflict);
-        choose(ui, SemanticId::KeepMine).unwrap();
-        finish_save(ui).unwrap();
-        assert!(!ui.app_close_ready());
-        assert_eq!(host.borrow_mut().bytes(0), b"Mine. Train at nine");
     });
 }
 

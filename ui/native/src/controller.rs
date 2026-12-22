@@ -215,8 +215,17 @@ impl View<'_> {
     pub(crate) fn can_restore(&self) -> bool {
         self.proposed.is_some() && self.can_save && !matches!(self.status, Status::ComparedAgain)
     }
+    /// The button in the place of Save does something.
     pub(crate) fn save_works(&self) -> bool {
         self.can_save || self.conflicted
+    }
+    /// A save that is refused does not say Save (UX-SR06).
+    pub(crate) fn save_label(&self) -> &'static str {
+        if self.conflicted {
+            UI.conflict_choose
+        } else {
+            UI.editor_save
+        }
     }
     pub(crate) fn can_use_stored(&self) -> bool {
         self.conflicted && self.proposed.is_some()
@@ -500,8 +509,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if !self.document.is_saving() {
             let can_save = self.can_save();
             if matches!(self.focus, Focus::CancelSave)
-                || (!self.view().save_works()
-                    && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
+                || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
                 self.focus = Focus::Document;
             } else if !can_save && matches!(self.focus, Focus::RestoreHistory) {
@@ -2409,7 +2417,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             Focus::SaveAndBack => {
-                if !self.view().save_works() {
+                if !self.can_save() {
                     return Err(Error::InvalidInput);
                 }
                 let close_app = self.app_close == AppClose::Confirm;
@@ -2993,7 +3001,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::FormConfirm, true);
             }
             Screen::ConfirmClose => {
-                stops.add(Focus::SaveAndBack, self.view().save_works());
+                stops.add(Focus::SaveAndBack, self.can_save());
                 stops.add(Focus::KeepEditing, true);
                 stops.add(Focus::Discard, true);
             }
@@ -3510,9 +3518,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             ]
             .into_iter()
             .find_map(|(rect, focus)| {
-                (rect.contains(x, y)
-                    && (!matches!(focus, Focus::SaveAndBack) || self.view().save_works()))
-                .then_some(focus)
+                (rect.contains(x, y) && (!matches!(focus, Focus::SaveAndBack) || self.can_save()))
+                    .then_some(focus)
             }),
         }
     }

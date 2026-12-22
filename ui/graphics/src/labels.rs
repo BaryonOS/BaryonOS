@@ -222,6 +222,7 @@ catalog! {
     compare_previous: "Previous lines", "Vorige regels";
     compare_next: "Next lines", "Volgende regels";
     editor_of: "of", "van";
+    conflict_choose: "Choose", "Kiezen";
     conflict_title: "Which version stays?", "Welke versie blijft?";
     conflict_help: "Use stored drops your unsaved text for good.", "Opgeslagen gebruiken wist je nieuwe tekst voorgoed.";
     conflict_both: "Keep both", "Beide bewaren";

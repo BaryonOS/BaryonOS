@@ -262,6 +262,11 @@ fn sr06_failed_save_blocks_actions(modal: bool) {
                 Ok(())
             })
             .is_err());
+        if fault == 0 {
+            assert_eq!(ui.view().screen, Screen::Conflict);
+            ui.activate_semantic(SemanticId::FormCancel, ui.view().generation)
+                .unwrap();
+        }
         assert!(!ui.view().can_save);
         assert_eq!(ui.view().contents, Some("Mine Original"));
         let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
@@ -270,11 +275,20 @@ fn sr06_failed_save_blocks_actions(modal: bool) {
             .iter()
             .find(|node| node.id == SemanticId::Save)
             .unwrap();
-        assert!(!save.enabled && !save.actions.activate && !save.focused);
-        assert_eq!(
-            ui.activate_semantic(SemanticId::Save, ui.view().generation),
-            Err(Error::InvalidInput)
-        );
+        if fault == 0 {
+            // It no longer says Save: it opens the choice between the versions.
+            assert_eq!(
+                save.label,
+                nieuw_os_graphics::text::labels::UI.conflict_choose
+            );
+            assert!(save.enabled && !save.focused);
+        } else {
+            assert!(!save.enabled && !save.actions.activate && !save.focused);
+            assert_eq!(
+                ui.activate_semantic(SemanticId::Save, ui.view().generation),
+                Err(Error::InvalidInput)
+            );
+        }
         if !modal {
             continue;
         }
