@@ -224,11 +224,8 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertEqual(head.meta["og:title"], head.title)
                 self.assertEqual(head.meta["og:image"], f"{self.builder.SITE_URL}/assets/share.jpg")
                 self.assertTrue((SITE / "assets" / "share.jpg").is_file())
-                self.assertTrue(
-                    set(re.findall(r'data-status="([^"]*)"', content))
-                    <= {"demonstrated", "experimental", "planned", "direction"}
-                )
-                self.assertNotIn("<strong>Status: ", content)
+                self.assertEqual(head.meta["og:image:alt"], "Baryon OS")
+                self.assertEqual(head.meta["twitter:card"], "summary_large_image")
                 self.assertEqual(head.meta["og:description"], head.meta["description"])
                 for block in head.data:
                     json.loads(block)
@@ -257,6 +254,25 @@ class PagesSiteTests(unittest.TestCase):
         block = self.builder.structured_data({"name": "</script><b>"})
         self.assertEqual(block.count("</script>"), 1)
         self.assertEqual(json.loads(block.split(">", 1)[1].rsplit("<", 1)[0]), {"name": "</script><b>"})
+
+    def test_status_marks_match_their_words(self):
+        words = {"demonstrated": "demonstrated", "experimental": "experimental", "planned": "planned", "direction": "long-term direction"}
+        for path, content in self.pages.items():
+            with self.subTest(path=path):
+                labels = re.findall(r'<strong class="status-mark" data-status="([^"]*)">Status: ([^<]*)', content)
+                self.assertEqual(len(labels), content.count(">Status: "))
+                self.assertEqual(len(labels), content.count("data-status="))
+                for state, text in labels:
+                    self.assertTrue(text.startswith(words[state]), text)
+
+    def test_unknown_address_page_is_labelled_and_not_indexed(self):
+        page = self.builder.render_assets()[SITE / "404.html"]
+        parser = VisitorParser()
+        parser.feed(page)
+        self.assertEqual(page.count("<h1"), 1)
+        for target in re.findall(r'aria-labelledby="([^"]*)"', page):
+            self.assertIn(target, parser.ids)
+        self.assertIn('<meta name="robots" content="noindex">', page)
 
     def test_root_relative_page_links_resolve(self):
         not_found = SITE / "404.html"
@@ -425,10 +441,16 @@ class LanguageTests(unittest.TestCase):
         self.assertEqual(dutch.text(key), self.english[key]["text"])
 
     def test_stale_page_with_a_licence_condition_is_withdrawn(self):
-        self.fragment("nl", "topics/fit.html")
-        self.assertIsNotNone(self.page("/nl/docs/fit/"))
-        self.fragment("nl", "topics/fit.html", source="00000000")
-        self.assertIsNone(self.page("/nl/docs/fit/"))
+        for name, route in (
+            ("contribute.html", "/nl/contribute/"), ("status.html", "/nl/status/"),
+            *((f"topics/{slug}.html", f"/nl/docs/{slug}/")
+              for slug in ("faq", "fit", "independence", "progress", "security", "try", "workflow")),
+        ):
+            with self.subTest(name=name):
+                self.fragment("nl", name)
+                self.assertIsNotNone(self.page(route))
+                self.fragment("nl", name, source="00000000")
+                self.assertIsNone(self.page(route))
         self.fragment("nl", "topics/privacy.html", source="00000000")
         self.assertIsNotNone(self.page("/nl/docs/privacy/"))
         self.fragment("nl", "topics/security.html", "machine-translated")

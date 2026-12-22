@@ -17,7 +17,7 @@ Public text follows the [editorial standard](../EDITORIAL-STANDARD.md): British 
 
 English is the source. Dutch, German, French and Spanish are prepared; a further language is one more row in `LANGUAGES` in `build_docs.py`. Translations live in two places:
 
-- `locales/<lang>.json` holds the texts outside the page bodies: `{"locale": "nl", "messages": {"<key>": {"text": "...", "source": "<hash>", "status": "<status>"}}}`. The keys, their context and an optional `max` length come from `locales/en.json`. Placeholders such as `{title}` stay unchanged.
+- `locales/<lang>.json` holds the texts outside the page bodies: `{"format": 1, "locale": "nl", "messages": {"<key>": {"text": "...", "source": "<hash>", "status": "<status>"}}}`. The keys, their context and an optional `max` length come from `locales/en.json`. Placeholders such as `{title}` stay unchanged.
 - `locales/<lang>/` holds the page bodies under the English file names, such as `home.html` and `topics/<slug>.html`. The first line is `<!-- source: <hash> status: <status> -->`. Links inside a translated body are used as written.
 
 The rules are:

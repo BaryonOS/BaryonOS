@@ -36,7 +36,7 @@ STATUSES = {"machine-translated", *SHOWN}
 # Licence, security reporting, building and running: withdrawn as soon as the English text changes.
 CRITICAL_FRAGMENTS = {
     "contribute.html", "status.html", "topics/faq.html", "topics/fit.html", "topics/independence.html",
-    "topics/progress.html", "topics/security.html", "topics/try.html",
+    "topics/progress.html", "topics/security.html", "topics/try.html", "topics/workflow.html",
 }
 FRAGMENT_HEADER = re.compile(r"<!-- source: (\S+) status: (\S+) -->(?:\n|$)")
 
@@ -211,6 +211,7 @@ def render_page(template, language, languages, *, route, title, heading, descrip
     language_link, language_list = language_chooser(language, route, languages)
     return template.substitute(
         {key: escape(text) for key, text in language.messages.items()},
+        site_url=SITE_URL,
         lang=language.code,
         og_locale=language.og_locale,
         alternates="".join(
@@ -380,7 +381,7 @@ def sitemap(languages):
 def not_found_page(languages):
     """The page the web server shows for an unknown address; English only, because it has no language of its own."""
     english = languages[0]
-    return render_page(
+    page = render_page(
         LayoutTemplate((SOURCE / "layout.html").read_text(encoding="utf-8")), english, languages,
         route="/404.html",
         title=english.html("page.title", title=english.text("not_found.title")),
@@ -394,6 +395,7 @@ def not_found_page(languages):
       </article>
     </div>""",
     )
+    return page.replace('  <link rel="canonical"', '  <meta name="robots" content="noindex">\n  <link rel="canonical"', 1)
 
 
 def render_assets():
