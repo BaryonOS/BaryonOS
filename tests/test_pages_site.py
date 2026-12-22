@@ -1,9 +1,16 @@
 """Regression checks for the visitor-site navigation and generated pages."""
 
+import contextlib
 import importlib.util
+import io
+import json
+import re
+import shutil
+import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,10 +104,12 @@ class PagesSiteTests(unittest.TestCase):
 
     def test_docs_directory_contains_every_documentation_topic(self):
         directory = self.pages[SITE / "docs" / "index.html"]
-        topics = [topic for group in self.builder.GROUPS.values() for topic in group]
+        topics = self.builder.TOPICS
         self.assertGreaterEqual(len(topics), 20)
         self.assertNotIn('/docs/contribute/"', directory)
-        for slug, title, _ in topics:
+        messages = self.builder.read_messages("en")
+        for slug in topics:
+            title = messages[f"topic.{slug}.title"]["text"]
             with self.subTest(slug=slug):
                 self.assertIn(f'href="{self.builder.topic_route(slug)}"', directory)
                 self.assertIn(title, directory)
@@ -148,11 +157,12 @@ class PagesSiteTests(unittest.TestCase):
         self.assertIn("form-action 'self'", overview)
         self.assertNotIn("fetch(", script)
 
-        for group in self.builder.GROUPS.values():
-            for slug, title, _ in group:
-                with self.subTest(slug=slug):
-                    self.assertIn(f'"route":"{self.builder.topic_route(slug)}"', script)
-                    self.assertIn(f'"title":"{title}"', script)
+        messages = self.builder.read_messages("en")
+        for slug in self.builder.TOPICS:
+            title = messages[f"topic.{slug}.title"]["text"]
+            with self.subTest(slug=slug):
+                self.assertIn(f'"route":"{self.builder.topic_route(slug)}"', script)
+                self.assertIn(f'"title":"{title}"', script)
 
     def test_faq_and_search_tips_use_native_disclosures(self):
         faq = self.pages[SITE / "docs" / "faq" / "index.html"]
@@ -256,6 +266,274 @@ class PagesSiteTests(unittest.TestCase):
                 target = candidate / "index.html" if route.endswith("/") else candidate
                 with self.subTest(source=source, href=href):
                     self.assertTrue(target.is_file(), f"missing local page target {target}")
+
+    def test_english_only_output_has_no_language_markup(self):
+        for path, content in (self.pages | self.builder.render_assets()).items():
+            with self.subTest(path=path):
+                self.assertNotIn("hreflang", content)
+                self.assertNotIn('id="languages"', content)
+                self.assertNotIn("#languages", content)
+                self.assertNotIn("xhtml", content)
+
+
+class LanguageTests(unittest.TestCase):
+    """Synthetic Dutch and German sources in a temporary locales directory."""
+
+    def setUp(self):
+        self.builder = load_builder()
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.locales = self.root / "locales"
+        self.locales.mkdir()
+        shutil.copy(self.builder.LOCALES / "en.json", self.locales)
+        self.builder.LOCALES = self.locales
+        self.english = self.builder.read_messages("en")
+        self.messages("nl", {"nav.docs": "Voorbeeld d'index"})
+        self.fragment("nl", "home.html")
+        self.fragment("nl", "topics/privacy.html")
+
+    def messages(self, code, texts, status="machine-translated", **changes):
+        messages = {
+            key: {
+                "text": text,
+                "source": self.builder.source_hash(self.english.get(key, {"text": ""})["text"].encode()),
+                "status": status,
+            } | changes
+            for key, text in texts.items()
+        }
+        self.write(f"{code}.json", json.dumps({"format": 1, "locale": code, "messages": messages}))
+
+    def fragment(self, code, name, status="machine-translated", source=None):
+        source = source or self.builder.source_hash((self.builder.SOURCE / name).read_bytes())
+        self.write(f"{code}/{name}", f"<!-- source: {source} status: {status} -->\n<p>Voorbeeldtekst {name}</p>\n")
+
+    def write(self, name, text):
+        path = self.locales / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def page(self, route):
+        return self.builder.render().get(SITE / route.strip("/") / "index.html")
+
+    def run_main(self, *arguments):
+        output = io.StringIO()
+        with mock.patch("sys.argv", ["build_docs.py", *arguments]), contextlib.redirect_stdout(output):
+            code = self.builder.main()
+        return code, output.getvalue()
+
+    def use_temporary_site(self):
+        self.builder.SITE = self.root / "site"
+        self.builder.DOCS_OUTPUT = self.builder.SITE / "docs"
+
+    def test_translated_pages_use_the_language_prefix_and_metadata(self):
+        routes = {
+            "/" + path.parent.relative_to(SITE).as_posix() + "/" for path in self.builder.render() if SITE / "nl" in path.parents
+        }
+        self.assertEqual(routes, {"/nl/", "/nl/docs/", "/nl/docs/privacy/"})
+        for route in routes:
+            with self.subTest(route=route):
+                page = self.page(route)
+                self.assertIn('<html lang="nl">', page)
+                self.assertIn('<meta property="og:locale" content="nl_NL">', page)
+                self.assertIn(f'<link rel="canonical" href="{self.builder.SITE_URL}{route}">', page)
+                self.assertIn('"inLanguage":"nl"' if route != "/nl/docs/" else "<main", page)
+                self.assertNotIn("<!-- source:", page)
+        topic = self.page("/nl/docs/privacy/")
+        self.assertIn("Voorbeeldtekst topics/privacy.html", topic)
+        self.assertIn('<a href="/nl/docs/" aria-current="page">Voorbeeld d&#x27;index</a>', topic)
+        self.assertIn('<a href="/status/">Status</a>', topic)
+        self.assertIn('action="/search/"', topic)
+        self.assertIn('href="/nl/docs/privacy/"', self.page("/nl/docs/"))
+        self.assertIn('href="/docs/project/"', self.page("/nl/docs/"))
+
+    def test_language_versions_link_to_each_other(self):
+        site = self.builder.SITE_URL
+        expected = [
+            ("en", f"{site}/docs/privacy/"), ("nl", f"{site}/nl/docs/privacy/"), ("x-default", f"{site}/docs/privacy/"),
+        ]
+        for route in ("/docs/privacy/", "/nl/docs/privacy/"):
+            with self.subTest(route=route):
+                links = re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">', self.page(route))
+                self.assertEqual(links, expected)
+
+    def test_language_chooser_lists_active_languages_in_order(self):
+        self.messages("de", {})
+        self.fragment("de", "home.html")
+        self.messages("fr", {})
+        cases = {
+            "/docs/privacy/": ("English", [
+                '<a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true">✓ English</a>',
+                '<a href="/nl/docs/privacy/" lang="nl" hreflang="nl">Nederlands</a>',
+                '<a href="/de/" lang="de" hreflang="de">Deutsch</a>',
+            ]),
+            "/nl/docs/privacy/": ("Nederlands", [
+                '<a href="/docs/privacy/" lang="en" hreflang="en">English</a>',
+                '<a href="/nl/docs/privacy/" lang="nl" hreflang="nl" aria-current="true">✓ Nederlands</a>',
+                '<a href="/de/" lang="de" hreflang="de">Deutsch</a>',
+            ]),
+        }
+        for route, (name, expected) in cases.items():
+            with self.subTest(route=route):
+                page = self.page(route)
+                footer = page.split('<div id="languages">')[1].split("</div>")[0]
+                self.assertIn("<h2>Language</h2>", footer)
+                self.assertEqual(re.findall(r"<a .*?</a>", footer), expected)
+                items = re.findall(r"<li.*?</li>", page.split('<ul class="nav-list">')[1].split("</ul>")[0], re.DOTALL)
+                self.assertEqual(items[-1], f'<li><a href="#languages">{name}</a></li>')
+
+    def test_untranslated_topic_links_to_the_language_home(self):
+        self.assertIsNone(self.page("/nl/docs/project/"))
+        page = self.page("/docs/project/")
+        self.assertIn('<a href="/nl/" lang="nl" hreflang="nl">Nederlands</a>', page)
+        self.assertNotIn('rel="alternate"', page)
+
+    def test_critical_content_needs_an_independent_review(self):
+        for status in ("machine-translated", "linguistically-reviewed", "independently-reviewed"):
+            with self.subTest(status=status):
+                self.messages("nl", {"footer.licensing": "Voorbeeldlicentie"}, status)
+                reviewed = status == "independently-reviewed"
+                for name in self.builder.CRITICAL_FRAGMENTS:
+                    self.fragment("nl", name, status)
+                for route in ("/nl/contribute/", "/nl/docs/faq/", "/nl/docs/try/"):
+                    self.assertEqual(self.page(route) is not None, reviewed)
+                self.assertEqual("Voorbeeldlicentie" in self.page("/nl/"), reviewed)
+
+    def test_critical_translation_is_withdrawn_when_the_english_text_changes(self):
+        self.fragment("nl", "topics/faq.html", "independently-reviewed", source="00000000")
+        self.assertIsNone(self.page("/nl/docs/faq/"))
+        key = next(key for key, message in self.english.items() if message.get("critical"))
+        self.messages("nl", {key: "Voorbeeld"}, "independently-reviewed", source="00000000")
+        dutch = next(language for language in self.builder.active_languages() if language.code == "nl")
+        self.assertEqual(dutch.text(key), self.english[key]["text"])
+
+    def test_stale_page_with_a_licence_condition_is_withdrawn(self):
+        self.fragment("nl", "topics/fit.html")
+        self.assertIsNotNone(self.page("/nl/docs/fit/"))
+        self.fragment("nl", "topics/fit.html", source="00000000")
+        self.assertIsNone(self.page("/nl/docs/fit/"))
+        self.fragment("nl", "topics/security.html")
+        key = next(key for key, message in self.english.items() if message.get("critical"))
+        self.messages("nl", {key: "Voorbeeld"})
+        notices = "\n".join(self.builder.check_locales()[1])
+        self.assertIn("nl/topics/fit.html: no current version, not built", notices)
+        self.assertIn("nl/topics/security.html: no current independently-reviewed version, not built", notices)
+        self.assertIn(f"nl.json: {key}: critical without a current", notices)
+
+    def test_locale_file_format_is_strict(self):
+        message = {"nav.docs": {"text": "Voorbeeld", "status": "machine-translated"}}
+        for fields, expected in (
+            ({"format": 2}, "format is 2, expected 1"),
+            ({"format": True}, "format is True, expected 1"),
+            ({"format": 1, "extra": 1}, "unknown field 'extra'"),
+            ({"format": 1}, "nav.docs: no source hash"),
+            ({}, "format is None, expected 1"),
+        ):
+            with self.subTest(fields=fields):
+                self.write("nl.json", json.dumps(fields | {"locale": "nl", "messages": message}))
+                self.assertIn(f"nl.json: {expected}", self.builder.check_locales()[0])
+
+    def test_translated_titles_are_escaped(self):
+        self.messages("nl", {"topic.privacy.title": 'Voorbeeld <b> "x"'})
+        escaped = "Voorbeeld &lt;b&gt; &quot;x&quot;"
+        topic = self.page("/nl/docs/privacy/")
+        self.assertIn(escaped, topic)
+        self.assertIn(escaped, self.page("/nl/docs/"))
+        self.assertNotIn("Voorbeeld <b>", topic)
+
+    def test_malformed_translations_name_the_file(self):
+        self.messages("nl", {"nav.docs": "Voorbeeld"}, status=["x"])
+        self.write("nl/topics/privacy.html", "<!-- source: 00000000 status: machine-translated -->\n")
+        (self.locales / "nl/home.html").write_bytes(b"\xff")
+        code, output = self.run_main("--check")
+        self.assertEqual(code, 1)
+        for text in ("nl.json: nav.docs: unknown status", "nl/topics/privacy.html: no text", "nl/home.html: not readable as UTF-8"):
+            self.assertIn(text, output)
+
+    def test_machine_notice_follows_the_review_status(self):
+        notice = self.english["translation.machine_notice"]["text"]
+        for status in ("machine-translated", "linguistically-reviewed", "independently-reviewed"):
+            with self.subTest(status=status):
+                self.fragment("nl", "topics/privacy.html", status)
+                self.messages("nl", {"nav.docs": "Voorbeeld"}, status)
+                shown = 0 if status == "independently-reviewed" else 1
+                for route in ("/nl/docs/privacy/", "/nl/docs/"):
+                    self.assertEqual(self.page(route).count(f'<p lang="en">{notice}</p>'), shown)
+        self.assertNotIn(notice, self.page("/docs/privacy/"))
+        self.messages("nl", {"translation.machine_notice": "Voorbeeldmelding"})
+        self.assertRegex(self.page("/nl/"), r'<main [^>]*>\s*<div class="wrap"><p>Voorbeeldmelding</p></div>')
+
+    def test_invalid_locale_sources_fail_the_check_and_the_build(self):
+        self.use_temporary_site()
+        english = json.loads((self.locales / "en.json").read_text(encoding="utf-8"))
+        english["messages"]["nav.docs"]["max"] = 20
+        self.write("en.json", json.dumps(english))
+        hashed = "<!-- source: 00000000 status: reviewed -->\n<p>Voorbeeldtekst</p>"
+        cases = {
+            "invalid JSON": (lambda: self.write("nl.json", "{"), "nl.json: not readable as JSON"),
+            "other locale": (lambda: self.write("nl.json", '{"format": 1, "locale": "de", "messages": {}}'), "nl.json: locale is 'de'"),
+            "too long": (lambda: self.messages("nl", {"nav.docs": "x" * 21}), "nl.json: nav.docs: 21 characters"),
+            "placeholder": (lambda: self.messages("nl", {"page.title": "{titel}"}), "nl.json: page.title: placeholders"),
+            "message status": (lambda: self.messages("nl", {"nav.docs": "x"}, "reviewed"), "nl.json: nav.docs: unknown status"),
+            "empty text": (lambda: self.messages("nl", {"nav.docs": ""}), "nl.json: nav.docs: no text"),
+            "no header": (lambda: self.write("nl/status.html", "<p>Voorbeeldtekst</p>"), "nl/status.html: the first line"),
+            "fragment status": (lambda: self.write("nl/status.html", hashed), "nl/status.html: unknown status"),
+            "unknown directory": (lambda: (self.locales / "xx").mkdir(), "xx: unknown language"),
+            "unknown file": (lambda: self.write("xx.json", "{}"), "xx.json: unknown language"),
+        }
+        valid = self.root / "valid"
+        shutil.copytree(self.locales, valid)
+        for name, (damage, message) in cases.items():
+            with self.subTest(name=name):
+                shutil.rmtree(self.locales)
+                shutil.copytree(valid, self.locales)
+                self.assertEqual(self.builder.check_locales()[0], [])
+                damage()
+                for arguments in (["--check"], []):
+                    code, output = self.run_main(*arguments)
+                    self.assertEqual(code, 1)
+                    self.assertIn(f"Invalid locale source: {message}", output)
+                self.assertFalse(self.builder.SITE.exists())
+
+    def test_stale_missing_and_obsolete_translations_only_give_a_notice(self):
+        self.use_temporary_site()
+        self.messages("nl", {"nav.docs": "Voorbeeld", "nav.gone": "Voorbeeld {x}"}, source="00000000")
+        self.fragment("nl", "home.html", source="00000000")
+        self.fragment("nl", "topics/gone.html", source="00000000")
+        self.assertEqual(self.run_main()[0], 0)
+        code, output = self.run_main("--check")
+        self.assertEqual(code, 0)
+        for notice in (
+            "nl.json: nav.docs: stale", "nl.json: nav.gone: obsolete key", "nl.json: nav.status: missing translation",
+            "nl/home.html: stale", "nl/topics/gone.html: obsolete fragment", "nl/status.html: missing translation",
+        ):
+            with self.subTest(notice=notice):
+                self.assertIn(f"notice: {notice}", output)
+        self.assertFalse((self.builder.SITE / "nl" / "docs" / "gone").exists())
+
+    def test_check_reports_pages_of_a_removed_translation(self):
+        self.use_temporary_site()
+        self.assertEqual(self.run_main()[0], 0)
+        (self.locales / "nl" / "topics" / "privacy.html").unlink()
+        code, output = self.run_main("--check")
+        self.assertEqual(code, 1)
+        self.assertIn("Stale or unexpected visitor page: nl/docs/privacy/index.html", output)
+
+    def test_sitemap_lists_translated_pages_with_their_alternates(self):
+        site = self.builder.SITE_URL
+        sitemap = self.builder.render_assets()[SITE / "sitemap.xml"]
+        self.assertIn('xmlns:xhtml="http://www.w3.org/1999/xhtml"', sitemap)
+        links = "".join(
+            f'<xhtml:link rel="alternate" hreflang="{code}" href="{site}{route}"/>'
+            for code, route in (("en", "/docs/privacy/"), ("nl", "/nl/docs/privacy/"), ("x-default", "/docs/privacy/"))
+        )
+        for route in ("/docs/privacy/", "/nl/docs/privacy/"):
+            self.assertIn(f"<url><loc>{site}{route}</loc>{links}</url>", sitemap)
+        self.assertIn(f"<url><loc>{site}/docs/project/</loc></url>", sitemap)
+        self.assertNotIn("/nl/docs/project/", sitemap)
+
+    def test_source_hash_is_the_start_of_the_sha256(self):
+        self.assertEqual(self.builder.source_hash("Voorbeeldtekst é".encode("utf-8")), "ee891646")
 
 
 if __name__ == "__main__":

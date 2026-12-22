@@ -1,6 +1,6 @@
 # Editing the visitor docs
 
-The topic text is in `topics/` and the homepage in `home.html`. The shared layout, the page introduction and the topic directory metadata are in `layout.html`, `intro.html` and `build_docs.py`. The generator also writes `sitemap.xml`, `robots.txt` and each page's canonical address from the host name in `docs/pages/CNAME`. After an edit, generate and check the committed site output from the repository root:
+The topic text is in `topics/` and the homepage in `home.html`. The shared layout and the page introduction are in `layout.html` and `intro.html`, the order of the topic directory is in `build_docs.py`, and every other visible text, including topic titles and summaries, is in `locales/en.json`. The generator also writes `sitemap.xml`, `robots.txt` and each page's canonical address from the host name in `docs/pages/CNAME`. After an edit, generate and check the committed site output from the repository root:
 
 ```sh
 python3 -B docs/pages-source/build_docs.py
@@ -12,6 +12,28 @@ The publishing branch receives the files under `docs/pages/`. Keep the chapter s
 ## Text
 
 Public text follows the [editorial standard](../EDITORIAL-STANDARD.md): British English, evidence before persuasion and a clear status for every capability claim.
+
+## Languages
+
+English is the source. Dutch, German, French and Spanish are prepared; a further language is one more row in `LANGUAGES` in `build_docs.py`. Translations live in two places:
+
+- `locales/<lang>.json` holds the texts outside the page bodies: `{"locale": "nl", "messages": {"<key>": {"text": "...", "source": "<hash>", "status": "<status>"}}}`. The keys, their context and an optional `max` length come from `locales/en.json`. Placeholders such as `{title}` stay unchanged.
+- `locales/<lang>/` holds the page bodies under the English file names, such as `home.html` and `topics/<slug>.html`. The first line is `<!-- source: <hash> status: <status> -->`. Links inside a translated body are used as written.
+
+The rules are:
+
+- A language appears once both `locales/<lang>.json` and `locales/<lang>/home.html` exist. Its pages are served under `/<lang>/`.
+- A page exists in a language only when its body is translated; the Docs index always exists. A missing text falls back to English, and a link to a missing page leads to the English page.
+- `source` is the first eight hexadecimal characters of the SHA-256 of the English text in UTF-8, or of the English fragment file.
+- `status` is `machine-translated`, `linguistically-reviewed` or `independently-reviewed`. Only the last one means that a qualified person who did not write the translation approved it.
+- Every locale file starts with `"format": 1`, then `locale` and `messages`; other fields are refused.
+- `status.html`, `topics/fit.html`, `topics/independence.html` and `topics/progress.html` repeat a licence condition, so their translation is withdrawn when the English page changes.
+- `contribute.html`, `topics/faq.html`, `topics/security.html`, `topics/try.html` and the messages marked `critical` are used only when `independently-reviewed` and made from the current English text; otherwise English is shown. Other pages below that status show a notice that the translation is by a machine.
+- The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
+
+Known limit: search covers the English pages only, and the search form on a translated page opens the English search page. The page at the former address `/docs/contribute/` is also English only.
+
+The design workstream set the form of the language chooser: a list in the footer and one link in the header, without a new component. It appears once a second language is active.
 
 ## Design and implementation
 
