@@ -282,6 +282,54 @@ with TPM_RC_VALUE, not at Unseal. The creation ticket digest is 1..=64 B
 swtpm round trip `drivers/tpm-crb/examples/o2_swtpm.rs` and its transcript
 are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
+### O2 operations (`src/o2.rs`)
+
+`o2::Exchange` composes the nine typed operations of
+[ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
+PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
+approve and unseal. The caller supplies only the data of an operation. Command
+codes, order, handles, templates, the PCR selection and the epoch index
+`0x0100_B320` are fixed. An exchange ends with no object or session of its own
+left in the TPM, also after a refusal, and wipes its buffers when dropped. After
+a protocol error or `abort` it has no reply and yields only the flush commands
+for what is loaded, which the caller still sends. A command that cannot be
+encoded is an error from `command`: the caller then calls `abort`. A handle in an answer that could not be
+read is unknown: that object or session stays loaded until a TPM reset. The
+caller's command and response buffers hold authValues and `U` in clear; the
+caller erases them.
+
+`DefineEpoch` first removes an index that an interrupted enrolment left. It
+removes the index of a complete enrolment as well, so the caller must have
+established that no complete set exists. The
+condition C6 of the ADR excludes `NV_UndefineSpace`, so a kernel interface
+needs an amendment of that condition first. No kernel code calls this module
+yet. `services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
+against a disposable swtpm (TEST evidence, no hosted job yet).
+
+`enrol` does not try the new set. The caller unlocks once with it before it
+reports the account as created.
+
+Only the approval that the TPM verified during the unseal moves the epoch
+counter. `unlock` takes the approval with the highest bound whose policy digest
+fits the running state, so a record with an altered or added approval can make
+an unlock fail, as any altered record can, but cannot open the account, move
+the counter or use up an attempt: the TPM refuses its signature.
+
+Three limits must be resolved before a release uses these operations:
+
+- **One account.** The device has one epoch index, and its write policy belongs
+  to the key of one account. Enrolling a second account replaces the index, and
+  the first account then opens only with its recovery key. The caller refuses
+  an enrolment while a complete set of any account exists.
+- **Empty owner password.** `CreateSrk`, define and undefine use it. After the
+  M1-HAUTH provisioning, which only TEST loaders contain, both enrolment and
+  unlock are refused with `0x9a2`. Unlock then needs a persistent storage root
+  key that the loader creates before it sets the owner password.
+- **Lockout limits.** These operations neither set nor check them, so without the
+  M1-HAUTH provisioning they are the TPM's defaults. With an empty lockout
+  authorization, anyone who can send raw TPM commands can reset the failure
+  count. Provisioning must set that authorization (open).
+
 ### O2 recovery codecs (B, #1060 c7583190128)
 
 The codec also encodes, per #1060: `Sign` of a 32 B digest with the PAK

@@ -219,10 +219,7 @@ fn runtime() -> &'static mut Runtime {
 }
 
 fn fail(reason: &[u8]) -> ! {
-    serial::write(b"TPMCRB:FAIL:");
-    serial::write(reason);
-    serial::write(b"\n");
-    serial::exit(0x11)
+    serial::fail_in(b"TPMCRB", reason)
 }
 
 fn failure(error: Failure) -> ! {

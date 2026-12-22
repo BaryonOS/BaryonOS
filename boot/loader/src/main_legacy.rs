@@ -13,6 +13,11 @@ compile_error!("policy-ingress-test has no SMP handoff loader");
 mod graphics;
 mod memory;
 mod serial;
+/// The SMP profiles have no automatic restart, so there is never a session.
+#[cfg(feature = "signed-boot")]
+mod session {
+    pub enum Session {}
+}
 #[cfg(feature = "signed-boot-test")]
 mod signed;
 
@@ -691,7 +696,7 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     #[cfg(feature = "signed-boot")]
     let file_length = {
         // The SMP profiles have no kernel part that confirms a trial.
-        signed::load(&fw, device, file_address)?.0
+        signed::load(&fw, device, file_address, &None)?.0
     };
     #[cfg(not(feature = "signed-boot"))]
     let file_length = {

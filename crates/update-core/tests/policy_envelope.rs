@@ -315,7 +315,7 @@ fn bounded_maximum_table_accepts_eight_and_rejects_exhaustion() {
     let mut signers: Vec<_> = f.releases.iter().map(signer).collect();
     assert_eq!(signers.len(), MAX_SIGNERS);
     let bytes = encode(&f.root, signers.clone(), 1, 1, &[0; 32]);
-    assert_eq!(bytes.len(), 19549);
+    assert_eq!((bytes.len(), MAX_POLICY_ENVELOPE_LEN), (19549, 19549));
     let policy = verify_policy(&bytes, &f.root.anchors()).unwrap();
     assert_eq!(policy.signer_count(), 8);
     assert!(policy.signer(7).is_some());
@@ -468,6 +468,14 @@ fn both_binding_signatures_and_the_complete_manifest_selected_pair_are_required(
         &[0; 32],
     );
     let policy = verify_policy(&bytes, &f.root.anchors()).unwrap();
+    // One key of each signer is no signer.
+    let [a, b] = [0, 1].map(|i| f.releases[i].anchors());
+    assert_eq!(
+        policy
+            .signer_for(&a.ed25519_key_id(), &b.mldsa_key_id())
+            .err(),
+        Some(PolicyReject::Core(Reject::UnknownKey))
+    );
     let binding = sign_binding(&policy.digest(), &f.manifest, &f.releases[0]).unwrap();
     policy
         .verify_bound_image(&binding, &f.manifest, &f.image, 1)

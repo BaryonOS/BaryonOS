@@ -156,6 +156,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
         unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
+        stop: None,
         ticks: 0,
         tick: 2,
     }));
@@ -163,7 +164,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
     let doc = document_in(&host, &mut mem, PROJECT_DOMAIN);
     let link = Wire(Rc::new(RefCell::new(Link {
         service: Service::new(FILES, SHELL, 1, true, broker(&host, Some(0), Some(2)), doc),
-        rng: Box::new(random(&host)),
+        rng: Box::new(random(&host, 1)),
         replies: VecDeque::new(),
         fault: Fault::Healthy,
         foreign: 0,
@@ -215,7 +216,7 @@ fn files_can_do_everything_with_a_project() {
         );
         let far = c.put(wire::part::MARKDOWN, b"a", usize::MAX);
         assert_eq!(far, Err(Error::TooLarge));
-        assert_eq!(c.search("a"), Ok(false));
+        assert_eq!(c.search(24, b"a"), Ok(false));
         let e = c.list(24).unwrap().unwrap();
         assert_eq!((e.object, e.revision, e.version), (24, 4, 4));
         assert_eq!(
@@ -235,7 +236,7 @@ fn files_can_do_everything_with_a_project() {
         assert_eq!(c.asked(n), Ok(outcome::ALLOWED));
         assert_eq!(c.restore(2), Ok(5));
         assert_eq!(c.read(wire::part::MARKDOWN, &mut out), Ok(wire::DATA));
-        assert_eq!(c.search(&"a".repeat(wire::DATA)), Ok(true));
+        assert_eq!(c.search(24, "A".repeat(wire::DATA).as_bytes()), Ok(true));
         assert_eq!(c.rename("Pears"), Ok(6));
         assert_eq!(c.list(24).unwrap().unwrap().listed.retained, [4, 3]);
         c.close();
@@ -421,6 +422,9 @@ impl Transport for Both<'_> {
 type Files<'a, 'b> = DocumentSession<'a, Both<'b>>;
 type Sent = Rc<RefCell<Vec<Vec<u8>>>>;
 fn files(test: impl FnOnce(&mut Files, &Wire, &Sent)) {
+    files_on(|doc, link, sent, _| test(doc, link, sent));
+}
+fn files_on(test: impl FnOnce(&mut Files, &Wire, &Sent, &Shared)) {
     run_on(|link, host| {
         let sent = Sent::default();
         let mut mem: [Vec<u8>; 3] = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
@@ -440,7 +444,7 @@ fn files(test: impl FnOnce(&mut Files, &Wire, &Sent)) {
             common::receive(),
             10,
         ));
-        test(&mut doc, link, &sent);
+        test(&mut doc, link, &sent, host);
     });
 }
 fn projects(doc: &mut Files) -> Result<Vec<ListEntry>, Storage> {
@@ -637,5 +641,132 @@ fn eight_projects_fill_the_space_and_the_trash_counts() {
         doc.create_project(b"more").unwrap();
         doc.save().unwrap();
         assert_eq!(projects(doc).unwrap()[0].name[..9], *b"more.byuf");
+    });
+}
+
+#[test]
+fn an_older_version_is_shown_and_restored_through_the_service() {
+    files(|doc, link, sent| {
+        doc.create_project(b"Orchard").unwrap();
+        let first = SECRET.repeat(40);
+        for text in [&first[..], "two", "three"] {
+            doc.replace_contents(text.as_bytes()).unwrap();
+            doc.save().unwrap();
+        }
+        doc.rename_draft(b"Pears").unwrap();
+        doc.save().unwrap();
+        let stat = doc.metadata().unwrap();
+        assert_eq!((stat.revision, stat.history_count), (4, 2));
+        let mut out = [0; 100];
+        let old = doc.read_history_prefix(4, 2, &mut out).unwrap();
+        assert_eq!((old.copied, old.total), (100, first.len()));
+        assert_eq!(out, first.as_bytes()[..100]);
+        assert_eq!(doc.read_history_prefix(4, 1, &mut out).unwrap().total, 3);
+        for (revision, selector) in [(4, 0), (4, 3), (3, 1)] {
+            assert!(doc
+                .read_history_prefix(revision, selector, &mut out)
+                .is_err());
+            assert!(doc.ask_restore(revision, selector).is_err());
+        }
+        // Reading asked nobody. Restoring without the user is refused, and the
+        // project can still be edited.
+        assert_eq!(doc.restore_history(4, 2), Err(Storage::NotAllowed));
+        let n = doc.ask_restore(4, 2).unwrap();
+        assert_eq!(doc.allowed(n), Ok(false));
+        answer(link, n, outcome::REFUSED);
+        assert_eq!(doc.allowed(n), Err(Storage::NotAllowed));
+        assert_eq!(doc.draft().unwrap().contents, b"three");
+        // Unsaved text is never replaced.
+        doc.replace_range(0..0, b"x").unwrap();
+        assert_eq!(doc.ask_restore(4, 2), Err(Storage::UnsavedChanges));
+        doc.discard_changes().unwrap();
+
+        let n = doc.ask_restore(4, 2).unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.allowed(n), Ok(true));
+        assert_eq!(doc.restore_history(4, 2), Ok(5));
+        let draft = doc.draft().unwrap();
+        assert_eq!(
+            (draft.contents, draft.name),
+            (first.as_bytes(), &b"Pears.byuf"[..])
+        );
+        doc.replace_range(0..0, b"more ").unwrap();
+        doc.save().unwrap();
+        only_documents(sent);
+    });
+}
+
+#[test]
+fn a_damaged_project_comes_back_from_an_older_version_after_a_yes() {
+    files_on(|doc, link, sent, host| {
+        doc.create_project(b"Orchard").unwrap();
+        for text in ["one", "two"] {
+            doc.replace_contents(text.as_bytes()).unwrap();
+            doc.save().unwrap();
+        }
+        let before = host.borrow().disk.0.clone();
+        doc.replace_contents(b"three").unwrap();
+        doc.save().unwrap();
+        doc.release().unwrap();
+        let start = volume_core::DATA_START as usize;
+        for (old, new) in before.iter().zip(&mut host.borrow_mut().disk.0).skip(start) {
+            if old != new {
+                new[0] ^= 1;
+            }
+        }
+        // Another object takes the place in the volume cache first.
+        doc.create_available(3, b"note").unwrap();
+        doc.replace_contents(&[b'x'; 5000]).unwrap();
+        doc.save().unwrap();
+        assert_eq!(doc.open(24), Err(Storage::ProjectDamaged));
+        assert!(doc.ask_recover(24, 3).is_err());
+        assert_eq!(doc.recover(24, 1), Err(Storage::NotAllowed));
+        let n = doc.ask_recover(24, 1).unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.allowed(n), Ok(true));
+        // Only the version that the user saw.
+        assert_eq!(doc.recover(24, 2), Err(Storage::NotAllowed));
+        let n = doc.ask_recover(24, 1).unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.recover(24, 1), Ok(4));
+        let draft = doc.draft().unwrap();
+        assert_eq!(
+            (draft.contents, draft.name),
+            (&b"two"[..], &b"Orchard.byuf"[..])
+        );
+        doc.replace_range(0..0, b"more ").unwrap();
+        doc.save().unwrap();
+        only_documents(sent);
+    });
+}
+
+#[test]
+fn an_export_is_a_new_document_and_leaves_the_project() {
+    files(|doc, link, _| {
+        assert!(doc.ask_export().is_err());
+        assert_eq!(doc.export_project(5), Err(Storage::NotLoaded));
+        doc.create_project(b"Orchard").unwrap();
+        let text = SECRET.repeat(500);
+        doc.replace_contents(text.as_bytes()).unwrap();
+        assert_eq!(doc.ask_export(), Err(Storage::UnsavedChanges));
+        doc.save().unwrap();
+        let n = doc.ask_export().unwrap();
+        answer(link, n, outcome::ALLOWED);
+        assert_eq!(doc.allowed(n), Ok(true));
+        doc.create_available(5, b"note").unwrap();
+        doc.save().unwrap();
+        doc.open(24).unwrap();
+        // A place that is taken changes nothing.
+        assert_eq!(doc.export_project(5), Err(Storage::Conflict));
+        assert!(doc.is_project() && !doc.is_dirty());
+        doc.export_project(6).unwrap();
+        let draft = doc.draft().unwrap();
+        assert_eq!((draft.object, draft.name), (6, &b"Orchard"[..]));
+        assert_eq!(draft.contents, text.as_bytes());
+        assert!(doc.is_dirty() && !doc.is_project());
+        doc.save().unwrap();
+        doc.open(24).unwrap();
+        assert_eq!(doc.draft().unwrap().contents, text.as_bytes());
+        assert_eq!(doc.draft().unwrap().loaded_revision, 1);
     });
 }
