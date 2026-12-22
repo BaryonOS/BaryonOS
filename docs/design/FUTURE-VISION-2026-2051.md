@@ -197,6 +197,7 @@ An extra step is valuable when it lets someone make a real choice. For an everyd
 2. **Handover.** Each design package to Builder names, per important choice, the behaviour that native work must keep. `ADR-SYSTEM-LIFECYCLE-20261222` sets the content of a package.
 3. **Implementation.** Keep the behaviour and the user value, not only the appearance. If a technical limit prevents it, show the limit and choose the feasible solution that keeps most of the value. Record that choice.
 4. **Acceptance.** Test a part with the questions above, next to its rows in [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md). This text adds no acceptance row and lowers none.
+5. **Concepts.** [future-concepts.json](future-concepts.json) assesses 97 earlier concepts one by one. Read the entry before a design or implementation uses such a concept, and update its state in the same change. The entry gives the limit that the design must keep.
 
 Report the state of a part with these terms and never let one stand for another: designed; validated in a browser prototype; implemented natively; integrated in the operating system; functionally tested; tested on relevant hardware; validated with users.
 

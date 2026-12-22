@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "49747b9de5e382e3f9bc6501ff6c381581691364",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/orphan-entropy",
+  "task": "Keep the random source available when a process ends during its request",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The seven native keyring cases pass locally in QEMU. No criterion is accepted by this change and no physical device was tested."
+}

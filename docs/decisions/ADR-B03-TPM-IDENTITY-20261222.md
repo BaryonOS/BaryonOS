@@ -78,8 +78,8 @@ default loader do not.
    The update indices are read in the proven session, so their contents carry
    the HMAC of the enrolled TPM. After the `CLOSED` extend the loader runs the
    proof again and hands over only if PCR 13 then has the `CLOSED` value;
-   otherwise it stops with `BOOT:FAIL:TPM_EXTEND`. The loader still writes nothing; a plan with a
-   write stops with `BOOT:FAIL:PRODUCT_WRITE`.
+   otherwise it stops with `BOOT:FAIL:TPM_EXTEND`. The writes of a
+   plan follow ADR-B03-RECOVERY-SLOTS-20261222 item 8.
 
 **Consequences:**
 

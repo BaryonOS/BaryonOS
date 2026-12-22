@@ -209,7 +209,9 @@ def main() -> None:
         done = subprocess.run(command, cwd=ROOT, env=environment, text=True, capture_output=True, timeout=600)
         publish(output / f"{name}.stdout.txt", done.stdout.encode())
         publish(output / f"{name}.stderr.txt", done.stderr.encode())
-        report["commands"].append({"argv": command, "returncode": done.returncode})
+        # Relative to ROOT, the working directory; a file in an external output directory keeps its name.
+        argv = [argument.removeprefix(f"{ROOT}/").removeprefix(f"{output}/") for argument in command]
+        report["commands"].append({"argv": argv, "returncode": done.returncode})
         if done.returncode:
             raise RuntimeError(f"{name} failed: {done.stderr[-2000:]}")
         return done.stdout

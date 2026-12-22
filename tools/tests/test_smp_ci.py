@@ -123,6 +123,19 @@ class SmpCiAggregationTests(unittest.TestCase):
         ])
 
     @unittest.skipUnless(HAS_YAML, "PyYAML unavailable")
+    def test_the_process_profiles_run_once_and_keep_their_evidence(self):
+        import yaml
+
+        path = Path(__file__).resolve().parents[2] / ".github/workflows/native-smp.yml"
+        jobs = yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)["jobs"]
+        (job, step), = [(job, step) for job in jobs.values() for step in job["steps"]
+                        if "for profile in native-smp-m3 test-smp-m3-fault; do" in step.get("run", "")]
+        self.assertIs(job, jobs["experimental-m3-m4-smp"])
+        self.assertFalse({"if", "continue-on-error"} & step.keys())
+        kept = {line for line in jobs["native-smp"]["steps"][-1]["with"]["path"].splitlines() if "/k06-*/" in line}
+        self.assertTrue(kept and kept <= set(job["steps"][-1]["with"]["path"].splitlines()))
+
+    @unittest.skipUnless(HAS_YAML, "PyYAML unavailable")
     def test_clock_diagnostics_cannot_launch_acceptance_jobs(self):
         import yaml
 

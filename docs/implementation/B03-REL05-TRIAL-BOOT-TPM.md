@@ -3,15 +3,16 @@
 **Status (separated):** *design* in this document (task B03-REL05-D1,
 25 November 2026). *Implementation*: S1 host model `crates/update-core/src/trial.rs`
 and S2 frozen TPM constants `crates/update-core/src/trial_tpm.rs`; S3 policy-session,
-NV and PCR codecs in `drivers/tpm-crb/src/codec.rs`; nothing is wired
-into the loader or the kernel. *Executed tests*: host tests only
+NV and PCR codecs in `drivers/tpm-crb/src/codec.rs`; the product loader and the
+desktop kernel of the TEST profile use them. *Executed tests*: host tests
 (`tests/trial_state_machine.rs`, `tests/trial_tpm_constants.rs`,
-`drivers/tpm-crb/tests/codec.rs`); no REL-05 native, swtpm
-or QEMU test (S5 onwards). *Decided*: owner decision C665 (25 November 2026,
+`drivers/tpm-crb/tests/codec.rs`), and QEMU with swtpm in
+`tools/run_product_boot.py` (loader) and `tools/run_signed_desktop.py` (desktop). *Decided*: owner decision C665 (25 November 2026,
 PR #524): TPM identity binding (U13), with halt until authenticated recovery
 while the binding is not demonstrably reliable (section 10.5); its host model
 and tests, its enrollment tool and its EK session exist, and the product loader of
-the TEST profile uses them; recovery and most native tests of C23–C30 are
+the TEST profile uses them; the desktop kernel confirms a trial itself (22 December 2026,
+sections 8 and 9); recovery and most native tests of C23–C30 are
 pending (S5b). *Decided*: C665 takes precedence over ADR
 decision 6 (owner, 26 November 2026): a TPM without a verified identity halts
 and never boots `DEGRADED` (section 7.8). *Decided*: REL-05 §7.9 (owner,
@@ -484,8 +485,8 @@ continues is the interrupted finalization of 7.3 (step 2).
 |---|---|---|
 | Loader (pre-EBS) | Read all indices; write `TRIAL`, `FLOOR`, increment `GEN` (phase 0); UEFI floor writes; extend PCR 13. | Hand over with PCR 13 at zero; lower any floor. |
 | Firmware TCG2 | Transport and event log for the loader. | (in TCB, unchanged) |
-| Kernel (`native-update-trial` profile) | Claim CRB after EBS (existing fixture); one-shot `CONFIRM` write and `SEAL` extend; cold-freshness extend chains (separate contract). | Parse manifests, hash, choose slots, write loader-only indices (policy prevents it), accept binding bytes from ring-3. |
-| Health service (ring-3) | Hold capability `TrialConfirm` (one use, this boot only); submit `{list_id, verdict}`. | Supply generation, version, slot or digest. |
+| Kernel (desktop profile `native-window-session-net`) | Claim CRB after EBS (existing fixture); one-shot `CONFIRM` write and `SEAL` extend; cold-freshness extend chains (separate contract). | Parse manifests, hash, choose slots, write loader-only indices (policy prevents it), accept binding bytes from ring-3. |
+| Services of the health list (ring-3) | Report that they are ready, in the words that the kernel already watches. | Start a confirmation, or supply generation, version, slot or digest. |
 | Update service (ring-3) | Read trial status. | Install while a trial is pending. |
 | Other processes | — | Any TPM access. |
 
@@ -494,15 +495,11 @@ needs the ADR's explicit authorization under `kernel/AGENTS.md`; the kernel
 still contains no cryptography (policy digests are constants; the kernel
 copies opaque binding bytes).
 
-**BootInfo trial extension** (new, loader feature `signed-boot-trial` only):
-offset 320, 96 bytes, magic `NOSTRI\0\0`, version 1: flags (TPM state: 0
-ready, 1 absent, 2 fault, 3 anchor lost, where 1, 2 and 3 are never handed
-over since the owner decisions of 26 November 2026, sections 7.8 and 7.9;
-mode: 0 known-good, 1 trial), health
-list id, generation, version, slot, attempt number, 32-byte manifest digest,
-`CONFIRM` handle. Zero bytes never validate (as with `NOSFWF`). The base
-structure's end and the free range 272–416 must be confirmed with a const
-assertion in `crates/boot-protocol` *[U11]*. Any `boot-protocol` change must be
+**BootInfo trial extension** (`crates/boot-protocol/src/trial.rs`, [ADR-B03-KERNEL-TRIAL-CONFIRM-20261222](../decisions/ADR-B03-KERNEL-TRIAL-CONFIRM-20261222.md)):
+offset 352, 64 bytes, magic `NOSTRI\0\0`, version 1: health list id, slot, attempt,
+generation, version and 32-byte manifest digest. The loader writes it only for a
+trial, so it needs no state flags. Zero bytes never validate (as with `NOSFWF`).
+Const assertions keep it clear of every other extension *[U11, resolved]*. Any `boot-protocol` change must be
 booted in an M3 profile, not only M2 (Graphify memory: M2 BSP stack overflow
 incident, 5 November 2026).
 
@@ -559,6 +556,24 @@ not solved.
 While the BootInfo trial flag is set, the update service performs no slot
 write (`UPDATE:TRIAL:INSTALL_DEFERRED`); the non-running slot is the
 known-good fallback. Installation resumes after finalization.
+
+### 9.5 `HEALTH-LIST-2` for the desktop
+
+[ADR-B03-KERNEL-TRIAL-CONFIRM-20261222](../decisions/ADR-B03-KERNEL-TRIAL-CONFIRM-20261222.md) replaces the health service of 9.2 for the desktop. The kernel evaluates the
+list at every tick, from the readiness words of its own service slots (this
+answers U18 for this profile):
+
+| # | Check |
+|---|---|
+| H1 | init, the compositor and the volume service run |
+| H2 | init reports every service ready and none in recovery |
+| H3 | the compositor has drawn the first trusted frame |
+| H4 | the volume service serves the user volume |
+
+All four for 10 seconds without a break → K1–K4. Not healthy after 120 seconds →
+K3 only, `UPDATE:TRIAL:UNHEALTHY` and a reset. Markers: `UPDATE:TRIAL:ATTEMPT:<n>`
+for every record, then `CONFIRMED`, `CONFIRM_UNKNOWN`, `UNHEALTHY` or
+`HEALTH_LIST_MISMATCH`.
 
 ## 10. TPM missing, faulty, cleared or replaced (O9)
 
@@ -711,12 +726,38 @@ halts with authenticated recovery (option B as the fail-closed fallback).
   tested against a disposable swtpm. The product loader of the TEST profile
   reads `ENROLL` and runs the proof (ADR-B03-TPM-IDENTITY-20261222 item 7);
   `tools/run_product_boot.py` covers the identity part of C23 and C24. The
-  recovery record, the accepted-serial store, every loader write and the rest of
-  C23–C30 are open (S5b, section 13).
+  recovery record, the accepted-serial store and the rest of C23–C30 are open
+  (S5b, section 13).
 
 ## 11. Test matrix (planned native QEMU + swtpm cases)
 
-Executed: only the identity part of C23 and C24, by `tools/run_product_boot.py`.
+Executed by `tools/run_product_boot.py` with the product loader of the TEST
+profile, in QEMU with a disposable swtpm. This is the loader side (S6). The
+kernel side (S7) runs in the `trial` case of `tools/run_signed_desktop.py`: the
+desktop as an update, a first attempt that is not healthy because its volume
+cannot be served, a second attempt that the kernel confirms (C2), and the boot
+that finalizes it. C6, C8 and C9 with the kernel are open. The loader cases:
+
+- C23 and the identity part of C24;
+- C2 and C7 with `CONFIRM` written by the harness in place of the trial kernel;
+- C3 without the kernel panic: three attempts that are never confirmed;
+- C5 after T1 and T2. The cut after T3 is the same durable state as after T2;
+- a power cut after each of the four writes of the starting boot and the four of
+  the finalizing boot (Install image, Install manifest, T1, T2; F1, Retire, F2,
+  F3), and a refused TPM write in place of T1, T2, F2 and F3. Every variant ends
+  with the same slots, floors and records as the uninterrupted update;
+- a TPM write that is lost although it reports success, for T2 and for F2 with
+  F3: the read in the new proven session differs and the boot continues as a TPM
+  fault;
+- a power cut after the write that records the exhaustion;
+- a TPM that is absent after the commit point: the floor slot runs, Retire is
+  completed, and the TPM records follow when the TPM returns;
+- the heal of C25 on the enrolled TPM: an old variable store is raised to `FLOOR`;
+- C27 up to the halt: a lost variable store after Retire stops a verified device,
+  and an unenrolled one runs the new recovery image, never the retired one.
+
+The cut is a loader hook that leaves QEMU after the flushed write. It shows the
+order of the writes, not the behaviour of a disk that loses a flushed write.
 
 Each case uses one persistent swtpm state directory, one `OVMF_VARS` copy and
 one slot store across its boots, with a new QEMU and swtpm process per cold
@@ -799,8 +840,8 @@ named marker (TEST hook markers emitted before each write in a test feature).
 | S3b | U13: EK `CreatePrimary`, salted session with response HMAC (crate choice and dependency review, U13b), `ENROLL`/recovery record codec and signature check on the existing update verify path. | Host codec and record tests; dependency review recorded. |
 | S5 | TEST provisioning tool and a native probe (kernel fixture extension, test feature) that defines the indices on disposable swtpm and shows the policies accept/refuse as designed. | Native QEMU+swtpm, raw exit 33, markers. |
 | S6 | Loader: TCG2 binding (own `repr(C)` if `r-efi` lacks it), PCR 13 read/extend, index checks, S1 decision function, BootInfo extension, new loader feature `signed-boot-trial`. | Native C1, C16, C17, C21, C22; M3-profile boot for the `boot-protocol` change. |
-| S7 | Kernel profile `native-update-trial`: CRB claim reuse, `TrialConfirm` capability, K1–K4, deadline, reset. | Native C2, C6, C8, C9. |
-| S8 | Health service (ring-3) for `HEALTH-LIST-1`; update service trial deferral. | Native C2, C3, C12; update-service unit tests. |
+| S7 | Desktop kernel: CRB claim reuse, K1–K4, deadline, reset (done on 22 December 2026). | Native C2 done; C6, C8, C9 open. |
+| S8 | `HEALTH-LIST-2` in the desktop kernel (done, section 9.5); update service trial deferral. | Native C2 done; C3, C12 open; update-service unit tests. |
 | S9 | Compiled-in minimum image version in the trial loader; remaining matrix C4–C20. | Native matrix. |
 | S10 | Gate migration: run `test_update.py` stages under the trial profile with swtpm; inverse of the characterization; protected CI request, which also adds `tests/test_update_floor_characterization.py` to the `ci.yml` host unittest patterns (not run in CI today; Graphify finding on #514). | Owner-reviewed workflow PR; hosted job. |
 
@@ -831,7 +872,7 @@ named marker (TEST hook markers emitted before each write in a test feature).
   handle registry.
 - U10 Whether a 24-byte digest prefix in `TRIAL` is acceptable (it is
   combined with a full 32-byte comparison); alternative: 96-byte `TRIAL`.
-- U11 Free BootInfo range for the trial extension.
+- U11 Free BootInfo range for the trial extension: resolved, offset 352 (section 8).
 - U12 Reset/watchdog behaviour on non-QEMU hardware after a failed health check.
 - U13 **Decided (owner, C665, 25 Nov 2026):** TPM identity binding, section
   10.5. U13a and U13b are decided in
@@ -844,7 +885,8 @@ named marker (TEST hook markers emitted before each write in a test feature).
   never-incremented counter (believed `TPM_RC_NV_UNINITIALIZED`), and the
   semantics of `TPMA_NV_WRITTEN` and `TPMA_NV_WRITEALL`.
 - U17 Atomicity of an OVMF NV variable write across power loss.
-- U18 Kernel-to-health-service interface for H1/H3 observations.
+- U18 Kernel-to-health-service interface for H1/H3 observations: not needed for the
+  desktop (section 9.5); open for `HEALTH-LIST-1`.
 - U19 Whether the pinned `r-efi` 7.2.0 defines `EFI_TCG2_PROTOCOL`; otherwise
   the loader needs its own `repr(C)` definition from the TCG EFI protocol
   specification. *Answered: it does not; the loader's own definition works

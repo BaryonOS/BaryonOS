@@ -1463,6 +1463,19 @@ pub(super) fn poll(s: &mut State) {
             let (submitted, completed, idle) = m5::broker_summary();
             put(s, COMP, 936, u64::from(idle && submitted == completed));
         }
+        // REL-05 section 9.1, HEALTH-LIST-2: every service has reported ready and
+        // none is being recovered, the first frame is drawn, the volume serves.
+        #[cfg(feature = "native-window-session-net")]
+        {
+            let up =
+                |slot: usize| !matches!(s.processes[slot].status, Status::Dead | Status::Dying);
+            let healthy = [INIT, COMP, VOLUME].into_iter().all(up)
+                && word(s, INIT, 440) == 1
+                && word(s, INIT, 424) == 0
+                && word(s, COMP, 472) == 1
+                && word(s, VOLUME, 192) == 1;
+            super::tpm_fixture::trial::observe(s.ticks, healthy);
+        }
         // #1209: once the volume serves, report the probe outcome once and
         // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.

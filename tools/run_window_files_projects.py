@@ -254,7 +254,8 @@ def line(frame: bytes) -> bytes:
 
 def absent(image: bytes, *texts: str) -> None:
     for text in texts:
-        if any(word.encode() in image for word in (text, *text.split())):
+        # Three letters can occur in encrypted bytes by chance.
+        if any(word.encode() in image for word in (text, *text.split()) if len(word) > 3):
             raise ValueError(f"{text!r} is readable on the disk")
 
 

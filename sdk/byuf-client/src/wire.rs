@@ -179,6 +179,8 @@ const RANGE: u8 = 8;
 const VERSION: u8 = 16;
 const BODY: u8 = 32;
 const REVISION: u8 = 64;
+/// `total` is a number and `offset` stays zero.
+const NUMBER: u8 = 128;
 fn fields(op: u8) -> Option<u8> {
     Some(match op {
         op::OPEN => OBJECT,
@@ -194,8 +196,8 @@ fn fields(op: u8) -> Option<u8> {
         op::LIST => OBJECT,
         op::TRASH | op::PURGE | op::UNTRASH => OBJECT | REVISION,
         op::ASK => PART | HANDLE | OBJECT | VERSION,
-        op::ASKED => RANGE,
-        op::ANSWER => PART | RANGE,
+        op::ASKED => NUMBER,
+        op::ANSWER => PART | NUMBER,
         _ => return None,
     })
 }
@@ -281,7 +283,8 @@ impl Header {
             && allowed(HANDLE | REVISION, self.revision == 0)
             && allowed(OBJECT, self.object == 0)
             && allowed(PART, self.part == 0)
-            && allowed(RANGE, self.total == 0 && self.offset == 0)
+            && allowed(RANGE | NUMBER, self.total == 0)
+            && allowed(RANGE, self.offset == 0)
             && allowed(VERSION, self.version == 0)
             && allowed(BODY, frame.len() == HEADER)
     }

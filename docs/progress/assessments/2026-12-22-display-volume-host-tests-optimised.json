@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "f9ed87e906f8c581f767358c54015ff16803af3e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/display-host-tests-optimised",
+  "task": "Compile the display and volume host tests with optimisation",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The host tests of the display job and the volume gate are compiled with optimisation, with assertions and overflow checks on. No criterion or acceptance requirement changes."
+}
