@@ -234,6 +234,20 @@ impl DocumentMenu {
     }
 }
 /// Keyboard order of the document menu items: visual reading order.
+/// The enabled controls of one screen in reading order, for Tab.
+struct TabStops {
+    stops: [Focus; PER_DOMAIN + 12],
+    count: usize,
+}
+impl TabStops {
+    #[inline(never)]
+    fn add(&mut self, focus: Focus, enabled: bool) {
+        if enabled {
+            self.stops[self.count] = focus;
+            self.count += 1;
+        }
+    }
+}
 const MENU_ORDER: [usize; 5] = [0, 1, 2, 4, 3];
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -2592,155 +2606,110 @@ impl<'a, T: Transport> Controller<'a, T> {
         // A held pointer action belongs to the selection at press time.
         self.pressed = None;
         self.dragging = false;
-        let mut choices = [Focus::New; PER_DOMAIN + 12];
+        let mut stops = TabStops {
+            stops: [Focus::New; PER_DOMAIN + 12],
+            count: 0,
+        };
         // Every list below is the screen's visual reading order (row by row,
         // left to right) and equals the enabled controls of its semantic tree.
-        let count = match self.screen {
+        match self.screen {
             Screen::Material => {
-                let mut prefix = 0;
-                if self.list_scroll > 0 {
-                    choices[prefix] = Focus::Previous;
-                    prefix += 1;
-                }
-                if self.list_scroll + Layout::new(self.viewport).list_rows() < self.object_count {
-                    choices[prefix] = Focus::Next;
-                    prefix += 1;
-                }
-                if self.editable {
-                    choices[prefix] = Focus::New;
-                    prefix += 1;
-                }
-                choices[prefix] = Focus::Refresh;
-                choices[prefix + 1] = Focus::Search;
-                choices[prefix + 2] = Focus::Filter;
-                prefix += 3;
-                let actions = Layout::new(self.viewport).file_actions(self.view());
+                let layout = Layout::new(self.viewport);
+                stops.add(Focus::Previous, self.list_scroll > 0);
+                stops.add(
+                    Focus::Next,
+                    self.list_scroll + layout.list_rows() < self.object_count,
+                );
+                stops.add(Focus::New, self.editable);
+                stops.add(Focus::Refresh, true);
+                stops.add(Focus::Search, true);
+                stops.add(Focus::Filter, true);
+                let actions = layout.file_actions(self.view());
                 for i in 0..self.object_count {
-                    choices[prefix] = Focus::Object(i);
-                    prefix += 1;
-                    for action in actions.iter().flatten().filter(|a| a.after == i) {
-                        choices[prefix] = action.focus;
-                        prefix += 1;
+                    stops.add(Focus::Object(i), true);
+                    for action in actions.iter().flatten() {
+                        stops.add(action.focus, action.after == i);
                     }
                 }
                 // After the rows and paging, as the coordinator's FR-O03 order requires.
-                choices[prefix] = Focus::RecentlyDeleted;
-                prefix + 1
+                stops.add(Focus::RecentlyDeleted, true);
             }
             Screen::Deleted => {
-                let count = self.workspace.deleted_count;
-                for (i, choice) in choices.iter_mut().take(count).enumerate() {
-                    *choice = Focus::DeletedItem(i);
+                for i in 0..self.workspace.deleted_count {
+                    stops.add(Focus::DeletedItem(i), true);
                 }
                 // All rows, then enabled footer controls in visual order.
-                let mut end = count;
                 self.workspace_controls(|focus, _, enabled| {
-                    if enabled && !matches!(focus, Focus::DeletedItem(_)) {
-                        choices[end] = focus;
-                        end += 1;
-                    }
+                    stops.add(focus, enabled && !matches!(focus, Focus::DeletedItem(_)));
                 });
-                end
             }
             Screen::ConfirmPurge => {
-                choices[0] = Focus::FormCancel;
-                choices[1] = Focus::FormConfirm;
-                2
+                stops.add(Focus::FormCancel, true);
+                stops.add(Focus::FormConfirm, true);
             }
             Screen::Editor => {
                 let saving = self.document.is_saving();
                 let view = self.view();
                 let wide = self.viewport.logical_width() >= 700;
-                let mut count = 0;
-                let mut add = |focus, enabled: bool| {
-                    if enabled {
-                        choices[count] = focus;
-                        count += 1;
-                    }
-                };
-                add(Focus::Back, true);
-                add(Focus::Tool, !saving);
-                add(Focus::CancelSave, saving);
-                add(Focus::Save, !saving && view.can_save);
-                add(Focus::Rename, wide && !saving && view.can_save);
-                add(Focus::Organize, wide && !saving && view.can_save);
-                add(Focus::History, wide && !saving && view.can_inspect);
-                add(Focus::ContextMenu, !saving);
-                add(Focus::Document, !saving);
-                count
+                stops.add(Focus::Back, true);
+                stops.add(Focus::Tool, !saving);
+                stops.add(Focus::CancelSave, saving);
+                stops.add(Focus::Save, !saving && view.can_save);
+                stops.add(Focus::Rename, wide && !saving && view.can_save);
+                stops.add(Focus::Organize, wide && !saving && view.can_save);
+                stops.add(Focus::History, wide && !saving && view.can_inspect);
+                stops.add(Focus::ContextMenu, !saving);
+                stops.add(Focus::Document, !saving);
             }
             Screen::Rename | Screen::Organize => {
-                choices[0] = Focus::FormInput;
-                let mut count = 1;
+                stops.add(Focus::FormInput, true);
                 if self.screen == Screen::Organize {
                     for i in 0..volume_core::COLLECTIONS {
-                        choices[count] = Focus::CollectionSlot(i);
-                        count += 1;
+                        stops.add(Focus::CollectionSlot(i), true);
                     }
                 }
-                choices[count] = Focus::FormCancel;
-                count += 1;
-                if !self.workspace.form().is_empty() && self.view().can_save {
-                    choices[count] = Focus::FormConfirm;
-                    count += 1;
-                }
-                count
+                stops.add(Focus::FormCancel, true);
+                stops.add(
+                    Focus::FormConfirm,
+                    !self.workspace.form().is_empty() && self.view().can_save,
+                );
             }
             Screen::Filter => {
-                let mut count = 0;
                 for i in 0..crate::workspace::FILTER_SLOTS {
-                    if self.workspace.filter_label(i).is_some() {
-                        choices[count] = Focus::FilterSlot(i);
-                        count += 1;
-                    }
+                    stops.add(
+                        Focus::FilterSlot(i),
+                        self.workspace.filter_label(i).is_some(),
+                    );
                 }
-                choices[count] = Focus::FormCancel;
-                count + 1
+                stops.add(Focus::FormCancel, true);
             }
             Screen::History => {
                 // The pages and version slots, then the footer: Cancel (left)
                 // before Restore (right), as in the semantic tree (#447).
-                let mut count = 0;
                 let page = &self.workspace.comparison;
-                for (focus, enabled) in
-                    [(Focus::Previous, page.top > 0), (Focus::Next, page.more())]
-                {
-                    if enabled {
-                        choices[count] = focus;
-                        count += 1;
-                    }
-                }
+                stops.add(Focus::Previous, page.top > 0);
+                stops.add(Focus::Next, page.more());
                 // history_count is a decoded reply byte; never exceed the two slots.
                 let versions = self
                     .workspace
                     .metadata
                     .map_or(0, |s| s.history_count.min(volume_core::HISTORY));
                 for i in 1..=versions {
-                    choices[count] = Focus::HistoryVersion(i);
-                    count += 1;
+                    stops.add(Focus::HistoryVersion(i), true);
                 }
-                choices[count] = Focus::FormCancel;
-                count += 1;
-                let view = self.view();
-                if view.can_restore() {
-                    choices[count] = Focus::RestoreHistory;
-                    count += 1;
-                }
-                count
+                stops.add(Focus::FormCancel, true);
+                stops.add(Focus::RestoreHistory, self.view().can_restore());
             }
             Screen::ConfirmClose => {
-                if self.view().can_save {
-                    choices[0] = Focus::SaveAndBack;
-                    choices[1] = Focus::KeepEditing;
-                    choices[2] = Focus::Discard;
-                    3
-                } else {
-                    choices[0] = Focus::KeepEditing;
-                    choices[1] = Focus::Discard;
-                    2
-                }
+                stops.add(Focus::SaveAndBack, self.view().can_save);
+                stops.add(Focus::KeepEditing, true);
+                stops.add(Focus::Discard, true);
             }
-        };
+        }
+        let TabStops {
+            stops: choices,
+            count,
+        } = stops;
         let at = choices[..count]
             .iter()
             .position(|f| *f == self.focus)
