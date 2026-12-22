@@ -37,8 +37,10 @@ client of its volume domain and of the key service.
 
 ## Memory
 
-The service has a private heap of 1.5 MiB and needs at least 64 KiB of stack.
-A static estimate over direct calls gives 25 KiB. Both programs need `ipc_wait`
+The service has a private heap of 1.5 MiB and a stack budget of 48 KiB, for a
+process stack of 64 KiB. `build.py` refuses a program with a function that uses
+32 KiB of stack or more: the compressor state takes 64 KiB and must stay on the
+heap. The largest static path over direct calls is 20.5 KiB. Both programs need `ipc_wait`
 (ABI 1.10 or later).
 
 ## Commands
