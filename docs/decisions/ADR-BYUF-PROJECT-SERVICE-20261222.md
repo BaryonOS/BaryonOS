@@ -48,11 +48,16 @@ There is no migration reader. Builder found no product image that writes key-sta
 
 One key per project does not fit. A project uses three keys (content, metadata and search), so 16 indexes would allow five projects over the lifetime of a domain, including deleted ones. Each user therefore has three fixed indexes. Every save creates three new random secrets, sealed under those indexes and bound to project, object and revision. The remaining indexes allow four later key rotations. After that the service refuses a rotation and says so.
 
+## Conditions for the integration
+
+- **Confirmation.** The shell reads the object's name and version from the volume before it asks the user to confirm a restore or export. It never shows text that Files supplies.
+- **Ending the service.** Only Files can send the lock request. A screen lock or sign-out must not depend on Files, so init or the shell must be able to end the service. In the first profile this ends the process.
+
 ## Verified limits of the current services
 
 - **The volume service cannot limit an endpoint to one existing object.** Its bindings (`Full`, `ReadOnly` and `CreateOnly` in `services/volume/src/service.rs`) apply to a whole domain of eight objects. The project service must therefore enforce the granted object itself, on every request.
 - **Files can still overwrite or delete the stored project bytes**, because it holds a volume endpoint for the same domain. The project's encryption keeps the contents confidential, and authentication detects changed bytes. Neither preserves availability. The rule that Files only lists, renames, moves to Recently deleted and deletes a project is a rule in Files, not an enforced boundary. Enforcing it needs a change in the volume service.
-- **Space.** One object holds at most 65,536 bytes, and a project at most 64,896. The quota is 40 chunks (163,840 bytes) per domain, shared with the user's other documents and their older versions. The volume keeps two older versions and needs room for the new one beside them. A lone project of up to 40,960 stored bytes can therefore always be saved. A larger one can be saved only a few times. After that every save is refused, and the stored project stays unchanged. A host test confirms this.
+- **Space.** One object holds at most 65,536 bytes. The quota is 40 chunks (163,840 bytes) per domain, shared with the user's other documents and their older versions. The volume keeps two older versions and needs room for the new one beside them. Four versions of 40,960 bytes fit exactly.
 - **Messages.** One IPC payload is 256 bytes. The volume protocol carries 160 data bytes in each, so 64 KiB needs 410 messages.
 
 ## Open items
@@ -81,7 +86,13 @@ The first option gives the clearest boundary. The choice belongs to Builder.
 
 ### D. Space for larger projects
 
-The quota limit above must be settled before the product profile. Possible answers are a larger quota, dropping the oldest version when space is short, or a lower project size limit. Dropping a version reduces recovery, so it needs a clear message to the user. No option has been measured.
+Builder decided for the first test profile:
+
+- The service refuses a project above 40,960 stored bytes at create, save and restore.
+- If other documents take the remaining room, the save is refused. The stored project stays intact and open, and Files keeps the user's edits.
+- The service does not drop the oldest version when space is short, because that removes a recovery option without the user knowing.
+
+Host tests in `sdk/byuf-service` cover the first two points. A larger quota is a condition for the product profile. It needs a volume format change with its own ADR, owned by Builder.
 
 ### E. Restart within a session
 
