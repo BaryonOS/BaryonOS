@@ -54,7 +54,7 @@ PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
           "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened"),
           "versions": ("ready", "opened", "changed", "stored", "dirty", "saved", "compared", "restored",
                        "recompared", "undone", "list", "reopened")}
-TEXT = b"nieuw os werkt"
+TEXT = b"baryon os runs"
 TEXT_SUM = volume.fnv(TEXT)
 # The "versions" case types one letter at the start, where a file opens.
 OTHER = b"my " + TEXT

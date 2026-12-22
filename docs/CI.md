@@ -52,6 +52,22 @@ exactly those two (`PR_TITLE` and `PR_BODY`, not the separate commit messages), 
 there would skip the runs on `main`. A skipped run reports no result. GitHub then treats the
 required checks as missing, not as passed, and the merge queue still runs its own checks.
 
+<a id="open-pull-requests"></a>
+
+**How many open pull requests.** On 22 December 2026 GitHub ran at most 180 jobs at the same
+time for this project, and one full set of checks cost about 270 machine minutes. Up to 181 jobs
+waited in the busiest half hour. Every owner of pull requests therefore follows three rules:
+
+1. Push interim work to a draft with `[skip ci]`, unless a hosted result is needed now.
+2. Repair, review and queue your own pull requests before you open another one. With three of
+   them still waiting for tests, review or repair, continue on a local branch or push to an
+   existing draft with `[skip ci]`. Ownership follows ADR-PR-OWNERSHIP-20261222.
+3. With more than four pull requests in the merge queue, push drafts only with the marker. The
+   queue tests four at a time.
+
+The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
+changes.
+
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own

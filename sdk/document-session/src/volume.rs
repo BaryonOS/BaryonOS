@@ -1510,14 +1510,11 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     ) -> Result<(), Error> {
         self.available()?;
         self.idle()?;
+        let end = offset.checked_add(out.len()).ok_or(Error::InvalidRequest)?;
         self.session
-            .read_chunks(
-                object,
-                revision,
-                0,
-                offset..offset + out.len(),
-                |at, bytes| out[at - offset..][..bytes.len()].copy_from_slice(bytes),
-            )
+            .read_chunks(object, revision, 0, offset..end, |at, bytes| {
+                out[at - offset..][..bytes.len()].copy_from_slice(bytes)
+            })
             .map_err(stale_is_conflict)
     }
 

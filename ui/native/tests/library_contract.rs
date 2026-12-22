@@ -752,6 +752,12 @@ fn a_large_earlier_version_is_compared_completely_before_it_is_restored() {
         ui.open(0).unwrap();
         ui.begin_history().unwrap();
         assert_eq!(ui.view().proposed, Some(previous.as_str()));
+        // The notice about a version that is not there ends with the next one.
+        ui.select_history(2).unwrap();
+        assert_eq!(ui.view().status, Status::PreviewUnavailable);
+        assert_eq!(ui.view().proposed, None);
+        ui.select_history(1).unwrap();
+        assert_eq!(ui.view().status, Status::Opened);
         // 100 lines and the empty one after the last line end.
         assert_eq!(ui.view().workspace.comparison().differences, 101);
         ui.restore_selected_history().unwrap();
@@ -892,6 +898,14 @@ fn a_file_that_changed_is_compared_again_instead_of_restored() {
                 .any(|n| n.id == SemanticId::RestoreHistory && !n.enabled));
             assert!(ui.restore_selected_history().is_err());
             assert_eq!(host.borrow_mut().bytes(0), b"Newer");
+            // Neither does a new input session, which replaces the notice.
+            if selecting {
+                ui.rebind_input(INPUT_EPOCH + 1).unwrap();
+                assert_eq!(ui.view().status, Status::InputLost);
+                assert_eq!(ui.view().proposed, None);
+                assert!(ui.restore_selected_history().is_err());
+                assert_eq!(host.borrow_mut().bytes(0), b"Newer");
+            }
             // The renewed decision is about the version that is shown.
             ui.select_history(2).unwrap();
             ui.restore_selected_history().unwrap();

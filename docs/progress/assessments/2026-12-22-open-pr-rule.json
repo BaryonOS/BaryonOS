@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "8b12b98e2c5c540ca5c168ced950894bc68b5d64",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-rule-of-thumb",
+  "task": "Record the limit for open pull requests and remove the last host paths from test reports.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Working rule and report cleanup; no criterion is accepted."
+}

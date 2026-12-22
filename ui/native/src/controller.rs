@@ -705,7 +705,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             && !self.document.is_conflicted()
             && !self.document.is_closed()
         {
-            self.status = Status::InputLost;
+            self.lose_input();
         }
         self.invalidate()
     }
@@ -1176,8 +1176,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             return Err(Error::InvalidInput);
         }
         let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
-        self.forget_comparison();
         self.workspace.selected_history = selector;
+        self.forget_comparison();
         self.focus = Focus::HistoryVersion(selector);
         if selector > stat.history_count {
             self.status = Status::PreviewUnavailable;
@@ -1194,6 +1194,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                     .document
                     .history_name(stat.revision, selector, &mut name)
                     .map(|length| (name, length));
+                // The error of another version is no longer about this one.
+                if matches!(self.status, Status::Failed(_) | Status::PreviewUnavailable) {
+                    self.status = Status::Opened;
+                }
                 self.compare(0);
                 self.invalidate()
             }
@@ -1215,8 +1219,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             .and_then(|stat| revision(&stat, self.workspace.selected_history));
         let tool = self.tool;
         // Nothing of the outdated comparison stays, also when reading fails.
-        self.forget_comparison();
         self.workspace.selected_history = 0;
+        self.forget_comparison();
         self.focus = Focus::FormCancel;
         self.open(object)?;
         self.tool = tool;
@@ -1283,6 +1287,16 @@ impl<'a, T: Transport> Controller<'a, T> {
             top.saturating_sub(shown)
         });
         self.invalidate()
+    }
+    /// The notice of lost input replaces the one that asks for a new choice, so
+    /// that comparison ends; Restore stays off until a version is chosen.
+    #[inline(never)]
+    fn lose_input(&mut self) {
+        if matches!(self.status, Status::ComparedAgain) {
+            self.workspace.selected_history = 0;
+            self.forget_comparison();
+        }
+        self.status = Status::InputLost;
     }
     fn forget_comparison(&mut self) {
         if matches!(self.status, Status::ComparedAgain | Status::VersionGone) {
@@ -3310,7 +3324,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     && !self.document.is_conflicted()
                     && !self.document.is_closed()
                 {
-                    self.status = Status::InputLost;
+                    self.lose_input();
                 }
                 self.invalidate()?;
             }

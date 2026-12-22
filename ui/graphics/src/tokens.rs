@@ -14,7 +14,8 @@
 //! `ease-in-out` use their CSS Easing Functions Level 1 control points. Shadow tokens
 //! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
 //! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
-//! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
+//! duration of the Reduced profile (140 ms at most, 0 ms for a loop), `motion_none` those
+//! of the None profile (0 ms), and `component` the Orbital v2 board
 //! geometry in CSS px and Dageraad wallpaper colours. Every other value (`var()`, other
 //! gradients) is skipped and listed.
 
@@ -100,9 +101,24 @@ pub const MOTION_DURATION_HALO_MS: u32 = 2400;
 pub const MOTION_DURATION_LOADER_PULSE_MS: u32 = 2800;
 pub const MOTION_DURATION_STAGGER_MS: u32 = 80;
 
-/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): every
-/// duration is 0 ms; nothing moves.
+/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): nothing moves.
+/// What appears fades in with opacity only, for at most the time given here; a loop rests at 0 ms.
 pub mod motion_reduce {
+    pub const MOTION_DURATION_FAST_MS: u32 = 140;
+    pub const MOTION_DURATION_SELECTION_MS: u32 = 140;
+    pub const MOTION_DURATION_BASE_MS: u32 = 140;
+    pub const MOTION_DURATION_ASK_MS: u32 = 140;
+    pub const MOTION_DURATION_FOCUS_MS: u32 = 140;
+    pub const MOTION_DURATION_SLOW_MS: u32 = 140;
+    pub const MOTION_DURATION_BOOT_MS: u32 = 0;
+    pub const MOTION_DURATION_LOADER_MS: u32 = 0;
+    pub const MOTION_DURATION_HALO_MS: u32 = 0;
+    pub const MOTION_DURATION_LOADER_PULSE_MS: u32 = 0;
+    pub const MOTION_DURATION_STAGGER_MS: u32 = 0;
+}
+
+/// No motion (`[data-motion="none"]`): every duration is 0 ms; a state changes at once.
+pub mod motion_none {
     pub const MOTION_DURATION_FAST_MS: u32 = 0;
     pub const MOTION_DURATION_SELECTION_MS: u32 = 0;
     pub const MOTION_DURATION_BASE_MS: u32 = 0;
