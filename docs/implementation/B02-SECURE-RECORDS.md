@@ -116,6 +116,33 @@ generation or increments the maximum if a merged namespace is not yet
 described by that generation. Repeatedly importing the same
 current state does not change the generation.
 
+## Label change of December 2026 and the rule after release
+
+The public domain separation labels of the key service changed once from the former
+product name to `baryon-os`. They are constants in public source code, not key
+material. The secrecy of a derived key comes from the entropy, the master key or the
+external secret.
+
+| Label | Effect of the change |
+|---|---|
+| `baryon-os key v1`, `baryon-os seal v1` | Data sealed by an earlier build does not open |
+| `baryon-os recovery v1` | A recovery blob of an earlier build does not open |
+| `baryon-os persistent key-state v1` | A stored key state of an earlier build does not open |
+| `baryon-os keyring seed v1`, `baryon-os random entropy v1`, `baryon-os random domain v1` | None on stored data; they only separate the seeding of the random generators |
+
+The firmware variables `BaryonOsMinVersion` and `BaryonOsPolicyAnchor` changed in the
+same step, so a variable store of an earlier build must be enrolled again.
+
+There is no migration: older internal test disks and variable stores are refused and
+must be created again. The project owner accepted this break on 23 December 2026,
+because no version had been released publicly and no user data was affected.
+
+**From the first public release**, no such label, firmware variable name or format mark
+may change without a safe migration or compatibility strategy: either the new version
+still opens the old data, or it converts that data without loss and with a way back. A
+test with data of the released version must show this before the change lands. See also
+[ADR-PRODUCT-NAME-20261209](../decisions/ADR-PRODUCT-NAME-20261209.md).
+
 ## Native integration contract and open acceptance
 
 1. Start the existing Key Service with the real entropy broker. A separate
