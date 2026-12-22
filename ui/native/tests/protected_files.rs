@@ -359,6 +359,23 @@ fn search_finds_names_and_text() {
 }
 
 #[test]
+fn typing_a_search_keeps_the_message_of_an_unknown_result() {
+    shown(|ui, host| {
+        act(ui, SemanticId::Object(24));
+        act(ui, SemanticId::DocumentMenu);
+        host.borrow_mut().projects.refuse = Some(Refusal::Uncertain);
+        let generation = ui.view().generation;
+        let unknown = Error::Storage(StorageError::Uncertain);
+        let deleted = ui.activate_semantic(SemanticId::DeleteDocument, generation);
+        assert_eq!(deleted.err(), Some(unknown));
+        host.borrow_mut().projects.refuse = None;
+        ui.request_back().unwrap();
+        ui.set_search_query("orch").unwrap();
+        assert_eq!(ui.view().status, Status::Failed(unknown));
+    });
+}
+
+#[test]
 fn the_list_says_where_a_new_file_goes() {
     shown(|ui, _| {
         assert_eq!(ui.view().status, Status::Ready);
