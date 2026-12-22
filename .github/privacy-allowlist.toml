@@ -124,3 +124,10 @@ reason = "Public smoltcp protocol fixture from the exact reviewed crates.io arch
 rule = "mac-address"
 paths = ["services/net-stack-vendor/smoltcp-0.14.0/src/parsers.rs", "services/net-stack-vendor/smoltcp-0.14.0/src/phy/tracer.rs", "services/net-stack-vendor/smoltcp-0.14.0/src/wire/pretty_print.rs"]
 reason = "Public smoltcp protocol fixture from the exact reviewed crates.io archive."
+
+# The tests of the signed desktop runner keep emulated serial port output in a variable named
+# `serial` and build it from the runner's own marker (#1574). No hardware serial number.
+[[allow]]
+rule = "serial-field"
+paths = ["tests/test_signed_desktop.py"]
+reason = "Python variable that holds synthetic serial port output of a test; no device identity."
