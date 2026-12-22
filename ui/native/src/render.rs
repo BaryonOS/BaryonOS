@@ -1320,21 +1320,20 @@ impl<'a> Frame<'a> {
                 );
                 if viewport.logical_height() >= 360 {
                     let mut metadata = Label::new();
-                    use core::fmt::Write;
-                    let _ = write!(
-                        &mut metadata,
-                        "{}  ·  {}  ·  {} {}",
-                        UI.editor_on_device,
-                        if self.view.tool == DocumentTool::Read {
+                    metadata
+                        .text(UI.editor_on_device)
+                        .text("  ·  ")
+                        .text(if self.view.tool == DocumentTool::Read {
                             UI.editor_read_mode
                         } else if self.view.editable {
                             UI.editor_edit_mode
                         } else {
                             UI.editor_read_only
-                        },
-                        UI.editor_revision,
-                        self.view.revision
-                    );
+                        })
+                        .text("  ·  ")
+                        .text(UI.editor_revision)
+                        .text(" ")
+                        .number(self.view.revision);
                     paint.small(
                         d::PAD,
                         if viewport.logical_width() >= 700 {
@@ -2768,44 +2767,65 @@ enum ButtonStyle {
 pub(crate) struct Label {
     bytes: [u8; 112],
     len: usize,
+    full: bool,
 }
 impl Label {
     pub(crate) const fn new() -> Self {
         Self {
             bytes: [0; 112],
             len: 0,
+            full: false,
         }
     }
     pub(crate) fn as_str(&self) -> &str {
         core::str::from_utf8(&self.bytes[..self.len]).unwrap_or("")
     }
 }
-impl core::fmt::Write for Label {
-    fn write_str(&mut self, value: &str) -> core::fmt::Result {
-        if value.len() > self.bytes.len() - self.len {
-            return Err(core::fmt::Error);
+// Labels need only text and whole numbers; `core::fmt` costs 3 KiB of code.
+impl Label {
+    /// Adds the whole `value`. The first one without room ends the label.
+    #[inline(never)]
+    pub(crate) fn text(&mut self, value: &str) -> &mut Self {
+        let end = self.len + value.len();
+        match self.bytes.get_mut(self.len..end) {
+            Some(room) if !self.full => {
+                room.copy_from_slice(value.as_bytes());
+                self.len = end;
+            }
+            _ => self.full = true,
         }
-        self.bytes[self.len..self.len + value.len()].copy_from_slice(value.as_bytes());
-        self.len += value.len();
-        Ok(())
+        self
+    }
+    #[inline(never)]
+    pub(crate) fn number(&mut self, mut value: u64) -> &mut Self {
+        let mut digits = [0; 20];
+        let mut start = digits.len();
+        loop {
+            start -= 1;
+            digits[start] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        self.text(core::str::from_utf8(&digits[start..]).unwrap_or(""))
     }
 }
 // A stable prefix distinguishes identical or elided names in the list and confirmation.
 pub(crate) fn deleted_title(entry: &nieuw_os_document_session::volume::Deleted) -> Label {
-    use core::fmt::Write;
     let mut label = Label::new();
     let name = core::str::from_utf8(entry.name()).unwrap_or(UI.fs_unreadable_name);
-    let _ = write!(label, "#{} · {}", entry.object, name);
+    label.text("#").number(entry.object).text(" · ").text(name);
     label
 }
 pub(crate) fn file_metadata(revision: u64) -> Label {
-    use core::fmt::Write;
     let mut label = Label::new();
-    let _ = write!(
-        label,
-        "{}  ·  {} {}",
-        UI.device, UI.editor_revision, revision
-    );
+    label
+        .text(UI.device)
+        .text("  ·  ")
+        .text(UI.editor_revision)
+        .text(" ")
+        .number(revision);
     label
 }
 struct Paint<'a> {
@@ -3050,7 +3070,6 @@ impl Paint<'_> {
         }
     }
     fn workspace(&mut self, view: View<'_>, l: &Layout, status: &str, area: Rect) {
-        use core::fmt::Write;
         let palette = self.colors.palette;
         self.fill(
             Rect {
@@ -3195,12 +3214,10 @@ impl Paint<'_> {
                 if let Some(stat) = workspace.metadata() {
                     for i in 1..=stat.history_count {
                         let mut label = Label::new();
-                        let _ = write!(
-                            &mut label,
-                            "{} {}",
-                            UI.editor_revision,
-                            stat.history[i - 1].revision
-                        );
+                        label
+                            .text(UI.editor_revision)
+                            .text(" ")
+                            .number(stat.history[i - 1].revision);
                         self.shaped(
                             l.history_slot(i),
                             label.as_str(),
