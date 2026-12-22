@@ -117,12 +117,12 @@ separate project.
 
 | Subject | Rule | Present base |
 |---|---|---|
-| Object of a window | An app reports the object identity of the open document to the shell, on its own app link and not in the frozen SUR1 protocol. The report is a claim. The shell takes the name and the state from the storage service, and only after that service confirms that the app has access. No app can read the object of another window. The relation ends with the session, except for the resumption that LC-07 allows. | The shell shows app names only |
+| Object of a window | An app reports the object identity of the open document to the shell, on its own app link and not in the frozen SUR1 protocol. The report is a claim. The shell takes the name and the state from the storage service, and only after that service confirms that the app has access. No app can read the object of another window. The relation ends with the session, except for the resumption that [LC-07](../decisions/ADR-SYSTEM-LIFECYCLE-20261222.md) allows. | The shell shows app names only |
 | Versions, access and source | The volume service and the project service are the only stores of versions and access. An app keeps no versions of its own. The undo steps of an open draft stay in the app. When a version names the app that wrote it, the service takes that name from the kernel-stamped sender, never from text of the app. | `Version` in `services/volume` with revision and source revision; the project service |
 | Functions of an app | An app has one list of its functions. An entry has a stable identity, a name, the kind of object, the effect (reads, changes, removes, leaves the device), the way back and the reason when it is not available. Menu, keys, search and assistive technology use this list. The list grants nothing: a function that starts from it is user input under INV-2 and INV-5 of the [accessibility broker](U04-ACCESSIBILITY-BROKER.md). | `ShellCommand` of the shell; `SemanticNode` actions |
 | Paste, drag and temporary holding | ADR-062 applies to all three: one action on a trusted surface gives one object or selection to one app, once. The user can withdraw it until delivery. The app interface has no general right to the clipboard or to files. | CLP1; the policy model in `sdk/task-grant-core` |
 | Records of the system | Recovery, updates and decisions about access use the record types of `crates/system-journal`. There is no second log. An entry has no content, no file name and no text of an app. For access, only the decision is recorded (given, refused, withdrawn), not each use, because a list of uses is a behaviour record. | `crates/system-journal` |
-| Settings | A stored setting keeps its origin (default, user, automatic adjustment) and an optional end. At the end the previous value returns. The settings service has the only timer for this. When the clock is not reliable, the end counts as reached at the next start. A setting cannot lower the Security Floor, also not temporarily. | `sdk/settings-core`, schema 5: values only |
+| Settings | A stored setting keeps its origin (default, user, automatic adjustment) and an optional end. At the end the previous value returns. The settings service has the only timer for this. When the clock is not reliable, the end counts as reached at the next start, unless the temporary value is the stricter one: that value stays until the clock is reliable. A setting cannot lower the Security Floor, also not temporarily. | `sdk/settings-core`, schema 5: values only |
 
 The settings record keeps schema 5 until a setting needs an origin or an end. The
 migration to a next schema then adds both at once.
@@ -152,8 +152,10 @@ LC-07. There is no second store for activities.
 **Place of a function.** A function is finished when it works at the place where it
 is used. A card in Settings alone is not enough. Settings has preferences.
 
-**Lock screen.** The lock screen shows only the clock, until the user chooses to
-show more.
+**Lock screen.** [PROFILES-AND-USERS.md](PROFILES-AND-USERS.md) sets the content:
+background, clock and date, and no notification content. If that rule later allows
+more by the user's choice, the lock screen receives only the chosen item, such as
+the next appointment, and not its source.
 
 ## 6. Evidence boundary
 
