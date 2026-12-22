@@ -2,8 +2,8 @@
 //! derivations, the session rule for hardware profiles, the domain-2 record
 //! formats ([`records`]), the sealed epoch secret ([`epoch`]), the
 //! recovery-key codec ([`rk`]) and the recovery protector ([`recovery`]).
-//! Second slice: the A/B slot sets of item 6 ([`sets`]) and the counter rules
-//! of item 4 ([`transition`]).
+//! Second slice: the A/B slot sets of item 6 ([`sets`]), their stored form
+//! ([`side`]) and the counter rules of item 4 ([`transition`]).
 //!
 //! Not yet: TPM commands and the trust-state check. Host tests prove the
 //! model, not a native run.
@@ -14,6 +14,7 @@ pub mod records;
 pub mod recovery;
 pub mod rk;
 pub mod sets;
+pub mod side;
 pub mod transition;
 
 use hkdf_protected::Hkdf;
