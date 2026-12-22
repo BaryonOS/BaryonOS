@@ -1,0 +1,163 @@
+use boot_protocol::disk::{Disk::*, *};
+
+/// The smallest disk: nothing can move or grow without a failed check.
+const STORE: Range = Range {
+    first: FIRST_SECTOR,
+    count: MIN_STORE_SECTORS,
+};
+const DATA: Range = Range {
+    first: FIRST_SECTOR + MIN_STORE_SECTORS,
+    count: MIN_DATA_SECTORS,
+};
+const SECTORS: u64 = DATA.first + DATA.count;
+const TIGHT: Disk = Captured {
+    store: STORE,
+    data: DATA,
+    sectors: SECTORS,
+};
+
+fn range(first: u64, count: u64) -> Range {
+    Range { first, count }
+}
+/// The constructor and the decoder agree on whether these ranges are offered.
+fn accepted(store: Range, data: Range, sectors: u64) -> bool {
+    let record = Captured {
+        store,
+        data,
+        sectors,
+    };
+    let disk = Disk::new(store, data, sectors);
+    assert_eq!(Disk::decode(&record.to_bytes()), disk);
+    assert!(disk == record || disk == Rejected);
+    disk == record
+}
+
+#[test]
+fn both_orders_and_gaps_are_accepted() {
+    assert!(accepted(STORE, DATA, SECTORS));
+    assert!(accepted(STORE, DATA, u64::MAX));
+    let data_first = range(FIRST_SECTOR, MIN_DATA_SECTORS);
+    let store_last = range(FIRST_SECTOR + MIN_DATA_SECTORS, MIN_STORE_SECTORS);
+    assert!(accepted(store_last, data_first, SECTORS));
+    let (store, data) = (range(2048, 198_656), range(1 << 40, 1 << 30));
+    assert!(accepted(store, data, 1 << 41));
+}
+
+#[test]
+fn each_check_alone_rejects_at_its_limit() {
+    let far = range(1 << 30, MIN_DATA_SECTORS);
+    let big = 1 << 40;
+    // First sector.
+    assert!(accepted(range(34, MIN_STORE_SECTORS), far, big));
+    assert!(!accepted(range(33, MIN_STORE_SECTORS), far, big));
+    let store = range(1 << 30, MIN_STORE_SECTORS);
+    assert!(accepted(store, range(34, MIN_DATA_SECTORS), big));
+    assert!(!accepted(store, range(33, MIN_DATA_SECTORS), big));
+    // Length.
+    assert!(accepted(range(34, MIN_STORE_SECTORS + 1), far, big));
+    assert!(!accepted(range(34, MIN_STORE_SECTORS - 1), far, big));
+    assert!(accepted(STORE, range(1 << 30, 4096), big));
+    assert!(!accepted(STORE, range(1 << 30, 4095), big));
+    // End of the disk, for each partition as the last one.
+    let near = range(34, MIN_DATA_SECTORS);
+    assert!(accepted(STORE, far, far.first + far.count));
+    assert!(!accepted(STORE, far, far.first + far.count - 1));
+    assert!(accepted(store, near, store.first + store.count));
+    assert!(!accepted(store, near, store.first + store.count - 1));
+    // Overlap by one sector from both sides, and one inside the other.
+    assert!(!accepted(STORE, range(DATA.first - 1, 4096), big));
+    let after = near.first + near.count;
+    assert!(accepted(range(after, MIN_STORE_SECTORS), near, big));
+    assert!(!accepted(range(after - 1, MIN_STORE_SECTORS), near, big));
+    assert!(!accepted(STORE, range(STORE.first + 100, 4096), big));
+    assert!(!accepted(
+        range(5000, MIN_STORE_SECTORS),
+        range(34, big / 2),
+        big
+    ));
+    assert!(!accepted(STORE, STORE, big));
+}
+
+#[test]
+fn overflow_rejects() {
+    let max = u64::MAX;
+    // The sum is 2^64 - 1 for the first pair and 2^64 or more for the others.
+    assert!(accepted(STORE, range(max - 4096, 4096), max));
+    for data in [
+        range(max - 4095, 4096),
+        range(max, 4096),
+        range(max, max),
+        range(DATA.first, max),
+        range(DATA.first, max - DATA.first + 1),
+    ] {
+        assert!(!accepted(STORE, data, max), "{data:?}");
+    }
+    let near = range(34, MIN_DATA_SECTORS);
+    for store in [
+        range(max - MIN_STORE_SECTORS + 1, MIN_STORE_SECTORS),
+        range(max, max),
+        range(8192, max),
+    ] {
+        assert!(!accepted(store, near, max), "{store:?}");
+    }
+}
+
+#[test]
+fn only_absent_and_exact_records_are_unavailable() {
+    assert_eq!(Disk::decode(&[0; DISK_SIZE]), Unavailable);
+    for disk in [Unavailable, TIGHT, Rejected] {
+        assert_eq!(Disk::decode(&disk.to_bytes()), disk);
+    }
+    // Without its magic or with stray values it is a damaged record.
+    for at in 0..DISK_SIZE {
+        let mut bytes = Unavailable.to_bytes();
+        bytes[at] ^= 0x80;
+        assert_eq!(Disk::decode(&bytes), Rejected, "byte {at}");
+        let mut bytes = [0; DISK_SIZE];
+        bytes[at] = 1;
+        assert_eq!(Disk::decode(&bytes), Rejected, "byte {at}");
+    }
+}
+
+#[test]
+fn every_altered_byte_rejects_or_only_enlarges_the_disk() {
+    let good = TIGHT.to_bytes();
+    for at in 0..DISK_SIZE {
+        for flip in 1..=u8::MAX {
+            let mut bytes = good;
+            bytes[at] ^= flip;
+            let disk = Disk::decode(&bytes);
+            if at < 48 || bytes[at] < good[at] {
+                assert_eq!(disk, Rejected, "byte {at} ^ {flip}");
+                continue;
+            }
+            // The record has no checksum; a larger disk moves no range.
+            let Captured {
+                store,
+                data,
+                sectors,
+            } = disk
+            else {
+                panic!("byte {at} ^ {flip}");
+            };
+            assert_eq!((store, data), (STORE, DATA));
+            assert!(sectors > SECTORS);
+        }
+    }
+}
+
+#[test]
+fn record_layout_is_fixed() {
+    assert_eq!((DISK_OFFSET, DISK_SIZE), (480, 56));
+    let bytes = TIGHT.to_bytes();
+    assert_eq!(bytes[..16], *b"BOSDISK\0\x01\0\x38\0\x01\0\0\0");
+    for (at, word) in [
+        (16, STORE.first),
+        (24, STORE.count),
+        (32, DATA.first),
+        (40, DATA.count),
+        (48, SECTORS),
+    ] {
+        assert_eq!(bytes[at..at + 8], word.to_le_bytes());
+    }
+}

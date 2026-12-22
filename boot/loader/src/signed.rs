@@ -21,7 +21,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{session::image_name, trial::TrialHandoff};
+use boot_protocol::{disk::Disk, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{arch::asm, ffi::c_void, ptr};
@@ -87,6 +87,8 @@ const fn utf16<const N: usize>(ascii: &[u8; N]) -> [u16; N] {
 struct Store {
     protocol: *mut block_io::Protocol,
     media_id: u32,
+    #[cfg(feature = "product-boot-test")]
+    handle: efi::Handle,
 }
 
 impl Store {
@@ -219,6 +221,8 @@ fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
         let store = Store {
             protocol,
             media_id: media.media_id,
+            #[cfg(feature = "product-boot-test")]
+            handle,
         };
         if store.read(sector, 1, scratch).is_err() {
             continue;
@@ -389,9 +393,9 @@ struct Context {
     result: Result<Loaded>,
 }
 
-/// Bytes of the verified image in the file buffer, the trial it starts, and its
-/// name in the session record.
-type Loaded = (usize, Option<TrialHandoff>, u64);
+/// Bytes of the verified image in the file buffer, the trial it starts, its name
+/// in the session record, and the disk record of the product path.
+type Loaded = (usize, Option<TrialHandoff>, u64, Option<Disk>);
 
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
@@ -401,7 +405,7 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     let fw = unsafe { &*context.fw };
     #[cfg(not(feature = "product-boot-test"))]
     let selected = select(fw, context.device, context.scratch, context.file_address)
-        .map(|(length, image)| (length, None, image));
+        .map(|(length, image)| (length, None, image, None));
     #[cfg(feature = "product-boot-test")]
     // SAFETY: Like the firmware handle, it outlives `load` and is not written.
     let session = unsafe { &*context.session }.as_ref();
@@ -607,6 +611,7 @@ fn product(
     let Some(store) = locate(fw, scratch)? else {
         fail(b"NO_STORE");
     };
+    let disk = super::disk::find(fw, store.handle);
     let header = header(&store, scratch);
     let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     if cfg!(feature = "product-cut-test") {
@@ -803,7 +808,7 @@ fn product(
             serial::exit(0x11);
         }
         serial::write(b"BOOT:SIGNED:OK\n");
-        return Ok((length, trial, id));
+        return Ok((length, trial, id, Some(disk)));
     }
 }
 
