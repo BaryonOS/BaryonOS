@@ -3780,7 +3780,56 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         return;
     }
     let request = r.lanes[index].policy.request().unwrap();
-    if r.lanes[index].policy.timeout(now) {
+    // Fixtures withhold observation of a completion until the real deadline.
+    #[allow(unused_mut)]
+    let mut held = false;
+    #[cfg(any(
+        feature = "test-volume-o13-latch",
+        feature = "test-volume-o13-latch-0x44",
+        feature = "test-volume-o13-offline"
+    ))]
+    {
+        held |= index == 1
+            && r.device_ops[1][0] == 1
+            && matches!(request.operation, Operation::Read { .. });
+    }
+    #[cfg(feature = "test-volume-o13-latch-0x44")]
+    {
+        held |= index == 1 && request.operation == (Operation::Write { sector: 35 });
+    }
+    #[cfg(feature = "native-system-power")]
+    {
+        held |= power_track().hold;
+    }
+    #[cfg(feature = "test-volume-k5")]
+    {
+        held |= k5_test::holding(index);
+    }
+    #[cfg(feature = "native-system-power")]
+    let injection = if power_track().io_error { 10 } else { 0 };
+    #[cfg(feature = "test-volume-o13-latch")]
+    let injection = latch_test::injection(r, index, request.operation);
+    #[cfg(feature = "test-volume-o13-latch-0x44")]
+    let injection = if index == 1 && request.operation == (Operation::Write { sector: 37 }) {
+        20 // Local snapshot only: two used bytes instead of the WRITE status byte.
+    } else {
+        0
+    };
+    #[cfg(not(any(
+        feature = "native-system-power",
+        feature = "test-volume-o13-latch",
+        feature = "test-volume-o13-latch-0x44"
+    )))]
+    let injection = 0;
+    // Poll before judging the deadline: ticks advance in batches, so a
+    // completion already in the used ring must not be counted as a timeout.
+    let completion = if held {
+        Ok(None)
+    } else {
+        device_access();
+        r.lanes[index].device.as_mut().unwrap().poll(injection)
+    };
+    if matches!(&completion, Ok(None)) && r.lanes[index].policy.timeout(now) {
         r.timeouts += 1;
         block_timeout_diagnostic(
             &request,
@@ -3822,46 +3871,6 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         }
         return;
     }
-    // The timeout fixture also withholds observation until the real deadline.
-    #[cfg(any(
-        feature = "test-volume-o13-latch",
-        feature = "test-volume-o13-latch-0x44",
-        feature = "test-volume-o13-offline"
-    ))]
-    if index == 1 && r.device_ops[1][0] == 1 && matches!(request.operation, Operation::Read { .. })
-    {
-        return;
-    }
-    #[cfg(feature = "test-volume-o13-latch-0x44")]
-    if index == 1 && request.operation == (Operation::Write { sector: 35 }) {
-        return;
-    }
-    #[cfg(feature = "native-system-power")]
-    if power_track().hold {
-        return;
-    }
-    #[cfg(feature = "test-volume-k5")]
-    if k5_test::holding(index) {
-        return;
-    }
-    #[cfg(feature = "native-system-power")]
-    let injection = if power_track().io_error { 10 } else { 0 };
-    #[cfg(feature = "test-volume-o13-latch")]
-    let injection = latch_test::injection(r, index, request.operation);
-    #[cfg(feature = "test-volume-o13-latch-0x44")]
-    let injection = if index == 1 && request.operation == (Operation::Write { sector: 37 }) {
-        20 // Local snapshot only: two used bytes instead of the WRITE status byte.
-    } else {
-        0
-    };
-    #[cfg(not(any(
-        feature = "native-system-power",
-        feature = "test-volume-o13-latch",
-        feature = "test-volume-o13-latch-0x44"
-    )))]
-    let injection = 0;
-    device_access();
-    let completion = r.lanes[index].device.as_mut().unwrap().poll(injection);
     // The injection applies only to an observed used-ring advance.
     #[cfg(feature = "native-system-power")]
     if !matches!(&completion, Ok(None)) {
