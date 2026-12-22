@@ -28,6 +28,14 @@ def transcript():
 
 
 class DesktopQuantum(unittest.TestCase):
+    def test_result_pixels_are_taken_only_after_they_stop_changing(self):
+        started, torn, result = b"started", b"torn", b"result"
+        frames = iter([started, torn, result, result, b"later"])
+        self.assertEqual(runner.settled(lambda: next(frames), runner.time.monotonic() + 60, pause=0), result)
+        endless = iter(range(10**9))
+        with self.assertRaisesRegex(TimeoutError, "kept changing"):
+            runner.settled(lambda: next(endless), runner.time.monotonic() + 0.05, pause=0)
+
     def test_complete_pid_pair_and_session_lifetime_are_required(self):
         raw = transcript()
         self.assertEqual([run["JOB_TICKS"] for run in runner.validate_serial(raw, 0)], [100, 100])

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "9b2cb7e11107329f9aa0b7fb6d8ed4f57ebca3f4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/host-quality-speed",
+  "task": "Shorten the host-quality Python step: count repeated frame rows once and run tools/tests in two lanes (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The same 2438 tools tests run, in two lanes instead of one, and two pixel checks give identical results with less work. No criterion or acceptance requirement changes."
+}

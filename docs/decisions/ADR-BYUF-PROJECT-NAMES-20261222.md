@@ -1,6 +1,6 @@
 # ADR-BYUF-PROJECT-NAMES-20261222 — The name of a protected file is sealed inside it
 
-**Status:** Proposed on 22 December 2026 for Builder's review, with the implementation. Builder agreed to the record, its binding and the replacing commit on the same day.
+**Status:** Accepted. Builder approved this record and its implementation on 22 December 2026 ([#1552](https://github.com/BaryonOS/BaryonOS/pull/1552)).
 
 **Decision:** The name of a project is one more encrypted record of its own file. The volume stores only the neutral name `protected-<object>.byuf`. A rename stores a new version in the place of the current one.
 
