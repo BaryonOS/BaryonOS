@@ -834,6 +834,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        self.read_stored(object, expected)
+    }
+
+    fn read_stored(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         let stat = self.session.stat(object)?;
         if expected.is_some_and(|revision| stat.revision != revision) {
             return Err(Error::Conflict);
@@ -871,6 +875,47 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.buffers.original[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.place(object, &stat, stat.length);
         Ok(())
+    }
+
+    /// Go on over a new endpoint pair. The draft stays, and so does the unknown
+    /// result of its last save, until `settle`.
+    pub fn reconnect(&mut self, session: VolumeSession<T>) {
+        let _ = self.close();
+        self.session = session;
+        self.uncertain &= self.loaded.is_some();
+    }
+
+    /// Read the stored document again and compare it with the draft. After
+    /// `Ok` the draft is clean when these bytes are stored, and dirty when the
+    /// loaded revision is still the stored one. Any other content is a
+    /// Conflict. Writes nothing and never changes the draft.
+    pub fn settle(&mut self) -> Result<(), Error> {
+        self.idle()?;
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stored = match self.read_stored(loaded.object, None) {
+            // The draft fits, so this is not the draft.
+            Err(Error::ContentTooLarge) => None,
+            stat => Some(stat?),
+        };
+        self.uncertain = false;
+        match stored {
+            Some(stat)
+                if self.buffers.staging[..stat.length] == self.buffers.draft[..loaded.length] =>
+            {
+                self.buffers.original.copy_from_slice(self.buffers.draft);
+                self.place(loaded.object, &stat, stat.length);
+                Ok(())
+            }
+            Some(stat) if stat.revision == loaded.revision => Ok(()),
+            _ => {
+                self.conflict = true;
+                Err(Error::Conflict)
+            }
+        }
     }
 
     fn place(&mut self, object: u64, stat: &Stat, length: usize) {
@@ -1454,6 +1499,15 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             .exchange(&h, &[])
             .map(drop)
             .map_err(stale_is_conflict)
+    }
+
+    /// End the right of document app `app`. An app can end only its own.
+    pub fn end_in_app(&mut self, app: usize) -> Result<(), Error> {
+        self.idle()?;
+        let base = (self.session.domain * PER_DOMAIN) as u64;
+        let mut h = self.session.header(wire::END_GRANT, base)?;
+        h.aux = app as u64;
+        self.session.exchange(&h, &[]).map(drop)
     }
 
     fn change_closed(

@@ -33,6 +33,9 @@ the existing volume and remains an open product limit for the full test release.
 | `save()` | Unchanged draft: no IPC. Otherwise BEGIN, APPEND chunks of at most 160 bytes and COMMIT with loaded revision. Only a validated COMMIT ACK marks the local baseline clean. |
 | `begin_save`, `save_next` | Same path with at most one APPEND or COMMIT per `save_next`. App handles input, progress and cancellation between these steps. Every exchange has a bounded poll budget. |
 | `cancel_save()` | ABORT on the same upload ID. No COMMIT, no draft loss. Saving after cancellation is a new explicit user action. |
+| `end_in_app(app)` | END_GRANT for that document app. An app can end only its own right. The loaded document stays. |
+| `reconnect(session)` | Continues over a new endpoint pair and closes the old one. The draft stays, and so does an unknown save result. |
+| `settle()` | Reads the stored document again and compares it with the draft; writes nothing. Stored bytes equal to the draft: clean at that revision. Loaded revision still current: not saved, the draft stays dirty. Anything else: `Conflict`. |
 | `metadata()` | Returns current STAT including type, labels, collection and version history. Never silently replaces the loaded CAS baseline. |
 | `list(out)` | Paged LIST of own domain. Only a complete list with the same domain clock is published into `out`. |
 | `discard_changes()` | Restores only the last loaded/confirmed local baseline; a new unsaved object is released locally. Does not silently resolve uncertainty or conflict. |
@@ -105,9 +108,10 @@ A new SDK session or arbitrary other BEGIN must not silently remove that block.
   automatic merge or overwrite.
 - On loss or tampering of the COMMIT ACK, `Unknown` or another uncertain COMMIT
   outcome, the draft remains dirty and the session becomes permanently
-  `Uncertain`. Local discard does not remove this state either. Retain desired
-  draft bytes and use a new session only after independent service recovery
-  and new grants; read actual storage before a deliberate subsequent change.
+  `Uncertain`. Local discard does not remove this state either. Only new
+  endpoints (`reconnect`) followed by `settle`, which reads actual storage,
+  end it. Otherwise retain desired draft bytes and use a new session only
+  after independent service recovery and new grants.
 - A canonical `Io` during data/precommit I/O is a definite abort under the
   existing volume contract. It retains draft and previous revision; they
   are not incorrectly marked saved. Revocation through the actual capability
