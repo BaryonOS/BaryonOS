@@ -15,6 +15,7 @@ repository. The rules are in [`AGENTS.md`](AGENTS.md). Client-specific files suc
 3. [Current project status](../PROJECT-STATE.md)
 4. [CI contract](../CI-CONTRACT.md)
 5. [[ci-verification-route]]
+6. [Editorial standard for public content](../EDITORIAL-STANDARD.md)
 
 ---
 

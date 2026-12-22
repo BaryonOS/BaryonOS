@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "8b12b98e2c5c540ca5c168ced950894bc68b5d64",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/editorial-voice",
+  "task": "Record the editorial standard for public content and the division between website design and website implementation.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only: a writing standard for the websites, wikis and user documentation of both products, and the rule that the design workstream owns the appearance of the websites. No product behaviour changed and no criterion gained evidence."
+}
