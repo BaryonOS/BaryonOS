@@ -7,7 +7,7 @@
  "basis": {
   "native": "7e4fa57648c545594bd90574becddc4834836cce, read from source and documents, not run again. A second AI review read all entries and checked part of the claims with targeted searches; it is no human audit",
   "design": "Horizon 1.6, revised issue of 22 December 2026, read from source. Read, not operated. Settings entries have a browser test by the designer; several use sample data. Browser evidence only",
-  "literature": "References were checked and abstracts were read, not the full papers, except roesner2012, which was read in full. For wootters1982, kelley2010, wei2011 and wcag233 no abstract was read. bier1993 links to a later reprint and kelley2010 to a technical report. Read the full paper before a final decision depends on it. For the concepts that needed more research, the abstract and the passages with method, results and limits were read for bardram2019, chen2025, eberz2018, georgiev2022, harrison1996, kobsa2004, kohno2015, kurtenbach1993, kurtenbach1994 and martinovic2012; only the abstract for kaifosh2025 and sawyer2020; only a search summary of the abstract for czerwinski1999, jones1986 and primacpp2025. For the concepts that needed more research, the abstract and the passages with method, results and limits were read for bardram2019, chen2025, eberz2018, georgiev2022, harrison1996, kobsa2004, kohno2015, kurtenbach1993, kurtenbach1994 and martinovic2012; only the abstract for kaifosh2025 and sawyer2020; only a search summary of the abstract for czerwinski1999, jones1986 and primacpp2025."
+  "literature": "References were checked and abstracts were read, not the full papers, except roesner2012, which was read in full. For wootters1982, kelley2010, wei2011 and wcag233 no abstract was read. bier1993 links to a later reprint and kelley2010 to a technical report. Read the full paper before a final decision depends on it. For the concepts that needed more research, the abstract and the passages with method, results and limits were read for bardram2019, chen2025, eberz2018, georgiev2022, harrison1996, kobsa2004, kohno2015, kurtenbach1993, kurtenbach1994 and martinovic2012; only the abstract for kaifosh2025 and sawyer2020; only a search summary of the abstract for czerwinski1999, jones1986 and primacpp2025."
  },
  "terms": {
   "fits_vision": [
@@ -77,10 +77,6 @@
     "jones1986",
     "czerwinski1999",
     "bardram2019",
-    "kobsa2004",
-    "jones1986",
-    "czerwinski1999",
-    "bardram2019",
     "kobsa2004"
    ]
   },
@@ -108,9 +104,6 @@
     "findlater2004",
     "callahan1988",
     "bier1993",
-    "kurtenbach1993",
-    "kurtenbach1994",
-    "chen2025",
     "kurtenbach1993",
     "kurtenbach1994",
     "chen2025"
@@ -157,10 +150,6 @@
     "kaifosh2025",
     "martinovic2012",
     "eberz2018",
-    "georgiev2022",
-    "kaifosh2025",
-    "martinovic2012",
-    "eberz2018",
     "georgiev2022"
    ]
   },
@@ -168,8 +157,6 @@
    "risks": "Transfer to the wrong device; stale state shown as current",
    "cost": "Network and encryption; needs pairing first",
    "sources": [
-    "kohno2015",
-    "primacpp2025",
     "kohno2015",
     "primacpp2025"
    ]
@@ -179,8 +166,6 @@
    "cost": "Effects cost graphics time on every frame; static forms do not",
    "sources": [
     "wcag233",
-    "sawyer2020",
-    "harrison1996",
     "sawyer2020",
     "harrison1996"
    ]
