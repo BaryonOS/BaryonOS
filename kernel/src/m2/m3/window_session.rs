@@ -35,6 +35,9 @@ mod assist;
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_silence.rs"]
+pub(super) mod silence;
 
 const INIT: usize = 0;
 const KEY: usize = 1;
@@ -1436,6 +1439,8 @@ pub(super) fn poll(s: &mut State) {
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "native-window-session-net")]
+    silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(feature = "test-window-session-projects")]

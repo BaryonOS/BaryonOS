@@ -377,9 +377,11 @@ class ProductCases(unittest.TestCase):
         display = shown(3, 2)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
+        loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
+        hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
         alone = start + shown(1, 1)
         for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
-                                 ("service-limit", off),
+                                 ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display), ("display-app-hang", alone),
                                  ("start-app-hang", start + shown(2, 1))):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
@@ -388,6 +390,10 @@ class ProductCases(unittest.TestCase):
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
+                ("service-hang", start + loops), ("service-hang", hang + b"SERVICE:SILENT:%020d\n" % 3),
+                ("service-hang", hang + stored(1)), ("service-hang", hang.replace(b"SILENT:3:100", b"SILENT:3:50")),
+                ("service-hang", hang.replace(b"RECOVERY:T0:%020d\n" % 3, b"")),
+                ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
                 ("display-app-hang", start + shown(0, 1)), ("start-app-hang", alone),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
@@ -409,6 +415,10 @@ class ProductCases(unittest.TestCase):
         for bad in (good[:-1], good[:40] + b"\x01" + good[41:], sealed(0, bytes(entry)), sealed(41, b"")):
             with self.assertRaises(ValueError):
                 incident_log.decode(bad)
+        # A run without any incident: the volume has no place for the log yet.
+        for objects in ([], [{"object": incident_log.OBJECT, "present": False}]):
+            with patch.object(incident_log.volume_disk, "analyse", return_value={"objects": objects}):
+                self.assertEqual(incident_log.read(b""), [])
 
     def test_a_replacement_asks_for_the_previous_address_and_never_searches(self):
         def message(kind: int, requested: bool, server: bool, source: bytes = b"\x00\x44") -> bytes:
