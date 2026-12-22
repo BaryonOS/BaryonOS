@@ -11,7 +11,7 @@ keyring-core = {path="../../../services/keyring"}
 zeroize = {version="=1.9.2",features=["alloc"]}
 blake3 = {version="=1.8.9",default-features=false,features=["pure","std"]}
 tar = {optional=true,version="=0.4.47",default-features=false}
-zstd = {optional=true,version="=0.13.6",default-features=false}
+zstd = {optional=true,version="=0.14.5",default-features=false}
 [features]
 scalar=["blake3/no_avx2","blake3/no_avx512","blake3/no_sse2","blake3/no_sse41","blake3/no_neon"]
 comparison=["dep:tar","dep:zstd"]
