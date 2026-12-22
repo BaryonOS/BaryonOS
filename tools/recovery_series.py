@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Run one planned recovery-time series of the network service and record only facts.
+
+PLAN and RUNS have the format of recovery_report.py, which judges the result.
+First build `test-window-session-net-recovery` and let
+`run_window_session_net.py --case service-fault` pass: the series repeats the QEMU
+command of that report with another fault, on a fresh disk and fresh firmware variables.
+
+  injection  "exit" or "invalid-instruction", or the same with "-repeated" for a fault
+             in every replacement (expected "limited")
+  T0..T4     host monotonic time at which these serial lines arrive: RECOVERY:T0,
+             WINDOW:FAULT_SLOT or EXIT_SLOT, SERVICE:RESTART_SLOT, the new NIC record, the new lease
+
+The lease stands for the first correct answer; no client request is made. Other tasks
+and saves are not checked, so tasks are 0 of 0 and lost_confirmed is null.
+"""
+from __future__ import annotations
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+from pathlib import Path
+import queue
+import random
+import re
+import selectors
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from common import BUILD, sha256_bytes
+import network_slirp_oracle as slirp
+from run_network_dhcp import require_user_namespace
+import run_window_session_net as net
+import volume_disk
+
+SLOT = 8
+KINDS = {"exit": 0, "invalid-instruction": 1}
+# Before the fault: start plus the latest injection tick. After it: ten times the 5 s target.
+START_S, RECOVERY_S = 90, 50
+TICKS = (1000, 3000)
+FAILURE = net.FAILURE
+
+
+def fault(seed: int, case: dict, run: int) -> str:
+    """The fw_cfg fault plan; the moment follows from the seed, the case and the run alone."""
+    injection = case["injection"]
+    repeated = injection.endswith("-repeated")
+    kind = KINDS[injection.removesuffix("-repeated")]
+    tick = random.Random(f"{seed}/{case['case']}/{run}").randint(*TICKS)
+    return f"{SLOT} {kind} {tick} {9 if repeated else 1}"
+
+
+class Points:
+    """Turns timed serial lines of one start into the points and the outcome."""
+
+    def __init__(self):
+        self.times: dict[str, int] = {}
+        self.outcome = None
+        self.replacements = 0
+
+    def line(self, text: bytes, now: int) -> None:
+        match = re.fullmatch(rb"([A-Z0-9:_]+):(\d+)\r?\n", text)
+        if match is None or self.outcome:
+            return
+        name, value = match[1], int(match[2])
+        if name == b"RECOVERY:T0" and value == SLOT:
+            self.times.setdefault("T0", now)
+        elif "T0" not in self.times:
+            return
+        elif name in (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT") and value == SLOT:
+            self.times.setdefault("T1", now)
+        elif name == b"SERVICE:RESTART_SLOT" and value == SLOT:
+            self.times.setdefault("T2", now)
+            self.replacements += 1
+            self.times.pop("T3", None)
+        elif name == b"SERVICE:LIMIT" and value == SLOT:
+            self.times.pop("T3", None)
+            self.outcome = "limited"
+        elif name == b"NET:STATUS:NIC" and value == 1 and "T2" in self.times:
+            self.times.setdefault("T3", now)
+        elif name == b"NET:STATUS:LEASES" and value > 0 and "T3" in self.times:
+            self.times["T4"] = now
+            self.outcome = "recovered"
+
+
+def busy(cores: list[int]) -> int:
+    """Busy clock ticks of these cores since the host started."""
+    wanted = {f"cpu{core}" for core in cores}
+    rows = [line.split() for line in Path("/proc/stat").read_text().splitlines()]
+    return sum(sum(map(int, r[1:9])) - int(r[4]) - int(r[5]) for r in rows if r[0] in wanted)
+
+
+def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: Path) -> dict:
+    with tempfile.TemporaryDirectory(prefix="recovery-", dir=BUILD / "run") as name:
+        directory = Path(name)
+        shutil.copytree(base["directory"] / "esp", directory / "esp")
+        for rom in ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom"):
+            shutil.copyfile(base["directory"] / rom, directory / rom)
+        shutil.copyfile(net.firmware()[1], directory / "OVMF_VARS.fd")
+        volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(base["feature"]))
+        command = ["taskset", "-c", ",".join(map(str, cores)), *base["command"]]
+        command[command.index("file:serial.txt")] = "stdio"
+        command[base["fault"] + 3] = "name=opt/baryonos/fault,string=" + fault(seed, case, run)
+        points, log, rest = Points(), bytearray(), b""
+        cause = None
+        before, began = busy(cores), time.monotonic()
+        with (directory / "stderr.txt").open("wb") as stderr:
+            process = subprocess.Popen(command, cwd=directory, env=net.environment(), stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.PIPE, stderr=stderr)
+            try:
+                with selectors.DefaultSelector() as selector:
+                    selector.register(process.stdout, selectors.EVENT_READ)
+                    while points.outcome is None:
+                        t0 = points.times.get("T0")
+                        end = began + START_S if t0 is None else t0 / 1e9 + RECOVERY_S
+                        if time.monotonic() >= end:
+                            cause = "no-fault" if t0 is None else "timeout"
+                            break
+                        if not selector.select(max(0, end - time.monotonic())):
+                            continue
+                        data = os.read(process.stdout.fileno(), 65536)
+                        now = time.monotonic_ns()
+                        if not data:
+                            cause = "ended"
+                            break
+                        log += data
+                        *lines, rest = (rest + data).splitlines(keepends=True)
+                        if rest.endswith(b"\n"):
+                            lines, rest = [*lines, rest], b""
+                        for line in lines:
+                            points.line(line, now)
+                        if FAILURE.search(b"".join(lines)):
+                            points.outcome, cause = None, "kernel-failure"
+                            break
+                total = busy(cores) - before
+            finally:
+                process.kill()
+                # Processor time of this child alone; /proc here shows the process numbers of the host.
+                _, status, usage = os.wait4(process.pid, 0)
+                process.returncode = os.waitstatus_to_exitcode(status)
+                process.stdout.close()
+    second = os.sysconf("SC_CLK_TCK")
+    elapsed, own = (time.monotonic() - began) * second * len(cores), (usage.ru_utime + usage.ru_stime) * second
+    if cause is None and points.replacements > 1 and points.outcome == "recovered":
+        cause = "repeated-replacement"
+    (logs / f"{case['case']}-{run}.txt").write_bytes(log)
+    return {"case": case["case"], "run": run, "outcome": points.outcome or "stopped", "times": points.times,
+            "cause": cause, "lost_confirmed": None, "tasks_ok": 0, "tasks_total": 0,
+            "foreign_load": round(min(1, max(0, total - own) / elapsed), 6), "log_sha256": sha256_bytes(bytes(log))}
+
+
+def load_base(plan: dict) -> dict:
+    """The passed single run of this exact kernel, whose command is repeated."""
+    manifest = net.validate_build(net.source_hash(), "service-fault")
+    if manifest["kernel"]["sha256"] != plan["kernel_sha256"]:
+        raise ValueError("the plan is for another kernel")
+    report = json.loads((BUILD / net.report_name("service-fault")).read_text(encoding="utf-8"))
+    if report["passed"] is not True or report["source_sha256"] != manifest["source_sha256"]:
+        raise ValueError("run_window_session_net.py --case service-fault must pass on this build first")
+    if ("kvm" in report["command"]) != (plan["hardware_class"] == "vm-kvm") or plan["hardware_class"] == "physical":
+        raise ValueError("the plan is for another hardware class")
+    fault_at = next(i for i, arg in enumerate(report["command"]) if arg.startswith("name=opt/baryonos/fault,"))
+    return {"command": report["command"], "fault": fault_at, "feature": report["feature"],
+            "directory": BUILD / report["run_directory"]}
+
+
+def check_cases(plan: dict) -> None:
+    for case in plan["cases"]:
+        repeated = case["injection"].endswith("-repeated")
+        if (case["component"] != "network" or case["injection"].removesuffix("-repeated") not in KINDS
+                or case["load"] != "idle" or case["storage_check"]
+                or case["expected"] != ("limited" if repeated else "recovered")):
+            raise ValueError(f"this runner cannot perform case {case['case']}")
+
+
+def series(plan_path: Path, runs_path: Path, cores: list[int], per_run: int) -> None:
+    raw = plan_path.read_bytes()
+    plan = json.loads(raw)
+    check_cases(plan)
+    base = load_base(plan)
+    logs = runs_path.with_suffix(".logs")
+    logs.mkdir()
+    todo = [(case, run) for case in plan["cases"] for run in range(1, case["runs"] + 1)]
+    # Mixed order, so that a slow change of the host does not fall on one case.
+    random.Random(plan["seed"]).shuffle(todo)
+    groups: queue.SimpleQueue = queue.SimpleQueue()
+    count = len(cores) // per_run
+    for i in range(count):
+        groups.put(cores[i * per_run:(i + 1) * per_run])
+
+    def one(item):
+        group = groups.get()
+        try:
+            return start(item[0], item[1], plan["seed"], base, group, logs)
+        finally:
+            groups.put(group)
+
+    with runs_path.open("x", encoding="utf-8") as out, ThreadPoolExecutor(count) as pool:
+        out.write(json.dumps({"format": "recovery-runs", "version": 1, "plan_sha256": sha256_bytes(raw)}) + "\n")
+        for result in pool.map(one, todo):
+            out.write(json.dumps(result) + "\n")
+            out.flush()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("plan", type=Path)
+    parser.add_argument("runs", type=Path, help="new file; raw logs go to a directory beside it")
+    parser.add_argument("--cores", type=lambda t: [int(c) for c in t.split(",")], required=True,
+                        help="host cores for the series, such as 8,9,10,11")
+    parser.add_argument("--cores-per-run", type=int, default=2)
+    parser.add_argument("--inside", nargs="+", help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if not 0 < args.cores_per_run <= len(args.cores) or len(set(args.cores)) != len(args.cores):
+        parser.error("too few or repeated cores")
+    if args.inside:
+        net.require_isolation(args.inside)
+        series(args.plan, args.runs, args.cores, args.cores_per_run)
+        return 0
+    require_user_namespace()
+    return subprocess.run(["unshare", "--user", "--map-root-user", "--net", "--mount", "--propagation", "private",
+                           "--pid", "--fork", "--kill-child", "--", sys.executable, "-B", str(Path(__file__).resolve()),
+                           str(args.plan.resolve()), str(args.runs.resolve()), "--cores",
+                           ",".join(map(str, args.cores)), "--cores-per-run", str(args.cores_per_run),
+                           "--inside", *slirp.namespace_ids()], check=False).returncode
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
