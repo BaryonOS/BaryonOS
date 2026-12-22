@@ -1,11 +1,11 @@
-//! The TEST client in place of Files. The text follows from the revision
-//! alone, so any boot can check what an earlier boot or a power cut left.
+//! The TEST client in place of Files. The name says which text belongs to the
+//! stored revision, so any boot can check what an earlier boot or a power cut
+//! left: revision n is `Saved n` with text n, or `Renamed n` with text n - 1.
 use alloc::{format, string::String, vec::Vec};
-use byuf_service::wire::{op, part, Header, Status, DATA, HEADER};
+use byuf_service::wire::{op, part, Header, Listed, Status, DATA, HEADER};
 
-/// Fixed object of the first document domain. No other program of the TEST
-/// profile may use it.
-pub const OBJECT: u64 = 5;
+/// First object of the project domain.
+pub const OBJECT: u64 = 24;
 /// Startup words with the result.
 pub const FOUND: u64 = 480;
 pub const SAVED: u64 = 488;
@@ -64,26 +64,31 @@ impl<L: Link> Client<'_, L> {
         self.call(h, data)?.ok()
     }
     fn save(&mut self, revision: u64) -> Option<()> {
-        for (part, data) in [
-            (part::MARKDOWN, text(revision).as_bytes()),
-            (part::INDEX, b"revision\t1\n"),
-        ] {
-            for (i, chunk) in data.chunks(DATA).enumerate() {
-                let h = Header {
-                    part,
-                    total: data.len() as u32,
-                    offset: (i * DATA) as u32,
-                    ..of(op::PUT)
-                };
-                self.must(h, chunk)?;
-            }
+        let data = text(revision);
+        for (i, chunk) in data.as_bytes().chunks(DATA).enumerate() {
+            let h = Header {
+                part: part::MARKDOWN,
+                total: data.len() as u32,
+                offset: (i * DATA) as u32,
+                ..of(op::PUT)
+            };
+            self.must(h, chunk)?;
         }
-        self.must(of(op::SAVE), b"")?;
+        self.name("Saved", revision)
+    }
+    /// Store what was sent under a name with the new revision.
+    fn name(&mut self, word: &str, revision: u64) -> Option<()> {
+        self.must(of(op::SAVE), format!("{word} {revision}").as_bytes())?;
         (self.revision == revision).then_some(())
     }
-    /// The stored text must be exactly the text of the open revision.
+    /// The stored text must be exactly the one that belongs to the name.
     fn check(&mut self) -> Option<()> {
-        let expected = text(self.revision);
+        let (_, listed) = self.exact(at(op::LIST), b"")?.ok()?;
+        let (_, name) = Listed::decode(&listed)?;
+        let expected = [("Saved", 0), ("Renamed", 1)]
+            .iter()
+            .find(|(word, _)| name == format!("{word} {}.byuf", self.revision).as_bytes())
+            .map(|(_, older)| text(self.revision - older))?;
         let mut all: Vec<u8> = Vec::new();
         loop {
             let h = Header {
@@ -160,7 +165,7 @@ pub fn run(link: &mut impl Link) -> Result<u64, u64> {
         ..current
     };
     c.refused(stale, Status::Stale).ok_or(15u64)?;
-    // Without the trusted shell nobody can approve a restore or an export.
+    // Without the trusted shell nobody can approve a restore.
     let restore = Header {
         part: 0,
         op: op::RESTORE,
@@ -171,6 +176,8 @@ pub fn run(link: &mut impl Link) -> Result<u64, u64> {
 
     let next = c.revision + 1;
     c.save(next).ok_or(17u64)?;
+    let next = next + 1;
+    c.name("Renamed", next).ok_or(23u64)?;
     c.link.report(SAVED, next);
     c.must(of(op::CLOSE), b"").ok_or(18u64)?;
     c.must(at(op::OPEN), b"").ok_or(19u64)?;

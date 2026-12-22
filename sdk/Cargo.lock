@@ -77,6 +77,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "byuf-client"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-sdk-runtime",
+]
+
+[[package]]
 name = "byuf-project"
 version = "1.1.0-rc.1"
 dependencies = [
@@ -97,6 +104,7 @@ name = "byuf-service"
 version = "0.1.0"
 dependencies = [
  "baryon-format",
+ "byuf-client",
  "byuf-project",
  "capability-core",
  "keyring-core",
@@ -469,6 +477,7 @@ dependencies = [
 name = "nieuw-os-document-session"
 version = "0.1.0"
 dependencies = [
+ "byuf-client",
  "capability-core",
  "catalog-core",
  "nieuw-os-catalog-client",

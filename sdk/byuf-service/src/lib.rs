@@ -4,9 +4,9 @@
 //! (ADR-BYUF-PROJECT-SERVICE-20261222). One client, one open project, and the
 //! trusted shell that confirms a restore. The process around this crate owns the endpoints, the wait loop and restarts.
 extern crate alloc;
-pub mod wire;
+pub use byuf_client::wire;
 
-use alloc::string::String;
+use alloc::{string::String, vec::Vec};
 use baryon_format::{Bytes, Error as Format};
 use byuf_project::{file_name, Broker, Error, Part, Parts, RecoveryGrant, MAX_BYTES};
 use nieuw_os_catalog_client::Transport as Volume;
@@ -32,9 +32,10 @@ struct Open {
     handle: u64,
     object: u64,
     revision: u64,
-    /// Present until the first successful save.
-    title: Option<String>,
-    staged: [Option<Staged>; 3],
+    name: String,
+    /// Stored at least once.
+    stored: bool,
+    staged: [Option<Staged>; 2],
     /// The authenticated part that READ is returning in chunks.
     reading: Option<(u8, Bytes)>,
 }
@@ -60,6 +61,53 @@ fn readable(p: u8) -> Result<Part> {
         part::PNG => Ok(Part::Png),
         _ => Err(Status::Invalid),
     }
+}
+/// Stored instead of the index when that does not fit or has no words. SEARCH
+/// then reads the text. It cannot be mistaken for a word.
+const NO_INDEX: &str = "-";
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+}
+fn lower(word: &str) -> impl Iterator<Item = char> + '_ {
+    word.chars().flat_map(char::to_lowercase)
+}
+/// Every word of the text once, in lower case, with its number of uses.
+fn index(text: &str) -> Result<Bytes> {
+    // Enough for every lower case form, so growing leaves no copy behind.
+    let mut all = room(text.len() * 3 / 2 + 1)?;
+    for word in words(text) {
+        for c in lower(word) {
+            all.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+        all.push(b'\n');
+    }
+    let all = core::str::from_utf8(&all).map_err(|_| Status::Invalid)?;
+    let mut sorted: Vec<&str> = Vec::new();
+    sorted
+        .try_reserve_exact(all.lines().count())
+        .map_err(|_| Status::Unavailable)?;
+    sorted.extend(all.lines());
+    sorted.sort_unstable();
+    let uses = || sorted.chunk_by(|a, b| a == b);
+    // A tab, at most five digits and a newline for each word.
+    let mut out = room(uses().map(|w| w[0].len() + 7).sum())?;
+    for w in uses() {
+        out.extend_from_slice(w[0].as_bytes());
+        out.extend_from_slice(alloc::format!("\t{}\n", w.len()).as_bytes());
+    }
+    Ok(out)
+}
+fn room(length: usize) -> Result<Bytes> {
+    let mut b = Bytes::default();
+    b.try_reserve_exact(length)
+        .map_err(|_| Status::Unavailable)?;
+    Ok(b)
+}
+fn word(data: &[u8]) -> Result<String> {
+    let word = text(data)?;
+    let whole = word.chars().all(char::is_alphanumeric);
+    whole.then(|| lower(word).collect()).ok_or(Status::Invalid)
 }
 fn text(data: &[u8]) -> Result<&str> {
     core::str::from_utf8(data)
@@ -228,11 +276,11 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 let opened = self.broker.open(&mut self.doc, h.object);
                 self.done(opened)?;
                 let draft = self.doc.draft().ok_or(Status::Unavailable)?;
-                self.issue(h.object, draft.loaded_revision, None)?;
+                self.issue(h.object, draft.loaded_revision)?;
             }
             op::LIST => return self.list(h.object, out),
-            op::RENAME | op::TRASH | op::PURGE => {
-                reply.revision = self.manage(h, data)?;
+            op::TRASH | op::PURGE => {
+                reply.revision = self.manage(h)?;
                 return Ok((reply, 0));
             }
             op::UNTRASH => {
@@ -249,7 +297,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 if restored.is_err() {
                     self.end();
                 }
-                self.issue(h.object, revision(restored?), None)?;
+                self.issue(h.object, revision(restored?))?;
             }
             op::NEW => {
                 self.vacant()?;
@@ -259,7 +307,8 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                     return Err(Status::Occupied);
                 }
                 self.broker.select(h.object);
-                self.issue(h.object, 0, Some(text(data)?.into()))?;
+                let name = file_name(text(data)?).map_err(status)?;
+                self.follow(h.object, 0, name)?;
             }
             op::PUT => {
                 self.current(h)?;
@@ -269,7 +318,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             op::SAVE => {
                 self.current(h)?;
                 self.keep()?;
-                self.save(rng)?;
+                self.save(data, rng)?;
             }
             op::READ => {
                 self.stored(h)?;
@@ -277,16 +326,17 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             }
             op::SEARCH => {
                 self.stored(h)?;
-                let found = self.broker.search(&mut self.doc, text(data)?);
-                reply.total = self.done(found)?.into();
+                reply.total = self.search(&word(data)?)?.into();
             }
             op::RESTORE => {
                 let object = self.stored(h)?.object;
                 self.keep()?;
                 let grant = confirmed(approval, object, h)?;
-                let restored = self.broker.restore(&mut self.doc, grant, rng);
+                // The user went back to an older text, not to an older name.
+                let name = self.stored(h)?.name.clone();
+                let restored = self.broker.restore(&mut self.doc, grant, Some(&name), rng);
                 let revision = revision(self.done(restored)?);
-                self.issue(object, revision, None)?;
+                self.follow(object, revision, name)?;
             }
             op::RECOVER => {
                 self.vacant()?;
@@ -303,14 +353,14 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 }
                 // Damage in the current version must not stop its replacement.
                 let restored = match self.doc.open_unread(h.object, h.revision) {
-                    Ok(()) => self.broker.restore(&mut self.doc, grant, rng),
+                    Ok(()) => self.broker.restore(&mut self.doc, grant, None, rng),
                     Err(e) => Err(e.into()),
                 };
                 let restored = self.done(restored);
                 if restored.is_err() {
                     self.end();
                 }
-                self.issue(h.object, revision(restored?), None)?;
+                self.issue(h.object, revision(restored?))?;
             }
             op::CLOSE => {
                 self.current(h)?;
@@ -345,21 +395,28 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     }
     fn stored(&mut self, h: &Header) -> Result<&mut Open> {
         let open = self.current(h)?;
-        if open.title.is_some() {
+        if !open.stored {
             return Err(Status::Missing);
         }
         Ok(open)
     }
+    /// Follow the loaded project under the name inside it.
+    fn issue(&mut self, object: u64, revision: u64) -> Result<()> {
+        let name = self.broker.name(&mut self.doc);
+        let name = self.done(name)?;
+        self.follow(object, revision, name)
+    }
     /// Replace the handle. Every new revision gets a new one.
-    fn issue(&mut self, object: u64, revision: u64, title: Option<String>) -> Result<()> {
+    fn follow(&mut self, object: u64, revision: u64, name: String) -> Result<()> {
         self.open = None;
         self.issued = self.issued.checked_add(1).ok_or(Status::Unavailable)?;
         self.open = Some(Open {
             handle: u64::from(self.epoch) << 32 | u64::from(self.issued),
             object,
             revision,
-            title,
-            staged: [None, None, None],
+            name,
+            stored: revision != 0,
+            staged: [None, None],
             reading: None,
         });
         Ok(())
@@ -411,7 +468,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             return Err(Status::Locked);
         }
         if let Some(o) = &self.open {
-            if o.object != h.object || o.revision != h.revision || o.title.is_some() {
+            if o.object != h.object || o.revision != h.revision || !o.stored {
                 return Err(Status::Stale);
             }
         }
@@ -431,13 +488,14 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     fn list(&mut self, object: u64, out: &mut [u8]) -> Result<(Header, usize)> {
         let slot = self.doc.slot(object);
         let (mut reply, mut listed) = (Header::default(), Listed::default());
-        let (length, name) = match self.apart(slot)? {
+        let name = match self.apart(slot)? {
             Slot::Free => return Ok((reply, 0)),
             Slot::Stored(s) => {
-                let open = |o: &Open| o.object == object && o.revision == s.revision;
-                reply.part = match self.open.as_ref().is_some_and(open) {
-                    true => state::OPEN,
-                    false => state::STORED,
+                let open = |o: &&Open| o.object == object && o.revision == s.revision;
+                let open = self.open.as_ref().filter(open).map(|o| o.name.clone());
+                reply.part = match open {
+                    Some(_) => state::OPEN,
+                    None => state::STORED,
                 };
                 (reply.revision, reply.version) = (s.revision, s.version_revision);
                 reply.total = s.length as u32;
@@ -449,32 +507,37 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 {
                     *to = from.revision;
                 }
-                (s.name_length, s.name)
+                match open {
+                    Some(name) => Ok(name),
+                    None => self.broker.stored_name(&mut self.doc, object, &s),
+                }
             }
             Slot::Deleted(d) => {
                 reply.part = state::TRASH;
                 (reply.revision, reply.version) = (d.revision, d.content_revision);
                 listed.modified = d.deleted_at;
-                (d.name_length, d.name)
+                self.broker.deleted_name(&mut self.doc, &d)
             }
         };
-        let n = LISTED + length;
+        // One damaged project must not hide the others. Any other failure is
+        // about a service and says nothing about this project.
+        let name = match name {
+            Err(e) if unreadable(&e) => String::new(),
+            Err(e) => return Err(status(e)),
+            Ok(name) => name,
+        };
+        let n = LISTED + name.len();
         out[..LISTED].copy_from_slice(&listed.encode());
-        out[LISTED..n].copy_from_slice(&name[..length]);
+        out[LISTED..n].copy_from_slice(name.as_bytes());
         Ok((reply, n))
     }
 
     /// Requests on an object that is not open. Returns its new revision.
-    fn manage(&mut self, h: &Header, data: &[u8]) -> Result<u64> {
+    fn manage(&mut self, h: &Header) -> Result<u64> {
         if self.open.as_ref().is_some_and(|o| o.object == h.object) {
             return Err(Status::Busy);
         }
         let changed = match h.op {
-            op::RENAME => {
-                let name = file_name(text(data)?).map_err(status)?;
-                self.doc
-                    .rename_closed(h.object, h.revision, name.as_bytes())
-            }
             op::TRASH => self.doc.delete_closed(h.object, h.revision),
             _ => match self.doc.slot(h.object) {
                 Ok(Slot::Deleted(d)) if d.revision == h.revision => self.doc.purge(&d),
@@ -517,43 +580,76 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     }
 
     /// The staged parts are used once. The client keeps its input until `Ok`.
-    fn save(&mut self, rng: &mut impl FnMut(&mut [u8]) -> Core<()>) -> Result<()> {
+    fn save(&mut self, data: &[u8], rng: &mut impl FnMut(&mut [u8]) -> Core<()>) -> Result<()> {
         let open = self.open.as_mut().ok_or(Status::Stale)?;
-        let [markdown, png, index] = core::mem::take(&mut open.staged);
-        // The index follows the text, so one cannot be stored without the other.
-        let (Some(markdown), Some(index)) = (markdown, index) else {
-            return Err(Status::Invalid);
+        let [markdown, png] = core::mem::take(&mut open.staged);
+        let (object, stored) = (open.object, open.stored);
+        let name = match data {
+            [] => open.name.clone(),
+            _ => file_name(text(data)?).map_err(status)?,
         };
-        if [Some(&markdown), png.as_ref(), Some(&index)]
+        if stored && markdown.is_none() && png.is_none() && !data.is_empty() {
+            let renamed = self.broker.rename(&mut self.doc, &name, rng);
+            let revision = revision(self.done(renamed)?);
+            return self.follow(object, revision, name);
+        }
+        let markdown = markdown.ok_or(Status::Invalid)?;
+        if [Some(&markdown), png.as_ref()]
             .into_iter()
             .flatten()
             .any(|s| s.data.len() != s.total)
         {
             return Err(Status::Invalid);
         }
-        let (object, title) = (open.object, open.title.clone());
+        let text = core::str::from_utf8(&markdown.data).map_err(|_| Status::Invalid)?;
         let png = match png {
             Some(new) => new.data,
-            None if title.is_some() => Bytes::default(),
+            None if !stored => Bytes::default(),
             // An image that the client did not send stays in the project.
             None => match self.load(Part::Png) {
                 Err(Status::Missing) => Bytes::default(),
                 other => other?,
             },
         };
-        let parts = Parts {
-            markdown: &markdown.data,
-            png: &png,
-            index: &index.data,
+        let full = index(text)?;
+        let mut store = |index: &[u8]| {
+            let parts = Parts {
+                markdown: &markdown.data,
+                png: &png,
+                index,
+            };
+            match stored {
+                false => self.broker.create(&mut self.doc, &name, parts, rng),
+                true => self.broker.save(&mut self.doc, Some(&name), parts, rng),
+            }
         };
-        let saved = match &title {
-            Some(title) => self.broker.create(&mut self.doc, title, parts, rng),
-            None => self.broker.save(&mut self.doc, parts, rng),
-        };
+        // Nothing is written before the size is known, so a second try is safe.
+        // The words of the text never make a project too large.
+        let mut saved = Err(Error::Format(Format::TooLarge));
+        if !full.is_empty() {
+            saved = store(&full);
+        }
+        if matches!(saved, Err(Error::Format(Format::TooLarge))) {
+            saved = store(b"-\t0\n");
+        }
         let revision = revision(self.done(saved)?);
-        self.issue(object, revision, None)
+        self.follow(object, revision, name)
     }
 
+    fn search(&mut self, word: &str) -> Result<bool> {
+        for term in [word, NO_INDEX] {
+            let found = self.broker.search(&mut self.doc, term);
+            if self.done(found)? {
+                if term == word {
+                    return Ok(true);
+                }
+                let markdown = self.load(Part::Markdown)?;
+                let text = core::str::from_utf8(&markdown).map_err(|_| Status::Damaged)?;
+                return Ok(words(text).any(|w| lower(w).eq(word.chars())));
+            }
+        }
+        Ok(false)
+    }
     fn load(&mut self, part: Part) -> Result<Bytes> {
         let bytes = self
             .broker
