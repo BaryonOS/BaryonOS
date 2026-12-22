@@ -40,6 +40,21 @@ both half-even directions, roundup overflow and small valid results after
 large raw products are actually tested. This is a bounded
 calculator, not a universal exact-rational or arbitrary-precision engine.
 
+Addition of 22 December 2026: when a result had to be rounded, `exact.rs` calculates
+the accepted expression once more with fractions of whole numbers and rounds only at
+the end, half to even. `1/3*3` therefore gives 1 and no longer 0,999999999. If the
+result still has more than nine decimals, the exact fraction in lowest terms stands
+before the answer, as in `= 1/3 ~ 0,333333333`. The rules above keep deciding which
+input is valid. Three limits remain:
+
+- When the fraction needs more than ten digits above or below the line, only the
+  answer is shown.
+- When a whole number does not fit in 128 bits, the answer of the rules above stands.
+- When an exact divisor is zero but its rounded value is not, as in `1/(1/3*3-1)`,
+  that answer stands too, with the rounding indicator and without a fraction.
+
+The table editor uses `decimal.rs` alone and still rounds each step.
+
 ## Input, errors and widgets
 
 The expression is stored locally with caret and selection; it is fully
