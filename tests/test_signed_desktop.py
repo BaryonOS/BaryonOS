@@ -1,14 +1,13 @@
 import sys
-import unittest
 from pathlib import Path
-from unittest import mock
+from unittest import TestCase, main, mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import build
 import run_signed_desktop as rsd
 
 
-class SignedDesktop(unittest.TestCase):
+class SignedDesktop(TestCase):
     def test_the_desktop_verdict_needs_the_exact_loader_decision(self):
         for name, (_, lines) in rsd.CASES.items():
             serial = "".join(f"{line}\n" for line in lines).encode() + rsd.SIGNED + b"desktop\n"
@@ -31,4 +30,4 @@ class SignedDesktop(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()

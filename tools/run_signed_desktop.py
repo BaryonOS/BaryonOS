@@ -14,7 +14,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from common import BUILD, ROOT, TARGET, environment, firmware, save_json, source_hash
+from common import BUILD, TARGET, environment, firmware, save_json, source_hash
 from evidence_paths import build_reference, qemu_report_command, report_error
 import run_product_boot as rpb
 import run_window_session_net as net
@@ -22,6 +22,8 @@ import update_disk as disk
 import volume_disk
 
 FEATURE = "native-window-session-net"
+VOLUME_DEVICE = ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
+                 "serial=NOS-SYSTEM-TEST")
 SIGNED = b"BOOT:SIGNED:OK\n"
 CASES = {
     "release": (None, [*rpb.CASES["absent"]["lines"]]),
@@ -69,8 +71,7 @@ def run_case(name: str, env: dict, qemu: str, variables: bytes, roms: tuple, tim
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", "virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
-                          "serial=NOS-SYSTEM-TEST",
+               "-device", VOLUME_DEVICE,
                "-drive", "if=none,id=store,format=raw,cache=writeback,file=store.img",
                "-device", "virtio-blk-pci,drive=store,id=storeblk,addr=0x9"]
     report = dict(schema_version=1, case=name, source_sha256=frozen, expected=lines, passed=False,
