@@ -421,6 +421,13 @@ fn builds_discover_selecting_and_renewal_messages() {
     assert_eq!(selecting[2], (50, requested.to_vec()));
     assert_eq!(selecting[3], (54, SERVER.to_vec()));
 
+    let length = dhcp::build_reboot_request(&mut output, XID, MAC, 9, requested).unwrap();
+    assert_eq!(&output[10..16], &[0x80, 0, 0, 0, 0, 0]);
+    let reboot = options(&output[..length]);
+    assert_eq!(reboot[0], (53, vec![3]));
+    assert_eq!(reboot[2], (50, requested.to_vec()));
+    assert!(!reboot.iter().any(|(code, _)| *code == 54));
+
     let local_address = [192, 0, 2, 42];
     let length = dhcp::build_renewal_request(&mut output, XID, MAC, 15, local_address).unwrap();
     assert_eq!(&output[10..12], &[0, 0]);
@@ -432,10 +439,11 @@ fn builds_discover_selecting_and_renewal_messages() {
 
 #[test]
 fn all_requests_pad_to_300_bytes_without_touching_the_tail() {
-    for (kind, option_end) in [(0, 266), (1, 278), (2, 266)] {
+    for (kind, option_end) in [(0, 266), (1, 278), (2, 266), (3, 272)] {
         let build = |output: &mut [u8]| match kind {
             0 => dhcp::build_discover(output, XID, MAC, 0),
             1 => dhcp::build_selecting_request(output, XID, MAC, 0, OFFERED, SERVER),
+            3 => dhcp::build_reboot_request(output, XID, MAC, 0, OFFERED),
             _ => dhcp::build_renewal_request(output, XID, MAC, 0, OFFERED),
         };
         let mut too_small = [0xA5; 299];

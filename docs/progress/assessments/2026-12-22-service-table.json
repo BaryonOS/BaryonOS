@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "5a2a55ea13aa90b076c2ae6bba83fac920b8d480",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/service-restarts",
+  "task": "Replace an ended network service through one kernel table (#697)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel replaces an ended network service of the product profile without a restart of the machine, at most three times in a series. Four native cases pass in a virtual machine. Volume, key service, hang detection and physical devices are open, so no criterion is met by this."
+}
