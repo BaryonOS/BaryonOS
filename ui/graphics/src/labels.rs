@@ -8,16 +8,6 @@ macro_rules! catalog {
     }
 }
 
-// Keep the public catalogue constructible with its existing fields.
-impl Labels {
-    pub fn power(&self) -> &'static str {
-        match self.language_tag {
-            "nl" => "Aan/uit",
-            _ => "Power",
-        }
-    }
-}
-
 catalog! {
     calc_empty: "Enter a calculation.", "Voer een berekening in.";
     calc_syntax: "Check the calculation.", "Controleer de berekening.";
@@ -442,20 +432,6 @@ catalog! {
     language: "Language · English", "Taal · Nederlands";
     input: "Keyboard and mouse", "Toetsenbord en muis";
     guest_warning: "VM preview · Screen controls do not secure an account", "VM-preview · schermbediening is geen accountbeveiliging";
-}
-
-// Keep additional controls source compatible with public Labels literals.
-macro_rules! keyboard_labels {
-    ($($key:ident: $en:literal, $nl:literal;)*) => {
-        impl Labels {
-            $(pub fn $key(&self) -> &'static str {
-                match self.language_tag { "nl" => $nl, _ => $en }
-            })*
-        }
-    }
-}
-
-keyboard_labels! {
     search_actions: "Search & actions", "Zoeken en acties";
     on_screen_keyboard: "On-screen keyboard", "Schermtoetsenbord";
     system_keyboard: "System keyboard", "Systeemtoetsenbord";
@@ -468,6 +444,7 @@ keyboard_labels! {
     keyboard_letters: "Letters", "Letters";
     keyboard_numbers: "Numbers", "Cijfers";
     keyboard_symbols: "Symbols", "Symbolen";
+    power: "Power", "Aan/uit";
 }
 
 #[cfg(feature = "locale-nl")]

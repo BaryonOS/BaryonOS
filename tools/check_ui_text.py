@@ -53,8 +53,6 @@ STATUSES = frozenset(("machine-translated", *PINNED))
 # shortcut: no escape sequences, because the catalogue has none; extend the
 # patterns and render() when the first quote or backslash is needed.
 ENTRY = re.compile(r'\s*([a-z][a-z0-9_]*): "([^"\\]*)", "([^"\\]*)";')
-POWER = re.compile(r'(pub fn power\(&self\)[^{]*\{\s*match self\.language_tag \{\s*"nl" => ")'
-                   r'([^"\\]*)(",\s*_ => ")([^"\\]*)(",)')
 CHARS = re.compile(r"pub static CHARS: \[u32; GLYPH_COUNT\] = \[([\d,\s]*)\];")
 # Design rule: allow 35 % expansion over English (docs/design/NAMING-AND-IA.md).
 EXPANSION = 1.35
@@ -77,7 +75,7 @@ def catalogue(source: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
     errors: list[str] = []
     inside = False
     for number, line in enumerate(source.splitlines(), 1):
-        if re.fullmatch(r"(catalog|keyboard_labels)! \{", line):
+        if line == "catalog! {":
             inside = True
         elif line == "}":
             inside = False
@@ -89,11 +87,8 @@ def catalogue(source: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
                 errors.append(f"labels.rs:{number}: duplicate key {entry[1]}")
             else:
                 found[entry[1]] = (entry[2], entry[3])
-    power = POWER.search(source)
-    if power:
-        found["power"] = (power[4], power[2])
-    else:
-        errors.append("labels.rs: cannot read power()")
+    if not found:
+        errors.append("labels.rs: cannot find the catalogue")
     return found, errors
 
 
@@ -107,22 +102,18 @@ def render(labels: str, english: dict[str, str], dutch: dict[str, str]) -> str:
     def line(indent: str, key: str) -> str:
         return f'{indent}{key}: "{english[key]}", "{dutch.get(key, english[key])}";'
 
-    lines, block = [], ""
+    lines, inside = [], False
     for raw in labels.splitlines():
-        opened = re.fullmatch(r"(catalog|keyboard_labels)! \{", raw)
-        entry = ENTRY.fullmatch(raw) if block else None
-        if opened:
-            block = opened[1]
-        elif block and raw == "}":
-            if block == "catalog":
-                lines += [line("    ", key) for key in english if key not in present]
-            block = ""
+        entry = ENTRY.fullmatch(raw) if inside else None
+        if raw == "catalog! {":
+            inside = True
+        elif inside and raw == "}":
+            lines += [line("    ", key) for key in english if key not in present]
+            inside = False
         elif entry and entry[1] != "language_tag":  # the tag selects a table; it is not a message
             raw = line(raw[:len(raw) - len(raw.lstrip())], entry[1])
         lines.append(raw)
-    text = "\n".join(lines) + ("\n" if labels.endswith("\n") else "")
-    return POWER.sub(lambda found: found[1] + dutch.get("power", english["power"]) + found[3]
-                     + english["power"] + found[5], text)
+    return "\n".join(lines) + ("\n" if labels.endswith("\n") else "")
 
 
 def atlas(source: str) -> frozenset[str]:

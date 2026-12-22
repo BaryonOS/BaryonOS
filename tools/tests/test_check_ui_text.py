@@ -12,20 +12,11 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import check_ui_text as checker
 
-LABELS = '''impl Labels {
-    pub fn power(&self) -> &'static str {
-        match self.language_tag {
-            "nl" => "Aan/uit",
-            _ => "Power",
-        }
-    }
-}
-catalog! {
+LABELS = '''catalog! {
     language_tag: "en", "nl";
     save: "Save", "Opslaan";
-}
-keyboard_labels! {
     space: "Space", "Spatie";
+    power: "Power", "Aan/uit";
 }
 '''
 ENGLISH = {"save": {"text": "Save"}, "space": {"text": "Space"}, "power": {"text": "Power"}}
@@ -93,7 +84,7 @@ class UiTextTests(unittest.TestCase):
         self.assert_error("labels.rs differs from ui/locales", errors)
         # Changed English makes the Dutch stale, so English stands in.
         self.assertIn('    save: "Store", "Store";\n    open: "Open", "Open";\n}', generated)
-        self.assertIn('"nl" => "Uit",\n            _ => "Power",', generated)
+        self.assertIn('    power: "Power", "Uit";', generated)
         self.assertIn('    language_tag: "en", "nl";', generated)
         self.assertIn('    space: "Space", "Spatie";', generated)
         self.assertEqual(self.run_check(generated, en=english, nl=dutch)[0], [])
@@ -133,9 +124,9 @@ class UiTextTests(unittest.TestCase):
         for line, expected in (("    Bad Line", "cannot read this catalogue line"),
                                ('    save: "Save", "Opslaan";', "duplicate key save")):
             with self.subTest(line=line):
-                broken = LABELS.replace("keyboard_labels! {\n", f"keyboard_labels! {{\n{line}\n")
+                broken = LABELS.replace("catalog! {\n", f"catalog! {{\n{line}\n")
                 self.assert_error(expected, self.run_check(broken)[0])
-        self.assert_error("cannot read power()", self.run_check(LABELS.split("catalog!")[1])[0])
+        self.assert_error("cannot find the catalogue", self.run_check("")[0])
 
     def test_broken_source_fails(self):
         cases = {

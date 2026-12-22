@@ -135,6 +135,7 @@
   },
   "fs_input_lost": {
    "text": "Input lost. Your text stays open.",
+   "context": "The keyboard or pointer stream was interrupted; typed text is kept",
    "critical": true
   },
   "fs_clipboard_too_long": {
@@ -261,6 +262,7 @@
   },
   "fs_input_lost_compact": {
    "text": "Input lost. Text open.",
+   "context": "The keyboard or pointer stream was interrupted; typed text is kept",
    "critical": true
   },
   "fs_clipboard_too_long_compact": {
