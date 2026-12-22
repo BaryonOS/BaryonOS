@@ -39,9 +39,12 @@ of `native-scale2`, which runs beside its TCG leg and does not replace it.
    - *Agreement.* At least 100 consecutive pairs on identical commits, over at
      least five days, without an unexplained difference in verdict. A difference
      is explained only by a root cause in an issue. After a fix that touches the
-     gate, the count starts again.
+     gate, the count starts again. A hundred pairs without a difference bound the
+     rate of differences at about 3 % (95 % confidence). That supports the other
+     criteria; it does not prove equivalence.
    - *Fault detection.* A set of seeded faults covers every class of assertion in
-     the gate. Both accelerators reject each fault for the same reason; the exit
+     the gate and includes a guest that hangs, not only guests that report a wrong
+     result. Both accelerators reject each fault for the same reason; the exit
      status alone is not enough. Seeded commits never become a pull request.
    - *Difference review.* CPU features, timing, interrupts, TPM and memory
      management are assessed for that gate, with the outcome recorded.
@@ -53,7 +56,8 @@ of `native-scale2`, which runs beside its TCG leg and does not replace it.
    fails before the first guest starts (`/dev/kvm` absent, not readable or not
    writable). The same job then runs the full gate under TCG on the same commit and
    records the reason. After a guest has started there is no fallback: a failure,
-   timeout or missing report fails the job. Jobs that are not promoted keep the
+   timeout or missing report fails the job. The job's time limit must fit the full
+   TCG run, or every fallback would end as a timeout. Jobs that are not promoted keep the
    rule in `docs/CI-KVM-PILOT.md` that KVM never falls back.
 4. **After promotion.** Lead time, failures and fallbacks are compared with the
    baseline after two weeks, and the result is recorded in #494.
@@ -70,4 +74,8 @@ of `native-scale2`, which runs beside its TCG leg and does not replace it.
 stored state is involved. It is opened without further approval when TCG on `main`
 rejects a commit that the promoted gate accepted, when a difference in verdict stays
 unexplained for two working days, or when more than 5 % of the runs in a week fall
-back. While that pull request is open, the TCG job is required again.
+back. An open pull request changes no required check, so until the rollback lands
+only the rollback may enter the merge queue: queued entries that the promoted gate
+judged are taken out, and every other open pull request gets `acceptance-pending`,
+which `merge-hold` refuses. The label goes away when the rollback is on `main`, and
+those pull requests then run the restored TCG gate.
