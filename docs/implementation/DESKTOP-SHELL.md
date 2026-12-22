@@ -108,6 +108,25 @@ browser mock or screen design is product evidence, not system evidence.
 | D5 | Files app and Settings app | D3, PROFILES-AND-USERS steps 2 and 6 | FR-U and FR-S03 acceptance |
 | D6 | Higher resolution and scale, then graphics driver | Driver work | Separate contracts |
 
+### 5.1 Boundaries between apps, the shell and the system services
+
+The [assessment of 97 future concepts](../design/future-concepts.json) found six
+choices that later features share. These rules fix them now. Each rule is built
+when its part is changed for another reason. None of them is a reason for a
+separate project.
+
+| Subject | Rule | Present base |
+|---|---|---|
+| Object of a window | An app reports the object identity of the open document to the shell, on its own app link and not in the frozen SUR1 protocol. The report is a claim. The shell takes the name and the state from the storage service, and only after that service confirms that the app has access. No app can read the object of another window. The relation ends with the session, except for the resumption that LC-07 allows. | The shell shows app names only |
+| Versions, access and source | The volume service and the project service are the only stores of versions and access. An app keeps no versions of its own. The undo steps of an open draft stay in the app. When a version names the app that wrote it, the service takes that name from the kernel-stamped sender, never from text of the app. | `Version` in `services/volume` with revision and source revision; the project service |
+| Functions of an app | An app has one list of its functions. An entry has a stable identity, a name, the kind of object, the effect (reads, changes, removes, leaves the device), the way back and the reason when it is not available. Menu, keys, search and assistive technology use this list. The list grants nothing: a function that starts from it is user input under INV-2 and INV-5 of the [accessibility broker](U04-ACCESSIBILITY-BROKER.md). | `ShellCommand` of the shell; `SemanticNode` actions |
+| Paste, drag and temporary holding | ADR-062 applies to all three: one action on a trusted surface gives one object or selection to one app, once. The user can withdraw it until delivery. The app interface has no general right to the clipboard or to files. | CLP1; the policy model in `sdk/task-grant-core` |
+| Records of the system | Recovery, updates and decisions about access use the record types of `crates/system-journal`. There is no second log. An entry has no content, no file name and no text of an app. For access, only the decision is recorded (given, refused, withdrawn), not each use, because a list of uses is a behaviour record. | `crates/system-journal` |
+| Settings | A stored setting keeps its origin (default, user, automatic adjustment) and an optional end. At the end the previous value returns. The settings service has the only timer for this. When the clock is not reliable, the end counts as reached at the next start. A setting cannot lower the Security Floor, also not temporarily. | `sdk/settings-core`, schema 5: values only |
+
+The settings record keeps schema 5 until a setting needs an origin or an end. The
+migration to a next schema then adds both at once.
+
 ## 6. Evidence boundary
 
 Sections 1–5 describe the intended interaction design. Section 7 records a
