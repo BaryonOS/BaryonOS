@@ -178,8 +178,9 @@ release acceptance retain their separate evidence requirements.
   A native test disturbs the questions: full endpoints, an answer to another
   question, a setting that changes meanwhile, and the end of the shell or the
   service. None of these gave a permission. The shell removes the question of a
-  service that is silent for 25 seconds. A closed app does not start again within
-  a session, so three refusals end the questions for that session.
+  service that is silent for 25 seconds. After three questions in a row without a
+  yes it refuses for five minutes without asking. When the service has closed its
+  handle for a new shell, the shell still starts, and every question is refused.
 - Files offers a recovery when the user opens a damaged file. The question names
   the newest older version. If that one is damaged too, a new question names the
   one before it. Without a yes the file stays closed and unchanged.
