@@ -193,6 +193,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_dirty() {
             return Err(Error::UnsavedChanges);
         }
+        self.forget_history();
         self.leave_project();
         let entry = self
             .client()?

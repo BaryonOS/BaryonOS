@@ -2064,7 +2064,7 @@ fn files_versions_rejects_stale_then_opens_the_selected_revision_impl() {
         .borrow()
         .requests
         .iter()
-        .all(|r| matches!(r.operation, wire::STAT | wire::READ)));
+        .all(|r| matches!(r.operation, wire::STAT | wire::READ | wire::VERSION_STAT)));
     ui.deliver(envelope(12, 1, key(PhysicalKey::Escape)))
         .unwrap();
     assert_eq!(ui.view().screen, Screen::Editor);
@@ -2194,7 +2194,7 @@ fn files_versions_paints_and_hits_the_advertised_button_impl() {
             .borrow()
             .requests
             .iter()
-            .all(|r| matches!(r.operation, wire::STAT | wire::READ)));
+            .all(|r| matches!(r.operation, wire::STAT | wire::READ | wire::VERSION_STAT)));
     }
 }
 scenario!(

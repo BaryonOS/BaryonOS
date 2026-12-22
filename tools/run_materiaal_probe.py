@@ -57,7 +57,7 @@ PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
 TEXT = b"nieuw os werkt"
 TEXT_SUM = volume.fnv(TEXT)
 # The "versions" case types one letter at the start, where a file opens.
-OTHER = b"x" + TEXT
+OTHER = b"my " + TEXT
 OTHER_SUM = volume.fnv(OTHER)
 U64_MAX = (1 << 64) - 1
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -360,8 +360,8 @@ def fr_o03_keys(case: str) -> tuple[tuple[str, tuple[tuple[str, ...], ...]], ...
         # Alt+H opens the newest earlier version; both earlier versions, then
         # Cancel, precede Restore in the Tab order.
         open_file, restore = (("tab",),) * material + (("ret",),), (("tab",),) * 3 + (("ret",),)
-        return (("opened", open_file), ("changed", (("x",),)), ("stored", (("ctrl", "s"),)),
-                ("dirty", (("backspace",),)), ("saved", (("ctrl", "s"),)),
+        return (("opened", open_file), ("changed", (("m",), ("y",), ("spc",))), ("stored", (("ctrl", "s"),)),
+                ("dirty", (("backspace",),) * 3), ("saved", (("ctrl", "s"),)),
                 ("compared", (("alt", "h"),)), ("restored", restore),
                 ("recompared", (("alt", "h"),)), ("undone", restore),
                 ("list", (("esc",),)), ("reopened", open_file))

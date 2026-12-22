@@ -111,6 +111,8 @@ pub enum Status {
     PreviewUnavailable,
     /// The file changed during the comparison, so nothing was restored.
     ComparedAgain,
+    /// The compared version left the history; nothing is proposed in its place.
+    VersionGone,
     /// Content search is unavailable: the list shows name matches only.
     SearchNamesOnly,
     /// Protected files are never searched by content, so nothing failed.
@@ -449,6 +451,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
                 self.focus = Focus::Document;
+            } else if !can_save && self.focus == Focus::RestoreHistory {
+                self.focus = Focus::FormCancel;
             } else if self.focus == Focus::SaveAndBack && self.screen != Screen::ConfirmClose {
                 // SaveAndBack exists only in the close dialog; keep focus on a
                 // control of the current screen so Enter/typing stay live.
@@ -1180,6 +1184,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             .read_history_prefix(stat.revision, selector, &mut [])
         {
             Ok(_) => {
+                let mut name = [0; volume_core::NAME];
+                self.workspace.history_name = self
+                    .document
+                    .history_name(stat.revision, selector, &mut name)
+                    .map(|length| (name, length));
                 self.compare(0);
                 self.invalidate()
             }
@@ -1188,26 +1197,33 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
     }
     /// The file is no longer the one that was compared. Load what it is now and
-    /// show the same earlier version beside it; the decision starts again.
+    /// show the same earlier version beside it; the decision starts again. A
+    /// version that is no longer kept is not replaced by another one.
     fn compare_again(&mut self) -> Result<(), Error> {
         let object = self.document.draft().ok_or(Error::InvalidInput)?.object;
         let revision = |stat: &nieuw_os_document_session::volume::Stat, selector: usize| {
-            stat.history
-                .get(selector - 1)
-                .map(|version| version.revision)
+            Some(stat.history.get(selector.checked_sub(1)?)?.revision)
         };
         let chosen = self
             .workspace
             .metadata
             .and_then(|stat| revision(&stat, self.workspace.selected_history));
         let tool = self.tool;
+        // Nothing of the outdated comparison stays, also when reading fails.
+        self.forget_comparison();
+        self.workspace.selected_history = 0;
+        self.focus = Focus::FormCancel;
         self.open(object)?;
         self.tool = tool;
-        let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
-        let selector = (1..=stat.history_count)
-            .find(|selector| revision(&stat, *selector) == chosen)
-            .unwrap_or(1);
         self.screen = Screen::History;
+        self.focus = Focus::FormCancel;
+        let stat = self.workspace.metadata.ok_or(Error::InvalidInput)?;
+        let Some(selector) =
+            (1..=stat.history_count).find(|selector| revision(&stat, *selector) == chosen)
+        else {
+            self.status = Status::VersionGone;
+            return self.invalidate();
+        };
         self.show_version(selector, false)?;
         if self.document.viewed_history().is_some() {
             self.status = Status::ComparedAgain;
@@ -1228,9 +1244,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             .document
             .draft()
             .and_then(|draft| core::str::from_utf8(draft.contents).ok());
+        let (stat, name) = (self.workspace.metadata, self.workspace.history_name);
         match self.document.viewed_history() {
             Some(proposed) => self.workspace.comparison.fill(
                 (current.unwrap_or(""), proposed),
+                crate::workspace::compared_names(&stat, &name),
                 text::Proportional::new(font, width * scale.factor()),
                 stacked,
                 top,
@@ -1239,6 +1257,15 @@ impl<'a, T: Transport> Controller<'a, T> {
             None => self.workspace.comparison = compare::Page::EMPTY,
         }
         self.workspace.describe_comparison(current.is_some());
+        // Keep the focus on a control that still works.
+        let page = &self.workspace.comparison;
+        let (back, forward) = (page.top > 0, page.more());
+        self.focus = match self.focus {
+            Focus::Next if !forward && back => Focus::Previous,
+            Focus::Previous if !back && forward => Focus::Next,
+            Focus::Next | Focus::Previous if !back && !forward => Focus::FormCancel,
+            focus => focus,
+        };
     }
     fn page_comparison(&mut self, next: bool) -> Result<(), Error> {
         self.pressed = None;
@@ -1250,16 +1277,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else {
             top.saturating_sub(shown)
         });
-        // Keep the focus on a control that still works.
-        if self.focus == Focus::Next && !self.workspace.comparison.more() {
-            self.focus = Focus::Previous;
-        } else if self.focus == Focus::Previous && self.workspace.comparison.top == 0 {
-            self.focus = Focus::Next;
-        }
         self.invalidate()
     }
     fn forget_comparison(&mut self) {
         self.document.forget_history();
+        self.workspace.history_name = None;
         self.workspace.comparison = compare::Page::EMPTY;
         self.workspace.describe_comparison(true);
     }

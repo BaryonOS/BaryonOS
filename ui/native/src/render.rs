@@ -1,6 +1,6 @@
 //! Scalar private-RAM tiles. No framebuffer mapping, device I/O or syscall.
 use crate::{
-    compare::{Kind, Line, Span},
+    compare::{Kind, Line, Span, LINES},
     controller::{DocumentTool, Error as UiError, Focus, Screen, Status, View},
     design as d, text, Rect, Scale, Viewport, TILE_HEIGHT, TILE_WIDTH,
 };
@@ -2192,7 +2192,9 @@ impl<'a> Frame<'a> {
                                 } else {
                                     UI.editor_earlier
                                 },
-                                None,
+                                // The chosen version says which revision it is.
+                                (i == workspace.selected_history())
+                                    .then(|| workspace.comparison_sides[1].as_str()),
                                 l.history_slot(i),
                                 Some(Focus::HistoryVersion(i)),
                                 true,
@@ -2217,8 +2219,22 @@ impl<'a> Frame<'a> {
                         true,
                     );
                     let (stacked, _, width) = l.comparison();
+                    if texts.is_some() {
+                        for (side, label) in workspace.comparison_sides.iter().enumerate() {
+                            push!(
+                                SemanticId::Comparison(2 * LINES + side),
+                                parent,
+                                Role::Text,
+                                label.as_str(),
+                                None,
+                                l.preview,
+                                None,
+                                true,
+                            );
+                        }
+                    }
                     for (at, line) in page.lines().iter().enumerate() {
-                        let Some((current, proposed)) = texts else {
+                        let Some(texts) = texts else {
                             break;
                         };
                         let row = Rect {
@@ -2226,8 +2242,11 @@ impl<'a> Frame<'a> {
                             height: d::LINE_HEIGHT,
                             ..l.preview
                         };
-                        let same = match line {
-                            Line::Text { row, .. } => row.kind == Kind::Same,
+                        let (same, [current, proposed]) = match line {
+                            Line::Text { row, .. } => (
+                                row.kind == Kind::Same,
+                                row.texts(texts, workspace.compared_names()).into(),
+                            ),
                             // The comparison already says how many there are.
                             Line::Differences => continue,
                             Line::Whole | Line::Caption(_) => {
@@ -2264,7 +2283,7 @@ impl<'a> Frame<'a> {
                                     0 => UI.compare_current,
                                     _ => UI.compare_proposed,
                                 },
-                                Some(if span.0 == span.1 {
+                                Some(if crate::compare::blank(&text[span.0..span.1]) {
                                     UI.compare_empty
                                 } else {
                                     &text[span.0..span.1]
@@ -2640,6 +2659,7 @@ pub fn status_label(status: Status) -> &'static str {
         Status::CollectionSavedAssignmentFailed => UI.assignment_failed,
         Status::PreviewUnavailable => UI.fs_preview_unavailable,
         Status::ComparedAgain => UI.fs_compared_again,
+        Status::VersionGone => UI.fs_version_gone,
         Status::SearchNamesOnly => UI.fs_search_names_only,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only,
         Status::NotForProtected => UI.fs_not_for_protected,
@@ -2707,6 +2727,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::CollectionSavedAssignmentFailed => UI.fs_assignment_failed_compact,
         Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
         Status::ComparedAgain => UI.fs_compared_again_compact,
+        Status::VersionGone => UI.fs_version_gone_compact,
         Status::SearchNamesOnly => UI.fs_search_names_only_compact,
         Status::ProtectedNamesOnly => UI.fs_protected_names_only_compact,
         Status::NotForProtected => UI.fs_not_for_protected_compact,
@@ -2916,7 +2937,6 @@ impl Paint<'_> {
     }
     /// The current text beside the selected earlier version.
     fn comparison(&mut self, view: View<'_>, l: &Layout) {
-        use core::fmt::Write;
         let palette = self.colors.palette;
         if l.preview.height < d::LINE_HEIGHT {
             return;
@@ -2943,22 +2963,7 @@ impl Paint<'_> {
         let names = [UI.compare_current, UI.compare_proposed];
         let mut y = l.preview.y + 4;
         if !stacked {
-            let chosen = workspace
-                .metadata()
-                .and_then(|stat| {
-                    let version = stat
-                        .history
-                        .get(workspace.selected_history().checked_sub(1)?)?;
-                    Some(version.revision)
-                })
-                .unwrap_or(0);
-            for (side, revision) in [view.revision, chosen].into_iter().enumerate() {
-                let mut name = Label::new();
-                let _ = write!(
-                    &mut name,
-                    "{} · {} {}",
-                    names[side], UI.editor_revision, revision
-                );
+            for (side, name) in workspace.comparison_sides[..2].iter().enumerate() {
                 self.elided(
                     columns[side],
                     y + 4,
@@ -2981,6 +2986,8 @@ impl Paint<'_> {
                     current: left,
                     proposed: right,
                 } => {
+                    let (current, proposed) =
+                        row.texts((current, proposed), workspace.compared_names());
                     let sides = [
                         (current, *left, row.current),
                         (proposed, *right, row.proposed),
@@ -2989,8 +2996,12 @@ impl Paint<'_> {
                         let Some(part) = part else {
                             continue;
                         };
-                        // Name the side once, where its text begins.
-                        if stacked && row.kind != Kind::Same && whole.map(|w| w.0) == Some(part.0) {
+                        // Name the side where its text begins and where a page
+                        // continues it.
+                        if stacked
+                            && row.kind != Kind::Same
+                            && (at == 0 || whole.map(|w| w.0) == Some(part.0))
+                        {
                             self.small(x, y + 4, names[side], palette.muted);
                         }
                         self.compared(text, part, (columns[side], y, width), row.kind);
@@ -3009,19 +3020,10 @@ impl Paint<'_> {
             );
             y += d::LINE_HEIGHT;
         }
-        let mut range = Label::new();
-        let _ = write!(
-            &mut range,
-            "{}-{} {} {} · PgUp/PgDn",
-            page.top + 1,
-            page.top + page.lines().len(),
-            UI.editor_of,
-            page.total
-        );
         self.elided(
             l.preview.x,
             l.preview.y + l.preview.height + 2,
-            range.as_str(),
+            workspace.comparison_sides[2].as_str(),
             l.preview.width,
             (Size::Small, Weight::Regular),
             palette.muted,
@@ -3031,7 +3033,7 @@ impl Paint<'_> {
     fn compared(&mut self, text: &str, (start, end): Span, at: (u32, u32, u32), kind: Kind) {
         let (x, y, width) = at;
         let scale = self.scale.factor();
-        if start == end && kind != Kind::Same {
+        if kind != Kind::Same && crate::compare::blank(&text[start..end]) {
             return self.small(x, y + 4, UI.compare_empty, self.colors.palette.muted);
         }
         let metrics =

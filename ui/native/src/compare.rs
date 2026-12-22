@@ -2,6 +2,7 @@
 //! then the whole text in reading order. It covers both texts completely and
 //! needs no allocation. It reads text only and gives no right to change it.
 use crate::text::Proportional;
+use ui_core::semantics::MAX_VALUE;
 
 /// Byte range in one of the two texts.
 pub type Span = (usize, usize);
@@ -10,6 +11,10 @@ pub type Span = (usize, usize);
 pub enum Kind {
     Same,
     Changed,
+    /// Changed only in spaces, tabs or line ends.
+    Spacing,
+    /// The proposed side is not known; only the name of a version can be.
+    Unknown,
     OnlyCurrent,
     OnlyProposed,
 }
@@ -19,16 +24,41 @@ pub enum Kind {
 pub struct Row {
     pub kind: Kind,
     /// Line number in the current text, or in the proposed text when the line
-    /// exists only there.
+    /// exists only there. Zero for the names, which are compared before the text.
     pub number: usize,
     pub current: Option<Span>,
     pub proposed: Option<Span>,
 }
+impl Row {
+    /// The two strings that the spans of this row point into.
+    pub fn texts<'a>(
+        &self,
+        texts: (&'a str, &'a str),
+        names: (&'a str, Option<&'a str>),
+    ) -> (&'a str, &'a str) {
+        if self.number == 0 {
+            (names.0, names.1.unwrap_or(""))
+        } else {
+            texts
+        }
+    }
+}
 
 /// Lines searched on each side for the place where the texts meet again.
-// shortcut: a longer inserted block shows as changed lines, never as equal;
-// use a real edit distance when people compare such texts.
 const WINDOW: usize = 32;
+/// Searches beyond the window in one comparison.
+// shortcut: after these, a block of `WINDOW` or more added or removed lines
+// shows as changed lines; use a real edit distance when people compare such texts.
+const FAR: u8 = 64;
+
+/// Whether a line shows nothing: it is empty or holds only spacing.
+#[inline(never)]
+pub fn blank(line: &str) -> bool {
+    visible(line).next().is_none()
+}
+fn visible(line: &str) -> impl Iterator<Item = u8> + '_ {
+    line.bytes().filter(|byte| *byte > b' ')
+}
 
 #[derive(Clone, Copy)]
 struct Side<'a> {
@@ -70,6 +100,7 @@ pub struct Rows<'a> {
     changed: usize,
     only_current: usize,
     only_proposed: usize,
+    far: u8,
 }
 pub fn rows<'a>(current: &'a str, proposed: &'a str) -> Rows<'a> {
     Rows {
@@ -78,6 +109,7 @@ pub fn rows<'a>(current: &'a str, proposed: &'a str) -> Rows<'a> {
         changed: 0,
         only_current: 0,
         only_proposed: 0,
+        far: FAR,
     }
 }
 impl Rows<'_> {
@@ -102,12 +134,37 @@ impl Rows<'_> {
                 let (x, y) = (spans[0][a], spans[1][b]);
                 let line = self.current.line(x);
                 // Blank lines are everywhere and do not show where texts meet.
-                if line.bytes().any(|byte| byte > b' ') && line == self.proposed.line(y) {
+                if !blank(line) && line == self.proposed.line(y) {
                     self.changed = a.min(b);
                     self.only_current = a - self.changed;
                     self.only_proposed = b - self.changed;
                     return;
                 }
+            }
+        }
+        // Further apart than the window: look for the first line of each side
+        // in the rest of the other one.
+        if self.far > 0 {
+            self.far -= 1;
+            let sides = [self.current, self.proposed];
+            let mut passed = [None; 2];
+            for (index, passed) in passed.iter_mut().enumerate() {
+                let line = sides[index].line(spans[index][0]);
+                let other = sides[1 - index];
+                if !blank(line) {
+                    *passed = other.skip(WINDOW).position(|span| other.line(span) == line);
+                }
+            }
+            match passed {
+                [Some(added), removed] if removed.is_none_or(|removed| added <= removed) => {
+                    self.only_proposed = WINDOW + added;
+                    return;
+                }
+                [_, Some(removed)] => {
+                    self.only_current = WINDOW + removed;
+                    return;
+                }
+                _ => {}
             }
         }
         self.changed = 1;
@@ -144,6 +201,15 @@ impl Iterator for Rows<'_> {
         }
         if kind != Kind::OnlyCurrent {
             proposed = self.proposed.next();
+        }
+        // A pair inside a changed block can be equal, or differ in spacing only.
+        if let (Kind::Changed, Some(a), Some(b)) = (kind, current, proposed) {
+            let (a, b) = (self.current.line(a), self.proposed.line(b));
+            if a == b {
+                kind = Kind::Same;
+            } else if visible(a).eq(visible(b)) {
+                kind = Kind::Spacing;
+            }
         }
         Some(Row {
             kind,
@@ -202,70 +268,75 @@ impl Page {
     pub fn more(&self) -> bool {
         self.top + self.count < self.total
     }
-    /// The visible part of one side of the text line that begins at visual
-    /// line `first`, with its last visual line. `None` when no text line
-    /// begins there, or it has no text on this side.
+    /// The part of one side of a text line that begins at visual line
+    /// `first`, with its last visual line. A part ends with the text line, the
+    /// page, or the size of one semantic value. `None` when no part begins there.
     pub fn part(&self, first: usize, proposed: bool) -> Option<(usize, usize, Span)> {
-        let row = |at: usize| match self.lines().get(at) {
-            Some(Line::Text { row, .. }) => Some(*row),
-            _ => None,
-        };
-        let wanted = row(first)?;
-        if first > 0 && row(first - 1) == Some(wanted) {
-            return None;
-        }
-        let mut part = None;
-        for (at, line) in self.lines().iter().enumerate().skip(first) {
-            let Line::Text {
+        let side = |at: usize| match self.lines().get(at) {
+            Some(Line::Text {
                 row,
                 current,
                 proposed: other,
-            } = *line
-            else {
-                break;
-            };
-            if row != wanted {
-                break;
-            }
-            if let Some(span) = if proposed { other } else { current } {
-                let (from, _, (start, _)) = part.unwrap_or((at, at, span));
-                part = Some((from, at, (start, span.1)));
-            }
+            }) => Some((*row, if proposed { *other } else { *current })),
+            _ => None,
+        };
+        let (wanted, _) = side(first)?;
+        let mut begin = first;
+        while begin > 0 && side(begin - 1).is_some_and(|(row, _)| row == wanted) {
+            begin -= 1;
         }
-        part
+        let mut part: Option<(usize, usize, Span)> = None;
+        for at in begin.. {
+            let span = match side(at) {
+                Some((row, Some(span))) if row == wanted => span,
+                Some((row, None)) if row == wanted => continue,
+                _ => break,
+            };
+            part = match part {
+                Some((from, _, (start, _))) if span.1 - start <= MAX_VALUE => {
+                    Some((from, at, (start, span.1)))
+                }
+                Some((from, ..)) if from >= first => break,
+                _ => Some((at, at, span)),
+            };
+        }
+        part.filter(|part| part.0 == first)
     }
     /// Lay out `rows` visual lines from `top`, or the last full page.
     pub fn new(
         texts: (&str, &str),
+        names: (&str, Option<&str>),
         metrics: Proportional,
         stacked: bool,
         top: usize,
         rows: usize,
     ) -> Self {
         let mut page = Self::EMPTY;
-        page.fill(texts, metrics, stacked, top, rows);
+        page.fill(texts, names, metrics, stacked, top, rows);
         page
     }
     /// The same in place, for a page that is too large to copy around.
     pub fn fill(
         &mut self,
         texts: (&str, &str),
+        names: (&str, Option<&str>),
         metrics: Proportional,
         stacked: bool,
         top: usize,
         rows: usize,
     ) {
         let rows = rows.clamp(1, LINES);
-        self.layout(texts, metrics, stacked, top, rows);
+        self.layout(texts, names, metrics, stacked, top, rows);
         let last = self.total.saturating_sub(rows);
         if top > last {
-            self.layout(texts, metrics, stacked, last, rows);
+            self.layout(texts, names, metrics, stacked, last, rows);
         }
     }
     #[inline(never)]
     fn layout(
         &mut self,
         (current, proposed): (&str, &str),
+        names: (&str, Option<&str>),
         metrics: Proportional,
         stacked: bool,
         top: usize,
@@ -274,11 +345,25 @@ impl Page {
         let page = self;
         (page.count, page.top, page.total, page.differences) = (0, top, 0, 0);
         page.push(Line::Differences, rows);
+        // A restore brings the name back with the text, so another name, or
+        // one that is not known, is the first difference.
+        let name = (names.1 != Some(names.0)).then_some(Row {
+            kind: if names.1.is_some() {
+                Kind::Changed
+            } else {
+                Kind::Unknown
+            },
+            number: 0,
+            current: Some((0, names.0.len())),
+            proposed: names.1.map(|name| (0, name.len())),
+        });
         for whole in [false, true] {
             if whole {
                 page.push(Line::Whole, rows);
             }
-            for row in self::rows(current, proposed) {
+            let name = name.filter(|_| !whole);
+            for row in name.into_iter().chain(self::rows(current, proposed)) {
+                let (current, proposed) = row.texts((current, proposed), names);
                 let same = row.kind == Kind::Same;
                 if same && !whole {
                     continue;

@@ -811,6 +811,14 @@ fn the_comparison_reads_the_same_in_columns_and_stacked_and_pages_without_a_keyb
             }
             // The focus never stays on a control that no longer works.
             assert_eq!(ui.view().focus, Focus::Previous);
+            // Each page also says which revisions it compares and where it is.
+            let sides = [(UI.compare_current, 2), (UI.compare_proposed, 1)]
+                .map(|(side, n)| format!("{side} · {} {n}", UI.editor_revision));
+            assert!(sides
+                .iter()
+                .all(|side| seen.iter().any(|(label, _)| label == side)));
+            assert!(seen.iter().any(|(label, _)| label.starts_with("1-")));
+            seen.retain(|(label, _)| !sides.contains(label) && !label.contains("PgUp"));
             let part = |label: &str, value: &str| (label.to_string(), value.to_string());
             let line =
                 |n: usize, kind: &str| part(&format!("{} {n} · {kind}", UI.compare_line), "");
@@ -882,6 +890,128 @@ fn a_file_that_changed_is_compared_again_instead_of_restored() {
             assert_eq!(ui.view().screen, Screen::Editor);
             assert_eq!(ui.view().proposed, None);
         }
+    });
+}
+
+#[test]
+fn a_version_that_left_the_history_is_not_replaced_by_another_one() {
+    run(|| {
+        let host = Host::new();
+        for text in ["First", "Second", "Third"] {
+            host.borrow_mut().seed_named(0, b"Reis", text.as_bytes());
+        }
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        ui.select_history(2).unwrap();
+        assert_eq!(ui.view().proposed, Some("First"));
+        host.borrow_mut().seed_named(0, b"Reis", b"Fourth");
+        let before = mutations(&host.borrow());
+        ui.restore_selected_history().unwrap();
+        let view = ui.view();
+        assert_eq!(view.screen, Screen::History);
+        assert_eq!(view.status, Status::VersionGone);
+        assert_eq!(view.contents, Some("Fourth"));
+        assert_eq!(view.proposed, None);
+        assert_eq!(view.focus, Focus::FormCancel);
+        assert!(ui.restore_selected_history().is_err());
+        assert_eq!(mutations(&host.borrow()), before);
+        // The person can still choose one of the versions that are kept.
+        ui.select_history(1).unwrap();
+        assert_eq!(ui.view().proposed, Some("Third"));
+    });
+}
+
+#[test]
+fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Reis", b"Text");
+        host.borrow_mut().seed_named(0, b"Reis 2", b"Text");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let has = |ui: &Controller<'_, Port>, label: &str, value: &str| {
+            compared(ui).contains(&(label.to_string(), value.to_string()))
+        };
+        assert!(has(&ui, UI.compare, &format!("1 {}", UI.compare_one)));
+        let name = format!("{} · {}", UI.compare_name, UI.compare_changed);
+        assert!(has(&ui, &name, ""));
+        assert!(has(&ui, UI.compare_current, "Reis 2"));
+        assert!(has(&ui, UI.compare_proposed, "Reis"));
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let chosen = nodes[..count]
+            .iter()
+            .find(|n| n.id == SemanticId::HistoryVersion(1))
+            .and_then(|n| n.value)
+            .unwrap();
+        assert_eq!(
+            chosen,
+            format!("{} · {} 1", UI.compare_proposed, UI.editor_revision)
+        );
+        // A restore takes its version out of the history and leaves a gap; the
+        // volume does not name what lies behind it.
+        host.borrow_mut().seed_named(0, b"Reis 3", b"Text");
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        ui.restore_selected_history().unwrap();
+        assert_eq!(ui.view().title, b"Reis 2");
+        ui.begin_history().unwrap();
+        ui.select_history(2).unwrap();
+        let name = format!("{} · {}", UI.compare_name, UI.compare_unknown);
+        assert!(has(&ui, &name, ""), "{:?}", compared(&ui));
+    });
+}
+
+#[test]
+fn growing_the_window_moves_the_focus_from_a_page_button_that_disappears() {
+    run(|| {
+        let host = Host::new();
+        host.borrow_mut().seed_named(0, b"Reis", b"a\nb");
+        host.borrow_mut().seed_named(0, b"Reis", b"a\nc");
+        let (mut d, mut o, mut s) = ([0; 4096], [0; 4096], [0; 4096]);
+        let mut ui = controller(
+            &host,
+            EditMode::ReadWrite,
+            Buffers {
+                draft: &mut d,
+                original: &mut o,
+                staging: &mut s,
+            },
+        );
+        ui.resize(Viewport::new(320, 240, Scale::Percent100, 2).unwrap())
+            .unwrap();
+        ui.open(0).unwrap();
+        ui.begin_history().unwrap();
+        let generation = ui.view().generation;
+        ui.activate_semantic(SemanticId::NextPage, generation)
+            .unwrap();
+        let focus = ui.view().focus;
+        assert!(matches!(focus, Focus::Next | Focus::Previous), "{focus:?}");
+        ui.resize(Viewport::new(1120, 900, Scale::Percent100, 3).unwrap())
+            .unwrap();
+        let page = ui.view().workspace.comparison();
+        assert!(page.top == 0 && !page.more());
+        assert_eq!(ui.view().focus, Focus::FormCancel);
     });
 }
 

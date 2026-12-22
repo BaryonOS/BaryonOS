@@ -34,6 +34,10 @@ pub struct Workspace {
     pub(crate) comparison_summary: Label,
     /// What differs, for each visual line that is a caption.
     pub(crate) comparison_captions: [Label; LINES],
+    /// The revision on each side, then the place of the page in the comparison.
+    pub(crate) comparison_sides: [Label; 3],
+    /// The name the selected version would bring back, when the volume tells it.
+    pub(crate) history_name: Option<([u8; NAME], usize)>,
     /// "Recent verwijderd" rows in the order `DocumentSession::deleted` returned.
     pub(crate) deleted: [Deleted; PER_DOMAIN],
     pub(crate) deleted_labels: [Label; PER_DOMAIN],
@@ -73,6 +77,8 @@ impl Workspace {
             comparison: Page::EMPTY,
             comparison_summary: Label::new(),
             comparison_captions: [Label::new(); LINES],
+            comparison_sides: [Label::new(); 3],
+            history_name: None,
             deleted: [Deleted::EMPTY; PER_DOMAIN],
             deleted_labels: [Label::new(); PER_DOMAIN],
             deleted_count: 0,
@@ -141,6 +147,10 @@ impl Workspace {
     pub fn comparison(&self) -> &Page {
         &self.comparison
     }
+    /// The current name and the one of the selected version.
+    pub fn compared_names(&self) -> (&str, Option<&str>) {
+        compared_names(&self.metadata, &self.history_name)
+    }
     pub(crate) fn set_deleted_count(&mut self, count: usize) {
         self.deleted_count = count;
         self.deleted_labels.fill(Label::new());
@@ -154,7 +164,7 @@ impl Workspace {
     pub fn deleted_scroll(&self) -> usize {
         self.deleted_scroll
     }
-    /// Write the summary and captions of the comparison that was laid out.
+    /// Write the summary, sides and captions of the comparison that was laid out.
     pub(crate) fn describe_comparison(&mut self, readable: bool) {
         use core::fmt::Write;
         self.comparison_summary = Label::new();
@@ -164,22 +174,47 @@ impl Workspace {
             1 => write!(self.comparison_summary, "1 {}", UI.compare_one),
             n => write!(self.comparison_summary, "{n} {}", UI.compare_more),
         };
-        let lines = self.comparison.lines();
+        let page = &self.comparison;
+        self.comparison_sides = [Label::new(); 3];
+        let chosen = self.metadata.and_then(|stat| {
+            let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
+            Some([
+                (UI.compare_current, stat.revision),
+                (UI.compare_proposed, version.revision),
+            ])
+        });
+        for (label, (side, revision)) in self
+            .comparison_sides
+            .iter_mut()
+            .zip(chosen.into_iter().flatten())
+        {
+            let _ = write!(label, "{side} · {} {revision}", UI.editor_revision);
+        }
+        let _ = write!(
+            self.comparison_sides[2],
+            "{}-{} {} {} · PgUp/PgDn",
+            page.top + 1,
+            page.top + page.lines().len(),
+            UI.editor_of,
+            page.total
+        );
+        let lines = page.lines();
         for (at, caption) in self.comparison_captions.iter_mut().enumerate() {
             *caption = Label::new();
             if let Some(Line::Caption(row)) = lines.get(at) {
-                let _ = write!(
-                    caption,
-                    "{} {} · {}",
-                    UI.compare_line,
-                    row.number,
-                    match row.kind {
-                        Kind::Same => UI.compare_same,
-                        Kind::Changed => UI.compare_changed,
-                        Kind::OnlyCurrent => UI.compare_only_current,
-                        Kind::OnlyProposed => UI.compare_only_proposed,
-                    }
-                );
+                let kind = match row.kind {
+                    Kind::Same => UI.compare_same,
+                    Kind::Changed => UI.compare_changed,
+                    Kind::Spacing => UI.compare_spacing,
+                    Kind::Unknown => UI.compare_unknown,
+                    Kind::OnlyCurrent => UI.compare_only_current,
+                    Kind::OnlyProposed => UI.compare_only_proposed,
+                };
+                let _ = if row.number == 0 {
+                    write!(caption, "{} · {kind}", UI.compare_name)
+                } else {
+                    write!(caption, "{} {} · {kind}", UI.compare_line, row.number)
+                };
             }
         }
     }
@@ -198,4 +233,18 @@ impl Workspace {
                 .windows(self.query_len)
                 .any(|part| part.eq_ignore_ascii_case(&self.query[..self.query_len]))
     }
+}
+
+pub(crate) fn compared_names<'a>(
+    stat: &'a Option<Stat>,
+    name: &'a Option<([u8; NAME], usize)>,
+) -> (&'a str, Option<&'a str>) {
+    let text = |name: &'a [u8], length: usize| {
+        core::str::from_utf8(name.get(..length).unwrap_or_default()).unwrap_or("")
+    };
+    (
+        stat.as_ref()
+            .map_or("", |stat| text(&stat.name, stat.name_length)),
+        name.as_ref().map(|(name, length)| text(name, *length)),
+    )
 }

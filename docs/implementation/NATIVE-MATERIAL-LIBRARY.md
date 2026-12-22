@@ -54,30 +54,41 @@ decided on what it changes. `ui/native/src/compare.rs` compares the two texts
 line by line and lays the result out in pages of at most twelve visual lines.
 
 - The differences come first, each under a caption that names the line and the
-  kind of difference: changed, only in the current text, or only in the
-  proposed text. The whole text follows in reading order. Both texts are
-  covered completely; the earlier preview stopped after 2048 bytes.
-- Below an inner width of 496 logical pixels the two columns are stacked, with
-  "Current" and "Proposed" in front of the lines. Both layouts show the same
+  kind of difference: changed, only spaces or line ends, only in the current
+  text, or only in the proposed text. The whole text follows in reading order.
+  Both texts are covered completely; the earlier preview stopped after 2048
+  bytes.
+- A restore brings back the name with the text, so a different name is the
+  first difference (`DocumentSession::history_name`). The volume names only the
+  versions that follow the current one without a gap in the revisions. For a
+  version behind a gap, which a restore can leave, the screen says that the name
+  is not known.
+- Below an inner width of 496 logical pixels, or when fewer than three lines
+  fit, the two columns are stacked, with "Current" and "Proposed" where a side
+  begins and at the top of a page that continues it. Both layouts show the same
   lines and captions in the same order.
 - PgUp and PgDn page through the comparison. Two buttons beside the title do
   the same for a pointer; they are in the Tab order and in the semantic tree.
-  Each caption and each side of a line is a semantic text node, so a
-  difference is never carried by colour or position alone.
+  Each caption, each side of a line, the revision on each side and the place in
+  the comparison is a semantic node, so a difference is never carried by colour
+  or position alone. The button of the chosen version carries its revision.
 - Restore is available only while a version is shown, and it restores that
   version. The storage layer records which version it read last
-  (`DocumentSession::viewed_history`); without one, a restore is refused.
+  (`DocumentSession::viewed_history`); without one, the app refuses a restore.
 - A file that changed after the comparison is not restored. The app loads the
   file as it is now, selects the same earlier version by its revision,
-  compares again and says so. The decision then starts again.
+  compares again and says so. The decision then starts again. When that version
+  is no longer kept, the app says so and proposes no other version.
 - Selecting another version or leaving the screen erases the earlier text from
   the staging buffer.
 
-Limits: the comparison works on whole lines, and a run of more than 32 added or
-removed lines shows as changed lines. The smallest window, 320 by 240 logical
-pixels, shows one line per page. Paging is not announced to a screen reader.
-Protected project files do not use this screen yet. The volume keeps two
-earlier versions, and the screen states this.
+Limits: the comparison works on whole lines. It finds the place where the texts
+meet again within 32 lines on each side, and further away up to 64 times in one
+comparison; after that a longer added or removed block shows as changed lines.
+The smallest window, 320 by 240 logical pixels, shows one line per page. Paging
+is not announced to a screen reader. Protected project files do not use this
+screen yet. The volume keeps two earlier versions; a window lower than 360
+logical pixels states this only in the semantic tree.
 
 Native evidence: `tools/run_materiaal_probe.py --case versions` continues the
 disk of a passing `normal` run with real keys. It saves a changed text and then
@@ -195,11 +206,11 @@ Two clean builds are identical. The deepest call path, by adding up the frames
 in the binary, goes from 61,544 to 60,464 bytes of the 64 KiB stack; indirect
 calls are not part of that count.
 
-The comparison of 22 December 2026 adds about 9 KiB of code where
-3,791 bytes were free. The budget stays 176 KiB. Two changes to existing
-code return slightly more than that: the semantic tree passes the fields of a node to one
-shared function instead of a closure that stored them twice at each of its 41
-calls, and the layout is borrowed where it was copied. The app now measures
+The comparison of 22 December 2026 adds more code than the 3,791 bytes that
+were free. The budget stays 176 KiB. Two changes to existing code return most of
+it: the semantic tree passes the fields of a node to one shared function
+instead of a closure that stored them twice at each call, and the layout is
+borrowed where it was copied. The app now measures
 175,930 bytes, which leaves 4,294. Counted per function as return address,
 saved registers and frame, the deepest path over direct calls goes from
 26,576 to 27,216 bytes; indirect calls are not followed, so this figure

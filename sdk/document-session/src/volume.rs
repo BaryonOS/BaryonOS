@@ -845,7 +845,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if stat.length > self.buffers.draft.len() {
             return Err(Error::ContentTooLarge);
         }
-        self.viewed = None;
+        self.forget_history();
         self.session.read(
             object,
             stat.revision,
@@ -1231,10 +1231,30 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     }
 
     /// Erase the historical text when it is no longer shown.
+    #[inline(never)]
     pub fn forget_history(&mut self) {
-        if self.viewed.take().is_some() {
-            self.buffers.staging.fill(0);
-        }
+        self.viewed = None;
+        self.buffers.staging.fill(0);
+    }
+
+    /// The name of a retained version, which a restore brings back with its
+    /// text. `None` when the service does not name that version (it lies
+    /// behind a gap in the revisions) or cannot be asked; nothing else changes.
+    pub fn history_name(
+        &mut self,
+        expected_revision: u64,
+        selector: usize,
+        out: &mut [u8; NAME],
+    ) -> Option<usize> {
+        let object = self.loaded.filter(|_| selector > 0)?.object;
+        let mut h = self.session.header(wire::VERSION_STAT, object).ok()?;
+        h.revision = expected_revision;
+        h.name_length = selector as _;
+        let (reply, body) = self.session.exchange(&h, &[]).ok()?;
+        let length = reply.length as usize;
+        out.get_mut(..length)?
+            .copy_from_slice(wire::data(&body, length));
+        Some(length)
     }
 
     fn load_history(
@@ -1243,7 +1263,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         selector: usize,
         output_limit: usize,
     ) -> Result<HistoryInfo, Error> {
-        self.viewed = None;
+        self.forget_history();
         self.available()?;
         self.idle()?;
         let stat = self.history_stat(expected_revision, selector)?;

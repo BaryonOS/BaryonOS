@@ -60,6 +60,7 @@ catalog! {
     fs_restore_refresh_failed: "Restore saved, but reload failed. Do not edit this old view.", "Herstel bewaard; opnieuw lezen mislukt. Bewerk deze oude weergave niet.";
     fs_needs_save: "Save your changes first, or keep editing.", "Bewaar eerst je wijzigingen of ga verder met bewerken.";
     fs_compared_again: "The file changed. Check the differences again.", "Het bestand is gewijzigd. Bekijk de verschillen opnieuw.";
+    fs_version_gone: "That version is no longer kept. Choose a version.", "Die versie wordt niet meer bewaard. Kies een versie.";
     fs_preview_unavailable: "No full text preview. Nothing was restored.", "Geen volledige tekstpreview beschikbaar; er is niets hersteld.";
     fs_search_names_only: "Content search failed. Only names were checked.", "Inhoud kon niet worden doorzocht; alleen namen zijn gecontroleerd.";
     fs_cancelled: "Save cancelled. Your text stays open.", "Opslaan geannuleerd. Je tekst blijft open.";
@@ -96,6 +97,7 @@ catalog! {
     fs_needs_save_compact: "Save first, or keep editing.", "Bewaar eerst, of bewerk verder.";
     fs_assignment_failed_compact: "Not moved. Reopen and organize.", "Niet verplaatst; heropen en orden.";
     fs_compared_again_compact: "File changed. Check again.", "Bestand gewijzigd. Kijk opnieuw.";
+    fs_version_gone_compact: "Version no longer kept.", "Versie niet meer bewaard.";
     fs_preview_unavailable_compact: "No preview. Nothing restored.", "Geen preview; niets hersteld.";
     fs_search_names_only_compact: "Content search failed. Retry.", "Inhoud zoeken mislukt; herhaal.";
     fs_cancelled_compact: "Save stopped. Text stays open.", "Opslaan gestopt. Tekst blijft open.";
@@ -204,6 +206,9 @@ catalog! {
     compare_line: "Line", "Regel";
     compare_same: "Unchanged", "Ongewijzigd";
     compare_changed: "Changed", "Gewijzigd";
+    compare_spacing: "Only spaces or line ends differ", "Alleen spaties of regeleinden verschillen";
+    compare_unknown: "Not known for this version", "Niet bekend voor deze versie";
+    compare_name: "Name", "Naam";
     compare_only_current: "Only in current", "Alleen in huidig";
     compare_only_proposed: "Only in proposed", "Alleen in voorstel";
     compare_none: "No differences in the text", "Geen verschillen in de tekst";
