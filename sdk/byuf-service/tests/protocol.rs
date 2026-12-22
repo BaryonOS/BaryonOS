@@ -633,8 +633,17 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
         };
         c.exact(h, b"").map(|r| r.0.revision)
     }
-    let changes: [(&str, Prepare, Act); 8] = [
-        ("save", |_, _| {}, |c| c.save(b"new").map(|r| r.0.revision)),
+    let gone = Err(Status::Missing as u8);
+    // The text that opens before and after each change.
+    type Text = Result<&'static [u8], u8>;
+    let changes: [(&str, Prepare, Act, Text, Text); 8] = [
+        (
+            "save",
+            |_, _| {},
+            |c| c.save(b"new").map(|r| r.0.revision),
+            Ok(b"two"),
+            Ok(b"new"),
+        ),
         (
             "rename",
             |_, _| {},
@@ -642,6 +651,8 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
                 c.call(header(op::SAVE, 0, 0), b"Pears")
                     .map(|r| r.0.revision)
             },
+            Ok(b"two"),
+            Ok(b"two"),
         ),
         (
             "restore",
@@ -649,6 +660,8 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
                 c.allow(ask::RESTORE, FIRST, 2, 1);
             },
             restore,
+            Ok(b"two"),
+            Ok(b"one"),
         ),
         (
             "recover",
@@ -662,8 +675,16 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
                 c.allow(ask::RECOVER, FIRST, 3, 2);
             },
             recover,
+            Err(Status::Unsupported as u8),
+            Ok(b"two"),
         ),
-        ("trash", |_, c| close(c), |c| c.on(op::TRASH, FIRST, 2, b"")),
+        (
+            "trash",
+            |_, c| close(c),
+            |c| c.on(op::TRASH, FIRST, 2, b""),
+            Ok(b"two"),
+            gone,
+        ),
         (
             "restore from the trash",
             |_, c| {
@@ -671,6 +692,8 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
                 c.on(op::TRASH, FIRST, 2, b"").unwrap();
             },
             |c| c.on(op::UNTRASH, FIRST, 3, b""),
+            gone,
+            Ok(b"two"),
         ),
         (
             "purge",
@@ -679,6 +702,8 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
                 c.on(op::TRASH, FIRST, 2, b"").unwrap();
             },
             |c| c.on(op::PURGE, FIRST, 3, b""),
+            gone,
+            gone,
         ),
         (
             "create",
@@ -691,9 +716,11 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
                 c.call(header(op::NEW, 0, FIRST), b"Quince")?;
                 c.save(b"first").map(|r| r.0.revision)
             },
+            gone,
+            Ok(b"first"),
         ),
     ];
-    for (change, prepare, act) in changes {
+    for (change, prepare, act, before, after) in changes {
         let mut seen = Vec::new();
         for stop in 0.. {
             let host = host();
@@ -706,7 +733,6 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
             let result = catch_unwind(AssertUnwindSafe(|| act(&mut c)));
             let finished = host.borrow_mut().stop.take().is_some();
             assert_eq!(finished, matches!(result, Ok(Ok(_))), "{change} {stop}");
-            let old = (c.handle, c.revision);
             drop(c);
             // What the kernel has to report to the volume service.
             host.borrow_mut().volume.detach(1);
@@ -714,16 +740,32 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
             let doc = document_in(&host, &mut mem2, PROJECT_DOMAIN);
             let mut c = Client::on_document(&host, doc, 2, true);
             assert!(c.question().is_none());
-            (c.handle, c.revision) = old;
-            assert_eq!(c.read(part::MARKDOWN), Err(Status::Stale as u8));
-            assert!(recover(&mut c).is_err());
+            assert_eq!(recover(&mut c), refused(Status::NotApproved));
             let project = c.list(FIRST);
-            let text = c.open(FIRST).and_then(|_| c.read(part::MARKDOWN));
-            if text.is_ok() {
-                assert_eq!(restore(&mut c), refused(Status::NotApproved));
-                c.save(b"after").unwrap();
+            let mut parts = Vec::new();
+            match c.open(FIRST) {
+                Err(e) => parts.push(Err(e)),
+                Ok(_) => {
+                    // A handle of the old process with the same count differs
+                    // in the epoch alone.
+                    let new = c.handle;
+                    c.handle = 1 << 32 | new & u64::from(u32::MAX);
+                    assert_eq!(c.read(part::MARKDOWN), refused(Status::Stale));
+                    c.handle = new;
+                    parts.push(c.read(part::MARKDOWN));
+                    parts.push(c.read(part::PNG));
+                    for version in project.3.into_iter().filter(|v| *v != 0) {
+                        let h = Header {
+                            version,
+                            ..header(op::READ, part::MARKDOWN, 0)
+                        };
+                        parts.push(c.call(h, b"").map(|r| r.1));
+                    }
+                    assert_eq!(restore(&mut c), refused(Status::NotApproved));
+                    c.save(b"after").unwrap();
+                }
             }
-            seen.push((project, text));
+            seen.push((project, parts));
             if finished {
                 break;
             }
@@ -732,6 +774,9 @@ fn a_stop_at_any_request_leaves_the_old_or_the_new_project() {
         assert!(new > 0, "{change}");
         assert!(seen[..new].iter().all(|s| *s == seen[0]), "{change}");
         assert!(seen[new..].iter().all(|s| *s == seen[new]), "{change}");
+        let text = |s: &(_, Vec<Result<Vec<u8>, u8>>)| s.1[0].clone();
+        assert_eq!(text(&seen[0]), before.map(<[u8]>::to_vec), "{change}");
+        assert_eq!(text(&seen[new]), after.map(<[u8]>::to_vec), "{change}");
         println!("{change}: {} stops, new from {new}", seen.len() - 1);
     }
 }

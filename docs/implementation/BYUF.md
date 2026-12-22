@@ -98,9 +98,9 @@ release acceptance retain their separate evidence requirements.
   foreign senders, missing or mismatched permissions, stale handles, malformed frames, a second writer, damaged
   sectors, a lost commit reply, lock and restart. The native process runs in
   test profiles only. After a stop at any request the next
-  process finds the old or the new project and can save again, if it has a
-  higher epoch and the volume service was told that the old process ended.
-  No native service restarts today; the service ADR lists what that needs.
+  process finds the old or the new project and can save again, if the restart
+  provides the four things that the service ADR lists. No native service
+  restarts today.
   A project that fails authentication refuses only itself. The heap peak for
   a maximum-size project was 885,243 bytes on the host, during a save,
   without the three volume buffers and the stack. Create, save and restore
