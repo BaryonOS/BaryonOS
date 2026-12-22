@@ -79,6 +79,12 @@ pub(super) fn observe(s: &mut State) {
     if word(s, SERVICE, 48) != 1 || word(s, CALLER, 48) != 1 {
         return;
     }
+    // The host captures the screen at the marker below, so wait until the desktop
+    // has drawn this result: it clears 528 before it publishes the count and
+    // sets it again once no damage is left.
+    if word(s, COMP, 528) != 1 {
+        return;
+    }
     if LAST.swap(count, Relaxed) == count || count == 0 {
         return;
     }

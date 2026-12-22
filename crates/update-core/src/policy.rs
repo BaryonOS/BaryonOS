@@ -45,25 +45,39 @@ impl<'a> TrustPolicy<'a> {
     /// `verify_manifest` for the signed role `target`; same signer lifecycle.
     pub fn verify_role(&self, bytes: &[u8; MANIFEST_LEN], target: u32) -> Result<Manifest, Reject> {
         let manifest = Manifest::decode_role(bytes, target)?;
+        let signer = self.signer(&manifest.ed25519_key_id, &manifest.mldsa_key_id)?;
+        // Authenticate the release version before using it as a policy input.
+        let manifest = crate::verify_role(bytes, &signer.anchors, target)?;
+        signer.covers(manifest.version)?;
+        Ok(manifest)
+    }
+
+    /// The signer both key IDs name, unless it is revoked.
+    pub(crate) fn signer(&self, ed25519: &[u8; 8], mldsa: &[u8; 8]) -> Result<&Signer, Reject> {
         let signer = self
             .signers
             .iter()
             .find(|signer| {
-                manifest.ed25519_key_id == signer.anchors.ed25519_key_id()
-                    && manifest.mldsa_key_id == signer.anchors.mldsa_key_id()
+                *ed25519 == signer.anchors.ed25519_key_id()
+                    && *mldsa == signer.anchors.mldsa_key_id()
             })
             .ok_or(Reject::UnknownKey)?;
         if signer.revoked {
             return Err(Reject::KeyRevoked);
         }
-        // Authenticate the release version before using it as a policy input.
-        let manifest = crate::verify_role(bytes, &signer.anchors, target)?;
-        if manifest.version < signer.first_version {
+        Ok(signer)
+    }
+}
+
+impl Signer {
+    /// Is the authenticated release version `version` in this key's window?
+    pub(crate) fn covers(&self, version: u64) -> Result<(), Reject> {
+        if version < self.first_version {
             return Err(Reject::KeyNotYetValid);
         }
-        if manifest.version > signer.last_version {
+        if version > self.last_version {
             return Err(Reject::KeyExpired);
         }
-        Ok(manifest)
+        Ok(())
     }
 }

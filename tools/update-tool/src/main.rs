@@ -12,6 +12,7 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
+use update_core::enroll::{Enrollment, EK_NAME_LEN};
 use update_core::{
     image_sector, manifest_for, manifest_sector, recovery_image_sector, recovery_manifest_sector,
     verify_image, verify_role, Header, Manifest, SigningKeys, TrustAnchors, ED25519_PUBLIC,
@@ -49,7 +50,8 @@ const USAGE: &str = "usage:
   update-tool inspect --manifest FILE
   update-tool policy-test --keys DIR --signers LABEL[:revoked],... --version N
        [--min-image M] [--predecessor POLICY] --out FILE
-  update-tool binding-test --keys DIR --label LABEL --policy POLICY --manifest FILE --out FILE";
+  update-tool binding-test --keys DIR --label LABEL --policy POLICY --manifest FILE --out FILE
+  update-tool enroll --keys DIR --label LABEL --ek-name HEX --serial N --min-floor N --out FILE";
 
 fn run(args: Vec<String>) -> Result<(), String> {
     let Some(command) = args.first() else {
@@ -66,6 +68,7 @@ fn run(args: Vec<String>) -> Result<(), String> {
         "inspect" => inspect(&options),
         "policy-test" => policy_test(&options),
         "binding-test" => binding_test(&options),
+        "enroll" => enroll(&options),
         other => Err(format!("unknown command {other}\n{USAGE}")),
     }
 }
@@ -280,6 +283,32 @@ fn sign(options: &Options) -> Result<(), String> {
         hex(&manifest.image_sha256),
         out.display()
     );
+    Ok(())
+}
+
+/// Sign an `ENROLL` record for the TPM whose EK has this Name (34 bytes, hex).
+fn enroll(options: &Options) -> Result<(), String> {
+    let text = required(options, "ek-name")?;
+    let mut ek_name = [0; EK_NAME_LEN];
+    if text.len() != 2 * EK_NAME_LEN || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("--ek-name takes {} hex digits", 2 * EK_NAME_LEN));
+    }
+    for (byte, at) in ek_name.iter_mut().zip((0..).step_by(2)) {
+        *byte = u8::from_str_radix(&text[at..at + 2], 16).map_err(|e| e.to_string())?;
+    }
+    let record = Enrollment {
+        serial: u32::try_from(number(options, "serial", None)?).map_err(|e| e.to_string())?,
+        min_floor: number(options, "min-floor", None)?,
+        ek_name,
+        ed25519_key_id: [0; 8],
+        mldsa_key_id: [0; 8],
+    };
+    let file = load_keys(options)?
+        .sign_enrollment(record)
+        .map_err(|r| format!("enrollment rejected: {r:?}"))?;
+    let out = PathBuf::from(required(options, "out")?);
+    fs::write(&out, file).map_err(|e| format!("{}: {e}", out.display()))?;
+    println!("enrolled serial {} -> {}", record.serial, out.display());
     Ok(())
 }
 
