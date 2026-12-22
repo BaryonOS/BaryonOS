@@ -167,7 +167,7 @@ class UiTextTests(unittest.TestCase):
                 write_locales(folder, de={"save": entry("Speichern", status=status)})
                 if listed:
                     Path(folder, f"{status}.txt").write_text(
-                        checker.verified_digest("de", "save", "Save", listed) + "\n", encoding="utf-8")
+                        checker.verified_digest("de", "save", {"text": "Save"}, listed) + "\n", encoding="utf-8")
                 errors = checker.check(LABELS, ATLAS, Path(folder))[0]
             if listed == "Speichern":
                 self.assertEqual(errors, [])

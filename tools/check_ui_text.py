@@ -66,8 +66,9 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
-def verified_digest(tag: str, key: str, english: str, text: str) -> str:
-    return digest(json.dumps([tag, key, english, text], ensure_ascii=False))
+def verified_digest(tag: str, key: str, message: dict, text: str) -> str:
+    # A message that becomes critical later needs the stricter procedure, so its pins lapse.
+    return digest(json.dumps([tag, key, message["text"], message.get("critical", False), text], ensure_ascii=False))
 
 
 def catalogue(source: str) -> tuple[dict[str, tuple[str, str]], list[str]]:
@@ -217,7 +218,7 @@ def translation_errors(path: Path, english: dict[str, dict], glyphs: frozenset[s
             continue
         current[key] = entry
         status = entry["status"]
-        if status in pins and verified_digest(path.stem, key, source, text) not in pins[status]:
+        if status in pins and verified_digest(path.stem, key, english[key], text) not in pins[status]:
             errors.append(f"{where}: {status} is only for a text listed in {status}.txt")
         errors += [f"{where}: {error}" for error in
                    text_errors(key, text, glyphs, english[key].get("max"), compiled=path.stem == "nl")]

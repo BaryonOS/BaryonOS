@@ -62,8 +62,8 @@ hold back the rest of the language.
 
 The status holds for one exact text: `ai-verified.txt` lists the first eight
 hexadecimal digits of the SHA-256 of the JSON array
-`[language code, key, English text, translated text]`, and the check refuses the status
-for any other text. Models of one family can share an error, so the status is not
+`[language code, key, English text, whether the message is critical, translated text]`,
+and the check refuses the status for any other text. Models of one family can share an error, so the status is not
 evidence of legal or linguistic equivalence and never stands for a review by a person.
 `human-reviewed` requires approval by a qualified person who did not write the
 translation, and is pinned in the same way in `human-reviewed.txt`; no text has it.
