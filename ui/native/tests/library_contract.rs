@@ -898,14 +898,20 @@ fn a_file_that_changed_is_compared_again_instead_of_restored() {
                 .any(|n| n.id == SemanticId::RestoreHistory && !n.enabled));
             assert!(ui.restore_selected_history().is_err());
             assert_eq!(host.borrow_mut().bytes(0), b"Newer");
-            // Neither does a new input session, which replaces the notice.
+            // Another notice in the place of the question does not lift that.
             if selecting {
                 ui.rebind_input(INPUT_EPOCH + 1).unwrap();
                 assert_eq!(ui.view().status, Status::InputLost);
-                assert_eq!(ui.view().proposed, None);
-                assert!(ui.restore_selected_history().is_err());
-                assert_eq!(host.borrow_mut().bytes(0), b"Newer");
+            } else {
+                ui.clipboard_feedback(Status::ClipboardSelection).unwrap();
+                assert_eq!(ui.view().status, Status::ClipboardSelection);
             }
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            assert!(nodes[..count]
+                .iter()
+                .any(|n| n.id == SemanticId::RestoreHistory && !n.enabled));
+            assert!(ui.restore_selected_history().is_err());
+            assert_eq!(host.borrow_mut().bytes(0), b"Newer");
             // The renewed decision is about the version that is shown.
             ui.select_history(2).unwrap();
             ui.restore_selected_history().unwrap();
