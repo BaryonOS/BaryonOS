@@ -415,7 +415,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
                 else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
-                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE))
+                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted

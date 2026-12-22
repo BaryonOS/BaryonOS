@@ -14,7 +14,7 @@ use nieuw_os_window_session::{
     boot::CONTROL,
     idle::{Idle, InitState, NativeIdle},
     quantum::{self, Jobs},
-    recovery::{app_mask, ready_bit_with_apps, ready_mask, Group, Recovery},
+    recovery::{app_mask, ready_bit_with_apps, ready_mask, Attempts, Group, Recovery},
 };
 #[derive(Clone, Copy)]
 struct Boot {
@@ -199,6 +199,7 @@ fn run() -> ! {
     let mut reported = 0u8;
     let mut start = tick();
     let mut restarts = 0u64;
+    let mut attempts = Attempts::default();
     let mut rejected = 0u64;
     let caller = support::word(568);
     let mut jobs = Jobs::default();
@@ -362,6 +363,9 @@ fn run() -> ! {
                 ProcessStatus::Faulted(_) | ProcessStatus::Exited(_) => {
                     // Init observes the loss even if the kernel's next sample
                     // sees a replacement. A normal stop never enters recovery.
+                    if !attempts.allow(tick()) {
+                        fail(21);
+                    }
                     refusal_pending = false;
                     if jobs.retire_compositor() {
                         support::put(584, 1);
@@ -442,6 +446,15 @@ fn run() -> ! {
             recovering = false;
             recovery = None;
             support::put(480, restarts);
+        }
+        // A replacement that ends before it took over would hold the screen
+        // until the deadline.
+        if recovery
+            .as_ref()
+            .is_some_and(|state| !state.awaiting_pause())
+            && !matches!(native::status(boot.process), Ok(ProcessStatus::Running))
+        {
+            fail(22);
         }
         if recovering && tick().saturating_sub(start) > 6000 {
             fail(15);
