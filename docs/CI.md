@@ -60,7 +60,8 @@ waited in the busiest half hour. Every owner of pull requests therefore follows 
 
 1. Push interim work to a draft with `[skip ci]`, unless a hosted result is needed now.
 2. Repair, review and queue your own pull requests before you open another one. With three of
-   them still waiting for tests, review or repair, continue on a local branch.
+   them still waiting for tests, review or repair, continue on a local branch or push to an
+   existing draft with `[skip ci]`. Ownership follows ADR-PR-OWNERSHIP-20261222.
 3. With more than four pull requests in the merge queue, push drafts only with the marker. The
    queue tests four at a time.
 
