@@ -136,3 +136,13 @@ remain unchanged. No W+X, capability, device or kernel ABI expansion is introduc
 The actual ELF is checked again with the same kernel parser for all five segments,
 non-overlap, permissions and total frame quotas. This does not justify ignoring
 unexpected further growth or failed native acceptance.
+
+Since 22 December 2026 the app is built with fat LTO and the kernel code model.
+The earlier failure had one cause: LTO merges the app with the prebuilt core
+library, which uses the kernel code model, and the linker refuses to combine it
+with the small model. Both models are valid for this app, because `linker.ld`
+places every section below 2 GiB. On the same source the RX code goes from
+180,115 to 163,827 bytes, which leaves 16,397 bytes of the unchanged 176 KiB.
+Two clean builds are identical. The deepest call path, by adding up the frames
+in the binary, goes from 61,544 to 60,464 bytes of the 64 KiB stack; indirect
+calls are not part of that count.
