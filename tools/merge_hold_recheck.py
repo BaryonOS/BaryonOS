@@ -94,6 +94,8 @@ QUEUE_SECONDS = 120  # Leave room for an in-flight read/retry and checkout in th
 # Actions has no job priority: queued, never-started pull_request runs are deferred
 # (cancelled) while a merge-group job waits for a runner, and re-run afterwards.
 PRIORITY_WAIT = timedelta(minutes=5)
+# Its max-parallel holds jobs back, so their wait does not show a shortage of runners.
+SELF_LIMITED = {".github/workflows/component-leaves.yml"}
 RESUME_AFTER = timedelta(minutes=30)  # anti-starvation: resume even while the queue waits
 MARKER_PREFIX = "merge-queue-deferred-"  # actions/cache keys saved on main by the cleanup workflow
 MARKER_KEY = re.compile(r"merge-queue-deferred-([1-9][0-9]{0,19}(?:-[1-9][0-9]{0,19}){0,19})")
@@ -610,6 +612,8 @@ def queue_wait(get, repo, runs, now):
     for run in sorted(runs, key=lambda run: (when(run["created_at"]), run["id"])):
         if now - when(run["created_at"]) <= PRIORITY_WAIT:
             break  # oldest first: no later run can hold a job that waited longer
+        if run["path"] in SELF_LIMITED:
+            continue
         for job in run_jobs(get, repo, run["id"])[0]:
             if job.get("status") == "queued" and never_started(job):
                 longest = max(longest, now - when(job.get("created_at")))
@@ -798,6 +802,34 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             record(run["id"])
 
 
+def restart_unrecorded(repo, run_ids, get, post, sleep=time.sleep):
+    """Restart deferred runs that no saved record names: nothing else would resume them."""
+    for attempt in range(QUEUE_LISTING_READS):  # a record saved a moment ago may be listed late
+        saved = {run_id for _, _, ids in deferral_markers(get, repo)[0] for run_id in ids}
+        missing = [run_id for run_id in run_ids if run_id not in saved]
+        if not missing:
+            return []
+        sleep(QUEUE_REREAD_SECONDS)
+    lines = []
+    for run_id in missing:
+        path = f"/repos/{repo}/actions/runs/{run_id}"
+        run = get(path)
+        for _ in range(QUEUE_LISTING_READS):  # a re-run needs a finished cancellation
+            if run["status"] == "completed":
+                break
+            sleep(QUEUE_REREAD_SECONDS)
+            run = get(path)
+        # A re-run for an older head would cancel the run of the current one.
+        current = any(get(f"/repos/{repo}/pulls/{pull['number']}")["head"]["sha"] == run["head_sha"]
+                      for pull in run["pull_requests"])
+        restart = current and (run["status"], run["conclusion"]) == ("completed", "cancelled")
+        if restart:
+            post(path + "/rerun")
+        lines.append(f"::error::The deferral of run {run_id} was not recorded; "
+                     + ("restarted." if restart else "not restarted, check it by hand."))
+    return lines
+
+
 def priority_summary(stats, apply):
     minutes = lambda value: f"{value.total_seconds() / 60:.1f} min"
     wait = "not measured" if stats["wait"] is None else minutes(stats["wait"])
@@ -919,6 +951,8 @@ def main(argv=()):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cleanup-retired-groups", action="store_true")
     parser.add_argument("--apply", action="store_true", help="apply verified retired-group cancellations")
+    parser.add_argument("--restart-unrecorded", action="store_true",
+                        help="restart the runs in DEFERRED_FILE that have no saved deferral record")
     args = parser.parse_args(argv)
     if args.apply and not args.cleanup_retired_groups:
         parser.error("--apply requires --cleanup-retired-groups")
@@ -926,6 +960,11 @@ def main(argv=()):
         with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as handle:
             event = json.load(handle)
         get, post = client(os.environ["GH_TOKEN"])
+        if args.restart_unrecorded:
+            with open(os.environ["DEFERRED_FILE"], encoding="utf-8") as handle:
+                lines = restart_unrecorded(os.environ["REPO"], [int(line) for line in handle], get, post)
+            print("\n".join(lines))
+            return int(bool(lines))
         if args.cleanup_retired_groups:
             deferred_file = os.environ.get("DEFERRED_FILE")
 
