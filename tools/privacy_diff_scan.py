@@ -415,7 +415,7 @@ def _text(data: bytes) -> list[str]:
     return data.replace(b"\x00", b"").decode("utf-8", errors="replace").splitlines()
 
 
-MAX_EQUAL_PAIRS = 1_000_000
+MAX_EQUAL_PAIRS = 100_000
 
 
 def added_lines(base: str, head: str, root: Path = ROOT,
@@ -456,8 +456,8 @@ def added_lines(base: str, head: str, root: Path = ROOT,
         while end < shortest - start and old[-1 - end] == new[-1 - end]:
             end += 1
         old, changed = old[start:len(old) - end], new[start:len(new) - end]
-        # The matcher slows down with every pair of equal lines. Past the limit the whole changed
-        # part counts as added: that scans more than the exact difference, never less.
+        # The matcher visits the pairs of equal lines again for every block it finds. Past the limit
+        # the whole changed part counts as added: every new text is still in it.
         seen = collections.Counter(old)
         if sum(seen[text] for text in changed) > MAX_EQUAL_PAIRS:
             lines.extend((path, number, text) for number, text in enumerate(changed, start + 1))
