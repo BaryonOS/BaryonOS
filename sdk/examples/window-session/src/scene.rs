@@ -127,6 +127,9 @@ pub enum AckDecision {
     Forward(Event),
 }
 
+/// The screen dims this long before it turns black.
+const DIM_SECONDS: u64 = 15;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WorkspaceMode {
     #[default]
@@ -185,6 +188,7 @@ pub struct Scene {
     drain_after_lock: bool,
     /// Every pixel is black until the next input. This never replaces the lock.
     blanked: bool,
+    dimmed: bool,
     discard_button_tail: bool,
     pub width: u32,
     pub height: u32,
@@ -364,6 +368,7 @@ impl Scene {
             revoked_keys: 0,
             drain_after_lock: false,
             blanked: false,
+            dimmed: false,
             discard_button_tail: false,
             width,
             height,
@@ -1953,8 +1958,8 @@ impl Scene {
             && !self.switcher_is_open()
     }
 
-    fn idle_for(&self, now: u64, minutes: u8) -> bool {
-        let limit = u64::from(minutes) * 60 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+    fn idle_for(&self, now: u64, seconds: u64) -> bool {
+        let limit = seconds * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
         self.last_activity
             .is_some_and(|last| now.checked_sub(last).is_none_or(|elapsed| elapsed >= limit))
     }
@@ -1972,13 +1977,16 @@ impl Scene {
     ) -> Result<bool, Invalid> {
         self.last_activity.get_or_insert(now);
         let timers = self.shell.settings().timers;
-        let blank = timers.blank_minutes();
+        let blank = u64::from(timers.blank_minutes()) * 60;
         if !self.blanked && blank != 0 && self.idle_for(now, blank) {
             self.blanked = true;
             damage.mark(Rect::new(0, 0, self.width, self.height));
+        } else if !self.dimmed && blank != 0 && self.idle_for(now, blank - DIM_SECONDS) {
+            self.dimmed = true;
+            damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         if self.shell.page() == crate::shell::Page::Lock
-            || !self.idle_for(now, timers.lock_minutes())
+            || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
         }
@@ -2066,11 +2074,13 @@ impl Scene {
         };
         if activity {
             self.last_activity = Some(now);
-            if core::mem::take(&mut self.blanked) {
+            let blanked = core::mem::take(&mut self.blanked);
+            if core::mem::take(&mut self.dimmed) || blanked {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
-                if self.absorb_waking_press(event) {
-                    return Ok(AckDecision::Ignored);
-                }
+            }
+            // Dimmed content stays readable, so that press acts normally.
+            if blanked && self.absorb_waking_press(event) {
+                return Ok(AckDecision::Ignored);
             }
         }
         Ok(AckDecision::Forward(event))
@@ -2577,9 +2587,20 @@ impl Scene {
         ))
     }
 
-    /// Render a viewport, using the opaque-body fast path when overlays do not
-    /// intersect it and the reference compositor otherwise.
+    /// Render a viewport at the brightness that the idle timer asks for.
     pub fn render(&self, rect: Rect, pixels: &mut [u32], backing: &[u32]) -> Result<(), Invalid> {
+        self.render_lit(rect, pixels, backing)?;
+        if self.dimmed {
+            for pixel in pixels {
+                *pixel = nieuw_os_graphics::blend(0, *pixel, 128);
+            }
+        }
+        Ok(())
+    }
+
+    /// Use the opaque-body fast path when overlays do not intersect the
+    /// viewport and the reference compositor otherwise.
+    fn render_lit(&self, rect: Rect, pixels: &mut [u32], backing: &[u32]) -> Result<(), Invalid> {
         // Validate the same destination and backing extents as the composite
         // path before taking the opaque-body shortcut. No pixels are borrowed
         // from an app: this is the compositor's private, validated backing.

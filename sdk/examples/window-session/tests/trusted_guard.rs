@@ -1217,13 +1217,14 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
             ..plain(key)
         })
     };
-    let black = |scene: &Scene| {
+    let pixels = |scene: &Scene| {
         let backing = vec![0x00ff_00ff; 1_750_000];
         let mut pixels = vec![1; 64 * 64];
         let area = nieuw_os_graphics::Rect::new(0, 0, 64, 64);
         scene.render(area, &mut pixels, &backing).unwrap();
-        pixels.iter().all(|&pixel| pixel == 0)
+        pixels
     };
+    let black = |scene: &Scene| pixels(scene).iter().all(|&pixel| pixel == 0);
     let mut damage = Damage::new(1280, 720).unwrap();
     let mut idle = |scene: &mut Scene, now| {
         scene
@@ -1342,4 +1343,31 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
     assert!(!black(&scene));
     assert!(!idle(&mut scene, 15 * MINUTE));
     assert!(black(&scene));
+
+    // Dim every channel for the last fifteen seconds. Activity restores the
+    // screen, and a click on the still readable content acts normally.
+    let dim = MINUTE - MINUTE / 4;
+    let mut scene = start(1, 1);
+    let lit = pixels(&scene);
+    let half = |scene: &Scene| {
+        pixels(scene).iter().zip(&lit).all(|(d, l)| {
+            let channels = d.to_le_bytes().into_iter().zip(l.to_le_bytes());
+            channels.take(3).all(|(d, l)| d.abs_diff(l / 2) <= 1)
+        })
+    };
+    assert!(!half(&scene));
+    assert!(!idle(&mut scene, 0));
+    assert!(!idle(&mut scene, dim - 1));
+    assert_eq!(pixels(&scene), lit);
+    assert!(!idle(&mut scene, dim));
+    assert!(half(&scene));
+    assert_eq!(ack(&mut scene, dim, click), Some(click));
+    assert_eq!(pixels(&scene), lit);
+    // Dimming moves neither deadline.
+    assert!(!idle(&mut scene, 2 * dim));
+    assert!(half(&scene));
+    assert!(!idle(&mut scene, dim + MINUTE));
+    assert!(black(&scene));
+    assert!(!idle(&mut scene, dim + 15 * MINUTE - 1));
+    assert!(idle(&mut scene, dim + 15 * MINUTE));
 }
