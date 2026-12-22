@@ -80,12 +80,12 @@
     "language.offer": {
       "text": "Bekijk deze pagina in het Nederlands",
       "source": "69c6d860",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "language.close": {
       "text": "Sluiten",
       "source": "7d9eb7ac",
-      "status": "machine-translated"
+      "status": "ai-verified"
     },
     "translation.method": {
       "text": "Vertalingen worden gemaakt en gecontroleerd door afzonderlijke AI-modellen. Tenzij anders vermeld heeft geen mens ze beoordeeld.",
