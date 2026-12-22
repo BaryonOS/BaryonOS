@@ -283,10 +283,12 @@ mod tests {
 
     #[test]
     fn mutual_exclusion_under_contention() {
-        const THREADS: usize = 8;
-        const ROUNDS: u64 = 20_000;
+        // No more threads than cores: a waiter then rarely spins for a ticket holder that is
+        // not running. Eight threads on the four cores of a hosted runner took minutes.
+        let threads = thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 8));
+        const ROUNDS: u64 = 40_000;
         let lock = Arc::new(TicketLock::new((0u64, 0u32)));
-        let workers: Vec<_> = (0..THREADS)
+        let workers: Vec<_> = (0..threads)
             .map(|_| {
                 let lock = Arc::clone(&lock);
                 thread::spawn(move || {
@@ -306,7 +308,7 @@ mod tests {
             })
             .collect();
         workers.into_iter().for_each(|w| w.join().unwrap());
-        assert_eq!(lock.lock().0, THREADS as u64 * ROUNDS);
+        assert_eq!(lock.lock().0, threads as u64 * ROUNDS);
     }
 
     #[test]

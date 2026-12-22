@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "8b7790215b0b3e9a3b3f9dd10cad619e9d141804",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/smp-two-jobs",
+  "task": "Balance the two SMP jobs and shorten the lock contention test",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The M3 process profiles run in the second SMP job, and the lock contention test uses as many threads as the machine has cores. No criterion or acceptance requirement changes."
+}
