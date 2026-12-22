@@ -63,9 +63,9 @@ request and review URLs stay absolute as they are. A routine
 refresh leaves score, status, rubric, weights and acceptance conditions
 untouched, and the views are regenerated with `python3 tools/progress.py
 --write` and `--check`. Formal acceptance and the score increase stay the
-existing procedure; the PR guard processes them once every condition is
-demonstrably met and the required independent verification is complete, with
-the criterion owner delivering the acceptance evidence.
+existing procedure; the criterion owner processes them in its own pull request
+once every condition is demonstrably met and the required independent
+verification is complete, and someone else reviews that pull request.
 
 ## Fixed criteria register
 

@@ -1,6 +1,7 @@
 //! Fixed QEMU CRB bootstrap: the native-tpm-crb TEST fixture, and the product
 //! window session's TPM presence path (tpm-crb-core without native-tpm-crb).
 //! Not a product TPM grant or key policy: no process holds a TPM capability.
+//! The only TPM change of the product is the trial confirmation (`trial`).
 //!
 //! Product faults degrade safely (ADR-OWNER-BUILDER-20261216 item 6): a fault
 //! quarantines the adapter, so every later TPM access fails closed, and the OS
@@ -24,6 +25,9 @@ use nieuw_os_tpm_crb::{
 };
 #[cfg(feature = "test-tpm-s7-anchor-extend")]
 use update_core::anchor;
+#[cfg(feature = "native-window-session-net")]
+#[path = "tpm_trial.rs"]
+pub mod trial;
 
 const WINDOW: u64 = 0x3f180000;
 /// REL-05 S7 domain 0 (`anchor_domain(0)`) after genesis. Kernel copies of the
@@ -176,6 +180,11 @@ enum Step {
     Ready,
     /// Product only: quarantined after a fault; all access fails closed.
     Unavailable,
+    /// The decided trial: locality requested, then one command at a time.
+    #[cfg(feature = "native-window-session-net")]
+    TrialAcquire(Ticket),
+    #[cfg(feature = "native-window-session-net")]
+    Trial(Ticket, trial::Stage),
     /// Locality held and Ready between anchor operations.
     #[cfg(feature = "native-tpm-s7-anchor")]
     Serve,
@@ -392,6 +401,18 @@ pub fn poll(now: u64) {
                 Step::Release(ticket)
             }
         }),
+        #[cfg(feature = "native-window-session-net")]
+        Step::Absent | Step::Ready | Step::Unavailable if trial::decided() => {
+            Ok(trial::begin(r, now, deadline))
+        }
+        #[cfg(feature = "native-window-session-net")]
+        Step::TrialAcquire(ticket) => Ok(match r.transport.poll_ready(ticket, now) {
+            Ok(true) => trial::first(r, now, deadline),
+            Ok(false) => Step::TrialAcquire(ticket),
+            Err(error) => trial::unavailable(fault(error)),
+        }),
+        #[cfg(feature = "native-window-session-net")]
+        Step::Trial(ticket, stage) => Ok(trial::advance(r, ticket, stage, now, deadline)),
         Step::Complete | Step::Absent | Step::Ready | Step::Unavailable => return,
         #[cfg(feature = "native-tpm-s7-anchor")]
         Step::Serve => Ok(serve(r, now, deadline)),

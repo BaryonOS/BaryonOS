@@ -690,7 +690,8 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot")]
     let file_length = {
-        signed::load(&fw, device, file_address)?
+        // The SMP profiles have no kernel part that confirms a trial.
+        signed::load(&fw, device, file_address)?.0
     };
     #[cfg(not(feature = "signed-boot"))]
     let file_length = {
