@@ -64,7 +64,7 @@ const PREDECESSOR_PATH: [u16; 17] = utf16(b"\\policy-prev.bin\0");
 #[cfg(feature = "policy-ingress-test")]
 const BINDING_PATHS: [[u16; 12]; 2] = [utf16(b"\\bind-a.bin\0"), utf16(b"\\bind-b.bin\0")];
 
-#[cfg(feature = "policy-ingress-test")]
+#[cfg(any(feature = "policy-ingress-test", feature = "product-boot-test"))]
 const fn utf16<const N: usize>(ascii: &[u8; N]) -> [u16; N] {
     // Every name constant is built here at compile time: refuse a missing NUL.
     assert!(N > 0 && ascii[N - 1] == 0, "UTF-16 name without NUL terminator");
@@ -330,10 +330,7 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     #[cfg(not(feature = "product-boot-test"))]
     let selected = select(fw, context.device, context.scratch, context.file_address);
     #[cfg(feature = "product-boot-test")]
-    let selected = {
-        let _ = context.device;
-        product(fw, context.scratch, context.file_address)
-    };
+    let selected = product(fw, context.device, context.scratch, context.file_address);
     context.result = selected;
 }
 
@@ -499,11 +496,13 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
 /// runs the lowest qualifying recovery image or halts with
 /// `BOOT:RECOVERY:REQUIRED`.
 #[cfg(feature = "product-boot-test")]
-fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
+fn product(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -> Result<usize> {
     use core::fmt::Write;
     use update_core::trial::{
-        product_step, Handover, Mode, Observation, Outcome, Phase, SlotView, HEALTH_LIST_1,
+        product_step, Handover, Identity, Mode, Observation, Outcome, Phase, SlotView, Tpm,
+        HEALTH_LIST_1,
     };
+    use update_core::trial_tpm::P_CLOSED;
     struct Serial;
     impl Write for Serial {
         fn write_str(&mut self, text: &str) -> core::fmt::Result {
@@ -518,7 +517,8 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
     };
     let header = header(&store, scratch);
     let uefi_floor = floor(fw, FLOOR_NAME)?;
-    let (tpm, tcg2) = super::tpm_probe::classify(fw);
+    let enrollment = enrollment(fw, device, file_address)?;
+    let (tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // `SlotView` means manifest and image verified, so verify both images.
     let mut manifests = [None; 2];
     let mut printed = [false; 2];
@@ -541,7 +541,7 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
         let mut plan = product_step(
             &observation,
             HEALTH_LIST_1,
-            false,
+            enrollment.is_some(),
             &views(recovery.unwrap_or_default()),
             MIN_RECOVERY_VERSION,
         );
@@ -557,7 +557,7 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
             continue;
         }
         if !plan.writes.is_empty() {
-            fail(b"PRODUCT_WRITE"); // unreachable without a verified identity
+            fail(b"PRODUCT_WRITE"); // the writes of a verified TPM arrive with P2
         }
         let mut length = 0;
         if let Outcome::Handover(Handover {
@@ -593,7 +593,20 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
             let closed = match extend {
                 None => true,
                 Some(Phase::Closed) if !cfg!(feature = "product-tpm-fault-test") => {
-                    tcg2.is_some_and(|p| super::tpm_probe::extend_closed(p).is_ok())
+                    tcg2.is_some_and(|p| {
+                        super::tpm_probe::extend_closed(p).is_ok()
+                            && match (&enrollment, tpm) {
+                                // The extend is outside the proven session, so only
+                                // an authenticated read shows that it arrived.
+                                (Some(Ok(record)), Tpm::Ready(a))
+                                    if a.identity == Identity::Verified =>
+                                {
+                                    super::tpm_probe::prove(fw, p, record)
+                                        .is_ok_and(|(digest, _)| digest == P_CLOSED)
+                                }
+                                _ => true,
+                            }
+                    })
                 }
                 Some(_) => false,
             };
@@ -616,6 +629,32 @@ fn product(fw: &Firmware, scratch: u64, file_address: u64) -> Result<usize> {
 /// (REL-05 step S9). 2, so the native cases can show both sides of it.
 #[cfg(feature = "product-boot-test")]
 const MIN_RECOVERY_VERSION: u64 = 2;
+
+/// The signed `ENROLL` record in the ESP root. `None` when it cannot be opened:
+/// a deleted record looks like a device that was never enrolled (REL-05 §10.5).
+#[cfg(feature = "product-boot-test")]
+fn enrollment(
+    fw: &Firmware,
+    device: efi::Handle,
+    buffer: u64,
+) -> Result<Option<core::result::Result<update_core::enroll::Enrollment, Reject>>> {
+    let record = match esp_file(fw, device, utf16(b"\\ENROLL\0"), buffer)? {
+        EspFile::Missing => return Ok(None),
+        EspFile::Unreadable => Err(Reject::Read),
+        EspFile::Read(length) => {
+            // SAFETY: `esp_file` wrote `length` bytes into the caller's dedicated
+            // file buffer, which nothing else uses before the slots are read.
+            let bytes = unsafe { core::slice::from_raw_parts(buffer as *const u8, length) };
+            update_core::test_policy::verify_enrollment(bytes)
+        }
+    };
+    if let Err(reject) = record {
+        serial::write(b"BOOT:ENROLL:REJECTED:");
+        serial::write(reject_name(reject));
+        serial::write(b"\n");
+    }
+    Ok(Some(record))
+}
 
 /// One slot whose manifest, signed role, signer and image all verify.
 #[cfg(feature = "product-boot-test")]
@@ -659,7 +698,7 @@ fn policy_reject_name(reject: update_core::policy_envelope::PolicyReject) -> &'s
     }
 }
 
-#[cfg(feature = "policy-ingress-test")]
+#[cfg(any(feature = "policy-ingress-test", feature = "product-boot-test"))]
 enum EspFile {
     Missing,
     Unreadable,
@@ -667,7 +706,7 @@ enum EspFile {
 }
 
 /// Read one ESP root file into the dedicated MAX_FILE_SIZE file buffer.
-#[cfg(feature = "policy-ingress-test")]
+#[cfg(any(feature = "policy-ingress-test", feature = "product-boot-test"))]
 fn esp_file<const N: usize>(
     fw: &Firmware,
     device: efi::Handle,
