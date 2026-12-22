@@ -24,9 +24,12 @@ A panic, an arithmetic overflow or a broken expectation counts as a failure.
 |---|---|---|
 | Three runs of 15 minutes | 81,784,728, 105,572,875 and 80,702,920 | No failure. Each ended at 1,468 covered edges |
 | `run.sh` from an empty directory, 2 minutes | 13,171,445 | No failure |
+| `run.sh` with a key store that also checks the expected head, 5 minutes | 25,915,567 | No failure |
 | Planted fault: no check on the stored length of a record | Stopped at the first failure | Found within 2 minutes |
 | Planted fault: no check on the start of the last revision | 15,319,046 | Not found |
 | Planted fault: no check that the end is a multiple of the block size | 13,804,283 | Not found |
+
+The runs before the last `run.sh` row used a key store that accepted every new head.
 
 The input that fails with the first planted fault gives no failure on the real
 reader. The two faults that were not found caused no panic and no broken

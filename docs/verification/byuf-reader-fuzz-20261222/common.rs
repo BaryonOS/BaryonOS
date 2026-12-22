@@ -43,7 +43,8 @@ impl Keyring for Ring {
     fn current(&self) -> Result<Option<Head>> {
         Ok(self.0)
     }
-    fn publish(&mut self, _: Option<Head>, n: Head) -> Result<()> {
+    fn publish(&mut self, expected: Option<Head>, n: Head) -> Result<()> {
+        assert!(expected == self.0, "publish over another head");
         self.0 = Some(n);
         Ok(())
     }
