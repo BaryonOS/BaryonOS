@@ -153,6 +153,7 @@ jobs:
         timeout-minutes: 15
         run: |
           set -o pipefail
+          mkdir -p build
           python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
       - name: Product desktop from a signed release slot and from a recovery slot
         timeout-minutes: 15
