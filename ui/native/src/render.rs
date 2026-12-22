@@ -495,7 +495,7 @@ impl Layout {
         };
         layout
     }
-    pub fn collection_slot(self, index: usize) -> Rect {
+    pub fn collection_slot(&self, index: usize) -> Rect {
         let width = (self.workspace_panel.width - 2 * d::PANEL_INSET - 3 * d::GAP) / 4;
         Rect {
             x: self.workspace_panel.x + d::PANEL_INSET + index as u32 * (width + d::GAP),
@@ -504,7 +504,7 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
-    pub fn filter_slot(self, index: usize) -> Rect {
+    pub fn filter_slot(&self, index: usize) -> Rect {
         if self.height < 360 && index == crate::workspace::PROTECTED_SLOT {
             // Two rows of three are full. This screen has no confirm button.
             return self.form_confirm;
@@ -525,7 +525,7 @@ impl Layout {
     }
     /// Whether both texts are stacked instead of side by side, the visual lines
     /// of text and the width of one text.
-    pub fn comparison(self) -> (bool, usize, u32) {
+    pub fn comparison(&self) -> (bool, usize, u32) {
         let lines = (self.preview.height.saturating_sub(8) / d::LINE_HEIGHT).max(1) as usize;
         let width = self.preview.width - 24;
         if width < 496 || lines < 3 {
@@ -535,7 +535,7 @@ impl Layout {
             (false, lines - 1, (width - COMPARE_GAP) / 2)
         }
     }
-    pub fn history_slot(self, selector: usize) -> Rect {
+    pub fn history_slot(&self, selector: usize) -> Rect {
         let width = (self.workspace_panel.width - 2 * d::PANEL_INSET - d::GAP) / 2;
         Rect {
             x: self.workspace_panel.x
@@ -568,7 +568,7 @@ impl Layout {
         layout
     }
     /// One "Recent verwijderd" row per line between the heading and the footer.
-    pub fn deleted_slot(self, row: usize) -> Rect {
+    pub fn deleted_slot(&self, row: usize) -> Rect {
         Rect {
             x: self.workspace_panel.x + d::PANEL_INSET,
             y: self.workspace_panel.y
@@ -578,26 +578,26 @@ impl Layout {
             height: d::ROW_HEIGHT,
         }
     }
-    pub fn deleted_rows(self) -> usize {
+    pub fn deleted_rows(&self) -> usize {
         let top = self.deleted_slot(0).y;
         // The last row needs no gap below it before the footer.
         ((self.form_confirm.y.saturating_sub(top) + d::SPACE) / d::ROW_PITCH).max(1) as usize
     }
-    pub fn text_font(self) -> Font {
+    pub fn text_font(&self) -> Font {
         Font::new(Size::Body, Weight::Regular, self.scale == Scale::Percent200)
     }
-    pub fn text_metrics(self) -> text::Proportional {
+    pub fn text_metrics(&self) -> text::Proportional {
         text::Proportional::new(
             self.text_font(),
             self.editor.width.saturating_sub(40) * self.scale.factor(),
         )
     }
-    pub fn text_left(self) -> u32 {
+    pub fn text_left(&self) -> u32 {
         self.editor.x + 20
     }
     /// The document title on the editor screens: origin, usable width and
     /// line height, in logical pixels.
-    pub fn editor_title(self) -> Rect {
+    pub fn editor_title(&self) -> Rect {
         let compact = self.height < 360;
         let size = if compact { Size::Body } else { Size::Title };
         let line = Font::new(size, Weight::Semibold, self.scale == Scale::Percent200).height()
@@ -628,24 +628,24 @@ impl Layout {
             height: line,
         }
     }
-    pub fn text_top(self) -> u32 {
+    pub fn text_top(&self) -> u32 {
         self.editor.y + 16
     }
-    pub fn rows(self) -> usize {
+    pub fn rows(&self) -> usize {
         ((self.editor.height.saturating_sub(32)) / d::LINE_HEIGHT).max(1) as usize
     }
-    fn row_metrics(self) -> (u32, u32) {
+    fn row_metrics(&self) -> (u32, u32) {
         if self.detail_x.is_some() {
             (files::ROW_HEIGHT, files::LIST_GAP)
         } else {
             (64, 8)
         }
     }
-    pub fn list_rows(self) -> usize {
+    pub fn list_rows(&self) -> usize {
         let (height, gap) = self.row_metrics();
         ((self.list_bottom.saturating_sub(self.list_top) + gap) / (height + gap)).max(1) as usize
     }
-    pub(crate) fn detail_index(self, focus: Focus, scroll: usize) -> Option<usize> {
+    pub(crate) fn detail_index(&self, focus: Focus, scroll: usize) -> Option<usize> {
         self.detail_x?;
         let index = match focus {
             Focus::Object(i) | Focus::FileVersions(i) | Focus::FileOpen(i) => i,
@@ -655,10 +655,10 @@ impl Layout {
             .contains(&index)
             .then_some(index)
     }
-    pub const fn content_left(self) -> u32 {
+    pub const fn content_left(&self) -> u32 {
         self.content_left
     }
-    fn detail_left(self, divider: u32) -> u32 {
+    fn detail_left(&self, divider: u32) -> u32 {
         divider + 1 + self.width * 24 / 1000
     }
     /// Both actions belong to the same visible snapshot as the detail value.
@@ -707,7 +707,7 @@ impl Layout {
             },
         ])
     }
-    pub fn object(self, row: usize) -> Rect {
+    pub fn object(&self, row: usize) -> Rect {
         let (height, gap) = self.row_metrics();
         let mut rect = Rect {
             x: self.content_left,
@@ -729,7 +729,7 @@ impl Layout {
     }
     /// True when a band `y..y + height` shares rows with the Material
     /// "Recent verwijderd" button.
-    pub fn beside_recently_deleted(self, y: u32, height: u32) -> bool {
+    pub fn beside_recently_deleted(&self, y: u32, height: u32) -> bool {
         let b = self.recently_deleted;
         y < b.y + b.height && b.y < y + height
     }
@@ -956,7 +956,7 @@ impl<'a> Frame<'a> {
             paint.pointer(self.view.cursor.filter(|_| self.view.draw_pointer));
             return Ok(rect);
         }
-        let layout = self.layout;
+        let layout = &self.layout;
         match self.view.screen {
             Screen::Deleted | Screen::ConfirmPurge | Screen::Filter => {}
             Screen::Material => {
@@ -1777,7 +1777,7 @@ impl<'a> Frame<'a> {
         macro_rules! push {
             ($($field:expr),* $(,)?) => { self.push_node(visit, $($field),*) };
         }
-        let l = self.layout;
+        let l = &self.layout;
         push!(
             SemanticId::Window,
             None,
@@ -2917,7 +2917,7 @@ impl Paint<'_> {
         }
     }
     /// The current text beside the selected earlier version.
-    fn comparison(&mut self, view: View<'_>, l: Layout) {
+    fn comparison(&mut self, view: View<'_>, l: &Layout) {
         use core::fmt::Write;
         let palette = self.colors.palette;
         if l.preview.height < d::LINE_HEIGHT {
@@ -3049,7 +3049,7 @@ impl Paint<'_> {
             }
         }
     }
-    fn workspace(&mut self, view: View<'_>, l: Layout, status: &str, area: Rect) {
+    fn workspace(&mut self, view: View<'_>, l: &Layout, status: &str, area: Rect) {
         use core::fmt::Write;
         let palette = self.colors.palette;
         self.fill(
@@ -3373,7 +3373,7 @@ impl Paint<'_> {
             self.rounded(&r, normal, radius);
         }
     }
-    fn file_details(&mut self, view: View<'_>, layout: Layout, divider: u32) {
+    fn file_details(&mut self, view: View<'_>, layout: &Layout, divider: u32) {
         let p = self.colors.palette;
         let left = layout.content_left - files::LIST_PAD;
         let nav = Rect {
