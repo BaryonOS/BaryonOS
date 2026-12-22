@@ -1025,6 +1025,9 @@ fn an_export_is_allowed_once_and_a_question_can_come_again() {
         let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
         c.answer(n, answer);
         assert_eq!((c.asked(n), c.asked(n)), (answer, answer));
+        // Losing the shell afterwards does not change what it answered.
+        c.service.undelivered(SHELL);
+        assert_eq!(c.asked(n), answer);
     }
     // An allowed export is one export.
     let revision = c.revision;

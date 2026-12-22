@@ -326,6 +326,12 @@ fn a_question_that_nobody_can_answer_leaves_the_screen() {
 #[test]
 fn a_silent_service_loses_its_question() {
     let mut d = Desk::new();
+    // Silence without a question says nothing about the client.
+    d.turn(None);
+    for _ in 0..4 {
+        d.wait(25 * MONOTONIC_HZ);
+        d.turn(None);
+    }
     d.ask(ask::RESTORE, 1);
     d.turn(None);
     // Its reminder of every ten seconds keeps the question, however long.
