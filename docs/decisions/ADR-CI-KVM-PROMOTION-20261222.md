@@ -75,7 +75,16 @@ stored state is involved. It is opened without further approval when TCG on `mai
 rejects a commit that the promoted gate accepted, when a difference in verdict stays
 unexplained for two working days, or when more than 5 % of the runs in a week fall
 back. An open pull request changes no required check, so until the rollback lands
-only the rollback may enter the merge queue: queued entries that the promoted gate
-judged are taken out, and every other open pull request gets `acceptance-pending`,
-which `merge-hold` refuses. The label goes away when the rollback is on `main`, and
-those pull requests then run the restored TCG gate.
+only the rollback may enter the merge queue:
+
+- Queued entries that the promoted gate judged are taken out.
+- Every other open pull request gets `acceptance-pending`, which `merge-hold` refuses.
+- A pull request whose head already has an `acceptance-released` comment also becomes a
+  draft, because `merge-hold` accepts that comment despite the label. A draft cannot
+  enter the queue.
+- The rollback pull request lists which pull requests already had the label and which
+  ones it turned into drafts.
+
+When the rollback is on `main`, the label is removed only where the rollback added it,
+and only the drafts on that list become ready again. An earlier hold stays until its own
+acceptance is complete. The released pull requests then run the restored TCG gate.
