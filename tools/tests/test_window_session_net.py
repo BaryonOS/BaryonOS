@@ -361,6 +361,25 @@ class ProductCases(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("FAIL", error)
 
+    def test_a_recovery_case_needs_exactly_its_replacements_and_a_new_lease(self):
+        down = record(**runner.NO_NIC)
+        def served(epoch: int) -> bytes:
+            return b"SERVICE:RESTART_SLOT:%020d\nSERVICE:RESTART_EPOCH:%020d\n" % (8, epoch)
+        start = SERVED + MANIFESTS + STARTING + record()
+        once = start + down + served(2) + STARTING + record()
+        display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2
+        limit = b"SERVICE:LIMIT:%020d\n" % 8
+        off = start + down + served(2) + served(3) + served(4) + limit
+        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-limit", off),
+                                 ("service-and-display", once + display)):
+            self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
+        for case, transcript in (
+                ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
+                ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
+                ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
+                ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
+            self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
+
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
 
