@@ -6,6 +6,7 @@ publish = false
 
 [dependencies]
 baryon-format = {path="../baryon-format"}
+byuf-client = {path="../byuf-client"}
 byuf-project = {path="../byuf-project"}
 nieuw-os-catalog-client = {path="../catalog-client"}
 nieuw-os-document-session = {path="../document-session"}
@@ -14,6 +15,7 @@ nieuw-os-sdk-runtime = {path="../runtime"}
 volume-core = {path="../../services/volume"}
 
 [dev-dependencies]
+nieuw-os-document-session = {path="../document-session", features=["projects"]}
 capability-core = {path="../../crates/capability-core"}
 keyring-core = {path="../../services/keyring"}
 nieuw-os-keyring-random-client = {path="../keyring-random-client"}

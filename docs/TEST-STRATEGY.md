@@ -121,6 +121,17 @@ timer period or commit. Each run is a new start from the same disk image with on
 injected fault, except the case that fails at every start. Several faults in one
 start are a separate series, because the restart count and memory state carry over.
 
+**Memory retention across a reset.** A separate case per hardware class, without a
+recovery time. The limit on automatic restarts depends on it: the loader keeps the
+count in memory that a reset must preserve. If the firmware clears that memory, every
+start counts as the first and the limit does not work. QEMU with OVMF keeps it;
+physical computers are unproven. For each reference system, report how often the
+record was read back intact after a reset by the system, a watchdog reset and the
+reset button, and after a firmware update or a changed firmware setting. A power cut
+is the control: there the record must be gone. One lost record on a system means that
+its restart limit is not proven, and that system needs another place for the count.
+This case comes before the first unattended use of a physical reference system.
+
 **Hardware classes and runs**
 
 | Class | Runs per main case | Runs per other case | Use |

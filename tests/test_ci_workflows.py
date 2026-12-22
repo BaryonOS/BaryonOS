@@ -56,6 +56,7 @@ HOST_PYTHON_COMMANDS = (
     "python3 -m compileall -q tools tests userspace/tests experiments/quantum/native "
     "experiments/quantum/native/job experiments/ai/native-job .agents/skills/os-dev",
     "python3 -B -m unittest discover -s experiments/ai/native-job/tests",
+    "python3 -B -m unittest discover -s experiments/quantum/native/tests",
     "python3 -B -m unittest discover -s tests -p 'test_ci_evidence*.py'",
     "coverage run --parallel-mode -m unittest discover -s tests -p 'test_ci_workflows.py'",
     "python3 -B -m unittest discover -s tests -p 'test_security_alerts_summary.py'",
@@ -920,8 +921,8 @@ tar() { echo extracted; exit 99; }
         inputs["full-evidence"] = "false"  # Ordinary PR fixture; no uploads are executed.
         for key in ("path", "required-paths", "name", "package-path"):
             value = render_matrix(inputs[key], combination)
-            value = re.sub(r"\$\{\{ matrix\.scale == 1 && '([^']+)' \|\| '' \}\}",
-                           lambda match: match.group(1) if combination["scale"] == "1" else "", value)
+            value = re.sub(r"\$\{\{ matrix\.scale == (\d) && '([^']+)' \|\| '' \}\}",
+                           lambda match: match.group(2) if combination["scale"] == match.group(1) else "", value)
             value = re.sub(r"\$\{\{ steps\.window-proof-paths\.outputs\.([\w-]+) \}\}",
                            lambda match: outputs[match.group(1)], value)
             self.assertNotIn("${{", value)
@@ -1065,6 +1066,13 @@ tar() { echo extracted; exit 99; }
             prefix + "normal/product-cold/product-cold-result.json"})
         inputs = self.preserve_inputs(preserve, {"scale": "2"}, env)
         missing = prefix + "normal/manifest.json"
+        projects = {f"{prefix}{case}/{name}" for case in ("projects", "projects-end")
+                    for name in ("manifest.json", f"test-window-session-{case}-report.json")}
+        self.assertEqual(set(inputs["required-paths"].split()),
+                         {prefix + "evidence/source.json", missing} | projects)
+        for path in projects:
+            (workspace / path).parent.mkdir(parents=True, exist_ok=True)
+            (workspace / path).write_bytes(b'{"synthetic_archive_metadata": true}\n')
         result, _, receipt, _ = self.collect_window_fixture(workspace, env, inputs, "missing-normal")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertEqual(receipt["unretained_required_paths"], [missing])
@@ -2684,6 +2692,22 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
             self.assertIn(report, upload["with"]["path"])
             self.assertIn(report, upload["with"]["required-paths"])
 
+    def test_project_keys_run_in_the_shorter_packaging_leg(self):
+        """#1529: both Projects TEST profiles boot in the scale 2 leg and keep their reports."""
+        steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
+        step = next(step for step in steps if step.get("name", "").startswith("Project keys through power cuts"))
+        self.assertEqual(step["if"], "${{ success() && matrix.scale == 2 }}")
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn("set -eo pipefail", step["run"])
+        self.assertIn("for case in projects projects-end; do", step["run"])
+        self.assertIn('tools/build.py --kernel-feature "test-window-session-$case"', step["run"])
+        self.assertIn("tools/run_window_projects.py", step["run"])
+        upload = next(step for step in steps if step.get("uses", "").endswith("preserve-evidence"))
+        for case in ("projects", "projects-end"):
+            report = f"build/window-session-ci/{case}/test-window-session-{case}-report.json"
+            self.assertIn(report, upload["with"]["path"])
+            self.assertIn(report, upload["with"]["required-paths"])
+
     def test_the_image_sbom_runs_on_the_product_image_and_stays_private(self):
         """R03 item 3 and A-R6: the product image gets an SBOM; only its digest is published."""
         steps = self.workflows[".github/workflows/native-window-session.yml"]["jobs"]["normal-and-package"]["steps"]
@@ -3965,8 +3989,10 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "5")
         self.assertEqual(self.job["timeout-minutes"], "75")
-        timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps)
-        self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5)
+        for scale, other in ((1, 2), (2, 1)):  # each leg runs its own steps only
+            timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps
+                              if step.get("if") != "${{ success() && matrix.scale == %d }}" % other)
+            self.assertGreaterEqual(int(self.job["timeout-minutes"]), timed_steps + 5, scale)
         preserve = next(step for step in reversed(steps) if step.get("uses") == "./.github/actions/preserve-evidence")
         for path in ("evidence/image-sbom-digest.txt", "evidence/bundle-sbom-digest.json",
                      "evidence/product-cold-pins.json", "evidence/product-cold.txt",
@@ -4992,7 +5018,8 @@ class MergeGroupGateTests(unittest.TestCase):
         # H04-TXDOWN (#600) adds native-system#net-link-txdown below the gate.
         # B04-T3 adds signed-updates#b04-secure-boot-test below the gate.
         # The M6e split (#494) adds volume-acceptance#m6e-mutants below the gate.
-        self.assertEqual(len(below_any), 38)
+        # signed-updates#b03-product-boot runs beside b03-native-update, below the gate.
+        self.assertEqual(len(below_any), 39)
         for key in sorted(below_any):
             with self.subTest(job=key):
                 record = records[key]

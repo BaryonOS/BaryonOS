@@ -1,14 +1,15 @@
 //! The service on the real KEY1 and v7 handlers. Transport, entropy and disk are host fixtures.
 #[path = "../../byuf-project/tests/common/mod.rs"]
 mod common;
-use byuf_project::{MAX_BYTES, MAX_STORED};
+use byuf_project::MAX_BYTES;
 use byuf_service::{
     wire::{op, part, state, Header, Listed, Status, DATA, HEADER, TAG},
     Service,
 };
 use capability_core::Message;
-use common::{broker, document, random, Host, Memory, Noise, Port, Shared};
+use common::{broker, document, document_in, random, Host, Memory, Noise, Port, Shared};
 use keyring_core::Service as Keys;
+use nieuw_os_document_session::volume::DocumentSession;
 use nieuw_os_sdk_runtime::Received;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
@@ -18,7 +19,7 @@ use std::{
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+    MAX_LENGTH, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
 };
 
 /// Heap use per test thread: in use now, and the peak.
@@ -48,11 +49,12 @@ static ALLOCATOR: Counting = Counting;
 
 const CLIENT: u64 = 7;
 const SHELL: u64 = 8;
+/// First object of the project domain.
+const FIRST: u64 = (PROJECT_DOMAIN * PER_DOMAIN) as u64;
 const PNG: &[u8] = include_bytes!("../../byuf-project/tests/pixel.png");
-const INDEX: &[u8] = b"orchard\t1\n";
 
 fn host() -> Shared {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize], None);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();
@@ -74,17 +76,6 @@ fn buffers() -> [Vec<u8>; 3] {
     std::array::from_fn(|_| vec![0; MAX_LENGTH])
 }
 /// Printable text that does not compress well.
-fn noise(length: usize) -> Vec<u8> {
-    let mut seed = 1u64;
-    (0..length)
-        .map(|_| {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            b' ' + (seed % 95) as u8
-        })
-        .collect()
-}
 fn message(sender: u64, tag: u64, payload: &[u8]) -> Received {
     let mut m = Message::new();
     m.sender_pid = sender;
@@ -101,13 +92,64 @@ struct Client<'a> {
     handle: u64,
     revision: u64,
 }
+/// An image that no compressor makes smaller.
+fn image(length: usize) -> Vec<u8> {
+    let mut seed = 1u64;
+    let bytes = std::iter::repeat_with(|| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 32) as u8
+    });
+    b"\x89PNG\r\n\x1a\n"
+        .iter()
+        .copied()
+        .chain(bytes)
+        .take(length)
+        .collect()
+}
+fn noise(length: usize) -> Vec<u8> {
+    let mut seed = 1u64;
+    (0..length)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            b' ' + (seed % 95) as u8
+        })
+        .collect()
+}
+/// Text with 4,096 different words of eight letters.
+fn prose(length: usize) -> Vec<u8> {
+    let mut seed = 1u32;
+    let words = std::iter::repeat_with(move || {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let n = (seed >> 16) % 4096 * 7919;
+        (0..8)
+            .map(move |i| b'a' + (n >> (3 * i) & 15) as u8)
+            .chain(*b" ")
+    });
+    words.flatten().take(length).collect()
+}
 impl<'a> Client<'a> {
     /// A new service process. The keys and the volume outlive it.
     fn start(host: &Shared, mem: &'a mut [Vec<u8>; 3], epoch: u32, durable: bool) -> Self {
+        Self::on_document(host, document(host, mem), epoch, durable)
+    }
+    /// In the domain that the native service uses.
+    fn projects(host: &Shared, mem: &'a mut [Vec<u8>; 3]) -> Self {
+        Self::on_document(host, document_in(host, mem, PROJECT_DOMAIN), 1, true)
+    }
+    fn on_document(
+        host: &Shared,
+        doc: DocumentSession<'a, Port>,
+        epoch: u32,
+        durable: bool,
+    ) -> Self {
         let keys = broker(host, Some(0), Some(2));
         Self {
             rng: Box::new(random(host)),
-            service: Service::new(CLIENT, SHELL, epoch, durable, keys, document(host, mem)),
+            service: Service::new(CLIENT, SHELL, epoch, durable, keys, doc),
             handle: 0,
             revision: 0,
         }
@@ -178,7 +220,6 @@ impl<'a> Client<'a> {
     }
     fn save(&mut self, text: &[u8]) -> Result<(Header, Vec<u8>), u8> {
         self.put(part::MARKDOWN, text);
-        self.put(part::INDEX, INDEX);
         self.call(header(op::SAVE, 0, 0), b"")
     }
     fn create(&mut self, object: u64, text: &[u8]) {
@@ -227,11 +268,7 @@ fn edits_survive_restart_and_restore() {
         assert_eq!(c.revision, 2);
         assert_eq!(c.read(part::MARKDOWN).unwrap(), long);
         assert_eq!(c.read(part::PNG).unwrap(), PNG);
-        assert_eq!(c.read(part::INDEX), Err(Status::Invalid as u8));
-        for (term, found) in [(&b"orchard"[..], 1), (b"orch", 0)] {
-            let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
-            assert_eq!(r.total, found);
-        }
+        assert_eq!(c.read(3), Err(Status::Invalid as u8));
         // Only the retained version that the user chose, and never a wrong one.
         let restore = |version| Header {
             version,
@@ -361,25 +398,27 @@ fn hostile_frames_change_nothing() {
         (put(1, 1, 0), b"xy", Status::Invalid),
         (put(1, 5, 0), b"", Status::Invalid),
         (put(0, 1, 0), b"x", Status::Invalid),
-        (put(4, 1, 0), b"x", Status::Invalid),
+        (put(3, 1, 0), b"x", Status::Invalid),
+        (header(op::SEARCH, 0, 0), b"two words", Status::Invalid),
+        (header(op::SEARCH, 0, 0), b"-", Status::Invalid),
         (put(255, 1, 0), b"x", Status::Invalid),
         (header(op::SAVE, 1, 0), b"", Status::Invalid),
-        (header(op::SAVE, 0, 0), b"x", Status::Invalid),
+        (header(op::SAVE, 0, 0), b"/", Status::Invalid),
         (header(op::SEARCH, 0, 0), b"\xff", Status::Invalid),
         (header(0, 0, 0), b"", Status::Invalid),
         (header(op::APPROVE_RESTORE, 0, 0), b"", Status::Invalid),
         (header(7, 1, 1), b"a.md", Status::Invalid),
         (header(12, 1, 0), b"a.md", Status::Invalid),
+        (header(15, 0, 0), b"a", Status::Invalid),
         (header(19, 0, 0), b"", Status::Invalid),
     ] {
         assert_eq!(c.call(h, data), no(status), "{h:?}");
     }
     // The limit counts all parts together.
     c.call(put(1, max - 1, 0), b"x").unwrap();
-    assert_eq!(c.call(put(3, 2, 0), b"x"), no(Status::TooLarge));
+    assert_eq!(c.call(put(2, 2, 0), b"x"), no(Status::TooLarge));
     // An upload with another total, or an unfinished one, is not stored.
     assert_eq!(c.call(put(1, 9, 1), b"x"), no(Status::Invalid));
-    c.put(part::INDEX, INDEX);
     c.call(put(1, 2, 0), b"x").unwrap();
     assert_eq!(c.call(header(op::SAVE, 0, 0), b""), no(Status::Invalid));
     // READ cannot start in the middle or run past the end.
@@ -673,7 +712,9 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
     let mut c = Client::start(&host, &mut mem, 1, true);
     c.create(0, b"one");
     let before = host.borrow().disk.0.clone();
-    c.save(b"two").unwrap();
+    c.put(part::MARKDOWN, b"two");
+    c.call(header(op::SAVE, 0, 0), b"Pears").unwrap();
+    assert_eq!(c.list(CLIENT, 0).4, b"Pears.byuf");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     let new = (volume_core::DATA_START as usize..before.len())
         .find(|i| before[*i] != host.borrow().disk.0[*i])
@@ -702,6 +743,10 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
     assert_eq!(c.revision, 3);
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
     assert_eq!(c.read(part::PNG).unwrap(), PNG);
+    // It comes back with the name it had, not with the one of the damaged version.
+    assert_eq!(c.list(CLIENT, 0).4, b"Orchard.byuf");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.list(CLIENT, 0).4, b"Orchard.byuf");
 }
 
 /// Another program replaced the project. Returns the client that made it.
@@ -810,87 +855,258 @@ fn refused<T>(s: Status) -> Result<T, u8> {
 fn projects_are_listed_renamed_trashed_restored_and_purged() {
     let host = host();
     let mut mem = buffers();
-    let mut c = Client::start(&host, &mut mem, 1, true);
-    assert_eq!(c.list(CLIENT, 0), Default::default());
-    c.create(0, b"one");
+    let mut c = Client::projects(&host, &mut mem);
+    assert_eq!(c.list(CLIENT, FIRST), Default::default());
+    c.create(FIRST, b"one");
     c.save(b"two").unwrap();
     let name = b"Orchard.byuf".to_vec();
     // The shell sees the same as the client, and only an open project counts
     // as authenticated.
     for sender in [CLIENT, SHELL] {
-        assert_eq!(c.list(sender, 0), (state::OPEN, 2, 2, [1, 0], name.clone()));
+        assert_eq!(
+            c.list(sender, FIRST),
+            (state::OPEN, 2, 2, [1, 0], name.clone())
+        );
     }
     // Nothing here touches the open project.
-    for op in [op::RENAME, op::TRASH, op::PURGE] {
-        let data: &[u8] = if op == op::RENAME { b"x" } else { b"" };
-        assert_eq!(c.on(op, 0, 2, data), refused(Status::Busy));
+    for op in [op::TRASH, op::PURGE] {
+        assert_eq!(c.on(op, FIRST, 2, b""), refused(Status::Busy));
         // The shell can only look.
         let h = Header {
             revision: 2,
-            ..header(op, 0, 0)
+            ..header(op, 0, FIRST)
         };
-        assert_eq!(c.approve(h, data), Status::Invalid as u8);
+        assert_eq!(c.approve(h, b""), Status::Invalid as u8);
     }
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
 
-    // A new name keeps the content revision, so the project still opens.
-    assert_eq!(c.on(op::RENAME, 0, 1, b"Pears"), refused(Status::Stale));
-    assert_eq!(c.on(op::RENAME, 0, 2, b" "), refused(Status::Invalid));
+    // A new name is a new version in the place of the current one.
+    c.open(FIRST).unwrap();
+    for bad in [&b" "[..], &[b'x'; 28], b"a/b", b"\xff"] {
+        assert_eq!(c.call(header(op::SAVE, 0, 0), bad), no(Status::Invalid));
+    }
+    // The limit counts bytes: nine times three fit, ten times do not.
+    let nine = "\u{20ac}".repeat(9);
+    let ten = "\u{20ac}".repeat(10);
     assert_eq!(
-        c.on(op::RENAME, 0, 2, &[b'x'; 28]),
-        refused(Status::Invalid)
+        c.call(header(op::SAVE, 0, 0), ten.as_bytes()),
+        no(Status::Invalid)
     );
-    assert_eq!(c.on(op::RENAME, 0, 2, b"Pears"), Ok(3));
+    assert_eq!(c.revision, 2);
+    c.call(header(op::SAVE, 0, 0), nine.as_bytes()).unwrap();
     assert_eq!(
-        c.list(CLIENT, 0),
-        (state::STORED, 3, 2, [1, 0], b"Pears.byuf".to_vec())
+        c.list(CLIENT, FIRST).4,
+        [nine.as_bytes(), b".byuf"].concat()
     );
-    c.open(0).unwrap();
+    c.call(header(op::SAVE, 0, 0), b"Pears").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    assert_eq!(c.read(part::PNG).unwrap(), PNG);
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    // Two renames later the older text is still there.
+    assert_eq!(
+        c.list(CLIENT, FIRST),
+        (state::STORED, 4, 4, [1, 0], b"Pears.byuf".to_vec())
+    );
 
     // Trash and back, while another project stays open and usable.
-    c.create(1, b"other");
-    assert_eq!(c.on(op::TRASH, 0, 2, b""), refused(Status::Stale));
-    assert_eq!(c.on(op::TRASH, 0, 3, b""), Ok(4));
-    assert_eq!(c.on(op::TRASH, 0, 4, b""), refused(Status::Missing));
+    c.create(FIRST + 1, b"other");
+    assert_eq!(c.on(op::TRASH, FIRST, 3, b""), refused(Status::Stale));
+    assert_eq!(c.on(op::TRASH, FIRST, 4, b""), Ok(5));
+    assert_eq!(c.on(op::TRASH, FIRST, 5, b""), refused(Status::Missing));
     assert_eq!(
-        c.list(SHELL, 0),
-        (state::TRASH, 4, 2, [0, 0], b"Pears.byuf".to_vec())
+        c.list(SHELL, FIRST),
+        (state::TRASH, 5, 4, [0, 0], b"Pears.byuf".to_vec())
     );
-    assert_eq!(c.on(op::UNTRASH, 0, 4, b""), refused(Status::Busy));
+    assert_eq!(c.on(op::UNTRASH, FIRST, 5, b""), refused(Status::Busy));
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"other");
     c.save(b"still here").unwrap();
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
-    assert!(c.open(0).is_err());
+    assert!(c.open(FIRST).is_err());
     // A new project does not take the place of one in the trash.
-    let new = c.call(header(op::NEW, 0, 0), b"Plums");
+    let new = c.call(header(op::NEW, 0, FIRST), b"Plums");
     assert_eq!(new, no(Status::Occupied));
-    assert_eq!(c.on(op::UNTRASH, 0, 3, b""), refused(Status::Stale));
+    assert_eq!(c.on(op::UNTRASH, FIRST, 4, b""), refused(Status::Stale));
     let h = Header {
-        revision: 4,
-        ..header(op::UNTRASH, 0, 0)
+        revision: 5,
+        ..header(op::UNTRASH, 0, FIRST)
     };
     let (r, _) = c.exact(h, b"").unwrap();
     (c.handle, c.revision) = (r.handle, r.revision);
-    assert_eq!(c.revision, 5);
+    assert_eq!(c.revision, 6);
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
     assert_eq!(c.read(part::PNG).unwrap(), PNG);
     c.save(b"three").unwrap();
-    assert_eq!(c.list(CLIENT, 0).4, b"Pears.byuf");
+    assert_eq!(c.list(CLIENT, FIRST).4, b"Pears.byuf");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
 
     // Only something in the trash can be purged. Its place is free again.
-    assert_eq!(c.on(op::PURGE, 0, 6, b""), refused(Status::Stale));
-    assert_eq!(c.on(op::TRASH, 0, 6, b""), Ok(7));
-    assert_eq!(c.on(op::PURGE, 0, 6, b""), refused(Status::Stale));
-    assert_eq!(c.on(op::PURGE, 0, 7, b""), Ok(8));
-    assert_eq!(c.list(CLIENT, 0).0, state::FREE);
-    assert_eq!(c.on(op::UNTRASH, 0, 8, b""), refused(Status::Stale));
-    c.create(0, b"new");
+    assert_eq!(c.on(op::PURGE, FIRST, 7, b""), refused(Status::Stale));
+    assert_eq!(c.on(op::TRASH, FIRST, 7, b""), Ok(8));
+    assert_eq!(c.on(op::PURGE, FIRST, 7, b""), refused(Status::Stale));
+    assert_eq!(c.on(op::PURGE, FIRST, 8, b""), Ok(9));
+    assert_eq!(c.list(CLIENT, FIRST).0, state::FREE);
+    assert_eq!(c.on(op::UNTRASH, FIRST, 9, b""), refused(Status::Stale));
+    c.create(FIRST, b"new");
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"new");
     // An object outside the domain is out of reach.
     assert_eq!(c.on(op::TRASH, 8, 1, b""), refused(Status::Unavailable));
+}
+
+/// The volume and the disk never see a name, and its length does not show.
+#[test]
+fn a_name_is_only_readable_inside_the_project() {
+    let host = host();
+    let mut mem = buffers();
+    host.borrow_mut().disk.1 = Some(Vec::new());
+    let mut c = Client::projects(&host, &mut mem);
+    let mut sizes = Vec::new();
+    for (object, name) in [(FIRST, "Q"), (FIRST + 1, "Salary letter to the bank")] {
+        c.call(header(op::NEW, 0, object), name.as_bytes()).unwrap();
+        c.save(b"text").unwrap();
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        let (r, _) = c
+            .exact(header(op::LIST, 0, object), b"")
+            .expect("the list works");
+        sizes.push(r.total);
+        assert_eq!(c.list(SHELL, object).4, format!("{name}.byuf").as_bytes());
+    }
+    assert_eq!(sizes[0], sizes[1]);
+    c.open(FIRST + 1).unwrap();
+    c.call(header(op::SAVE, 0, 0), b"Letter to the doctor")
+        .unwrap();
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    assert_eq!(c.on(op::TRASH, FIRST + 1, 2, b""), Ok(3));
+    assert_eq!(c.list(CLIENT, FIRST + 1).4, b"Letter to the doctor.byuf");
+    let host = host.borrow();
+    let writes = host.disk.1.as_ref().unwrap();
+    for (_, sector) in writes {
+        for word in [&b"Salary"[..], b"doctor", b"Letter"] {
+            assert!(!sector.windows(word.len()).any(|w| w == word));
+        }
+    }
+    let neutral = b"protected-25.byuf";
+    let mut written = writes.iter();
+    assert!(written.any(|(_, s)| s.windows(neutral.len()).any(|w| w == neutral)));
+}
+
+#[test]
+fn a_list_leaves_the_open_project_and_its_upload_alone() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    for object in [FIRST, FIRST + 1, FIRST + 2] {
+        c.create(object, b"text");
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    }
+    assert_eq!(c.on(op::TRASH, FIRST + 2, 1, b""), Ok(2));
+    c.open(FIRST).unwrap();
+    c.put(part::MARKDOWN, b"edited");
+    // A damaged project in the list shows no name and hides no other one.
+    let mut other = buffers();
+    let mut files = document_in(&host, &mut other, PROJECT_DOMAIN);
+    files.open(FIRST + 1).unwrap();
+    let stored = files.draft().unwrap().contents.to_vec();
+    files.replace_contents(&stored).unwrap();
+    files.rename_draft(b"copy").unwrap();
+    files.save().unwrap();
+    for sender in [CLIENT, SHELL] {
+        assert_eq!(c.list(sender, FIRST).4, b"Orchard.byuf");
+        let damaged = c.list(sender, FIRST + 1);
+        assert_eq!((damaged.0, damaged.4), (state::STORED, vec![]));
+        assert_eq!(c.list(sender, FIRST + 2).4, b"Orchard.byuf");
+    }
+    c.call(header(op::SAVE, 0, 0), b"").unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"edited");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    // It can still go to the trash, but it cannot get another name.
+    assert_eq!(c.open(FIRST + 1), no(Status::Access));
+    let revision = c.list(CLIENT, FIRST + 1).1;
+    assert!(c.on(op::TRASH, FIRST + 1, revision, b"").is_ok());
+    // A key service that does not answer is no damage: the list fails.
+    host.borrow_mut().keys = Keys::new();
+    assert!(c.exact(header(op::LIST, 0, FIRST), b"").is_err());
+}
+
+/// Renames never push out the older text, and a restore keeps the new name.
+#[test]
+fn older_texts_survive_every_rename() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    c.create(FIRST, b"one");
+    c.save(b"two").unwrap();
+    c.save(b"three").unwrap();
+    for name in ["Pears", "Plums", "Figs", "Dates"] {
+        c.call(header(op::SAVE, 0, 0), name.as_bytes()).unwrap();
+    }
+    assert_eq!(
+        c.list(CLIENT, FIRST),
+        (state::OPEN, 7, 7, [2, 1], b"Dates.byuf".to_vec())
+    );
+    let yes = Header {
+        version: 1,
+        revision: 7,
+        ..header(op::APPROVE_RESTORE, 0, FIRST)
+    };
+    assert_eq!(c.approve(yes, b""), 0);
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    c.call(restore, b"").unwrap();
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"one");
+    assert_eq!(c.list(CLIENT, FIRST).4, b"Dates.byuf");
+    // Text and name together are one version like any other.
+    c.put(part::MARKDOWN, b"four");
+    c.call(header(op::SAVE, 0, 0), b"Limes").unwrap();
+    assert_eq!(
+        c.list(CLIENT, FIRST),
+        (state::OPEN, 9, 9, [8, 7], b"Limes.byuf".to_vec())
+    );
+}
+
+/// After a power cut at any write there is the old or the new name, always
+/// with the whole text and the older version.
+#[test]
+fn a_power_cut_during_a_rename_leaves_the_old_or_the_new_name() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    c.create(FIRST, b"one");
+    c.save(b"two").unwrap();
+    let before = {
+        let mut h = host.borrow_mut();
+        h.disk.1 = Some(Vec::new());
+        h.disk.0.clone()
+    };
+    c.call(header(op::SAVE, 0, 0), b"Pears").unwrap();
+    drop(c);
+    let writes = host.borrow_mut().disk.1.take().unwrap();
+    assert!(writes.len() > 8, "{}", writes.len());
+    let mut names = Vec::new();
+    for cut in 0..=writes.len() {
+        {
+            let mut h = host.borrow_mut();
+            h.disk.0.clone_from(&before);
+            for (sector, data) in &writes[..cut] {
+                h.disk.0[*sector] = *data;
+            }
+            let mut table = Table::EMPTY;
+            table::recover(&mut h.disk, &mut table).unwrap();
+            h.volume = volume_core::service::Service::new(17, table, false);
+        }
+        let mut mem = buffers();
+        let mut c = Client::projects(&host, &mut mem);
+        let (_, _, _, retained, name) = c.list(CLIENT, FIRST);
+        assert_eq!(retained, [1, 0], "cut {cut}");
+        c.open(FIRST).unwrap();
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two", "cut {cut}");
+        assert_eq!(c.read(part::PNG).unwrap(), PNG);
+        names.push(name);
+    }
+    let new = names.iter().position(|n| n == b"Pears.byuf").unwrap();
+    assert!(new > 0 && names[..new].iter().all(|n| n == b"Orchard.byuf"));
+    assert!(names[new..].iter().all(|n| n == b"Pears.byuf"));
 }
 
 #[test]
@@ -941,38 +1157,76 @@ fn a_lost_reply_while_restoring_from_the_trash_loses_nothing() {
     );
 }
 
+#[test]
+fn the_service_makes_the_index_from_the_text() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    let search = |c: &mut Client, word: &str| {
+        let reply = c.call(header(op::SEARCH, 0, 0), word.as_bytes());
+        reply.map(|(r, _)| r.total == 1)
+    };
+    let text = "# Größe\n\nThe apple\ttree, **apple**-pie; İstanbul 2026.\r\nend";
+    c.create(0, text.as_bytes());
+    for word in [
+        "größe",
+        "GRÖßE",
+        "the",
+        "tree",
+        "Apple",
+        "pie",
+        "İstanbul",
+        "2026",
+        "end",
+    ] {
+        assert_eq!(search(&mut c, word), Ok(true), "{word}");
+    }
+    for word in ["app", "stanbul", "r", "0", "pear"] {
+        assert_eq!(search(&mut c, word), Ok(false), "{word}");
+    }
+    for word in ["", "-", "apple pie", "apple\t2", "a\n"] {
+        assert_eq!(search(&mut c, word), Err(Status::Invalid as u8), "{word:?}");
+    }
+    // It follows every save, and a text without words is allowed.
+    for text in ["pear", "", "---\n"] {
+        c.save(text.as_bytes()).unwrap();
+        assert_eq!(search(&mut c, "apple"), Ok(false));
+        assert_eq!(search(&mut c, "pear"), Ok(text == "pear"));
+    }
+    assert_eq!(c.save(b"\xff"), no(Status::Invalid));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"---\n");
+}
+
 /// Heap of the service for the largest project, without the three volume
 /// buffers of 64 KiB and without the stack. Includes the host fixtures.
 #[test]
 fn the_largest_project_stays_within_the_memory_budget() {
+    const OBJECT: u64 = (PROJECT_DOMAIN * PER_DOMAIN) as u64;
     let host = host();
     let mut mem = buffers();
-    let mut c = Client::start(&host, &mut mem, 1, true);
-    // Text that does not compress well, just below the limit of one project.
-    let text = noise(MAX_BYTES);
+    let mut c = Client::projects(&host, &mut mem);
+    let all = image(MAX_BYTES);
     let start = HEAP.get().0;
     HEAP.set((start, start));
-    let mut stored = 0;
-    for n in (1024..=MAX_BYTES - 1024).rev().step_by(512) {
-        c.call(header(op::NEW, 0, 0), b"Orchard").unwrap();
-        match c.save(&text[..n]) {
-            Ok(_) => {
-                stored = n;
-                break;
-            }
+    let largest = (1024..MAX_BYTES - 1024).rev().step_by(256).find(|n| {
+        c.call(header(op::NEW, 0, OBJECT), b"Orchard").unwrap();
+        c.put(part::PNG, &all[..*n]);
+        match c.save(b"text") {
+            Ok(_) => return true,
             Err(e) => assert_eq!(e, Status::TooLarge as u8),
         }
         c.call(header(op::CLOSE, 0, 0), b"").unwrap();
-    }
-    assert!(stored > 40 * 1024, "{stored}");
-    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
+        false
+    });
+    let largest = largest.unwrap();
+    assert!(largest > 56 * 1024, "{largest}");
+    assert!(c.read(part::PNG).unwrap() == all[..largest]);
     let before = HEAP.get().1 - start;
-    // A small second version leaves room to restore the large first one.
-    c.save(b"small").unwrap();
+    c.save(b"second").unwrap();
     let yes = Header {
         version: 1,
         revision: 2,
-        ..header(op::APPROVE_RESTORE, 0, 0)
+        ..header(op::APPROVE_RESTORE, 0, OBJECT)
     };
     assert_eq!(c.approve(yes, b""), 0);
     let restore = Header {
@@ -980,21 +1234,94 @@ fn the_largest_project_stays_within_the_memory_budget() {
         ..header(op::RESTORE, 0, 0)
     };
     c.call(restore, b"").unwrap();
-    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"text");
+    assert!(c.read(part::PNG).unwrap() == all[..largest]);
+    // Text of the largest size needs the compressor as well.
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    let text = prose(MAX_BYTES - PNG.len());
+    c.create(OBJECT + 1, &text);
+    c.save(b"second").unwrap();
+    let yes = Header {
+        object: OBJECT + 1,
+        ..yes
+    };
+    assert_eq!(c.approve(yes, b""), 0);
+    c.call(restore, b"").unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text);
+    // Text that cannot be compressed, with thousands of different words. Its
+    // index does not fit beside it, and the save and SEARCH work without it.
+    let text = noise(MAX_BYTES - PNG.len() - 10);
+    c.save(&text).unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text);
+    let last = text
+        .split(|b| !b.is_ascii_alphanumeric())
+        .rfind(|w| w.len() > 4);
+    for (term, found) in [(last.unwrap(), 1), (b"absent", 0)] {
+        let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
+        assert_eq!(r.total, found);
+    }
+    // The most words that fit, which costs the index the most memory.
+    let words = b"a ".repeat(MAX_BYTES / 2);
+    c.save(&words).unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == words);
     let peak = HEAP.get().1 - start;
-    println!("text {stored} bytes, heap peak {before} bytes, with restore {peak} bytes");
+    println!(
+        "image {largest} bytes, heap peak {before} bytes, with text and restores {peak} bytes"
+    );
     assert!(peak < 1024 * 1024, "{peak}");
 }
 
-/// A project of the largest size can always be saved while it is alone. When
-/// other documents take the room, the save is refused and nothing is lost.
+/// The project domain has room for eight projects of the largest size with
+/// their older versions, so a save never fails for lack of space.
+#[test]
+fn eight_of_the_largest_projects_can_always_be_saved() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::projects(&host, &mut mem);
+    let picture = image(60_000);
+    let first = (PROJECT_DOMAIN * PER_DOMAIN) as u64;
+    let objects = first..first + PER_DOMAIN as u64;
+    for round in 0..5u8 {
+        for object in objects.clone() {
+            if round == 0 {
+                c.call(header(op::NEW, 0, object), b"Orchard").unwrap();
+                c.put(part::PNG, &picture);
+            } else {
+                c.open(object).unwrap();
+            }
+            c.save(&[b'a' + round]).unwrap();
+            c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        }
+    }
+    // Trashed projects keep their place until they are purged.
+    assert_eq!(c.on(op::TRASH, first, 5, b""), Ok(6));
+    assert!(objects.clone().all(|o| c.list(CLIENT, o).0 != state::FREE));
+    let new = c.call(header(op::NEW, 0, first), b"Ninth");
+    assert_eq!(new, no(Status::Occupied));
+    assert_eq!(c.on(op::PURGE, first, 6, b""), Ok(7));
+    c.create(first, b"ninth");
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    for object in objects.skip(1) {
+        let (_, revision, _, retained, _) = c.list(SHELL, object);
+        assert_eq!((revision, retained), (5, [4, 3]));
+        c.open(object).unwrap();
+        assert_eq!(c.read(part::MARKDOWN).unwrap(), b"e");
+        assert!(c.read(part::PNG).unwrap() == picture);
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    }
+}
+
+/// Outside the project domain other documents can take the room. The save is
+/// then refused and nothing is lost.
 #[test]
 fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
-    let text = noise(45_000);
-    c.create(0, &text);
+    let text = b"first".to_vec();
+    c.call(header(op::NEW, 0, 0), b"Orchard").unwrap();
+    c.put(part::PNG, &image(36_000));
+    c.save(&text).unwrap();
     for _ in 0..5 {
         c.save(&text).unwrap();
     }
@@ -1002,7 +1329,8 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     let mut files = document(&host, &mut other);
     files.open(0).unwrap();
     let stored = files.draft().unwrap().contents.to_vec();
-    assert!((36_865..=MAX_STORED).contains(&stored.len()));
+    // Ten of the 40 chunks of this domain, so four versions fit exactly.
+    assert!((36_865..=40_960).contains(&stored.len()));
     files.release().unwrap();
     files.create_available(1, b"note").unwrap();
     files.replace_contents(b"small").unwrap();
@@ -1014,18 +1342,21 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     files.open(0).unwrap();
     assert!(files.draft().unwrap().contents == stored);
     // A smaller edit still fits in the same instance.
+    c.put(part::PNG, PNG);
     c.save(b"shorter").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
 
     // Above the limit both create and save are refused before any write.
-    let large = noise(60_000);
+    let large = image(MAX_BYTES - 1024);
     let revision = c.revision;
-    assert_eq!(c.save(&large), no(Status::TooLarge));
+    c.put(part::PNG, &large);
+    assert_eq!(c.save(b"text"), no(Status::TooLarge));
     assert_eq!(c.revision, revision);
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     c.call(header(op::NEW, 0, 2), b"Orchard").unwrap();
-    assert_eq!(c.save(&large), no(Status::TooLarge));
+    c.put(part::PNG, &large);
+    assert_eq!(c.save(b"text"), no(Status::TooLarge));
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     assert_eq!(c.open(2), no(Status::Missing));
 }

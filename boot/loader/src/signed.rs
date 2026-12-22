@@ -21,7 +21,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::trial::TrialHandoff;
+use boot_protocol::{session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{arch::asm, ffi::c_void, ptr};
@@ -393,11 +393,6 @@ struct Context {
 /// name in the session record.
 type Loaded = (usize, Option<TrialHandoff>, u64);
 
-fn image_id(m: &Manifest) -> u64 {
-    let [a, b, c, d, e, f, g, h, ..] = m.image_sha256;
-    u64::from_le_bytes([a, b, c, d, e, f, g, h])
-}
-
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
     // duration of this single call and reads the result afterwards.
@@ -564,7 +559,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
                     raise_floor(fw, FLOOR_NAME, manifest.version)?;
                 }
                 serial::write(b"BOOT:SIGNED:OK\n");
-                return Ok((length, image_id(&manifest)));
+                return Ok((length, image_name(&manifest.image_sha256, false)));
             }
             Err(reject) => {
                 report(slot, reject, &mut printed);
@@ -632,7 +627,9 @@ fn product(
     // release or recovery, and come back to it when neither can start.
     let mut exhausted = [None; 2];
     for slot in 0..2 {
-        let id = manifests[slot].as_ref().map(image_id);
+        let id = manifests[slot]
+            .as_ref()
+            .map(|m| image_name(&m.image_sha256, false));
         if id.is_some_and(|id| session.is_some_and(|s| s.exhausted(id))) {
             exhausted[slot] = manifests[slot].take();
             serial::write(b"BOOT:SLOT:");
@@ -735,7 +732,7 @@ fn product(
             };
             // The file buffer holds the last slot verified: read and verify again.
             match image(&store, sector, &m, file_address) {
-                Ok(len) => (length, id) = (len, image_id(&m)),
+                Ok(len) => (length, id) = (len, image_name(&m.image_sha256, from_recovery)),
                 Err(reject) => {
                     slots[usize::from(slot)] = None;
                     if from_recovery {

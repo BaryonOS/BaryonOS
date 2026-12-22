@@ -42,6 +42,8 @@ jobs:
           fetch-depth: 0
       - name: Pinned Python
         uses: ./.github/actions/setup-python
+        with:
+          host-dependencies: 'true'
       - name: Rust 1.100.0 and targets
         shell: bash
         run: |

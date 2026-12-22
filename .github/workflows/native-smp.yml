@@ -272,13 +272,6 @@ jobs:
             python3 -B tools/build.py --kernel-feature "$profile"
             python3 -B -u tools/run_smp.py --profile "$profile"
           done
-      - name: M3 ring-3 processes on every CPU (2/4/8 vCPUs) and an AP2 app fault (step 5d-2)
-        run: |
-          for profile in native-smp-m3 test-smp-m3-fault; do
-            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/k06-$profile"
-            python3 -B tools/build.py --kernel-feature "$profile"
-            python3 -B -u tools/run_smp.py --profile "$profile"
-          done
       - name: Preserve tracked source integrity
         run: git diff --exit-code
       - name: Preserve compact evidence and report archive availability
@@ -1115,6 +1108,14 @@ jobs:
         run: python3 -B -u tools/test_smp.py
       # Both SMP jobs are blocking and have the same selection. Keep the CPU-intensive
       # contention test off the longer native path and separate from every QEMU run.
+      # Runs here instead of in native-smp, so that both jobs take about as long (no extra runner).
+      - name: M3 ring-3 processes on every CPU (2/4/8 vCPUs) and an AP2 app fault (step 5d-2)
+        run: |
+          for profile in native-smp-m3 test-smp-m3-fault; do
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/k06-$profile"
+            python3 -B tools/build.py --kernel-feature "$profile"
+            python3 -B -u tools/run_smp.py --profile "$profile"
+          done
       - name: Host lock contention and lint
         if: ${{ !cancelled() }}
         env:
@@ -1136,4 +1137,10 @@ jobs:
             build/legacy-smp-ci/run/smp-*/result.json
             build/legacy-smp-ci/run/smp-*/serial.txt
             build/legacy-smp-ci/run/smp-*/stderr.txt
+            build/k06-*/manifest.json
+            build/k06-*/smp-report.json
+            build/k06-*/acpi/
+            build/k06-*/run/smp-*/result.json
+            build/k06-*/run/smp-*/serial.txt
+            build/k06-*/run/smp-*/stderr.txt
             docs/verification/sm-smp/smp-rendezvous-*.json

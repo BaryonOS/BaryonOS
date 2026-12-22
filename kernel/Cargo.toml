@@ -166,6 +166,15 @@ test-window-session-net-relink = ["native-window-session-net"]
 # first volume COMMIT (tools/build.py builds settings-volume test-write-fault for
 # this feature alone). No kernel difference; src/main.rs refuses it with -apps.
 test-window-session-net-settings-fault = ["native-window-session-net"]
+# BYUF projects (TEST only): the product net profile plus the resident project
+# service and its key state; a probe client runs in the place of Files, and the
+# recovery secret is public. src/main.rs refuses it with -apps.
+test-window-session-projects = ["native-window-session-net"]
+# The same, but the project service faults while its client saves.
+test-window-session-projects-end = ["test-window-session-projects"]
+# The same, but the real Files app is the client instead of the probe.
+test-window-session-projects-files = ["test-window-session-projects"]
+test-window-session-projects-files-end = ["test-window-session-projects-files", "test-window-session-projects-end"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
 # grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not

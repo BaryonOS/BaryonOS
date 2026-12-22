@@ -1328,9 +1328,22 @@ fn gate(
     };
     let Some(v) = raise.or(trial) else {
         // No release may run: the recovery image starts, as it does without a
-        // TPM and as it does below for a held raise.
+        // TPM. What `step` planned and reported stays, as before its halt: an
+        // abandoned trial follows from the slots of this start and is not found
+        // again.
         return if plan.outcome == Outcome::Halt(Halt::NoValidSlot) {
-            without_release(obs, plan.floor.max(committed), committed, recovery, minimum)
+            let rec = without_release(obs, plan.floor, committed, recovery, minimum);
+            let mut plan = Plan {
+                path: rec.path,
+                floor: rec.floor,
+                outcome: rec.outcome,
+                ..plan
+            };
+            let decided = |m: &&Marker| **m != Marker::FailNoValidSlot;
+            for marker in rec.markers.iter().filter(decided) {
+                plan.markers.push(*marker);
+            }
+            plan
         } else {
             plan
         };
@@ -1355,9 +1368,10 @@ fn gate(
 }
 
 /// A verified TPM and no release that may run: the recovery image at or above
-/// `floor`, else the halt. Nothing is written except the heal of the UEFI floor.
-/// What `step` would record waits for a start with a release, where it is found
-/// again from the same TPM records: a recovery start writes nothing to the TPM.
+/// `floor`, else the halt, with the heal of the UEFI floor as its only write.
+/// A held raise or trial start is decided again without the held image and
+/// records nothing else. The caller without a hold keeps the writes and markers
+/// of `step` instead.
 fn without_release(
     obs: &Observation,
     floor: u64,

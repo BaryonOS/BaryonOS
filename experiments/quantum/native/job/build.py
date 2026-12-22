@@ -75,7 +75,9 @@ def main() -> int:
                                    capture_output=True, timeout=240)
         (output / f"{name}.stdout.txt").write_text(completed.stdout)
         (output / f"{name}.stderr.txt").write_text(completed.stderr)
-        report["commands"].append({"argv": command, "returncode": completed.returncode})
+        # Relative to ROOT, the working directory; a file in an external output directory keeps its name.
+        argv = [argument.removeprefix(f"{ROOT}/").removeprefix(f"{output}/") for argument in command]
+        report["commands"].append({"argv": argv, "returncode": completed.returncode})
         if completed.returncode:
             raise RuntimeError(f"{name} failed: {completed.stderr}")
         return completed.stdout
