@@ -1967,6 +1967,43 @@ impl Engine {
         }
         Ok(())
     }
+    /// Whether `pid` may put a message in the queue. A sender that already has one there
+    /// leaves a free place for each other process that may send and has none. So no sender
+    /// can keep the others out, and a sender that is alone has the whole queue.
+    fn place_for(&self, ep: usize, pid: u64) -> bool {
+        let endpoint = &self.endpoints[ep];
+        let free = QUEUE_CAPACITY - usize::from(endpoint.len);
+        // Fewer references than free places: the tables need no search.
+        if free == 0 || free > endpoint.nodes as usize {
+            return free != 0;
+        }
+        let waiting = |pid| {
+            (0..usize::from(endpoint.len)).any(|position| {
+                let at = (usize::from(endpoint.head) + position) % QUEUE_CAPACITY;
+                endpoint.queue[at].message.sender_pid == pid
+            })
+        };
+        let may_send = |process: &Process| {
+            process.slots.iter().any(|slot| {
+                self.nodes
+                    .get(slot.node.index as usize)
+                    .is_some_and(|node| {
+                        node.live
+                            && !node.revoked
+                            && node.object.index as usize == ep
+                            && node.rights & SEND != 0
+                    })
+            })
+        };
+        let others = |process: &&Process| {
+            process.live
+                && process.pid != pid
+                && process.pid != endpoint.owner
+                && !waiting(process.pid)
+                && may_send(process)
+        };
+        !waiting(pid) || free > self.processes.iter().filter(others).count()
+    }
     /// Read-only queue condition, not a reservation or a promise that the next
     /// operation succeeds: message validation, transfer quotas and usercopy
     /// still belong to the unchanged send/receive boundaries.
@@ -1990,9 +2027,10 @@ impl Engine {
         // complete existing authority check rather than introducing a second
         // rights/type/lifetime policy or retaining an unchecked object index.
         let node = self.resolve(pid, handle)?;
-        let endpoint = &self.endpoints[self.nodes[node].object.index as usize];
+        let ep = self.nodes[node].object.index as usize;
+        let endpoint = &self.endpoints[ep];
         Ok(if interest == SEND {
-            usize::from(endpoint.len) < QUEUE_CAPACITY
+            self.place_for(ep, pid)
         } else {
             endpoint.len != 0
         })
@@ -2017,9 +2055,10 @@ impl Engine {
         }
         self.check_endpoint(pid, handle, interest)?;
         let node = self.resolve(pid, handle)?;
-        let endpoint = &self.endpoints[self.nodes[node].object.index as usize];
+        let ep = self.nodes[node].object.index as usize;
+        let endpoint = &self.endpoints[ep];
         Ok(if interest == SEND {
-            usize::from(endpoint.len) < QUEUE_CAPACITY
+            self.place_for(ep, pid)
         } else {
             endpoint.len != 0 && endpoint.queue[endpoint.head as usize].message.cap_count == 0
         })
@@ -2201,7 +2240,7 @@ impl Engine {
         }
         let en = self.resolve(pid, endpoint)?;
         let ep = self.nodes[en].object.index as usize;
-        if self.endpoints[ep].len as usize == QUEUE_CAPACITY {
+        if !self.place_for(ep, pid) {
             return Err(Error::Again);
         }
         let reserved = self.free_nodes(count)?;
