@@ -75,8 +75,11 @@ SDK-owned envelopes.
 New in the root `Cargo.lock` through `p256`: `elliptic-curve` 0.14.3,
 `primeorder`, `primefield`, `ff` and `group` 0.14.0, `wnaf` 0.14.1,
 `crypto-bigint` 0.7.10, `sec1` 0.8.1, `der` 0.8.3, `base16ct` 1.0.0, `const-oid`
-0.10.3, `cpubits` 0.1.1, and the unmodified `hkdf` and `hmac` 0.13.0, which the
-`ecdh` feature requires and this crate does not call. All are MIT, Apache-2.0 or
+0.10.3 and `cpubits` 0.1.1. The `ecdh` feature also requires `hkdf` and `hmac`
+0.13.0, which this crate does not call through it. A `[patch.crates-io]` entry in
+the root `Cargo.toml` replaces both with the reviewed copies in
+`services/keyring/vendor/`, so the workspace has one source per crate and the
+image SBOM can name it. All are MIT, Apache-2.0 or
 both. None has a build script or is a procedural macro. The highest minimum Rust
 version is 1.87. The crate builds for `x86_64-unknown-uefi` without `std`.
 

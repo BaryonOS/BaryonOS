@@ -10,3 +10,8 @@ panic = "abort"
 panic = "abort"
 codegen-units = 1
 lto = false
+
+# `p256` also uses these: one source per crate, the reviewed copies that wipe their key material.
+[patch.crates-io]
+hkdf = { path = "services/keyring/vendor/hkdf-0.13.0" }
+hmac = { path = "services/keyring/vendor/hmac-0.13.0" }
