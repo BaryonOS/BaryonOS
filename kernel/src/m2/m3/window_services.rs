@@ -134,12 +134,17 @@ pub(super) fn report(
     fault: FaultClass,
     restart: RestartOutcome,
 ) {
+    // A build without the session record has no signed store to name.
+    #[cfg(feature = "automatic-reset")]
+    let image = crate::m2::session::image();
+    #[cfg(not(feature = "automatic-reset"))]
+    let image = 0;
     let _incident = Incident {
         fault,
         service: Some(service),
         restart,
         seconds: u32::try_from(_s.ticks / 100).unwrap_or(u32::MAX),
-        image: crate::m2::session::image(),
+        image,
         code: [0; 32],
     };
     #[cfg(feature = "native-window-session-settings")]
