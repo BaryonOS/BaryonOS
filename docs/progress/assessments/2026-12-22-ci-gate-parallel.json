@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "2b3cee2cabce66f815bdcbeb89add530cafe49b5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ci-gate-parallel",
+  "task": "Start two serial merge gates beside each other (#494): the volume mutation check beside the volume QEMU gate, and normal-and-package beside host-checks.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The same commands run and every job stays required. Over 35 clean merge groups of 20 to 22 December, one of these two workflows finished last in 25. No criterion changes."
+}

@@ -1338,8 +1338,8 @@ evidence = ["native-window-session-readonly-compile-evidence"]
 id = "normal-and-package"
 class = "rwa"
 activation = "automatic"
-needs = ["host-checks", "readonly-compile"]
-condition = "${{ !cancelled() && needs.host-checks.result == 'success' && needs.readonly-compile.result == 'success' }}"
+needs = ["readonly-compile"]
+condition = "${{ !cancelled() && needs.readonly-compile.result == 'success' }}"
 timeout_minutes = 75
 input_sets = ["native"]
 evidence = []
@@ -1783,6 +1783,17 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 40
 input_sets = ["native"]
 evidence = ["m6e-volume-reports"]
+
+[[workflow.job]]
+id = "m6e-mutants"
+name = "m6e-volume-mutants"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 30
+input_sets = ["native"]
+evidence = ["m6e-volume-mutants-report"]
 
 [[workflow]]
 path = ".github/workflows/windows-qemu-test-version.yml"
