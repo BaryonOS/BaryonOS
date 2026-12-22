@@ -110,15 +110,17 @@ impl Disk {
 
     /// The sector of the kernel's block device from which the volume service
     /// counts, when the service uses `needed` sectors. `None`: no volume. The
-    /// record names no device, so the `capacity` of this one must be equal.
-    pub fn volume_start(&self, capacity: Option<u64>, needed: u64) -> Option<u64> {
+    /// `device`, as its slot and sectors, must be the recorded disk: another disk
+    /// can have the same size.
+    pub fn volume_start(&self, device: Option<(u8, u64)>, needed: u64) -> Option<u64> {
         match *self {
             Self::Unavailable => Some(0),
-            Self::Captured { data, sectors, .. }
-                if capacity == Some(sectors) && needed <= data.count =>
-            {
-                Some(data.first)
-            }
+            Self::Captured {
+                data,
+                sectors,
+                slot,
+                ..
+            } if device == Some((slot, sectors)) && needed <= data.count => Some(data.first),
             _ => None,
         }
     }

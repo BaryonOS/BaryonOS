@@ -500,7 +500,7 @@ pub(super) fn manifest(s: &mut State) {
     let disk = crate::m2::session::disk();
     #[cfg(not(feature = "automatic-reset"))]
     let disk = Disk::Unavailable;
-    let start = disk.volume_start(m5::device().map(|device| device.1), 4 + sectors);
+    let start = disk.volume_start(m5::device(), 4 + sectors);
     if disk != Disk::Unavailable {
         serial::write(match start {
             Some(_) => b"DISK:CAPTURED\n",

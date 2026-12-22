@@ -180,17 +180,25 @@ fn record_layout_is_fixed() {
 
 #[test]
 fn the_volume_moves_only_on_the_recorded_disk_and_within_its_partition() {
-    let fits = Some(SECTORS);
-    assert_eq!(TIGHT.volume_start(fits, 680), Some(DATA.first));
-    assert_eq!(TIGHT.volume_start(fits, DATA.count), Some(DATA.first));
-    assert_eq!(TIGHT.volume_start(fits, DATA.count + 1), None);
-    for capacity in [None, Some(0), Some(SECTORS - 1), Some(SECTORS + 1)] {
-        assert_eq!(TIGHT.volume_start(capacity, 680), None, "{capacity:?}");
+    let recorded = Some((SLOT, SECTORS));
+    assert_eq!(TIGHT.volume_start(recorded, 680), Some(DATA.first));
+    assert_eq!(TIGHT.volume_start(recorded, DATA.count), Some(DATA.first));
+    assert_eq!(TIGHT.volume_start(recorded, DATA.count + 1), None);
+    // No device, another size, and another disk of the same size.
+    for device in [
+        None,
+        Some((SLOT, SECTORS - 1)),
+        Some((SLOT, SECTORS + 1)),
+        Some((SLOT + 1, SECTORS)),
+        Some((6 << 3, SECTORS)),
+        Some((0, SECTORS)),
+    ] {
+        assert_eq!(TIGHT.volume_start(device, 680), None, "{device:?}");
     }
-    for capacity in [None, fits] {
-        assert_eq!(Rejected.volume_start(capacity, 680), None);
+    for device in [None, recorded] {
+        assert_eq!(Rejected.volume_start(device, 680), None);
         // A separate drive, or none: today's sectors, and the device decides.
-        assert_eq!(Unavailable.volume_start(capacity, u64::MAX), Some(0));
+        assert_eq!(Unavailable.volume_start(device, u64::MAX), Some(0));
     }
 }
 
