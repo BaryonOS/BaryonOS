@@ -158,7 +158,8 @@ impl<T: Transport> Client<T> {
                 return Err(Error::TooLarge);
             }
             // Progress on every frame and never past the announced length.
-            if n > total.wrapping_sub(length) || (n == 0 && length != total) {
+            let left = total.checked_sub(length);
+            if left.is_none_or(|left| n > left || (n == 0 && left != 0)) {
                 return Err(self.broken());
             }
             out[length..length + n].copy_from_slice(&data[..n]);
@@ -273,7 +274,12 @@ impl<T: Transport> Client<T> {
             for cap in (0..reply.cap_count()).filter_map(|i| reply.cap(i)) {
                 let _ = self.transport.close(cap.handle);
             }
-            if reply.sender() != self.service || reply.tag() != TAG || reply.cap_count() != 0 {
+            // Files gets the replies of the volume service on the same endpoint.
+            // One that arrives late is not ours and says nothing about ours.
+            if reply.sender() != self.service {
+                continue;
+            }
+            if reply.tag() != TAG || reply.cap_count() != 0 {
                 break;
             }
             let Some((r, body)) = Header::decode(reply.payload()) else {

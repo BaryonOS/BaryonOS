@@ -24,7 +24,7 @@ use nieuw_os_project_service::{command, refuse, report, Command, Config, CONTROL
 use nieuw_os_sdk_runtime::{NativeTransport, Outgoing, WaitCondition};
 use process::{fail, receive, send, support, wait};
 
-/// Measured on the host for the largest project: 0.79 MiB, and 192 KiB for the
+/// Measured on the host for the largest project: 0.85 MiB, and 192 KiB for the
 /// three volume buffers. The rest is room for fragmentation.
 const ARENA_BYTES: usize = 3 << 19;
 const POLLS: usize = 1_000_000;

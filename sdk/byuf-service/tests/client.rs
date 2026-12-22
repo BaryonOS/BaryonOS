@@ -40,6 +40,10 @@ enum Fault {
     Short,
     /// READ announces less than it sends, or sends nothing.
     Total,
+    /// READ announces less in a later frame than it already sent.
+    Shrinks,
+    /// Only the reply to the last request of a change is lost.
+    LosesChange,
     Empty,
 }
 type Rng = Box<dyn FnMut(&mut [u8]) -> Result<(), baryon_format::Error>>;
@@ -48,6 +52,8 @@ struct Link<'a> {
     rng: Rng,
     replies: VecDeque<Received>,
     fault: Fault,
+    /// Replies of another process that arrive before the next reply.
+    foreign: usize,
     /// Requests that reached the service.
     handled: usize,
 }
@@ -90,9 +96,14 @@ impl Transport for Wire<'_> {
             Fault::Short => b.truncate(wire::HEADER - 1),
             Fault::Total => b[32..36].copy_from_slice(&1u32.to_le_bytes()),
             Fault::Empty => b.truncate(wire::HEADER),
+            Fault::Shrinks if l.handled > 1 => b[32..36].copy_from_slice(&1u32.to_le_bytes()),
             _ => {}
         }
-        if l.fault != Fault::Silent {
+        for _ in 0..std::mem::take(&mut l.foreign) {
+            l.replies.push_back(frame(SHELL, 1, b"late"));
+        }
+        let change = !matches!(b[0], wire::op::PUT | wire::op::LIST);
+        if l.fault != Fault::Silent && !(l.fault == Fault::LosesChange && change) {
             l.replies.push_back(frame(sender, tag, &b));
         }
         Ok(())
@@ -137,6 +148,7 @@ fn run(test: impl FnOnce(&mut Client<Wire>, &Wire)) {
         rng: Box::new(random(&host)),
         replies: VecDeque::new(),
         fault: Fault::Healthy,
+        foreign: 0,
         handled: 0,
     })));
     let mut client = Client::new(link.clone(), SERVICE, common::send(), common::receive(), 10);
@@ -268,16 +280,28 @@ fn a_service_that_fails_is_reported_once_and_never_asked_again() {
             assert_eq!(out, [0; 64]);
         });
     }
+    run(|c, link| {
+        c.create(24, "Orchard").unwrap();
+        c.save(&"a".repeat(3 * wire::DATA), None).unwrap();
+        let mut l = link.0.borrow_mut();
+        (l.fault, l.handled) = (Shrinks, 0);
+        drop(l);
+        let mut out = vec![0; 3 * wire::DATA];
+        assert_eq!(c.read(wire::part::MARKDOWN, &mut out), Err(Error::Gone));
+    });
 }
 
 #[test]
 fn a_change_without_a_reply_is_uncertain() {
     type Change = fn(&mut Client<Wire>) -> Result<u64, Error>;
-    let changes: [Change; 4] = [
+    let changes: [Change; 7] = [
         |c| c.rename(25, 1, "Pears"),
         |c| c.trash(25, 1),
         |c| c.purge(26, 2),
         |c| c.restore(1),
+        |c| c.save("two", None),
+        |c| c.untrash(26, 2),
+        |c| c.recover(25, 1, 1),
     ];
     for change in changes {
         run(|c, link| {
@@ -289,7 +313,7 @@ fn a_change_without_a_reply_is_uncertain() {
                 }
             }
             c.trash(26, 1).unwrap();
-            link.0.borrow_mut().fault = Fault::Silent;
+            link.0.borrow_mut().fault = Fault::LosesChange;
             assert_eq!(change(c), refused(Status::Uncertain));
             assert_eq!(c.list(24), Err(Error::Gone));
         });
@@ -300,6 +324,31 @@ fn a_change_without_a_reply_is_uncertain() {
         link.0.borrow_mut().fault = Fault::Silent;
         assert_eq!(c.save("one", None), Err(Error::Gone));
     });
+}
+
+/// Files owns one endpoint for the replies of two services.
+#[test]
+fn a_late_reply_of_another_process_is_dropped() {
+    run(|c, link| {
+        for foreign in [1, 3] {
+            link.0.borrow_mut().foreign = foreign;
+            assert_eq!(c.list(24), Ok(None));
+        }
+        // Not without end: the budget of this client is ten polls.
+        link.0.borrow_mut().foreign = 10;
+        assert_eq!(c.list(24), Err(Error::Gone));
+    });
+}
+
+#[test]
+fn every_status_has_its_own_code() {
+    let known = (0..=u8::MAX).filter_map(|code| Some((code, Status::from_code(code)?)));
+    let mut count = 0;
+    for (code, status) in known {
+        assert_eq!(status as u8, code);
+        count += 1;
+    }
+    assert_eq!(count, Status::Occupied as usize + 1);
 }
 
 #[test]

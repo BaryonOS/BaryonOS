@@ -61,47 +61,52 @@ fn readable(p: u8) -> Result<Part> {
         _ => Err(Status::Invalid),
     }
 }
+/// Stored instead of the index when that does not fit or has no words. SEARCH
+/// then reads the text. It cannot be mistaken for a word.
+const NO_INDEX: &str = "-";
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+}
+fn lower(word: &str) -> impl Iterator<Item = char> + '_ {
+    word.chars().flat_map(char::to_lowercase)
+}
 /// Every word of the text once, in lower case, with its number of uses.
 fn index(text: &str) -> Result<Bytes> {
-    let room = |n| {
-        let mut b = Bytes::default();
-        b.try_reserve_exact(n).map_err(|_| Status::Unavailable)?;
-        Ok(b)
-    };
     // Enough for every lower case form, so growing leaves no copy behind.
-    let mut lower = room(text.len() * 3 / 2 + 1)?;
-    for word in text.split(|c: char| !c.is_alphanumeric()) {
-        for c in word.chars().flat_map(char::to_lowercase) {
-            lower.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+    let mut all = room(text.len() * 3 / 2 + 1)?;
+    for word in words(text) {
+        for c in lower(word) {
+            all.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
         }
-        // A lower case form can hold a mark that is not alphanumeric itself.
-        lower.push(b'\n');
+        all.push(b'\n');
     }
-    let lower = core::str::from_utf8(&lower).map_err(|_| Status::Invalid)?;
-    let mut words: Vec<&str> = Vec::new();
-    let all = || lower.lines().filter(|w| !w.is_empty());
-    words
-        .try_reserve_exact(all().count())
+    let all = core::str::from_utf8(&all).map_err(|_| Status::Invalid)?;
+    let mut sorted: Vec<&str> = Vec::new();
+    sorted
+        .try_reserve_exact(all.lines().count())
         .map_err(|_| Status::Unavailable)?;
-    words.extend(all());
-    words.sort_unstable();
-    let uses = || words.chunk_by(|a, b| a == b);
+    sorted.extend(all.lines());
+    sorted.sort_unstable();
+    let uses = || sorted.chunk_by(|a, b| a == b);
     // A tab, at most five digits and a newline for each word.
-    let mut out = room(uses().map(|w| w[0].len() + 7).sum::<usize>().max(4))?;
+    let mut out = room(uses().map(|w| w[0].len() + 7).sum())?;
     for w in uses() {
         out.extend_from_slice(w[0].as_bytes());
         out.extend_from_slice(alloc::format!("\t{}\n", w.len()).as_bytes());
     }
-    if out.is_empty() {
-        // The format has no empty index, and SEARCH refuses this as a word.
-        out.extend_from_slice(b"-\t0\n");
-    }
     Ok(out)
+}
+fn room(length: usize) -> Result<Bytes> {
+    let mut b = Bytes::default();
+    b.try_reserve_exact(length)
+        .map_err(|_| Status::Unavailable)?;
+    Ok(b)
 }
 fn word(data: &[u8]) -> Result<String> {
     let word = text(data)?;
     let whole = word.chars().all(char::is_alphanumeric);
-    whole.then(|| word.to_lowercase()).ok_or(Status::Invalid)
+    whole.then(|| lower(word).collect()).ok_or(Status::Invalid)
 }
 fn text(data: &[u8]) -> Result<&str> {
     core::str::from_utf8(data)
@@ -319,8 +324,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             }
             op::SEARCH => {
                 self.stored(h)?;
-                let found = self.broker.search(&mut self.doc, &word(data)?);
-                reply.total = self.done(found)?.into();
+                reply.total = self.search(&word(data)?)?.into();
             }
             op::RESTORE => {
                 let object = self.stored(h)?.object;
@@ -581,19 +585,45 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 other => other?,
             },
         };
-        let parts = Parts {
-            markdown: &markdown.data,
-            png: &png,
-            index: &index(text)?,
+        let full = index(text)?;
+        let mut store = |index: &[u8]| {
+            let parts = Parts {
+                markdown: &markdown.data,
+                png: &png,
+                index,
+            };
+            match &title {
+                Some(title) => self.broker.create(&mut self.doc, title, parts, rng),
+                None => self.broker.save(&mut self.doc, parts, rng),
+            }
         };
-        let saved = match &title {
-            Some(title) => self.broker.create(&mut self.doc, title, parts, rng),
-            None => self.broker.save(&mut self.doc, parts, rng),
-        };
+        // Nothing is written before the size is known, so a second try is safe.
+        // The words of the text never make a project too large.
+        let mut saved = Err(Error::Format(Format::TooLarge));
+        if !full.is_empty() {
+            saved = store(&full);
+        }
+        if matches!(saved, Err(Error::Format(Format::TooLarge))) {
+            saved = store(b"-\t0\n");
+        }
         let revision = revision(self.done(saved)?);
         self.issue(object, revision, None)
     }
 
+    fn search(&mut self, word: &str) -> Result<bool> {
+        for term in [word, NO_INDEX] {
+            let found = self.broker.search(&mut self.doc, term);
+            if self.done(found)? {
+                if term == word {
+                    return Ok(true);
+                }
+                let markdown = self.load(Part::Markdown)?;
+                let text = core::str::from_utf8(&markdown).map_err(|_| Status::Damaged)?;
+                return Ok(words(text).any(|w| lower(w).eq(word.chars())));
+            }
+        }
+        Ok(false)
+    }
     fn load(&mut self, part: Part) -> Result<Bytes> {
         let bytes = self
             .broker

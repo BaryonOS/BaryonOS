@@ -106,6 +106,17 @@ fn image(length: usize) -> Vec<u8> {
         .take(length)
         .collect()
 }
+fn noise(length: usize) -> Vec<u8> {
+    let mut seed = 1u64;
+    (0..length)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            b' ' + (seed % 95) as u8
+        })
+        .collect()
+}
 /// Text with 4,096 different words of eight letters.
 fn prose(length: usize) -> Vec<u8> {
     let mut seed = 1u32;
@@ -1084,6 +1095,18 @@ fn the_largest_project_stays_within_the_memory_budget() {
     assert_eq!(c.approve(yes, b""), 0);
     c.call(restore, b"").unwrap();
     assert!(c.read(part::MARKDOWN).unwrap() == text);
+    // Text that cannot be compressed, with thousands of different words. Its
+    // index does not fit beside it, and the save and SEARCH work without it.
+    let text = noise(MAX_BYTES - PNG.len() - 10);
+    c.save(&text).unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text);
+    let last = text
+        .split(|b| !b.is_ascii_alphanumeric())
+        .rfind(|w| w.len() > 4);
+    for (term, found) in [(last.unwrap(), 1), (b"absent", 0)] {
+        let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
+        assert_eq!(r.total, found);
+    }
     // The most words that fit, which costs the index the most memory.
     let words = b"a ".repeat(MAX_BYTES / 2);
     c.save(&words).unwrap();

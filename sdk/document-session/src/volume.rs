@@ -237,6 +237,11 @@ impl<T: Transport> VolumeSession<T> {
                             }
                         }
                     }
+                    // The kernel stamps the sender. Another service may share
+                    // this endpoint, so its late answer is not a failure here.
+                    if message.sender() != self.service && cleanup.is_none() {
+                        continue;
+                    }
                     if unexpected_caps
                         || message.sender() != self.service
                         || message.tag() != upload::TAG

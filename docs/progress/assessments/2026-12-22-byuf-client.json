@@ -5,5 +5,5 @@
   "branch": "claude/byuf-client",
   "task": "Add the client of the BYUF project service for Files and make the search index in the service",
   "previous_score": 49,
-  "summary": "Score unchanged at 49. The client has no cryptography or allocation and is tested against the real service, including lost, late and malformed replies. Files does not use it yet, and there is no native run."
+  "summary": "Score unchanged at 49. The client has no cryptography or allocation and is tested against the real service, including lost, late, foreign and malformed replies. Files does not use it yet, and there is no native run."
 }
