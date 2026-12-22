@@ -23,6 +23,23 @@ class LanguageResourceTests(unittest.TestCase):
     def test_the_stored_example_is_current(self):
         self.assertEqual(GOLDEN.read_bytes(), example())
 
+    def test_unverified_critical_and_stale_texts_are_packed_in_english(self):
+        entry = lambda text, status, english="Erase": {
+            "text": text, "source": tool.text.digest(english), "status": status}
+        critical, plain = {"text": "Erase", "critical": True}, {"text": "Erase"}
+        for source, translation, expected in (
+                (critical, entry("Wissen", "machine-translated"), "Erase"),
+                (critical, entry("Wissen", "ai-verified"), "Wissen"),
+                (plain, entry("Wissen", "machine-translated"), "Wissen"),
+                (plain, entry("Wissen", "ai-verified", "Delete"), "Erase"),
+                (plain, None, "Erase")):
+            with self.subTest(source=source, translation=translation):
+                self.assertEqual(tool.shown(source, translation), expected)
+
+    def test_the_repository_packs_every_language(self):
+        parts = tool.repository()
+        self.assertEqual(int.from_bytes(parts[6:8], "little"), 3 + len(list(tool.text.LOCALES.glob("*.json"))) - 1)
+
     def test_unusable_input_is_refused(self):
         for make in (lambda: tool.words("nl", "latin", {"save": ""}),
                      lambda: tool.words("NL", "latin", {"save": "x"}),

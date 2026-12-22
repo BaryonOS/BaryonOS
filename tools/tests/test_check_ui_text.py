@@ -173,7 +173,7 @@ class UiTextTests(unittest.TestCase):
 
     def test_broken_translation_fails(self):
         cases = {
-            "no glyph for 'ő'": {"save": entry("Mentő")},
+            "no glyph for 'ж'": {"save": entry("Sж")},
             "known status": {"save": entry("Speichern", status="reviewed")},
             "needs text": {"save": entry(" ")},
             "a known status": {"save": entry("Speichern", status=[])},
@@ -195,6 +195,16 @@ class UiTextTests(unittest.TestCase):
         self.assert_error("supported language", self.run_check(xx={"save": entry("Opslaan")})[0])
         self.assert_error("spaces at the ends differ", self.run_check(de={"save": entry(" Speichern")})[0])
         self.assert_error("cannot hold a quote", self.run_check(nl={**DUTCH, "save": entry('"Op"', status="machine-translated")})[0])
+
+    def test_each_language_is_drawn_with_its_own_letters(self):
+        for tag, good, bad in (("bg", "Запис", "Mentő"), ("el", "Άνοιγμα", "Запис"), ("hu", "Mentő", "Запис"),
+                               ("nl", "Één", "Mentő")):
+            others = {} if tag == "nl" else {"nl": DUTCH}
+            for text, expected in ((good, None), (bad, "no glyph for")):
+                files = {**others, tag: {**(DUTCH if tag == "nl" else {}), "save": entry(text)}}
+                errors = [error for error in self.run_check(**files)[0] if "labels.rs differs" not in error]
+                with self.subTest(tag=tag, text=text):
+                    self.assert_error(expected, errors) if expected else self.assertEqual(errors, [])
 
     def test_word_lists_keep_their_length_in_every_language(self):
         for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():

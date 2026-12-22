@@ -57,6 +57,13 @@ def resource(parts: dict[str, bytes]) -> bytes:
         start += len(part)
     return sealed(struct.pack("<4sHHII", b"BNLR", 1, len(parts), start, 0) + entries, 12) + content
 
+def shown(source: dict, entry: dict | None) -> str:
+    """The translation, or the English text where the translation may not be shown."""
+    if (entry and entry["source"] == text.digest(source["text"])
+            and not (source.get("critical") and entry["status"] == "machine-translated")):
+        return entry["text"]
+    return source["text"]
+
 def repository() -> bytes:
     """All languages of ui/locales in the field order of labels.rs, and the letter sets they use."""
     labels = text.LABELS.read_text(encoding="utf-8")
@@ -75,10 +82,7 @@ def repository() -> bytes:
             if key == "language_tag":
                 messages[key] = path.stem
                 continue
-            source, entry = english[key], translated.get(key)
-            usable = (entry and entry["source"] == text.digest(source["text"])
-                      and not (source.get("critical") and entry["status"] == "machine-translated"))
-            messages[key] = entry["text"] if usable else source["text"]
+            messages[key] = shown(english[key], translated.get(key))
         parts[path.stem] = words(path.stem, text.LETTER_SETS.get(path.stem, "latin"), messages)
     return resource(parts)
 
