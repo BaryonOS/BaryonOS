@@ -1416,12 +1416,13 @@ fn save_ack(s: &State) {
 }
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn poll(s: &mut State) {
+    // Before the brokers, which take a finished request off the pending list.
+    #[cfg(feature = "test-window-session-net-recovery")]
+    faults::poll(s);
     keyring::broker_tick(s);
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
-    #[cfg(feature = "test-window-session-net-recovery")]
-    faults::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(feature = "test-window-session-projects")]
