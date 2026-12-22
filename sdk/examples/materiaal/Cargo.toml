@@ -41,4 +41,4 @@ bench = false
 opt-level = "z"
 panic = "abort"
 codegen-units = 1
-lto = false
+lto = "fat"

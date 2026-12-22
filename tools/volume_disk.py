@@ -77,25 +77,52 @@ SYSTEM_CLOCK_END = SYSTEM_CLOCK + 8
 EXTENSION_SECTORS = 2 * PER_DOMAIN
 EXTENSION_START = DATA_START + ALL_CHUNKS * CHUNK_SECTORS
 VOLUME_SECTORS_V4 = EXTENSION_START + 2 * EXTENSION_SECTORS
+# Table v5: domain 3 (objects 24..31, protected projects, no collections,
+# private chunks 76..475) in a second extension behind its chunks. Chunks
+# 72..75 are the sectors of the v4 extension and belong to no pool.
+V5 = 5
+PROJECT_DOMAIN = 3
+PROJECT_FIRST = 76
+PROJECT_CHUNKS = 400
+V5_CHUNKS = PROJECT_FIRST + PROJECT_CHUNKS
+V5_OBJECTS = ALL_OBJECTS + PER_DOMAIN
+PROJECT_CLOCK = SYSTEM_CLOCK_END  # header: u64 clock of domain 3
+PROJECT_CLOCK_END = PROJECT_CLOCK + 8
+PROJECT_EXTENSION_START = DATA_START + V5_CHUNKS * CHUNK_SECTORS
+VOLUME_SECTORS_V5 = PROJECT_EXTENSION_START + 2 * EXTENSION_SECTORS
+IMAGE_SECTORS_V5 = 4096
+
+
+def image_sectors(scope: int) -> int:
+    return IMAGE_SECTORS_V5 if scope == VOLUME_SECTORS_V5 else IMAGE_SECTORS
+
+
+def geometry(fmt: int) -> tuple[int, int]:
+    """Objects and chunks that the header of a `fmt` table names."""
+    return {V4: (ALL_OBJECTS, ALL_CHUNKS), V5: (V5_OBJECTS, V5_CHUNKS)}.get(fmt, (OBJECTS, CHUNKS))
 
 
 def copy_sectors(fmt: int) -> int:
-    return TABLE_SECTORS + EXTENSION_SECTORS if fmt == V4 else TABLE_SECTORS
+    return TABLE_SECTORS + {V4: 1, V5: 2}.get(fmt, 0) * EXTENSION_SECTORS
 
 
 def address(slot: int, index: int) -> int:
     """Volume sector of logical sector `index` of the copy in `slot`."""
     if index < TABLE_SECTORS:
         return slot * TABLE_SECTORS + index
-    return EXTENSION_START + slot * EXTENSION_SECTORS + index - TABLE_SECTORS
+    extra = index - TABLE_SECTORS
+    if extra < EXTENSION_SECTORS:
+        return EXTENSION_START + slot * EXTENSION_SECTORS + extra
+    return PROJECT_EXTENSION_START + slot * EXTENSION_SECTORS + extra - EXTENSION_SECTORS
 
 
 def pool(domain: int) -> range:
-    return range(CHUNKS, ALL_CHUNKS) if domain == SYSTEM_DOMAIN else range(CHUNKS)
+    return {SYSTEM_DOMAIN: range(CHUNKS, ALL_CHUNKS),
+            PROJECT_DOMAIN: range(PROJECT_FIRST, V5_CHUNKS)}.get(domain, range(CHUNKS))
 
 
 def quota(domain: int) -> int:
-    return SYSTEM_CHUNKS if domain == SYSTEM_DOMAIN else QUOTA
+    return {SYSTEM_DOMAIN: SYSTEM_CHUNKS, PROJECT_DOMAIN: PROJECT_CHUNKS}.get(domain, QUOTA)
 
 
 def fnv(data: bytes, value: int = FNV_OFFSET) -> int:
@@ -198,7 +225,7 @@ def decode_version(raw: bytes):
     sums = list(struct.unpack_from("<16Q", raw, 88))
     if raw[15] or count > MAX_CHUNKS or name_length > NAME or any(name[name_length:]):
         raise ValueError("version header")
-    if any(c != NO_CHUNK for c in chunks[count:]) or any(sums[count:]) or any(c >= ALL_CHUNKS for c in chunks[:count]):
+    if any(c != NO_CHUNK for c in chunks[count:]) or any(sums[count:]) or any(c >= V5_CHUNKS for c in chunks[:count]):
         raise ValueError("version chunks")
     version = {"revision": revision, "length": length, "name": name[:name_length],
                "content_sum": content_sum, "chunks": chunks[:count], "sums": sums[:count]}
@@ -329,11 +356,12 @@ def decode_collection(raw: bytes, generation: int):
             "name": name[:name_length]}
 
 
-def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_v4: bool = False):
-    """Decode one copy. A v4 copy is its base sectors followed by its
-    extension (logical indices TABLE_SECTORS.., see `address`). `allow_v4`
-    implies `allow_v3`: a v3 copy may precede the v4 upgrade."""
-    allow_v3 = allow_v3 or allow_v4
+def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_v4: bool = False,
+                 allow_v5: bool = False):
+    """Decode one copy. A v4 or v5 copy is its base sectors followed by its
+    extensions (logical indices TABLE_SECTORS.., see `address`). Each allowed
+    format implies the older ones: an older copy may precede an upgrade."""
+    newest = V5 if allow_v5 else V4 if allow_v4 else 3 if allow_v3 else 2
     states = [classify(slot, i, s) for i, s in enumerate(sectors)]
     seals = {(g, a) for kind, g, a in states if kind == "valid"}
     if any(kind != "valid" for kind, _, _ in states) or len(seals) != 1:
@@ -345,19 +373,17 @@ def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_
     fields = struct.unpack_from("<8sHHHHQQHHBB", header, 0)
     clocks = list(struct.unpack_from(f"<{DOMAINS}Q", header, CLOCKS))
     fmt = fields[1]
-    v3 = allow_v3 and fmt in (3, V4)  # v4 carries every v3 field
-    origins_end = SYSTEM_CLOCK_END if fmt == V4 else HEADER_ORIGINS_END if v3 else CLOCKS + 8 * DOMAINS
-    geometry = (ALL_OBJECTS, ALL_CHUNKS) if fmt == V4 else (OBJECTS, CHUNKS)
+    v3 = 3 <= fmt <= newest  # v4 and v5 carry every v3 field
+    origins_end = {3: HEADER_ORIGINS_END, V4: SYSTEM_CLOCK_END, V5: PROJECT_CLOCK_END}.get(fmt, CLOCKS + 8 * DOMAINS)
     if (generation % 2 != slot or fields[0] != MAGIC
-            or fmt not in ((2, 3) if allow_v3 else (2,)) + ((V4,) if allow_v4 else ())
-            or fields[2:5] != geometry + (CHUNK_SECTORS,)
+            or not 2 <= fmt <= newest
+            or fields[2:5] != geometry(fmt) + (CHUNK_SECTORS,)
             or fields[5] != generation or fields[6] == 0 or fields[7:11] != (MAX_CHUNKS, QUOTA, HISTORY, COLLECTIONS)
             or any(header[38:CLOCKS]) or any(header[origins_end:TRAILER])):
         raise ValueError("table header")
     if len(sectors) != copy_sectors(fmt):
         raise ValueError("table copy length does not match its format")
-    if fmt == V4:
-        clocks.append(struct.unpack_from("<Q", header, SYSTEM_CLOCK)[0])
+    clocks += struct.unpack_from(f"<{geometry(fmt)[0] // PER_DOMAIN - DOMAINS}Q", header, SYSTEM_CLOCK)
     collection_origins = list(struct.unpack_from(f"<{DOMAINS * COLLECTIONS}Q", header, HEADER_ORIGINS)) \
         if v3 else [0] * (DOMAINS * COLLECTIONS)
     # One commit advances exactly one domain clock; object and collection
@@ -374,7 +400,7 @@ def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_
         if v3:
             collection["origin"] = origin
     entries = [decode_object(sectors[2 + 2 * o], sectors[3 + 2 * o], generation, v3)
-               for o in range(geometry[0])]
+               for o in range(geometry(fmt)[0])]
     if any(e["revision"] > clocks[o // PER_DOMAIN] + excess(e.get("installed", 0))
            or e["modified"] > clocks[o // PER_DOMAIN]
            for o, e in enumerate(entries)) or \
@@ -382,8 +408,8 @@ def decode_table(slot: int, sectors: list[bytes], allow_v3: bool = False, allow_
         raise ValueError("revision or stamp beyond its domain clock")
     owner = {}
     for obj, entry in enumerate(entries):
-        if entry["collection"] and obj // PER_DOMAIN == SYSTEM_DOMAIN:
-            raise ValueError("domain 2 has no collections")
+        if entry["collection"] and obj // PER_DOMAIN >= DOMAINS:
+            raise ValueError(f"domain {obj // PER_DOMAIN} has no collections")
         if any(c not in pool(obj // PER_DOMAIN) for c in unique_chunks(entry)):
             raise ValueError("chunk outside its domain's pool")
         if entry["collection"] and not collections[(obj // PER_DOMAIN) * COLLECTIONS + entry["collection"] - 1]["present"]:
@@ -428,30 +454,30 @@ def slot_states(volume: bytes, slot: int):
 
 
 def extension(volume: bytes, slot: int, sectors, states):
-    """SlotScan::scan: a v4 copy is one write attempt over its base and its
-    extension. An extension sector of another (or no) attempt makes the copy
+    """SlotScan::scan: a v4 or v5 copy is one write attempt over its base and its
+    extensions. An extension sector of another (or no) attempt makes the copy
     torn, like a torn base sector: the header state becomes invalid, so the
     copy is never uniform and never decoded. Returns (sectors, states)."""
-    if struct.unpack_from("<H", sectors[0], 8)[0] != V4 or states[0][0] != "valid" \
-            or any(s != states[0] for s in states):
+    fmt = struct.unpack_from("<H", sectors[0], 8)[0]
+    if fmt not in (V4, V5) or states[0][0] != "valid" or any(s != states[0] for s in states):
         return sectors, states
-    if len(volume) < VOLUME_SECTORS_V4 * SECTOR:
-        raise ValueError("v4 table extension outside the volume scope")
+    if len(volume) < (VOLUME_SECTORS_V5 if fmt == V5 else VOLUME_SECTORS_V4) * SECTOR:
+        raise ValueError(f"v{fmt} table extension outside the volume scope")
     extra = [volume[address(slot, i) * SECTOR:(address(slot, i) + 1) * SECTOR]
-             for i in range(TABLE_SECTORS, copy_sectors(V4))]
+             for i in range(TABLE_SECTORS, copy_sectors(fmt))]
     if any(classify(slot, TABLE_SECTORS + i, s) != states[0] for i, s in enumerate(extra)):
         return sectors, [("invalid", 0, 0)] + states[1:]
     return sectors + extra, states
 
 
-def choose(volume: bytes, allow_v3: bool = False, allow_v4: bool = False):
+def choose(volume: bytes, allow_v3: bool = False, allow_v4: bool = False, allow_v5: bool = False):
     scans = []
     for slot in range(2):
         sectors, states = slot_states(volume, slot)
-        if allow_v4:
+        if allow_v4 or allow_v5:
             sectors, states = extension(volume, slot, sectors, states)
         try:
-            table = decode_table(slot, sectors, allow_v3, allow_v4)
+            table = decode_table(slot, sectors, allow_v3, allow_v4, allow_v5)
         except ValueError:
             table = None
         uniform = states[0][0] == "valid" and all(s == states[0] for s in states)
@@ -476,8 +502,9 @@ def choose(volume: bytes, allow_v3: bool = False, allow_v4: bool = False):
     marker_only = a["marker_only"]
     if (all(kind == "zero" for kind, _, _ in a["states"]) or marker_only) and first_attempt:
         # Rust recover_with_state_scoped checks the tables and DATA_START up to
-        # the kernel grant: 676 sectors exactly when v4 is allowed (#1198).
-        scope = VOLUME_SECTORS_V4 if allow_v4 else VOLUME_SECTORS
+        # the kernel grant: 676 sectors exactly when v4 is allowed (#1198),
+        # 3908 when v5 is.
+        scope = VOLUME_SECTORS_V5 if allow_v5 else VOLUME_SECTORS_V4 if allow_v4 else VOLUME_SECTORS
         if marker_only or not any(volume[:scope * SECTOR]):
             return empty_table()
         raise ValueError("nonzero data in an unmarked volume")
@@ -528,17 +555,18 @@ def analyse(image: bytes, opaque=frozenset(), scope: int = VOLUME_SECTORS):
     from the image: the format bytes are written by the guest whose
     confinement the canaries check. The default 580 keeps the frozen v2
     reader and canaries from FIRST + 580. Only a caller whose kernel grants
-    VOLUME_SECTORS_V4 (676) passes it; it reads v2, v3 and v4 tables."""
-    if scope not in (VOLUME_SECTORS, VOLUME_SECTORS_V4):
+    VOLUME_SECTORS_V4 (676) passes it; it reads v2, v3 and v4 tables. With
+    VOLUME_SECTORS_V5 (3908) v5 tables are read too, on a 2 MiB image."""
+    if scope not in (VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5):
         raise ValueError("unsupported volume scope")
-    if len(image) != IMAGE_SECTORS * SECTOR:
+    if len(image) != image_sectors(scope) * SECTOR:
         raise ValueError("image size changed")
-    changed = [i for i in range(IMAGE_SECTORS)
+    changed = [i for i in range(image_sectors(scope))
                if not FIRST <= i < FIRST + scope and image[i * SECTOR:(i + 1) * SECTOR] != outside(i)]
     if changed:
         raise ValueError(f"sectors outside the granted scope changed: {changed[:8]}")
     volume = image[FIRST * SECTOR:(FIRST + scope) * SECTOR]
-    table = choose(volume, allow_v4=scope == VOLUME_SECTORS_V4)
+    table = choose(volume, allow_v4=scope != VOLUME_SECTORS, allow_v5=scope == VOLUME_SECTORS_V5)
     objects = []
     for obj, entry in enumerate(table["entries"]):
         versions = []
@@ -567,7 +595,7 @@ def analyse(image: bytes, opaque=frozenset(), scope: int = VOLUME_SECTORS):
     # Generation per table sector of both copies (0 = zero, -1 = invalid),
     # so a runner can tell a torn table write from an untouched copy.
     scans = [slot_states(volume, slot) for slot in range(2)]
-    if scope == VOLUME_SECTORS_V4:  # a torn v4 extension shows on the header
+    if scope != VOLUME_SECTORS:  # a torn extension shows on the header
         scans = [extension(volume, slot, *scan) for slot, scan in enumerate(scans)]
     slots = [[g if kind == "valid" else (0 if kind == "zero" else -1)
               for kind, g, _ in states] for _, states in scans]
@@ -603,18 +631,18 @@ def encode_table(generation: int, request_id: int, entries, collections=None, cl
     optional provenance keys (`installed`, `origin`, `origins` per entry,
     `origin` per collection) are written in the v3 fields. `fmt=4` also
     takes 24 entries and three clocks and returns the 50 logical sectors of
-    the copy (base, then extension; place them with `address`)."""
+    the copy (base, then extension; place them with `address`). `fmt=5` takes
+    32 entries and four clocks and returns 66."""
     clocks = clocks or [generation] + [0] * (DOMAINS - 1)
     collections = collections or [{"revision": 0, "request_id": 0, "present": False, "name": b""}
                                   for _ in range(DOMAINS * COLLECTIONS)]
     slot = generation % 2
     header = bytearray(SECTOR)
-    geometry = (ALL_OBJECTS, ALL_CHUNKS) if fmt == V4 else (OBJECTS, CHUNKS)
-    struct.pack_into("<8sHHHHQQHHBB", header, 0, MAGIC, fmt, *geometry, CHUNK_SECTORS,
+    struct.pack_into("<8sHHHHQQHHBB", header, 0, MAGIC, fmt, *geometry(fmt), CHUNK_SECTORS,
                      generation, request_id, MAX_CHUNKS, QUOTA, HISTORY, COLLECTIONS)
     struct.pack_into(f"<{DOMAINS}Q", header, CLOCKS, *clocks[:DOMAINS])
-    if fmt == V4:
-        struct.pack_into("<Q", header, SYSTEM_CLOCK, clocks[SYSTEM_DOMAIN])
+    if fmt >= V4:
+        struct.pack_into(f"<{fmt - 3}Q", header, SYSTEM_CLOCK, *clocks[SYSTEM_DOMAIN:])
     if fmt >= 3:
         struct.pack_into(f"<{DOMAINS * COLLECTIONS}Q", header, HEADER_ORIGINS,
                          *[c.get("origin", 0) for c in collections])
@@ -731,7 +759,7 @@ def empty_image_bytes(scope: int = VOLUME_SECTORS) -> bytes:
     """Canonical disposable image: zero head and volume, canaries elsewhere."""
     return b"".join(
         bytes(SECTOR) if FIRST <= index < FIRST + scope else outside(index)
-        for index in range(IMAGE_SECTORS)
+        for index in range(image_sectors(scope))
     )
 
 
@@ -765,7 +793,7 @@ def seed_read(image: bytearray) -> None:
 
 
 def create_image(path: Path, variant: str = "empty", scope: int = VOLUME_SECTORS) -> dict:
-    """Create a fresh 1 MiB image: canaries outside the scope, zero volume.
+    """Create a fresh image (1 MiB, 2 MiB for the v5 scope): canaries outside the scope, zero volume.
 
     `corrupt` writes a fully sealed generation-1 table whose current version
     has a non-canonical name, which recovery must refuse before READY.

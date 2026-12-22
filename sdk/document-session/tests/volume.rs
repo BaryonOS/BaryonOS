@@ -1436,6 +1436,30 @@ fn stale_metadata_cas_is_sticky_without_automatic_retry() {
     });
 }
 
+/// Apps and the project service have a domain; the settings domain and
+/// numbers past the last one are not for this client.
+#[test]
+fn session_domains_exclude_settings() {
+    run(|| {
+        let host = Host::new();
+        let (send, receive) = (host.borrow().app_send, host.borrow().app_receive);
+        let open = |domain| {
+            VolumeSession::new(
+                Port(Rc::clone(&host)),
+                EPOCH,
+                2,
+                domain,
+                SendEndpoint::from_handle(Handle::from_raw(send).unwrap()),
+                ReceiveEndpoint::from_handle(Handle::from_raw(receive).unwrap()),
+                4,
+            )
+            .map(|_| ())
+        };
+        assert_eq!([0, 1, 3].map(open), [Ok(()); 3]);
+        assert_eq!([2, 4].map(open), [Err(Error::InvalidConfiguration); 2]);
+    });
+}
+
 #[test]
 fn library_invalid_indices_revisions_and_domain_do_not_publish() {
     run(|| {

@@ -35,6 +35,9 @@ tpm-hauth-provision-test = ["tpm-hauth-verify-test"]
 # read-only, boots only the slot at the UEFI floor and writes no floor, no TPM NV
 # and no store; the only TPM change is the planned PCR 13 CLOSED extend.
 product-boot-test = ["signed-boot-test", "dep:nieuw-os-tpm-crb", "dep:tpm-session"]
+# The product boot decision in front of the desktop: product-boot-test with the
+# display mode selection of the product images. TEST anchors only.
+signed-desktop-test = ["desktop-product", "product-boot-test"]
 # TEST fault injection for product-boot-test: TCG2 is present, but every TPM
 # command and the PCR 13 extend fail (a malfunctioning TPM).
 product-tpm-fault-test = ["product-boot-test"]

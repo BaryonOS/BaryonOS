@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "624202e9973adc25d81ec81d771adaa8f5f093b4",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-restore-version",
+  "task": "Restore an older BYUF project version by sealing it as a new revision",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The project SDK can restore an older version of an open project, checked by a host test with the real key and volume handlers. No native service uses it yet and recovery from Recently deleted is missing, so FR-A01 and FR-A02 stay open."
+}

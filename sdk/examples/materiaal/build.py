@@ -14,7 +14,9 @@ from build_users import path_remaps
 
 def main() -> int:
     environment = toolchain_environment()
-    flags = ["-C", "code-model=small", "-C", "relocation-model=static",
+    # LTO needs the code model of the prebuilt core library. Both models are valid here:
+    # linker.ld keeps every address below 2 GiB.
+    flags = ["-C", "code-model=kernel", "-C", "relocation-model=static",
              "-C", "no-redzone=yes", "-C", "linker=rust-lld",
              "-C", f"link-arg=-T{EXAMPLE / 'linker.ld'}", "-C", "link-arg=--no-pie",
              "-C", "link-arg=--build-id=none", "-C", "link-arg=-zmax-page-size=0x1000",

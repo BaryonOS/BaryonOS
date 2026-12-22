@@ -90,6 +90,32 @@ release acceptance retain their separate evidence requirements.
   Test reopening after history and trash recovery, preserve the original
   on failure and continue to reject unapproved rollback. A service restart
   on the same revision does not exercise this case.
+- [`byuf-service`](../../sdk/byuf-service/src/lib.rs) handles the typed
+  requests of the confined project service: one client, one open project and
+  a new handle for every revision. Restoring an older version and exporting
+  plaintext each need a one-use approval from the trusted shell. Uploads are bounded before the first byte,
+  and a part is authenticated before any of it is returned. Host tests cover
+  foreign senders, missing or mismatched approvals, stale handles, malformed frames, a second writer, damaged
+  sectors, a lost commit reply, lock and restart. The native process, its
+  grants and Files integration do not exist yet. After a restart beside a
+  running key service it can read but not save, because the random service
+  refuses reused request numbers.
+  A project that fails authentication refuses only itself. The heap peak for
+  a maximum-size project was 501,940 bytes on the host, during a restore,
+  without the three volume buffers and the stack. Create, save and restore
+  refuse a project above 40,960 stored bytes. Four versions of that size fit
+  in the volume quota of 40 chunks per domain. If other documents take that
+  room, a save is refused and the stored project stays unchanged and open.
+  The random service allows 64 calls per second. A save above that rate is
+  refused as busy, and the project stays open.
+- [`Broker::restore`](../../sdk/byuf-project/src/lib.rs) is that path for
+  the history of an open project. A one-use grant names the object, its
+  current revision and the version to restore. The operation authenticates
+  every part under the original revision and seals a new revision. A host
+  test covers reopening, wrong or missing grants, failed entropy, a stale
+  session and an unreadable current version. Files cannot reach it before
+  the project service exists.
+  Recovery from Recently deleted still lacks an equivalent operation.
 - The trusted caller must restrict the broker to one authorised principal,
   object, session and operation. Keep KEY1 and entropy endpoints out of
   Files and the editor. Recheck grants before release of results. Bind

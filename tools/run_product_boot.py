@@ -206,9 +206,7 @@ def prepare(env) -> None:
     healthy = (OUT / "k1.elf").read_bytes()
     for version in (1, 2, 3):
         (OUT / f"r{version}.elf").write_bytes(healthy.ljust(DESKTOP_IMAGE, b"\0") if version == 3 else healthy)
-        ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST", "--role", "recovery",
-                       "--image", str(OUT / f"r{version}.elf"), "--version", str(version),
-                       "--out", str(OUT / f"r{version}.bin"))
+        sign(env, f"r{version}", version, "recovery")
 
 
 def pack(env, path, slots, active) -> None:
@@ -218,6 +216,12 @@ def pack(env, path, slots, active) -> None:
         args += [f"--slot-{slot}-manifest", str(OUT / f"m{version}.bin"),
                  f"--slot-{slot}-image", str(OUT / f"k{version}.elf")]
     ru.update_tool(env, *args)
+
+
+def sign(env, name: str, version: int, role: str = "release") -> None:
+    """OUT/<name>.elf to the TEST-signed manifest OUT/<name>.bin."""
+    ru.update_tool(env, "sign", "--keys", str(ROOT / "tools/update-keys"), "--label", "TEST", "--role", role,
+                   "--image", str(OUT / f"{name}.elf"), "--version", str(version), "--out", str(OUT / f"{name}.bin"))
 
 
 def place(store: bytearray, region: str, name: str) -> None:
