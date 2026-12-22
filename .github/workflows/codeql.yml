@@ -59,6 +59,12 @@ jobs:
           rustc --version
           cargo --version
 
+      # CodeQL loads each Cargo workspace from scratch. One joined workspace more than halves the Rust
+      # scan; main and scheduled scans keep the separate workspaces as an independent check.
+      - name: Join the Cargo workspaces of this checkout
+        if: matrix.language == 'rust' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        run: python3 -B tools/codeql_one_workspace.py
+
       - name: Initialize CodeQL for pre-merge analysis
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
