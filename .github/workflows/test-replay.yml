@@ -1,0 +1,59 @@
+name: Test replay
+
+# Runs one named test on a commit of main and on its parent, and succeeds only when
+# the test fails before the change and passes after it. That outcome says nothing else.
+# Manual only: never a required check, a merge-queue check or acceptance evidence.
+# The run name holds the exact inputs, so a reader can match a result to its question.
+run-name: test-replay ${{ inputs.commit }} ${{ inputs.file }} ${{ inputs.test }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Full SHA of a commit on main'
+        type: string
+        required: true
+      file:
+        description: 'Separate test file in that commit (.py or .rs)'
+        type: string
+        required: true
+      test:
+        description: 'Name of the test function'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-replay
+  cancel-in-progress: false
+
+jobs:
+  test-replay:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
+      - name: Rust 1.100.0 and targets
+        shell: bash
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+      - name: Replay the test before and after the change
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+          FILE: ${{ inputs.file }}
+          TEST: ${{ inputs.test }}
+        run: |
+          git clone --quiet --no-hardlinks . "$RUNNER_TEMP/replay"
+          touch "$RUNNER_TEMP/replay/.lesson-check"
+          python3 -B tools/replay_test.py "$RUNNER_TEMP/replay" "$COMMIT" "$FILE" "$TEST"

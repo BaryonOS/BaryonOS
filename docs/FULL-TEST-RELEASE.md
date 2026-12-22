@@ -408,6 +408,15 @@ adds the rows LC-01 to LC-10 for installation, onboarding, start, recovery, loca
 activities, motion and disposal. They extend the FR rows that they name. The FR rows
 stay the contract of this release. All rows are open and need native evidence.
 
+#### Service recovery profile
+
+[ADR-SERVICE-RECOVERY-20261222](decisions/ADR-SERVICE-RECOVERY-20261222.md#acceptance)
+adds the rows RC-01 to RC-10 for automatic reset, recovery of single services,
+bounded attempts, recovery after suspected compromise, the independent recovery
+environment and endurance. They extend the FR rows that they name. The time limits
+become binding after the baseline in [TEST-STRATEGY](TEST-STRATEGY.md#service-recovery).
+All rows are open and need native evidence.
+
 #### Product tasks and privacy defaults
 
 Use the [product tasks](implementation/PRODUCT-TASKS.md) with the affected

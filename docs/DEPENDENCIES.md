@@ -64,7 +64,8 @@ SDK-owned envelopes.
 
 ### TPM identity: p256 (22 December 2026)
 
-`crates/tpm-session` is the only user. No kernel, service or loader links it yet.
+`crates/tpm-session` is the only user. Only the TEST product loader
+(`product-boot-test`) links that crate; no kernel, service or default loader does.
 
 | Crate (exact pin) | Provenance/licence | Selection |
 |---|---|---|
