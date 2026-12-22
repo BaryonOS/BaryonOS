@@ -1,6 +1,9 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
+#[cfg(feature = "project-keys")]
+#[path = "init_projects.rs"]
+mod projects;
 #[path = "../../system/src/support.rs"]
 mod support;
 use nieuw_os_sdk_runtime::{
@@ -183,6 +186,8 @@ fn run() -> ! {
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(7))).unwrap_or_else(|_| fail(7));
     let mut boot = read();
+    #[cfg(feature = "project-keys")]
+    let mut projects = projects::Projects::start();
     let mut mask = 0u16;
     let mut running = false;
     let mut pause = 0u8;
@@ -236,6 +241,10 @@ fn run() -> ! {
             if m.cap_count() != 0 {
                 let _ = native::close_received_caps(&m);
                 rejected += 1;
+                continue;
+            }
+            #[cfg(feature = "project-keys")]
+            if projects.take(&m) {
                 continue;
             }
             let index = boot.pids[..boot.app_count + 3]
