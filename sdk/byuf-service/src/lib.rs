@@ -386,7 +386,6 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             status
         })
     }
-    /// Forget the project, its handle and all plaintext.
     /// `peer` did not get its reply, so it cannot know the current handle or
     /// whether its confirmation stands. Nothing stored changes.
     pub fn undelivered(&mut self, peer: u64) {
@@ -395,6 +394,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             self.end();
         }
     }
+    /// Forget the project, its handle and all plaintext.
     fn end(&mut self) {
         self.open = None;
         let _ = self.doc.discard_changes();

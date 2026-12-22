@@ -721,6 +721,10 @@ fn a_damaged_current_version_can_be_replaced_by_an_older_one() {
         op: op::APPROVE_RESTORE,
         ..recover
     };
+    // The shell that did not get its reply does not count as having confirmed.
+    assert_eq!(c.approve(yes, b""), 0);
+    c.service.undelivered(SHELL);
+    assert_eq!(c.exact(recover, b""), no(Status::NotApproved));
     assert_eq!(c.approve(yes, b""), 0);
     let (r, _) = c.exact(recover, b"").unwrap();
     (c.handle, c.revision) = (r.handle, r.revision);
@@ -1164,4 +1168,35 @@ fn a_burst_of_saves_is_refused_without_closing_the_project() {
     host.borrow_mut().ticks += 100;
     c.save(b"later").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"later");
+}
+
+#[test]
+fn a_lost_reply_closes_only_what_that_peer_had_open() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let approve = Header {
+        version: 1,
+        revision: 2,
+        ..header(op::APPROVE_RESTORE, 0, 0)
+    };
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    // The shell: its confirmation is void, the project stays open.
+    assert_eq!(c.approve(approve, b""), 0);
+    c.service.undelivered(SHELL);
+    assert_eq!(c.call(restore, b""), no(Status::NotApproved));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
+    // The client: its handle and what it had not saved are gone.
+    c.put(part::MARKDOWN, b"unsaved");
+    c.service.undelivered(CLIENT);
+    assert_eq!(c.read(part::MARKDOWN), Err(Status::Stale as u8));
+    assert!(!c.service.is_spent());
+    c.open(0).unwrap();
+    assert_eq!(c.revision, 2);
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
 }
