@@ -479,7 +479,9 @@ def render_site(source: dict, css: str) -> str:
         current, boundary, after = body.partition(end)
         if not boundary or start in body:
             raise SourceError(f"website {theme}: missing or ambiguous colour block")
-        for line in current.splitlines():
+        for line in re.sub(r"/\*.*?\*/", "", current, flags=re.S).splitlines():
+            if not line.strip():
+                continue
             if not (decl := DECL_RE.fullmatch(line.strip())) or decl[1] not in SITE_COLOURS:
                 raise SourceError(f"website {theme}: unexpected content inside the colour block")
         indent = "  " if theme == "light" else ""

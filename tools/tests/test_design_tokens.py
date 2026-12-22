@@ -170,13 +170,21 @@ class DesignTokenGenerator(unittest.TestCase):
         source["website"]["light"]["--focus"] = "#123456"
         source["website"]["dark"]["--button-ink"] = "#abcdef"
         changed = gen.render_site(source, css)
-        expected = css.replace(f"--focus: {focus}", "--focus: #123456")
+        before, start, light = css.partition(gen.SITE_BLOCKS["light"][0])
+        expected = before + start + light.replace(f"--focus: {focus}", "--focus: #123456", 1)
         self.assertEqual(changed, expected.replace(f"--button-ink: {ink}", "--button-ink: #abcdef"))
         self.assertEqual(gen.render(source), gen.render(self.source))
         self.assertEqual(gen.render_rust(source), gen.render_rust(self.source))
         source["base_css"] = [s.replace("--horizon-bg: #11141D", "--horizon-bg: #123ABC")
                               for s in source["base_css"]]
         self.assertEqual(gen.render_site(source, changed), changed.replace("--s1: #11141d", "--s1: #123abc"))
+
+    def test_website_colour_block_accepts_blank_lines_and_comments(self):
+        css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
+        for start, _ in gen.SITE_BLOCKS.values():
+            spaced = css.replace(start, start + "\n  /* hand\n  note */\n\n", 1)
+            self.assertNotEqual(spaced, css)
+            self.assertEqual(gen.render_site(self.source, spaced), css)
 
     def test_website_rejects_bad_roles_colours_and_ambiguous_theme_boundaries(self):
         css = gen.SITE_OUTPUT.read_text(encoding="utf-8")
