@@ -50,7 +50,6 @@ static ALLOCATOR: Counting = Counting;
 const CLIENT: u64 = 7;
 const SHELL: u64 = 8;
 const PNG: &[u8] = include_bytes!("../../byuf-project/tests/pixel.png");
-const INDEX: &[u8] = b"orchard\t1\n";
 
 fn host() -> Shared {
     let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize]);
@@ -75,17 +74,6 @@ fn buffers() -> [Vec<u8>; 3] {
     std::array::from_fn(|_| vec![0; MAX_LENGTH])
 }
 /// Printable text that does not compress well.
-fn noise(length: usize) -> Vec<u8> {
-    let mut seed = 1u64;
-    (0..length)
-        .map(|_| {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            b' ' + (seed % 95) as u8
-        })
-        .collect()
-}
 fn message(sender: u64, tag: u64, payload: &[u8]) -> Received {
     let mut m = Message::new();
     m.sender_pid = sender;
@@ -117,6 +105,29 @@ fn image(length: usize) -> Vec<u8> {
         .chain(bytes)
         .take(length)
         .collect()
+}
+fn noise(length: usize) -> Vec<u8> {
+    let mut seed = 1u64;
+    (0..length)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            b' ' + (seed % 95) as u8
+        })
+        .collect()
+}
+/// Text with 4,096 different words of eight letters.
+fn prose(length: usize) -> Vec<u8> {
+    let mut seed = 1u32;
+    let words = std::iter::repeat_with(move || {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let n = (seed >> 16) % 4096 * 7919;
+        (0..8)
+            .map(move |i| b'a' + (n >> (3 * i) & 15) as u8)
+            .chain(*b" ")
+    });
+    words.flatten().take(length).collect()
 }
 impl<'a> Client<'a> {
     /// A new service process. The keys and the volume outlive it.
@@ -207,7 +218,6 @@ impl<'a> Client<'a> {
     }
     fn save(&mut self, text: &[u8]) -> Result<(Header, Vec<u8>), u8> {
         self.put(part::MARKDOWN, text);
-        self.put(part::INDEX, INDEX);
         self.call(header(op::SAVE, 0, 0), b"")
     }
     fn create(&mut self, object: u64, text: &[u8]) {
@@ -256,11 +266,7 @@ fn edits_survive_restart_and_restore() {
         assert_eq!(c.revision, 2);
         assert_eq!(c.read(part::MARKDOWN).unwrap(), long);
         assert_eq!(c.read(part::PNG).unwrap(), PNG);
-        assert_eq!(c.read(part::INDEX), Err(Status::Invalid as u8));
-        for (term, found) in [(&b"orchard"[..], 1), (b"orch", 0)] {
-            let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
-            assert_eq!(r.total, found);
-        }
+        assert_eq!(c.read(3), Err(Status::Invalid as u8));
         // Only the retained version that the user chose, and never a wrong one.
         let restore = |version| Header {
             version,
@@ -390,7 +396,9 @@ fn hostile_frames_change_nothing() {
         (put(1, 1, 0), b"xy", Status::Invalid),
         (put(1, 5, 0), b"", Status::Invalid),
         (put(0, 1, 0), b"x", Status::Invalid),
-        (put(4, 1, 0), b"x", Status::Invalid),
+        (put(3, 1, 0), b"x", Status::Invalid),
+        (header(op::SEARCH, 0, 0), b"two words", Status::Invalid),
+        (header(op::SEARCH, 0, 0), b"-", Status::Invalid),
         (put(255, 1, 0), b"x", Status::Invalid),
         (header(op::SAVE, 1, 0), b"", Status::Invalid),
         (header(op::SAVE, 0, 0), b"x", Status::Invalid),
@@ -405,10 +413,9 @@ fn hostile_frames_change_nothing() {
     }
     // The limit counts all parts together.
     c.call(put(1, max - 1, 0), b"x").unwrap();
-    assert_eq!(c.call(put(3, 2, 0), b"x"), no(Status::TooLarge));
+    assert_eq!(c.call(put(2, 2, 0), b"x"), no(Status::TooLarge));
     // An upload with another total, or an unfinished one, is not stored.
     assert_eq!(c.call(put(1, 9, 1), b"x"), no(Status::Invalid));
-    c.put(part::INDEX, INDEX);
     c.call(put(1, 2, 0), b"x").unwrap();
     assert_eq!(c.call(header(op::SAVE, 0, 0), b""), no(Status::Invalid));
     // READ cannot start in the middle or run past the end.
@@ -997,6 +1004,46 @@ fn a_lost_reply_closes_only_what_that_peer_had_open() {
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"two");
 }
 
+#[test]
+fn the_service_makes_the_index_from_the_text() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    let search = |c: &mut Client, word: &str| {
+        let reply = c.call(header(op::SEARCH, 0, 0), word.as_bytes());
+        reply.map(|(r, _)| r.total == 1)
+    };
+    let text = "# Größe\n\nThe apple\ttree, **apple**-pie; İstanbul 2026.\r\nend";
+    c.create(0, text.as_bytes());
+    for word in [
+        "größe",
+        "GRÖßE",
+        "the",
+        "tree",
+        "Apple",
+        "pie",
+        "İstanbul",
+        "2026",
+        "end",
+    ] {
+        assert_eq!(search(&mut c, word), Ok(true), "{word}");
+    }
+    for word in ["app", "stanbul", "r", "0", "pear"] {
+        assert_eq!(search(&mut c, word), Ok(false), "{word}");
+    }
+    for word in ["", "-", "apple pie", "apple\t2", "a\n"] {
+        assert_eq!(search(&mut c, word), Err(Status::Invalid as u8), "{word:?}");
+    }
+    // It follows every save, and a text without words is allowed.
+    for text in ["pear", "", "---\n"] {
+        c.save(text.as_bytes()).unwrap();
+        assert_eq!(search(&mut c, "apple"), Ok(false));
+        assert_eq!(search(&mut c, "pear"), Ok(text == "pear"));
+    }
+    assert_eq!(c.save(b"\xff"), no(Status::Invalid));
+    assert_eq!(c.read(part::MARKDOWN).unwrap(), b"---\n");
+}
+
 /// Heap of the service for the largest project, without the three volume
 /// buffers of 64 KiB and without the stack. Includes the host fixtures.
 #[test]
@@ -1038,7 +1085,7 @@ fn the_largest_project_stays_within_the_memory_budget() {
     assert!(c.read(part::PNG).unwrap() == all[..largest]);
     // Text of the largest size needs the compressor as well.
     c.call(header(op::CLOSE, 0, 0), b"").unwrap();
-    let text = noise(MAX_BYTES - PNG.len() - INDEX.len());
+    let text = prose(MAX_BYTES - PNG.len());
     c.create(OBJECT + 1, &text);
     c.save(b"second").unwrap();
     let yes = Header {
@@ -1048,6 +1095,22 @@ fn the_largest_project_stays_within_the_memory_budget() {
     assert_eq!(c.approve(yes, b""), 0);
     c.call(restore, b"").unwrap();
     assert!(c.read(part::MARKDOWN).unwrap() == text);
+    // Text that cannot be compressed, with thousands of different words. Its
+    // index does not fit beside it, and the save and SEARCH work without it.
+    let text = noise(MAX_BYTES - PNG.len() - 10);
+    c.save(&text).unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text);
+    let last = text
+        .split(|b| !b.is_ascii_alphanumeric())
+        .rfind(|w| w.len() > 4);
+    for (term, found) in [(last.unwrap(), 1), (b"absent", 0)] {
+        let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
+        assert_eq!(r.total, found);
+    }
+    // The most words that fit, which costs the index the most memory.
+    let words = b"a ".repeat(MAX_BYTES / 2);
+    c.save(&words).unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == words);
     let peak = HEAP.get().1 - start;
     println!(
         "image {largest} bytes, heap peak {before} bytes, with text and restores {peak} bytes"
@@ -1102,8 +1165,10 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
-    let text = noise(45_000);
-    c.create(0, &text);
+    let text = b"first".to_vec();
+    c.call(header(op::NEW, 0, 0), b"Orchard").unwrap();
+    c.put(part::PNG, &image(36_000));
+    c.save(&text).unwrap();
     for _ in 0..5 {
         c.save(&text).unwrap();
     }
@@ -1124,6 +1189,7 @@ fn a_full_volume_refuses_the_save_and_keeps_the_project() {
     files.open(0).unwrap();
     assert!(files.draft().unwrap().contents == stored);
     // A smaller edit still fits in the same instance.
+    c.put(part::PNG, PNG);
     c.save(b"shorter").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"shorter");
 

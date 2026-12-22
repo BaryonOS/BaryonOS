@@ -582,7 +582,7 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
 fn wrong_reply_identity_cannot_populate_a_fake_object_list_impl() {
     let host = Host::new();
     host.borrow_mut().seed(0, b"Data");
-    host.borrow_mut().wrong_peer = true;
+    host.borrow_mut().wrong_reply = true;
     let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
     let mut ui = controller(
         &host,

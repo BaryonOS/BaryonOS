@@ -4,7 +4,12 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+# Protected projects of the confined project service, for Files.
+projects = ["dep:byuf-client"]
+
 [dependencies]
+byuf-client = { path = "../byuf-client", optional = true }
 nieuw-os-catalog-client = { path = "../catalog-client" }
 nieuw-os-sdk-runtime = { path = "../runtime" }
 catalog-core = { path = "../../services/catalog" }

@@ -485,6 +485,10 @@ impl Layout {
         }
     }
     pub fn filter_slot(self, index: usize) -> Rect {
+        if self.height < 360 && index == crate::workspace::PROTECTED_SLOT {
+            // Two rows of three are full. This screen has no confirm button.
+            return self.form_confirm;
+        }
         let columns = if self.height < 360 { 3 } else { 2 };
         let width =
             (self.workspace_panel.width - 2 * d::PANEL_INSET - (columns - 1) * d::GAP) / columns;
@@ -2133,17 +2137,9 @@ impl<'a> Frame<'a> {
                     );
                 }
                 if self.view.screen == Screen::Filter {
-                    for i in 0..volume_core::COLLECTIONS + 2 {
-                        let label = if i == 0 {
-                            UI.editor_all
-                        } else if i == 1 {
-                            UI.no_project
-                        } else {
-                            if !workspace.collections()[i - 2].present {
-                                continue;
-                            }
-                            core::str::from_utf8(workspace.collections()[i - 2].name())
-                                .unwrap_or(UI.fs_unreadable_name)
+                    for i in 0..crate::workspace::FILTER_SLOTS {
+                        let Some(label) = workspace.filter_label(i) else {
+                            continue;
                         };
                         push(
                             SemanticId::FilterSlot(i),
@@ -2491,6 +2487,8 @@ pub fn status_label(status: Status) -> &'static str {
         Status::CollectionSavedAssignmentFailed => UI.assignment_failed,
         Status::PreviewUnavailable => UI.fs_preview_unavailable,
         Status::SearchNamesOnly => UI.fs_search_names_only,
+        Status::ProtectedNamesOnly => UI.fs_protected_names_only,
+        Status::NotForProtected => UI.fs_not_for_protected,
         Status::Cancelled => UI.fs_cancelled,
         Status::InputLost => UI.fs_input_lost,
         Status::ClipboardCopied => UI.clipboard_copied,
@@ -2500,6 +2498,11 @@ pub fn status_label(status: Status) -> &'static str {
         Status::ClipboardUnavailable => UI.fs_clipboard_unavailable,
         Status::Failed(UiError::InvalidUtf8) => UI.fs_invalid_utf8,
         Status::Failed(UiError::Storage(S::ProtectedProject)) => UI.fs_protected_project,
+        Status::Failed(UiError::Storage(S::ProjectsUnavailable)) => UI.fs_protected_unavailable,
+        Status::Failed(UiError::Storage(S::ProjectsReadOnly)) => UI.fs_protected_read_only,
+        Status::Failed(UiError::Storage(S::ProjectsFull)) => UI.fs_protected_full,
+        Status::Failed(UiError::Storage(S::ProjectDamaged)) => UI.fs_protected_damaged,
+        Status::Failed(UiError::Storage(S::NameTooLong)) => UI.fs_name_too_long,
         Status::Failed(UiError::NoFreeObject) => UI.fs_no_free_object,
         Status::Failed(UiError::Storage(S::ReadOnly)) => UI.fs_readonly_change_denied,
         Status::Failed(UiError::Storage(S::ContentTooLarge)) => UI.fs_content_too_large,
@@ -2550,12 +2553,20 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::CollectionSavedAssignmentFailed => UI.fs_assignment_failed_compact,
         Status::PreviewUnavailable => UI.fs_preview_unavailable_compact,
         Status::SearchNamesOnly => UI.fs_search_names_only_compact,
+        Status::ProtectedNamesOnly => UI.fs_protected_names_only_compact,
+        Status::NotForProtected => UI.fs_not_for_protected_compact,
         Status::Cancelled => UI.fs_cancelled_compact,
         Status::InputLost => UI.fs_input_lost_compact,
         Status::ClipboardTooLong => UI.fs_clipboard_too_long_compact,
         Status::ClipboardUnavailable => UI.fs_clipboard_unavailable_compact,
         Status::Failed(UiError::InvalidUtf8) => UI.fs_invalid_utf8_compact,
         Status::Failed(UiError::Storage(S::ProtectedProject)) => UI.fs_protected_project_compact,
+        Status::Failed(UiError::Storage(S::ProjectsUnavailable)) => {
+            UI.fs_protected_unavailable_compact
+        }
+        Status::Failed(UiError::Storage(S::ProjectsReadOnly)) => UI.fs_protected_read_only_compact,
+        Status::Failed(UiError::Storage(S::ProjectsFull)) => UI.fs_protected_full_compact,
+        Status::Failed(UiError::Storage(S::ProjectDamaged)) => UI.fs_protected_damaged_compact,
         Status::Failed(UiError::NoFreeObject) => UI.fs_no_free_object_compact,
         Status::Failed(UiError::Storage(S::ReadOnly)) => UI.fs_readonly_change_denied_compact,
         Status::Failed(UiError::Storage(S::ContentTooLarge)) => UI.fs_content_too_large_compact,
@@ -2868,17 +2879,9 @@ impl Paint<'_> {
                 );
             }
             Screen::Filter => {
-                for i in 0..volume_core::COLLECTIONS + 2 {
-                    let label = if i == 0 {
-                        UI.editor_all
-                    } else if i == 1 {
-                        UI.no_project
-                    } else {
-                        if !workspace.collections()[i - 2].present {
-                            continue;
-                        }
-                        core::str::from_utf8(workspace.collections()[i - 2].name())
-                            .unwrap_or(UI.fs_unreadable_name)
+                for i in 0..crate::workspace::FILTER_SLOTS {
+                    let Some(label) = workspace.filter_label(i) else {
+                        continue;
                     };
                     self.shaped(
                         l.filter_slot(i),
