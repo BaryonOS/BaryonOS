@@ -1,9 +1,9 @@
 # Settings core
 
 This allocator-free `no_std` crate forbids unsafe code. It provides typed,
-versioned appearance/accessibility settings and A/B storage through a media
-trait. It has no UI, native service, account/language settings, permission or
-security-policy fields. It does not grant access to files, users or devices.
+versioned appearance, accessibility and language settings and A/B storage
+through a media trait. It has no UI, native service, account settings,
+permission or security-policy fields. It does not grant access to files, users or devices.
 
 ## Typed values and acknowledgement
 
