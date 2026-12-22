@@ -319,26 +319,25 @@ Security Floor and enqueue autonomy unchanged.
   before a push, an enqueue or a repair. No continuous polling and no waiting
   subagents.
 - Who reads a pull request before its owner queues it (working agreement of
-  the project coordinator, 22 December 2026, within the existing rules; the
-  project owner did not decide it):
-  - A pull request: the owner first has one subagent of its own workstream
-    with a clean context read it. The subagent receives the task, the diff,
-    the requirements and the rules, not the author's explanation or
-    conclusion. It only reads and looks for faults. This is the workstream's
-    own verification, not a review by someone else, and the comment on the
-    pull request with its outcome says so. A change of wording or formatting
-    alone needs no reading, also after one.
+  the project coordinator, 22 December 2026; the project owner did not decide
+  it):
+  - Every pull request with more than a change of wording or formatting: one
+    subagent of the owner's workstream with a clean context. It receives the
+    task, the diff, the requirements and the rules, not the author's
+    explanation or conclusion. It only reads and looks for faults. The comment
+    with the outcome says that the reader belonged to the same workstream.
   - A change of behaviour in the kernel, security, cryptography, a storage
-    format or a shared interface: the owner also asks one other workstream to
-    read it, and queues after that reading. That is the one focused reviewer
-    that `AGENTS.md` (Collaboration) names for work whose risk warrants it.
-  - A protected file: the rule in `AGENTS.md` (Progress on GitHub, Limits)
-    stays as it is. A reading by a subagent never counts as that review.
+    format or a shared interface: also one other workstream. For these areas
+    that is one reader more than the soft default in `AGENTS.md`
+    (Collaboration).
+  - A protected file: the review that `AGENTS.md` requires (Progress on
+    GitHub, Limits) stays as it is. A subagent's reading never counts as it.
 
-  The owner treats each finding as review feedback under the merge conditions
-  of `AGENTS.md` and queues the pull request itself. This item adds no check
-  and no approval step: a reader reports faults and the owner decides. No
-  workstream stops its other work while it waits for a reader.
+  The owner queues the pull request itself, without a further approval, when
+  these readings are done and their findings are handled as review feedback
+  under the merge conditions of `AGENTS.md`. A later correction needs a new
+  reading only when it changes behaviour. No check enforces this agreement,
+  and the owner continues other work while a reader is busy.
 - Never idle on the merge queue or on reviews (project owner, 2 December 2026
   16:30Z,
   [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
