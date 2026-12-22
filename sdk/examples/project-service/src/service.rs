@@ -152,6 +152,8 @@ fn main() -> ! {
                 report::REFUSED
             },
         );
+        let asking = service.as_ref().map_or(0, |s| s.asking());
+        support::put(report::ASKING, asking.into());
         wait(&conditions, if pending { 10 } else { 1000 });
         // Init has nothing more to say in this version.
         while receive(config.init.receive).is_some() {

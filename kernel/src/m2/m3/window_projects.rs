@@ -39,8 +39,8 @@ fn linked() -> &'static mut [u64; 2] {
     unsafe { &mut *ptr::addr_of_mut!(LINK) }
 }
 
-/// The last reported (key state, serving, answered, dropped) words.
-static mut REPORT: [u64; 4] = [u64::MAX; 4];
+/// The last reported (key state, serving, answered, dropped, asking) words.
+static mut REPORT: [u64; 5] = [u64::MAX; 5];
 
 fn alive(s: &State) -> bool {
     s.processes[SLOT].status != Status::Dead
@@ -214,7 +214,7 @@ pub(super) fn poll(s: &State) {
         now[0] = word(s, INIT, KEY_STATE);
     }
     if alive(s) {
-        for (value, at) in now[1..].iter_mut().zip([40, 480, 488]) {
+        for (value, at) in now[1..].iter_mut().zip([40, 480, 488, 496]) {
             *value = word(s, SLOT, at);
         }
     }
@@ -223,6 +223,7 @@ pub(super) fn poll(s: &State) {
         b"WINDOW:PROJECTS:SERVING:",
         b"WINDOW:PROJECTS:ANSWERED:",
         b"WINDOW:PROJECTS:DROPPED:",
+        b"WINDOW:PROJECTS:ASKING:",
     ]
     .into_iter()
     .enumerate()
@@ -291,4 +292,67 @@ pub(super) fn fault(s: &mut State) {
     if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= answered {
         s.processes[SLOT].context[17] = 0;
     }
+}
+
+/// Disturb the questions to the user, each once it has waited two seconds, in the
+/// name of the process that could do the same:
+/// 1. the service withdraws it from the screen, and both endpoints of the link
+///    are full; the messages for the service allow a question of another number;
+/// 2. the compositor ends;
+/// 3. nothing;
+/// 4. the service ends.
+#[cfg(feature = "test-window-session-projects-files-shell")]
+pub(super) fn disturb(s: &mut State) {
+    /// The question, and when it was first seen; no time once it was disturbed.
+    static mut SEEN: (u64, Option<u64>) = (0, None);
+    // SAFETY: KERNEL held, IF=0, nonreentrant poll callback; the borrow ends
+    // before any scheduling.
+    let seen = unsafe { &mut *ptr::addr_of_mut!(SEEN) };
+    if !alive(s) {
+        return;
+    }
+    let asking = word(s, SLOT, 496);
+    if asking != seen.0 {
+        *seen = (asking, Some(s.ticks));
+    }
+    if asking == 0 || seen.1.is_none_or(|since| s.ticks - since < 200) {
+        return;
+    }
+    let end = match asking {
+        1 => {
+            // `byuf_client::wire`: operation, kind or outcome, and the number.
+            let message = |operation: u8, part: u8, number: u8| {
+                let mut m = capability_core::Message::new();
+                (m.tag, m.len) = (u64::from_le_bytes(*b"BYUFSV01"), 48);
+                (m.data[0], m.data[1], m.data[32]) = (operation, part, number);
+                m
+            };
+            let [service, comp] = [SLOT, COMP].map(|slot| s.processes[slot].pid);
+            let (to_shell, to_service) = (linked()[1], word(s, COMP, 720));
+            let e = m4::engine();
+            require(
+                e.send(service, to_shell, &message(21, 0, 1)).is_ok(),
+                b"PROJECT_WITHDRAW",
+            );
+            for (from, to) in [(service, to_shell), (comp, to_service)] {
+                let mut sent = 0;
+                while e.send(from, to, &message(22, 1, 0)).is_ok() {
+                    sent += 1;
+                }
+                print_number(b"WINDOW:PROJECTS:FILLED:", sent);
+            }
+            None
+        }
+        2 => Some(COMP),
+        4 => Some(SLOT),
+        _ => None,
+    };
+    if let Some(slot) = end {
+        if s.processes[slot].status != Status::Waiting {
+            return;
+        }
+        s.processes[slot].context[17] = 0;
+    }
+    seen.1 = None;
+    print_number(b"WINDOW:PROJECTS:DISTURBED:", asking);
 }

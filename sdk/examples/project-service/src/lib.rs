@@ -20,6 +20,8 @@ pub mod report {
     pub const STEP: u64 = 240;
     pub const ANSWERED: u64 = 480;
     pub const DROPPED: u64 = 488;
+    /// The number of the question that waits for the user, or 0.
+    pub const ASKING: u64 = 496;
     /// Values of `STATE`.
     pub const SERVING: u64 = 1;
     pub const REFUSED: u64 = 2;

@@ -1443,6 +1443,8 @@ pub(super) fn poll(s: &mut State) {
     projects::poll(s);
     #[cfg(feature = "test-window-session-projects-end")]
     projects::fault(s);
+    #[cfg(feature = "test-window-session-projects-files-shell")]
+    projects::disturb(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();

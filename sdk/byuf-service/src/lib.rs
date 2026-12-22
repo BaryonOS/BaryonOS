@@ -509,6 +509,12 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
         self.tell = false;
         self.unread = self.question.as_ref().map(|q| q.number);
     }
+    /// The number of the question that waits for the user, or 0.
+    pub fn asking(&self) -> u32 {
+        (self.question.as_ref())
+            .filter(|q| q.outcome == outcome::WAITING)
+            .map_or(0, |q| q.number)
+    }
     /// Send the state of a question that still counts once more. A shell that
     /// has ended is only found by sending something. Call this some time after
     /// `told`: a shell that has confirmed nothing by then cannot answer either.

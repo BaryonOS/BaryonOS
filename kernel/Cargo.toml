@@ -171,6 +171,8 @@ test-window-session-projects-end = ["test-window-session-projects"]
 # The same, but the real Files app is the client instead of the probe.
 test-window-session-projects-files = ["test-window-session-projects"]
 test-window-session-projects-files-end = ["test-window-session-projects-files", "test-window-session-projects-end"]
+# The same, but the kernel disturbs the questions to the user (window_projects.rs).
+test-window-session-projects-files-shell = ["test-window-session-projects-files"]
 test-window-session-readonly = ["native-window-session-probe"]
 # U03 client read-only mode (G #585 (a')): the same BLOCK_READ-only volume
 # grant plus Materiaal bootstrap word 112 = 1 (EditMode::ReadOnly). It does not
