@@ -31,7 +31,7 @@ pub const SECTOR: usize = 512;
 pub const LEGACY_DOMAINS: usize = 2;
 pub const LEGACY_OBJECTS: usize = LEGACY_DOMAINS * PER_DOMAIN;
 /// Header, collections, then two sectors per object (head+current, history)
-/// of domains 0 and 1. Domain 2 lives in the v4 extension below.
+/// of domains 0 and 1. Domains 2 and 3 live in the extensions below.
 pub const TABLE_SECTORS: u64 = 2 + 2 * LEGACY_OBJECTS as u64;
 pub const DATA_START: u64 = 2 * TABLE_SECTORS;
 pub const CHUNK_SECTORS: u64 = 8;
@@ -40,22 +40,37 @@ pub const CHUNK: usize = 4096;
 pub const CHUNKS: usize = 64;
 pub const VOLUME_SECTORS: u64 = DATA_START + CHUNKS as u64 * CHUNK_SECTORS;
 /// Table v4: domain 2, used only by the desktop settings service. It has no
-/// collections and a private pool of chunks `CHUNKS..ALL_CHUNKS`, placed
+/// collections and a private pool of chunks `CHUNKS..V4_CHUNKS`, placed
 /// directly after the shared data area.
 pub const SYSTEM_DOMAIN: usize = 2;
 pub const SYSTEM_CHUNKS: usize = 8;
-pub const ALL_CHUNKS: usize = CHUNKS + SYSTEM_CHUNKS;
+pub const V4_CHUNKS: usize = CHUNKS + SYSTEM_CHUNKS;
 /// Per table slot: domain 2's head and history sectors, after the private
 /// pool; slot `s` starts at `EXTENSION_START + s * EXTENSION_SECTORS`.
 pub const EXTENSION_SECTORS: u64 = 2 * PER_DOMAIN as u64;
-pub const EXTENSION_START: u64 = DATA_START + ALL_CHUNKS as u64 * CHUNK_SECTORS;
+pub const EXTENSION_START: u64 = DATA_START + V4_CHUNKS as u64 * CHUNK_SECTORS;
 pub const VOLUME_SECTORS_V4: u64 = EXTENSION_START + 2 * EXTENSION_SECTORS;
-pub const DOMAINS: usize = 3;
+/// Table v5: domain 3, used only by the protected project service. Like
+/// domain 2 it has no collections and a private pool. The pool holds every
+/// object at full length with its whole history plus one staged upload, so
+/// a project save never fails for lack of space.
+pub const PROJECT_DOMAIN: usize = 3;
+pub const PROJECT_CHUNKS: usize = (PER_DOMAIN * (1 + HISTORY) + 1) * MAX_CHUNKS;
+/// First project chunk. Chunk numbers stay linear in the sector address, so
+/// the numbers in between cover the v4 extension and belong to no pool.
+pub const PROJECT_FIRST: usize = ((VOLUME_SECTORS_V4 - DATA_START) / CHUNK_SECTORS) as usize;
+/// One past the highest chunk number of any pool.
+pub const ALL_CHUNKS: usize = PROJECT_FIRST + PROJECT_CHUNKS;
+/// Domain 3's sectors per table slot, laid out like the v4 extension.
+pub const PROJECT_EXTENSION_START: u64 = DATA_START + ALL_CHUNKS as u64 * CHUNK_SECTORS;
+pub const VOLUME_SECTORS_V5: u64 = PROJECT_EXTENSION_START + 2 * EXTENSION_SECTORS;
+const _: () = assert!(DATA_START + PROJECT_FIRST as u64 * CHUNK_SECTORS == VOLUME_SECTORS_V4);
+pub const DOMAINS: usize = 4;
 pub const PER_DOMAIN: usize = 8;
 pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
 pub const MAX_CHUNKS: usize = 16;
 pub const MAX_LENGTH: usize = MAX_CHUNKS * CHUNK;
-/// Committed plus staged chunks of domain 0 or 1 (domain 2: `quota`).
+/// Committed plus staged chunks of domain 0 or 1 (others: `quota`).
 /// Quotas deliberately overcommit the 64-chunk shared pool (2 x 40), so
 /// both Quota and Full are reachable.
 pub const QUOTA: usize = 40;
@@ -154,22 +169,22 @@ pub const fn domain_of(object: usize) -> usize {
 }
 
 /// Chunks `domain` may allocate: the shared pool for domains 0 and 1, the
-/// private pool for domain 2. No domain ever allocates from another pool.
+/// private pool for domain 2 or 3. No domain ever allocates from another pool.
 pub const fn pool(domain: usize) -> core::ops::Range<u16> {
-    if domain == SYSTEM_DOMAIN {
-        CHUNKS as u16..ALL_CHUNKS as u16
-    } else {
-        0..CHUNKS as u16
+    match domain {
+        SYSTEM_DOMAIN => CHUNKS as u16..V4_CHUNKS as u16,
+        PROJECT_DOMAIN => PROJECT_FIRST as u16..ALL_CHUNKS as u16,
+        _ => 0..CHUNKS as u16,
     }
 }
 
 /// Committed plus staged chunks of `domain`: `QUOTA` for domains 0 and 1,
-/// the private pool for domain 2.
+/// the private pool for domains 2 and 3.
 pub const fn quota(domain: usize) -> usize {
-    if domain == SYSTEM_DOMAIN {
-        SYSTEM_CHUNKS
-    } else {
-        QUOTA
+    match domain {
+        SYSTEM_DOMAIN => SYSTEM_CHUNKS,
+        PROJECT_DOMAIN => PROJECT_CHUNKS,
+        _ => QUOTA,
     }
 }
 

@@ -1,6 +1,6 @@
 {
   "date": "2026-12-22",
-  "source_commit": "c5124cc4443445c97d1fb9a0fb14069a985047ca",
+  "source_commit": "e0d9815ff3aea11a11fd245b4aa611c80fa0f3a2",
   "assessment_basis": "parent_commit",
   "branch": "builder/signed-desktop",
   "task": "Start the product desktop from the signed update store (B03 P2)",

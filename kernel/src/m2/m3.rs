@@ -3303,6 +3303,31 @@ fn print_number(label: &[u8], mut value: u64) {
     serial::write(&bytes);
     serial::write(b"\n");
 }
+/// Diagnostic only, printed once when a block broker declares a request timed out and
+/// before the reset. It shows whether the device answered at all; behaviour is unchanged.
+#[allow(dead_code)] // Only the block broker profiles call it.
+fn block_timeout_diagnostic(
+    request: &virtio_core::Request,
+    waited: u64,
+    device: &virtio_blk_driver::Device,
+) {
+    serial::write(match request.operation {
+        virtio_core::Operation::Read { .. } => b"BLOCK:TIMEOUT:OP:READ\n".as_slice(),
+        virtio_core::Operation::Write { .. } => b"BLOCK:TIMEOUT:OP:WRITE\n",
+        virtio_core::Operation::Flush => b"BLOCK:TIMEOUT:OP:FLUSH\n",
+    });
+    print_number(b"BLOCK:TIMEOUT:SECTOR:", request.sector);
+    print_number(b"BLOCK:TIMEOUT:WAITED_TICKS:", waited);
+    queue_diagnostic(device);
+}
+#[allow(dead_code)]
+fn queue_diagnostic(device: &virtio_blk_driver::Device) {
+    let [available, taken, answered] = device.queue_indices();
+    print_number(b"BLOCK:TIMEOUT:AVAILABLE_INDEX:", available.into());
+    print_number(b"BLOCK:TIMEOUT:USED_INDEX_TAKEN:", taken.into());
+    print_number(b"BLOCK:TIMEOUT:USED_INDEX_DEVICE:", answered.into());
+    print_number(b"BLOCK:TIMEOUT:DEVICE_STATUS:", device.status().into());
+}
 fn mode() -> u64 {
     if cfg!(feature = "milestone-m4") {
         18

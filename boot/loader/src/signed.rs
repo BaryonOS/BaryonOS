@@ -248,8 +248,10 @@ fn header(store: &Store, scratch: u64) -> Header {
     let read = store.read(HEADER_SECTOR, 1, scratch);
     // SAFETY: One sector of our own scratch page, initialised by `locate`.
     let header_bytes = unsafe { &*(scratch as *const [u8; SECTOR]) };
-    read.and_then(|()| Header::decode(header_bytes)).unwrap_or_else(|_| {
-        serial::write(b"BOOT:HEADER:REJECTED:FORMAT\n");
+    read.and_then(|()| Header::decode(header_bytes)).unwrap_or_else(|reject| {
+        serial::write(b"BOOT:HEADER:REJECTED:");
+        serial::write(reject_name(reject));
+        serial::write(b"\n");
         Header {
             active: 0,
             generation: 0,
