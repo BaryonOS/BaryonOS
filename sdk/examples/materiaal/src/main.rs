@@ -229,6 +229,15 @@ pub extern "C" fn materiaal_main() -> ! {
         config.input_epoch,
     )
     .unwrap_or_else(|_| fail(10));
+    if let Some(p) = config.projects {
+        controller.attach_projects(byuf_client::Client::new(
+            NativeTransport,
+            p.pid,
+            p.send,
+            p.receive,
+            POLL,
+        ));
+    }
     if window_session {
         controller
             .set_compositor_cursor(true)

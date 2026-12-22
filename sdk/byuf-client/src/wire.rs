@@ -12,13 +12,14 @@ pub mod op {
     pub const OPEN: u8 = 1;
     /// `object`, data = title -> `handle` for a project that is not stored yet.
     pub const NEW: u8 = 2;
-    /// Stage one chunk of a part for the next SAVE.
+    /// Stage one chunk of a part for the next SAVE. The service makes the
+    /// search index from the text, so the two always belong together.
     pub const PUT: u8 = 3;
     /// Store the staged parts -> new `handle`, new `revision`.
     pub const SAVE: u8 = 4;
     /// `part`, `offset` -> `total` and data. Start at offset 0.
     pub const READ: u8 = 5;
-    /// data = exact term -> `total` is 1 when found, otherwise 0.
+    /// data = one whole word in any case -> `total` is 1 when found, else 0.
     pub const SEARCH: u8 = 6;
     /// `version` = content revision the user chose -> new `handle`, `revision`.
     /// Needs a matching APPROVE_RESTORE.
@@ -62,8 +63,6 @@ pub mod state {
 pub mod part {
     pub const MARKDOWN: u8 = 1;
     pub const PNG: u8 = 2;
-    /// Can be stored, not read back.
-    pub const INDEX: u8 = 3;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,6 +95,31 @@ pub enum Status {
     NotApproved = 14,
     /// The object already holds a project, or one in the trash.
     Occupied = 15,
+}
+
+impl Status {
+    pub fn from_code(code: u8) -> Option<Self> {
+        use Status::*;
+        let all = [
+            Ok,
+            Invalid,
+            Stale,
+            Busy,
+            Access,
+            Locked,
+            NotDurable,
+            Missing,
+            TooLarge,
+            Full,
+            Damaged,
+            Unsupported,
+            Uncertain,
+            Unavailable,
+            NotApproved,
+            Occupied,
+        ];
+        all.get(usize::from(code)).copied()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -209,7 +233,7 @@ impl Header {
         Some((header, data))
     }
     /// A known request in which every unused field is zero.
-    pub(crate) fn is_request(&self, frame: &[u8]) -> bool {
+    pub fn is_request(&self, frame: &[u8]) -> bool {
         let Some(used) = fields(self.op) else {
             return false;
         };

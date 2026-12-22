@@ -3,6 +3,14 @@
 use nieuw_os_materiaal::Scale;
 use nieuw_os_sdk_runtime::{Handle, ReceiveEndpoint, SendEndpoint};
 
+/// The channel to the project service. Its replies arrive on the endpoint of
+/// the document replies, through a handle of their own.
+#[derive(Clone, Copy, Debug)]
+pub struct Projects {
+    pub pid: u64,
+    pub send: SendEndpoint,
+    pub receive: ReceiveEndpoint,
+}
 #[derive(Clone, Copy, Debug)]
 pub struct Bootstrap {
     pub document_epoch: u64,
@@ -24,6 +32,8 @@ pub struct Bootstrap {
     pub input_epoch: u64,
     pub input_client: u64,
     pub scale: Scale,
+    /// `None` in a system without the project service.
+    pub projects: Option<Projects>,
 }
 impl Bootstrap {
     pub fn read(word: impl Fn(u64) -> u64) -> Option<Self> {
@@ -51,6 +61,22 @@ impl Bootstrap {
                 return None;
             }
         }
+        let projects = match (word(696), word(56), word(64)) {
+            (0, 0, 0) => None,
+            (pid, receive, send) => {
+                if pid == 0 || pids.contains(&pid) || receive == send {
+                    return None;
+                }
+                if raw.contains(&receive) || raw.contains(&send) {
+                    return None;
+                }
+                Some(Projects {
+                    pid,
+                    send: SendEndpoint::from_handle(Handle::from_raw(send).ok()?),
+                    receive: ReceiveEndpoint::from_handle(Handle::from_raw(receive).ok()?),
+                })
+            }
+        };
         if word(32) == 0
             || word(568) == 0
             || word(600) == 0
@@ -86,6 +112,7 @@ impl Bootstrap {
                 2 => Scale::Percent200,
                 _ => return None,
             },
+            projects,
         })
     }
 }

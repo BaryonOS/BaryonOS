@@ -13,10 +13,17 @@ const WATERMARK: u64 = 0xa57c_3be1_c369_5a87;
 /// Before the settings slot, which stays last.
 pub(super) const SLOT: usize = SLOTS - 2;
 pub(super) const ELF: &[u8] = include_bytes!(env!("NOS_PROJECT_SERVICE_ELF"));
+#[cfg(not(feature = "test-window-session-projects-files"))]
 pub(super) const PROBE_ELF: &[u8] = include_bytes!(env!("NOS_PROJECT_PROBE_ELF"));
 const KEY_DOMAIN: u64 = 2;
 /// The request epoch that the service echoes to its client.
 const SERVICE_EPOCH: u64 = 1;
+/// Files keeps its own PID in word 176, so the service has another word there.
+const CLIENT_SERVICE: u64 = if cfg!(feature = "test-window-session-projects-files") {
+    696
+} else {
+    176
+};
 /// Init's report word: 1 making keys, 2 stored or restored, 3 unavailable.
 const KEY_STATE: u64 = 656;
 
@@ -124,7 +131,7 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         (MATERIAL, 72, files[0]),
         (MATERIAL, 56, client[3]),
         (MATERIAL, 64, client[2]),
-        (MATERIAL, 176, service),
+        (MATERIAL, CLIENT_SERVICE, service),
     ] {
         put(s, slot, at, value);
     }
@@ -167,6 +174,7 @@ pub(super) fn poll(s: &State) {
 /// The probe's result: status, then the revision it found and the one it
 /// saved. Numbers only, never project content. Then the stack use of the
 /// project and the volume service: everything above the lowest changed word.
+#[cfg(not(feature = "test-window-session-projects-files"))]
 pub(super) fn probe_exit(s: &State) {
     for (label, at) in [
         (b"WINDOW:PROJECTS:PROBE:STATUS:".as_slice(), 496),
@@ -209,7 +217,13 @@ pub(super) fn finish(s: &mut State) {
 /// faults when the next request wakes it, and its client gets no answer.
 #[cfg(feature = "test-window-session-projects-end")]
 pub(super) fn fault(s: &mut State) {
-    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= 4 {
+    // Files first lists (8 answers), makes a file and hands over its text.
+    let answered = if cfg!(feature = "test-window-session-projects-files") {
+        10
+    } else {
+        4
+    };
+    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= answered {
         s.processes[SLOT].context[17] = 0;
     }
 }

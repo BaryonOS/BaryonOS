@@ -111,6 +111,11 @@ pub enum Status {
     PreviewUnavailable,
     /// Content search is unavailable: the list shows name matches only.
     SearchNamesOnly,
+    /// Protected files are never searched by content, so nothing failed.
+    ProtectedNamesOnly,
+    /// Shown with the list of protected files, before a name is chosen.
+    ProtectedNamesVisible,
+    NotForProtected,
     CollectionSavedAssignmentFailed,
     InputLost,
     ClipboardCopied,
@@ -373,6 +378,13 @@ impl<'a, T: Transport> Controller<'a, T> {
             pending_accent: None,
             history: History::default(),
         })
+    }
+
+    /// Files works without this. The choice of protected files then does not
+    /// exist.
+    pub fn attach_projects(&mut self, client: byuf_client::Client<T>) {
+        self.document.attach_projects(client);
+        self.workspace.protected = true;
     }
 
     fn invalidate(&mut self) -> Result<(), Error> {
@@ -739,6 +751,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             Err(error) => {
+                if error == StorageError::ProjectsUnavailable {
+                    // The rows may be those of the filter before this one.
+                    self.forget_library();
+                }
                 self.list_loaded = false;
                 Err(self.failed(Error::Storage(error)))
             }
@@ -755,11 +771,12 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn finish_open(&mut self, expected: Option<u64>) -> Result<(), Error> {
         self.pending_accent = None;
         self.history.clear();
-        // Files owns a volume endpoint, not the KEY1 project broker.
-        if self
-            .document
-            .draft()
-            .is_some_and(|d| is_project(d.contents))
+        // Project bytes between the documents belong to no key of this device.
+        if !self.document.is_project()
+            && self
+                .document
+                .draft()
+                .is_some_and(|d| is_project(d.contents))
         {
             self.document
                 .release()
@@ -794,6 +811,12 @@ impl<'a, T: Transport> Controller<'a, T> {
     }
     pub fn create(&mut self) -> Result<(), Error> {
         self.dismiss_document_menu();
+        if self.workspace.filter == ListFilter::Projects {
+            self.document
+                .create_project(UI.new_document.as_bytes())
+                .map_err(|e| self.failed(Error::Storage(e)))?;
+            return self.created();
+        }
         // Allocation considers the complete granted domain, never a filtered view.
         let mut all = [ListEntry::EMPTY; PER_DOMAIN];
         let count = self
@@ -822,6 +845,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         {
             return Err(self.failed(Error::Storage(error)));
         }
+        self.created()
+    }
+    fn created(&mut self) -> Result<(), Error> {
         self.pending_accent = None;
         self.history.clear();
         self.screen = Screen::Editor;
@@ -869,10 +895,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         // Only a recoverable content read failure or an older peer may keep
         // the cached name filter. Neither can certify a successful content search.
         let query = (self.workspace.query, self.workspace.query_len);
-        if self.status == Status::SearchNamesOnly {
+        if matches!(
+            self.status,
+            Status::SearchNamesOnly | Status::ProtectedNamesOnly | Status::ProtectedNamesVisible
+        ) {
             self.status = self.idle_status;
         }
-        if query.1 > 0 {
+        if query.1 > 0 && self.workspace.filter == ListFilter::Projects {
+            if !matches!(self.status, Status::Failed(_)) {
+                self.status = Status::ProtectedNamesOnly;
+            }
+        } else if query.1 > 0 {
             match self.document.search_filtered(
                 self.workspace.filter,
                 &query.0[..query.1],
@@ -980,6 +1013,11 @@ impl<'a, T: Transport> Controller<'a, T> {
             || self.document.is_saving()
         {
             return Err(Error::InvalidInput);
+        }
+        if self.document.is_project() {
+            self.status = Status::NotForProtected;
+            self.invalidate()?;
+            return Ok(false);
         }
         if self.document.is_dirty() {
             self.status = Status::NeedsSave;
@@ -1105,6 +1143,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.show_history()
     }
     fn show_history(&mut self) -> Result<(), Error> {
+        if self.document.is_project() {
+            self.status = Status::NotForProtected;
+            return self.invalidate();
+        }
         self.screen = Screen::History;
         self.select_history(1)
     }
@@ -1251,8 +1293,17 @@ impl<'a, T: Transport> Controller<'a, T> {
         // actionable again, even if the session itself is still valid.
         self.refresh().inspect_err(|_| self.forget_library())
     }
+    /// Protected files have their own "Recently deleted".
+    fn read_deleted(&mut self) -> Result<usize, StorageError> {
+        let out = &mut self.workspace.deleted;
+        if self.workspace.filter == ListFilter::Projects {
+            self.document.deleted_projects(out)
+        } else {
+            self.document.deleted(out)
+        }
+    }
     fn load_deleted(&mut self) -> Result<(), Error> {
-        match self.document.deleted(&mut self.workspace.deleted) {
+        match self.read_deleted() {
             Ok(count) => {
                 self.workspace.set_deleted_count(count);
                 Ok(())
@@ -1299,7 +1350,7 @@ impl<'a, T: Transport> Controller<'a, T> {
     fn deleted_failure(&mut self, index: usize, error: StorageError) -> Error {
         let failure = self.failed(Error::Storage(error));
         if self.screen == Screen::Deleted {
-            match self.document.deleted(&mut self.workspace.deleted) {
+            match self.read_deleted() {
                 Ok(count) => self.workspace.set_deleted_count(count),
                 Err(StorageError::Closed | StorageError::Service(volume_core::Status::Access)) => {
                     self.forget_library()
@@ -1404,6 +1455,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.filter = match slot {
             0 => ListFilter::All,
             1 => ListFilter::Uncollected,
+            crate::workspace::PROTECTED_SLOT if self.workspace.protected => ListFilter::Projects,
             2.. if slot - 2 < volume_core::COLLECTIONS
                 && self.workspace.collections[slot - 2].present =>
             {
@@ -1413,7 +1465,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         };
         self.screen = Screen::Material;
         self.focus = Focus::Filter;
-        self.refresh()
+        self.refresh()?;
+        if self.workspace.filter == ListFilter::Projects && self.status == Status::Ready {
+            self.status = Status::ProtectedNamesVisible;
+        }
+        Ok(())
     }
     pub fn workspace_controls(&self, mut visit: impl FnMut(Focus, crate::Rect, bool)) {
         self.visit_workspace_controls(&mut visit);
@@ -1445,8 +1501,8 @@ impl<'a, T: Transport> Controller<'a, T> {
                 );
             }
             Screen::Filter => {
-                for i in 0..volume_core::COLLECTIONS + 2 {
-                    if i < 2 || self.workspace.collections[i - 2].present {
+                for i in 0..crate::workspace::FILTER_SLOTS {
+                    if self.workspace.filter_label(i).is_some() {
                         visit(Focus::FilterSlot(i), l.filter_slot(i), true);
                     }
                 }
@@ -1734,8 +1790,12 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn advance_save(&mut self) -> Result<bool, Error> {
         match self.document.save_next() {
             Ok(SaveProgress::Writing { completed, total }) => {
-                self.status = Status::Saving { completed, total };
-                self.invalidate()?;
+                // Waiting for the project service is no progress to paint.
+                let status = Status::Saving { completed, total };
+                if self.status != status {
+                    self.status = status;
+                    self.invalidate()?;
+                }
                 Ok(false)
             }
             Ok(SaveProgress::Saved { revision }) => {
@@ -2506,8 +2566,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             Screen::Filter => {
                 let mut count = 0;
-                for i in 0..volume_core::COLLECTIONS + 2 {
-                    if i < 2 || self.workspace.collections[i - 2].present {
+                for i in 0..crate::workspace::FILTER_SLOTS {
+                    if self.workspace.filter_label(i).is_some() {
                         choices[count] = Focus::FilterSlot(i);
                         count += 1;
                     }
