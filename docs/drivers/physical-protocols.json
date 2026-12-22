@@ -443,7 +443,7 @@
       "version": 1,
       "criterion": "R02",
       "fr_rows": ["FR-R02"],
-      "title": "Input-to-display latency, cold starts and the endurance series with the R02 measurement rig",
+      "title": "Input-to-display latency, cold starts and the 24-hour combined run with the R02 measurement rig",
       "profile": "HW-FR",
       "devices": [],
       "rig": "input-to-display",

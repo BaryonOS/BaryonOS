@@ -141,7 +141,7 @@ Source: Specialist R, 9 December 2026
 | ID | Criterion | Physical step | Protocol | Ready when |
 |---|---|---|---|---|
 | R-R1 | R02, FR-R02 | Input-to-display latency on the approved desktop reference configuration, with a method of 1 ms uncertainty or better (O4). A smartphone camera does not meet O4. | [r02-physical-protocol-20261202/PROTOCOL.md](../verification/r02-physical-protocol-20261202/PROTOCOL.md); `R02-PERF` | G1; measurement rig per [PARTS.md](../verification/r02-physical-protocol-20261202/PARTS.md) |
-| R-R2 | R02, FR-R02 | 100 cold boots plus the endurance series ([decision](../decisions/ADR-ENDURANCE-SERIES-20261222.md)) of combined shell, browser, suite, NAS and local-AI load (HW-FR); the physical tier of R02 | PROTOCOL.md §6 as amended by the #749 preregistration | H-R7, G6, a stable final image, #749 fully frozen, and the VM-FR run passed first |
+| R-R2 | R02, FR-R02 | 100 cold boots plus 24 hours of combined shell, browser, suite, NAS and local-AI load (HW-FR); the physical tier of R02 | PROTOCOL.md §6 as amended by the #749 preregistration | H-R7, G6, a stable final image, #749 fully frozen, and the VM-FR run passed first |
 | R-R3 | FR-R01 | The daily product as a whole on the final image on the HW-FR and HW-AI profiles (the integrated HW-FR pass below) | FULL-TEST-RELEASE FR-R01; *to be written* by R once a final image exists | The VM-FR and VM-AI profiles pass first |
 
 FR-R04 has no separate physical step: its hardware release profiles are covered by

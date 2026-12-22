@@ -174,7 +174,7 @@ Criteria per proposed step ([K05, section 9](implementation/K05-PROCESS-MANAGEME
 | Step | Criterion | Test form |
 |---|---|---|
 | A: reset | Every injected kernel and critical-service failure restarts without human action; proposed limit 30 s | Virtual machine without the debug-exit device; later the reference hardware |
-| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in the endurance series | Virtual-machine hang injection and soak; hardware for the real timer |
+| A: watchdog | A kernel that stops making progress restarts; a loaded but healthy system is never reset in an endurance run | Virtual-machine hang injection and soak; hardware for the real timer |
 | A: restart limit | The configured maximum is never exceeded, also across resets; then the limited state or recovery route starts | Host test of the state machine; virtual-machine crash loop |
 | A: state contract | Each restartable service lists lost, kept and unknown state; no unknown write is acknowledged or replayed | Contract review; negative tests per service |
 | A: incident record | After a reset the previous failure is readable, bounded and free of user content | Virtual-machine reset with record check; host tests for damaged records |
@@ -194,6 +194,7 @@ Every second run injects faults at a fixed rate and compares message latency and
 recovery time at the start and the end. Every run compares memory, handles and free
 storage after each round of work. The series runs outside the merge queue and is not
 a pull request check. After an error it starts again at the first run.
+The 24-hour run of FR-R02 is a separate requirement and stays.
 
 Inject exit, fault, hang and repeated failure per service, in disposable virtual machines only. Also check that old handles fail after recovery and that the restart limit holds. Process termination alone does not represent real driver defects.
 
