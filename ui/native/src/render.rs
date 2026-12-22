@@ -4706,24 +4706,9 @@ impl Paint<'_> {
             if y * self.scale.factor() >= self.rect.y + self.rect.height {
                 return;
             }
-            let mut take = rest.len();
-            let mut space = None;
-            for (index, ch) in rest.char_indices() {
-                if ch == '\n' {
-                    take = index;
-                    break;
-                }
-                if ch.is_whitespace() {
-                    space = Some(index);
-                }
-                if self.measure(&rest[..index + ch.len_utf8()], Size::Body, Weight::Regular) > width
-                {
-                    take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
-                    break;
-                }
-            }
-            self.label(x, y, rest[..take].trim_end(), color);
-            rest = rest[take..].trim_start_matches(char::is_whitespace);
+            let (line, after) = split_line(rest, width, self.scale);
+            self.label(x, y, line.trim_end(), color);
+            rest = after;
             y = y.saturating_add(d::LINE_HEIGHT);
         }
     }
@@ -4754,34 +4739,40 @@ fn is_workspace(screen: Screen) -> bool {
             | Screen::ConfirmPurge
     )
 }
-/// Line count of `Paint::wrapped` for a body-text label; keep both in step.
+/// Line count of `Paint::wrapped` for a body-text label.
 fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
-    let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
     let (mut rest, mut lines) = (label, 0);
     while !rest.is_empty() {
-        let mut take = rest.len();
-        let mut space = None;
-        for (index, ch) in rest.char_indices() {
-            if ch == '\n' {
-                take = index;
-                break;
-            }
-            if ch.is_whitespace() {
-                space = Some(index);
-            }
-            if font
-                .measure(&rest[..index + ch.len_utf8()])
-                .div_ceil(scale.factor())
-                > width
-            {
-                take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
-                break;
-            }
-        }
-        rest = rest[take..].trim_start_matches(char::is_whitespace);
+        rest = split_line(rest, width, scale).1;
         lines += 1;
     }
     lines
+}
+/// The first visual line of non-empty body text, and the text after it.
+#[inline(never)]
+fn split_line(text: &str, width: u32, scale: Scale) -> (&str, &str) {
+    let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
+    let mut take = text.len();
+    let mut space = None;
+    for (index, ch) in text.char_indices() {
+        if ch == '\n' {
+            take = index;
+            break;
+        }
+        if ch.is_whitespace() {
+            space = Some(index);
+        }
+        if font
+            .measure(&text[..index + ch.len_utf8()])
+            .div_ceil(scale.factor())
+            > width
+        {
+            take = space.filter(|i| *i > 0).unwrap_or(index.max(ch.len_utf8()));
+            break;
+        }
+    }
+    let (line, rest) = text.split_at(take);
+    (line, rest.trim_start_matches(char::is_whitespace))
 }
 fn blend(front: u32, back: u32, alpha: u8) -> u32 {
     let a = u32::from(alpha);
