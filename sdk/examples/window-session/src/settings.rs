@@ -873,8 +873,8 @@ pub enum Kind {
 /// that its medium could not be read, before any record was confirmed; the
 /// shell shows its unavailable notice and local defaults, never as saved.
 /// A timeout or refused send never sets it.
-/// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
-/// the pointer settings.
+/// The flags use byte 7. The SET1 value has the language there, so this word
+/// leaves the language out.
 pub const REPORT: u64 = 928;
 pub const SHOWN: u64 = 1 << 56;
 pub const SHOWN_DEFAULTED: u64 = 1 << 57;

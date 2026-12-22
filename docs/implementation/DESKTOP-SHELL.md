@@ -143,7 +143,10 @@ every open window follows without a restart ([#1625](https://github.com/BaryonOS
 - The reset of the settings keeps the language, so that the person can still read
   the screen.
 - The image holds English and Dutch at first. Texts in a rendered PDF page and in
-  the command-line examples still follow the image.
+  the command-line examples still follow the image. The table editor is always in
+  English until its texts are in the shared list.
+- Until the settings service has answered at a start, the shell uses the language
+  of the image.
 
 ### 5.2 Proposals, decisions and activities
 

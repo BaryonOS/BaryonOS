@@ -336,6 +336,16 @@ pub struct Control {
     action: u8,
 }
 
+/// How the job of the launcher stands. Its line is made from this.
+#[derive(Clone, Copy)]
+enum Job {
+    Available,
+    Running,
+    Busy,
+    Failed,
+    Result(u32, u32),
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Choice {
     Edit(
@@ -370,6 +380,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     repeat_at: Option<u64>,
     notice: TextBuf<96>,
     quantum: Option<TextBuf<96>>,
+    job: Job,
     quantum_pending: bool,
     quantum_retired: bool,
     /// The notice is the lockout countdown and follows `advance_time`.
@@ -408,6 +419,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
+    /// The reading that `date` and the lines with words come from.
+    unix: Option<i64>,
     orbit_date: TextBuf<16>,
     lock_date: TextBuf<40>,
     super_chord: bool,
@@ -450,6 +463,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             repeat_at: None,
             notice: TextBuf::new(),
             quantum: None,
+            job: Job::Available,
             quantum_pending: false,
             quantum_retired: false,
             countdown: false,
@@ -476,6 +490,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
+            unix: None,
             orbit_date: TextBuf::new(),
             lock_date: TextBuf::new(),
             super_chord: false,
@@ -854,7 +869,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Every text is read again for the next frame.
     fn show_language(&mut self, language: settings::Language) {
         self.settings.language = language;
-        labels::set_language(language.code());
+        if !labels::set_language(language.code()) {
+            return;
+        }
+        // These lines were put together from words of the previous language.
+        self.date = [b'-'; 10];
+        self.set_clock(self.unix);
+        let network = core::mem::take(&mut self.network);
+        self.set_network_status(network);
+        if self.quantum.is_some() {
+            self.tell_quantum(self.job);
+        }
     }
     fn decline_change(&mut self) {
         self.declined = true;
@@ -1017,21 +1042,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 self.cancel_pointer();
             }
-            let mut line = TextBuf::new();
-            line.set(UI.launcher_hint);
-            self.quantum = Some(line);
+            self.tell_quantum(Job::Available);
             return true;
         }
-        let Some(line) = self.quantum.as_mut().filter(|_| self.quantum_pending) else {
+        if self.quantum.is_none() || !self.quantum_pending {
             return false;
-        };
+        }
         match payload {
-            [FAILED] => line.set(UI.quantum_failed),
+            [FAILED] => self.tell_quantum(Job::Failed),
             [RESULT, data @ ..] => {
                 // A malformed terminal reply still releases the launcher.
                 // Return false so it never earns a completed-result marker.
                 self.quantum_pending = false;
-                line.set(UI.quantum_failed);
+                self.tell_quantum(Job::Failed);
                 let &[a, b, c, d, e, f, g, h] = data else {
                     return false;
                 };
@@ -1040,17 +1063,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if zero.checked_add(one) != Some(4096) {
                     return false;
                 }
-                line.clear();
-                let _ = write!(
-                    line,
-                    "{} · Bell · 4096 · 00 = {zero} · 11 = {one}",
-                    UI.quantum_result
-                );
+                self.tell_quantum(Job::Result(zero, one));
             }
             _ => return false,
         }
         self.quantum_pending = false;
         true
+    }
+    fn tell_quantum(&mut self, job: Job) {
+        self.job = job;
+        let line = self.quantum.insert(TextBuf::new());
+        line.set(match job {
+            Job::Available => UI.launcher_hint,
+            Job::Running => UI.quantum_running,
+            Job::Busy => UI.quantum_busy,
+            Job::Failed => UI.quantum_failed,
+            Job::Result(..) => UI.quantum_result,
+        });
+        if let Job::Result(zero, one) = job {
+            let _ = write!(line, " · Bell · 4096 · 00 = {zero} · 11 = {one}");
+        }
     }
 
     pub fn notice(&self) -> &str {
@@ -1308,6 +1340,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.clock = text;
         self.clock_valid = unix.is_some();
         self.date = date;
+        self.unix = unix;
         changed
     }
     pub fn open(&mut self, page: Page) {
@@ -2074,13 +2107,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
             64..=93 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
-                if let Some(line) = self.quantum.as_mut() {
+                if self.quantum.is_some() {
                     if self.quantum_pending {
-                        line.set(UI.quantum_busy);
+                        self.tell_quantum(Job::Busy);
                         return Command::None;
                     }
                     self.quantum_pending = true;
-                    line.set(UI.quantum_running);
+                    self.tell_quantum(Job::Running);
                     return Command::RunQuantum;
                 }
             }

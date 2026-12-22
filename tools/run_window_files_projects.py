@@ -349,32 +349,6 @@ def works(start, report: dict) -> None:
         files.search("nter pl")
         files.opens(second)  # Enter opens the first file that was found.
         expect("disk after the search", files.stop() == saved, True)
-    language(start, saved)
-
-
-def language(start, image: bytes) -> None:
-    """Change the language with an unsaved text open; the next start keeps the language."""
-    with start("language", image) as files:
-        files.ready(1)
-        files.protected()
-        files.keys("tab", "ret")
-        files.says("opened")
-        files.type(" later")
-        text = line(files.says("unsaved"))
-        files.keys(*run_settings.LANGUAGE_KEYS, "esc")
-        files.says("unsaved nl")
-        files.until("the same text", lambda: line(files.frame()) == text)
-        files.keys("ctrl+s")
-        files.says("saved nl")
-        changed = files.stop()
-    absent(changed, "later")
-    with start("next start", changed) as files:
-        files.ready(1)
-        files.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
-        files.until("protected files", lambda: fingerprint(files.frame(), HEADING) == PROTECTED_NL)
-        files.keys("tab", "ret")
-        files.until("the same text", lambda: line(files.frame()) == text)
-        files.stop()
     with start("renamed", saved) as files:
         files.ready(1)
         files.protected()
@@ -454,6 +428,32 @@ def language(start, image: bytes) -> None:
         image = files.stop()
     expect("revisions with damaged keys", projects.objects(image, SECOND, 0), (1, 3, 1, 1))
     expect("protected bytes with damaged keys", stored(image), stored(refused))
+    language(start, saved)
+
+
+def language(start, image: bytes) -> None:
+    """Change the language with an unsaved text open; the next start keeps the language."""
+    with start("language", image) as files:
+        files.ready(1)
+        files.protected()
+        files.keys("tab", "ret")
+        files.says("opened")
+        files.type(" later")
+        text = line(files.says("unsaved"))
+        files.keys(*run_settings.LANGUAGE_KEYS, "esc")
+        files.says("unsaved nl")
+        files.until("the same text", lambda: line(files.frame()) == text)
+        files.keys("ctrl+s")
+        files.says("saved nl")
+        changed = files.stop()
+    absent(changed, "later")
+    with start("next start", changed) as files:
+        files.ready(1)
+        files.keys("tab", "tab", "tab", "ret", "tab", "tab", "ret")
+        files.until("protected files", lambda: fingerprint(files.frame(), HEADING) == PROTECTED_NL)
+        files.keys("tab", "ret")
+        files.until("the same text", lambda: line(files.frame()) == text)
+        files.stop()
 
 
 def faults(start, report: dict) -> None:

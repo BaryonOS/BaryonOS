@@ -1,12 +1,17 @@
 //! Changing the language while the desktop runs. The language belongs to the
 //! whole process, so this file holds one test. Host evidence only.
-use nieuw_os_graphics::text::labels::{next_language, UI};
+use nieuw_os_graphics::{
+    text::labels::{next_language, UI},
+    Canvas, Rect,
+};
 use nieuw_os_settings_core::{Language, Settings as Record, Theme as RecordTheme};
 use nieuw_os_settings_volume_example::{
     encode,
     proto::{self, COMMITTED, FAILED},
 };
 use nieuw_os_window_session::{
+    network::NetworkStatus,
+    quantum::AVAILABLE,
     scene::{Damage, Scene},
     settings::Theme,
     shell::{Command, Page, Shell},
@@ -51,13 +56,47 @@ fn answer(shell: &mut Shell, status: u64, value: Option<u64>) -> u64 {
     asked
 }
 
+/// What the shell hears from outside, once.
+fn news(shell: &mut Shell) {
+    assert!(shell.set_clock(Some(1_800_000_000)));
+    assert!(shell.set_network_status(NetworkStatus {
+        available: true,
+        link_up: true,
+        ipv4: 0x0a00_020f,
+        gateway: 0x0a00_0202,
+        prefix: 24,
+    }));
+    assert!(shell.quantum_update(&[AVAILABLE]));
+}
+/// The pages with lines that are put together before they are drawn.
+fn pages(shell: &mut Shell) -> Vec<(Vec<u32>, String)> {
+    [Page::Desktop, Page::Lock, Page::Launcher]
+        .map(|page| {
+            shell.open(page);
+            let mut pixels = vec![0; (D.0 * D.1) as usize];
+            let mut canvas = Canvas::new(Rect::new(0, 0, D.0, D.1), &mut pixels).unwrap();
+            shell.render(&mut canvas, D.0, D.1, D.2, 0);
+            (pixels, shell.detail().into())
+        })
+        .into()
+}
+
+fn network_line(shell: &mut Shell) -> String {
+    shell.open(Page::Settings);
+    click(shell, UI.internet);
+    shell.detail().into()
+}
+
 #[test]
 fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     let (own, other) = (UI.language_tag, next_language());
     assert_ne!(own, other);
     let plain = Record::new(RecordTheme::Light, 125, false).unwrap();
     let stored = encode(plain);
-    let mut scene = Scene::new(D.0, D.1, D.2, [1, 2]).unwrap();
+    let mut scene = Scene::with_apps(D.0, D.1, D.2, &[1, 2, 3, 4, 5]).unwrap();
+    news(&mut scene.shell);
+    let before = pages(&mut scene.shell);
+    scene.shell.open(Page::Desktop);
     scene.shell.connect_settings(PID, 9, 300, 0);
     answer(&mut scene.shell, COMMITTED, Some(stored));
     let mut damage = Damage::new(D.0, D.1).unwrap();
@@ -103,6 +142,21 @@ fn a_confirmed_language_reaches_the_desktop_and_the_apps_without_a_restart() {
     let shown = scene.theme_change(shown, &mut damage);
     assert_eq!(shown, Some((Theme::Light, other)));
     assert!(damage.has_pending());
+
+    // Nothing is left of the words that were there before: the desktop equals
+    // one that never had another language.
+    let mut fresh = Shell::new(false);
+    assert!(fresh.configure_apps(5));
+    fresh.connect_settings(PID, 9, 300, 0);
+    answer(&mut fresh, COMMITTED, Some(wanted));
+    news(&mut fresh);
+    let network = network_line(&mut scene.shell);
+    assert_eq!(network, network_line(&mut fresh));
+    assert!(network.contains(UI.internet_unverified));
+    let after = pages(&mut scene.shell);
+    assert!(after == pages(&mut fresh));
+    assert!(before.iter().zip(&after).all(|(old, new)| old != new));
+    scene.shell.open(Page::Settings);
 
     // Resetting the appearance keeps the language someone can read.
     click(&mut scene.shell, UI.accessibility);
