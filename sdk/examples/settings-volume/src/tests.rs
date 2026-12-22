@@ -4,7 +4,7 @@ use std::vec;
 use std::vec::Vec;
 
 use super::*;
-use nieuw_os_settings_core::SettingsStore;
+use nieuw_os_settings_core::{Language, SettingsStore};
 use volume_core::{service::Service, table::Table, wire, Disk, SECTOR, VOLUME_SECTORS_V4};
 
 const EPOCH: u64 = 7;
@@ -238,6 +238,7 @@ mod service {
             pointer.with_right_primary(true),
             defaults().with_right_primary(true),
             pointer.with_timers(Timers::default().next_lock().next_blank()),
+            pointer.with_language(Language::from_code("nl").unwrap()),
         ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }
@@ -249,11 +250,11 @@ mod service {
             good | 2 << 8,          // motion
             good & !(0xffff << 16), // scale 0
             good & !(0xffff << 16) | 301 << 16,
-            good | 1 << 33, // unused high bit
-            good | 3 << 40, // pointer size
-            good | 5 << 50, // blank timer
-            good | 4 << 53, // lock timer
-            good | 1 << 56,
+            good | 1 << 33,  // unused high bit
+            good | 3 << 40,  // pointer size
+            good | 5 << 50,  // blank timer
+            good | 4 << 53,  // lock timer
+            good | 25 << 56, // language
         ] {
             assert_eq!(decode(bad), None, "{bad:#x}");
         }
