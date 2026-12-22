@@ -358,9 +358,17 @@ mod tests {
     #[test]
     fn compare_and_readback_require_exact_complete_anchors() {
         let (current, next) = fixture();
-        // Newer than `next`, and the same one: neither can precede it.
+        // The policy version of `next`, and `next` itself: neither can precede it.
         for later in [PolicyAnchor::test_bootstrap(2, [9; 32], 2).unwrap(), next] {
             let swapped = compare_and_swap(&later, &later, &next);
+            assert_eq!(swapped, Err(AnchorReject::Policy));
+        }
+        // A revision that skips one, and a lower image floor.
+        for (field, value) in [(32..40, 3), (48..56, current.image_floor() - 1)] {
+            let mut bytes = next.encode();
+            bytes[field].copy_from_slice(&u64::to_le_bytes(value));
+            let other = PolicyAnchor::decode(&bytes).unwrap();
+            let swapped = compare_and_swap(&current, &current, &other);
             assert_eq!(swapped, Err(AnchorReject::Policy));
         }
         assert_eq!(compare_and_swap(&current, &current, &next), Ok(next));
