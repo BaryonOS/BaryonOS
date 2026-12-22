@@ -133,7 +133,7 @@ impl Client {
 
     fn status(&mut self, target: &Target) -> (u8, u8, [u16; 2]) {
         let (status, body, length) = self.call(target, wire::STATUS, 0, &[]);
-        if status != Status::Ok || length != 14 {
+        if status != Status::Ok || length != wire::STATUS_BODY {
             fail(20);
         }
         bump(EV_STATUS_CALLS);
@@ -402,7 +402,7 @@ fn run_management() -> ! {
     recovery[0] ^= 1;
     let (status, mut reply, n) = client.call(&b, wire::RESTORE, 0, &recovery);
     keyring_core::random::clear_bytes(&mut recovery);
-    if status != Status::Ok || n != 1 || reply[0] != 2 {
+    if status != Status::Ok || n != 1 || usize::from(reply[0]) != keyring_core::DOMAINS {
         fail(73);
     }
     keyring_core::random::clear_bytes(&mut reply);

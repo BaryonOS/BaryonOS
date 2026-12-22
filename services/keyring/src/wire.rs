@@ -367,7 +367,7 @@ pub fn dispatch_domain(
             let status = status_body(
                 service.state() as u8,
                 service.reason() as u8,
-                [service.keys_created(0), service.keys_created(1)],
+                core::array::from_fn(|domain| service.keys_created(domain)),
                 service.counters.entropy_bytes,
             );
             reply(header, Status::Ok, &status)
@@ -721,14 +721,21 @@ pub fn dispatch_management(
     }
 }
 
-/// STATUS reply body: state, reason, keys per domain (2), entropy bytes (8).
-pub fn status_body(state: u8, reason: u8, keys: [u16; 2], entropy_bytes: u64) -> [u8; 14] {
-    let mut body = [0u8; 14];
+/// STATUS reply body: state, reason, keys per domain (2 each), entropy bytes (8).
+pub const STATUS_BODY: usize = 2 + DOMAINS * 2 + 8;
+pub fn status_body(
+    state: u8,
+    reason: u8,
+    keys: [u16; DOMAINS],
+    entropy_bytes: u64,
+) -> [u8; STATUS_BODY] {
+    let mut body = [0u8; STATUS_BODY];
     body[0] = state;
     body[1] = reason;
-    body[2..4].copy_from_slice(&keys[0].to_le_bytes());
-    body[4..6].copy_from_slice(&keys[1].to_le_bytes());
-    body[6..14].copy_from_slice(&entropy_bytes.to_le_bytes());
+    for (domain, count) in keys.iter().enumerate() {
+        body[2 + domain * 2..4 + domain * 2].copy_from_slice(&count.to_le_bytes());
+    }
+    body[STATUS_BODY - 8..].copy_from_slice(&entropy_bytes.to_le_bytes());
     body
 }
 

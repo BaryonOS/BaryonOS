@@ -50,7 +50,9 @@ pub const SECRET_BYTES: usize = 32;
 /// Plaintext per SEAL: fits a 256-byte IPC payload with nonce and tag.
 pub const MAX_PLAINTEXT: usize = 128;
 pub const MAX_SEALED: usize = NONCE_BYTES + MAX_PLAINTEXT + TAG_BYTES;
-pub const DOMAINS: usize = 2;
+/// 0 and 1 are the system domains, 2 and 3 hold the project keys of the first
+/// and second user (ADR-BYUF-PROJECT-SERVICE-20261222).
+pub const DOMAINS: usize = 4;
 pub const KEYS_PER_DOMAIN: usize = 16;
 /// Startup entropy: four broker requests of 256 bytes.
 pub const STARTUP_ENTROPY: usize = 1024;
