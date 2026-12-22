@@ -888,7 +888,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// Read the stored document again and compare it with the draft. After
     /// `Ok` the draft is clean when these bytes are stored, and dirty when the
     /// loaded revision is still the stored one. Any other content is a
-    /// Conflict. Writes nothing and never changes the draft.
+    /// Conflict. Writes nothing and never changes the draft. Only for the lost
+    /// result of a save: it says nothing about a lost delete or restore.
     pub fn settle(&mut self) -> Result<(), Error> {
         self.idle()?;
         let loaded = self.loaded.ok_or(Error::NotLoaded)?;

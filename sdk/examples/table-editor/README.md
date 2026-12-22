@@ -134,11 +134,12 @@ The wiring in `src/app.rs` needs these calls only:
 | Call | When |
 |---|---|
 | `Document::new(app, buffers)` | At the start. `app` is the number of this app in the volume service; three buffers of `volume_core::MAX_LENGTH`. |
-| `connect(VolumeSession)` | Init gave the endpoints, or a new pair after the old one was lost. |
+| `connect(VolumeSession)` | Init gave the endpoints. |
+| `notice()` | `Notice::Uncertain` or `Notice::Failed(Error::Closed)`: the endpoints are lost. Init must give a new pair (`connect`) and renew the right (`open`); until then the result of the save stays unknown. |
 | `open(object, revision, write)` | After `connect`, for each notice that a file was opened here. Also when init renews the right to the file that is still open here, for example after an unlock or a lost connection. |
 | `right_ended()` | Init says that the right ended, for example at a lock. |
 | `request_close()` | The person closes the file or its window. |
-| `is_open()` | False after a close is complete. The window can go then. |
+| `is_open()` | False after a close is complete. The window can go then, and init ends the right too: over lost endpoints Sheets cannot. |
 | `step()`, `is_saving()` | One part of a save per turn; do not wait for input while saving. Already in `src/app.rs`. |
 
 Keys and clicks go through `key` and `choose`. Ctrl+S saves, also from a cell
@@ -157,7 +158,8 @@ that is still being typed.
   title says that the result is unknown. After `connect` and `open` the stored
   file is read again, and only then Sheets says saved, not saved or conflict.
 - **Close.** Unsaved cells are asked about first. A close during a save waits
-  for its result. Every close ends the right.
+  for its result. A close gives the right back, unless the endpoints are lost;
+  then only init can end it.
 - **Another file** does not replace unsaved cells. The new right is given back,
   and the person opens that file again after closing this one.
 

@@ -511,9 +511,11 @@ fn a_lost_connection_does_not_stop_the_next_file() {
     host.borrow_mut().lose = Lose::CommitReply;
     start_save(&mut sheets);
     finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Uncertain));
     sheets.request_close();
     sheets.choose(Action::Discard);
-    assert!(!sheets.is_open());
+    // Over lost endpoints only init can end the right.
+    assert!(!sheets.is_open() && host.borrow_mut().app_may_read());
     host.borrow_mut().lose = Lose::Nothing;
     host.borrow_mut().grant(FILE, 2, true);
     sheets.connect(channel(&host)).unwrap();

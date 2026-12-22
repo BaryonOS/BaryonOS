@@ -35,7 +35,7 @@ the existing volume and remains an open product limit for the full test release.
 | `cancel_save()` | ABORT on the same upload ID. No COMMIT, no draft loss. Saving after cancellation is a new explicit user action. |
 | `end_in_app(app)` | END_GRANT for that document app. An app can end only its own right. The loaded document stays. |
 | `reconnect(session)` | Continues over a new endpoint pair and closes the old one. The draft stays, and so does an unknown save result. |
-| `settle()` | Reads the stored document again and compares it with the draft; writes nothing. Stored bytes equal to the draft: clean at that revision. Loaded revision still current: not saved, the draft stays dirty. Anything else: `Conflict`. |
+| `settle()` | Reads the stored document again and compares it with the draft; writes nothing. Stored bytes equal to the draft: clean at that revision. Loaded revision still current: not saved, the draft stays dirty. Anything else: `Conflict`. Only for the lost result of a save, not of a delete or restore. |
 | `metadata()` | Returns current STAT including type, labels, collection and version history. Never silently replaces the loaded CAS baseline. |
 | `list(out)` | Paged LIST of own domain. Only a complete list with the same domain clock is published into `out`. |
 | `discard_changes()` | Restores only the last loaded/confirmed local baseline; a new unsaved object is released locally. Does not silently resolve uncertainty or conflict. |

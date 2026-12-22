@@ -371,6 +371,24 @@ mod tests {
     use super::*;
     use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
 
+    #[test]
+    fn only_a_choice_that_loses_text_has_no_symbol() {
+        for l in [&ENGLISH, &DUTCH] {
+            for ask in [Ask::Close, Ask::Conflict] {
+                for (action, loses) in [
+                    (Action::Save, false),
+                    (Action::Keep, false),
+                    (Action::Discard, true),
+                    (Action::ReadNew, true),
+                ] {
+                    let (symbol, label) = choice(action, Some(ask), l);
+                    assert_eq!(symbol.is_none(), loses, "{label}");
+                    assert!(!label.is_empty());
+                }
+            }
+        }
+    }
+
     /// `View::question` has room for a heading and two lines.
     #[test]
     fn every_question_fits_the_smallest_panel() {

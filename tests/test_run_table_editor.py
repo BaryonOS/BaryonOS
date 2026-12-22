@@ -157,6 +157,27 @@ class FormatAppOptIn(unittest.TestCase):
         self.assertIn("target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", flags)
         self.assertFalse(any(value in flags for value in ambient.values()))
 
+    def test_only_the_test_slot_starts_with_the_sample_table(self):
+        path = Path(table.ROOT) / "sdk/examples/table-editor/build.py"
+        spec = importlib.util.spec_from_file_location("table_native_builder", path)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        for arguments, features in (([], "native"), (["--sample"], "native,sample")):
+            with patch.object(builder, "toolchain_environment", return_value={}), \
+                    patch.object(builder, "path_remaps", return_value=[]), \
+                    patch.object(sys, "argv", [str(path), "clippy", *arguments]), \
+                    patch.object(builder.subprocess, "run") as execute, redirect_stdout(io.StringIO()):
+                execute.return_value.returncode = 0
+                self.assertEqual(builder.main(), 0)
+            command = execute.call_args.args[0]
+            self.assertEqual(command[command.index("--features") + 1], features)
+        source = (path.parent / "src/app.rs").read_text()
+        self.assertEqual(source.count("Document::sample("), 1)
+        self.assertRegex(source, r'if cfg!\(feature = "sample"\) \{\s+Document::sample\(')
+        manifest = (path.parent / "Cargo.toml").read_text()
+        self.assertNotRegex(manifest, r'(?m)^(?!sample = ).*"sample"')
+        self.assertNotIn("--sample", (Path(table.ROOT) / "tools/build_materiaal.py").read_text())
+
     def test_table_editor_needs_the_window_session_profile(self):
         with patch.dict(os.environ, {"NOS_FORMAT_APP": "table-editor"}), \
                 patch.object(build, "source_hash", return_value="0" * 64), \
