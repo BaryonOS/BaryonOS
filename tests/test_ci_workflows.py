@@ -3445,6 +3445,18 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         self.assertNotIn("run_window_session.py", commands)
         self.assertNotIn("tools/build.py", commands)
 
+    def test_update_host_tests_are_optimised_with_their_checks_on(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/signed-updates.yml").read_text(encoding="utf-8")
+        line, = (line for line in workflow.replace("\\\n", " ").splitlines() if "test-policy-envelope-probe" in line)
+        command = shlex.split(line)
+        cargo = command.index("cargo")
+        self.assertEqual(dict(arg.split("=", 1) for arg in command[:cargo]),
+                         {**CHECKED_HOST_PROFILE, "CARGO_PROFILE_TEST_OPT_LEVEL": "3"})
+        self.assertEqual(command[cargo:], [
+            "cargo", "+1.100.0", "test", "--offline", "--locked", "-p", "update-core", "-p", "update-tool",
+            "--features", "update-core/test-policy-envelope-probe",
+        ])
+
     def test_scene_optimisation_is_local_to_checked_host_tests(self):
         script = self.step("host-checks", "scene-host.txt")["run"]
         lines = script.replace("\\\n", " ").splitlines()
