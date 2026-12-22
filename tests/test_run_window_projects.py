@@ -44,6 +44,16 @@ class WindowProjects(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "bytes of stack"):
             gate.stack_use(line("STACK", (48 << 10) + 1).encode())
 
+    def test_a_stopped_desktop_is_refused(self):
+        def serial(*lines):
+            return "".join(f"WINDOW:{name}:{value:020}\n" for name, value in lines).encode()
+        ready, shown, ended = ("INITMASK", gate.READY), ("SETTINGS:SHOWN", 5), ("PROJECTS:ENDED", 0)
+        self.assertEqual(gate.desktop(serial(ready, shown)), [5])
+        self.assertEqual(gate.desktop(serial(ready, shown, ended, ("SETTINGS:SHOWN", 7)), gate.ENDED), [7])
+        for lines, after in (((shown,), b""), ((ready, ("SETTINGS:SHOWN", 0)), b""), ((ready, shown, ended), gate.ENDED)):
+            with self.assertRaisesRegex(ValueError, "no running desktop"):
+                gate.desktop(serial(*lines), after)
+
 
 if __name__ == "__main__":
     unittest.main()

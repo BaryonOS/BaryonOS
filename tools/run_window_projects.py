@@ -14,9 +14,10 @@ the next revision. QEMU logs every write of the first start. The gate then
   for the lost key state without a change to the project.
 
 With kernel feature test-window-session-projects-end the service faults while its
-client waits for an answer; that build gets one start.
+client waits for an answer; that build gets one start. After the fault a setting is
+changed with the keyboard, and the shell must show the saved change.
 
-Every start must keep the desktop running. Writes are cut in the order in which
+Every start must reach a running desktop and keep it. Writes are cut in the order in which
 the device received them; loss of an unflushed write behind a later one, physical
 disks and rollback of the whole volume are outside this gate."""
 from __future__ import annotations
@@ -41,11 +42,13 @@ import volume_disk as v
 
 FEATURE = "test-window-session-projects"
 FAULT = FEATURE + "-end"
-PROJECT, KEYS = 5, 8
+PROJECT, KEYS, SETTINGS = 5, 8, 16
 SCOPE = v.VOLUME_SECTORS_V4
 LINE = re.compile(rb"WINDOW:((?:PROJECTS:)?[A-Z_:]+):([0-9]{20})")
 LOG = "driver=raw,file.driver=blklogwrites,file.file.filename=volume.img,file.log.filename=writes.log"
 DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
+READY = 31  # two app slots, compositor, input source and input policy
+ENDED = b"WINDOW:PROJECTS:ENDED:"
 WORKERS = min(8, os.cpu_count() or 1)
 
 
@@ -59,6 +62,25 @@ def outcome(serial: bytes) -> dict:
     return {name.lower(): [x for x in seen.get(name, []) if x or not name.startswith(("KEY", "SERV"))]
             for name in ("KEY_STATE", "SERVING", "ENDED", "FAULT_SLOT", "INVALID_RETURN_SLOT", "EXIT_SLOT",
                          "EXIT_CODE", "EXIT_STEP", "PROBE:STATUS", "PROBE:FOUND", "PROBE:SAVED")}
+
+
+def desktop(serial: bytes, after: bytes = b"") -> list[int]:
+    """Setting records the shell showed after the first `after`; init must have every process ready."""
+    serial = normalise_serial(serial)
+    ready = [int(value) for name, value in LINE.findall(serial) if name == b"INITMASK"]
+    shown = [int(value) for name, value in LINE.findall(serial.partition(after)[2] if after else serial)
+             if name == b"SETTINGS:SHOWN" and int(value)]
+    if ready[-1:] != [READY] or not shown:
+        raise ValueError(f"no running desktop: ready {ready[-1:]}, settings shown {shown}")
+    return shown
+
+
+class InputAfterFault(net.SettingsInput):
+    """Change Motion over QMP once the service has ended."""
+
+    def __call__(self, serial, process):
+        if ENDED in serial:
+            super().__call__(serial, process)
 
 
 def stack_use(serial: bytes) -> int:
@@ -85,13 +107,14 @@ FAULTED = {name: [] for name in REFUSED} | {"key_state": [1, 2], "serving": [1],
                                             "invalid_return_slot": [9]}
 
 
-def objects(image: bytes) -> tuple[int, int]:
-    """Revisions of the key state and the project; every retained byte verified."""
-    state = v.analyse(image, frozenset((PROJECT, KEYS)), SCOPE)["objects"]
+def objects(image: bytes, *also: int) -> tuple[int, ...]:
+    """Revisions of the key state, the project and `also`; every retained byte verified."""
+    known = (KEYS, PROJECT, *also)
+    state = v.analyse(image, frozenset(known), SCOPE)["objects"]
     present = {i for i, entry in enumerate(state) if entry["present"]}
-    if present - {PROJECT, KEYS}:
+    if present - set(known):
         raise ValueError(f"unexpected objects {sorted(present)}")
-    return tuple(state[i]["revision"] if i in present else 0 for i in (KEYS, PROJECT))
+    return tuple(state[i]["revision"] if i in present else 0 for i in known)
 
 
 def writes(log: bytes) -> list[tuple[int, bytes]]:
@@ -202,6 +225,8 @@ def main() -> int:
     manifest = check_build()
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+    path = BUILD / f"{manifest['kernel_feature']}-report.json"
+    path.unlink(missing_ok=True)  # a failed run must not leave an older pass behind
     root = private_path(BUILD / "run" / ("window-projects-" + uuid.uuid4().hex))
     feature = manifest["kernel_feature"]
     report = dict(schema_version=1, passed=False, feature=feature, source_sha256=manifest["source_sha256"],
@@ -219,12 +244,21 @@ def main() -> int:
             publish(directory / "writes.log", b"")
             command[command.index(DRIVE)] = f"if=none,id=volume,cache=writeback,{LOG}"
 
+        hook = InputAfterFault if feature == FAULT else None
+        if hook:
+            command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+
         def check(_case, serial, _evidence):
             healthy, error = net.evaluate_product("no-nic", serial, feature=feature)
             got = outcome(serial)
+            if healthy and got == wanted:
+                try:
+                    desktop(serial, ENDED if hook else b"")
+                except ValueError as missing:
+                    return False, str(missing)
             return healthy and got == wanted, error or (None if got == wanted else f"{got}, expected {wanted}")
 
-        run = net.stopped_boot("projects", command, directory, env, args.timeout, check)
+        run = net.stopped_boot("projects", command, directory, env, args.timeout, check, hook)
         passed, error = check(None, run["serial"], None)
         error = run["control_error"] or error
         if not error and not (run["alive"] and run["settle_completed"]):
@@ -240,8 +274,8 @@ def main() -> int:
         return after
 
     def fault() -> None:
-        if objects(start("service-fault", v.empty_image_bytes(SCOPE), FAULTED)) != (1, 0):
-            raise ValueError("the unfinished save left something behind")
+        if objects(start("service-fault", v.empty_image_bytes(SCOPE), FAULTED), SETTINGS) != (1, 0, 1):
+            raise ValueError("expected the key state, no project and the changed setting")
 
     def life() -> None:
         blank = v.empty_image_bytes(SCOPE)
@@ -274,7 +308,7 @@ def main() -> int:
     except (ValueError, KeyError, IndexError, OSError, struct.error) as error:
         report["error"] = net.report_error(error, build=BUILD)
     report["duration_s"] = round(time.monotonic() - started, 1)
-    publish_json(BUILD / f"{feature}-report.json", report)
+    publish_json(path, report)
     print(json.dumps({k: report[k] for k in ("passed", "error", "duration_s")}), flush=True)
     return 0 if report["passed"] else 1
 

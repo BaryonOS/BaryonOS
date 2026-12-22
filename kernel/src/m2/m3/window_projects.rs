@@ -2,8 +2,10 @@
 //! is the only client of the first volume domain and the only KEY1 client
 //! (key domain 2), with RANDOM in the same domain. Init alone holds the Key
 //! Service's management ingress and the second volume domain. The probe runs
-//! in the place of Files with nothing but its link to the service. An end of
-//! the service makes only projects unavailable (WINDOW:PROJECTS:ENDED).
+//! in the place of Files: of the document links it holds only the one to the
+//! service, and it keeps the general links of an app slot (init, compositor).
+//! An end of the service makes only projects unavailable
+//! (WINDOW:PROJECTS:ENDED).
 use super::*;
 
 const WATERMARK: u64 = 0xa57c_3be1_c369_5a87;

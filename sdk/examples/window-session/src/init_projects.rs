@@ -1,6 +1,7 @@
 //! Native links of `project_keys`: the volume's second domain, the Key
 //! Service's management ingress and one control endpoint to the project
-//! service. A failure makes only projects unavailable, never the desktop.
+//! service. A failure makes only projects unavailable. Silence delays the
+//! desktop by at most `TICKS` for each exchange.
 use super::{handle, support, tick, try_send};
 use nieuw_os_sdk_runtime::{native, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
 use nieuw_os_window_session::{
@@ -110,10 +111,13 @@ impl Projects {
         }
         true
     }
-    /// A service that ended needs no answer.
+    /// A service that ended needs no answer. Once its keys are settled, init
+    /// gives up the key management and volume links for the rest of the session.
     fn tell(&mut self, next: Next) {
         self.next = next;
-        support::put(STATE, next as u64);
+        let closed = next == Next::Provision
+            || [608, 616, 632, 640].map(|at| native::close(handle(at)).is_ok()) == [true; 4];
+        support::put(STATE, if closed { next as u64 } else { u64::MAX });
         let _ = try_send(self.control, &[next as u8]);
     }
 }
