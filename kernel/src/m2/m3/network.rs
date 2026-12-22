@@ -205,7 +205,8 @@ pub(super) fn reusable() -> Result<(), i64> {
     if r.resetting {
         return Err(-8);
     }
-    if r.owner.is_some() || r.quarantined || r.device.is_none() {
+    // A link that used up its budget of changes stays off for this start.
+    if r.owner.is_some() || r.quarantined || r.device.is_none() || r.link.exhausted.is_some() {
         return Err(-14);
     }
     Ok(())
@@ -1073,7 +1074,6 @@ pub(super) mod link {
         r.link.state = None;
         r.link.polled = None;
         r.link.window = None;
-        r.link.exhausted = None;
         r.link.tx_epoch = None;
     }
 
@@ -1116,12 +1116,21 @@ pub(super) mod link {
     pub(super) fn query(r: &mut Runtime) -> Result<u64, i64> {
         // Any stop, quarantine or latched monitor is Offline (-14), never the
         // stop cause (an Io or Protocol stop maps to -12 or -15), so that -15
-        // below means only "no VIRTIO_NET_F_STATUS".
+        // below means only "no VIRTIO_NET_F_STATUS". One exception: after a
+        // device error a replacement of the owner gets the device back
+        // (window_services.rs), and Io (-12) tells the owner to end.
         let latched = r
             .link
             .monitor
             .as_ref()
             .is_some_and(|monitor| monitor.state().is_err());
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        ))]
+        if r.offline != 0 && r.device.is_some() && !r.quarantined && r.link.exhausted.is_none() {
+            return Err(error(virtio_core::Error::Io));
+        }
         if r.offline != 0 || r.quarantined || latched {
             return Err(error(virtio_core::Error::Offline));
         }

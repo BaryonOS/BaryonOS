@@ -22,7 +22,7 @@
 
 The epoch of the network link counts on after a device restart, so an old epoch never names a new link.
 
-The kernel stops the network device after a device error, such as a transmit timeout. The network service then ends, because only a replacement starts the device again. The limits below count this end too. A service that never had a working device, such as on a machine without a network card, does not end.
+The kernel stops the network device after a device error, such as a transmit timeout. The kernel then tells the network service with a separate code, and the service ends, because only a replacement starts the device again. The limits below count this end too. Where a replacement does not help, the service stays and reports that it is offline: a machine without a network card, a device that never acknowledged its reset, and a link that used up its budget of changes. That budget holds for the whole start, so a replacement does not get the device back either.
 
 ## Limits
 
@@ -32,7 +32,7 @@ After the limit the network service stays off. The session goes on offline. For 
 
 The frames of an ended service stay available without a separate reservation, because no system call of this profile takes frames. A profile with process memory needs a reservation first. The build stops if both are combined.
 
-A trial start of an update does not count as healthy while the network service is off.
+A trial start of an update does not count as healthy while the network service is off. This also holds when the network card is the cause: its driver is part of the image, so the previous image stays, and the update can be tried again.
 
 ## Open
 
