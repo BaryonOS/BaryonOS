@@ -217,7 +217,13 @@ pub(super) fn finish(s: &mut State) {
 /// faults when the next request wakes it, and its client gets no answer.
 #[cfg(feature = "test-window-session-projects-end")]
 pub(super) fn fault(s: &mut State) {
-    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= 4 {
+    // Files first lists (8 answers), makes a file and hands over its text.
+    let answered = if cfg!(feature = "test-window-session-projects-files") {
+        10
+    } else {
+        4
+    };
+    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= answered {
         s.processes[SLOT].context[17] = 0;
     }
 }

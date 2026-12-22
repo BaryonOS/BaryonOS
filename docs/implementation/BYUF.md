@@ -156,6 +156,10 @@ release acceptance retain their separate evidence requirements.
   keep working. Versions, groups and search in the text are not available for
   protected files yet. The name keeps its suffix and has at most 27 bytes
   before it.
+  The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
+  drives the real app by keyboard: make, save, cold start, reopen and change,
+  a damaged file beside a healthy one, a damaged key state, and a service
+  that ends during a save.
   **Open gap:** the name is stored outside the encryption and stays readable
   on the disk. Files says so with the list of protected files.
 - The service does not export. Files writes the exported copy itself after the
