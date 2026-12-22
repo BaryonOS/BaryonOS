@@ -212,8 +212,13 @@ impl<'a> Client<'a> {
         };
         self.exact(h, b"").unwrap().0.part
     }
-    /// What the shell gets.
+    /// What the shell gets and confirms.
     fn question(&mut self) -> Option<Shown> {
+        let shown = self.unconfirmed()?;
+        self.answer(shown.1, outcome::WAITING);
+        Some(shown)
+    }
+    fn unconfirmed(&mut self) -> Option<Shown> {
         let out = self.service.question()?;
         self.service.told();
         assert!(self.service.question().is_none());
@@ -839,6 +844,107 @@ fn an_export_is_allowed_once_and_a_question_can_come_again() {
     c.answer(n, outcome::REFUSED);
     c.service.remind();
     assert_eq!(c.question(), None);
+}
+
+#[test]
+fn the_shell_has_at_most_one_message_to_read() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    let revision = c.revision;
+    let ask = |c: &mut Client| c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    let first = ask(&mut c);
+    assert_eq!(c.unconfirmed().unwrap().1, first);
+    // The client goes on asking and closing, and nothing more is sent.
+    let mut last = first;
+    for _ in 0..3 {
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        c.open(0).unwrap();
+        last = ask(&mut c);
+        assert_eq!(c.unconfirmed(), None);
+    }
+    // A confirmation of something else, or of the client, does not count.
+    c.answer(last, outcome::WAITING);
+    let h = Header {
+        total: first,
+        ..header(op::ANSWER, outcome::WAITING, 0)
+    };
+    assert_eq!(c.exact(h, b"").map(|_| ()), Err(Status::Invalid as u8));
+    // Neither does an answer: only the confirmation says what was read.
+    c.answer(first, outcome::ALLOWED);
+    assert_eq!(c.unconfirmed(), None);
+    // Then only the present state comes, and confirming it answers nothing.
+    c.answer(first, outcome::WAITING);
+    let export = (ask::EXPORT, last, [0, revision, 0]);
+    let shown = c.question().unwrap();
+    assert_eq!((shown.0, shown.1, shown.2), export);
+    assert_eq!(c.asked(last), outcome::WAITING);
+    c.answer(last, outcome::ALLOWED);
+    assert_eq!(c.asked(last), outcome::ALLOWED);
+}
+
+#[test]
+fn a_silent_shell_does_not_keep_the_client_waiting() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    c.unconfirmed().unwrap();
+    // It has at least the whole time between two reminders.
+    c.service.remind();
+    assert_eq!(c.asked(n), outcome::WAITING);
+    c.service.remind();
+    assert_eq!(c.asked(n), outcome::WITHDRAWN);
+    assert_eq!(c.unconfirmed(), None);
+    // It was only slow: it hears that the question is gone.
+    c.answer(n, outcome::WAITING);
+    c.answer(n, outcome::ALLOWED);
+    assert_eq!(c.question(), Some((0, n, [0; 3], 0, vec![])));
+    assert_eq!(c.asked(n), outcome::WITHDRAWN);
+}
+
+#[test]
+fn a_new_shell_starts_without_questions_and_permissions() {
+    const NEXT: u64 = SHELL + 1;
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let answer = |c: &mut Client, sender, number, part| {
+        let h = Header {
+            total: number,
+            ..header(op::ANSWER, part, 0)
+        };
+        assert!(c.raw(sender, TAG, &h.encode()).is_none());
+    };
+    // Allowed and not used, then not answered and not even confirmed.
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    let n = c.allow(ask::RESTORE, 0, 2, 1);
+    c.service.replace_shell(NEXT);
+    assert_eq!(c.asked(n), outcome::WITHDRAWN);
+    assert_eq!(c.call(restore, b""), no(Status::NotApproved));
+    let n = c.ask(ask::RESTORE, 0, 0, 1).unwrap();
+    assert_eq!(c.unconfirmed().unwrap().1, n);
+    c.service.replace_shell(SHELL);
+    assert_eq!((c.asked(n), c.unconfirmed()), (outcome::WITHDRAWN, None));
+    c.service.replace_shell(NEXT);
+    // Only the present shell can answer.
+    let n = c.ask(ask::RESTORE, 0, 0, 1).unwrap();
+    assert_eq!(c.unconfirmed().unwrap().1, n);
+    answer(&mut c, SHELL, n, outcome::ALLOWED);
+    assert_eq!(c.asked(n), outcome::WAITING);
+    answer(&mut c, NEXT, n, outcome::ALLOWED);
+    assert_eq!(c.call(restore, b"").map(|(h, _)| h.revision), Ok(3));
+    // And without one nobody can.
+    c.service.replace_shell(0);
+    let refused = Err(Status::NotApproved as u8);
+    assert_eq!(c.ask(ask::EXPORT, 0, 0, 0), refused);
 }
 
 #[test]

@@ -21,7 +21,7 @@ use nieuw_os_document_session::{
 use nieuw_os_keyring_client::{KeyIndex, Operation, Reply, Session, State};
 use nieuw_os_keyring_random_client as random;
 use nieuw_os_project_service::{
-    command, peer_gone, refuse, report, Command, Config, CONTROL, KEYS_READY,
+    command, peer_gone, refuse, report, shell, Command, Config, CONTROL, KEYS_READY, SHELL_LINK,
 };
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_sdk_runtime::{native, NativeTransport, Outgoing, WaitCondition};
@@ -77,7 +77,9 @@ fn index(i: u8) -> Option<KeyIndex> {
 }
 
 fn main() -> ! {
-    let config = Config::read(support::word).unwrap_or_else(|| fail(10));
+    // Before the words that it covers, so that a later change is always seen.
+    let mut link = support::word(SHELL_LINK);
+    let mut config = Config::read(support::word).unwrap_or_else(|| fail(10));
     let mut keys = Session::new(
         NativeTransport,
         config.keys.peer,
@@ -131,6 +133,13 @@ fn main() -> ! {
     ];
     let (mut reminded, mut pending) = (0, false);
     loop {
+        if support::word(SHELL_LINK) != link {
+            link = support::word(SHELL_LINK);
+            config.shell = shell(support::word);
+            if let Some(service) = &mut service {
+                service.replace_shell(config.shell.map_or(0, |(_, peer)| peer));
+            }
+        }
         let serving = service.as_ref().is_some_and(|s| !s.is_spent());
         support::put(
             report::STATE,
@@ -163,7 +172,7 @@ fn main() -> ! {
                 None => count(report::DROPPED),
             }
         }
-        if let (Some(service), Some((shell, peer))) = (&mut service, config.shell) {
+        if let (Some(service), Some((to, peer))) = (&mut service, config.shell) {
             // Every ten seconds, whatever Files sends in the meantime.
             let now = native::monotonic_ticks().unwrap_or_else(|_| fail(18));
             if now.saturating_sub(reminded) >= 10 * MONOTONIC_HZ {
@@ -171,7 +180,7 @@ fn main() -> ! {
                 service.remind();
             }
             // One attempt. The others are served while the shell is busy.
-            let sent = service.question().map(|q| native::send(shell, &q));
+            let sent = service.question().map(|q| native::send(to, &q));
             pending = matches!(&sent, Some(Err(e)) if e.is_again());
             match sent {
                 Some(Ok(())) => service.told(),
@@ -179,6 +188,8 @@ fn main() -> ! {
                     count(report::DROPPED);
                     service.undelivered(peer);
                 }
+                // The kernel closed this handle after the check above.
+                Some(Err(_)) if support::word(SHELL_LINK) != link => {}
                 Some(Err(e)) if !e.is_again() => fail(19),
                 _ => {}
             }
