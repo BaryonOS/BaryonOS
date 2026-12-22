@@ -20,7 +20,7 @@ The runner writes no guest RAM, draft, result word or storage content during
 the trial. It performs no missing OS function on the host. Protocol fixtures
 in the Python unit tests are explicitly host negative trials for the validator.
 
-The fixture is the actually typed ASCII/UTF-8 `nieuw os werkt` (14 bytes),
+The fixture is the actually typed ASCII/UTF-8 `baryon os runs` (14 bytes),
 object 0, name `Nieuw document` ("New document"), revision 1. It is plaintext test data on a
 new 1MiB throwaway image. The existing Key Service is present, but this chain
 proves no persistent encrypted storage, key recovery or product security.

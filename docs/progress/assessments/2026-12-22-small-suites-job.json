@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "b03f7d3298eba8cafa25eac342509e2efb4649cd",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/components-one-job",
+  "task": "Run the test suites of 15 packages that no hosted job ran.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host tests only; they support existing components and accept no criterion."
+}

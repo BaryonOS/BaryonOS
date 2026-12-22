@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "ba8400a27d79aec7303a664ed86da08d29d68bae",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/review-reading",
+  "task": "Record who reads a pull request before it lands",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The handoff guide records the coordinator's working agreement on who reads a pull request. No criterion, required check or acceptance requirement changes."
+}

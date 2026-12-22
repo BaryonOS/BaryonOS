@@ -62,8 +62,9 @@ The project owner set these duties on 27 November 2026, no later than 12:34Z
 future specialist, for each pull request the specialist owns:
 
 1. Labels under the existing conventions.
-2. A milestone (CI pull requests are exempt).
-3. Project #5 Status, Subsystem and Work Type, including the final status.
+2. A milestone from `docs/GITHUB-MILESTONES.md` (CI pull requests are exempt).
+3. Project #5 Status, Subsystem and Work Type, including the final status:
+   In Progress for a draft, In Review for a ready pull request.
 4. An issue, roadmap or criterion link (`Refs #N` or `Part of #N`).
 5. The specialist's own task progress.
 6. Source-bound evidence.
@@ -79,22 +80,17 @@ affects and the evidence behind any progress claim. It keeps design,
 implementation, verification, accepted criterion, operational delivery and CI
 infrastructure apart. A merge is not acceptance.
 
-The PR guard checks these duties proportionally in its existing pre-check, also
-before an autonomous enqueue, and after every landing. It signals the owner of
-a pull request with missing metadata and grants no lane or priority until it is
-complete; it performs no pull-request action for other owners (its exceptions are
-its own pull requests and formal acceptance). Each owning specialist is fully
-responsible for its pull-request lifecycle: review threads, fixes, pushes,
-conflicts, labels, milestone, Project fields, ready for review and the merge
-queue. A missing assessment or missing evidence is repaired in the owner's next
+There is no PR guard (ADR-PR-OWNERSHIP-20261222). Each owner is fully
+responsible for its pull-request lifecycle, from the first implementation until
+the change is on `main` or is withdrawn with a reason: review threads, fixes,
+pushes, conflicts, labels, milestone, Project fields, ready for review, the
+merge queue and the check after the landing. A missing assessment or missing evidence is repaired in the owner's next
 own pull request, not in a separate administrative one.
 Owner decision of 2 December 2026, relayed by the PR guard:
 - Every specialist maintains the metadata of its own pull requests: labels,
   milestone (CI pull requests are exempt), Project #5 Status, Subsystem and Work
   Type, and the `Refs #N` or `Part of #N` link. The shared local GitHub CLI
   login already has the `project` scope, so there is no token-scope exception.
-- The PR guard only checks, signals and coordinates metadata; it does not set
-  it for other owners.
 - No token, credential or authentication output appears in prompts, logs,
   comments or the repository; never print a token (for example with
   `gh auth token` or by echoing `GH_TOKEN`).
@@ -128,9 +124,9 @@ that sprint is open, the following working rules apply to every specialist:
    Work in scope closes at least one box; the pull request names the box.
    Work that closes no box waits.
 3. **Immediate acceptance.** When the last box closes and the native or hosted
-   evidence is stored, the owner sends the criterion ID and evidence links to
-   the PR guard. Only the PR guard performs the formal acceptance and the
-   score change (`tools/progress.py --write` and `--check`).
+   evidence is stored, the owner has it verified by someone else and
+   then records the formal acceptance and the score change in its own pull
+   request (`tools/progress.py --write` and `--check`).
 4. **No relaxation.** Criteria, evidence levels, the Security Floor, D1–D3 and
    H1 (1.05) are unchanged. A merge is not acceptance.
 
@@ -193,7 +189,7 @@ the project owner. The owner has chosen a real Frost blur, not a substitute.
   before publication, the #713 publication scrubber and build-output
   exclusion continue. The acceptance never covers credentials, personal
   e-mail, network or hardware identifiers or other confidential data; report
-  any such find to the PR guard at once and confidentially (type and count,
+  any such find to the project coordinator at once and confidentially (type and count,
   never the value).
 - After `/clear` or a restart, read your role contract
   `.agents/roles/specialist_<role>.md`, this file and your `CURRENT.md` before
@@ -251,8 +247,8 @@ the project owner. The owner has chosen a real Frost blur, not a substitute.
 - Staggered rotation (project owner, 9 December 2026): the 400k operational
   budget and the 70/75/80/85 % thresholds stay. From 65–70 % a specialist
   plans its handoff at the next natural boundary (a push, landing or finished
-  box) instead of rotating at a fixed point. The PR guard keeps specialists
-  from stalling for a reset at the same time, gives priority to specialists
+  box) instead of rotating at a fixed point. The project coordinator keeps
+  specialists from stalling for a reset at the same time, gives priority to specialists
   that unblock other tracks, and owns every resume prompt. No early reset that costs
   more tokens than it saves; model and effort changes still need the owner's
   approval.
@@ -268,8 +264,8 @@ recorded in [#667 issuecomment-7546470637](https://github.com/BaryonOS/BaryonOS/
 
 [ADR-BUILDER-INTEGRATION-20261218](../decisions/ADR-BUILDER-INTEGRATION-20261218.md)
 supersedes standing chat assignments. The following procedure applies only
-within an explicit, bounded assignment. The Builder coordinates continuity,
-CI and the queue. References to the guard describe those duties.
+within an explicit, bounded assignment. The Builder coordinates integration;
+the project coordinator coordinates continuity.
 
 1. **Inventory and resume.** Check the current task, write set and ownership
    before resuming an assigned worker. Never restart a permanent roster.
@@ -278,18 +274,19 @@ CI and the queue. References to the guard describe those duties.
    next task, implement, test, commit and open or update the PR, record the
    result, continue. An open PR, a running CI job or the merge queue is never
    a reason to stop.
-3. **Monitoring.** The guard watches for stopped chats, context limits, stuck
-   workers, cleared dependencies, new executable work, needless waiting and
-   regressions, with event-driven checks and the existing watcher. This does
-   not lift the rule that only the guard polls GitHub, CI and the queue.
+3. **Monitoring.** Every owner watches its own pull requests, CI results and
+   queue entries, on events and at natural boundaries. The project coordinator
+   watches for stopped chats, context limits, needless waiting, duplicate work
+   and conflicts between workstreams.
 4. **Recovery point.** Every specialist keeps one durable, current recovery
-   point: its live handoff. Near the context limit the guard arranges a
-   controlled reset and a resumption from that handoff. The guard cannot
-   clear another chat's context; a reset still needs the owner's `/clear`.
-5. **Ownership and parallelism.** The guard coordinates; specialists
-   implement. No duplicate or artificial work. A specialist is idle only with
-   a verifiable reason, which it sends to the guard.
-6. **Escalation.** The guard escalates to the owner only for a blocker it
+   point: its live handoff, with its own open pull requests. Near the context
+   limit the project coordinator arranges a controlled reset and a resumption
+   from that handoff; a reset still needs the owner's `/clear`. After it, the
+   owner of a pull request is still its owner.
+5. **Ownership and parallelism.** The project coordinator coordinates;
+   specialists implement and talk to each other directly. No duplicate or artificial work. A specialist is idle only with
+   a verifiable reason, which it sends to the project coordinator.
+6. **Escalation.** The project coordinator escalates to the owner only for a blocker it
    cannot resolve itself, an architecture or product decision outside
    existing mandates, physical access, new authority, or an unauthorised
    irreversible action.
@@ -301,8 +298,8 @@ item 2) adds to the items above:
 
 - Waiting on a review, CI, the merge queue or a dependency is no reason to be
   passive while independent executable work exists.
-- Specialists implement, test, push, review, repair and enqueue their own pull
-  requests; the guard coordinates, signals and verifies only.
+- Specialists implement, test, push, repair and enqueue their own pull
+  requests.
 - No model or effort switch and no approval question without need; the
   existing model and effort governance applies.
 - Bot review threads on a pull request in the merge queue are answered,
@@ -316,19 +313,37 @@ Security Floor and enqueue autonomy unchanged.
 - Canonical merge wording: the merge queue is mandated
   (ADR-MERGE-QUEUE-AUTONOMY-20261126); there are no manual merges outside the
   procedure. Every role contract, handoff and prompt uses this wording.
-- Only the PR guard monitors GitHub, CI and the merge queue periodically
-  (project owner, 3 December 2026 12:05Z, recorded in
-  [#503 issuecomment-7377807259](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7377807259),
-  item 1). Specialists run no PR, queue or outage pollers and no waiting
-  subagents; one live check before a push, an enqueue or a repair is allowed.
-  The guard sends one action message per new blocker, real dequeue or
-  "ready for your action".
+- Every owner monitors its own pull requests, CI results and queue entries
+  (project owner, 22 December 2026, ADR-PR-OWNERSHIP-20261222): on events where
+  the client offers them, and with one live check at a natural boundary and
+  before a push, an enqueue or a repair. No continuous polling and no waiting
+  subagents.
+- Who reads a pull request before its owner queues it (working agreement of
+  the project coordinator, 22 December 2026; the project owner did not decide
+  it):
+  - Every pull request with more than a change of wording or formatting: one
+    subagent of the owner's workstream with a clean context. It receives the
+    task, the diff, the requirements and the rules, not the author's
+    explanation or conclusion. It only reads and looks for faults. The comment
+    with the outcome says that the reader belonged to the same workstream.
+  - A change of behaviour in the kernel, security, cryptography, a storage
+    format or a shared interface: also one other workstream. For these areas
+    that is one reader more than the soft default in `AGENTS.md`
+    (Collaboration).
+  - A protected file: the review that `AGENTS.md` requires (Progress on
+    GitHub, Limits) stays as it is. A subagent's reading never counts as it.
+
+  The owner queues the pull request itself, without a further approval, when
+  these readings are done and their findings are handled as review feedback
+  under the merge conditions of `AGENTS.md`. A later correction needs a new
+  reading only when it changes behaviour. No check enforces this agreement,
+  and the owner continues other work while a reader is busy.
 - Never idle on the merge queue or on reviews (project owner, 2 December 2026
   16:30Z,
   [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
   item 3): keep one active implementation task in your own area besides
-  landings and repairs, and repair a queue failure as soon as the guard
-  reports it. The background watcher named in that item is superseded by the
+  landings and repairs, and repair a queue failure as soon as you
+  see it. The background watcher named in that item is superseded by the
   rule above.
 - merge-hold: judge the newest run on the exact head plus `mergeStateStatus`;
   an older CANCELLED sibling from the same cancel-in-progress group is not
@@ -356,9 +371,7 @@ Security Floor and enqueue autonomy unchanged.
   [#667 issuecomment-7376817595](https://github.com/BaryonOS/BaryonOS/issues/667#issuecomment-7376817595)).
   Older "CI pull requests go first" text in a role contract or `CURRENT.md`
   is superseded.
-- Pull-request metadata is repaired by the owning specialist; the PR guard only
-  signals (see "Per-PR integrity duties"). Older text that lets the guard set
-  or repair metadata for another owner is superseded.
+- Pull-request metadata is repaired by the owner of the pull request.
 - Domains, cross-domain work, global allocations (rights, syscall numbers,
   object positions), maintenance tasks and owner decision packages follow
   [ADR-DOMAINS-COLLABORATION-20261203](../decisions/ADR-DOMAINS-COLLABORATION-20261203.md) (project owner, 3 December 2026
