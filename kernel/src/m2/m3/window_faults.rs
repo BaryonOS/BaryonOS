@@ -11,11 +11,10 @@
 //! so after an automatic restart the same fault comes again at the same tick.
 //!
 //! No code page is written (W^X holds): the saved instruction pointer moves to a
-//! fitting instruction that the process already contains. `RECOVERY:T0:` is
-//! printed directly before that. The later points are lines of the product itself.
-//!
-//! `RECOVERY:SILENT:slot:ticks` records how much processor time a process used
-//! since it last called the kernel. It only records; nothing acts on it.
+//! fitting instruction that the process already contains. `RECOVERY:PLAN:` names
+//! the slot of each fault that was read, `RECOVERY:T0:` the slot whose pointer has
+//! just moved. The process runs that instruction at its next turn, so a measured
+//! time holds the wait for that turn. The later points are lines of the product.
 use super::*;
 use core::arch::asm;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -35,9 +34,6 @@ const ALL_CONDITIONS: u64 = 0x8c5;
 static LOADED: AtomicBool = AtomicBool::new(false);
 /// Slot, kind, tick, processes left and the last process that got the fault.
 static PLANS: [[AtomicU64; 5]; 4] = [const { [const { AtomicU64::new(0) }; 5] }; 4];
-/// Per slot: processor time at the last kernel call, and the longest time without one.
-static CALLED: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
-static SILENT: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 
 /// Next byte of the selected fw_cfg item; zero after its end.
 fn byte() -> u8 {
@@ -52,6 +48,8 @@ fn byte() -> u8 {
 fn bytes<const N: usize>() -> [u8; N] {
     core::array::from_fn(|_| byte())
 }
+/// The signature can only be read after a first write to the port. A TEST image
+/// runs on a virtual machine only.
 fn select(key: u16) {
     crate::m2::power::out16(SELECT, key);
 }
@@ -82,6 +80,7 @@ fn load() {
         let (Some(plan), Some(cell)) = (plan, cells.next()) else {
             fail(b"FAULT_PLAN")
         };
+        print_number(b"RECOVERY:PLAN:", plan[0]);
         for (cell, value) in cell.iter().zip(plan) {
             cell.store(value, Relaxed);
         }
@@ -119,37 +118,10 @@ fn find(s: &State, slot: usize, fits: fn(u8, u8) -> bool) -> Option<(u64, u8)> {
         })
 }
 
-/// Prints only when a process reaches a next step, so that a hang does not flood the log.
-fn record_silence(s: &State) {
-    for (slot, p) in s.processes[..SLOTS].iter().enumerate() {
-        let called = CALLED[slot].load(Relaxed);
-        // Vector 128 is a kernel call; a lower count means a new process in this slot.
-        if p.context[15] == 128 || p.cpu_ticks < called || p.status == Status::Dead {
-            CALLED[slot].store(p.cpu_ticks, Relaxed);
-            continue;
-        }
-        let silent = p.cpu_ticks - called;
-        if silent <= SILENT[slot].load(Relaxed) {
-            continue;
-        }
-        SILENT[slot].store(silent, Relaxed);
-        if [1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000].contains(&silent) {
-            let mut line = serial::Line::new();
-            line.push(b"RECOVERY:SILENT:")
-                .decimal(slot as u64)
-                .push(b":")
-                .decimal(silent)
-                .push(b"\n");
-            serial::write(line.as_bytes());
-        }
-    }
-}
-
 pub(super) fn poll(s: &mut State) {
     if !LOADED.swap(true, Relaxed) {
         load();
     }
-    record_silence(s);
     for plan in &PLANS {
         inject(s, plan);
     }
