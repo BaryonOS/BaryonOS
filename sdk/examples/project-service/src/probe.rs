@@ -3,9 +3,8 @@
 use alloc::{format, string::String, vec::Vec};
 use byuf_service::wire::{op, part, Header, Status, DATA, HEADER};
 
-/// Fixed object of the first document domain. No other program of the TEST
-/// profile may use it.
-pub const OBJECT: u64 = 5;
+/// First object of the project domain.
+pub const OBJECT: u64 = 24;
 /// Startup words with the result.
 pub const FOUND: u64 = 480;
 pub const SAVED: u64 = 488;
@@ -64,19 +63,15 @@ impl<L: Link> Client<'_, L> {
         self.call(h, data)?.ok()
     }
     fn save(&mut self, revision: u64) -> Option<()> {
-        for (part, data) in [
-            (part::MARKDOWN, text(revision).as_bytes()),
-            (part::INDEX, b"revision\t1\n"),
-        ] {
-            for (i, chunk) in data.chunks(DATA).enumerate() {
-                let h = Header {
-                    part,
-                    total: data.len() as u32,
-                    offset: (i * DATA) as u32,
-                    ..of(op::PUT)
-                };
-                self.must(h, chunk)?;
-            }
+        let data = text(revision);
+        for (i, chunk) in data.as_bytes().chunks(DATA).enumerate() {
+            let h = Header {
+                part: part::MARKDOWN,
+                total: data.len() as u32,
+                offset: (i * DATA) as u32,
+                ..of(op::PUT)
+            };
+            self.must(h, chunk)?;
         }
         self.must(of(op::SAVE), b"")?;
         (self.revision == revision).then_some(())
@@ -160,7 +155,7 @@ pub fn run(link: &mut impl Link) -> Result<u64, u64> {
         ..current
     };
     c.refused(stale, Status::Stale).ok_or(15u64)?;
-    // Without the trusted shell nobody can approve a restore or an export.
+    // Without the trusted shell nobody can approve a restore.
     let restore = Header {
         part: 0,
         op: op::RESTORE,

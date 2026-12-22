@@ -2133,7 +2133,35 @@ fn bootstrap_rejects_aliases_invalid_handles_actors_epochs_and_scale() {
     w[112 / 8] = 1;
     let b = Bootstrap::read(|at| w[at as usize / 8]).unwrap();
     assert_eq!(b.scale, Scale::Percent200);
-    assert!(b.read_only);
+    assert!(b.read_only && b.projects.is_none());
+}
+
+#[test]
+fn the_channel_to_the_project_service_is_complete_or_absent() {
+    const RECEIVE: u64 = 21 | (1 << 32);
+    const SEND: u64 = 22 | (1 << 32);
+    let read = |pid, receive, send| {
+        let mut w = startup();
+        (w[696 / 8], w[56 / 8], w[64 / 8]) = (pid, receive, send);
+        Bootstrap::read(|at| w[at as usize / 8])
+    };
+    let p = read(77, RECEIVE, SEND).unwrap().projects.unwrap();
+    assert_eq!((p.pid, p.receive.handle().raw()), (77, RECEIVE));
+    assert_eq!(p.send.handle().raw(), SEND);
+    let w = startup();
+    for (pid, receive, send) in [
+        (0, RECEIVE, SEND),
+        (77, 0, SEND),
+        (77, RECEIVE, 0),
+        (77, 21, SEND),
+        (77, SEND, SEND),
+        // The volume service, or a handle of another channel.
+        (w[168 / 8], RECEIVE, SEND),
+        (77, w[72 / 8], SEND),
+        (77, RECEIVE, w[80 / 8]),
+    ] {
+        assert!(read(pid, receive, send).is_none(), "{pid} {receive} {send}");
+    }
 }
 
 fn independent_ready_requires_current_complete_frame() {
