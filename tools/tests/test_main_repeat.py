@@ -184,6 +184,14 @@ class RoundTests(TestCase):
         self.assertIn("`OSError: 'no' answer`", text)
         self.assertNotIn("body", text)
 
+    def test_a_cut_list_of_landings_says_so_also_before_the_first_good_round(self):
+        def get(path):
+            size = int(path.split("per_page=")[1])
+            return {"workflow_runs": []} if "main-round.yml" in path else [
+                {"sha": "c" * 40, "commit": {"message": "fix: x"}}] * size
+        self.assertIn("older landings are not listed", main_repeat.report(
+            SHA, [], *main_repeat.landings(get, REPO, SHA), "https://x/round"))
+
 
 class WorkflowTests(TestCase):
     """What makes a queue run a proof for main, checked against the real workflows."""

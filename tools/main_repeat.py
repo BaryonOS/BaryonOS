@@ -147,7 +147,7 @@ def landings(get, repo, sha):
     """The commits up to `sha` since the last round that passed started, newest first."""
     green = get(f"/repos/{repo}/actions/workflows/{ROUND}/runs?branch=main&status=success&per_page=1")["workflow_runs"]
     if not green:
-        return None, get(f"/repos/{repo}/commits?sha={sha}&per_page=20")
+        return None, get(f"/repos/{repo}/commits?sha={sha}&per_page={MAX_COMMITS}")
     since = green[0]["created_at"]
     return since, get(f"/repos/{repo}/commits?sha={sha}&since={since}&per_page={MAX_COMMITS}")
 
