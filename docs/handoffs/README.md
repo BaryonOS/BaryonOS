@@ -318,6 +318,23 @@ Security Floor and enqueue autonomy unchanged.
   the client offers them, and with one live check at a natural boundary and
   before a push, an enqueue or a repair. No continuous polling and no waiting
   subagents.
+- Who reads a pull request that gets a reader before it lands (working
+  agreement of the project coordinator, 22 December 2026, within the existing
+  rules; not an owner decision):
+  - An ordinary pull request: the owning workstream starts one subagent with a
+    clean context. The subagent receives the pull request, the requirements and
+    the rules, not the author's explanation or conclusion. It only reads, looks
+    for faults and changes nothing. The pull request states that the reader was
+    a subagent of the same workstream; that reading is not an independent
+    review.
+  - A pull request that touches a protected file: another workstream, as the
+    Protected files rule in `AGENTS.md` already requires.
+  - A change to the kernel, security, cryptography, a storage format or a
+    shared interface: the subagent first, then another workstream.
+
+  This adds no required check, approval step or merge block, and replaces no
+  required check, acceptance gate or review of protected files. A routine
+  correction still needs no repeated review (`AGENTS.md`, Collaboration).
 - Never idle on the merge queue or on reviews (project owner, 2 December 2026
   16:30Z,
   [#503 issuecomment-7352283927](https://github.com/BaryonOS/BaryonOS/issues/503#issuecomment-7352283927),
