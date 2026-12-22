@@ -313,7 +313,7 @@ external secret authenticates the lineage; see ADR-051.
   revision 1, chunk 0, schema 1). After `KEYS_READY` init exports the
   key state (created [2,0], revoked [1,0], generation 3), rejects wrong
   secret, generation floor and GENERATE-on-admin, commits the blob as object 8
-  (`sleutelstatus`, 128 bytes) in domain 1, re-imports idempotently and
+  (`sleutelstatus`, 120 bytes in this run, 128 bytes since version 2) in domain 1, re-imports idempotently and
   sends `PERSISTED`. Only then does the app store the record as document 1
   (`verzegeld`, 168 bytes) via the ordinary DocumentSession.
 - Cold restart (same image, read-only block right): init reads object 8,
@@ -473,7 +473,7 @@ Common to the three passing cases (`tools/run_system.py` `RELAY_EXACT`,
 | `COMMIT_TICKS` | 1500 | Bound for one commit including the volume write. The measured answered commit takes 5 ticks, so the bound leaves a margin of about 300× for a slower host while keeping the timeout case under 20 s of TCG time. |
 | `MAX_COMMIT_TICKS` | 0..1499 (answered; 0 occurs under KVM when every commit finishes within one tick), 1500..2999 (timeout) | An answered commit returns before `COMMIT_TICKS`; a withheld one returns at the first tick check at or after the deadline (measured exactly 1500). The upper bound 2 × `COMMIT_TICKS` rejects a wait that ignored the deadline while tolerating scheduling delay after it. |
 | `SUM` | ≠ 0, equals FNV of the current object 8 version on disk | Init's checksum of the last acknowledged blob; random nonces make the value differ per run. |
-| Disk: object 8 | revision 3, versions [3, 2, 1], 120 bytes, `sleutelstatus`, header bound to `NOS-SYSTEM-VOL01`, three distinct nonzero nonces | Three commits; volume `HISTORY = 2` keeps all three. |
+| Disk: object 8 | revision 3, versions [3, 2, 1], 120 bytes in this run and 128 bytes since version 2, `sleutelstatus`, header bound to `NOS-SYSTEM-VOL01`, three distinct nonzero nonces | Three commits; volume `HISTORY = 2` keeps all three. |
 | Disk: volume state | generation 5, 5 chunks, domain clocks [2, 3] | Five volume commits: document and sealed record in domain 0, three key-state versions in domain 1. |
 
 Per case:

@@ -30,7 +30,7 @@ def simulate(root):
             with (a/'provision').open('rb') as r:
                 if r.readinto(external)!=32:raise ValueError("invalid test secret length")
                 sealed=r.read()
-                if len(sealed)!=76:raise ValueError("invalid recovery record")
+                if len(sealed)!=80:raise ValueError("invalid recovery record")
             persist(root/'sealed',sealed)
             persist(root/'trusted-head',(a/'head').read_bytes())
             directory=os.open(root,os.O_DIRECTORY)
@@ -49,7 +49,7 @@ def simulate(root):
             run('verify',f,b)
             run('export',f,b,root/'out')
             need(root/'out/table.cbor','inputs/small-edit.cbor')
-            print('Vault rebuilt after simulated loss, 76-byte sealed blob + 48-byte trusted head + owner-held 32-byte secret, exact recovery')
+            print('Vault rebuilt after simulated loss, 80-byte sealed blob + 48-byte trusted head + owner-held 32-byte secret, exact recovery')
     finally:
         external[:]=bytes(32)
 
