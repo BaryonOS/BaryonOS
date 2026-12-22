@@ -2012,6 +2012,12 @@ fn a_restorable_version_tells_its_name_and_leaves_no_text_behind() {
         assert!(e.read_history_prefix(2, 2, &mut []).is_err());
         assert_eq!(e.viewed_history(), None);
         assert_eq!(host.borrow().disk.writes, writes);
+        // Opening the same revision again ends the view as well.
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        e.open(0).unwrap();
+        assert_eq!(e.viewed_history(), None);
+        e.read_history_prefix(2, 1, &mut []).unwrap();
+        e.forget_history();
         drop(e);
         assert_eq!(s, [0; 64]);
     });

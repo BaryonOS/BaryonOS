@@ -190,6 +190,11 @@ pub struct View<'a> {
 }
 
 impl View<'_> {
+    /// A version is shown to decide on. After a file changed, the person first
+    /// chooses the version again: a second click must not replace unseen text.
+    pub(crate) fn can_restore(&self) -> bool {
+        self.proposed.is_some() && self.can_save && !matches!(self.status, Status::ComparedAgain)
+    }
     pub(crate) fn menu_enabled(&self, index: usize) -> bool {
         match index {
             2 => self.can_save,
@@ -1280,6 +1285,9 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
     fn forget_comparison(&mut self) {
+        if matches!(self.status, Status::ComparedAgain | Status::VersionGone) {
+            self.status = Status::Opened;
+        }
         self.document.forget_history();
         self.workspace.history_name = None;
         self.workspace.comparison = compare::Page::EMPTY;
@@ -1293,6 +1301,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.tool == DocumentTool::Read
             || self.screen != Screen::History
             || self.document.viewed_history().is_none()
+            || matches!(self.status, Status::ComparedAgain)
         {
             return Err(Error::InvalidInput);
         }
@@ -1605,11 +1614,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     visit(Focus::Next, l.list_next, page.more());
                 }
                 let view = self.view();
-                visit(
-                    Focus::RestoreHistory,
-                    l.form_confirm,
-                    view.proposed.is_some() && view.can_save,
-                );
+                visit(Focus::RestoreHistory, l.form_confirm, view.can_restore());
             }
             Screen::Filter => {
                 for i in 0..crate::workspace::FILTER_SLOTS {
@@ -2715,7 +2720,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 choices[count] = Focus::FormCancel;
                 count += 1;
                 let view = self.view();
-                if view.proposed.is_some() && view.can_save {
+                if view.can_restore() {
                     choices[count] = Focus::RestoreHistory;
                     count += 1;
                 }

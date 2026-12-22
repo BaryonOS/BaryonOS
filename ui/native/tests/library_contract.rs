@@ -884,7 +884,16 @@ fn a_file_that_changed_is_compared_again_instead_of_restored() {
             assert_eq!(view.contents, Some("Newer"));
             assert_eq!(view.proposed, Some("Earlier"));
             assert_eq!(view.workspace.selected_history(), 2);
+            // The second click of a double click restores nothing.
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(view).semantics(&mut nodes).unwrap();
+            assert!(nodes[..count]
+                .iter()
+                .any(|n| n.id == SemanticId::RestoreHistory && !n.enabled));
+            assert!(ui.restore_selected_history().is_err());
+            assert_eq!(host.borrow_mut().bytes(0), b"Newer");
             // The renewed decision is about the version that is shown.
+            ui.select_history(2).unwrap();
             ui.restore_selected_history().unwrap();
             assert_eq!(host.borrow_mut().bytes(0), b"Earlier");
             assert_eq!(ui.view().screen, Screen::Editor);
@@ -928,6 +937,11 @@ fn a_version_that_left_the_history_is_not_replaced_by_another_one() {
         // The person can still choose one of the versions that are kept.
         ui.select_history(1).unwrap();
         assert_eq!(ui.view().proposed, Some("Third"));
+        assert_eq!(ui.view().status, Status::Opened);
+        // Leaving the screen ends the view of the earlier text.
+        key(&mut ui, &mut 0, PhysicalKey::Escape);
+        assert_eq!(ui.view().screen, Screen::Editor);
+        assert_eq!(ui.view().proposed, None);
     });
 }
 

@@ -1222,7 +1222,8 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
 
     /// The whole text that the last `read_history_prefix` verified, to compare
     /// with the draft. `None` as soon as the loaded document or its revision is
-    /// no longer the one it was read for.
+    /// no longer the one it was read for. `restore_history` does not check that
+    /// its selector is this version; the caller passes the one it showed.
     pub fn viewed_history(&self) -> Option<&str> {
         let (object, revision, length) = self.viewed?;
         self.loaded

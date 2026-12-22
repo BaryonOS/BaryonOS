@@ -77,7 +77,8 @@ line by line and lays the result out in pages of at most twelve visual lines.
   (`DocumentSession::viewed_history`); without one, the app refuses a restore.
 - A file that changed after the comparison is not restored. The app loads the
   file as it is now, selects the same earlier version by its revision,
-  compares again and says so. The decision then starts again. When that version
+  compares again and says so. Restore stays off until the person chooses a
+  version again, so a double click restores nothing unseen. When that version
   is no longer kept, the app says so and proposes no other version.
 - Selecting another version or leaving the screen erases the earlier text from
   the staging buffer.

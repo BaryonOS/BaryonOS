@@ -59,7 +59,7 @@ catalog! {
     fs_restored_revision: "Earlier content saved as a new revision.", "Eerdere inhoud als nieuwe revisie bewaard.";
     fs_restore_refresh_failed: "Restore saved, but reload failed. Do not edit this old view.", "Herstel bewaard; opnieuw lezen mislukt. Bewerk deze oude weergave niet.";
     fs_needs_save: "Save your changes first, or keep editing.", "Bewaar eerst je wijzigingen of ga verder met bewerken.";
-    fs_compared_again: "The file changed. Check the differences again.", "Het bestand is gewijzigd. Bekijk de verschillen opnieuw.";
+    fs_compared_again: "The file changed. Check the differences and choose a version again.", "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.";
     fs_version_gone: "That version is no longer kept. Choose a version.", "Die versie wordt niet meer bewaard. Kies een versie.";
     fs_preview_unavailable: "No full text preview. Nothing was restored.", "Geen volledige tekstpreview beschikbaar; er is niets hersteld.";
     fs_search_names_only: "Content search failed. Only names were checked.", "Inhoud kon niet worden doorzocht; alleen namen zijn gecontroleerd.";
@@ -96,7 +96,7 @@ catalog! {
     fs_renamed_pending_save_compact: "Renamed. Save to keep it.", "Naam gewijzigd; nog bewaren.";
     fs_needs_save_compact: "Save first, or keep editing.", "Bewaar eerst, of bewerk verder.";
     fs_assignment_failed_compact: "Not moved. Reopen and organize.", "Niet verplaatst; heropen en orden.";
-    fs_compared_again_compact: "File changed. Check again.", "Bestand gewijzigd. Kijk opnieuw.";
+    fs_compared_again_compact: "File changed. Choose again.", "Bestand gewijzigd. Kies opnieuw.";
     fs_version_gone_compact: "Version no longer kept.", "Versie niet meer bewaard.";
     fs_preview_unavailable_compact: "No preview. Nothing restored.", "Geen preview; niets hersteld.";
     fs_search_names_only_compact: "Content search failed. Retry.", "Inhoud zoeken mislukt; herhaal.";

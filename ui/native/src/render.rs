@@ -2407,7 +2407,7 @@ impl<'a> Frame<'a> {
                         None,
                         l.form_confirm,
                         Some(Focus::RestoreHistory),
-                        self.view.proposed.is_some() && self.view.can_save,
+                        self.view.can_restore(),
                     );
                 }
                 if matches!(self.view.screen, Screen::Rename | Screen::Organize) {
@@ -3224,7 +3224,7 @@ impl Paint<'_> {
                     l.form_confirm,
                     UI.editor_restore,
                     view.focus == Focus::RestoreHistory,
-                    view.proposed.is_some() && view.can_save,
+                    view.can_restore(),
                     ButtonStyle::Primary,
                     d::DIALOG_BUTTON_RADIUS,
                 );
