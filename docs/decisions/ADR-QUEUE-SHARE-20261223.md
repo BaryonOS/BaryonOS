@@ -20,7 +20,7 @@ Several processes send to one endpoint of a service, for example `init` and the 
 
 - While the rights stay the same, a process without a message always finds a place. A test checks this in 20,000 random steps with four senders and the receiver.
 - A process gets -8 only while the queue holds a message. So there is always something for the receiver to read, and each read makes a place.
-- The kernel reads the tables only when the number of free places is not above the number of references to the endpoint. One search covers at most 16 processes with 256 handles and 16 messages. A send does it up to twice. IPC_WAIT does it for each SEND condition at each selection.
+- The kernel reads the tables only when the number of free places is not above the number of references to the endpoint. One search covers at most 16 processes with 256 handles and 16 messages. A send does it up to twice. IPC_WAIT does it for each SEND condition at each selection of the next process, under the kernel lock. The most expensive case that was built costs 14 microseconds for one waiting process at each selection (one sender with 15 rights to the same queue, host build on a fast desktop processor). It needs a queue that is almost full and a sender that waits for more places. This is a measured case, not a proven maximum.
 
 ## Limits
 
