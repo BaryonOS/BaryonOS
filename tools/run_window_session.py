@@ -22,6 +22,7 @@ import uuid
 from common import BUILD, ROOT, TARGET, environment, firmware, qemu_accel, qemu_machine, sha256, source_hash
 from run import session_av_devices
 from build_users import inspect_user
+from evidence_paths import report_location
 from run_fpu import private_path, publish, publish_json, load_json
 from run_graphics import QmpPipe, ppm
 from run_system import check_esp, check_image
@@ -799,7 +800,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                   library_parent=None if parent is None or readonly else {k: v for k, v in parent.items() if k != "image"},
                   readonly_parent=None if not readonly else {k: v for k, v in parent.items() if k != "image"},
                   native_scale200_gate=False, trusted_lock_gate=False, locked_f7_gate=False,
-                  run_directory=directory.relative_to(ROOT).as_posix(), qemu_sha256=qemu_hash, immutable=immutable, phases={})
+                  run_directory=report_location(directory), qemu_sha256=qemu_hash, immutable=immutable, phases={})
     if calculator_recall:
         report.update(calculator_recall_requested=True, calculator_recall_gate=False,
                       interaction_scope="Native calculator recall, unfinished draft restoration, app-body pixel roundtrips and clean exit; not recovery/storage/full window-session acceptance.")
