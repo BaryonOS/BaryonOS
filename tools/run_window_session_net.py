@@ -764,16 +764,9 @@ def run(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str
     return report
 
 
-def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
-               shape: str, tpm, tpm_option: str, display_memory: int = 4) -> dict:
-    private_path(BUILD)
-    frozen = source_hash()
-    feature = validate_build(frozen, case)["kernel_feature"]
-    env = environment()
-    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+def stage(directory: Path, bios_rom: Path, vga_rom: Path) -> None:
+    """The boot files of one run, copied into its private directory."""
     code, variables = firmware()
-    directory = private_path(BUILD / "run" / ("window-net-" + uuid.uuid4().hex))
-    directory.mkdir(parents=True)
     shutil.copytree(BUILD / "esp", directory / "esp")
     for original, name in ((code, "OVMF_CODE.fd"), (variables, "OVMF_VARS.fd"),
                            (bios_rom, "bios-256k.bin"), (vga_rom, "VGA.rom")):
@@ -781,6 +774,33 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 16 << 20:
             raise ValueError("Invalid external firmware/ROM")
         publish(directory / name, original.read_bytes())
+
+
+def guest_command(qemu: Path, shape: str = "default", display_memory: int = 4) -> list[str]:
+    """QEMU on the staged files and `volume.img`, without a network choice."""
+    return [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
+            "-no-reboot", "-device", f"VGA,vgamem_mb={display_memory},romfile=VGA.rom",
+            "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+            "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+            "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+            "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+            "-object", "rng-random,id=rng0,filename=/dev/urandom",
+            "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
+            "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+            "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
+                        + "serial=NOS-SYSTEM-TEST")]
+
+
+def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: list[str], case: str,
+               shape: str, tpm, tpm_option: str, display_memory: int = 4) -> dict:
+    private_path(BUILD)
+    frozen = source_hash()
+    feature = validate_build(frozen, case)["kernel_feature"]
+    env = environment()
+    qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
+    directory = private_path(BUILD / "run" / ("window-net-" + uuid.uuid4().hex))
+    directory.mkdir(parents=True)
+    stage(directory, bios_rom, vga_rom)
     seed = None
     if case in SETTINGS_CASES:
         seed = settings_seed(case)
@@ -788,17 +808,7 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
     else:
         volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
-    command = [str(qemu), "-L", ".", *machine_args(shape), "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "file:serial.txt",
-               "-no-reboot", "-device", f"VGA,vgamem_mb={display_memory},romfile=VGA.rom",
-               "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
-               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
-               "-object", "rng-random,id=rng0,filename=/dev/urandom",
-               "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-               "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
-               "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
-                           + "serial=NOS-SYSTEM-TEST")]
+    command = guest_command(qemu, shape, display_memory)
     if case in ("default", *LINK_CYCLES, BURST, "relink", *SETTINGS_CASES):
         command += NETWORK
     elif case == "no-nic":

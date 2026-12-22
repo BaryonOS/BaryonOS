@@ -6,7 +6,7 @@ use byuf_service::{
     Service,
 };
 use capability_core::{Engine, Error, Message, SEND};
-use common::{broker, document, Host, Memory, Noise, Port, Shared};
+use common::{broker, document_in, Host, Memory, Noise, Port, Shared};
 use keyring_core::{EntropySource, Service as Keys};
 use nieuw_os_project_service::{
     command, peer_gone,
@@ -18,7 +18,7 @@ use std::{cell::RefCell, collections::BTreeMap, rc::Rc};
 use volume_core::{
     service::Service as VolumeService,
     table::{self, Table},
-    MAX_LENGTH, SECTOR, VOLUME_SECTORS,
+    MAX_LENGTH, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS_V5,
 };
 
 const FILES: u64 = 7;
@@ -55,7 +55,7 @@ fn received(sender: u64, tag: u64, payload: &[u8]) -> Received {
 fn every_startup_word_is_required_except_the_shell() {
     let all = words();
     let c = read(&all).unwrap();
-    assert_eq!((c.key_domain, c.volume_domain, c.epoch), (2, 0, 1));
+    assert_eq!((c.key_domain, c.epoch), (2, 1));
     assert!(c.shell.is_none());
     for at in all.keys() {
         let mut w = all.clone();
@@ -72,6 +72,7 @@ fn every_startup_word_is_required_except_the_shell() {
     for (at, value) in [
         (0, 0),
         (0, 1),
+        (0, 3),
         (0, 4),
         (192, 1 << 32),
         (64, (1 << 32) | 56),
@@ -196,7 +197,14 @@ fn boot(host: &Shared, cut: usize) -> (Result<u64, u64>, [u64; 2]) {
     let mut mem: [Vec<u8>; 3] = std::array::from_fn(|_| vec![0; MAX_LENGTH]);
     let keys = broker(host, Some(0), Some(2));
     let mut link = Direct {
-        service: Service::new(FILES, 0, 1, true, keys, document(host, &mut mem)),
+        service: Service::new(
+            FILES,
+            0,
+            1,
+            true,
+            keys,
+            document_in(host, &mut mem, PROJECT_DOMAIN),
+        ),
         words: BTreeMap::new(),
         cut,
     };
@@ -207,7 +215,7 @@ fn boot(host: &Shared, cut: usize) -> (Result<u64, u64>, [u64; 2]) {
 
 #[test]
 fn the_probe_continues_after_every_restart_and_power_cut() {
-    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
+    let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS_V5 as usize]);
     table::write_format_marker(&mut disk).unwrap();
     let mut keys = Keys::new();
     keys.start(&mut Noise).unwrap();

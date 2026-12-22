@@ -4,9 +4,9 @@
 //! (ADR-BYUF-PROJECT-SERVICE-20261222). One client, one open project, and the
 //! trusted shell that confirms a restore. The process around this crate owns the endpoints, the wait loop and restarts.
 extern crate alloc;
-pub mod wire;
+pub use byuf_client::wire;
 
-use alloc::string::String;
+use alloc::{string::String, vec::Vec};
 use baryon_format::{Bytes, Error as Format};
 use byuf_project::{file_name, Broker, Error, Part, Parts, RecoveryGrant, MAX_BYTES};
 use nieuw_os_catalog_client::Transport as Volume;
@@ -34,7 +34,7 @@ struct Open {
     revision: u64,
     /// Present until the first successful save.
     title: Option<String>,
-    staged: [Option<Staged>; 3],
+    staged: [Option<Staged>; 2],
     /// The authenticated part that READ is returning in chunks.
     reading: Option<(u8, Bytes)>,
 }
@@ -60,6 +60,53 @@ fn readable(p: u8) -> Result<Part> {
         part::PNG => Ok(Part::Png),
         _ => Err(Status::Invalid),
     }
+}
+/// Stored instead of the index when that does not fit or has no words. SEARCH
+/// then reads the text. It cannot be mistaken for a word.
+const NO_INDEX: &str = "-";
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+}
+fn lower(word: &str) -> impl Iterator<Item = char> + '_ {
+    word.chars().flat_map(char::to_lowercase)
+}
+/// Every word of the text once, in lower case, with its number of uses.
+fn index(text: &str) -> Result<Bytes> {
+    // Enough for every lower case form, so growing leaves no copy behind.
+    let mut all = room(text.len() * 3 / 2 + 1)?;
+    for word in words(text) {
+        for c in lower(word) {
+            all.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+        all.push(b'\n');
+    }
+    let all = core::str::from_utf8(&all).map_err(|_| Status::Invalid)?;
+    let mut sorted: Vec<&str> = Vec::new();
+    sorted
+        .try_reserve_exact(all.lines().count())
+        .map_err(|_| Status::Unavailable)?;
+    sorted.extend(all.lines());
+    sorted.sort_unstable();
+    let uses = || sorted.chunk_by(|a, b| a == b);
+    // A tab, at most five digits and a newline for each word.
+    let mut out = room(uses().map(|w| w[0].len() + 7).sum())?;
+    for w in uses() {
+        out.extend_from_slice(w[0].as_bytes());
+        out.extend_from_slice(alloc::format!("\t{}\n", w.len()).as_bytes());
+    }
+    Ok(out)
+}
+fn room(length: usize) -> Result<Bytes> {
+    let mut b = Bytes::default();
+    b.try_reserve_exact(length)
+        .map_err(|_| Status::Unavailable)?;
+    Ok(b)
+}
+fn word(data: &[u8]) -> Result<String> {
+    let word = text(data)?;
+    let whole = word.chars().all(char::is_alphanumeric);
+    whole.then(|| lower(word).collect()).ok_or(Status::Invalid)
 }
 fn text(data: &[u8]) -> Result<&str> {
     core::str::from_utf8(data)
@@ -277,8 +324,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             }
             op::SEARCH => {
                 self.stored(h)?;
-                let found = self.broker.search(&mut self.doc, text(data)?);
-                reply.total = self.done(found)?.into();
+                reply.total = self.search(&word(data)?)?.into();
             }
             op::RESTORE => {
                 let object = self.stored(h)?.object;
@@ -359,7 +405,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             object,
             revision,
             title,
-            staged: [None, None, None],
+            staged: [None, None],
             reading: None,
         });
         Ok(())
@@ -519,12 +565,9 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     /// The staged parts are used once. The client keeps its input until `Ok`.
     fn save(&mut self, rng: &mut impl FnMut(&mut [u8]) -> Core<()>) -> Result<()> {
         let open = self.open.as_mut().ok_or(Status::Stale)?;
-        let [markdown, png, index] = core::mem::take(&mut open.staged);
-        // The index follows the text, so one cannot be stored without the other.
-        let (Some(markdown), Some(index)) = (markdown, index) else {
-            return Err(Status::Invalid);
-        };
-        if [Some(&markdown), png.as_ref(), Some(&index)]
+        let [markdown, png] = core::mem::take(&mut open.staged);
+        let markdown = markdown.ok_or(Status::Invalid)?;
+        if [Some(&markdown), png.as_ref()]
             .into_iter()
             .flatten()
             .any(|s| s.data.len() != s.total)
@@ -532,6 +575,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             return Err(Status::Invalid);
         }
         let (object, title) = (open.object, open.title.clone());
+        let text = core::str::from_utf8(&markdown.data).map_err(|_| Status::Invalid)?;
         let png = match png {
             Some(new) => new.data,
             None if title.is_some() => Bytes::default(),
@@ -541,19 +585,45 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 other => other?,
             },
         };
-        let parts = Parts {
-            markdown: &markdown.data,
-            png: &png,
-            index: &index.data,
+        let full = index(text)?;
+        let mut store = |index: &[u8]| {
+            let parts = Parts {
+                markdown: &markdown.data,
+                png: &png,
+                index,
+            };
+            match &title {
+                Some(title) => self.broker.create(&mut self.doc, title, parts, rng),
+                None => self.broker.save(&mut self.doc, parts, rng),
+            }
         };
-        let saved = match &title {
-            Some(title) => self.broker.create(&mut self.doc, title, parts, rng),
-            None => self.broker.save(&mut self.doc, parts, rng),
-        };
+        // Nothing is written before the size is known, so a second try is safe.
+        // The words of the text never make a project too large.
+        let mut saved = Err(Error::Format(Format::TooLarge));
+        if !full.is_empty() {
+            saved = store(&full);
+        }
+        if matches!(saved, Err(Error::Format(Format::TooLarge))) {
+            saved = store(b"-\t0\n");
+        }
         let revision = revision(self.done(saved)?);
         self.issue(object, revision, None)
     }
 
+    fn search(&mut self, word: &str) -> Result<bool> {
+        for term in [word, NO_INDEX] {
+            let found = self.broker.search(&mut self.doc, term);
+            if self.done(found)? {
+                if term == word {
+                    return Ok(true);
+                }
+                let markdown = self.load(Part::Markdown)?;
+                let text = core::str::from_utf8(&markdown).map_err(|_| Status::Damaged)?;
+                return Ok(words(text).any(|w| lower(w).eq(word.chars())));
+            }
+        }
+        Ok(false)
+    }
     fn load(&mut self, part: Part) -> Result<Bytes> {
         let bytes = self
             .broker

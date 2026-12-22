@@ -291,7 +291,9 @@ mod tests {
                 let lock = Arc::clone(&lock);
                 thread::spawn(move || {
                     for round in 0..ROUNDS {
-                        let mut guard = lock.lock();
+                        // Yield while waiting: with fewer cores than threads, the next ticket
+                        // holder may not be running, and a pure spin then takes minutes.
+                        let mut guard = lock.lock_with(thread::yield_now);
                         guard.1 += 1;
                         assert_eq!(guard.1, 1, "two holders inside the lock");
                         // Split read/write widens the window a broken lock would lose.

@@ -544,7 +544,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
         output = self.root / "unused" / ".." / "packages" / "bundle.zip"
         result = self.package_to(output)
         expected = self.root / "packages" / "bundle.zip"
-        self.assertEqual(result["output"], str(expected))
+        self.assertEqual(result["output"], expected.name)
         self.assertTrue(expected.is_file())
         self.assertFalse((self.root / "unused").exists())
 
