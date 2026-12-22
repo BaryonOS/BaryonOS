@@ -906,6 +906,7 @@ fn a_file_that_changed_is_compared_again_instead_of_restored() {
                 ui.clipboard_feedback(Status::ClipboardSelection).unwrap();
                 assert_eq!(ui.view().status, Status::ClipboardSelection);
             }
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
             let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
             assert!(nodes[..count]
                 .iter()
