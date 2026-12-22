@@ -198,6 +198,32 @@ pub(super) fn bind(pid: u64, handle: u64, key: u64) {
     assert!(runtime().owner.is_none());
     runtime().owner = Some((pid, handle, key));
 }
+/// Whether the device can serve a new owner: -8 while its reset still runs.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn reusable() -> Result<(), i64> {
+    let r = runtime();
+    if r.resetting {
+        return Err(-8);
+    }
+    if r.owner.is_some() || r.quarantined || r.device.is_none() {
+        return Err(-14);
+    }
+    Ok(())
+}
+/// The same device for a new owner. If it does not come back it stays off.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn restart() -> Result<(), i64> {
+    reusable()?;
+    let r = runtime();
+    if r.device.as_mut().unwrap().restart().is_err() {
+        let now = r.now;
+        stop(r, now, -14);
+        return Err(-14);
+    }
+    link::restart(r);
+    r.offline = 0;
+    Ok(())
+}
 fn authorize(pid: u64, handle: u64) -> Result<u64, i64> {
     let key = m4::engine()
         .check_network(pid, handle)
@@ -1029,6 +1055,21 @@ pub(super) mod link {
             }
             Err(_) => serial::write(b"NETLINK:ATTACH:NO_STATUS\n"),
         }
+    }
+
+    /// A new device lifetime: no old state or window, and epochs that count on.
+    #[cfg(feature = "native-window-session-net")]
+    pub(super) fn restart(r: &mut Runtime) {
+        let old = r.link.monitor.take();
+        attach(&mut r.link, r.device.as_ref().unwrap());
+        if let Some(old) = old {
+            r.link.monitor = r.link.monitor.take().map(|new| new.after(&old));
+        }
+        r.link.state = None;
+        r.link.polled = None;
+        r.link.window = None;
+        r.link.exhausted = None;
+        r.link.tx_epoch = None;
     }
 
     /// Unknown counts as unusable; without STATUS the link is assumed active.

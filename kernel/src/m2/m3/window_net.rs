@@ -8,7 +8,8 @@ use super::*;
 
 /// Fixed slot after the eight window-session roles.
 pub(super) const NET: usize = 8;
-const EPOCH: u64 = 1;
+/// The first start; every replacement counts on.
+pub(super) const EPOCH: u64 = 1;
 /// Service report words (sdk/examples/network-service, resident profile).
 const STARTED: u64 = 400;
 const ADDRESS: u64 = 584;
@@ -54,24 +55,32 @@ fn record() -> &'static mut Option<Record> {
 pub(super) fn current() -> Record {
     record().unwrap_or(DOWN)
 }
+/// Zero once the service has ended and its memory is gone.
 fn word(s: &State, at: u64) -> u64 {
+    if s.processes[NET].status == Status::Dead {
+        return 0;
+    }
     read_word(s.processes[NET].physical(DATA + at))
 }
 fn put(s: &State, at: u64, value: u64) {
     write_word(s.processes[NET].physical(DATA + at), value);
 }
 
-pub(super) fn manifest(s: &mut State) {
+/// The registered process in the slot becomes the service, at the start of the
+/// session and as a replacement (window_services.rs).
+pub(super) fn start(s: &mut State, epoch: u64) -> Result<(), i64> {
     let service = s.processes[NET].pid;
     let e = m4::engine();
-    // The complete window manifest registered all roles in PID order.
-    let network = e.create_network(service).unwrap();
-    let key = e.check_network(service, network).unwrap();
+    let network = e.create_network(service).map_err(|v| v.code())?;
+    let key = e.check_network(service, network).map_err(|v| v.code())?;
+    let entropy = e.create_entropy(service).map_err(|v| v.code())?;
+    if epoch != EPOCH {
+        network::restart()?;
+    }
     network::bind(service, network, key);
-    let entropy = e.create_entropy(service).unwrap();
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NETSVC01")),
-        (40, EPOCH),
+        (40, epoch),
         (48, network),
         (104, entropy),
         (112, service),
@@ -80,13 +89,14 @@ pub(super) fn manifest(s: &mut State) {
         put(s, at, value);
     }
     // Only the service may use either handle.
-    for slot in 0..NET {
+    for slot in (0..s.processes.len()).filter(|slot| *slot != NET) {
         let pid = s.processes[slot].pid;
         if e.check_network(pid, network).is_ok() || e.check_entropy(pid, entropy).is_ok() {
             fail(b"NET_FOREIGN_HANDLE");
         }
     }
     clients(s, network, entropy);
+    Ok(())
 }
 
 /// Samples the service's lease report when it is consistent (even sequence)

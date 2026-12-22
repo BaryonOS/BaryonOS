@@ -5,7 +5,7 @@ mod retirement;
 use capability_core::{
     BlockScope, Engine, Error, Message, BLOCK_READ, PROCESS_FAULTED, RECV, SEND,
 };
-use retirement::{Authority, Phase};
+use retirement::{Attempts, Authority, Phase};
 const IMAGE: u32 = 0x5749_4e31;
 
 #[test]
@@ -245,4 +245,71 @@ fn dead_peer_does_not_close_app_reply_but_explicit_retirement_does_without_other
         retirement::retire(e, &authority).unwrap();
         assert!(e.check_endpoint(3, replacement, RECV).is_ok());
     });
+}
+
+#[test]
+fn a_failing_service_gets_three_delayed_replacements_until_it_was_quiet() {
+    let (mut service, mut all) = (Attempts::NEW, Attempts::NEW);
+    // Also right after the start of the machine.
+    for (now, delay) in [(5, 0), (105, 100), (305, 200)] {
+        if delay != 0 {
+            assert_eq!(service.permit(all, now - 1), Err(-8));
+        }
+        assert_eq!(service.permit(all, now), Ok(()));
+        service.record(now);
+        all.record(now);
+    }
+    // Asking again does not help, and does not extend the series either.
+    for now in [306, 1_000, 305 + Attempts::QUIET - 1] {
+        assert_eq!(service.permit(all, now), Err(-7));
+    }
+    assert_eq!(service.permit(all, 305 + Attempts::QUIET), Ok(()));
+}
+
+#[test]
+fn all_services_together_get_seven_replacements() {
+    let mut all = Attempts::NEW;
+    for now in 0..u64::from(Attempts::MAX_TOTAL) {
+        assert_eq!(Attempts::NEW.permit(all, now), Ok(()));
+        all.record(now);
+    }
+    assert_eq!(Attempts::NEW.permit(all, 7), Err(-7));
+}
+
+#[test]
+fn a_service_is_named_only_by_its_own_ended_process() {
+    let mut e = Box::new(Engine::new());
+    for pid in 1..=3 {
+        e.register(pid).unwrap();
+    }
+    let launch = e.create_launch(1, IMAGE).unwrap();
+    let service = e.create_process(1, 2).unwrap();
+    let other = e.create_process(1, 3).unwrap();
+    let authority = Authority::<0> {
+        init: 1,
+        launch,
+        image: IMAGE,
+        process: service,
+        compositor: 2,
+        apps: [],
+    };
+    let ask = |e: &Engine, caller, args| retirement::authorize(e, caller, &authority, args);
+    assert_eq!(ask(&e, 1, [launch, service, 2, 0, 0, 0]), Err(-9));
+    e.process_died(2, PROCESS_FAULTED, 6);
+    e.process_died(3, PROCESS_FAULTED, 6);
+    assert_eq!(
+        ask(&e, 1, [launch, service, 2, 0, 0, 0]),
+        Ok(Phase::Service)
+    );
+    for (caller, args) in [
+        (3, [launch, service, 2, 0, 0, 0]),
+        (1, [launch, other, 2, 0, 0, 0]),
+        (1, [service, service, 2, 0, 0, 0]),
+        (1, [launch, service, 0, 0, 0, 0]),
+        (1, [launch, service, 1, 0, 0, 0]),
+        (1, [launch, service, 3, 0, 0, 0]),
+        (1, [launch, service, 2, 8, 0, 0]),
+    ] {
+        assert!(ask(&e, caller, args).is_err());
+    }
 }
