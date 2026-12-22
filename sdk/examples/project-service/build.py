@@ -13,6 +13,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 from common import environment
 from build_users import path_remaps
 
+# `mov r11, rsp; sub r11, imm32` starts the stack probe loop of a frame of 32 KiB or more.
+LARGE_FRAME = b"\x49\x89\xe3\x49\x81\xeb"
+
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -40,7 +43,14 @@ def main() -> int:
         command += ["--", "-D", "warnings"]
     print(json.dumps({"command": command, "target_dir": env["CARGO_TARGET_DIR"],
                       "scope": "native target ELF only, not a running service"}), flush=True)
-    return subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
+    code = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
+    if code or action == "clippy":
+        return code
+    binary = ROOT / env["CARGO_TARGET_DIR"] / "x86_64-unknown-none/release" / args.bin
+    if LARGE_FRAME in binary.read_bytes():
+        print("error: a function uses 32 KiB of stack or more; the process has 64 KiB", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

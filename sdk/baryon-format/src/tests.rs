@@ -300,3 +300,28 @@ fn rotation_reencrypts_all_parts_and_pinned_history_rejects_replay() {
     assert!(fresh.search(&mut rotated, "dune").unwrap());
     assert_eq!(&**fresh.read(&mut rotated, 0x1004, 0).unwrap(), b"other");
 }
+
+#[test]
+fn deflate_writes_the_same_bytes_as_the_library_helper() {
+    let mut x = 1u32;
+    let mut noise = || {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x as u8
+    };
+    for n in [128, 1535, 4096, 30_000, 40_000, BLOCK] {
+        for spread in [1u8, 7, 60, 200, 255] {
+            let data: Vec<u8> = (0..n).map(|_| noise() % spread).collect();
+            let (ours, helper) = (
+                deflate(&data),
+                miniz_oxide::deflate::compress_to_vec(&data, 1),
+            );
+            if helper.len() <= n {
+                assert_eq!(ours, helper, "{n} {spread}");
+            } else {
+                assert!(ours.is_empty(), "{n} {spread}");
+            }
+        }
+    }
+}
