@@ -47,8 +47,10 @@ Use the `[skip ci]` marker for unfinished work that does not need hosted results
 pull requests and the merge queue share the same runners, so a full run on every interim
 push delays queued merges. The last push before review must not carry the marker: an empty
 commit (`git commit --allow-empty`) starts the full set. Keep the marker out of the pull
-request description, because the description becomes the commit message on `main` and would
-skip the runs there.
+request title and description: the repository setting builds the squash commit on `main` from
+exactly those two (`PR_TITLE` and `PR_BODY`, not the separate commit messages), so a marker
+there would skip the runs on `main`. A skipped run reports no result. GitHub then treats the
+required checks as missing, not as passed, and the merge queue still runs its own checks.
 
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
