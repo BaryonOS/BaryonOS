@@ -1,6 +1,6 @@
 {
   "date": "2026-12-22",
-  "source_commit": "a87d61b44",
+  "source_commit": "a87d61b44589db3c1e59f80c3b1e91eae7c608c7",
   "assessment_basis": "parent_commit",
   "branch": "builder/signin-contract",
   "task": "FR-S01 and FR-S02: contract between the sign-in screen, the authentication service, the keys and the session",
