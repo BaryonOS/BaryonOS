@@ -10,6 +10,9 @@ use capability_core::{
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_net.rs"]
 mod net;
+#[cfg(feature = "test-window-session-projects")]
+#[path = "window_projects.rs"]
+mod projects;
 #[cfg(feature = "native-window-session-qsim")]
 #[path = "window_qsim.rs"]
 mod qsim;
@@ -68,6 +71,7 @@ pub(super) const SLOTS: usize = BASE
     + EXTRA_APPS
     + cfg!(feature = "native-auth-signal") as usize
     + 2 * cfg!(feature = "native-window-session-qsim") as usize
+    + cfg!(feature = "test-window-session-projects") as usize
     + cfg!(feature = "native-window-session-settings") as usize
     + cfg!(feature = "test-window-session-assist") as usize;
 /// U04 S3 TEST leaf (#1309): the resident ASSIST broker is the last slot, so
@@ -347,6 +351,11 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         INIT => include_bytes!(env!("NOS_WINDOW_INIT_ELF")),
         KEY => KEYRING_SERVICE_ELF,
         VOLUME => VOLUME_SERVICE_ELF,
+        #[cfg(feature = "test-window-session-projects")]
+        MATERIAL => projects::PROBE_ELF,
+        #[cfg(feature = "test-window-session-projects")]
+        projects::SLOT => projects::ELF,
+        #[cfg(not(feature = "test-window-session-projects"))]
         MATERIAL => include_bytes!(env!("NOS_MATERIAAL_ELF")),
         COMP => include_bytes!(env!("NOS_WINDOW_COMPOSITOR_ELF")),
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
@@ -534,6 +543,8 @@ pub(super) fn manifest(s: &mut State) {
     let (key_reply, volume_key_receive) = if keystate {
         let (receive, reply) = channel(e, volume, key);
         (reply, Some(receive))
+    } else if cfg!(feature = "test-window-session-projects") {
+        (0, None) // `projects::manifest` connects the reply to its client.
     } else {
         let unused_reply = e.create_endpoint(key).unwrap();
         let _unused_receive = e.derive(key, unused_reply, RECV).unwrap();
@@ -660,6 +671,8 @@ pub(super) fn manifest(s: &mut State) {
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
     settings::manifest(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::manifest(s, registry_root);
     // The product gate asserts the loader's selected mode, so a fallback to
     // another approved mode can never pass silently. Printed once here, after
     // the boot handoff (runners refuse loader output before it) and outside
@@ -1053,6 +1066,10 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
 }
 
 fn record_app_end(_s: &State, slot: usize, kind: u8) {
+    #[cfg(feature = "test-window-session-projects")]
+    if slot == projects::SLOT {
+        return projects::ended(_s);
+    }
     #[cfg(feature = "native-window-session-settings")]
     if slot == settings::SLOT {
         return settings::ended(_s);
@@ -1083,6 +1100,10 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     print_number(b"WINDOW:EXIT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:EXIT_CODE:", s.last_event.code);
     print_number(b"WINDOW:EXIT_STEP:", word(s, slot, 240));
+    #[cfg(feature = "test-window-session-projects")]
+    if slot == MATERIAL {
+        projects::probe_exit(s);
+    }
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -1126,6 +1147,8 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         // Owner rule: a settings end degrades to local defaults, never a stop.
         #[cfg(feature = "native-window-session-settings")]
         settings::SLOT => record_app_end(s, slot, 0),
+        #[cfg(feature = "test-window-session-projects")]
+        projects::SLOT => record_app_end(s, slot, 0),
         _ => other_exit(s, slot),
     }
 }
@@ -1147,6 +1170,10 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-session-route"
 ));
 fn survivable_fault(slot: usize) -> bool {
+    #[cfg(feature = "test-window-session-projects")]
+    if slot == projects::SLOT {
+        return APP_ENDS_SURVIVABLE;
+    }
     #[cfg(feature = "native-window-session-settings")]
     if slot == settings::SLOT {
         return APP_ENDS_SURVIVABLE;
@@ -1379,6 +1406,8 @@ pub(super) fn poll(s: &mut State) {
     net::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::poll(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
@@ -1569,6 +1598,8 @@ pub(super) fn poll(s: &mut State) {
     qsim::finish(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::finish(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::finish(s);
     #[cfg(feature = "test-window-session-assist")]
     assist::finish(s);
     for role in [

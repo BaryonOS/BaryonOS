@@ -1,0 +1,180 @@
+//! TEST profile: the resident project service and its key state. The service
+//! is the only client of the first volume domain and the only KEY1 client
+//! (key domain 2), with RANDOM in the same domain. Init alone holds the Key
+//! Service's management ingress and the second volume domain. The probe runs
+//! in the place of Files with nothing but its link to the service. An end of
+//! the service makes only projects unavailable (WINDOW:PROJECTS:ENDED).
+use super::*;
+
+/// Before the settings slot, which stays last.
+pub(super) const SLOT: usize = SLOTS - 2;
+pub(super) const ELF: &[u8] = include_bytes!(env!("NOS_PROJECT_SERVICE_ELF"));
+pub(super) const PROBE_ELF: &[u8] = include_bytes!(env!("NOS_PROJECT_PROBE_ELF"));
+const KEY_DOMAIN: u64 = 2;
+/// The request epoch that the service echoes to its client.
+const SERVICE_EPOCH: u64 = 1;
+/// Init's report word: 1 making keys, 2 stored or restored, 3 unavailable.
+const KEY_STATE: u64 = 656;
+
+/// The last reported (key state, serving, answered, dropped) words.
+static mut REPORT: [u64; 4] = [u64::MAX; 4];
+
+fn alive(s: &State) -> bool {
+    s.processes[SLOT].status != Status::Dead
+}
+
+/// After every other manifest: the general one connects Files to the volume
+/// and gives the Key Service an unused ingress, so those handles are replaced.
+pub(super) fn manifest(s: &State, registry_root: u64) {
+    let [init, key, volume, probe, service] =
+        [INIT, KEY, VOLUME, MATERIAL, SLOT].map(|slot| s.processes[slot].pid);
+    let e = m4::engine();
+    for (slot, at) in [
+        (KEY, 80),
+        (VOLUME, 56),
+        (VOLUME, 80),
+        (VOLUME, 88),
+        (MATERIAL, 72),
+        (MATERIAL, 80),
+    ] {
+        let closed = e.close(s.processes[slot].pid, word(s, slot, at));
+        require(closed.is_ok(), b"PROJECT_REWIRE");
+        put(s, slot, at, 0);
+    }
+    put(s, MATERIAL, 168, 0);
+    // Each pair: the callee's receive and the caller's send, then the answer.
+    let pair = |e: &mut Engine, callee: u64, caller: u64| {
+        let (ingress, request) = channel(e, callee, caller);
+        let (receive, reply) = channel(e, caller, callee);
+        [ingress, reply, request, receive]
+    };
+    let client = pair(e, service, probe);
+    let documents = pair(e, volume, service);
+    let state = pair(e, volume, init);
+    // A process owns at most four endpoints. The service has one call open at a
+    // time, so KEY1 and RANDOM answers share one, through separate handles.
+    let answers = e.create_endpoint(service).unwrap();
+    let [keys, random] = [(); 2].map(|()| {
+        let (ingress, request) = channel(e, key, service);
+        let receive = e.derive(service, answers, RECV).unwrap();
+        let reply = e.bootstrap_delegate(service, answers, key, SEND).unwrap();
+        [ingress, reply, request, receive]
+    });
+    e.close(service, answers).unwrap();
+    let admin = pair(e, key, init);
+    let (from_init, to_service) = channel(e, service, init);
+    let to_init = e
+        .bootstrap_delegate(init, registry_root, service, SEND)
+        .unwrap();
+    let epoch = word(s, VOLUME, 32);
+    for (slot, at, value) in [
+        (VOLUME, 56, documents[0]),
+        (VOLUME, 88, documents[1]),
+        (VOLUME, 160, service),
+        (VOLUME, 80, state[0]),
+        (VOLUME, 72, state[1]),
+        (KEY, 80, keys[0]),
+        (KEY, 88, keys[1]),
+        (KEY, 160, service),
+        (KEY, 184, KEY_DOMAIN),
+        (KEY, 96, admin[0]),
+        (KEY, 104, admin[1]),
+        (KEY, 168, init),
+        (KEY, 120, u64::from_le_bytes(*b"NOSRNG01")),
+        (KEY, 128, random[0]),
+        (KEY, 136, random[1]),
+        (KEY, 144, service),
+        (KEY, 152, KEY_DOMAIN),
+        (INIT, 592, service),
+        (INIT, 600, to_service),
+        (INIT, 608, state[2]),
+        (INIT, 616, state[3]),
+        (INIT, 624, volume),
+        (INIT, 632, admin[2]),
+        (INIT, 640, admin[3]),
+        (INIT, 648, key),
+        (INIT, 664, epoch),
+        (SLOT, 0, KEY_DOMAIN),
+        (SLOT, 32, epoch),
+        (SLOT, 56, client[0]),
+        (SLOT, 64, client[1]),
+        (SLOT, 88, documents[2]),
+        (SLOT, 96, documents[3]),
+        (SLOT, 104, keys[2]),
+        (SLOT, 112, keys[3]),
+        (SLOT, 120, random[2]),
+        (SLOT, 128, random[3]),
+        (SLOT, 136, from_init),
+        (SLOT, 144, to_init),
+        (SLOT, 152, probe),
+        (SLOT, 168, init),
+        (SLOT, 176, volume),
+        (SLOT, 184, key),
+        (SLOT, 192, SERVICE_EPOCH),
+        (MATERIAL, 56, client[3]),
+        (MATERIAL, 64, client[2]),
+        (MATERIAL, 176, service),
+    ] {
+        put(s, slot, at, value);
+    }
+    let held = [56, 64, 88, 96, 104, 112, 120, 128, 136, 144].map(|at| word(s, SLOT, at));
+    settings::least_privilege(e, service, &held);
+    settings::least_privilege(e, probe, &[client[2], client[3]]);
+}
+
+pub(super) fn poll(s: &State) {
+    // SAFETY: KERNEL held, IF=0, nonreentrant poll and end callbacks; the
+    // borrow ends before any scheduling.
+    let last = unsafe { &mut *ptr::addr_of_mut!(REPORT) };
+    let mut now = *last;
+    if s.processes[INIT].status != Status::Dead {
+        now[0] = word(s, INIT, KEY_STATE);
+    }
+    if alive(s) {
+        for (value, at) in now[1..].iter_mut().zip([40, 480, 488]) {
+            *value = word(s, SLOT, at);
+        }
+    }
+    for (index, label) in [
+        b"WINDOW:PROJECTS:KEY_STATE:".as_slice(),
+        b"WINDOW:PROJECTS:SERVING:",
+        b"WINDOW:PROJECTS:ANSWERED:",
+        b"WINDOW:PROJECTS:DROPPED:",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if now[index] != last[index] {
+            print_number(label, now[index]);
+        }
+    }
+    *last = now;
+}
+
+/// The probe's result: status, then the revision it found and the one it
+/// saved. Numbers only, never project content.
+pub(super) fn probe_exit(s: &State) {
+    for (label, at) in [
+        (b"WINDOW:PROJECTS:PROBE:STATUS:".as_slice(), 496),
+        (b"WINDOW:PROJECTS:PROBE:FOUND:", 480),
+        (b"WINDOW:PROJECTS:PROBE:SAVED:", 488),
+    ] {
+        print_number(label, word(s, MATERIAL, at));
+    }
+}
+
+pub(super) fn ended(s: &State) {
+    poll(s);
+    print_number(b"WINDOW:PROJECTS:ENDED:", word(s, SLOT, 240));
+}
+
+pub(super) fn finish(s: &mut State) {
+    if !alive(s) {
+        return;
+    }
+    poll(s);
+    print_number(b"WINDOW:PROJECTS:FINAL_STEP:", word(s, SLOT, 240));
+    m4::engine().process_died(s.processes[SLOT].pid, PROCESS_KILLED, 0);
+    s.processes[SLOT].status = Status::Dying;
+    s.cleanup(SLOT);
+}

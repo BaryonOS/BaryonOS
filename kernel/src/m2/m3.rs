@@ -591,11 +591,13 @@ const HEAP: u64 = 0x60000000;
 // N03 TLS1 TEST roster: the rustls/ML-KEM handshake gets the same 512 KiB;
 // the roster measures modified stack words and requires headroom.
 // S09 TEST restore keeps one immutable v1 archive and verifier scratch on the stack.
+// BYUF TEST projects: the compressor builds its 64 KiB state on the stack.
 const STACK: u64 = if cfg!(any(
     feature = "test-volume-dest-restore",
     feature = "test-volume-dest-verify",
     feature = "native-update",
-    feature = "test-net-service-tls1"
+    feature = "test-net-service-tls1",
+    feature = "test-window-session-projects"
 )) {
     0x7ff7f000
 } else {
