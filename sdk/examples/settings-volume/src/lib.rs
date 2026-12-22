@@ -17,6 +17,7 @@ use volume_core::{
 };
 
 pub mod proto;
+pub mod records;
 
 /// Volume object names of the two A/B slots.
 pub const NAMES: [&[u8]; 2] = [b"settings-a", b"settings-b"];

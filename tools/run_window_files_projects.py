@@ -8,8 +8,10 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 * it gets a new name: one that is too long is refused with a message, the next one is saved as
   revision 3 and is in the list after a cold start. The volume only has a neutral name for each
   protected file, and no name that was typed occurs on the disk;
-* with that file damaged, it is listed under its neutral name, only that file reports the damage
-  and the other one still opens;
+* its older version is shown. No shell can ask the user in this profile, so a restore is refused
+  and the disk stays the same;
+* with that file damaged, it is listed under its neutral name, only that file reports the damage,
+  the other one still opens, and an export of it is refused in the same way;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document.
 
@@ -43,6 +45,7 @@ FAULT = FEATURE + "-end"
 FIRST, SECOND = 24, 25
 STATUS = (50, 574, 880, 602)  # x0, y0, x1, y1 of the status line
 TEXT = (60, 344, 880, 372)  # the first line of the editor
+PREVIEW = (110, 296, 830, 324)  # the first line of an older version
 # Fingerprints of the light pixels in STATUS.
 SAYS = {
     "unsaved": "bca558e5d96a7b87",  # Unsaved changes.
@@ -52,12 +55,15 @@ SAYS = {
     "opened": "4198b367fd78741d",  # Document opened.
     "damaged": "4e486fbd5307b07c",  # This protected file is damaged. It was not opened.
     "unavailable": "9b4ae300f87bafce",  # Protected files are unavailable. Other files still work.
+    "not allowed": "9304c9b7d97e7511",  # Not allowed. Nothing changed.
+    "no export": "1f750d0f38763353",  # The same, under the editor.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
 ROWS = (110, 226, 440, 250)  # the first name in the list
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
+OLDER = "cde53aceb4c2550f"  # orchard notes
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
@@ -199,7 +205,8 @@ def line(frame: bytes) -> bytes:
 
 def absent(image: bytes, *texts: str) -> None:
     for text in texts:
-        if any(word.encode() in image for word in (text, *text.split())):
+        # Three letters can occur in encrypted bytes by chance.
+        if any(word.encode() in image for word in (text, *text.split()) if len(word) > 3):
             raise ValueError(f"{text!r} is readable on the disk")
 
 
@@ -276,6 +283,12 @@ def works(start, report: dict) -> None:
         files.ready(1)
         files.protected()
         renamed = files.rows()
+        files.keys("tab")
+        files.opens(changed)
+        files.keys("alt+h")
+        files.until("the older version", lambda: fingerprint(files.frame(), PREVIEW) == OLDER)
+        files.keys("tab", "tab", "ret")
+        files.says("not allowed")
         expect("disk after a look", files.stop() == saved, True)
     damaged = projects.edit(saved, FIRST)
     with start("damaged-file", damaged) as files:
@@ -287,6 +300,8 @@ def works(start, report: dict) -> None:
         files.says("damaged")
         files.keys("tab")
         files.opens(second)
+        files.keys("ctrl+g")  # export
+        files.says("no export")
         expect("disk with a damaged file", files.stop() == damaged, True)
     refused = projects.damaged_disks(saved)["keys-damaged"]
     with start("damaged-keys", refused) as files:

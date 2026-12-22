@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "a51f1964c0eacdc68d80bf1c3e4faee5681db50a",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/signing-tests",
+  "task": "Host tests that catch planted faults in the checks of signed images and signing policies",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Tests only: they refuse a changed image, a policy anchor or transition with an impossible field, and a signer that keeps one of its two keys. No product code, criterion or acceptance requirement changes."
+}

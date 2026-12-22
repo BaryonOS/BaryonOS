@@ -1481,8 +1481,8 @@ python3() {
                         str(root / "build" / build), str(root / "target" / target), str(root / "target" / target)])
 
     def test_public_prs_keep_minimal_token_permissions(self):
-        """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads
-        and the merge-hold re-check and retired-group cleanup."""
+        """Allow narrowly scoped writes only for CodeQL, orphan-run cleanup, coverage uploads,
+        the merge-hold re-check and retired-group cleanup, and the full round on main."""
         for path, workflow in self.workflows.items():
             with self.subTest(path=path):
                 self.assertNotIn("pull_request_target", workflow["on"])
@@ -1521,6 +1521,11 @@ python3() {
                         permissions,
                         {"actions": "write", "contents": "read", "pull-requests": "read"},
                     )
+                elif (path, job_id) == (".github/workflows/main-round.yml", "round"):
+                    # Never on a pull request: restarts main's own runs and reports a failure.
+                    self.assertEqual(set(self.workflows[path]["on"]), {"schedule", "workflow_dispatch"})
+                    self.assertEqual(job["if"], "github.ref == 'refs/heads/main'")
+                    self.assertEqual(permissions, {"actions": "write", "contents": "read", "issues": "write"})
                 elif (path, job_id) in (
                     (".github/workflows/ci.yml", "upload-coverage-rust"),
                     (".github/workflows/ci.yml", "upload-coverage-python"),
@@ -2155,8 +2160,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         self.assertEqual(diagnostics["if"], "${{ always() }}")
         self.assertEqual(diagnostics["env"]["HOST_BUILD_HIT"], "${{ steps.host-build-cache.outputs.cache-hit }}")
         # #494 B1: a later merge must not cancel main's running push run, or the save never happens.
-        self.assertEqual(self.workflows[".github/workflows/ci.yml"]["concurrency"]["cancel-in-progress"],
-                         "${{ github.event_name == 'pull_request' }}")
+        self.assertEqual(self.workflows[".github/workflows/ci.yml"]["concurrency"], {
+            "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
+            # A landing cannot replace a run that the full round restarted (ADR-CI-MAIN-REPEATS-20261223).
+            "group": "ci-${{ github.workflow }}-${{ github.ref }}-"
+                     "${{ github.event_name == 'push' && github.run_attempt > 1 && github.sha || '' }}"})
 
     def test_native_jobs_leave_shared_format_and_clippy_to_host_quality(self):
         """#494 B5: host-quality runs on every pull request, merge group and main push with the same
@@ -3049,12 +3057,11 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
     def test_artifact_component_filter_includes_shared_build_inputs(self):
         """The dedicated gate replaces its broad matrix entry for shared changes too."""
         workflow = self.workflows[".github/workflows/artifact-store-quality.yml"]
-        for event in ("pull_request", "push"):
-            with self.subTest(event=event):
-                self.assertLessEqual({
-                    "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/**",
-                    ".github/actions/**", "crates/artifact-store-core/**",
-                }, set(workflow["on"][event]["paths"]))
+        self.assertLessEqual({
+            "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/**",
+            ".github/actions/**", "crates/artifact-store-core/**",
+        }, set(workflow["on"]["pull_request"]["paths"]))
+        self.assertEqual(workflow["on"]["push"], {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
 
     def test_task_grant_volume_cases_run_in_their_own_gate(self):
         """A03-T2c-2 and slice K: the three volume cases run isolated in one rwa nas-core job, never in ci.yml."""
@@ -3360,7 +3367,7 @@ def render_matrix(text, combination):
 
 # PR B of ADR-CI-MERGE-GROUP-SELECT-20261126: the merge-group gate and the two forms below it.
 GATE_JOB = "merge-group-gate"
-GATE_CONDITION = "${{ github.event_name == 'merge_group' }}"
+GATE_CONDITION = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
@@ -4666,7 +4673,8 @@ class CiImpactShadowTests(unittest.TestCase):
         leaves = self.load(".github/workflows/component-leaves.yml")["jobs"]["component-quality"]
         self.assertEqual(leaves["strategy"]["matrix"],
                          "${{ fromJSON(needs.select.outputs.matrix-component-quality) }}")
-        self.assertEqual(leaves["strategy"]["max-parallel"], "4")
+        # A limit makes each round of these short jobs wait for a runner again, with the merge queue behind it.
+        self.assertNotIn("max-parallel", leaves["strategy"])
 
     def test_select_action_passes_expressions_only_through_env(self):
         steps = self.action["runs"]["steps"]
@@ -5106,11 +5114,13 @@ class MergeGroupGateTests(unittest.TestCase):
             with self.subTest(workflow=path):
                 self.assertEqual(self.workflows[path]["jobs"][GATE_JOB], {
                     "name": f"{Path(path).stem} merge-group gate", "if": GATE_CONDITION,
-                    "runs-on": "ubuntu-24.04", "timeout-minutes": "20", "permissions": {"contents": "read"},
+                    "runs-on": "ubuntu-24.04", "timeout-minutes": "20",
+                    "permissions": {"actions": "read", "contents": "read"},
                     "outputs": {"run": "${{ steps.gate.outputs.run }}"},
                     "steps": [{"name": "Checkout", "uses": checkout,
-                               "with": {"persist-credentials": "false", "fetch-depth": "0"}},
-                              {"name": "Decide from merge-hold's plan", "id": "gate",
+                               "with": {"persist-credentials": "false", "fetch-depth":
+                                        "${{ github.event_name == 'merge_group' && '0' || '1' }}"}},
+                              {"name": "Decide whether these jobs may skip", "id": "gate",
                                "uses": "./.github/actions/merge-group-gate", "with": {"workflow": path}}]})
                 record, = [job for entry in self.catalogue["workflow"] if entry["path"] == path
                            for job in entry["job"] if job["id"] == GATE_JOB]
@@ -5119,8 +5129,9 @@ class MergeGroupGateTests(unittest.TestCase):
 
     def test_the_gate_action_asks_merge_hold_at_t_and_runs_on_any_doubt(self):
         self.assertEqual(set(self.action["inputs"]), {"workflow"})
-        self.assertEqual(self.action["outputs"]["run"]["value"], "${{ steps.decide.outputs.run }}")
-        base, decide = self.action["runs"]["steps"]
+        self.assertEqual(self.action["outputs"]["run"]["value"],
+                         "${{ steps.decide.outputs.run || steps.repeat.outputs.run }}")
+        base, decide, repeat = self.action["runs"]["steps"]
         self.assertEqual((base["id"], base["uses"], base["with"]), ("base", "./.github/actions/trusted-base", {
             "event-name": "${{ github.event_name }}",
             "merge-group-base-sha": "${{ github.event.merge_group.base_sha }}"}))
@@ -5131,8 +5142,15 @@ class MergeGroupGateTests(unittest.TestCase):
             "MERGE_GROUP_HEAD_REF": "${{ github.event.merge_group.head_ref }}",
             "MERGE_GROUP_BASE_REF": "${{ github.event.merge_group.base_ref }}",
             "MERGE_GROUP_BASE_SHA": "${{ github.event.merge_group.base_sha }}"})
-        for step in (base, decide):
-            for key in ("if", "continue-on-error", "working-directory"):
+        # Each event has its own question; the answer of main never decides about a queue commit.
+        self.assertEqual([step["if"] for step in (base, decide, repeat)], [
+            "${{ github.event_name == 'merge_group' }}", "${{ github.event_name == 'merge_group' }}",
+            "${{ github.event_name == 'push' }}"])
+        self.assertEqual((repeat["id"], repeat["run"], repeat["env"]), (
+            "repeat", "python3 -B tools/main_repeat.py gate",
+            {"WORKFLOW": "${{ inputs.workflow }}", "GH_TOKEN": "${{ github.token }}"}))
+        for step in (base, decide, repeat):
+            for key in ("continue-on-error", "working-directory"):
                 self.assertNotIn(key, step)
         self.assertNotIn("${{", decide["run"])
         self.assertIn('python3 -B -I - "$RUNNER_TEMP/merge-hold-base/merge_hold.py"', decide["run"])

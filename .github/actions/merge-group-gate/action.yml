@@ -7,26 +7,30 @@ description: >-
   out. Only an explicit True gives run=false. Any doubt gives run=true: an older
   merge_hold.py without merge_group_skip (this change itself in the queue), an
   error, or any other answer. A failed step fails the job, and the jobs wired below
-  it then run as well.
+  it then run as well. On a push to main, tools/main_repeat.py gives run=false only
+  with proof that the queue passed the same jobs on the same commit
+  (ADR-CI-MAIN-REPEATS-20261223).
 inputs:
   workflow:
     description: Repository-relative path of the calling workflow (.github/workflows/<name>.yml).
     required: true
 outputs:
   run:
-    description: "'false' when merge-hold leaves the workflow out of this queue commit, else 'true'."
-    value: ${{ steps.decide.outputs.run }}
+    description: "'false' when the jobs may skip, else 'true'."
+    value: ${{ steps.decide.outputs.run || steps.repeat.outputs.run }}
 runs:
   using: composite
   steps:
     - name: Load merge-hold and the selector from the trusted base
       id: base
+      if: ${{ github.event_name == 'merge_group' }}
       uses: ./.github/actions/trusted-base
       with:
         event-name: ${{ github.event_name }}
         merge-group-base-sha: ${{ github.event.merge_group.base_sha }}
     - name: Ask merge-hold whether this workflow is left out
       id: decide
+      if: ${{ github.event_name == 'merge_group' }}
       shell: bash
       env:
         WORKFLOW: ${{ inputs.workflow }}
@@ -62,3 +66,11 @@ runs:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
             output.write(f"run={run}\n")
         PY
+    - name: Ask whether the queue passed these jobs on this commit
+      id: repeat
+      if: ${{ github.event_name == 'push' }}
+      shell: bash
+      env:
+        WORKFLOW: ${{ inputs.workflow }}
+        GH_TOKEN: ${{ github.token }}
+      run: python3 -B tools/main_repeat.py gate

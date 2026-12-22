@@ -20,26 +20,24 @@ pub mod op {
     /// only renames: that version replaces the current one, and the older
     /// versions stay.
     pub const SAVE: u8 = 4;
-    /// `part`, `offset` -> `total` and data. Start at offset 0.
+    /// `part`, `offset` -> `total` and data. Start at offset 0. `version` = 0,
+    /// or the content revision of an older version.
     pub const READ: u8 = 5;
     /// data = one whole word in any case -> `total` is 1 when found, else 0.
     pub const SEARCH: u8 = 6;
     /// `version` = content revision the user chose -> new `handle`, `revision`.
-    /// Needs a matching APPROVE_RESTORE.
+    /// Needs a matching ASK that the user allowed. Any attempt uses that up.
     pub const RESTORE: u8 = 8;
     pub const CLOSE: u8 = 9;
     /// Close the key session. Only a new service instance can continue.
     pub const LOCK: u8 = 10;
-    /// Shell only, after the user confirmed: `object`, its current `revision`
-    /// and the `version` to restore. One attempt uses it up.
-    pub const APPROVE_RESTORE: u8 = 11;
     /// RESTORE for a project that cannot be opened, because its current version
     /// is damaged or not authentic: `object`, its current `revision` and the
     /// `version` to restore -> `handle`, new `revision`. `Invalid` when the
-    /// project does open. Needs a matching APPROVE_RESTORE directly before it,
-    /// given while no project was open.
+    /// project does open. Needs a matching ASK that the user allowed, like
+    /// RESTORE, and no open project.
     pub const RECOVER: u8 = 13;
-    /// Client or shell: `object` -> `part` = its `state`, `revision`, `version`
+    /// `object` -> `part` = its `state`, `revision`, `version`
     /// = content revision, `total` = stored bytes, data = `Listed` and the
     /// authenticated name. No name means that this project is damaged.
     /// When no object is `FREE`, emptying the trash makes room.
@@ -52,6 +50,39 @@ pub mod op {
     pub const PURGE: u8 = 17;
     /// `object` in the trash, its `revision` -> `handle`, new `revision`.
     pub const UNTRASH: u8 = 18;
+    /// Have the trusted shell ask the user. `part` = one of `ask`, and
+    /// `version` as in the request that follows, or 0 for an export. A restore
+    /// or export names the open project by its `handle`, a recovery names
+    /// `object` and `revision` -> `total` = number of the question. It does not
+    /// wait. `Busy` while the last one has no answer, `NotApproved` without a
+    /// shell. The shell limits how often a client can ask.
+    pub const ASK: u8 = 19;
+    /// `total` = number of the question -> `part` = its `outcome`. An allowed
+    /// export is reported once.
+    pub const ASKED: u8 = 20;
+    /// Service to shell, without a reply: `part` = one of `ask`, or 0 when
+    /// question `total` no longer stands. `object`, `revision`, `version` and
+    /// `offset` = how many saves that version lies back. data = the
+    /// authenticated name, or nothing when it could not be verified. The same
+    /// number may come again and is the same question.
+    pub const QUESTION: u8 = 21;
+    /// Shell to service, without a reply: `total` = number of the question,
+    /// `part` = its `outcome`.
+    pub const ANSWER: u8 = 22;
+}
+/// What the user is asked to allow.
+pub mod ask {
+    pub const RESTORE: u8 = 1;
+    pub const RECOVER: u8 = 2;
+    /// A copy without encryption, which the client writes itself.
+    pub const EXPORT: u8 = 3;
+}
+pub mod outcome {
+    pub const WAITING: u8 = 0;
+    pub const ALLOWED: u8 = 1;
+    pub const REFUSED: u8 = 2;
+    /// Not answered, already used, or no longer about the current version.
+    pub const WITHDRAWN: u8 = 3;
 }
 /// What LIST found.
 pub mod state {
@@ -92,7 +123,7 @@ pub enum Status {
     /// The save may or may not have been stored. Open the project to find out.
     Uncertain = 12,
     Unavailable = 13,
-    /// The user has not confirmed exactly this request in the trusted shell.
+    /// The user has not allowed exactly this request in the trusted shell.
     NotApproved = 14,
     /// The object already holds a project, or one in the trash.
     Occupied = 15,
@@ -146,6 +177,8 @@ const RANGE: u8 = 8;
 const VERSION: u8 = 16;
 const BODY: u8 = 32;
 const REVISION: u8 = 64;
+/// `total` is a number and `offset` stays zero.
+const NUMBER: u8 = 128;
 fn fields(op: u8) -> Option<u8> {
     Some(match op {
         op::OPEN => OBJECT,
@@ -153,13 +186,16 @@ fn fields(op: u8) -> Option<u8> {
         op::PUT => HANDLE | PART | RANGE | BODY,
         op::SAVE => HANDLE | BODY,
         op::CLOSE => HANDLE,
-        op::READ => HANDLE | PART | RANGE,
+        op::READ => HANDLE | PART | RANGE | VERSION,
         op::SEARCH => HANDLE | BODY,
         op::RESTORE => HANDLE | VERSION,
         op::LOCK => 0,
-        op::APPROVE_RESTORE | op::RECOVER => OBJECT | REVISION | VERSION,
+        op::RECOVER => OBJECT | REVISION | VERSION,
         op::LIST => OBJECT,
         op::TRASH | op::PURGE | op::UNTRASH => OBJECT | REVISION,
+        op::ASK => PART | HANDLE | OBJECT | VERSION,
+        op::ASKED => NUMBER,
+        op::ANSWER => PART | NUMBER,
         _ => return None,
     })
 }
@@ -245,7 +281,8 @@ impl Header {
             && allowed(HANDLE | REVISION, self.revision == 0)
             && allowed(OBJECT, self.object == 0)
             && allowed(PART, self.part == 0)
-            && allowed(RANGE, self.total == 0 && self.offset == 0)
+            && allowed(RANGE | NUMBER, self.total == 0)
+            && allowed(RANGE, self.offset == 0)
             && allowed(VERSION, self.version == 0)
             && allowed(BODY, frame.len() == HEADER)
     }

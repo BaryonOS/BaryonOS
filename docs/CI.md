@@ -37,7 +37,8 @@ execution result.
 | PR opened, changed or reopened, including drafts | Required `host-quality` and `qemu-smoke`; applicable specialist workflows also run |
 | Draft PR marked ready for review | No rerun of the same source |
 | Interim push to a draft PR with `[skip ci]` in the head commit message | No workflow runs; the required checks stay unreported, so the PR cannot merge |
-| Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here |
+| Push to main | Required checks on the integrated source; specialist workflows skip only documentation and project metadata, so tooling-metadata changes skipped on the PR run here. The workflows with a merge-group gate leave out their jobs when the queue passed the same jobs on this commit ([ADR-CI-MAIN-REPEATS-20261223](decisions/ADR-CI-MAIN-REPEATS-20261223.md)); a commit without that proof runs everything |
+| Nightly at 01:17 UTC, and by hand before a release (`main-round.yml`, optional commit SHA) | The full round: everything left out on the newest `main` commit runs there. A failure opens or updates the issue "Full test round on main failed" with the landings since the last round that passed |
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
 | `pages-publish.yml` started by hand | From `main`: checks, packs and publishes `docs/pages` of one commit of `main`, and compares the live site with it. From another branch: only a package to look at. Not switched on yet (ADR-CI-PAGES-PUBLISH-20261222) |
@@ -78,9 +79,11 @@ Superseded PR runs are cancelled through the existing concurrency groups.
 The SMP workflow also protects the running main run; this does not guarantee
 that every queued intermediate commit is executed separately.
 
-The component matrix was reduced from 16 to **14 jobs**, with at most four
-running concurrently so that the matrix does not occupy all capacity needed
-by the other gates. `ui/native` is already checked in full in
+The component matrix was reduced from 16 to 14 jobs at that time and has 20
+today. They all start at once, for pull requests, merge groups and `main`:
+until 22 December 2026 at most four ran at the same time, and with busy
+runners each round of these short jobs then waited for a runner again.
+`ui/native` is already checked in full in
 `native-display-input.yml`. `artifact-store-core` has its own workflow, now
 also with the scalar freestanding build flags from the former matrix entry.
 No component test or native test case was removed for this change.
@@ -260,6 +263,13 @@ resolved and the branch had to be up to date. The required number of
 approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
+
+GitHub applies the rule on review conversations when a pull request enters
+the merge queue, not afterwards. `merge-hold` therefore reads the
+conversations of the pull request of a merge group again, after all other
+gates have finished, and fails when one is open. The review bot needs about
+five minutes after a pull request is marked ready: wait for its check, answer
+and resolve its remarks, and only then queue.
 
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the

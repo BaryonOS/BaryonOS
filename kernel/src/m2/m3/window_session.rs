@@ -325,10 +325,7 @@ fn runtime() -> &'static mut Runtime {
     unsafe { &mut *ptr::addr_of_mut!(RUNTIME) }
 }
 fn fail(reason: &[u8]) -> ! {
-    serial::write(b"WINDOW:FAIL:");
-    serial::write(reason);
-    serial::write(b"\n");
-    serial::exit(0x11)
+    serial::fail_in(b"WINDOW", reason)
 }
 fn require(ok: bool, reason: &[u8]) {
     if !ok {
@@ -1682,6 +1679,8 @@ pub(super) fn poll(s: &mut State) {
         // SAFETY: Terminal path on the only CPU; power::off requires IF=0 so
         // nothing runs between its PM1 read and write.
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) };
+        #[cfg(feature = "automatic-reset")]
+        crate::m2::session::end(boot_protocol::session::State::Ordered, b"");
         if r.restart_intent {
             crate::m2::power::reset();
         }

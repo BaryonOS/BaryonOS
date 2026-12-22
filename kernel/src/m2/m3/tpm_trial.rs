@@ -264,6 +264,8 @@ fn end(confirmed: bool, step: Step) -> Step {
     }
     // Called with IF=0. Storage is crash-consistent; a machine without a reset
     // register powers off, and one without either keeps an unconfirmed trial.
+    #[cfg(feature = "automatic-reset")]
+    crate::m2::session::end(boot_protocol::session::State::Failed, b"UNHEALTHY_TRIAL");
     crate::m2::power::reset();
     crate::m2::power::off();
     step

@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 44
+revision = 46
 
 [policy]
 mode = "select"
@@ -204,8 +204,8 @@ evidence = ["services/image-codec/vendor/zune-jpeg-0.5.16-rc3/src/decoder.rs:366
 [[crate_escape]]
 crate = "crates/capability-core"
 when = "root"
-inputs = ["kernel/src/m2/m3/window_retirement.rs", "kernel/src/m2/m3/wait.rs"]
-evidence = ["crates/capability-core/tests/window_retirement.rs:3", "crates/capability-core/tests/native_wait.rs:3"]
+inputs = ["kernel/src/m2/m3/window_retirement.rs", "kernel/src/m2/m3/wait.rs", "kernel/src/m2/m3/image_fixture.rs", "kernel/src/m2/m3/desktop_gate.rs", "kernel/src/m2/m3/network_tx.rs"]
+evidence = ["crates/capability-core/tests/window_retirement.rs:3", "crates/capability-core/tests/native_wait.rs:3", "crates/capability-core/tests/native_image_fixture.rs:3", "crates/capability-core/tests/native_desktop_gate.rs:2", "crates/capability-core/tests/native_network_tx.rs:2"]
 
 [[crate_escape]]
 crate = "services/net-stack"
@@ -227,6 +227,12 @@ crate = "crates/update-core"
 when = "always"
 inputs = ["tools/update-keys/**"]
 evidence = ["crates/update-core/src/test_policy.rs:7", "crates/update-core/tests/key_policy.rs:10"]
+
+[[crate_escape]]
+crate = "drivers/tpm-crb"
+when = "root"
+inputs = ["crates/update-core/src/trial_tpm.rs"]
+evidence = ["drivers/tpm-crb/tests/codec.rs:12", "drivers/tpm-crb/tests/event_log.rs:7"]
 
 [[crate_escape]]
 crate = "tools/update-tool"
@@ -295,7 +301,7 @@ granularity = "job"
 events = ["pull_request", "merge_group", "push", "workflow_dispatch"]
 obligation = [{ cite = "crates/AGENTS.md:3", anchor = "(`app-management-quality.yml`, `artifact-store-quality.yml`)" }, { cite = "tests/test_ci_workflows.py:2685", anchor = "(\"artifact-store-quality.yml\", \"artifact-store-core\", \"artifact-store-core\")" }]
 trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/**", ".github/actions/**", "crates/artifact-store-core/**", ".github/workflows/artifact-store-quality.yml"] }
-trigger.push = { branches = ["main"], paths = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/**", ".github/actions/**", "crates/artifact-store-core/**", ".github/workflows/artifact-store-quality.yml"] }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
 trigger.merge_group = { types = ["checks_requested"] }
 
 [[workflow.job]]
@@ -303,7 +309,7 @@ id = "merge-group-gate"
 name = "artifact-store-quality merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -459,7 +465,6 @@ name = "component-quality (${{ matrix.component }})"
 class = "rwa"
 activation = "automatic"
 timeout_minutes = 15
-max_parallel = 4
 evidence = []
 
 [[workflow.job.variant]]
@@ -637,7 +642,7 @@ id = "merge-group-gate"
 name = "entropy-keys merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -771,7 +776,7 @@ id = "merge-group-gate"
 name = "milestone-acceptance merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -808,7 +813,7 @@ id = "merge-group-gate"
 name = "nas-core merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -867,7 +872,7 @@ id = "merge-group-gate"
 name = "native-display-input merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -896,7 +901,7 @@ id = "merge-group-gate"
 name = "native-foundation merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -936,7 +941,7 @@ id = "merge-group-gate"
 name = "native-hid-input merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -967,7 +972,7 @@ id = "merge-group-gate"
 name = "native-hw-inventory merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -996,7 +1001,7 @@ id = "merge-group-gate"
 name = "native-power merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1035,7 +1040,7 @@ id = "merge-group-gate"
 name = "native-rtc merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1064,7 +1069,7 @@ id = "merge-group-gate"
 name = "native-smp merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1284,7 +1289,7 @@ id = "merge-group-gate"
 name = "native-system merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1325,7 +1330,7 @@ id = "merge-group-gate"
 name = "native-window-session merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1413,7 +1418,7 @@ id = "merge-group-gate"
 name = "native-xhci merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1444,7 +1449,7 @@ id = "merge-group-gate"
 name = "net-broker-quality merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1653,7 +1658,7 @@ id = "merge-group-gate"
 name = "process-management merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1731,7 +1736,7 @@ id = "merge-group-gate"
 name = "resource-pressure merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1784,7 +1789,7 @@ id = "merge-group-gate"
 name = "signed-updates merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1835,7 +1840,7 @@ id = "merge-group-gate"
 name = "storage-resilience merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
@@ -1865,7 +1870,7 @@ id = "merge-group-gate"
 name = "volume-acceptance merge-group gate"
 class = "operational"
 activation = "automatic"
-condition = "${{ github.event_name == 'merge_group' }}"
+condition = "${{ github.event_name == 'merge_group' || github.event_name == 'push' }}"
 timeout_minutes = 20
 evidence = []
 
