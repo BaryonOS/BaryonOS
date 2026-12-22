@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "2c4a06f1cd1a9ad5623ab4f1c1d066e5c23d0e23",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/journey-reduced-fade",
+  "task": "Keep the opacity fade of the prototype journey entrances in Reduced",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The journey entrances of the browser prototype lost their fade in Reduced; they now fade with opacity only for 140 ms, as ADR-MOTION-PROFILES-20261222 allows. Browser prototype only, no native evidence."
+}

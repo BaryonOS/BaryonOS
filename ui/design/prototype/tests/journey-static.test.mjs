@@ -39,6 +39,22 @@ test('no colour literal in journey.css, index.html, sweep.html or journey script
   }
 })
 
+test('Reduced keeps a fade for every entrance that has one, and stops what only moves (ADR-MOTION-PROFILES-20261222)', () => {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const frames = Object.fromEntries([...plain.matchAll(/@keyframes (jr-[\w-]+) \{(.*)\}/g)].map((m) => [m[1], m[2]]));
+  const used = [...plain.matchAll(/([^{}]+)\{[^{}]*?animation: (jr-[\w-]+) /g)].map((m) => [m[1].trim().match(/\.jr-[\w-]+(?=[^.]*$)/)[0], m[2]]);
+  const reduced = plain.split('\n').filter((l) => /data-motion="(full|reduce)"/.test(l) && l.includes('!important'));
+  const has = (name, rule) => reduced.filter((l) => l.includes(name) && l.includes(rule)).length;
+  assert.ok(used.length >= 6);
+  for (const [name, key] of used) {
+    if (name === '.jr-converge') continue; // the boot, whose duration is 0 ms in Reduced
+    const fades = /opacity: 0/.test(frames[key]);
+    // once for the device preference, once for the choice in the system
+    assert.equal(has(name, 'animation-name: ds-fade'), fades ? 2 : 0, name);
+    assert.equal(has(name, 'animation-duration: 0s'), fades ? 0 : 2, name);
+  }
+});
+
 test('every var(--x) in journey.css is defined in tokens.css, components.css or journey.css', () => {
   const defs = new Set()
   for (const src of [rd('../system/tokens.css'), rd('../system/components.css'), css]) for (const m of src.matchAll(/(--[\w-]+)\s*:/g)) defs.add(m[1])
