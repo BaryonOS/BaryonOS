@@ -1,6 +1,6 @@
 # ADR-BYUF-PROJECT-PROFILE-20261222 — Native test profile for protected projects
 
-**Status:** Accepted by Builder for the TEST profile on 22 December 2026. The product profile needs the conditions below.
+**Status:** Proposed by Builder on 22 December 2026, for independent review with the implementation. It covers the TEST profile only. The product profile needs the conditions below.
 
 **Decision:** `test-window-session-projects` runs the project service of [ADR-BYUF-PROJECT-SERVICE-20261222](https://github.com/BaryonOS/BaryonOS/pull/1519) next to the networked desktop. It fixes how the process is connected and how its keys survive a power-off. Product images contain none of it.
 
