@@ -338,6 +338,21 @@ fn versions_collections_and_content_search_say_they_are_not_available() {
     });
 }
 
+#[test]
+fn the_list_says_where_a_new_file_goes() {
+    shown(|ui, _| {
+        assert_eq!(ui.view().status, Status::ProtectedNamesVisible);
+        for id in [SemanticId::Heading, SemanticId::MaterialList] {
+            assert_eq!(label(ui, id).as_deref(), Some(UI.fs_protected));
+        }
+        act(ui, SemanticId::CollectionFilter);
+        ui.choose_filter(0).unwrap();
+        for id in [SemanticId::Heading, SemanticId::MaterialList] {
+            assert_eq!(label(ui, id).as_deref(), Some(UI.files));
+            assert_eq!(ui.view().status, Status::Ready);
+        }
+    });
+}
 fn overlap(a: Rect, b: Rect) -> bool {
     a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }

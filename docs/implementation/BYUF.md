@@ -156,6 +156,8 @@ release acceptance retain their separate evidence requirements.
   keep working. Versions, groups and search in the text are not available for
   protected files yet. The name keeps its suffix and has at most 27 bytes
   before it.
+  **Open gap:** the name is stored outside the encryption and stays readable
+  on the disk. Files says so with the list of protected files.
 - The service does not export. Files writes the exported copy itself after the
   user confirmed in the shell. That confirmation is a conscious choice by the
   user. It is no barrier against a compromised Files while a project is open,

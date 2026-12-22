@@ -1046,6 +1046,7 @@ fn every_status() -> impl Iterator<Item = Status> {
         Status::PreviewUnavailable,
         Status::SearchNamesOnly,
         Status::ProtectedNamesOnly,
+        Status::ProtectedNamesVisible,
         Status::NotForProtected,
         Status::CollectionSavedAssignmentFailed,
         Status::InputLost,
