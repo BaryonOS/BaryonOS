@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "c5124cc4443445c97d1fb9a0fb14069a985047ca",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/signed-desktop",
+  "task": "Start the product desktop from the signed update store (B03 P2)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The product desktop image starts from a TEST-signed release slot and, when that slot is damaged, from a recovery slot, on virtual machines without a TPM. The desktop does not install updates yet, and the release image still starts an unsigned kernel."
+}
