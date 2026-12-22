@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "8b12b98e2c5c540ca5c168ced950894bc68b5d64",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/reduced-motion-140",
+  "task": "Three motion profiles, and a fade of at most 140 ms in Reduced",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Owner decision of 22 December 2026 recorded in ADR-MOTION-PROFILES-20261222 and applied to PRODUCT-SPEC, DESIGN-SYSTEM, the design tokens and the design-system components. No criterion or acceptance requirement gains points: this is a design rule and token change, with no native runtime evidence."
+}

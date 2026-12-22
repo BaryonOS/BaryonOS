@@ -9,6 +9,9 @@ Lines marked † were re-read for this document; the others come from a
 read-only source survey of the same commit and are to be re-read by whoever
 implements against them.
 
+The contract between the sign-in screen, the authentication service and this
+lock path is in [SIGN-IN-CONTRACT](SIGN-IN-CONTRACT.md) (22 December 2026).
+
 Consumers: H05-T5c slice 2 (the Q3 key-erasure SUSPEND gate, H05-T5d) and,
 through the unlock ordering, slice 4 (the Q1 fresh-generation block re-grant,
 T5f). Related decisions: ADR-043 (Key Service), ADR-051 and

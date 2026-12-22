@@ -164,6 +164,31 @@ fn failed_commit_poisons_flush_and_later_writes() {
     );
 }
 
+/// Nothing was uploaded, so the next save may try again.
+#[test]
+fn a_failed_lookup_and_a_full_volume_leave_later_writes_alone() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    media.client.transport.fail_read = true;
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Err(MediaError::Io));
+    media.client.transport.fail_read = false;
+    assert_eq!(media.flush(), Ok(()));
+    // Other records of two chunks, without earlier versions, fill the pool.
+    let last = (18..)
+        .take_while(|&object| {
+            let length = 2 * volume_core::CHUNK;
+            let reply = media
+                .client
+                .write_reply(object, 0, b"other", length, |_, buffer| buffer.fill(1));
+            matches!(reply, Ok(reply) if Status::from_code(reply.status.into()) == Status::Ok)
+        })
+        .last()
+        .unwrap();
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Err(MediaError::Full));
+    assert_eq!(media.flush(), Ok(()));
+    media.client.delete(last, 1).unwrap();
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Ok(()));
+}
+
 #[test]
 fn domains_are_independent_and_foreign_objects_refused() {
     let mut a = media(0);

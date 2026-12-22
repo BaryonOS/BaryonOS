@@ -1,4 +1,4 @@
-//! Host-only conversion consumer. Not a native Nieuw OS executable.
+//! Host-only conversion consumer. Not a native Baryon OS executable.
 use nieuw_os_image_export::{convert, MAX_INPUT_BYTES, MAX_OUTPUT_BYTES};
 use std::io::{self, Read, Write};
 

@@ -37,7 +37,8 @@ const SERVICES: &[Service] = &[
 const _: () = assert!(SERVICES.is_empty() || !cfg!(feature = "process-memory"));
 
 /// Process handles for init, one word per table entry; zero without an entry.
-const INIT_SERVICE: u64 = 656;
+/// Words 592 to 664 belong to the protected projects (window_projects.rs).
+const INIT_SERVICE: u64 = 672;
 
 #[derive(Clone, Copy)]
 struct Life {

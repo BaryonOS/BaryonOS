@@ -120,13 +120,13 @@ impl<T: Transport> VolumeMedia<T> {
         if self.poisoned {
             return Err(MediaError::Io);
         }
-        self.poisoned = true;
         let object = self.object(slot);
         let expected = match self.client.stat(object) {
             Ok(stat) => stat.revision,
             Err((Status::NotFound, revision)) => revision,
             Err(_) => return Err(MediaError::Io),
         };
+        self.poisoned = true;
         let begin = self.client.next_request_id();
         let result =
             self.client
@@ -154,6 +154,8 @@ impl<T: Transport> VolumeMedia<T> {
         // Best effort when an upload might still be staged.
         let _ = self.client.abort(object, expected, begin);
         Err(if matches!(status, Status::Full | Status::Quota) {
+            // A refused upload published nothing.
+            self.poisoned = false;
             MediaError::Full
         } else {
             MediaError::Io
@@ -196,11 +198,7 @@ impl<T: Transport> SettingsMedia for VolumeMedia<T> {
 
     fn write(&mut self, slot: usize, data: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
         match self.save(slot, data) {
-            Err(MediaError::Full) if self.make_room() => {
-                // A refused upload published nothing.
-                self.poisoned = false;
-                self.save(slot, data)
-            }
+            Err(MediaError::Full) if self.make_room() => self.save(slot, data),
             result => result,
         }
     }

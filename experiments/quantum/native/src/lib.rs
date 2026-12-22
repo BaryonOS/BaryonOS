@@ -1,4 +1,4 @@
-//! Bounded adapter for the unchanged qsim-core on Nieuw OS.
+//! Bounded adapter for the unchanged qsim-core on Baryon OS.
 //!
 //! This module owns no syscall, device, clock, network, or storage authority.
 //! The freestanding probe supplies the allocator and cooperative control.

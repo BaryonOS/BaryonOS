@@ -78,6 +78,10 @@ pub fn adopt(info: &BootInfo) {
         WATCHDOG.store(handoff.watchdog, Relaxed);
         watch(SLOW_START);
     }
+    if handoff.watchdog == 0 {
+        // A failure still restarts the machine; a complete hang does not.
+        serial::write(b"SESSION:NO_WATCHDOG\n");
+    }
     let mut line = Line::new();
     line.push(b"SESSION:RESTARTS=")
         .decimal(handoff.current.restarts.into())
