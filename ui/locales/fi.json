@@ -214,7 +214,7 @@
    "status": "machine-translated"
   },
   "fs_input_lost": {
-   "text": "Syöte katosi. Tekstisi pysyy avoinna.",
+   "text": "Syöttö keskeytyi. Tekstisi pysyy avoinna.",
    "source": "611dc686",
    "status": "machine-translated"
   },
@@ -229,7 +229,7 @@
    "status": "machine-translated"
   },
   "fs_protected_project": {
-   "text": "Tiedostot ei voi vielä avata tai palauttaa tätä projektia.",
+   "text": "Tiedostot-sovellus ei voi vielä avata tai palauttaa tätä projektia.",
    "source": "c9fb7f26",
    "status": "machine-translated"
   },
@@ -254,7 +254,7 @@
    "status": "machine-translated"
   },
   "fs_protected_unavailable": {
-   "text": "Suojatut tiedostot eivät ole käytettävissä. Muut tiedostot toimivat.",
+   "text": "Suojatut tiedostot eivät ole käytettävissä. Muut tiedostot toimivat edelleen.",
    "source": "a9382c2f",
    "status": "machine-translated"
   },
@@ -264,7 +264,7 @@
    "status": "machine-translated"
   },
   "fs_protected_full": {
-   "text": "Suojatulle tiedostolle ei ole tilaa. Tyhjennä sen Äskettäin poistetut.",
+   "text": "Suojatulle tiedostolle ei ole tilaa. Tyhjennä suojattujen tiedostojen Äskettäin poistetut.",
    "source": "a7217d81",
    "status": "machine-translated"
   },
@@ -319,7 +319,7 @@
    "status": "machine-translated"
   },
   "fs_access_denied": {
-   "text": "Ei oikeutta tähän asiakirjaan. Mitään ei muutettu.",
+   "text": "Ei käyttöoikeutta tähän asiakirjaan. Mitään ei muutettu.",
    "source": "6ac283ba",
    "status": "machine-translated"
   },
@@ -389,7 +389,7 @@
    "status": "machine-translated"
   },
   "fs_input_lost_compact": {
-   "text": "Syöte katosi. Teksti auki.",
+   "text": "Syöttö keskeytyi. Teksti auki.",
    "source": "a7f93632",
    "status": "machine-translated"
   },
@@ -419,7 +419,7 @@
    "status": "machine-translated"
   },
   "fs_protected_unavailable_compact": {
-   "text": "Suojatut tiedostot eivät käytettävissä.",
+   "text": "Suojatut tiedostot eivät ole käytettävissä.",
    "source": "b14297d7",
    "status": "machine-translated"
   },
@@ -464,7 +464,7 @@
    "status": "machine-translated"
   },
   "fs_storage_closed_compact": {
-   "text": "Tallennustila irrotettu. Teksti auki.",
+   "text": "Tallennusyhteys katkesi. Teksti auki.",
    "source": "64381593",
    "status": "machine-translated"
   },
@@ -484,7 +484,7 @@
    "status": "machine-translated"
   },
   "fs_access_denied_compact": {
-   "text": "Ei oikeutta. Mitään ei muutettu.",
+   "text": "Ei käyttöoikeutta. Mitään ei muutettu.",
    "source": "cbd88ef2",
    "status": "machine-translated"
   },
@@ -759,7 +759,7 @@
    "status": "machine-translated"
   },
   "fs_purge_short": {
-   "text": "Poista lopullisesti",
+   "text": "Poista pysyvästi",
    "source": "42b4896d",
    "status": "machine-translated"
   },
@@ -999,7 +999,7 @@
    "status": "machine-translated"
   },
   "browse": {
-   "text": "Näytä kaikki tiedostot, kohdistamattomat asiakirjat tai projekti.",
+   "text": "Näytä kaikki tiedostot, projekteihin kuulumattomat asiakirjat tai projekti.",
    "source": "82f03d3d",
    "status": "machine-translated"
   },
@@ -1129,7 +1129,7 @@
    "status": "machine-translated"
   },
   "switch_open": {
-   "text": "Avaa ikkuna",
+   "text": "Avoin ikkuna",
    "source": "14fc93d0",
    "status": "machine-translated"
   },
@@ -1344,7 +1344,7 @@
    "status": "machine-translated"
   },
   "fingerprint_missing": {
-   "text": "Sormenjälki · tunnistinta ei ole",
+   "text": "Sormenjälki · tunnistinta ei ole käytettävissä",
    "source": "88e02894",
    "status": "machine-translated"
   },
@@ -1429,7 +1429,7 @@
    "status": "machine-translated"
   },
   "single_language": {
-   "text": "Kieli ja syöttö ovat kiinteät tässä koontiversiossa.",
+   "text": "Kieli ja syöttö ovat kiinteät tässä versiossa.",
    "source": "effa35a8",
    "status": "machine-translated"
   },
@@ -1479,7 +1479,7 @@
    "status": "machine-translated"
   },
   "setup_unavailable": {
-   "text": "Profiilin luonti ei ole käytettävissä tässä koontiversiossa.",
+   "text": "Profiilin luonti ei ole käytettävissä tässä versiossa.",
    "source": "7bf68e78",
    "status": "machine-translated"
   },
@@ -2089,7 +2089,7 @@
    "status": "machine-translated"
   },
   "unsaved": {
-   "text": "Ei tallenneta uudelleenkäynnistyksen yli.",
+   "text": "Ei säily uudelleenkäynnistyksen jälkeen.",
    "source": "341361fd",
    "status": "machine-translated"
   },
@@ -2139,12 +2139,12 @@
    "status": "machine-translated"
   },
   "move_left": {
-   "text": "Siirrä vasemmalle",
+   "text": "Siirry vasemmalle",
    "source": "6c94221e",
    "status": "machine-translated"
   },
   "move_right": {
-   "text": "Siirrä oikealle",
+   "text": "Siirry oikealle",
    "source": "8d60decd",
    "status": "machine-translated"
   },

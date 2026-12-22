@@ -94,12 +94,12 @@
    "status": "machine-translated"
   },
   "next": {
-   "text": "Ab: nächste oder aktuelle Eingabe",
+   "text": "Nach unten: nächste oder aktuelle Eingabe",
    "source": "a03da9cc",
    "status": "machine-translated"
   },
   "previous": {
-   "text": "Auf: vorherige Rechnung",
+   "text": "Nach oben: vorherige Rechnung",
    "source": "68bc14a1",
    "status": "machine-translated"
   },
@@ -189,7 +189,7 @@
    "status": "machine-translated"
   },
   "fs_restore_refresh_failed": {
-   "text": "Wiederhergestellt, aber Neuladen fehlgeschlagen. Bearbeite diese alte Ansicht nicht.",
+   "text": "Wiederherstellung gespeichert, aber Neuladen fehlgeschlagen. Bearbeite diese alte Ansicht nicht.",
    "source": "c0e60f8f",
    "status": "machine-translated"
   },
@@ -214,7 +214,7 @@
    "status": "machine-translated"
   },
   "fs_input_lost": {
-   "text": "Eingabe verloren. Dein Text bleibt geöffnet.",
+   "text": "Eingabe unterbrochen. Dein Text bleibt geöffnet.",
    "source": "611dc686",
    "status": "machine-translated"
   },
@@ -229,7 +229,7 @@
    "status": "machine-translated"
   },
   "fs_protected_project": {
-   "text": "Dateien kann dieses Projekt noch nicht öffnen oder wiederherstellen.",
+   "text": "Die App Dateien kann dieses Projekt noch nicht öffnen oder wiederherstellen.",
    "source": "c9fb7f26",
    "status": "machine-translated"
   },
@@ -264,7 +264,7 @@
    "status": "machine-translated"
   },
   "fs_protected_full": {
-   "text": "Kein Platz für eine geschützte Datei. Leere dort Zuletzt gelöscht.",
+   "text": "Kein Platz für eine geschützte Datei. Leere Zuletzt gelöscht unter Geschützte Dateien.",
    "source": "a7217d81",
    "status": "machine-translated"
   },
@@ -304,7 +304,7 @@
    "status": "machine-translated"
   },
   "fs_storage_uncertain": {
-   "text": "Speichern unsicher. Der Text bleibt geöffnet.",
+   "text": "Speichern ungewiss. Der Text bleibt geöffnet.",
    "source": "afc3860c",
    "status": "machine-translated"
   },
@@ -389,7 +389,7 @@
    "status": "machine-translated"
   },
   "fs_input_lost_compact": {
-   "text": "Eingabe verloren. Text offen.",
+   "text": "Eingabe unterbrochen. Text offen.",
    "source": "a7f93632",
    "status": "machine-translated"
   },
@@ -999,7 +999,7 @@
    "status": "machine-translated"
   },
   "browse": {
-   "text": "Zeige alle Dateien, nicht zugeordnete Dokumente oder ein Projekt.",
+   "text": "Alle Dateien, nicht zugeordnete Dokumente oder ein Projekt ansehen.",
    "source": "82f03d3d",
    "status": "machine-translated"
   },
@@ -1009,7 +1009,7 @@
    "status": "machine-translated"
   },
   "open_files": {
-   "text": "Öffne Dateien, um deine Bibliothek zu laden.",
+   "text": "Öffne die App Dateien, um deine Bibliothek zu laden.",
    "source": "3ce7ec68",
    "status": "machine-translated"
   },
@@ -1129,7 +1129,7 @@
    "status": "machine-translated"
   },
   "switch_open": {
-   "text": "Fenster öffnen",
+   "text": "Offenes Fenster",
    "source": "14fc93d0",
    "status": "machine-translated"
   },
@@ -1219,7 +1219,7 @@
    "status": "machine-translated"
   },
   "internet_unverified": {
-   "text": "Der Internetzugang wurde nicht überprüft.",
+   "text": "Der Internetzugang wurde nicht bestätigt.",
    "source": "9c18d887",
    "status": "machine-translated"
   },
@@ -1429,7 +1429,7 @@
    "status": "machine-translated"
   },
   "single_language": {
-   "text": "Sprache und Eingabe sind in diesem Build festgelegt.",
+   "text": "Sprache und Eingabe sind in dieser Version festgelegt.",
    "source": "effa35a8",
    "status": "machine-translated"
   },
@@ -1479,7 +1479,7 @@
    "status": "machine-translated"
   },
   "setup_unavailable": {
-   "text": "Profile können in diesem Build nicht erstellt werden.",
+   "text": "Profile können in dieser Version nicht erstellt werden.",
    "source": "7bf68e78",
    "status": "machine-translated"
   },
@@ -1614,12 +1614,12 @@
    "status": "machine-translated"
   },
   "move_hint": {
-   "text": "Verschieben · Pfeile 16 px · Umschalt+Pfeile 1 px · Enter behält · Esc bricht ab",
+   "text": "Verschieben · Pfeile 16 px · Umschalt+Pfeile 1 px · Enter übernimmt · Esc bricht ab",
    "source": "fee82110",
    "status": "machine-translated"
   },
   "move_hint_short": {
-   "text": "Verschieben · Enter behält · Esc bricht ab",
+   "text": "Verschieben · Enter übernimmt · Esc bricht ab",
    "source": "3c4871ff",
    "status": "machine-translated"
   },
