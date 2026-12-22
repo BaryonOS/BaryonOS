@@ -248,3 +248,113 @@ A phase starts when its measured cost is known: messages per operation, processo
 time, latency at p95 and p99, throughput and energy, with and without the IOMMU.
 A driver that is new, such as a physical network or storage driver, follows the
 rules from its first version and is not first built into the kernel structure.
+
+### What each driver gives up and keeps
+
+Proposal of 22 December 2026 for the kernel owner, who decides the technical form.
+Source: reading of main `d7ece1559`; nothing was run. "Kernel keeps" is the part that
+no driver process may do. "Already split" names what the present code offers.
+
+| Driver | Already split | Moves to the driver process | Kernel keeps | Client |
+|---|---|---|---|---|
+| Network | Kernel broker with send, completion, receive and link state for one owner; parsing is in the network service | Queues, descriptors, link handling | Lease, reset, DMA pool, translation | Network service |
+| USB controller | Kernel fixture; the input service already receives raw reports | Controller rings, enumeration, report transfer | As above | Input service; storage and audio over USB later, each with its own channel |
+| Audio | Kernel transport fixture; a broker process submits sound in test profiles | Streams, buffers, position | As above | Audio broker, which mixes and holds the permission |
+| Block | Kernel broker with a sector range per grant | Queues, requests, flush | As above, and the ranges as far as described below | Volume service |
+| Graphics hardware | No driver. The display uses the frame buffer of the firmware | Everything except the lease | As above, and the firmware frame buffer as a fallback where the hardware leaves it usable | Compositor |
+| PS/2 | Kernel driver; decoding is in the input service | Nothing, see below | Both ports | Input service |
+
+Two rows differ from the general pattern:
+
+- **PS/2 stays in the kernel.** It has no DMA. Its commands go through two I/O
+  ports. The processor can grant a port, not a single command, and a program with
+  free access to both can disable input. The driver is a small polled state machine.
+  "USB and input" in phase 2 therefore means USB.
+- **A block driver is trusted for its whole device.** The kernel checks the sector
+  range today. Once a process builds the requests, the kernel cannot see the
+  sectors, and an IOMMU limits memory, not sectors. A faulty driver could then
+  write to a release slot, a recovery copy or another partition. Phase 4 therefore
+  also waits for storage that detects such changes: verified release and recovery
+  images at start, and authenticated user data. Until then the range check stays
+  in the kernel.
+
+### The interface
+
+One interface serves all drivers. It extends the lease model; it is not a second one.
+
+| Operation | Who starts it | Rule |
+|---|---|---|
+| Map registers | Kernel, from the service table | Only whole pages that hold registers of this device and no interrupt table. If a page holds both, the kernel performs the access |
+| Map buffers | Kernel, before the process starts | One fixed pool, visible to the driver and, through the IOMMU, to the device. Addresses in the pool are offsets |
+| Start the device | Driver asks, kernel does | Bus mastering goes on only after the domain is active and read back |
+| Wait | Driver | One call that ends on a device event, a client message or a deadline |
+| Configuration space, bus mastering, interrupt routing | Kernel only | A driver has no call for them |
+| Reset | Kernel | Works without help from the driver: bus mastering off and read back, mapping removed and invalidation completed, then the reset of the device family |
+| Release | Kernel, at process end | Part of `Engine::exit`, in the order of the [contract](../implementation/SERVICE-STATE-CONTRACT.md#rules) |
+
+The first driver process requires an active domain and does not start without one.
+Without a domain the driver stays in the kernel as it is today, under the policy of
+the hardware profile. A driver process on a machine without an IOMMU needs its own decision, because its
+device would need physical addresses, which rule 3 keeps out of the driver.
+
+The client side keeps the operations that exist now: for the network send,
+completion, receive and link state, with a ticket per request. The transport under
+them changes from a kernel call to a channel, so the network service keeps its logic.
+
+Open technical choices, for the kernel owner:
+
+| Choice | Why it matters | Proposal |
+|---|---|---|
+| Moving data between driver and client | A message carries 256 bytes and a network frame up to 1514, so a frame would take six messages | Kernel-checked shared buffers owned by the client, with messages for control only. Measure both forms first |
+| Device events | The product kernel polls devices; it routes no device interrupt | Start with a wait that ends at the timer tick. Interrupts come later and need remapping |
+| Which driver goes first | The four VirtIO drivers refuse a device that asks for translated addresses (`ACCESS_PLATFORM`), so they cannot show DMA isolation today | Write the e1000e driver, the next physical network step in [HARDWARE-TARGETS](HARDWARE-TARGETS.md), as a process from its first version. VirtIO network stays in the kernel as the test route until the measurements are known |
+| VirtIO behind an IOMMU | The specification requires translated addresses when the feature is accepted ([VirtIO 1.3, section 6](https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html)) | Only if a VirtIO driver moves |
+
+### When a driver fails
+
+The driver follows the service contract: same limits, new process, new channels,
+nothing copied from old memory. The service above it is not replaced with it.
+
+| Event | Kernel | Client sees |
+|---|---|---|
+| Driver exits or faults | Resets the device, ends the lease, starts a new driver with a new lease | Requests that could have changed something are `Unknown`, others an error |
+| Driver hangs | The same, after the hang signs of the contract. A device that is slow is not a hang of the driver | As above |
+| Device reports an error | The driver resets its own queues. If that does not help, it asks for a kernel reset, which counts as an attempt | An error, then service again |
+| Reset is not acknowledged | The device goes to quarantine: bus mastering off, buffers never reused, address stays claimed until a restart of the system | "Not available", with the reason |
+| Device uses an address outside its pool | The IOMMU blocks it. The kernel stops the device, records the fault and replaces the driver, which counts as an attempt | As above |
+| Device disappears | The lease ends without a reset. A device that returns gets a new lease and a new generation | "Disconnected" |
+| Limit reached | Driver stays off, system is limited | Function is absent, everything else works |
+
+Without an IOMMU the fifth row does not exist: the fault is not seen, and memory may
+already be damaged. The kernel then cannot claim that the rest of the system is
+intact, and the [isolation table](#what-isolation-may-be-claimed) applies. Under
+[the interface](#the-interface) no driver process starts on such a machine, so this
+case concerns a driver that is still in the kernel.
+
+Effect for each client:
+
+| Driver | During the replacement | Kept | Lost |
+|---|---|---|---|
+| Network | Link down, then link up with a new epoch. The network service withdraws and renews its address on this event today. It stops itself on a device error, which has to become the same event first | Service, settings | Frames in flight and open connections, as at a link loss now |
+| USB | Input service releases all held keys and buttons, then enumerates again | Focus, text | Key presses during the gap |
+| Audio | Silence, then the stream continues from the reported position | Stream and volume in the broker | Sound that was already queued |
+| Block | No new requests. The volume service checks unknown writes by reading, as in the contract | Drafts, durable data | Nothing that was confirmed as durable |
+| Graphics hardware | Compositor draws again from its own scene, on the firmware frame buffer if it is still usable | Windows, session | One or more frames |
+
+Input needs one more rule. A driver that carries the keyboard sees passwords. It
+gets no storage, network or display right, and its reports go to one receiver.
+The key combination for recovery must also work while that driver is being replaced;
+a second route that does not depend on USB is needed for that.
+
+### Before a driver moves
+
+1. The lease model is connected to real mapping, bus mastering and reset for that
+   device, not only to the test fixture.
+2. A driver process can be replaced: network is the first service in the contract
+   order, and its driver follows it.
+3. The kernel can reset the device without the driver, shown by a test in which the
+   driver process is stopped with a request in flight.
+4. The costs named above are measured for the old and the new form on the same machine.
+5. These cases pass natively: exit, fault and hang with a request in flight; reset
+   without acknowledgement; an address outside the pool; use of an old lease; device
+   removed; limit reached; and the next driver unable to read data left by the last.
