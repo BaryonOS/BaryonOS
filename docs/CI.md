@@ -262,6 +262,13 @@ approvals was zero. CodeRabbit can still block merging through a submitted
 `CHANGES_REQUESTED` review or an open review conversation; a green
 `CodeRabbit` check only means that the review task has finished.
 
+GitHub applies the rule on review conversations when a pull request enters
+the merge queue, not afterwards. `merge-hold` therefore reads the
+conversations of the pull request of a merge group again, after all other
+gates have finished, and fails when one is open. The review bot needs about
+five minutes after a pull request is marked ready: wait for its check, answer
+and resolve its remarks, and only then queue.
+
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the
 summary. `auto_approvals.enabled: false` prevents new automatic rejections
