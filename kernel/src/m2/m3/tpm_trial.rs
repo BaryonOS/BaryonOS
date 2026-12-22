@@ -1,0 +1,270 @@
+//! The kernel side of a trial release (B03 REL-05 sections 7.5 and 9;
+//! ADR-B03-KERNEL-TRIAL-CONFIRM-20261222).
+//!
+//! The loader hands over the binding of the trial in BootInfo. Once the desktop
+//! has been healthy for `HOLD`, the kernel writes `CONFIRM` one time and closes
+//! the window (PCR 13 `SEAL`). A desktop that is not healthy at `DEADLINE` gets
+//! only the `SEAL` and a reset, and the loader counts the attempt.
+//!
+//! No process has a call or a handle for this. The kernel reads the readiness
+//! words of its own pinned service slots; the binding never comes from ring 3.
+use super::{codec, fail, fault, print_number, serial, Runtime, Step};
+use boot_protocol::trial::{
+    TrialHandoff, CONFIRM_INDEX, DIGEST_SEAL, HEALTH_LIST_DESKTOP, TRIAL_OFFSET, TRIAL_SIZE,
+};
+use boot_protocol::BootInfo;
+use codec::{Auth, NvIndex, Password, PolicySession, Request, Response};
+use core::ptr;
+use nieuw_os_tpm_crb::transport::{Fault, Poll, Ticket};
+
+/// 100 Hz ticks: the desktop stays healthy this long before it is confirmed.
+const HOLD: u64 = 1_000;
+/// From the start of the session (section 9.2).
+const DEADLINE: u64 = 12_000;
+const PCR_PHASE: u8 = 13;
+const CC_NV_WRITE: u32 = 0x137;
+
+#[derive(Clone, Copy)]
+enum State {
+    Watching {
+        healthy_since: Option<u64>,
+    },
+    Decided(bool),
+    /// The one use of this boot has started; nothing leads back.
+    Used(bool),
+}
+
+/// The command whose response is awaited (K1 to K4).
+#[derive(Clone, Copy)]
+pub enum Stage {
+    Session,
+    Pcr(PolicySession),
+    Command(PolicySession),
+    Write(PolicySession),
+    /// A refused step left the session loaded.
+    Flush,
+    Seal,
+    Read,
+    /// The result is known; the locality is on its way back.
+    Release,
+}
+
+static mut TRIAL: Option<(TrialHandoff, State)> = None;
+
+fn trial() -> &'static mut Option<(TrialHandoff, State)> {
+    // SAFETY: Written by `take` during single-CPU bootstrap and afterwards used
+    // only from the kernel's session and TPM polls, with IF=0 and the kernel
+    // held; no borrow outlives one of those calls.
+    unsafe { &mut *ptr::addr_of_mut!(TRIAL) }
+}
+
+/// Copy the loader's record during bootstrap.
+pub fn take(info: &BootInfo) {
+    let address = info.bootinfo_start + TRIAL_OFFSET;
+    // SAFETY: BootInfo validation established a retained, identity-mapped
+    // one-page handoff; the record lies within it (checked in boot-protocol) and
+    // is copied by value before parsing. Every other boot left these bytes zero.
+    let bytes = unsafe { ptr::read_unaligned(address as *const [u8; TRIAL_SIZE]) };
+    let Some(record) = TrialHandoff::decode(&bytes) else {
+        return;
+    };
+    print_number(b"UPDATE:TRIAL:ATTEMPT:", u64::from(record.attempt));
+    if record.health_list != HEALTH_LIST_DESKTOP {
+        serial::write(b"UPDATE:TRIAL:HEALTH_LIST_MISMATCH\n");
+        return;
+    }
+    *trial() = Some((
+        record,
+        State::Watching {
+            healthy_since: None,
+        },
+    ));
+}
+
+/// One health sample per tick from the session.
+pub fn observe(now: u64, healthy: bool) {
+    let Some((_, state)) = trial() else { return };
+    let State::Watching { healthy_since } = *state else {
+        return;
+    };
+    let since = healthy.then(|| healthy_since.unwrap_or(now));
+    *state = if since.is_some_and(|since| now - since >= HOLD) {
+        State::Decided(true)
+    } else if now >= DEADLINE && !healthy {
+        State::Decided(false)
+    } else {
+        State::Watching {
+            healthy_since: since,
+        }
+    };
+}
+
+pub(super) fn decided() -> bool {
+    matches!(trial(), Some((_, State::Decided(_))))
+}
+
+/// The verdict and what `CONFIRM` must hold.
+fn verdict() -> (bool, [u8; 64]) {
+    match trial() {
+        Some((record, State::Decided(healthy) | State::Used(healthy))) => {
+            (*healthy, record.confirmation())
+        }
+        _ => fail(b"TRIAL_STATE"),
+    }
+}
+
+pub(super) fn begin(r: &mut Runtime, now: u64, deadline: u64) -> Step {
+    let (healthy, _) = verdict();
+    if let Some((_, state)) = trial() {
+        *state = State::Used(healthy);
+    }
+    if !healthy {
+        serial::write(b"UPDATE:TRIAL:UNHEALTHY\n");
+    }
+    if !matches!(r.step, Step::Ready) {
+        return end(false, r.step);
+    }
+    match r.transport.acquire(now, deadline) {
+        Ok(ticket) => Step::TrialAcquire(ticket),
+        Err(error) => end(false, fault(error)),
+    }
+}
+
+/// A fault while the locality was requested: nothing was written.
+pub(super) fn unavailable(step: Step) -> Step {
+    end(false, step)
+}
+
+pub(super) fn first(r: &mut Runtime, now: u64, deadline: u64) -> Step {
+    let (healthy, record) = verdict();
+    if !healthy {
+        return seal(r, now, deadline);
+    }
+    // An unsalted, unbound policy session has no key: its nonce protects nothing
+    // and needs no entropy. The policy is the PCR value and the command.
+    let nonce_caller = &record[32..48];
+    let request = Request::StartPolicySession { nonce_caller };
+    submit(r, request, Stage::Session, now, deadline)
+}
+
+/// K3. After it no policy session of this boot can satisfy `CONFIRM`.
+fn seal(r: &mut Runtime, now: u64, deadline: u64) -> Step {
+    let request = Request::PcrExtend {
+        pcr: PCR_PHASE,
+        auth: empty(),
+        digest: &DIGEST_SEAL,
+    };
+    submit(r, request, Stage::Seal, now, deadline)
+}
+
+pub(super) fn advance(
+    r: &mut Runtime,
+    ticket: Ticket,
+    stage: Stage,
+    now: u64,
+    deadline: u64,
+) -> Step {
+    if matches!(stage, Stage::Release) {
+        return match r.transport.poll_released(ticket, now) {
+            Ok(true) => Step::Ready,
+            Ok(false) => Step::Trial(ticket, stage),
+            Err(error) => fault(error),
+        };
+    }
+    let response = match r.transport.poll(ticket, now) {
+        Ok(Poll::Pending) => return Step::Trial(ticket, stage),
+        Ok(Poll::Complete(response)) => Some(response),
+        // The TPM refused the command; the transport stays usable.
+        Err(error) if matches!(error.fault, Fault::Tpm(_)) => None,
+        // The outcome of a write is unknown. It is not sent again: the loader
+        // reads `CONFIRM` at the next boot.
+        Err(error) => return end(false, fault(error)),
+    };
+    let (healthy, record) = verdict();
+    let index = NvIndex::new(CONFIRM_INDEX).unwrap_or_else(|_| fail(b"ENCODE"));
+    let (request, next) = match (stage, response) {
+        (Stage::Session, Some(Response::Session { handle, .. })) => (
+            Request::PolicyPcr {
+                session: handle,
+                pcr: PCR_PHASE,
+            },
+            Stage::Pcr(handle),
+        ),
+        (Stage::Pcr(session), Some(Response::Empty)) => (
+            Request::PolicyCommandCode {
+                session,
+                code: CC_NV_WRITE,
+            },
+            Stage::Command(session),
+        ),
+        (Stage::Command(session), Some(Response::Empty)) => (
+            Request::NvWrite {
+                index,
+                auth: Auth::Policy(session),
+                data: &record,
+                offset: 0,
+            },
+            Stage::Write(session),
+        ),
+        // Written, or no session was made: close the window.
+        (Stage::Write(_), Some(_)) | (Stage::Session | Stage::Flush, _) => {
+            return seal(r, now, deadline)
+        }
+        // Refused: only a successful write ends the session by itself.
+        (Stage::Pcr(session) | Stage::Command(session) | Stage::Write(session), _) => {
+            (Request::FlushContext { session }, Stage::Flush)
+        }
+        (Stage::Seal, Some(Response::Empty)) if healthy => (
+            Request::NvRead {
+                index,
+                auth: empty(),
+                size: 64,
+                offset: 0,
+            },
+            Stage::Read,
+        ),
+        (Stage::Seal | Stage::Read | Stage::Release, response) => {
+            let confirmed = matches!(
+                (stage, response),
+                (Stage::Read, Some(Response::Data { len: 64, bytes })) if bytes[..64] == record
+            );
+            let step = match r.transport.release(now, deadline) {
+                Ok(ticket) => Step::Trial(ticket, Stage::Release),
+                Err(error) => fault(error),
+            };
+            return end(confirmed, step);
+        }
+    };
+    submit(r, request, next, now, deadline)
+}
+
+fn empty() -> Password<'static> {
+    Password::new(&[]).unwrap_or_else(|_| fail(b"ENCODE"))
+}
+
+fn submit(r: &mut Runtime, request: Request, next: Stage, now: u64, deadline: u64) -> Step {
+    let mut bytes = [0u8; codec::MAX_COMMAND];
+    let command = codec::encode(request, &mut bytes).unwrap_or_else(|_| fail(b"ENCODE"));
+    match r.transport.execute(&command, now, deadline, 10) {
+        Ok(ticket) => Step::Trial(ticket, next),
+        Err(error) => end(false, fault(error)),
+    }
+}
+
+/// Report the result. An unhealthy trial ends the boot here.
+fn end(confirmed: bool, step: Step) -> Step {
+    let (healthy, _) = verdict();
+    if healthy {
+        serial::write(if confirmed {
+            b"UPDATE:TRIAL:CONFIRMED\n"
+        } else {
+            b"UPDATE:TRIAL:CONFIRM_UNKNOWN\n"
+        });
+        return step;
+    }
+    // Called with IF=0. Storage is crash-consistent; a machine without a reset
+    // register powers off, and one without either keeps an unconfirmed trial.
+    crate::m2::power::reset();
+    crate::m2::power::off();
+    step
+}

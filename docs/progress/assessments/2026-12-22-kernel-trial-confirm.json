@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "ccc3237f4412a9736fa241277a840a0129e856c3",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/trial-confirm",
+  "task": "Let the desktop kernel confirm or refuse its own trial (B03 REL-05 S7)",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. On an enrolled software TPM the desktop starts as an update, closes and resets an attempt whose volume cannot be served, confirms the next healthy attempt, and the loader makes it final. The installer for updates, the C6, C8 and C9 cases with the kernel, a watchdog and a physical TPM are open."
+}

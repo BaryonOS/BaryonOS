@@ -359,7 +359,7 @@ SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_clea
 
 def observe(tpm):
     """Public facts only: PERMANENT, the DA lockout counter, the HAUTH, LREC, ANCHOR0 and update index
-    public areas, digests of the records and the public counters in full."""
+    public areas, digests of the LREC and ANCHOR records, and the public update records and counters in full."""
     facts = {"permanent": tpm.property(PT_PERMANENT),
              "lockout_counter": tpm.property(PT_LOCKOUT_COUNTER)}
     for label, index in (("hauth", HAUTH), ("lrec", LREC), ("anchor", ANCHOR0)):
