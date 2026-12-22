@@ -17,6 +17,7 @@
 - **No account for free apps.** Browsing, installing, updating and removing a free app works without a store account.
 - **Local first.** Installed apps, their permissions and the proof of a purchase work without a connection. An app does not stop because the store is unreachable.
 - **No commercial tracking, advertising or dark patterns.** The order of a list has a visible reason. A paid position does not exist. Refusing or cancelling takes no more steps than accepting.
+- **Prices without advertising.** An ordinary price reduction is visible at the app. Price filters, a wish list and a price watch that the user turns on are allowed. There is no section for offers, no sponsored result, no commercial profile and no commercial message that the user did not ask for.
 - **Installation grants nothing.** Source, signature, purchase and review never give an app access to files, devices or the network. Each permission stays a separate choice.
 - **European principles.** Providers and data locations in the European Union have preference. Haven shares only the data that a purchase needs, with the parties that need it.
 - **Payments stay off.** No build takes, reserves or pays out real money until a legal, a financial and a privacy review have passed and the project owner has activated payments. Before that, only test money in an isolated environment is allowed. The interface says that it is a test.
@@ -61,6 +62,7 @@ Each row needs the native release image, success and failure cases, and evidence
 | HV-07 | Only a verified user can review, and can change or remove the review. | Copied proof, repeated review, identity shown without consent |
 | HV-08 | A developer sees sales and payouts without data that identifies buyers. | Refund after a payout, closed developer account |
 | HV-09 | Network evidence shows no tracking, and no connection outside the action of the user and the signed catalogue. | Third-party content in a description or image |
+| HV-10 | A price watch that the user turned on reports a lower price. Without it, no message about prices appears. | Watch turned off, no connection, app withdrawn |
 
 HV-04, HV-06 and HV-08 use test money until payments are active.
 

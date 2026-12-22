@@ -397,9 +397,16 @@ The links below give the required success and failure cases.
 #### Haven profile
 
 [ADR-HAVEN-STORE-20261222](decisions/ADR-HAVEN-STORE-20261222.md#acceptance) adds the
-rows HV-01 to HV-09 for Haven as a complete app store. HV-01 covers the managed
+rows HV-01 to HV-10 for Haven as a complete app store. HV-01 covers the managed
 source of FR-A11 and FR-A12. The other rows belong to a later release profile and
 do not change the scope of this release. All rows are open and need native evidence.
+
+#### System lifecycle profile
+
+[ADR-SYSTEM-LIFECYCLE-20261222](decisions/ADR-SYSTEM-LIFECYCLE-20261222.md#acceptance)
+adds the rows LC-01 to LC-10 for installation, onboarding, start, recovery, local AI,
+activities, motion and disposal. They extend the FR rows that they name. The FR rows
+stay the contract of this release. All rows are open and need native evidence.
 
 #### Product tasks and privacy defaults
 

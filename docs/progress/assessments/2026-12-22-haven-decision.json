@@ -3,7 +3,7 @@
   "source_commit": "14ea7a88677d51fdad9a26372bd3e64acf54dc91",
   "assessment_basis": "parent_commit",
   "branch": "builder/haven-decision",
-  "task": "Record the owner decision on Haven as a complete app store",
+  "task": "Record the owner decisions on Haven, the system lifecycle and the resumption of activities",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Documentation only: scope, conditions, reuse, order and nine acceptance rows for Haven. No row is implemented, and payments stay off until a legal, a financial and a privacy review have passed."
+  "summary": "49/100 unchanged. Documentation only: ten acceptance rows for Haven and ten for the system lifecycle, with their conditions and the reuse of existing parts. No row is implemented, and payments stay off until a legal, a financial and a privacy review have passed."
 }

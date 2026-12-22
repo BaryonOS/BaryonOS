@@ -22,6 +22,8 @@ A booting prototype, a useful experimental OS, and a maintainable daily-use oper
 
 Haven, the app store, starts inside the applications track with free apps from one managed source. Developers, reviews, family roles and purchases follow in a later release profile outside the 100 points ([ADR-HAVEN-STORE-20261222](decisions/ADR-HAVEN-STORE-20261222.md)).
 
+The product design covers the whole system lifecycle: installation, onboarding, start, sign-in, updates, recovery, motion and the resumption of activities ([ADR-SYSTEM-LIFECYCLE-20261222](decisions/ADR-SYSTEM-LIFECYCLE-20261222.md)). The logic behind these parts is built now with plain screens, and the design follows.
+
 The tracks can progress in parallel. Milestone numbers are technical phases, not percentage steps: M6 does not mean 60% complete, and a successful demo does not imply release readiness.
 
 ## Technical milestones
