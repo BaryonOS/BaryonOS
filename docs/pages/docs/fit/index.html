@@ -4,15 +4,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A direct suitability guide for curious visitors, testers, contributors and daily-use seekers.">
+  <meta name="description" content="Who the project is useful for today, who should wait, and what the licence allows.">
   <link rel="canonical" href="https://baryonos.org/docs/fit/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/fit/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/fit/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/docs/fit/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/docs/fit/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/docs/fit/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/docs/fit/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Is Baryon OS for me? · Baryon OS Docs">
-  <meta property="og:description" content="A direct suitability guide for curious visitors, testers, contributors and daily-use seekers.">
+  <meta property="og:description" content="Who the project is useful for today, who should wait, and what the licence allows.">
   <meta property="og:url" content="https://baryonos.org/docs/fit/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -34,7 +44,7 @@
       <nav aria-label="Primary navigation">
         <ul class="nav-list">
           <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="page">Docs</a></li>
+          <li><a href="/docs/" aria-current="true">Docs</a></li>
           <li><a href="/status/">Status</a></li>
           <li><a href="/contribute/">Contribute</a></li>
           <li class="nav-search">
@@ -48,12 +58,13 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li><a href="#languages">English</a></li>
         </ul>
       </nav>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -63,26 +74,26 @@
       <div class="wrap guide-intro">
         <p class="breadcrumb"><a href="/docs/">Docs</a><span aria-hidden="true">/</span>Is Baryon OS for me?</p>
         <h1 id="guide-title">Is Baryon OS for me?</h1>
-        <p class="lead">A direct suitability guide for curious visitors, testers, contributors and daily-use seekers.</p>
+        <p class="lead">Who the project is useful for today, who should wait, and what the licence allows.</p>
       </div>
     </section>
     <div class="wrap guide-layout">
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>Who is the project useful for today?</h2>
-        <p>Baryon OS is useful today for people who want to follow or contribute to operating-system research, inspect an independently developed Rust kernel, or run bounded experiments in QEMU. The repository documents design decisions, source-bound evidence and open limitations in public.</p>
+        <p>Baryon OS is useful today for people who want to follow operating-system research, read the source of an independently developed Rust kernel, or give feedback on it. Building or running it, including in QEMU, requires a written licence from the project owner, and code from outside the project is not accepted yet. The repository documents design decisions, source-bound evidence and open limitations in public.</p>
 
         <h2>Who should wait?</h2>
         <p>Anyone looking for a daily-use desktop, a supported installer, guaranteed application compatibility or protection for sensitive production data should wait. There is no supported release, physical support matrix, maintenance commitment or complete end-to-end product acceptance. A visible desktop or passing subsystem test does not change that boundary.</p>
 
         <h2>What is the intended future user experience?</h2>
-        <p>The product goal is a familiar, polished desktop with local accounts, understandable app permissions, reliable storage, normal internet access and optional encrypted synchronization to explicitly paired storage. Material keeps documents and their access rights independent from any one app. Local AI is intended to work on-device. These are product requirements under active development, not promises that every function already works.</p>
+        <p>The product goal is a familiar, polished desktop with local accounts, understandable app permissions, reliable storage, normal internet access and optional encrypted synchronisation to explicitly paired storage. Material keeps documents and their access rights independent from any one app. Local AI is intended to work on-device. These are product requirements under active development, not promises that every function already works.</p>
 
         <h2>How can a decision be made responsibly?</h2>
         <ol class="guide-steps">
           <li>Read <a href="/status/">Status</a> for the current readiness boundary.</li>
           <li>Review <a href="/docs/capabilities/">planned capabilities</a> for the intended product scope.</li>
           <li>Check <a href="/docs/hardware/">hardware and release readiness</a> for what is not supported.</li>
-          <li>If the research scope still fits, use the isolated <a href="/docs/try/">QEMU route</a> or choose a <a href="/contribute/">contribution path</a>.</li>
+          <li>If the research scope still fits, read about <a href="/docs/try/">the development build</a> and its licence condition, or choose a <a href="/contribute/">way to give feedback</a>.</li>
         </ol>
 
         <div class="guide-links">
@@ -99,6 +110,7 @@
           <li class="guide-topic-heading">Decide if it fits</li>
           <li><a href="/docs/project/">About Baryon OS</a></li>
           <li><a href="/docs/mission/">Mission and vision</a></li>
+          <li><a href="/docs/independence/">European independence</a></li>
           <li><a href="/docs/fit/" aria-current="page">Is Baryon OS for me?</a></li>
           <li><a href="/docs/capabilities/">Planned capabilities</a></li>
           <li><a href="/docs/choices/">Why these choices?</a></li>
@@ -121,6 +133,15 @@
         <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+      </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/docs/fit/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/docs/fit/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/docs/fit/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/docs/fit/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/docs/fit/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
       </div>
     </div>
   </footer>

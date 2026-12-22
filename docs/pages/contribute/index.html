@@ -4,15 +4,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Help through questions, product feedback, reproducible reports, documentation, testing or code.">
+  <meta name="description" content="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet.">
   <link rel="canonical" href="https://baryonos.org/contribute/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/contribute/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/contribute/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/contribute/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/contribute/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/contribute/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/contribute/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Contribute · Baryon OS">
-  <meta property="og:description" content="Help through questions, product feedback, reproducible reports, documentation, testing or code.">
+  <meta property="og:description" content="Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet.">
   <meta property="og:url" content="https://baryonos.org/contribute/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -47,12 +57,13 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li><a href="#languages">English</a></li>
         </ul>
       </nav>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -62,19 +73,19 @@
       <div class="wrap guide-intro">
         <p class="breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span>Contribute</p>
         <h1 id="guide-title">Contribute</h1>
-        <p class="lead">Help through questions, product feedback, reproducible reports, documentation, testing or code.</p>
+        <p class="lead">Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet.</p>
       </div>
     </section>
     <div class="wrap standalone-layout">
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>Choose the kind of contribution</h2>
-        <p>Baryon OS welcomes bounded, evidence-oriented contributions. A useful contribution can improve a confusing explanation, describe a reproducible defect, test an accessibility assumption or implement one agreed system step.</p>
+        <p>Baryon OS welcomes questions, feedback and evidence-oriented reports. A useful report can point out a confusing explanation, describe a reproducible defect or describe an accessibility problem. Changes to the repository itself are not accepted yet; the section on proposing code gives the reason.</p>
 
         <h2>Ask, discuss or improve the product direction</h2>
-        <p>Use <a href="https://github.com/BaryonOS/BaryonOS/discussions">GitHub Discussions</a> for questions, product ideas and accessibility feedback. Describe the task, the confusing behavior and the outcome that would help. Search for an existing topic first so related evidence stays together.</p>
+        <p>Use <a href="https://github.com/BaryonOS/BaryonOS/discussions">GitHub Discussions</a> for questions, product ideas and accessibility feedback. Describe the task, the confusing behaviour and the outcome that would help. Search for an existing topic first so related evidence stays together.</p>
 
         <h2>Report a defect or documentation problem</h2>
-        <p>Use the <a href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">issue forms</a> for a reproducible defect, documentation correction or bounded implementation proposal. Include the exact source version, environment, steps, observed result and expected result. Do not present host or simulated behavior as native OS evidence.</p>
+        <p>Use the <a href="https://github.com/BaryonOS/BaryonOS/issues/new/choose">issue forms</a> for a reproducible defect, documentation correction or bounded implementation proposal. Include the exact source version, environment, steps, observed result and expected result. Do not present host or simulated behaviour as native OS evidence.</p>
 
         <h2>Propose code</h2>
         <p>Changes to the repository from people other than the project owner are not accepted until contributor terms are published; the <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licensing terms</a> state this. Questions, defect reports and feedback remain welcome through the routes above. The working method below applies once those terms exist.</p>
@@ -85,7 +96,7 @@
         <p>Send exploitable details through <a href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">GitHub Private Vulnerability Reporting</a>. Do not place vulnerability details, secrets or real user data in a public issue, discussion, pull request or test log.</p>
 
         <h2>Check licensing before reuse</h2>
-        <p>Baryon OS is proprietary, source-available software and is not open source. The source can be read and forked on GitHub. Any other use, including building, running, modifying or redistributing it, requires a written licence from the project owner. Versions of the listed project files published before the licensing transition of 16 December 2026 remain available under MPL-2.0 on their own terms. Third-party components keep their own terms, and no right to the Baryon OS name or marks is granted.</p>
+        <p>Baryon OS is proprietary, source-available software and is not open source. The source can be read and forked on GitHub. Any other use, including building, running, modifying or redistributing it, requires a written licence from the project owner. Versions of project files that were listed in MPL-2.0-FILES.txt or carried an MPL-2.0 notice, and that were published before the licensing transition of 16 December 2026, remain available under MPL-2.0 on their own terms. Third-party components keep their own terms, and no right to the Baryon OS name or marks is granted.</p>
         <div class="guide-links">
           <a href="/docs/workflow/">Development workflow <span aria-hidden="true">→</span></a>
           <a href="/docs/repository/">Repository guide <span aria-hidden="true">→</span></a>
@@ -113,6 +124,15 @@
         <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+      </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/contribute/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/contribute/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/contribute/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/contribute/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/contribute/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
       </div>
     </div>
   </footer>

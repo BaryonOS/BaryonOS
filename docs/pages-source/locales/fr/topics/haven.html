@@ -1,0 +1,36 @@
+<!-- source: 1b247b50 status: ai-verified -->
+<h2>Qu’est-ce que Haven ?</h2>
+<p>Haven est la boutique d’applications et l’environnement de distribution prévus pour Baryon OS, destinés aux applications du projet comme aux développeurs externes. Haven prolonge la conception existante des paquets, des sources, de l’installation, des autorisations et des mises à jour, sans ajouter de deuxième format de paquet ni de deuxième système d’autorisations.</p>
+<p><strong class="status-mark" data-status="planned">État : prévu.</strong> La décision a été acceptée le 22 décembre 2026. Aucune boutique native n’existe encore, et un prototype de la conception dans un navigateur ne prouve pas que la boutique fonctionne. Les applications gratuites issues d’une seule source gérée viennent en premier ; les développeurs externes, les avis, les fonctions familiales et les achats suivront après la première version professionnelle publiée.</p>
+
+<h2>Quelles règles sont fixées ?</h2>
+<p>La décision fixe les règles suivantes pour la conception :</p>
+<ul>
+  <li><strong>Pas de compte pour les applications gratuites.</strong> Parcourir la boutique et installer, mettre à jour ou supprimer une application gratuite est possible sans compte de boutique.</li>
+  <li><strong>Priorité au local.</strong> Les applications installées et leurs autorisations fonctionnent sans connexion. Une application ne s’arrête pas parce que la boutique est injoignable.</li>
+  <li><strong>L’installation n’accorde rien.</strong> La source, la signature et l’examen ne donnent jamais à une application l’accès aux fichiers, aux appareils ou au réseau. Chaque autorisation reste un choix distinct.</li>
+  <li><strong>Ni publicité ni pistage commercial.</strong> L’ordre d’une liste a une raison visible. Il n’y a ni position payante, ni résultat sponsorisé, ni profil commercial de l’utilisateur. Refuser ou annuler ne demande pas plus d’étapes qu’accepter.</li>
+  <li><strong>Des avis d’utilisateurs de l’application.</strong> Seul un utilisateur vérifié d’une application peut donner un avis sur celle-ci.</li>
+</ul>
+
+<h2>Haven accepte-t-il les paiements ?</h2>
+<p>Non. La conception couvre les applications payantes, les achats pouvant être restaurés ou remboursés, un plafond de dépenses et l’approbation d’un achat par un adulte au sein d’une famille. Aucune version compilée ne traite d’argent réel, et aucune fonction d’achat n’existe. La décision n’autorise que de l’argent fictif, dans un environnement isolé et avec la mention qu’il s’agit d’un test, jusqu’à ce que les examens juridiques, financiers et relatifs à la confidentialité aient abouti favorablement et que le propriétaire du projet active les paiements.</p>
+
+<h2>Qu’est-ce qui existe aujourd’hui ?</h2>
+<p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Le dépôt contient les éléments que Haven est censé réutiliser, sous forme de bibliothèques testées sur un ordinateur de développement :</p>
+<ul>
+  <li>un format de paquet dont les métadonnées portent deux signatures, l’une classique et l’autre post-quantique ;</li>
+  <li>un registre des sources d’applications et des clés de développeurs, avec rotation et révocation ;</li>
+  <li>une bibliothèque de gestion des applications avec un catalogue, une transaction et un journal.</li>
+</ul>
+<p>La limite est l’intégration. L’enregistrement durable des sources, un service d’installation natif, la boutique elle-même, le lancement, depuis la boutique, d’une application installée, ainsi que l’examen ou la révocation des autorisations par application dans Paramètres ne sont pas réalisés.</p>
+
+<h2>Quel est le lien entre les mises à jour du système et Haven ?</h2>
+<p>Elles restent séparées. Les mises à jour du système passent par le magasin de mises à jour signées, pour lequel il existe des preuves acceptées dans une machine virtuelle et qui ne fait pas partie de Haven.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-HAVEN-STORE-20261222.md">Compte rendu de la décision sur Haven <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Format de paquet <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Applications et autorisations <span aria-hidden="true">→</span></a>
+  <a href="/docs/packages/">Paquets et mises à jour <span aria-hidden="true">→</span></a>
+</div>

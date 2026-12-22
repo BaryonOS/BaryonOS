@@ -3,7 +3,7 @@
 //! unchanged: old mappings never move and cleanup still detaches brokers first.
 //!
 //! OSDev: Page Frame Allocation, W001461, revision30500: virtual contiguity does
-//! not require physical contiguity. Nieuw OS retains its existing frame owner,
+//! not require physical contiguity. Baryon OS retains its existing frame owner,
 //! W^X and USER_QUOTA model; this adds no host allocator or alternate kernel.
 use super::super::paging::MapPlan;
 use super::*;

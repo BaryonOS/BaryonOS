@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "27192c2bb8fbdef3b374f417bfcdc7dc308bb665",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-versions",
+  "task": "Show and restore older versions of protected files in Files",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Files shows the older versions of a protected file and can ask the system to restore one. A native run under KVM shows an older version and shows that a restore without the trusted shell is refused with the disk unchanged. An allowed restore ran in host tests only, because no profile connects the shell yet."
+}

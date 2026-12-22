@@ -6,13 +6,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="What host, build, QEMU, physical-hardware and human evidence can establish.">
   <link rel="canonical" href="https://baryonos.org/docs/testing/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/testing/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/testing/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/docs/testing/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/docs/testing/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/docs/testing/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/docs/testing/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Testing and evidence · Baryon OS Docs">
   <meta property="og:description" content="What host, build, QEMU, physical-hardware and human evidence can establish.">
   <meta property="og:url" content="https://baryonos.org/docs/testing/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
@@ -34,7 +44,7 @@
       <nav aria-label="Primary navigation">
         <ul class="nav-list">
           <li><a href="/">Overview</a></li>
-          <li><a href="/docs/" aria-current="page">Docs</a></li>
+          <li><a href="/docs/" aria-current="true">Docs</a></li>
           <li><a href="/status/">Status</a></li>
           <li><a href="/contribute/">Contribute</a></li>
           <li class="nav-search">
@@ -48,12 +58,13 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li><a href="#languages">English</a></li>
         </ul>
       </nav>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -72,13 +83,13 @@
         <p>Every result answers a bounded question for a source version, configuration and environment. Combining unlike results into one vague “tested” label would overstate what is known.</p>
         <ul class="status-facts">
           <li><strong>Host test</strong><span>Checks selected code or a prototype on the development OS; it does not establish execution under the Baryon OS kernel.</span></li>
-          <li><strong>Build check</strong><span>Shows that selected sources compile; it does not establish runtime behavior.</span></li>
-          <li><strong>Native QEMU</strong><span>Checks guest behavior in a recorded virtual profile; it does not establish physical-device support.</span></li>
-          <li><strong>Physical or human</strong><span>Applies to the named hardware or review/task scope and cannot be generalized silently.</span></li>
+          <li><strong>Build check</strong><span>Shows that selected sources compile; it does not establish runtime behaviour.</span></li>
+          <li><strong>Native QEMU</strong><span>Checks guest behaviour in a recorded virtual profile; it does not establish physical-device support.</span></li>
+          <li><strong>Physical or human</strong><span>Applies to the named hardware or review/task scope and cannot be generalised silently.</span></li>
         </ul>
 
         <h2>What makes evidence traceable?</h2>
-        <p>A useful record names the source commit, commands, exit status, profile, expected markers, logs and limitations. Native smoke acceptance requires the documented guest markers and exit behavior, not simply a process that ended without visible errors.</p>
+        <p>A useful record names the source commit, commands, exit status, profile, expected markers, logs and limitations. Native smoke acceptance requires the documented guest markers and exit behaviour, not simply a process that ended without visible errors.</p>
 
         <h2>How does evidence affect the roadmap?</h2>
         <p>A fixed criterion earns points only after every clause and required evidence level is accepted. Partial implementation, more test cases or a second AI review does not award partial points. A regression can reopen a criterion.</p>
@@ -99,7 +110,7 @@
         <p class="guide-topics-title">Docs topics</p>
         <ul>
           <li class="guide-topic-heading">Try and verify</li>
-          <li><a href="/docs/try/">Try the development build</a></li>
+          <li><a href="/docs/try/">The development build</a></li>
           <li><a href="/docs/hardware/">Hardware and release readiness</a></li>
           <li><a href="/docs/testing/" aria-current="page">Testing and evidence</a></li>
           <li class="guide-topic-heading">Explore</li>
@@ -119,6 +130,15 @@
         <a href="https://github.com/BaryonOS/BaryonOS">Source code</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
+      </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/docs/testing/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/docs/testing/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/docs/testing/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/docs/testing/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/docs/testing/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
       </div>
     </div>
   </footer>
