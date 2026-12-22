@@ -71,6 +71,18 @@ fn host() -> Shared {
 fn buffers() -> [Vec<u8>; 3] {
     std::array::from_fn(|_| vec![0; MAX_LENGTH])
 }
+/// Printable text that does not compress well.
+fn noise(length: usize) -> Vec<u8> {
+    let mut seed = 1u64;
+    (0..length)
+        .map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            b' ' + (seed % 95) as u8
+        })
+        .collect()
+}
 fn message(sender: u64, tag: u64, payload: &[u8]) -> Received {
     let mut m = Message::new();
     m.sender_pid = sender;
@@ -606,14 +618,7 @@ fn the_largest_project_stays_within_the_memory_budget() {
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
     // Text that does not compress well, just below the limit of one project.
-    let mut seed = 1u64;
-    let mut text: Vec<u8> = Vec::with_capacity(MAX_BYTES);
-    while text.len() < MAX_BYTES {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        text.push(b' ' + (seed % 95) as u8);
-    }
+    let text = noise(MAX_BYTES);
     let start = HEAP.get().0;
     HEAP.set((start, start));
     let mut stored = 0;
@@ -629,8 +634,10 @@ fn the_largest_project_stays_within_the_memory_budget() {
         c.call(header(op::CLOSE, 0, 0), b"").unwrap();
     }
     assert!(stored > 48 * 1024, "{stored}");
-    c.save(&text[1..stored]).unwrap();
-    assert!(c.read(part::MARKDOWN).unwrap() == text[1..stored]);
+    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
+    let before = HEAP.get().1 - start;
+    // A small second version leaves room to restore the large first one.
+    c.save(b"small").unwrap();
     let yes = Header {
         version: 1,
         revision: 2,
@@ -641,12 +648,10 @@ fn the_largest_project_stays_within_the_memory_budget() {
         version: 1,
         ..header(op::RESTORE, 0, 0)
     };
-    // The volume counts the older versions too: three of this size exceed the
-    // 40 chunks of the domain. The project stays open and unchanged.
-    assert_eq!(c.call(restore, b""), no(Status::Full));
-    assert!(c.read(part::MARKDOWN).unwrap() == text[1..stored]);
+    c.call(restore, b"").unwrap();
+    assert!(c.read(part::MARKDOWN).unwrap() == text[..stored]);
     let peak = HEAP.get().1 - start;
-    println!("text {stored} bytes, heap peak {peak} bytes");
+    println!("text {stored} bytes, heap peak {before} bytes, with restore {peak} bytes");
     assert!(peak < 1024 * 1024, "{peak}");
 }
 
@@ -659,12 +664,14 @@ fn repeated_saves_fit_only_up_to_a_quarter_of_the_quota() {
         let host = host();
         let mut mem = buffers();
         let mut c = Client::start(&host, &mut mem, 1, true);
-        let text: Vec<u8> = (0..length as u64)
-            .map(|i| b' ' + (i.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 40) as u8 % 95)
-            .collect();
+        let text = noise(length);
         c.create(0, &text);
         let results: Vec<_> = (0..6).map(|_| c.save(&text).map(|_| ())).collect();
-        println!("{length}: {results:?}");
+        let mut other = buffers();
+        let mut files = document(&host, &mut other);
+        files.open(0).unwrap();
+        let entry = files.draft().unwrap().contents.len();
+        println!("{length}: stored {entry}, {results:?}");
         assert_eq!(results.iter().all(Result::is_ok), always);
         if !always {
             assert_eq!(results.last(), Some(&Err(Status::Full as u8)));

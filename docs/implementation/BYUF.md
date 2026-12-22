@@ -99,7 +99,7 @@ release acceptance retain their separate evidence requirements.
   running key service it can read but not save, because the random service
   refuses reused request numbers.
   A project that fails authentication refuses only itself. The heap peak for
-  a maximum-size project was 545,364 bytes on the host, without the three
+  a maximum-size project was 545,364 bytes on the host, during a restore, without the three
   volume buffers and the stack. A lone project above 40,960 stored bytes can
   be saved only a few times: the volume keeps two older versions, and its
   quota is 40 chunks per domain. The next save is then refused and the
