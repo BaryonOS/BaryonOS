@@ -103,7 +103,8 @@ RUST_HEADER = """\
 //! `ease-in-out` use their CSS Easing Functions Level 1 control points. Shadow tokens
 //! (`--elev-*`, `*-sh`) are `&[Shadow]` layers in CSS order; `none` is empty. Font tokens
 //! are `&str` (one keyword) or `&[&str]` (a comma list). `motion_reduce` holds every
-//! duration of the reduced-motion rule (0 ms), and `component` the Orbital v2 board
+//! duration of the Reduced profile (140 ms at most, 0 ms for a loop), `motion_none` those
+//! of the None profile (0 ms), and `component` the Orbital v2 board
 //! geometry in CSS px and Dageraad wallpaper colours. Every other value (`var()`, other
 //! gradients) is skipped and listed.
 
@@ -258,13 +259,40 @@ def render(source: dict) -> str:
                     out += _rule(SCOPES[item["scope"]] + _condition(item["axis"], item["value"]), item["decls"])
     motion = source["motion"]
     durations = [(n, v.strip()) for n, v in blocks[":root"].items() if n.startswith(MOTION_PREFIX)]
-    zero = " ".join(f"{n}: 0ms;" for n, _ in durations)
-    full = " ".join(f"{n}: {v};" for n, v in durations)
+    # --motion-move is the factor a moving property multiplies its time by: 0 takes the movement out.
+    zero = " ".join(f"{n}: 0ms;" for n, _ in durations) + " --motion-move: 0;"
+    reduce = " ".join(f"{n}: {v}ms;" for n, v in reduced_motion(source, blocks)) + " --motion-move: 0;"
+    full = " ".join(f"{n}: {v};" for n, v in durations) + " --motion-move: 1;"
     out += ["", motion["reduce_comment"], "@media (prefers-reduced-motion: reduce) {",
-            f'  :root:not([data-motion="full"]) {{ {zero} }}', "}",
-            f'[data-motion="reduce"] {{ {zero} }}', motion["full_comment"],
+            f'  :root:not([data-motion="full"]):not([data-motion="none"]) {{ {reduce} }}', "}",
+            f'[data-motion="reduce"] {{ {reduce} }}', motion["none_comment"],
+            f'[data-motion="none"] {{ {zero} }}', motion["full_comment"],
             f'[data-motion="full"] {{ {full} }}']
     return "\n".join(out) + "\n"
+
+
+# ADR-MOTION-PROFILES-20261222: a fade in the Reduced profile lasts 140 ms at most.
+REDUCED_FADE_MAX_MS = 140
+
+
+def reduced_motion(source: dict, blocks: dict[str, dict[str, str]]) -> list[tuple[str, int]]:
+    """Durations of the Reduced profile: a fade of at most `reduce_fade`, and 0 for what loops or runs long."""
+    motion = source["motion"]
+    fade = re.fullmatch(r"(\d+)ms", str(motion.get("reduce_fade", "")))
+    if not fade or int(fade[1]) > REDUCED_FADE_MAX_MS:
+        raise SourceError(f"motion: reduce_fade must be a whole number of ms, at most {REDUCED_FADE_MAX_MS}")
+    names = {n.removeprefix(MOTION_PREFIX): v.strip() for n, v in blocks[":root"].items() if n.startswith(MOTION_PREFIX)}
+    still = motion.get("reduce_still", [])
+    for name in still:
+        if name not in names:
+            raise SourceError(f"motion: reduce_still names an unknown duration {name}")
+    out = []
+    for name, value in names.items():
+        ms = re.fullmatch(r"(\d+)ms", value)
+        if not ms:
+            raise SourceError(f"motion: {MOTION_PREFIX}{name} must be a whole number of ms")
+        out.append((MOTION_PREFIX + name, 0 if name in still else min(int(ms[1]), int(fade[1]))))
+    return out
 
 
 def argb(value: str) -> int | None:
@@ -409,8 +437,12 @@ def render_rust(source: dict) -> str:
     out = [RUST_HEADER, "// Theme-independent tokens (`:root`)."]
     out += _rust_items(blocks[":root"], "", paired)
     durations = [n for n in blocks[":root"] if n.startswith(MOTION_PREFIX)]
-    out += ["", '/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): every',
-            "/// duration is 0 ms; nothing moves.", "pub mod motion_reduce {"]
+    out += ["", '/// Reduced motion (`prefers-reduced-motion: reduce`, `[data-motion="reduce"]`): nothing moves.',
+            "/// What appears fades in with opacity only, for at most the time given here; a loop rests at 0 ms.",
+            "pub mod motion_reduce {"]
+    out += _rust_items({n: f"{v}ms" for n, v in reduced_motion(source, blocks)}, "    ", paired) + ["}"]
+    out += ["", '/// No motion (`[data-motion="none"]`): every duration is 0 ms; a state changes at once.',
+            "pub mod motion_none {"]
     out += _rust_items({n: "0ms" for n in durations}, "    ", paired) + ["}"]
     components = source["components"]
     out += ["", "/// Orbital v2 board geometry in CSS px and colours (`ui/design/concepts/orbitaal-v2/index.html`).",

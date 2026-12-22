@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "ca831c90d9839c0b910e3893bae0cc5357b4574e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-ask",
+  "task": "Let the project service ask the user through the trusted shell",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The service and its client have the question for a restore, a recovery and an export, and host tests cover the rules that the service enforces. No profile connects the shell, so all three actions stay refused and the delivery to the shell has not run. Native runs under KVM only show that existing behaviour still works."
+}

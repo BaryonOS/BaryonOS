@@ -32,7 +32,7 @@ pub fn handle(offset: u64) -> Handle {
 pub fn raw(number: u64, args: [u64; 6]) -> (i64, u64) {
     let mut primary = number;
     let mut secondary = args[2];
-    // SAFETY: Ring-3 Nieuw OS ABI1.8 preserves other GPRs and checks pointers.
+    // SAFETY: Ring-3 Baryon OS ABI1.8 preserves other GPRs and checks pointers.
     // Integer arguments do not form Rust references. There is no host build of
     // these binaries, no nomem promise, and no pointer retained past the call.
     unsafe {
