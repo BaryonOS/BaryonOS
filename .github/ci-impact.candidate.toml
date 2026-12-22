@@ -204,8 +204,8 @@ evidence = ["services/image-codec/vendor/zune-jpeg-0.5.16-rc3/src/decoder.rs:366
 [[crate_escape]]
 crate = "crates/capability-core"
 when = "root"
-inputs = ["kernel/src/m2/m3/window_retirement.rs", "kernel/src/m2/m3/wait.rs"]
-evidence = ["crates/capability-core/tests/window_retirement.rs:3", "crates/capability-core/tests/native_wait.rs:3"]
+inputs = ["kernel/src/m2/m3/window_retirement.rs", "kernel/src/m2/m3/wait.rs", "kernel/src/m2/m3/image_fixture.rs", "kernel/src/m2/m3/desktop_gate.rs", "kernel/src/m2/m3/network_tx.rs"]
+evidence = ["crates/capability-core/tests/window_retirement.rs:3", "crates/capability-core/tests/native_wait.rs:3", "crates/capability-core/tests/native_image_fixture.rs:3", "crates/capability-core/tests/native_desktop_gate.rs:2", "crates/capability-core/tests/native_network_tx.rs:2"]
 
 [[crate_escape]]
 crate = "services/net-stack"
