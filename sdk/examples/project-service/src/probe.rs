@@ -3,9 +3,8 @@
 use alloc::{format, string::String, vec::Vec};
 use byuf_service::wire::{op, part, Header, Status, DATA, HEADER};
 
-/// Fixed object of the first document domain. No other program of the TEST
-/// profile may use it.
-pub const OBJECT: u64 = 5;
+/// First object of the project domain.
+pub const OBJECT: u64 = 24;
 /// Startup words with the result.
 pub const FOUND: u64 = 480;
 pub const SAVED: u64 = 488;

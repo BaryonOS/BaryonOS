@@ -99,7 +99,7 @@ impl<T: Transport> VolumeSession<T> {
     ) -> Result<Self, Error> {
         if epoch == 0
             || service == 0
-            || domain >= volume_core::LEGACY_DOMAINS
+            || !(domain < volume_core::LEGACY_DOMAINS || domain == volume_core::PROJECT_DOMAIN)
             || send.handle() == receive.handle()
             || budget == 0
             || budget > MAX_POLL_BUDGET
