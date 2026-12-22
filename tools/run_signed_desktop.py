@@ -57,7 +57,7 @@ TRIAL = [
 
 SESSION_LINE = re.compile(rb"^SESSION:(.*)$", re.MULTILINE)
 SKIPPED_A = "BOOT:SLOT:A:SKIPPED:RESTART_LIMIT"
-# A panic, an exception in the kernel, a reported failure, and a CPU reset that nothing recorded.
+# A panic, an exception in the kernel, a reported failure, and a hang that only the watchdog ends.
 FAILURES = [b"RESTARTS=0:TOTAL=0:PREVIOUS=NONE", b"RESTART",
             b"RESTARTS=1:TOTAL=1:PREVIOUS=FAILED:CODE=KERNEL_PANIC:SECONDS=10", b"RESTART",
             b"RESTARTS=2:TOTAL=2:PREVIOUS=FAILED:CODE=KERNEL_EXCEPTION:SECONDS=10", b"RESTART",

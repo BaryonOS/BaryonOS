@@ -12,7 +12,7 @@ use boot_protocol::session::{
 use boot_protocol::BootInfo;
 use core::{
     arch::asm,
-    sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed},
+    sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicU8, Ordering::Relaxed},
 };
 use kernel_core::Frames;
 
@@ -26,6 +26,15 @@ static RESTARTS: AtomicU8 = AtomicU8::new(0);
 static TOTAL: AtomicU8 = AtomicU8::new(0);
 static IMAGE: AtomicU64 = AtomicU64::new(0);
 static SECOND: AtomicU64 = AtomicU64::new(0);
+/// First port of the running ICH9 TCO timer, or 0.
+static WATCHDOG: AtomicU16 = AtomicU16::new(0);
+const TCO_CONTROL: u16 = 8;
+const TCO_TIME: u16 = 0x12;
+const TCO_HALT: u16 = 1 << 11;
+/// In units of 0.6 s. The timer resets the machine when it runs out twice, so
+/// after 20 s. Until the first tick, a slow start gets 120 s.
+const HANG: u16 = 17;
+const SLOW_START: u16 = 100;
 
 /// First thing in the kernel. A failure before the power tables are read still
 /// stops the machine: there is no validated reset register yet.
@@ -41,6 +50,11 @@ pub fn adopt(info: &BootInfo) {
     TOTAL.store(handoff.current.total, Relaxed);
     IMAGE.store(handoff.current.image, Relaxed);
     ADOPTED.store(true, Relaxed);
+    // A hang must not restart a machine that a failure may not restart.
+    if handoff.watchdog != 0 && !handoff.current.exhausted() {
+        WATCHDOG.store(handoff.watchdog, Relaxed);
+        watch(SLOW_START);
+    }
     let mut line = Line::new();
     line.push(b"SESSION:RESTARTS=")
         .decimal(handoff.current.restarts.into())
@@ -79,6 +93,7 @@ pub fn tick(ticks: u64) {
     if MAPPED.load(Relaxed) {
         write(BEAT_OFFSET, &beat(second.try_into().unwrap_or(u32::MAX)));
     }
+    watch(HANG);
     #[cfg(feature = "test-window-session-net-failure")]
     if second == 10 {
         fail_for_test();
@@ -93,9 +108,8 @@ fn fail_for_test() {
         // SAFETY: Ends in the kernel's exception handler, which never returns.
         1 => unsafe { asm!("ud2", options(noreturn)) },
         2 => serial::fail(b"TEST_FAILURE"),
-        // SAFETY: Without an interrupt table the exception resets the CPU, like
-        // a fault that the kernel cannot handle or record.
-        3 => unsafe { asm!("lidt [{}]", "ud2", in(reg) &[0u8; 10], options(noreturn)) },
+        // SAFETY: Stops this CPU for good; only the watchdog ends it.
+        3 => unsafe { asm!("cli", "2: jmp 2b", options(noreturn)) },
         _ => serial::fail(b"TEST_FAILURE"),
     }
 }
@@ -110,8 +124,35 @@ fn current(state: State, code: Code) -> Record {
     }
 }
 
+/// Start the watchdog again with this time.
+fn watch(time: u16) {
+    let port = WATCHDOG.load(Relaxed);
+    if port != 0 {
+        power::out16(port + TCO_TIME, time);
+        power::out16(
+            port + TCO_CONTROL,
+            power::in16(port + TCO_CONTROL) & !TCO_HALT,
+        );
+        power::out16(port, 1);
+    }
+}
+
+/// The machine may stay off or stopped from here.
+fn unwatch() {
+    let port = WATCHDOG.swap(0, Relaxed);
+    if port != 0 {
+        power::out16(
+            port + TCO_CONTROL,
+            power::in16(port + TCO_CONTROL) | TCO_HALT,
+        );
+    }
+}
+
 /// Record how the session ends.
 pub fn end(state: State, code: &[u8]) {
+    if state == State::Ordered {
+        unwatch();
+    }
     if MAPPED.load(Relaxed) && !ENDED.swap(true, Relaxed) {
         write(0, &current(state, Code::new(code)).encode());
     }
@@ -121,8 +162,9 @@ pub fn resetting() -> bool {
     RESETTING.load(Relaxed)
 }
 
-/// Reset after a failure. Returns when the machine must stay stopped: no page,
-/// too many restarts, no usable reset register, or a failure in here.
+/// Reset after a failure. Returns when the machine must stay stopped: no page
+/// or too many restarts. Without a usable reset register it returns as well,
+/// and the watchdog follows.
 pub fn restart() {
     // SAFETY: Terminal CPL0 path; `power::reset` needs IF=0.
     unsafe { asm!("cli", options(nomem, nostack)) };

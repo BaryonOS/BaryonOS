@@ -178,12 +178,15 @@ pub struct Handoff {
     pub current: Record,
     /// State, seconds and code of the previous session.
     pub previous: Option<(State, u32, Code)>,
+    /// First port of a stopped ICH9 TCO timer that may reset the machine, or 0.
+    pub watchdog: u16,
 }
 impl Handoff {
     pub fn new(previous: Option<&Previous>, image: u64) -> Self {
         Self {
             current: start(previous, image),
             previous: previous.map(|p| (p.record.state, p.seconds, p.record.code)),
+            watchdog: 0,
         }
     }
     pub fn encode(&self) -> [u8; SESSION_SIZE] {
@@ -198,6 +201,7 @@ impl Handoff {
             b[20..24].copy_from_slice(&seconds.to_le_bytes());
             b[24..56].copy_from_slice(&code.0);
         }
+        b[56..58].copy_from_slice(&self.watchdog.to_le_bytes());
         b
     }
     pub fn decode(b: &[u8; SESSION_SIZE]) -> Option<Self> {
@@ -219,6 +223,7 @@ impl Handoff {
                 code: Code::NONE,
             },
             previous: state.map(|state| (state, seconds, code)),
+            watchdog: u16::from_le_bytes([b[56], b[57]]),
         };
         (handoff.encode() == *b).then_some(handoff)
     }

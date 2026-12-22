@@ -85,7 +85,9 @@ fn a_damaged_page_reads_as_no_session() {
 
 #[test]
 fn the_handoff_carries_only_plain_text() {
-    for handoff in [Handoff::new(None, 0), next(State::Failed, 1, 9, 7)] {
+    let mut watched = next(State::Failed, 1, 9, 7);
+    watched.watchdog = 0x660;
+    for handoff in [Handoff::new(None, 0), watched] {
         assert_eq!(Handoff::decode(&handoff.encode()), Some(handoff));
     }
     assert_eq!(Handoff::decode(&[0; SESSION_SIZE]), None);

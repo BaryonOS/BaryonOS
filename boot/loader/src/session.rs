@@ -29,7 +29,8 @@ impl Session {
 
     /// The new record, and the message in the zeroed BootInfo page.
     pub fn begin(&self, image: u64, info: u64) {
-        let handoff = Handoff::new(self.0.as_ref(), image);
+        let mut handoff = Handoff::new(self.0.as_ref(), image);
+        handoff.watchdog = super::watchdog::prepare().unwrap_or(0);
         // SAFETY: Own reserved page, and the retained BootInfo page that has
         // room for this extension (checked where the offset is defined).
         unsafe {

@@ -16,6 +16,7 @@ mod graphics;
 mod memory;
 mod serial;
 mod session;
+mod watchdog;
 #[cfg(feature = "signed-boot-test")]
 mod signed;
 #[cfg(feature = "tpm-hauth-verify-test")]
