@@ -420,7 +420,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                 else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
                 else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
-                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE))
+                  and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
             raise ValueError("Window session requires its matching desktop loader")
         loader_feature=SIGNED_DESKTOP_LOADER if signed else wanted

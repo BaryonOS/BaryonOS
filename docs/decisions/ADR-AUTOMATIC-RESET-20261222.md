@@ -17,6 +17,8 @@ A kernel failure, and the end of six of the eight system services, stopped the m
 5. **Second limit.** The kernel stays stopped after a failure when its own image is past the first limit, or after seven automatic restarts of any images. Without the second count two failing images would hand over to each other for ever.
 6. **Watchdog.** On the ICH9 chipset the loader stops the TCO timer, allows it to reset the machine and passes its port. The kernel starts it as its first action and serves it once per second from the scheduler, so a kernel that no longer schedules is reset after about 20 seconds, also with interrupts off. It is not started when a failure must leave the machine stopped, and it is stopped at an orderly end.
 
+7. **Display service.** Init restarts the compositor group at most three times in a series; ten quiet minutes end a series, as for the machine. After that init ends, which is a failure of a critical service under item 2. A replacement that ends before it took over is not tried again. Other services get the same limit when they become restartable.
+
 ## Boundaries
 
 - The page is no evidence of integrity. The checksum finds damage, not manipulation. Forged contents can only choose between images that the loader verifies anyway, or prevent an automatic restart.
@@ -35,11 +37,11 @@ A kernel failure, and the end of six of the eight system services, stopped the m
 
 QEMU with OVMF keeps memory across a reset. Physical firmware may clear or reuse it, for example because of a memory test. Then every start counts as the first and the limit does not work. Before the first physical machine this must be measured; if memory is lost there, the machine needs another place for the count. The watchdog covers only ICH9. Later Intel chipsets and AMD need the ACPI watchdog table, which is not implemented.
 
-QEMU 10.2 with software emulation showed, with a TEST kernel that fails ten seconds after its start: a panic, a processor exception in the kernel and a reported failure each led to a restart, a loop with interrupts off was ended by the watchdog, and the fifth start chose the recovery slot, or stayed stopped without one (`tools/run_signed_desktop.py`, cases `failure` and `failure-alone`). Recovery times were not measured; the baseline plan of the recovery contract covers them.
+QEMU 10.2 with software emulation showed, with a TEST kernel that fails ten seconds after its start: a panic, a processor exception in the kernel and a reported failure each led to a restart, a loop with interrupts off was ended by the watchdog, and the fifth start chose the recovery slot, or stayed stopped without one (`tools/run_signed_desktop.py`, cases `failure` and `failure-alone`). The case `display` ended the display service four times: it came back three times, then the machine restarted and reported the reason. Recovery times were not measured; the baseline plan of the recovery contract covers them.
 
 ## Rules for later changes
 
 - Sleep must stop the watchdog before the machine suspends and set the reboot permission again after it wakes. The product has no sleep yet.
 - An image without this feature never records an orderly end. Under this loader each of its warm restarts counts as a failure, and after three the loader would prefer another image. A release therefore needs the feature in both the loader and the kernel.
 
-**Rollback:** Remove the feature `automatic-reset` from `native-window-session-net` together with the calls of `session` in the loader. The kernel then stops after a failure as before, and the watchdog stays as the firmware left it. Removing only the kernel feature is not enough, for the reason above. Stored formats do not change.
+**Rollback:** Remove the feature `automatic-reset` from `native-window-session-net` together with the calls of `session` in the loader. The kernel then stops after a failure as before, and the watchdog stays as the firmware left it. Removing only the kernel feature is not enough, for the reason above. Stored formats do not change. The limit of the display service is separate: remove `Attempts` from init.

@@ -14,8 +14,9 @@ healthy and resets, confirms the healthy one, and the loader finalizes it.
 
 The `failure` and `failure-alone` cases run a release whose session fails in
 four ways (ADR-AUTOMATIC-RESET-20261222), with and without a recovery slot, on a
-machine that really resets and has no debug-exit device. TEST
-keys and disposable images only; no network device."""
+machine that really resets and has no debug-exit device. The `display` case ends
+the display service four times: three restarts of the service, then one of the
+machine. TEST keys and disposable images only; no network device."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -23,6 +24,7 @@ import re
 import shutil
 import struct
 import sys
+import time
 from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
@@ -36,6 +38,7 @@ import volume_disk
 
 FEATURE = "native-window-session-net"
 FAILURE_FEATURE = "test-window-session-net-failure"
+DISPLAY_FEATURE = "test-window-session-net-relink"  # F12 ends the compositor with ud2
 VOLUME_DEVICE = ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                  "serial=NOS-SYSTEM-TEST")
 SIGNED = b"BOOT:SIGNED:OK\n"
@@ -71,6 +74,28 @@ FAILURE_CASES = {
 }
 
 
+# Three restarts of the display service, then one of the machine, which starts the same release.
+DISPLAY_SESSIONS = re.compile(rb"RESTARTS=0:TOTAL=0:PREVIOUS=NONE\nRESTART\n"
+                              rb"RESTARTS=1:TOTAL=1:PREVIOUS=FAILED:CODE=INIT_EXIT:SECONDS=[0-9]+")
+DISPLAY_SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:0*%d\r?$" % net.RELINK_SHOWN, re.M)
+DISPLAY_FAULTS = 4
+
+
+class DisplayFaults(net.RelinkFault):
+    """Press F12 each time a new compositor has taken over and shows the settings."""
+
+    def __call__(self, serial, process):
+        sent = len(self.actions)
+        parts = re.split(rb"^WINDOW:RESTART_GENERATION:", serial, flags=re.M)
+        if sent == DISPLAY_FAULTS or len(parts) != sent + 1 or DISPLAY_SHOWN.search(parts[-1]) is None \
+                or sent and re.search(rb"^WINDOW:RECOVERIES:0*%d\r?$" % sent, parts[-1], re.M) is None:
+            return
+        if self.qmp is None:
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": "f12"}], "hold-time": 1})
+        self.actions.append(dict(key="f12", completed_s=round(time.monotonic() - self.started, 3)))
+
+
 def split(serial: bytes) -> tuple[list[str], bytes]:
     """The loader's decision lines and the output of the system it started."""
     decision, found, rest = serial.partition(SIGNED)
@@ -88,7 +113,21 @@ def verdict(serial: bytes, lines: list[str], trial: tuple[bytes, ...] = (), tpm:
     return net.evaluate_product("no-nic", desktop, feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
+def display_verdict(serial: bytes) -> tuple[bool, str | None]:
+    serial = serial.replace(b"\r", b"")
+    starts = serial.split(SIGNED)
+    reported = b"\n".join(SESSION_LINE.findall(serial))
+    if len(starts) != 3 or not DISPLAY_SESSIONS.fullmatch(reported):
+        return False, f"{len(starts) - 1} starts, session lines {reported}"
+    faults = len(re.findall(rb"^WINDOW:FAULT_SLOT:0*%d$" % net.RELINK_SLOT, starts[1], re.M))
+    if faults != DISPLAY_FAULTS or starts[1].count(b"WINDOW:RESTART_GENERATION:") != DISPLAY_FAULTS - 1:
+        return False, f"{faults} faults of the display service"
+    return net.evaluate_product("no-nic", starts[2], feature=DISPLAY_FEATURE, tpm_option="none")
+
+
 def failure_verdict(name: str, serial: bytes) -> tuple[bool, str | None]:
+    if name == "display":
+        return display_verdict(serial)
     lines, sessions, runs = FAILURE_CASES[name]
     reported = SESSION_LINE.findall(serial.replace(b"\r", b""))
     if reported != FAILURES + sessions:
@@ -134,6 +173,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         debug_exit = command.index("isa-debug-exit,iobase=0xf4,iosize=0x04")
         del command[debug_exit - 1:debug_exit + 1]
         command.remove("-no-reboot")
+    if failure == "display":
+        command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     tpm = "none" if control is None else "swtpm-crb"
     def check(serial: bytes) -> tuple[bool, str | None]:
         return failure_verdict(failure, serial) if failure else verdict(serial, lines, trial, tpm, runs)
@@ -142,7 +183,8 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
                               lambda _case, serial, _evidence: check(serial),
                               # The loader names the lost release slots with BOOT:FAIL before it starts recovery;
                               # a loader that halts ends QEMU itself.
-                              lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]))
+                              lambda serial: runs and failure is None and net.FAILURE.search(split(serial)[1]),
+                              hook=DisplayFaults if failure == "display" else None)
     report.update(loader=split(result["serial"])[0], raw_qemu_exit=result["returncode"],
                   duration_s=result["duration_s"])
     passed, error = check(result["serial"])
@@ -164,7 +206,8 @@ def run_case(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> N
 
 
 def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> None:
-    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, FAILURE_CASES[name][0], failure=name)
+    lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
+    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name)
     if after[0] != state[0] or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
 
@@ -200,7 +243,7 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
-    parser.add_argument("--case", action="append", choices=("release", "recovery", "trial", *FAILURE_CASES))
+    parser.add_argument("--case", action="append", choices=("release", "recovery", "trial", *FAILURE_CASES, "display"))
     args = parser.parse_args()
     from build import SIGNED_DESKTOP_LOADER, build
     frozen, env = source_hash(), environment()
@@ -213,6 +256,9 @@ def main() -> int:
         build(SIGNED_DESKTOP_LOADER, FAILURE_FEATURE, "signed-failure")
         shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "d5.elf")
         rpb.sign(env, "d5", 1)
+        build(SIGNED_DESKTOP_LOADER, DISPLAY_FEATURE, "signed-display")
+        shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "d6.elf")
+        rpb.sign(env, "d6", 1)
         build(SIGNED_DESKTOP_LOADER, FEATURE, "signed-desktop")
         shutil.copytree(BUILD / "esp", rpb.OUT / "esp-desktop")
         if (rpb.OUT / "esp-desktop/kernel.elf").exists():
@@ -235,13 +281,16 @@ def main() -> int:
         rpb.place(failing, "A", "d5")
         alone = bytearray((rpb.OUT / "store.img").read_bytes())
         rpb.place(alone, "A", "d5")
+        display = bytearray(store)
+        rpb.place(display, "A", "d6")
         machine = (env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
         cases = {"release": lambda report: run_case(report, "release", (bytes(store), variables), *machine),
                  "recovery": lambda report: run_case(report, "recovery", (bytes(damaged), variables), *machine),
                  "trial": lambda report: run_trial(report, (bytes(update), variables), *machine),
                  "failure": lambda report: run_failure(report, "failure", (bytes(failing), variables), *machine),
                  "failure-alone": lambda report: run_failure(report, "failure-alone", (bytes(alone), variables),
-                                                             *machine)}
+                                                             *machine),
+                 "display": lambda report: run_failure(report, "display", (bytes(display), variables), *machine)}
         passed = True
         for name in args.case or cases:
             report = dict(schema_version=2, case=name, source_sha256=frozen, passed=False)
