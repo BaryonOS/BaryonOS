@@ -123,15 +123,16 @@ used a new ordinary boot disk with SHA-256
 `c6ab7379808091234bf9e23675b0bcf92797147db781e4f2138ccd18e331d8d8`:
 `native-window-session-net` on QEMU TCG, scale one, no NIC, a public guest.
 Each path below started from its own copy of the third cold boot. Settings
-opened by keyboard: F3, `blank`, Enter, then Tab to the row and Enter.
+opened by keyboard: F3, `blank`, Enter, then twelve tabs to **Blank screen**
+or thirteen to **Automatic lock**, and Enter for each next value.
 
 1. Set **Blank screen** to one minute. The screen turned black after 62
    seconds without input. A click over a document only woke it. The next
    click opened the document. After a second blank, Esc only woke it and
    the next Esc closed the document. After S5 and a cold start the screen
    turned black again. Shift woke it.
-2. Keep the lock at five minutes and leave a document open. The screen
-   stayed black past the lock deadline, until 310 seconds without input.
+2. Set **Blank screen** to one minute, keep the lock at five minutes and
+   leave a document open. The screen stayed black past the lock deadline, until 310 seconds without input.
    Twelve frames captured after Esc held only black or lock-screen pixels
    below the header. The document did not appear.
 3. Set **Automatic lock** to one minute and leave **Blank screen** off.
