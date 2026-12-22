@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "cbe4988908a19d17c80fba78213b0e1430cd6c3d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/ai-job-report-paths",
+  "task": "Record relative paths in the build report of the native AI job.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Report format only; the executable, its checks and the native gate stay the same."
+}
