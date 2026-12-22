@@ -720,7 +720,7 @@ fn failed_replies_keep_the_record_and_flag_it_not_saved() {
         }
     }
     assert_eq!(shell.settings_report(), shown | settings::NOT_SAVED);
-    click(&mut shell, settings::CATEGORIES[0].0);
+    click(&mut shell, settings::categories(&UI)[0].0);
     assert_eq!(shell.notice(), UI.settings_not_saved);
     shell.open(Page::Desktop);
     assert_eq!(shell.notice(), "");

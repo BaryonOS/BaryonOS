@@ -141,12 +141,6 @@ pub const DOCK_TEXT: u32 = Chrome::DARK.dock_text;
 pub const DOCK_ICON: u32 = Chrome::DARK.dock_icon;
 pub const DOCK_ACCENT: u32 = Chrome::DARK.dock_accent;
 pub const DOCK_MARKER: u32 = Chrome::DARK.dock_marker;
-/// Stable slot metadata. Use Orbit::item for physical geometry.
-pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
-    (16, 152, UI.search, Icon::Search, 2),
-    (188, 152, UI.files, Icon::Folder, 0),
-    (360, 172, UI.calculator, Icon::Apps, 1),
-];
 /// Historical coordinates retained for API compatibility.
 /// Use Orbit::menu for current paint, pointer and accessibility bounds.
 pub const DOCK_LAUNCHER: (i32, u32) = (552, 48);
@@ -298,13 +292,11 @@ impl<const N: usize> Drop for TextBuf<N> {
         self.clear();
     }
 }
-const CAPABILITY_LINES: [&str; 4] = [UI.app_files, UI.selected_file, UI.read_action, UI.once];
+fn capability_lines() -> [&'static str; 4] {
+    [UI.app_files, UI.selected_file, UI.read_action, UI.once]
+}
 const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
-const STORAGE_LINE: &str = UI.device_storage;
-const LANGUAGE_LINE: &str = UI.language;
-const INPUT_LINE: &str = UI.input;
-const UNAVAILABLE: &str = UI.sign_in_unavailable;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
@@ -1050,7 +1042,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Read-only information lines of the current page, as drawn.
     pub fn lines(&self) -> [&str; 4] {
         match self.page {
-            Page::Capability => CAPABILITY_LINES,
+            Page::Capability => capability_lines(),
             Page::Question => {
                 let version = match self.question() {
                     // The volume keeps two older versions.
@@ -1064,9 +1056,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 [self.asking.as_str(), about, effect, ""]
             }
-            Page::Language => [LANGUAGE_LINE, INPUT_LINE, "", ""],
-            Page::Storage => [STORAGE_LINE, "", "", ""],
-            Page::Summary => [self.summary.as_str(), UI.language_input, STORAGE_LINE, ""],
+            Page::Language => [UI.language, UI.input, "", ""],
+            Page::Storage => [UI.device_storage, "", "", ""],
+            Page::Summary => [
+                self.summary.as_str(),
+                UI.language_input,
+                UI.device_storage,
+                "",
+            ],
             _ => ["", "", "", ""],
         }
     }
@@ -1448,7 +1445,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             FlowError::Auth(AuthFailure::TimedOut) => UI.sign_in_timeout,
             FlowError::EmptyPassword => UI.enter_password,
             FlowError::WrongPhase | FlowError::StaleReply => return,
-            _ => UNAVAILABLE,
+            _ => UI.sign_in_unavailable,
         };
         self.notice.set(text);
     }
@@ -1863,7 +1860,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                                 row_width,
                                 gap.saturating_sub(4).clamp(24, 44) * scale,
                             ),
-                            label: slot.label,
+                            label: slot.label(),
                             icon: slot.icon,
                             action: 128 + i as u8,
                         });
@@ -1965,10 +1962,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     break;
                 }
                 if matches(slot.id)
-                    || matches(slot.label)
+                    || matches(slot.label())
                     || names.get(index - 2).is_some_and(|name| matches(name))
                 {
-                    out[at] = Some((slot.label, slot.icon, 128 + index as u8));
+                    out[at] = Some((slot.label(), slot.icon, 128 + index as u8));
                     at += 1;
                 }
             }
@@ -2118,9 +2115,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.set_settings_notice("");
             }
             SettingTarget::About => {
-                self.settings.select(settings::CATEGORIES.len());
+                self.settings.select(settings::CATEGORIES);
                 self.clear_query();
-                self.focus = settings::CATEGORIES.len() + 1;
+                self.focus = settings::CATEGORIES + 1;
                 self.set_settings_notice("");
             }
             SettingTarget::Theme => {
@@ -2807,9 +2804,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         ),
                     );
                     c.text(
-                        center - title.measure(slot.label) as i32 / 2,
+                        center - title.measure(slot.label()) as i32 / 2,
                         top + 60 * s,
-                        slot.label,
+                        slot.label(),
                         title,
                         pal.text,
                     );

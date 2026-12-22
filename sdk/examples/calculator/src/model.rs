@@ -5,9 +5,10 @@ use crate::render::{Layout, Rect, Viewport};
 use nieuw_os_graphics::text::labels::UI;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
+/// The word of key 9 depends on the language: `UI.delete`.
 pub const LABELS: [&str; 20] = [
-    "7", "8", "9", "/", "C", "4", "5", "6", "*", UI.delete, "1", "2", "3", "-", "(", "0", ",", "=",
-    "+", ")",
+    "7", "8", "9", "/", "C", "4", "5", "6", "*", "", "1", "2", "3", "-", "(", "0", ",", "=", "+",
+    ")",
 ];
 pub const RECENT_CAPACITY: usize = 8;
 pub const UNDO_CAPACITY: usize = 32;
@@ -54,7 +55,7 @@ pub enum PasteError {
     Inactive,
 }
 impl decimal::Error {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         use decimal::Kind;
         match self.kind {
             Kind::Empty => UI.calc_empty,
@@ -69,7 +70,7 @@ impl decimal::Error {
 }
 
 impl Notice {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         use decimal::Kind;
         match self {
             Self::None => "",

@@ -2473,15 +2473,13 @@ pub fn status_label(status: Status) -> &'static str {
         // Io also reaches here from READ (open, metadata), so the copy must not
         // claim a save happened; Full and Quota only arise from writes.
         Status::Failed(UiError::Storage(S::Service(volume_core::Status::Io))) => UI.fs_io_failed,
-        Status::Failed(_) => FAILED,
+        Status::Failed(_) => UI.fs_failed,
         Status::Deleted => UI.fs_moved_to_deleted,
         Status::Undeleted => UI.fs_undeleted,
         Status::Purged => UI.fs_purged,
         Status::PurgeRefreshFailed => UI.fs_purge_refresh_failed,
     }
 }
-const FAILED: &str = UI.fs_failed;
-
 /// One-line copy for a status rect with no room to wrap (ADR-U-OWNER-20261127),
 /// at most 272 logical px wide (the narrowest status width). It keeps the
 /// failure and its recovery route; some secondary facts are dropped (see
@@ -2523,7 +2521,7 @@ pub fn compact_status_label(status: Status) -> &'static str {
         Status::Failed(UiError::Storage(S::Service(V::Io))) => UI.fs_io_failed_compact,
         Status::Failed(UiError::Storage(S::Service(V::Access))) => UI.fs_access_denied_compact,
         Status::Failed(UiError::Storage(S::Service(V::Foreign))) => UI.fs_foreign_device_compact,
-        _ if status_label(status) == FAILED => UI.fs_failed_compact,
+        _ if status_label(status) == UI.fs_failed => UI.fs_failed_compact,
         _ => status_label(status),
     }
 }

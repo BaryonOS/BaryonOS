@@ -139,7 +139,9 @@ fn every_category_and_runtime_app_control_fits_without_hidden_hit_targets() {
     for d in DISPLAYS {
         let mut shell = enter(d);
         assert!(shell.configure_apps(APP_SLOTS.len().min(MAX_APPS)));
-        for category in nieuw_os_window_session::settings::CATEGORIES {
+        for category in
+            nieuw_os_window_session::settings::categories(&nieuw_os_graphics::text::labels::UI)
+        {
             click(&mut shell, d, category.0);
             let list = controls(&shell, d);
             assert!(list.len() <= 32);
@@ -413,7 +415,7 @@ fn settings_uses_existing_session_and_app_commands_with_closed_and_inactive_guar
     click(&mut shell, d, "Apps");
     assert_eq!(shell.active_count(), 2);
     for index in 2..APP_SLOTS.len() {
-        let label = window_slot(index).unwrap().label;
+        let label = window_slot(index).unwrap().label();
         assert!(!controls(&shell, d).iter().any(|c| c.label == label));
     }
     shell.closed[1] = true;

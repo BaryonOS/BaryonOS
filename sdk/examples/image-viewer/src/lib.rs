@@ -39,7 +39,7 @@ pub enum Failure {
     Decoder(nieuw_os_image_codec::Error),
 }
 
-const fn localized(english: &'static str, dutch: &'static str) -> &'static str {
+fn localized(english: &'static str, dutch: &'static str) -> &'static str {
     match UI.language_tag.as_bytes() {
         b"nl" => dutch,
         _ => english,
@@ -47,7 +47,7 @@ const fn localized(english: &'static str, dutch: &'static str) -> &'static str {
 }
 
 impl Failure {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Denied => localized(
                 "Access to this image was denied.",

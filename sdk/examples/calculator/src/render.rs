@@ -15,26 +15,20 @@ pub(crate) const TAB_POSITION: [usize; 21] = [
     0, 5, 6, 7, 8, 1, 9, 10, 11, 12, 4, 13, 14, 15, 16, 2, 17, 18, 19, 20, 3,
 ];
 
-const EXPRESSION: &str = if cfg!(feature = "locale-nl") {
-    "Berekening"
-} else {
-    "Expression"
-};
-const EMPTY: &str = if cfg!(feature = "locale-nl") {
-    "Nog niets berekend"
-} else {
-    "No calculations yet"
-};
-const SESSION: &str = if cfg!(feature = "locale-nl") {
-    "Resultaten blijven in deze sessie."
-} else {
-    "Results stay in this session."
-};
-const CLEAR: &str = if cfg!(feature = "locale-nl") {
-    "Geschiedenis wissen"
-} else {
-    "Clear history"
-};
+/// These four are not in the shared catalogue yet.
+fn own(english: &'static str, dutch: &'static str) -> &'static str {
+    if UI.language_tag == "nl" {
+        dutch
+    } else {
+        english
+    }
+}
+fn expression() -> &'static str {
+    own("Expression", "Berekening")
+}
+fn empty() -> &'static str {
+    own("No calculations yet", "Nog niets berekend")
+}
 
 fn mask(color: u32) -> u32 {
     color & 0x00ff_ffff
@@ -408,6 +402,11 @@ pub fn render_tile(
     paint.notice(layout, status, color);
     let primary_text = mask(token!(paint.light, COLOR_BUTTON_PRIMARY_TEXT));
     for (index, original_label) in LABELS.iter().enumerate() {
+        let original_label = &if index == 9 {
+            UI.delete
+        } else {
+            original_label
+        };
         let rect = layout.button(index);
         let physical = paint.physical(rect);
         if !physical.intersects(paint.canvas.bounds()) {
@@ -599,7 +598,7 @@ impl Paint<'_> {
         let right = r.x + r.width - 8;
         let answer = model.calculation(0).map(|(_, a)| a);
         let value = answer.map(|a| a.value.format());
-        let label = value.as_ref().map_or(EMPTY, |v| v.as_str());
+        let label = value.as_ref().map_or(empty(), |v| v.as_str());
         let prefix = if answer.is_some_and(|a| a.rounded) {
             "~"
         } else {
@@ -622,8 +621,16 @@ impl Paint<'_> {
         let p = self.palette;
         self.heading(layout.x, 1, UI.editor_history);
         if count == 0 {
-            self.heading(layout.x + 12, 44, EMPTY);
-            self.small(layout.x + 12, 70, SESSION, p.muted);
+            self.heading(layout.x + 12, 44, empty());
+            self.small(
+                layout.x + 12,
+                70,
+                own(
+                    "Results stay in this session.",
+                    "Resultaten blijven in deze sessie.",
+                ),
+                p.muted,
+            );
         }
         for id in 0..model.history_actions() {
             let r = layout.history_action(model, id);
@@ -634,7 +641,7 @@ impl Paint<'_> {
             let x = r.x + 12;
             let Some((formula, answer)) = model.calculation(id) else {
                 let label = if count != 0 && id == count {
-                    CLEAR
+                    own("Clear history", "Geschiedenis wissen")
                 } else {
                     UI.close
                 };
@@ -741,7 +748,8 @@ impl Paint<'_> {
         let label = Font::new(Size::Small, Weight::Regular, self.scale == 2);
         let label_x = layout.x + field::INSET;
         if !layout.compact
-            || (label_x + 12) * self.scale + label.measure(EXPRESSION) + font.measure("0") <= origin
+            || (label_x + 12) * self.scale + label.measure(expression()) + font.measure("0")
+                <= origin
         {
             let label_y = if layout.compact {
                 top + (height - label.height()) / 2
@@ -751,7 +759,7 @@ impl Paint<'_> {
             self.canvas.text(
                 (label_x * self.scale) as i32,
                 label_y as i32,
-                EXPRESSION,
+                expression(),
                 label,
                 self.palette.muted,
             );

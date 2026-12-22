@@ -7,18 +7,19 @@ use nieuw_os_input_core::{CancelReason, Event};
 use nieuw_os_surface_protocol::{Geometry, Rectangle};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
 
-const DUTCH: bool = matches!(
-    nieuw_os_graphics::text::labels::UI.language_tag.as_bytes(),
-    b"nl"
-);
-const TOPICS: &[Topic] = if DUTCH {
-    help::TOPICS
-} else {
-    help::ENGLISH_TOPICS
-};
+fn dutch() -> bool {
+    nieuw_os_graphics::text::labels::UI.language_tag == "nl"
+}
+fn topics() -> &'static [Topic] {
+    if dutch() {
+        help::TOPICS
+    } else {
+        help::ENGLISH_TOPICS
+    }
+}
 
 fn expected(en: &'static str, nl: &'static str) -> &'static str {
-    if DUTCH {
+    if dutch() {
         nl
     } else {
         en
@@ -264,10 +265,10 @@ fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
     let start = app.generation();
     press(&mut app, PhysicalKey::Up);
     assert_eq!(app.generation(), start, "no change, no new frame");
-    for _ in 0..TOPICS.len() + 3 {
+    for _ in 0..topics().len() + 3 {
         press(&mut app, PhysicalKey::Down);
     }
-    assert_eq!(app.semantics().topic, TOPICS[TOPICS.len() - 1].title);
+    assert_eq!(app.semantics().topic, topics()[topics().len() - 1].title);
     press(&mut app, PhysicalKey::Home);
     press(&mut app, PhysicalKey::Down);
     let before = app.generation();
@@ -296,7 +297,7 @@ fn keyboard_navigation_is_clamped_and_ignores_chords_and_releases() {
         .unwrap();
     }
     assert_eq!(app.generation(), before);
-    assert_eq!(app.semantics().topic, TOPICS[1].title);
+    assert_eq!(app.semantics().topic, topics()[1].title);
     press(&mut app, PhysicalKey::Space);
     assert!(app.semantics().open);
     // A short topic never scrolls past its last line.
@@ -349,7 +350,7 @@ fn pointer_selects_tabs_and_topics_only_inside_the_window() {
     assert_eq!(app.semantics().tab, Tab::Help);
     click(&mut app, 100, 108 + 2 * 36 + 10);
     assert!(app.semantics().open);
-    assert_eq!(app.semantics().topic, TOPICS[2].title);
+    assert_eq!(app.semantics().topic, topics()[2].title);
     click(&mut app, 30, 112);
     assert!(!app.semantics().open, "the back line closes the topic");
     let before = app.generation();
@@ -364,7 +365,7 @@ fn pointer_selects_tabs_and_topics_only_inside_the_window() {
     assert_eq!(app.generation(), before);
     assert_eq!(app.semantics().tab, Tab::Help);
     // Below the topic list nothing opens.
-    click(&mut app, 100, 108 + TOPICS.len() as u32 * 36 + 4);
+    click(&mut app, 100, 108 + topics().len() as u32 * 36 + 4);
     assert!(!app.semantics().open);
 }
 
@@ -561,7 +562,7 @@ fn every_topic_stays_visible_and_pointer_opens_the_scrolled_row() {
             .unwrap();
             let top = if height < 248 { 68 } else { 108 };
             let page = ((height - 32 - top) / 36) as usize;
-            for (topic, item) in TOPICS.iter().enumerate() {
+            for (topic, item) in topics().iter().enumerate() {
                 if topic > 0 {
                     press(&mut app, PhysicalKey::Down);
                 }
@@ -632,7 +633,7 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             )
             .unwrap();
             let page = ((height - 32 - 112) / 24) as usize;
-            let lines = wrapped_test_lines(TOPICS[0].lines, scale);
+            let lines = wrapped_test_lines(topics()[0].lines, scale);
             press(&mut app, PhysicalKey::Enter);
             for (key, first) in [
                 (PhysicalKey::Home, 0),
@@ -654,7 +655,7 @@ fn compact_help_text_and_diagnostic_rows_reach_the_last_visible_page() {
             press(&mut app, PhysicalKey::Tab);
             press(&mut app, PhysicalKey::End);
             let lines = wrapped_test_lines(
-                if DUTCH {
+                if dutch() {
                     &[
                         "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
                         "Daarom toont de app geen systeemstatus.",

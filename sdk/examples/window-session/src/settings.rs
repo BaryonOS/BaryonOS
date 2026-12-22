@@ -132,12 +132,8 @@ pub fn colors(theme: Theme) -> Colors {
 
 // Stable category indices also identify SEM1 actions and search results.
 const NAVIGATION: [usize; 11] = [0, 3, 1, 2, 6, 4, 5, PRIVACY, ACCESSIBILITY, 7, 10];
-const GROUPS: [(usize, &str); 4] = [
-    (0, UI.settings_device),
-    (3, UI.settings_connections),
-    (8, UI.settings_workspace),
-    (9, UI.settings_maintenance),
-];
+/// The first row of each group.
+const GROUPS: [usize; 4] = [0, 3, 8, 9];
 
 pub(super) fn category_focus(category: usize) -> usize {
     NAVIGATION
@@ -146,9 +142,9 @@ pub(super) fn category_focus(category: usize) -> usize {
         .map_or(0, |row| row + 1)
 }
 
-pub const CATEGORIES: [(&str, Icon); 11] = categories(&UI);
+pub const CATEGORIES: usize = 11;
 
-const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
+pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
     [
         (labels.system, Icon::Settings),
         (labels.devices, Icon::Apps),
@@ -253,7 +249,7 @@ impl Target {
     ) -> &'static str {
         match self {
             Self::Search => UI.find_settings,
-            Self::Category(i) => CATEGORIES[i].0,
+            Self::Category(i) => categories(&UI)[i].0,
             Self::About => UI.about,
             Self::Theme => match theme {
                 Theme::Dark => UI.dark,
@@ -278,7 +274,7 @@ impl Target {
             Self::Recovery => UI.recovery,
             Self::Lock => UI.lock,
             Self::Users => UI.switch_user,
-            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label),
+            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label()),
             Self::Shutdown => UI.shutdown,
             Self::Restart => UI.restart,
             Self::Back => UI.close,
@@ -287,7 +283,7 @@ impl Target {
     pub fn icon(self) -> Icon {
         match self {
             Self::Search => Icon::Search,
-            Self::Category(i) => CATEGORIES[i].1,
+            Self::Category(i) => categories(&UI)[i].1,
             Self::About
             | Self::Theme
             | Self::Motion
@@ -355,7 +351,7 @@ impl Layout {
             height,
             nav: (width / 3).min(264),
             nav_step: if group_height == 0 {
-                (height.saturating_sub(156) / CATEGORIES.len() as u32).clamp(24, 34)
+                (height.saturating_sub(156) / CATEGORIES as u32).clamp(24, 34)
             } else {
                 ((height - 108 - 4 * group_height) / 12).min(34)
             },
@@ -366,13 +362,13 @@ impl Layout {
         let (x, y, width, height) = match target {
             Target::Search => (12, BAR + 8, self.nav - 24, 36),
             // Pin About below the full list. Filtered rows follow their tab order.
-            Target::About if self.group_height == 0 && row == CATEGORIES.len() => {
+            Target::About if self.group_height == 0 && row == CATEGORIES => {
                 (12, self.height - 60, self.nav - 24, 28)
             }
             Target::Category(_) | Target::About => (
                 12,
                 96 + row as u32 * self.nav_step
-                    + self.group_height * GROUPS.partition_point(|&(start, _)| start <= row) as u32,
+                    + self.group_height * GROUPS.partition_point(|&start| start <= row) as u32,
                 self.nav - 24,
                 self.nav_step,
             ),
@@ -444,7 +440,7 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         ]
         .into_iter()
         .any(|label| matches(label, query));
-    (0..CATEGORIES.len())
+    (0..CATEGORIES)
         .map(move |row| {
             if query.is_empty() {
                 NAVIGATION[row]
@@ -453,14 +449,14 @@ fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
             }
         })
         .filter(move |&i| category_matches(i, query))
-        .chain(about_matches(query).then_some(CATEGORIES.len()))
+        .chain(about_matches(query).then_some(CATEGORIES))
         .chain(extra_privacy.then_some(PRIVACY))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
         .chain(extra_display.then_some(DISPLAY))
 }
 pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
     navigation_matches(query).map(|index| {
-        if index == CATEGORIES.len() {
+        if index == CATEGORIES {
             Target::About
         } else {
             Target::Category(index)
@@ -523,7 +519,7 @@ impl Settings {
         self.focus_visible = visible;
     }
     pub fn select(&mut self, category: usize) {
-        if category <= CATEGORIES.len() {
+        if category <= CATEGORIES {
             self.category = category;
         }
     }
@@ -536,10 +532,10 @@ impl Settings {
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
             UI.find_settings
-        } else if self.category == CATEGORIES.len() {
+        } else if self.category == CATEGORIES {
             UI.about
         } else {
-            CATEGORIES[self.category].0
+            categories(&UI)[self.category].0
         }
     }
     /// `persistent`: a settings service keeps the choices across a restart.
@@ -711,7 +707,13 @@ impl Settings {
             );
         }
         if l.group_height > 0 && view.query.is_empty() {
-            for (row, label) in GROUPS {
+            let names = [
+                UI.settings_device,
+                UI.settings_connections,
+                UI.settings_workspace,
+                UI.settings_maintenance,
+            ];
+            for (row, label) in GROUPS.into_iter().zip(names) {
                 let b = l.bounds(Target::Category(NAVIGATION[row]), row, 0);
                 c.text(
                     area.x + 22 * s,
@@ -735,7 +737,7 @@ impl Settings {
         for (index, entry) in controls.iter().flatten().enumerate() {
             let b = entry.bounds;
             let selected = entry.target == Target::Category(self.category)
-                || entry.target == Target::About && self.category == CATEGORIES.len();
+                || entry.target == Target::About && self.category == CATEGORIES;
             let navigation = entry.target.is_navigation();
             let inset = !navigation;
             if inset || selected {

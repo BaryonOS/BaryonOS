@@ -1,5 +1,6 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
+use core::sync::atomic::{AtomicUsize, Ordering};
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
         pub struct Labels { $(pub $key: &'static str,)* }
@@ -486,7 +487,24 @@ keyboard_labels! {
     ask_allow_export: "Export without protection", "Exporteren zonder beveiliging";
 }
 
-#[cfg(feature = "locale-nl")]
-pub use DUTCH as UI;
-#[cfg(not(feature = "locale-nl"))]
-pub use ENGLISH as UI;
+/// The words of the current language. Read them again for every frame.
+pub struct Current;
+pub static UI: Current = Current;
+static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+static LANGUAGE: AtomicUsize = AtomicUsize::new(cfg!(feature = "locale-nl") as usize);
+
+/// Choose the language of every later frame. False when there is none with this tag.
+pub fn set_language(tag: &str) -> bool {
+    let found = LANGUAGES.iter().position(|l| l.language_tag == tag);
+    if let Some(index) = found {
+        LANGUAGE.store(index, Ordering::Relaxed);
+    }
+    found.is_some()
+}
+
+impl core::ops::Deref for Current {
+    type Target = Labels;
+    fn deref(&self) -> &Labels {
+        LANGUAGES[LANGUAGE.load(Ordering::Relaxed)]
+    }
+}
