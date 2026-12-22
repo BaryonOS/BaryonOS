@@ -272,11 +272,6 @@ def render():
                 "name": "Baryon OS",
                 "url": SITE_URL + "/",
                 "inLanguage": "en-GB",
-                "potentialAction": {
-                    "@type": "SearchAction",
-                    "target": SITE_URL + "/search/?q={search_term_string}",
-                    "query-input": "required name=search_term_string",
-                },
             }),
         ),
         DOCS_OUTPUT / "index.html": render_page(

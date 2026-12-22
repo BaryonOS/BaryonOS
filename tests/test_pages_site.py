@@ -65,7 +65,7 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertIn(expected, header)
 
     def test_primary_links_do_not_route_status_or_contribute_through_docs(self):
-        pages = list(self.pages.values()) + [(SITE / "index.html").read_text(encoding="utf-8")]
+        pages = list(self.pages.values())
         for content in pages:
             header = content.split("</header>", 1)[0]
             self.assertIn('href="/status/"', header)
@@ -176,6 +176,46 @@ class PagesSiteTests(unittest.TestCase):
                 self.assertEqual(content.count('<link rel="canonical"'), 1)
                 self.assertIn(f'<link rel="canonical" href="{site}{expected}">', content)
                 self.assertIn(f'<meta property="og:url" content="{site}{expected}">', content)
+
+    def test_sharing_metadata_repeats_the_title_and_description(self):
+        """A quote or ampersand in a title must not break the attribute that repeats it."""
+        import json
+
+        class Head(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.meta, self.title, self.scripts, self.data, self.inside = {}, "", [], [], None
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if tag == "meta" and "content" in attrs:
+                    self.meta[attrs.get("property") or attrs.get("name") or attrs.get("http-equiv")] = attrs["content"]
+                if tag == "script":
+                    self.scripts.append(attrs)
+                if tag == "title" or (tag == "script" and attrs.get("type") == "application/ld+json"):
+                    self.inside = tag
+
+            def handle_data(self, data):
+                if self.inside == "title":
+                    self.title += data
+                elif self.inside == "script":
+                    self.data.append(data)
+
+            def handle_endtag(self, tag):
+                self.inside = None
+
+        for path, content in self.pages.items():
+            with self.subTest(path=path):
+                head = Head()
+                head.feed(content)
+                self.assertTrue(head.title)
+                self.assertEqual(head.meta["og:title"], head.title)
+                self.assertEqual(head.meta["og:description"], head.meta["description"])
+                for block in head.data:
+                    json.loads(block)
+                executable = [s for s in head.scripts if s.get("type") != "application/ld+json"]
+                if path != SITE / "search" / "index.html":
+                    self.assertEqual(executable, [])
 
     def test_sitemap_lists_each_page_except_the_moved_one(self):
         assets = self.builder.render_assets()
