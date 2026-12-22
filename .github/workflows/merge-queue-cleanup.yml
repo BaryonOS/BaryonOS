@@ -27,6 +27,8 @@ jobs:
     if: github.event_name == 'schedule' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    # workflow_run jobs get a read-only cache; the deferral record needs a save, never a restore.
+    cache-mode: write-only
     permissions:
       actions: write
       contents: read
@@ -57,3 +59,11 @@ jobs:
         with:
           path: deferred-runs.txt
           key: ${{ steps.record.outputs.key }}
+      - name: Restart deferred runs without a record
+        # cache/save only warns when GitHub refuses it.
+        if: always() && steps.record.outputs.key != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DEFERRED_FILE: deferred-runs.txt
+        run: python3 -B tools/merge_hold_recheck.py --restart-unrecorded
