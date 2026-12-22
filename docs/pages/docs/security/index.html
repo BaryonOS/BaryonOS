@@ -72,7 +72,7 @@
         <p>A capability is bounded authority over a resource and operation. The design uses kernel-validated handles rather than trusting an arbitrary name or pointer. IPC carries bounded requests between isolated processes; the receiving service must still validate inputs and delegated rights.</p>
 
         <h2>What is the Security Floor?</h2>
-        <p>Privacy preferences may change explanations or selected sharing, but must not disable process isolation, capability enforcement, key isolation, memory protection, package/update authenticity or protection of unrelated data. Installing an app or selecting remote storage does not create broad implicit authority.</p>
+        <p>Privacy preferences may change explanations or selected sharing, but must not disable process isolation, capability enforcement, key isolation, memory protection, package/update authenticity or protection of unrelated data. Installing an app or selecting remote storage does not create broad implicit authority. The Security Floor is an accepted design invariant; it is not yet fully enforced in the native system.</p>
 
         <h2>What threats are in scope?</h2>
         <p>Contracts cover malicious or faulty apps, invalid IPC, resource exhaustion, storage failure, package tampering, network denial and selected key and recovery paths. Other boundaries require their own evidence: a compromised kernel or trusted service, physical attacks, firmware, supply chain, rollback, side channels and unsupported hardware cannot be dismissed by one subsystem test.</p>
@@ -96,6 +96,7 @@
           <li><a href="/docs/architecture/">System architecture</a></li>
           <li><a href="/docs/security/" aria-current="page">Security model</a></li>
           <li><a href="/docs/packages/">Packages and updates</a></li>
+          <li><a href="/autoference/">Autoference in Baryon OS</a></li>
           <li><a href="/docs/research/">Research tracks</a></li>
           <li class="guide-topic-heading">Explore</li>
           <li><a href="/docs/#topics">All Docs topics</a></li>
