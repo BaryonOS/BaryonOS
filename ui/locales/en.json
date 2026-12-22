@@ -154,9 +154,6 @@
   "fs_protected_title": {
    "text": "Protected"
   },
-  "fs_protected_names_only": {
-   "text": "Protected files are searched by name only."
-  },
   "fs_protected_unavailable": {
    "text": "Protected files are unavailable. Other files still work.",
    "critical": true
@@ -270,9 +267,6 @@
   "fs_protected_project_compact": {
    "text": "Project not supported yet.",
    "critical": true
-  },
-  "fs_protected_names_only_compact": {
-   "text": "Protected: searched by name only."
   },
   "fs_protected_unavailable_compact": {
    "text": "Protected files unavailable.",
@@ -516,7 +510,8 @@
    "critical": true
   },
   "fs_purge_refresh_failed": {
-   "text": "Erased. Refresh failed.",
+   "text": "Deleted. Refresh failed.",
+   "context": "The file was permanently deleted; only refreshing the list failed",
    "critical": true
   },
   "fs_purged": {
@@ -532,7 +527,8 @@
    "critical": true
   },
   "fs_purge_warning": {
-   "text": "This erases the file and all versions.",
+   "text": "Removes all versions. Traces can stay on disk.",
+   "context": "In the dialog Delete permanently?: all versions go, but recoverable traces can remain on the disk",
    "critical": true
   },
   "fs_refresh": {
@@ -1410,6 +1406,86 @@
   "editor_export_hint": {
    "text": "Export unprotected copy · Ctrl+G",
    "context": "Tooltip of that button with its keyboard shortcut; Ctrl+G stays as it is"
+  },
+  "fs_damaged_not_searched": {
+   "text": "A damaged file was not searched.",
+   "context": "Status line after a search: one file was damaged, so its contents were not searched",
+   "critical": true
+  },
+  "fs_ask_later": {
+   "text": "Asked too often. Try again in a few minutes.",
+   "context": "Status line: Files asked for permission too often, so the system does not ask now",
+   "critical": true
+  },
+  "fs_damaged_not_searched_compact": {
+   "text": "A damaged file was not searched.",
+   "context": "Same, on one narrow line",
+   "critical": true
+  },
+  "fs_ask_later_compact": {
+   "text": "Asked too often. Try again later.",
+   "context": "Same, on one narrow line",
+   "critical": true
+  },
+  "ask_restore": {
+   "text": "Restore an older version?",
+   "context": "Heading of a trusted system question; the app Files wants to put back an older version of a protected file",
+   "critical": true
+  },
+  "ask_recover": {
+   "text": "Recover a damaged file?",
+   "context": "Heading of the question: read an older version because the newest is damaged",
+   "critical": true
+  },
+  "ask_export": {
+   "text": "Export without protection?",
+   "context": "Heading of the question: write a copy without protection",
+   "critical": true
+  },
+  "ask_detail": {
+   "text": "Files asks for your permission, for this one action.",
+   "context": "Under the heading. Files is the name of the app (use the app name of this language)",
+   "critical": true
+  },
+  "ask_unverified": {
+   "text": "Protected file · name not verified",
+   "context": "Shown in place of the file name when the system could not verify the name",
+   "critical": true
+  },
+  "ask_restore_effect": {
+   "text": "The current version stays available as an older one.",
+   "context": "What the person's yes does: nothing is lost",
+   "critical": true
+  },
+  "ask_recover_effect": {
+   "text": "The newest version cannot be read.",
+   "context": "Why the question is asked",
+   "critical": true
+  },
+  "ask_export_effect": {
+   "text": "Anyone who gets the copy can read it.",
+   "context": "Warning about the copy",
+   "critical": true
+  },
+  "ask_export_original": {
+   "text": "The protected file does not change.",
+   "context": "Reassurance about the original file",
+   "critical": true
+  },
+  "ask_allow_restore": {
+   "text": "Restore this version",
+   "context": "Button that says yes: put this older version back",
+   "critical": true
+  },
+  "ask_allow_recover": {
+   "text": "Recover this version",
+   "context": "Button that says yes: recover this version",
+   "critical": true
+  },
+  "ask_allow_export": {
+   "text": "Export without protection",
+   "context": "Button that says yes",
+   "critical": true
   }
  }
 }
