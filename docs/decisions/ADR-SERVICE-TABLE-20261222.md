@@ -22,6 +22,8 @@
 
 The epoch of the network link counts on after a device restart, so an old epoch never names a new link.
 
+The kernel stops the network device after a device error, such as a transmit timeout. The network service then ends, because only a replacement starts the device again. The limits below count this end too. A service that never had a working device, such as on a machine without a network card, does not end.
+
 ## Limits
 
 The kernel counts, whatever init asks. One service gets three replacements in a series: at once, after one second and after two seconds. All services and the compositor group together get seven. Ten minutes without a replacement end a series. This count replaces the one that init kept for the compositor group.
@@ -47,5 +49,6 @@ Host tests cover the verdict, the limits, the device restart and the link epochs
 |---|---|---|
 | `service-fault` | Invalid instruction | One replacement and a new address |
 | `service-exit` | Exit | One replacement and a new address |
+| `service-device` | The network device stops | One replacement, the device starts again and a new address |
 | `service-limit` | Every process fails | Three replacements, then offline while the session runs |
 | `service-and-display` | Network and compositor at the same time | Both come back |

@@ -370,7 +370,7 @@ class ProductCases(unittest.TestCase):
         display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit
-        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-limit", off),
+        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once), ("service-limit", off),
                                  ("service-and-display", once + display)):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (

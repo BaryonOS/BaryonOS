@@ -453,6 +453,11 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
         _ => Err(-2),
     }
 }
+/// The device stops as after a transmit timeout.
+#[cfg(feature = "test-window-session-net-recovery")]
+pub(super) fn fail_device(now: u64) {
+    stop(runtime(), now, error(virtio_core::Error::Timeout));
+}
 fn stop(r: &mut Runtime, now: u64, code: i64) {
     if let Some(device) = r.device.as_mut() {
         device.begin_reset();

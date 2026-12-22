@@ -362,8 +362,9 @@ const NO_CLIENTS: [u64; 2] = [u64::MAX, u64::MAX - 1];
 /// or control channel, no destination reachable by anyone, and no exit.
 /// The carrier is followed through 0x74 (product feature `native-net-link`):
 /// a down edge withdraws the lease, an up edge acquires one again. Without a
-/// NIC, or once the device is offline, the service withdraws, keeps
-/// reporting and sleeps in bounded waits instead of exiting (B C2 on #998).
+/// NIC the service keeps reporting and sleeps in bounded waits instead of
+/// exiting (B C2 on #998). When a working device stops, the service ends, and
+/// the kernel starts the device again for its replacement.
 #[inline(never)]
 fn resident() -> ! {
     let epoch = support::word(40);
@@ -431,7 +432,6 @@ fn resident() -> ! {
     };
     let mut reported = None;
     let mut reported_link_epoch = 0;
-    let mut withdrawn = false;
     support::put(400, 1);
     loop {
         if bridge.watch && !bridge.offline {
@@ -454,14 +454,9 @@ fn resident() -> ! {
         if !bridge.offline {
             bridge.step(&mut service, tick);
         }
-        if bridge.offline && !withdrawn {
-            // Final for this boot: the broker never brings a stopped device
-            // back. Withdraw a configuration the link may still carry.
-            if !bridge.watch || bridge.link.is_some_and(|l| l.1) {
-                service.link_down(tick).unwrap_or_else(|_| fail(41));
-            }
-            bridge.pending = None;
-            withdrawn = true;
+        // Only a device that worked has an epoch or refused the link watch.
+        if bridge.offline && (!bridge.watch || bridge.link.is_some()) {
+            fail(45)
         }
         bump(408);
         let lease = service
