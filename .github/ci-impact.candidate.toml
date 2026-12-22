@@ -229,6 +229,12 @@ inputs = ["tools/update-keys/**"]
 evidence = ["crates/update-core/src/test_policy.rs:7", "crates/update-core/tests/key_policy.rs:10"]
 
 [[crate_escape]]
+crate = "drivers/tpm-crb"
+when = "root"
+inputs = ["crates/update-core/src/trial_tpm.rs"]
+evidence = ["drivers/tpm-crb/tests/codec.rs:12", "drivers/tpm-crb/tests/event_log.rs:7"]
+
+[[crate_escape]]
 crate = "tools/update-tool"
 when = "root"
 inputs = ["tools/update-keys/**"]
