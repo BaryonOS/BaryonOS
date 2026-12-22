@@ -3,7 +3,7 @@
   "source_commit": "6e951a5ce1d12f463589fe5712e768896a15f003",
   "assessment_basis": "parent_commit",
   "branch": "codex/app-controls-38",
-  "task": "Publish the application control study and link its localized scenarios to the existing suite tasks",
+  "task": "Publish the application control study and link its scenarios to the existing suite tasks",
   "criteria": [
     "A01",
     "A02",
