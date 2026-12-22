@@ -33,7 +33,7 @@ CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace":
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
       "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126,
       "NV_Extend": 0x136, "DictionaryAttackParameters": 0x13A, "CreatePrimary": 0x131,
-      "NV_Increment": 0x134, "PolicySecret": 0x151}
+      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182}
 # TPM_PT_PERMANENT and TPM_PT_LOCKOUT_COUNTER, as the loader reads them.
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
@@ -307,6 +307,17 @@ def fresh(tpm):
     """No change: a never-provisioned TPM, recorded for the state check."""
 
 
+def confirm(tpm, digest):
+    """What a healthy trial kernel writes: CONFIRM for the pending TRIAL record, with PCR 13 at OPEN."""
+    trial = tpm.value(TRIAL)
+    if trial[8] != 1:
+        raise ValueError("no trial is pending")
+    tpm.ok("PCR_Extend", struct.pack(">I", 13), password(),
+           struct.pack(">IH", 1, 0x000B) + hashlib.sha256(b"BARYON-TRIAL-OPEN-V1").digest())
+    tpm.write_record(CONFIRM, b"NOSCNF01" + bytes((1, trial[9])) + trial[12:14] + struct.pack("<I", 0x50415353)
+                     + trial[16:32] + digest)
+
+
 def clear(tpm):
     """TPM2_Clear through the platform hierarchy (empty platformAuth before firmware): ownerAuth,
     lockoutAuth and the owner indices go; TPM2_Clear leaves the endorsement seed (not read here)."""
@@ -344,7 +355,7 @@ SEEDS = {"update-provisioned": update_provisioned, "update-cleared": update_clea
 
 def observe(tpm):
     """Public facts only: PERMANENT, the DA lockout counter, the HAUTH, LREC, ANCHOR0 and update index
-    public areas, and digests of the non-secret values."""
+    public areas, digests of the records and the public counters in full."""
     facts = {"permanent": tpm.property(PT_PERMANENT),
              "lockout_counter": tpm.property(PT_LOCKOUT_COUNTER)}
     for label, index in (("hauth", HAUTH), ("lrec", LREC), ("anchor", ANCHOR0)):
@@ -415,6 +426,11 @@ def seed(binary, env, directory, name):
     with server(binary, env, directory) as tpm:
         SEEDS[name](tpm)
         return observe(tpm)
+
+
+def confirm_trial(binary, env, directory, digest):
+    with server(binary, env, directory) as tpm:
+        confirm(tpm, digest)
 
 
 def ek_name(binary, env, directory):

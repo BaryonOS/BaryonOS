@@ -153,6 +153,7 @@ fn run_on(test: impl FnOnce(&Wire, &Shared)) {
         volume: VolumeService::new(17, Table::EMPTY, false),
         disk,
         unsealed: Vec::new(),
+        unseal_limit: usize::MAX,
         break_token: false,
         lose_commit_reply: false,
         ticks: 0,
