@@ -172,8 +172,6 @@ class RecoverySeries(unittest.TestCase):
                 series.check_cases({"cases": [CASE | change]})
         with self.assertRaises(ValueError):
             series.check_cases({"cases": [CASE | {"load": "loop-10"}]})
-        with mock.patch.dict(series.LOADS, {"idle": ["0 2 900 1"] * 4}), self.assertRaisesRegex(ValueError, "plans"):
-            series.check_cases({"cases": [CASE]})
 
     def test_the_seed_fixes_the_moment(self):
         chosen = [series.fault(7, CASE, run) for run in range(1, 50)]

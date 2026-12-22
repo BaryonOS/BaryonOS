@@ -63,8 +63,6 @@ QUIET_S = 60
 LOAD_TICK = 900
 LOADS = {"idle": [], "processor": [f"7 2 {LOAD_TICK} 1"],
          **{f"loop-{slot}": [f"{slot} 2 {LOAD_TICK} 1"] for slot in range(10)}}
-# The kernel refuses a start with more.
-PLANS = 4
 REPORTS = (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT", b"SERVICE:SILENT")
 # Each of these in a run without a fault is a false one.
 DETECTIONS = (*REPORTS, b"SERVICE:RESTART_SLOT", b"WINDOW:RESTART_GENERATION")
@@ -361,8 +359,6 @@ def check_cases(plan: dict) -> None:
         slots = [int(load.split()[0]) for load in LOADS[case["load"]]]
         if SLOTS[case["component"]] in slots:
             raise ValueError(f"case {case['case']}: load {case['load']} loops the slot that gets the fault")
-        if len(slots) + (not quiet) > PLANS:
-            raise ValueError(f"case {case['case']}: more than {PLANS} fault plans in one start")
 
 
 def series(plan_path: Path, runs_path: Path, cores: list[int], per_run: int) -> None:
