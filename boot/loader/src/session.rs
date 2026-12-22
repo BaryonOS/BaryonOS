@@ -32,13 +32,16 @@ impl Session {
         let mut handoff = Handoff::new(self.0.as_ref(), image);
         handoff.watchdog = super::watchdog::prepare().unwrap_or(0);
         // SAFETY: Own reserved page, and the retained BootInfo page that has
-        // room for this extension (checked where the offset is defined).
+        // room for this extension (checked where the offset is defined). The
+        // flushes name addresses in that page only and use no stack.
         unsafe {
             ptr::write_bytes(PAGE as *mut u8, 0, PAGE_SIZE as usize);
             (PAGE as *mut [u8; RECORD_SIZE]).write_volatile(handoff.current.encode());
             ((PAGE + BEAT_OFFSET as u64) as *mut [u8; 8]).write_volatile(beat(0));
             ((info + SESSION_OFFSET) as *mut [u8; SESSION_SIZE]).write(handoff.encode());
             // The kernel uses the page uncached, and a reset may drop cached lines.
+            // shortcut: assumes CLFLUSH and lines of 64 bytes or more, read CPUID
+            // leaf 1 before the first physical machine.
             for line in (PAGE..PAGE + PAGE_SIZE).step_by(64) {
                 asm!("clflush [{}]", in(reg) line, options(nostack, preserves_flags));
             }

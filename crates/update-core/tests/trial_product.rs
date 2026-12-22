@@ -384,6 +384,8 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
         // else the same halt. The writes are those of REL-05, the heal of the
         // UEFI floor among them.
         assert_eq!(plan.writes, rel.writes, "{ctx}");
+        assert!(rel.floor >= committed, "{ctx}");
+        let mut markers: Vec<Marker> = rel.markers.iter().copied().collect();
         assert!(
             c.store.uefi >= committed
                 || plan
@@ -394,22 +396,32 @@ fn check_verified(c: &Case, rel: &Plan, plan: &Plan, uefi: Option<u64>, ctx: &st
         );
         let floor = Some(rel.floor);
         match (select_recovery(&c.recovery, floor, c.min), plan.outcome) {
-            (Some((slot, view)), Outcome::Handover(h)) => assert_eq!(
-                (h.slot, h.version, h.digest, h.mode, h.extend),
-                (
+            (Some((slot, view)), Outcome::Handover(h)) => {
+                assert_eq!(
+                    (h.slot, h.version, h.digest, h.mode, h.extend),
+                    (
+                        slot,
+                        view.version,
+                        view.digest,
+                        Mode::Recovery,
+                        Some(Phase::Closed)
+                    ),
+                    "{ctx}"
+                );
+                markers.push(Marker::Recovery {
                     slot,
-                    view.version,
-                    view.digest,
-                    Mode::Recovery,
-                    Some(Phase::Closed)
-                ),
-                "{ctx}"
-            ),
-            (None, Outcome::Halt(Halt::NoValidSlot)) => {
-                assert!(has(plan, Marker::RecoveryRequired), "{ctx}")
+                    version: view.version,
+                });
             }
+            (None, Outcome::Halt(Halt::NoValidSlot)) => markers.push(Marker::RecoveryRequired),
             _ => panic!("no release and the wrong start: {ctx}"),
         }
+        // What REL-05 reports goes with what it writes, then the recovery decision.
+        assert_eq!(
+            plan.markers.iter().copied().collect::<Vec<_>>(),
+            markers,
+            "{ctx}"
+        );
         return;
     }
     if held.is_empty() {
@@ -1087,6 +1099,7 @@ fn an_abandoned_trial_stays_rejected_after_a_recovery_start() {
                     .any(|w| matches!(w, Write::Trial(r) if r.state == TrialState::Rejected)),
                 "{plan:?}"
             );
+            assert!(has(&plan, Marker::TrialAbandoned(4)), "{plan:?}");
             for write in plan.writes.iter() {
                 store.apply(write);
             }
