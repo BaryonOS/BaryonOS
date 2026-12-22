@@ -401,6 +401,7 @@ def server(binary, env, directory: Path):
          "--server", "type=unixio,path=seed.sock", "--ctrl", "type=unixio,path=seed-ctrl.sock,mode=0600",
          "--flags", "not-need-init,startup-clear"],
         cwd=directory, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+    stopped = False
     try:
         deadline = time.monotonic() + START_SECONDS
         while True:
@@ -417,19 +418,21 @@ def server(binary, env, directory: Path):
         finally:
             tpm.sock.close()
             shutdown(control)
-    except BaseException:
-        # No clean shutdown happened, so no exit will follow by itself; keep the first error.
-        process.kill()
-        process.wait(timeout=5)
-        raise
-    try:
-        status = process.wait(timeout=5)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=5)
-        raise RuntimeError("Seed swtpm did not stop")
-    if status != 0:
-        raise RuntimeError(f"Seed swtpm exited with {status}")
+            stopped = True
+    finally:
+        if stopped:
+            try:
+                status = process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+                raise RuntimeError("Seed swtpm did not stop")
+            if status != 0:
+                raise RuntimeError(f"Seed swtpm exited with {status}")
+        else:
+            # An error is on its way out and no shutdown was accepted, so no exit follows by itself.
+            process.kill()
+            process.wait(timeout=5)
 
 
 def seed(binary, env, directory, name):
