@@ -1,0 +1,42 @@
+# ADR-OPEN-DOCUMENT-20261222 — A document opens in another app through a right on that one document
+
+**Status:** Proposed by Builder on 22 December 2026. It needs an independent security review before it lands, because it widens what the volume service accepts. The service rules are implemented and tested on the host. No product image gives an app such a right yet.
+
+**Decision:** Files stays the only app with access to all documents. When a person opens a document in another app, the volume service gives that app a temporary right on that one document, and the app then reads and saves it directly at the volume service. The app cannot list, find, rename or delete documents.
+
+## Why this route
+
+The other route was that Files reads the document and passes the content on, and saves for the app as well. Then every save depends on Files, Files must keep the content of other apps in its memory, and a crash of Files loses work in another app. With a right in the volume service, the existing rules for saving also hold for the app: a save is complete or did not happen, and a save on top of a newer version is refused.
+
+## The right
+
+- One right per app, on one document in the person's document domain, to read or to read and save. Opening another document replaces it.
+- The volume service recognises the app by the sender that the kernel stamps on each message, never by something the app sends. The app receives no secret that it could pass on.
+- Settings and protected projects cannot be opened this way. Protected projects in other apps need their own decision, see [ADR-BYUF-PROJECT-SERVICE-20261222](ADR-BYUF-PROJECT-SERVICE-20261222.md).
+- A save keeps the stored name. The service refuses another name; renaming stays with Files.
+- The app does not see older versions of the document.
+- The right ends when the app closes the document, when another document is opened in it, when the document is deleted, when the app or the volume service stops, and when the screen locks.
+
+The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPOINT-BINDINGS.md), sections 3.4 and 4.4.
+
+## Product choices
+
+- **One product profile.** The apps become part of `native-window-session-net`, and `native-window-session-apps` disappears, so the fault and test profiles test what is released. The apps must first stop using the processor when idle. A test profile that would exceed 16 processes leaves the apps out and says so.
+- **The image viewer** stays out of the product until a person can bring a picture into Files.
+- **Closing** hides the window, ends the right and empties the app. Starting an app only when it is needed is a later, separate change.
+- **A name that ends in `.csv`** stays a plain file, also when new documents become protected projects by default.
+
+## Conditions for the release
+
+1. The independent security review of the service rules and of the wiring in the kernel is complete.
+2. **Locking.** As soon as sign-in is wired, init decides about locking and ends the rights itself at that moment. The display service sends no notice for it. When the same person unlocks, init renews the rights, so that person continues without going back to Files. Another person gets none of them.
+3. The negative tests also run in the native image: another document, an ended right, a restart of the app and a restart of the volume service.
+
+## Limits
+
+- Files and an app cannot save at the same moment. A save that Files starts takes the place of an unfinished save of the app, which must then start again. An app waits while Files is saving.
+- When the document changed in the meantime, the app gets a conflict. What the person then sees is part of the work on each app.
+- A right does not protect against an app that misuses the document it was given. That app has no network right.
+- The service has room for two apps with a right.
+
+**Rollback:** Remove the binding and the calls that give and end a right. Nothing about it is stored on disk, so no document or volume changes, and older images read every document that was saved this way.

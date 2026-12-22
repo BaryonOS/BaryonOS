@@ -9,9 +9,9 @@
 //! replays the write. A fresh instance recovers from disk.
 use crate::{
     checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
-    COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_CHUNKS, NAME,
-    NO_CHUNK, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, TRANSACT_MAX,
-    VOLUME_SECTORS,
+    COLLECTIONS, DATA_START, DOCUMENT_APPS, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS,
+    MAX_CHUNKS, NAME, NO_CHUNK, PER_DOMAIN, PROJECT_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS,
+    TRANSACT_MAX, VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -24,7 +24,8 @@ pub struct Session {
     pub principal: u64,
     /// v7 only: service-issued, never reused during this service instance.
     pub upload_token: u32,
-    /// The `CreateOnly` identifier the session was begun under (0 = `Full`).
+    /// The `CreateOnly` or grant identifier the session was begun under
+    /// (0 = `Full`).
     pub binding: u32,
     pub object: usize,
     pub expected: u64,
@@ -118,7 +119,8 @@ impl Staged {
             Self::Install(s) => s.upload_token,
         }
     }
-    /// The `CreateOnly` identifier the session was begun under (0 = `Full`).
+    /// The `CreateOnly` or grant identifier the session was begun under
+    /// (0 = `Full`).
     pub fn binding(&self) -> u32 {
         match self {
             Self::Upload(s) => s.binding,
@@ -162,6 +164,19 @@ pub enum Binding {
     /// Restore portal: reads plus creation under the state rules of 4.2. The
     /// identifier is issued by `Service::open_create_only`.
     CreateOnly(u32),
+    /// Document app `n`: the one document of its live grant, nothing without
+    /// one (4.4). The number is the app that the kernel-stamped sender names.
+    Object(usize),
+}
+
+/// The right of one document app on one object of domain 0 (3.4). It lives
+/// only in memory, so it never outlives this service instance.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Grant {
+    /// From the same never-reused counter as the `CreateOnly` identifiers.
+    id: u32,
+    object: usize,
+    write: bool,
 }
 
 /// Simultaneously live `CreateOnly` bindings: 2 in total (3.2).
@@ -210,6 +225,10 @@ pub const fn permitted(binding: Binding, operation: u16) -> bool {
                             | wire::INSTALL_COLLECTION
                     )
         }
+        Binding::Object(_) => matches!(
+            operation,
+            wire::STAT | wire::READ | wire::BEGIN | wire::APPEND | wire::COMMIT | wire::ABORT
+        ),
     }
 }
 
@@ -308,6 +327,8 @@ pub struct Service {
     next_upload_token: [u32; DOMAINS],
     /// Live `CreateOnly` bindings; identifiers are never reused (3.1).
     bindings: [Option<CreateOnly>; CREATE_ONLY_BINDINGS],
+    /// The live grant of each document app.
+    grants: [Option<Grant>; DOCUMENT_APPS],
     next_binding: u32,
     pub counters: Counters,
 }
@@ -361,6 +382,7 @@ impl Service {
             uncertain: false,
             next_upload_token: [1; DOMAINS],
             bindings: [None; CREATE_ONLY_BINDINGS],
+            grants: [None; DOCUMENT_APPS],
             next_binding: 1,
             counters: Counters::default(),
         }
@@ -651,6 +673,57 @@ impl Service {
         discarded
     }
 
+    /// Trusted adapter only: give document app `app` the right to read, and
+    /// with `write` also to save, `object` of domain 0 as it is at `revision`
+    /// (3.4). The new grant replaces the app's previous one and discards its
+    /// staged upload. A refusal changes nothing.
+    pub fn grant(
+        &mut self,
+        app: usize,
+        object: usize,
+        revision: u64,
+        write: bool,
+    ) -> Result<(), Status> {
+        // Domain 0 holds the person's documents. Settings and protected
+        // projects are never opened through a grant.
+        if app >= DOCUMENT_APPS || object >= PER_DOMAIN {
+            return Err(Status::Access);
+        }
+        if self.uncertain {
+            return Err(Status::Unknown);
+        }
+        let entry = &self.table.entries[object];
+        if !entry.present {
+            return Err(Status::NotFound);
+        }
+        if entry.revision != revision {
+            return Err(Status::Stale);
+        }
+        let id = self.next_binding;
+        self.next_binding = id.checked_add(1).ok_or(Status::Busy)?;
+        self.end_grant(app);
+        self.grants[app] = Some(Grant { id, object, write });
+        Ok(())
+    }
+
+    /// Trusted adapter only: end the grant of `app` and discard its staged
+    /// upload. Idempotent.
+    pub fn end_grant(&mut self, app: usize) {
+        if let Some(grant) = self.grants.get_mut(app).and_then(Option::take) {
+            self.end_binding(grant.id);
+        }
+    }
+
+    /// A grant ends with its document: a new document in the same slot needs
+    /// a new grant.
+    fn end_grants_of_deleted(&mut self) {
+        for app in 0..DOCUMENT_APPS {
+            if self.grants[app].is_some_and(|g| !self.table.entries[g.object].present) {
+                self.end_grant(app);
+            }
+        }
+    }
+
     /// The live `CreateOnly` binding `id` of `domain` (I5), by position.
     fn create_only(&self, domain: usize, id: u32) -> Option<usize> {
         self.bindings
@@ -683,6 +756,25 @@ impl Service {
                     operation if continues(operation) && owner != Some(id) => Err(Status::Access),
                     _ => Ok(()),
                 }
+            }
+            Binding::Object(app) => {
+                let Some(grant) = self.grants.get(app).copied().flatten() else {
+                    return Err(Status::Access);
+                };
+                let own = owner == Some(grant.id);
+                let writes = operation == wire::BEGIN || continues(operation);
+                if request.object != grant.object as u64
+                    || writes && !grant.write
+                    // Older versions are not part of the opened document.
+                    || operation == wire::READ && request.name_length != 0
+                    || continues(operation) && !own
+                {
+                    return Err(Status::Access);
+                }
+                if operation == wire::BEGIN && owner.is_some() && !own {
+                    return Err(Status::Busy);
+                }
+                Ok(())
             }
             Binding::Full => {
                 let foreign = owner.is_some_and(|owner| owner != 0);
@@ -734,8 +826,24 @@ impl Service {
         }
     }
 
-    /// After a successful create-only request: tag a newly staged session
-    /// with its binding (I4) and record the slot rights (3.2).
+    /// A save through a grant keeps the stored name (4.4); renaming stays with
+    /// Files. A stale revision passes, so that BEGIN reports the conflict.
+    fn object_rule(&self, request: &Header, body: &[u8; SIZE]) -> Result<(), Status> {
+        let entry = &self.table.entries[request.object as usize];
+        let current = &entry.current;
+        if request.operation == wire::BEGIN
+            && entry.revision == request.revision
+            && wire::data(body, request.name_length as usize)
+                != &current.name[..current.name_length]
+        {
+            return Err(Status::Access);
+        }
+        Ok(())
+    }
+
+    /// After a successful create-only or grant request: tag a newly staged
+    /// session with its binding (I4) and record the slot rights (3.2), which
+    /// only a create-only binding has.
     fn record(&mut self, domain: usize, id: u32, request: &Header) {
         let object = request.object as usize;
         let revision = self.table.entries[object].revision;
@@ -823,6 +931,7 @@ impl Service {
         );
         let rule = match binding {
             Binding::CreateOnly(id) if mutating => self.create_only_rule(domain, id, &request),
+            Binding::Object(_) => self.object_rule(&request, body),
             _ => Ok(()),
         };
         // A foreign unmarked device (#1209) is refused like a read-only
@@ -835,7 +944,7 @@ impl Service {
             Err((status, 0))
         } else {
             match request.operation {
-                wire::STAT => self.stat(&request),
+                wire::STAT => self.stat(binding, &request),
                 wire::BEGIN => self.begin(domain, &request, body, disk),
                 wire::APPEND => self.append(domain, &request, body, disk),
                 wire::COMMIT => self.commit(domain, &request, disk),
@@ -865,8 +974,17 @@ impl Service {
         };
         match result {
             Ok(body) => {
-                if let Binding::CreateOnly(id) = binding {
-                    self.record(domain, id, &request);
+                match binding {
+                    Binding::CreateOnly(id) => self.record(domain, id, &request),
+                    Binding::Object(app) => {
+                        if let Some(grant) = self.grants[app] {
+                            self.record(domain, grant.id, &request);
+                        }
+                    }
+                    Binding::Full | Binding::ReadOnly => {}
+                }
+                if mutating {
+                    self.end_grants_of_deleted();
                 }
                 body
             }
@@ -881,7 +999,7 @@ impl Service {
         }
     }
 
-    fn stat(&self, request: &Header) -> Outcome {
+    fn stat(&self, binding: Binding, request: &Header) -> Outcome {
         let entry = &self.table.entries[request.object as usize];
         if !entry.present {
             return Err((Status::NotFound, entry.revision));
@@ -895,9 +1013,14 @@ impl Service {
         data[64..68].copy_from_slice(&entry.tags.to_le_bytes());
         data[68..70].copy_from_slice(&entry.kind.to_le_bytes());
         data[70] = entry.collection;
-        data[71] = entry.history_count as u8;
+        // A grant covers the opened document, not its older versions (4.4).
+        let history = match binding {
+            Binding::Object(_) => 0,
+            _ => entry.history_count,
+        };
+        data[71] = history as u8;
         data[72..80].copy_from_slice(&entry.current.revision.to_le_bytes());
-        for (index, version) in entry.history[..entry.history_count].iter().enumerate() {
+        for (index, version) in entry.history[..history].iter().enumerate() {
             let at = 80 + index * wire::STAT_HISTORY;
             data[at..at + 8].copy_from_slice(&version.revision.to_le_bytes());
             data[at + 8..at + 12].copy_from_slice(&(version.length as u32).to_le_bytes());
@@ -2384,5 +2507,19 @@ mod binding_counter_tests {
         assert_eq!(service.open_create_only(1), Ok(u32::MAX - 1));
         assert_eq!(service.open_create_only(1), Err(Status::Busy));
         assert_eq!(service.next_binding, u32::MAX);
+    }
+
+    /// The same counter serves the grants; the app keeps its old one.
+    #[test]
+    fn exhausted_counter_gives_no_grant() {
+        let mut table = Table::EMPTY;
+        table.entries[0].present = true;
+        table.entries[0].revision = 1;
+        let mut service = Service::new(7, table, false);
+        service.grant(0, 0, 1, false).unwrap();
+        let old = service.grants;
+        service.next_binding = u32::MAX;
+        assert_eq!(service.grant(0, 0, 1, true), Err(Status::Busy));
+        assert_eq!(service.grants, old);
     }
 }

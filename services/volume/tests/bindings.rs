@@ -12,7 +12,7 @@ use volume_core::{
     table::Table,
     upload,
     wire::{self, Header, SubOp},
-    Status, MAX_LENGTH, PER_DOMAIN,
+    Status, DOCUMENT_APPS, MAX_LENGTH, PER_DOMAIN,
 };
 #[cfg(feature = "l2-install")]
 use volume_core::{
@@ -1208,4 +1208,430 @@ fn n20h_owner_delete_after_owner_commit_blocks_the_binding() {
     assert!(!entry.present);
     assert_eq!(entry.history[0].name(), b"Eigenaar");
     assert_eq!(entry.history[0].revision, 2);
+}
+
+// === Document grants (3.4 and 4.4) ===========================================
+
+/// The app that holds the grant in the tests below.
+const APP: Binding = Binding::Object(0);
+
+/// `setup`, plus: slot 0 has an older version (now revision 2), slot 1 holds
+/// a neighbour document, and app 0 may read and save slot 0.
+fn opened() -> (Service, SimDisk) {
+    let (mut s, mut d) = setup();
+    {
+        let mut files = full(&mut s, &mut d, 0);
+        files.write(0, 1, b"Notes", 200, fill(0, 2)).unwrap();
+        files.write(1, 0, b"Buur", 50, fill(1, 1)).unwrap();
+    }
+    s.grant(0, 0, 2, true).unwrap();
+    (s, d)
+}
+
+/// `request` through `binding` gives `expected` on both entry points and
+/// changes nothing.
+fn refused(
+    s: &mut Service,
+    d: &mut SimDisk,
+    binding: Binding,
+    (h, data): &(Header, Vec<u8>),
+    expected: Status,
+) {
+    let before = snapshot(s, d);
+    let label = format!("op {} object {}", h.operation, h.object);
+    assert_eq!(call(s, d, binding, h, data), expected, "{label}");
+    let token = u32::from(continuation(h.operation));
+    assert_eq!(
+        call7(s, d, binding, h, data, token).0,
+        expected,
+        "{label} v7"
+    );
+    assert_eq!(snapshot(s, d), before, "{label}");
+}
+
+/// BEGIN of a save under the stored name of slot 0.
+fn save(id: u64, revision: u64, length: usize) -> (Header, Vec<u8>) {
+    let (mut h, data) = named(wire::BEGIN, id, 0, revision, b"Notes");
+    h.aux = length as u64;
+    (h, data)
+}
+
+fn read(object: u64, revision: u64, selector: u32) -> (Header, Vec<u8>) {
+    let (mut h, data) = plain(wire::READ, object, revision, 0);
+    h.name_length = selector;
+    h.count = 10;
+    (h, data)
+}
+
+#[test]
+fn grant_classifier_is_an_exact_allow_list() {
+    for operation in 0..=u16::MAX {
+        for app in [0, 1, usize::MAX] {
+            assert_eq!(
+                service::permitted(Binding::Object(app), operation),
+                [
+                    wire::STAT,
+                    wire::READ,
+                    wire::BEGIN,
+                    wire::APPEND,
+                    wire::COMMIT,
+                    wire::ABORT
+                ]
+                .contains(&operation),
+                "{operation}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_grant_reads_and_saves_its_own_document() {
+    let (mut s, mut d) = opened();
+    let mut app = bound(&mut s, &mut d, 0, APP);
+    let stat = app.stat(0).unwrap();
+    assert_eq!(
+        (stat.revision, stat.length, &stat.name[..5]),
+        (2, 200, &b"Notes"[..])
+    );
+    let mut content = vec![];
+    app.read(0, 2, 200, |_, bytes| content.extend_from_slice(bytes))
+        .unwrap();
+    let mut expected = vec![0; 200];
+    fill(0, 2)(0, &mut expected);
+    assert_eq!(content, expected);
+    // The grant stays valid for the versions that its own saves make.
+    assert_eq!(app.write(0, 2, b"Notes", 90, fill(0, 3)).unwrap().0, 3);
+    assert_eq!(app.write(0, 3, b"Notes", 0, fill(0, 4)).unwrap().0, 4);
+}
+
+#[test]
+fn a_grant_reaches_no_other_document_and_no_other_operation() {
+    let (mut s, mut d) = opened();
+    let mut others = mutating();
+    others.extend([
+        plain(wire::DELETE, 0, 2, 0),
+        named(wire::RENAME, 90, 0, 2, b"Neu"),
+        plain(wire::RESTORE, 0, 2, 1),
+        plain(wire::META, 0, 2, wire::meta(5, 1, 1)),
+        transact_delete(0, 2),
+        plain(wire::LIST, 0, 0, 0),
+        plain(wire::COLLECTION_STAT, 0, 0, 1),
+        plain(wire::DOMAIN_STAT, 0, 0, 0),
+        plain(wire::VERSION_STAT, 0, 2, 0),
+    ]);
+    if cfg!(feature = "content-search") {
+        others.push(named(wire::SEARCH, 90, 0, 0, b"Buur"));
+    }
+    for object in 1..PER_DOMAIN as u64 {
+        let revision = s.table().entries[object as usize].revision;
+        others.extend([
+            plain(wire::STAT, object, 0, 0),
+            read(object, revision, 0),
+            begin(50, object, revision, 1),
+        ]);
+    }
+    for request in &others {
+        refused(&mut s, &mut d, APP, request, Status::Access);
+    }
+    // Nor the upload that Files has staged, which stays usable.
+    let token = stage_full(&mut s, &mut d, true);
+    for (h, data) in [
+        append(41, FULL_SLOT, 0, 0, b"a"),
+        commit(41, FULL_SLOT, 0, 3),
+        abort(41, FULL_SLOT, 0),
+    ] {
+        assert_eq!(
+            call7(&mut s, &mut d, APP, &h, &data, token).0,
+            Status::Access
+        );
+    }
+    refused(&mut s, &mut d, APP, &save(60, 2, 5), Status::Busy);
+    finish_full(&mut s, &mut d, token);
+}
+
+#[test]
+fn a_grant_hides_the_older_versions() {
+    let (mut s, mut d) = opened();
+    assert_eq!(full(&mut s, &mut d, 0).stat(0).unwrap().history_count, 1);
+    assert_eq!(
+        bound(&mut s, &mut d, 0, APP).stat(0).unwrap().history_count,
+        0
+    );
+    let (h, data) = read(0, 1, 1);
+    assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
+    refused(&mut s, &mut d, APP, &(h, data), Status::Access);
+}
+
+#[test]
+fn a_save_under_another_name_is_refused() {
+    let (mut s, mut d) = opened();
+    for name in [&b"Notes2"[..], b"Note", b"notes", b"Buur"] {
+        let request = named(wire::BEGIN, 61, 0, 2, name);
+        refused(&mut s, &mut d, APP, &request, Status::Access);
+    }
+    assert_eq!(s.table().entries[0].current.name(), b"Notes");
+}
+
+#[test]
+fn a_read_only_grant_refuses_every_step_of_a_save() {
+    let (mut s, mut d) = opened();
+    s.grant(0, 0, 2, false).unwrap();
+    for request in [
+        save(62, 2, 1),
+        append(62, 0, 2, 0, b"a"),
+        commit(62, 0, 2, 1),
+        abort(62, 0, 2),
+    ] {
+        refused(&mut s, &mut d, APP, &request, Status::Access);
+    }
+    assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().revision, 2);
+}
+
+#[test]
+fn a_change_in_files_makes_the_app_save_a_conflict() {
+    for rename in [false, true] {
+        let (mut s, mut d) = opened();
+        // Once before BEGIN and once between BEGIN and COMMIT.
+        let (h, data) = save(63, 2, 1);
+        let (st, token) = call7(&mut s, &mut d, APP, &h, &data, 0);
+        assert_eq!(st, Status::Ok);
+        let (h, data) = append(63, 0, 2, 0, b"x");
+        assert_eq!(call7(&mut s, &mut d, APP, &h, &data, token).0, Status::Ok);
+        let mut files = full(&mut s, &mut d, 0);
+        if rename {
+            files.rename(0, 2, b"Anders").unwrap();
+        } else {
+            files.meta(0, 2, 5, 1, 0).unwrap();
+        }
+        let before = *s.table();
+        let (h, data) = commit(63, 0, 2, 1);
+        assert_eq!(
+            call7(&mut s, &mut d, APP, &h, &data, token).0,
+            Status::Stale
+        );
+        refused(&mut s, &mut d, APP, &save(64, 2, 1), Status::Stale);
+        assert!(*s.table() == before);
+    }
+}
+
+#[test]
+fn a_save_in_files_replaces_the_staged_app_save() {
+    let (mut s, mut d) = opened();
+    let (h, data) = save(65, 2, 1);
+    let token = call7(&mut s, &mut d, APP, &h, &data, 0).1;
+    let (h, data) = save(66, 2, 1);
+    let (st, files) = call7(&mut s, &mut d, Binding::Full, &h, &data, 0);
+    assert_eq!(st, Status::Ok);
+    // Neither the old nor the new token gives the app the upload of Files.
+    for token in [token, files] {
+        let (h, data) = append(66, 0, 2, 0, b"x");
+        assert_eq!(
+            call7(&mut s, &mut d, APP, &h, &data, token).0,
+            Status::Access
+        );
+    }
+    for (h, data) in [append(66, 0, 2, 0, b"f"), commit(66, 0, 2, 1)] {
+        assert_eq!(
+            call7(&mut s, &mut d, Binding::Full, &h, &data, files).0,
+            Status::Ok
+        );
+    }
+    refused(&mut s, &mut d, APP, &save(67, 2, 1), Status::Stale);
+    // The grant still lives: after reading the new version the app can save.
+    bound(&mut s, &mut d, 0, APP)
+        .write(0, 3, b"Notes", 9, fill(0, 4))
+        .unwrap();
+}
+
+#[test]
+fn a_grant_ends_with_its_document() {
+    for transact in [false, true] {
+        let (mut s, mut d) = opened();
+        let (h, data) = save(68, 2, 1);
+        assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+        let (h, data) = if transact {
+            transact_delete(0, 2)
+        } else {
+            plain(wire::DELETE, 0, 2, 0)
+        };
+        assert_eq!(call(&mut s, &mut d, Binding::Full, &h, &data), Status::Ok);
+        assert!(s.staged(0).is_none());
+        refused(
+            &mut s,
+            &mut d,
+            APP,
+            &plain(wire::STAT, 0, 0, 0),
+            Status::Access,
+        );
+        refused(&mut s, &mut d, APP, &save(69, 3, 1), Status::Access);
+        // Another document in the same slot does not revive the old grant.
+        full(&mut s, &mut d, 0)
+            .write(0, 3, b"Notes", 5, fill(0, 4))
+            .unwrap();
+        refused(
+            &mut s,
+            &mut d,
+            APP,
+            &plain(wire::STAT, 0, 0, 0),
+            Status::Access,
+        );
+        refused(&mut s, &mut d, APP, &save(69, 4, 1), Status::Access);
+        s.grant(0, 0, 4, false).unwrap();
+        assert_eq!(bound(&mut s, &mut d, 0, APP).stat(0).unwrap().length, 5);
+    }
+}
+
+#[test]
+fn only_a_valid_new_grant_replaces_the_old_one() {
+    let (mut s, mut d) = opened();
+    let (h, data) = save(70, 2, 1);
+    let token = call7(&mut s, &mut d, APP, &h, &data, 0).1;
+    let before = snapshot(&s, &d);
+    let missing = PER_DOMAIN - 1;
+    for (app, object, revision, expected) in [
+        (0, 1, 2, Status::Stale),
+        (0, 0, 1, Status::Stale),
+        (0, 2, 2, Status::NotFound),
+        (0, missing, 0, Status::NotFound),
+        (0, PER_DOMAIN, 0, Status::Access),
+        (0, 2 * PER_DOMAIN, 0, Status::Access),
+        (0, usize::MAX, 0, Status::Access),
+        (DOCUMENT_APPS, 0, 2, Status::Access),
+    ] {
+        assert_eq!(s.grant(app, object, revision, true), Err(expected));
+    }
+    assert_eq!(snapshot(&s, &d), before);
+    let (h, data) = append(70, 0, 2, 0, b"x");
+    assert_eq!(call7(&mut s, &mut d, APP, &h, &data, token).0, Status::Ok);
+    // A valid one ends the right on the old document and its staged save.
+    s.grant(0, 1, 1, true).unwrap();
+    assert!(s.staged(0).is_none());
+    let (h, data) = commit(70, 0, 2, 1);
+    assert_eq!(
+        call7(&mut s, &mut d, APP, &h, &data, token).0,
+        Status::Access
+    );
+    refused(
+        &mut s,
+        &mut d,
+        APP,
+        &plain(wire::STAT, 0, 0, 0),
+        Status::Access,
+    );
+    assert_eq!(
+        bound(&mut s, &mut d, 0, APP).stat(1).unwrap().name[..4],
+        *b"Buur"
+    );
+    // Ending it, also twice, leaves the app with nothing.
+    let (mut h, data) = named(wire::BEGIN, 71, 1, 1, b"Buur");
+    h.aux = 1;
+    assert_eq!(call(&mut s, &mut d, APP, &h, &data), Status::Ok);
+    s.end_grant(0);
+    s.end_grant(0);
+    s.end_grant(usize::MAX);
+    assert!(s.staged(0).is_none());
+    for binding in [APP, Binding::Object(1), Binding::Object(usize::MAX)] {
+        refused(
+            &mut s,
+            &mut d,
+            binding,
+            &plain(wire::STAT, 1, 0, 0),
+            Status::Access,
+        );
+    }
+}
+
+#[test]
+fn two_apps_do_not_share_a_grant() {
+    let (mut s, mut d) = opened();
+    let other = Binding::Object(1);
+    refused(
+        &mut s,
+        &mut d,
+        other,
+        &plain(wire::STAT, 0, 0, 0),
+        Status::Access,
+    );
+    s.grant(1, 0, 2, true).unwrap();
+    let (h, data) = save(72, 2, 1);
+    let token = call7(&mut s, &mut d, APP, &h, &data, 0).1;
+    // Even with the same principal, request ID and token.
+    for (h, data) in [append(72, 0, 2, 0, b"x"), abort(72, 0, 2)] {
+        assert_eq!(
+            call7(&mut s, &mut d, other, &h, &data, token).0,
+            Status::Access
+        );
+    }
+    refused(&mut s, &mut d, other, &save(73, 2, 1), Status::Busy);
+    // A grant identifier is no create-only identifier.
+    for id in 0..5 {
+        refused(
+            &mut s,
+            &mut d,
+            Binding::CreateOnly(id),
+            &plain(wire::STAT, 0, 0, 0),
+            Status::Access,
+        );
+    }
+    s.end_grant(0);
+    // The first of two savers wins; the other sees a conflict.
+    bound(&mut s, &mut d, 0, other)
+        .write(0, 2, b"Notes", 7, fill(0, 3))
+        .unwrap();
+    s.grant(0, 0, 3, true).unwrap();
+    refused(&mut s, &mut d, APP, &save(74, 2, 1), Status::Stale);
+}
+
+#[test]
+fn a_power_cut_during_an_app_save_keeps_the_old_or_the_new_document() {
+    let (service, disk) = opened();
+    let start = service_table(&service);
+    let image = disk.settled();
+    let run = |crash: Option<usize>| {
+        let mut disk = SimDisk::from_image(image.clone());
+        let mut s = Service::new(EPOCH, start, false);
+        s.grant(0, 0, 2, true).unwrap();
+        disk.crash_at = crash;
+        let saved = bound(&mut s, &mut disk, 0, APP).write(0, 2, b"Notes", 5000, fill(0, 3));
+        (s, disk, saved)
+    };
+    let (done, finished, saved) = run(None);
+    saved.unwrap();
+    let new = service_table(&done);
+    assert!(finished.mutating_ops > 10);
+    let (mut old_seen, mut new_seen) = (false, false);
+    for crash in 0..finished.mutating_ops {
+        let (mut s, disk, saved) = run(Some(crash));
+        assert!(saved.is_err());
+        // No new right on a service that no longer knows its own state.
+        if s.grant(1, 0, 2, true).is_err() {
+            assert_eq!(s.grant(1, 0, 2, true), Err(Status::Unknown));
+        }
+        let pending = disk.pending.len();
+        let mut images: Vec<_> = (0..=pending)
+            .map(|keep| disk.crash_image(keep, None))
+            .collect();
+        images.extend((0..pending).map(|keep| disk.crash_image(keep, Some(170))));
+        images.extend((0..2).map(|parity| disk.crash_subset(|i| i % 2 == parity)));
+        for image in images {
+            let table = common::recover(image.clone()).unwrap();
+            assert!(table == start || table == new, "crash {crash}");
+            old_seen |= table == start;
+            new_seen |= table == new;
+            // The recovered service has no grant until Files gives a new one.
+            let mut disk = SimDisk::from_image(image);
+            let mut s = Service::new(EPOCH + 1, table, false);
+            let revision = table.entries[0].revision;
+            let mut stat = Header::new(wire::STAT, 1, EPOCH + 1, 0);
+            assert_eq!(call(&mut s, &mut disk, APP, &stat, &[]), Status::Access);
+            s.grant(0, 0, revision, false).unwrap();
+            stat.request_id = 2;
+            assert_eq!(call(&mut s, &mut disk, APP, &stat, &[]), Status::Ok);
+        }
+    }
+    assert!(old_seen && new_seen);
+}
+
+fn service_table(s: &Service) -> Table {
+    *s.table()
 }

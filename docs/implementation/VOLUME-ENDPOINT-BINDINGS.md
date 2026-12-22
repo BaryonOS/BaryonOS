@@ -9,7 +9,10 @@ tests N19 and N20 named there plus the extra cases of section 7 below; the
 existing volume and archive host tests stay unchanged. S09 stays open; no
 criterion changes on this text. Tracking: the `GOLF S09` checklist on issue
 #667, box "R4". Revisions 1 to 3 apply the independent reviews of
-revisions 0 to 2 (section 9).
+revisions 0 to 2 (section 9). Sections 3.4, 4.4 and 7.1 were added on 22
+December 2026 with their implementation, for
+[ADR-OPEN-DOCUMENT-20261222](../decisions/ADR-OPEN-DOCUMENT-20261222.md);
+the review in section 9 does not cover them.
 
 Evidence labels: *[main]* is code on `main` at `6d1cfe01`; *[design]* is this
 proposal; *[open]* needs a later decision or step.
@@ -43,8 +46,9 @@ enforces these limits per endpoint.
 
 - **I1 Authority source.** The binding of a request is derived only from the
   trusted adapter's knowledge of the ingress the request arrived on, exactly
-  like the domain. No body field, request ID, token or object number selects
-  or widens a binding.
+  like the domain, and for a document app also from the sender that the kernel
+  stamps on the message. No body field, request ID, token or object number
+  selects or widens a binding.
 - **I2 Read-only.** A request on a read-only binding performs no state change,
   no session change and no device write. Every mutating operation is refused
   with `Access` (-5) before any table, session, cache or disk state is
@@ -154,6 +158,29 @@ For every request the order is:
 5. The per-operation state checks, including the create-only state rules of
    4.2.
 
+### 3.4 Document grants
+
+`Object(app)` is the binding of a document app: a small number that the
+adapter takes from the kernel-stamped sender. What the app may do is not in
+the binding but in the service: at most one live **grant** per app, with one
+object of domain 0, a write flag and an identifier.
+
+- `grant(app, object, revision, write) -> Result<(), Status>` refuses an app
+  beyond `DOCUMENT_APPS` (2) and an object outside domain 0 with `Access`, an
+  absent object with `NotFound` and another revision than the current one with
+  `Stale`. A refusal changes nothing, so the app keeps its earlier grant. A new
+  grant replaces the earlier one and discards the app's staged upload.
+- `end_grant(app)` ends the grant and discards the app's staged upload. It is
+  idempotent.
+- The identifier comes from the counter of 3.1 and tags the app's staged
+  upload. Neither the app nor Files sees it.
+- A grant ends by itself when its document is deleted. A new document in the
+  same slot needs a new grant.
+- Grants exist only in memory. A new service instance has none.
+
+The revision is checked when the grant is given. Later saves are guarded by
+the revision in each BEGIN and COMMIT, as for every other client.
+
 ## 4. Rules per binding
 
 ### 4.1 ReadOnly
@@ -225,6 +252,23 @@ a `CreateOnly` binding began on the same domain:
   refuse has still ended the create-only session. This is intended: the
   owner holds the authority, and nothing durable is lost, because staged
   chunks are reserved only while their session lives *[main: `reserved`]*.
+
+### 4.4 Object(app)
+
+Permitted: STAT, READ, BEGIN, APPEND, COMMIT and ABORT, and only on the object
+of the live grant. Everything else is refused with `Access`, also without a
+grant, so an app cannot tell an absent object from one it may not reach.
+
+| Operation | Rule |
+|---|---|
+| STAT | as `Full`, but it reports no older versions |
+| READ | the current version only; a version selector is refused |
+| BEGIN | needs the write flag. Under the current revision the name must be the stored name, otherwise `Access`: renaming stays with Files. Another revision gives `Stale`. If another client has a staged upload: `Busy` |
+| APPEND, COMMIT, ABORT | need the write flag and an upload that was begun under this grant |
+
+A `Full` BEGIN replaces the app's staged upload, as in 4.3, so an app cannot
+block Files. The app's next APPEND is then refused with `Access`. Its grant
+stays, and it can begin the save again.
 
 ## 5. Callers and lifetime
 
@@ -307,6 +351,16 @@ the `last` check every later COMMIT of the binding on a touched slot has
 expected revision `last` and a first COMMIT starts from `fresh` false, so
 assignment and accumulation always agree (found by the host implementation's
 mutation run, 2 December 2026).
+
+### 7.1 Document grants (host)
+
+`services/volume/tests/bindings.rs`, section "Document grants": the exact
+allow-list; every other operation and every other object; older versions; a
+save under another name; a read-only grant; a change, a rename and a save in
+Files during a save of the app; deletion and a new document in the same slot;
+a refused, a replacing and an ended grant; two apps; and a power cut at every
+device write of a save, after which the old or the new document exists and no
+grant does.
 
 ## 8. Route
 
