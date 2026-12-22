@@ -10,10 +10,6 @@ use keys::Bound;
 pub use keys::{fill, Broker};
 use nieuw_os_catalog_client::Transport as Volume;
 pub use nieuw_os_document_session::byuf::MAX_BYTES;
-/// Largest project that this library writes: 10 of the 40 chunks in a volume
-/// domain, so the current version, two older ones and a new one fit. Larger
-/// existing projects still open. Raise it only together with the volume quota.
-pub const MAX_STORED: usize = 40_960;
 use nieuw_os_document_session::{
     byuf::{identify, Kind},
     volume::{Deleted, DocumentSession, Error as StorageError},
@@ -116,7 +112,7 @@ impl Storage for Buffer<'_> {
         if !self.source.is_empty() || at != self.encoded.len() as u64 {
             return Err(Format::Bounds);
         }
-        if b.len() > MAX_STORED - self.encoded.len() {
+        if b.len() > MAX_BYTES - self.encoded.len() {
             return Err(Format::TooLarge);
         }
         self.encoded.extend_from_slice(b);

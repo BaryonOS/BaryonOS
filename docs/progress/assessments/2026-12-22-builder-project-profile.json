@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "32e87320ebc260f946dfb1d70a599f4be09c7e0d",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/byuf-project-profile",
+  "task": "Run the project service with durable keys in a native desktop test profile",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Projects and their keys survive cold restarts and a power cut at every disk write in a TEST profile. The secret, freshness anchor and storage of the product profile remain open, so no criterion is accepted."
+}

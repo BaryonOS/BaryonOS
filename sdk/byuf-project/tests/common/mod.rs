@@ -83,7 +83,9 @@ impl Transport for Port {
                     let token = upload::token(&body);
                     body = upload::wrap(body, token ^ 1);
                 }
-                let data = host.volume.handle_for(0, 1, &body, &mut host.disk);
+                // The endpoint fixes the domain; here the object tells which.
+                let domain = volume_core::domain_of(wire::header(&body).object as usize);
+                let data = host.volume.handle_for(domain, 1, &body, &mut host.disk);
                 reply.data[..wire::SIZE].copy_from_slice(&data);
                 if host.lose_commit_reply && wire::header(&body).operation == wire::COMMIT {
                     // Simulate a damaged acknowledgement after the service committed.
@@ -117,7 +119,15 @@ pub fn broker(host: &Shared, content: Option<u8>, search: Option<u8>) -> Broker<
     Broker::new(session, 0, 0, key(1), content.map(key), search.map(key)).unwrap()
 }
 pub fn document<'a>(host: &Shared, buffers: &'a mut [Vec<u8>; 3]) -> DocumentSession<'a, Port> {
-    let v = VolumeSession::new(Port(host.clone(), None), 17, 2, 0, send(), receive(), 4).unwrap();
+    document_in(host, buffers, 0)
+}
+pub fn document_in<'a>(
+    host: &Shared,
+    buffers: &'a mut [Vec<u8>; 3],
+    domain: usize,
+) -> DocumentSession<'a, Port> {
+    let port = Port(host.clone(), None);
+    let v = VolumeSession::new(port, 17, 2, domain, send(), receive(), 4).unwrap();
     let [draft, original, staging] = buffers;
     DocumentSession::new(
         v,
