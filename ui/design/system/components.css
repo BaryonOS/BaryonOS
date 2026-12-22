@@ -63,7 +63,7 @@
   background: transparent; color: var(--color-text); cursor: default; text-decoration: none;
   white-space: normal; overflow-wrap: break-word; text-wrap: balance; text-align: center; /* run-2 repair 2 (O-A19): a label wider than its row wraps in a button that grows; one line keeps the control height */
   font-size: var(--type-body-strong-size); line-height: var(--type-body-strong-line); font-weight: var(--type-body-strong-weight);
-  transition: background-color var(--motion-duration-fast) var(--motion-ease-orbital-out), transform var(--motion-duration-fast) var(--motion-ease-orbital-out);
+  transition: background-color calc(var(--motion-duration-fast) * var(--motion-move, 1)) var(--motion-ease-orbital-out), transform calc(var(--motion-duration-fast) * var(--motion-move, 1)) var(--motion-ease-orbital-out);
 }
 .ds-btn .icon { width: 18px; height: 18px; }
 .ds-btn[data-size="large"] { min-height: max(calc(var(--space-10) + var(--space-1)), var(--space-target-min)); padding: 0 var(--space-4); border-radius: var(--radius-control-large); }
@@ -93,7 +93,7 @@
   width: 100%; height: var(--space-control-height); min-height: var(--space-target-min); padding: 0 var(--space-3);
   border: 1px solid var(--color-line-strong); border-radius: var(--radius-control); background: var(--color-surface-inset); color: var(--color-text);
   font-size: var(--type-body-size); line-height: var(--type-body-dense-line); font-weight: var(--type-body-weight);
-  transition: border-color var(--motion-duration-fast) var(--motion-ease-orbital-out);
+  transition: border-color calc(var(--motion-duration-fast) * var(--motion-move, 1)) var(--motion-ease-orbital-out);
 }
 .ds-input::placeholder { color: var(--color-text-subtle); opacity: 1; }
 .ds-input:is(:hover, [data-demo~="hover"]):not(:disabled) { border-color: var(--color-text-muted); }
@@ -106,8 +106,8 @@
 
 /* ---------- switch, checkbox, radio [v2 .tgl] ---------- */
 .ds-switch { display: inline-flex; align-items: center; gap: var(--space-3); min-height: var(--space-target-min); padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--color-text); cursor: default; font-size: var(--type-body-size); line-height: var(--type-body-line); font-weight: var(--type-body-weight); }
-.ds-switch-track { position: relative; flex: none; width: 44px; height: 24px; border-radius: var(--radius-pill); border: 2px solid var(--color-text-muted); background: transparent; transition: background-color var(--motion-duration-selection) var(--motion-ease-orbital-out); }
-.ds-switch-track::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: var(--radius-round); background: var(--color-text-muted); transition: transform var(--motion-duration-selection) var(--motion-ease-orbital-out); }
+.ds-switch-track { position: relative; flex: none; width: 44px; height: 24px; border-radius: var(--radius-pill); border: 2px solid var(--color-text-muted); background: transparent; transition: background-color calc(var(--motion-duration-selection) * var(--motion-move, 1)) var(--motion-ease-orbital-out); }
+.ds-switch-track::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: var(--radius-round); background: var(--color-text-muted); transition: transform calc(var(--motion-duration-selection) * var(--motion-move, 1)) var(--motion-ease-orbital-out); }
 .ds-switch[aria-checked="true"] .ds-switch-track { background: var(--color-text); border-color: var(--color-text); }
 .ds-switch[aria-checked="true"] .ds-switch-track::after { transform: translateX(20px); background: var(--color-surface-inset); }
 .ds-switch:not(:disabled):is(:hover, [data-demo~="hover"]) .ds-switch-track { box-shadow: 0 0 0 4px var(--color-hover-strong); }
@@ -166,7 +166,7 @@
   position: relative; display: grid; grid-template-columns: 20px minmax(0, 1fr) 132px 64px 112px; column-gap: var(--space-3); align-items: center;
   min-height: max(var(--space-control-height), var(--space-target-min)); padding: 0 var(--space-3); border-radius: var(--radius-row); color: var(--color-text); cursor: default; white-space: nowrap;
   font-size: var(--type-body-size); line-height: var(--type-body-dense-line); font-weight: var(--type-body-weight);
-  transition: background-color var(--motion-duration-fast) var(--motion-ease-orbital-out);
+  transition: background-color calc(var(--motion-duration-fast) * var(--motion-move, 1)) var(--motion-ease-orbital-out);
 }
 /* after the base .ds-row rule: an @container rule has no extra specificity, so source order decides (ds-1.1, matrix row 7) */
 @container (max-width: 440px) { .ds-row { grid-template-columns: 20px minmax(0, 1fr); row-gap: 2px; padding-block: var(--space-1); white-space: normal; } .ds-row > :nth-child(n+3) { grid-column: 2; justify-self: start; text-align: start; } .ds-list .ds-row .ds-place { height: auto; min-height: var(--space-target-min); max-width: 100%; white-space: normal; overflow-wrap: anywhere; } .ds-list .ds-row > :nth-child(n+3) { max-width: 100%; white-space: normal; } } /* run 2: in the stacked form a place pill wraps inside its edge (compact density, wider text spacing, 320 px) */
@@ -184,7 +184,7 @@
 .ds-row[aria-selected="true"] { background: var(--color-selection); }
 .ds-row[aria-selected="true"] .ds-row-name { line-height: var(--type-body-strong-line); font-weight: var(--type-body-strong-weight); } /* body-strong 15/22/600; fits the 24 px compact row */
 /* MF8a: selection is a neutral tapered blade at the left edge; it grows from the row centre (B1, 160 ms) */
-.ds-row::before { content: ""; position: absolute; left: -1px; top: 50%; width: 3px; height: 20px; margin-top: -10px; border-radius: var(--radius-round); background: linear-gradient(180deg, transparent, var(--color-blade) 26%, var(--color-blade) 74%, transparent); transform: scaleY(0); transition: transform var(--motion-duration-selection) var(--motion-ease-orbital-out); }
+.ds-row::before { content: ""; position: absolute; left: -1px; top: 50%; width: 3px; height: 20px; margin-top: -10px; border-radius: var(--radius-round); background: linear-gradient(180deg, transparent, var(--color-blade) 26%, var(--color-blade) 74%, transparent); transform: scaleY(0); transition: transform calc(var(--motion-duration-selection) * var(--motion-move, 1)) var(--motion-ease-orbital-out); }
 .ds-row[aria-selected="true"]::before { transform: scaleY(1); }
 [data-density="compact"] .ds-place { height: 20px; }
 
@@ -320,7 +320,7 @@
 .ds-window-bar > .icon { width: 20px; height: 20px; color: var(--color-text-muted); }
 .ds-window-title { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--type-body-strong-size); line-height: var(--type-body-strong-line); font-weight: var(--type-body-strong-weight); }
 .ds-window-ctls { display: flex; gap: 2px; flex: none; }
-.ds-window-ctl { display: grid; place-items: center; width: max(40px, var(--space-target-min)); height: max(32px, var(--space-target-min)); padding: 0; border: 0; border-radius: var(--radius-row); background: transparent; color: var(--color-text-muted); cursor: default; transition: background-color var(--motion-duration-fast) var(--motion-ease-orbital-out); }
+.ds-window-ctl { display: grid; place-items: center; width: max(40px, var(--space-target-min)); height: max(32px, var(--space-target-min)); padding: 0; border: 0; border-radius: var(--radius-row); background: transparent; color: var(--color-text-muted); cursor: default; transition: background-color calc(var(--motion-duration-fast) * var(--motion-move, 1)) var(--motion-ease-orbital-out); }
 .ds-window-ctl .icon { width: 16px; height: 16px; }
 .ds-window-ctl:is(:hover, [data-demo~="hover"]) { background: var(--color-hover-strong); color: var(--color-text); }
 .ds-window-ctl:is(:active, [data-demo~="pressed"]) { background: var(--color-selection); }
@@ -339,13 +339,13 @@
 [data-transparency="opaque"] .ds-orbit, [data-transparency="opaque"].ds-orbit { backdrop-filter: none; }
 @media (prefers-reduced-transparency: reduce) { .ds-orbit:not([data-transparency] *, [data-transparency]) { backdrop-filter: none; } }
 .ds-orbit-sep { flex: none; width: 1px; height: 28px; margin: 0 var(--space-1); background: var(--color-line-strong); }
-.ds-taskitem { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-card); background: transparent; color: var(--color-text); cursor: default; transition: background-color var(--motion-duration-fast) var(--motion-ease-orbital-out); }
+.ds-taskitem { position: relative; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: var(--radius-card); background: transparent; color: var(--color-text); cursor: default; transition: background-color calc(var(--motion-duration-fast) * var(--motion-move, 1)) var(--motion-ease-orbital-out); }
 .ds-taskitem .icon { width: 24px; height: 24px; }
 .ds-taskitem:is(:hover, [data-demo~="hover"]) { background: var(--color-hover-strong); }
 .ds-taskitem:is(:active, [data-demo~="pressed"]) { background: var(--color-selection); }
 /* running: short bar under the icon; active adds the blade inside Orbit's top edge; attention widens the bar and adds a numbered badge */
 .ds-taskitem:is([data-state="running"], [data-state="active"], [data-state="attention"])::after { content: ""; position: absolute; bottom: 1px; left: 50%; width: 12px; height: 3px; margin-left: -6px; border-radius: var(--radius-pill); background: var(--color-text-muted); }
-.ds-taskitem[data-state="active"]::before { content: ""; position: absolute; left: 50%; top: -7px; width: 36px; height: 2px; margin-left: -18px; border-radius: var(--radius-mark); background: linear-gradient(90deg, transparent, var(--color-blade) 25%, var(--color-blade) 75%, transparent); box-shadow: 0 4px 8px -3px var(--color-blade-glow); pointer-events: none; transition: transform var(--motion-duration-slow) var(--motion-ease-orbital-out); }
+.ds-taskitem[data-state="active"]::before { content: ""; position: absolute; left: 50%; top: -7px; width: 36px; height: 2px; margin-left: -18px; border-radius: var(--radius-mark); background: linear-gradient(90deg, transparent, var(--color-blade) 25%, var(--color-blade) 75%, transparent); box-shadow: 0 4px 8px -3px var(--color-blade-glow); pointer-events: none; transition: transform calc(var(--motion-duration-slow) * var(--motion-move, 1)) var(--motion-ease-orbital-out); }
 .ds-taskitem[data-state="attention"]::after { width: 24px; margin-left: -12px; background: var(--color-text); }
 .ds-taskitem-badge { position: absolute; top: 2px; right: 2px; min-width: 20px; height: 18px; padding: 0 var(--space-1); border-radius: var(--radius-keycap); background: var(--color-text); color: var(--color-surface-inset); box-shadow: 0 0 0 2px var(--color-surface-raised); font-size: var(--type-caption-size); line-height: var(--type-caption-line); font-weight: var(--type-caption-weight); font-variant-numeric: var(--font-numeric-digits); text-align: center; }
 
@@ -423,7 +423,7 @@
 .ds-progress-label > :first-child { display: inline-flex; align-items: center; gap: var(--space-2); }
 .ds-progress-label > :last-child { color: var(--color-text-muted); }
 .ds-progress { position: relative; height: 10px; overflow: hidden; border-radius: var(--radius-pill); border: 1px solid var(--color-line-strong); background: var(--color-surface-inset); }
-.ds-progress-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--ds-value, 0%); border-radius: var(--radius-pill); background: var(--color-text-muted); transition: width var(--motion-duration-base) var(--motion-ease-orbital-out); }
+.ds-progress-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--ds-value, 0%); border-radius: var(--radius-pill); background: var(--color-text-muted); transition: width calc(var(--motion-duration-base) * var(--motion-move, 1)) var(--motion-ease-orbital-out); }
 @scope ([data-theme="light"]) to ([data-theme]:not([data-theme="light"])) { .ds-progress-bar { background: var(--color-text); } } /* the muted grey read weakly on white (repair-1); scoped so a dark or contrast subtree inside a light one keeps its own fill (run 2) */
 .ds-progress-bar::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 3px; border-radius: var(--radius-mark); background: var(--color-blade); box-shadow: 0 0 8px 1px var(--color-blade-glow); }
 /* indeterminate: a tapered blade segment sweeps three times (3 x --motion-duration-loader = 4.2 s) and rests at the centre; the rest
@@ -498,12 +498,20 @@
 @keyframes ds-rise { from { opacity: 0; transform: translateY(12px); } }
 /* Baseline (ds-1.1, matrix rows 24, 29, 31): every system loop is finite and ends within 5 s in its designed static form (WCAG 2.2.2;
    the ITU-R BT.1702-3 Guideline 1 five-second remark is a design-review risk consideration, not a limit), every period is >= 1.4 s
-   (under 3 flashes per second, WCAG 2.3.1) and only small elements move. Reduced motion: durations are 0 ms (tokens) and every animation is removed; the static
-   forms are the base styles. data-motion="full" is the user's deliberate override of the device preference (section 21.4). */
+   (under 3 flashes per second, WCAG 2.3.1) and only small elements move. Three profiles (owner decision of 22 December 2026; section 12):
+   full, the base styles. reduce: nothing moves, every loop is removed and rests in its static form, and what appears (menu, prompt,
+   dialog, toast) fades in with opacity only for at most 140 ms (tokens); every other property (a movement, a width, a colour)
+   multiplies its time by --motion-move, which is 0 here, so it changes at once. none: durations are 0 ms and every animation is removed. The device preference gives reduce; data-motion="full" and
+   data-motion="none" are the user's deliberate choice over it (section 21.4). The two ds-fade rules carry no !important, so the
+   contrast theme below still removes the entrance: with contrast nothing fades. */
+@keyframes ds-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat, .ds-menu, .ds-ask, .ds-dialog, .ds-toast):not([data-motion="full"] *), .ds-node:not([data-motion="full"] *)::before { animation: none !important; }
+  :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat):not([data-motion="full"] *), .ds-node:not([data-motion="full"] *)::before { animation: none !important; }
+  :is(.ds-menu, .ds-ask, .ds-dialog, .ds-toast):not([data-motion="full"] *) { animation-name: ds-fade; }
 }
-[data-motion="reduce"] :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat, .ds-menu, .ds-ask, .ds-dialog, .ds-toast), [data-motion="reduce"] .ds-node::before { animation: none !important; }
+[data-motion="reduce"] :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat), [data-motion="reduce"] .ds-node::before { animation: none !important; }
+[data-motion="reduce"] :is(.ds-menu, .ds-ask, .ds-dialog, .ds-toast) { animation-name: ds-fade; }
+[data-motion="none"] :is(.ds-node, .ds-spinner, .ds-progress-bar, .ds-empty-sat, .ds-menu, .ds-ask, .ds-dialog, .ds-toast), [data-motion="none"] .ds-node::before { animation: none !important; }
 
 /* ---------- contrast increased (ds-1.1): 2 px edges on bordered controls and frames (tokens raise text and lines) ---------- */
 :is([data-contrast="increased"], [data-contrast="increased"] *):is(.ds-btn[data-variant="secondary"], .ds-input, .ds-place, .ds-banner, .ds-toast, .ds-window, .ds-empty, .ds-progress) { border-width: 2px; }
