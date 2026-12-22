@@ -18,7 +18,7 @@ use volume_core::{
     service::Service,
     table::{self, Table},
     wire::{self, SubOp},
-    Disk, Status, CHUNK, MAX_LENGTH, SECTOR,
+    Disk, Status, CHUNK, CHUNK_SECTORS, DATA_START, MAX_LENGTH, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN,
 };
 
 const EPOCH: u64 = 3;
@@ -213,9 +213,9 @@ const D2_UPGRADE: &[Step] = &[
     },
     Step::Rename { object: 17 },
     Step::Delete { object: 16 },
-    Step::Restore {
+    Step::Write {
         object: 16,
-        selector: 1,
+        length: 10,
     },
     Step::Purge { object: 16 },
     Step::Write {
@@ -632,11 +632,9 @@ fn crash_every_step_on(mut disk: SimDisk, scenario: &[Step]) -> usize {
             let mut service = Service::new(EPOCH, tables[index], false);
             disk.crash_at = Some(crash);
             let result = apply(&mut service, &mut disk, *step);
-            if crash == mutating[index] {
-                assert_eq!(result, Ok(()));
-            } else {
-                assert!(result.is_err());
-            }
+            // Success before the last operation: a cut in the wipe that
+            // follows a durable change. Only the new state may recover then.
+            assert!(result.is_ok() || crash < mutating[index]);
             let pending = disk.pending.len();
             let mut variants = vec![(0, None), (pending, None)];
             for keep in [1, pending / 2, pending.saturating_sub(1)] {
@@ -675,16 +673,40 @@ fn crash_every_step_on(mut disk: SimDisk, scenario: &[Step]) -> usize {
                     panic!("step {index} crash {crash} keep {keep} tear {tear:?}: {e:?}")
                 });
                 assert!(
-                    recovered == tables[index] || recovered == tables[index + 1],
+                    recovered == tables[index + 1] || result.is_err() && recovered == tables[index],
                     "step {index} {step:?} crash {crash} keep {keep} tear {tear:?}: generation {}",
                     recovered.generation
                 );
-                verify_content(&recovered, image);
+                verify_content(&recovered, image.clone());
+                verify_system_domain(image);
                 checked += 1;
             }
         }
     }
     checked
+}
+
+/// After a writable mount the system domain has no earlier version, and no
+/// chunk that a cut or a change left behind still holds content.
+fn verify_system_domain(image: Vec<[u8; SECTOR]>) {
+    let sectors = image.len() as u64;
+    let mut disk = SimDisk::from_image(image);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    service.mount_scoped(&mut disk, sectors).unwrap();
+    let table = service.table();
+    if table.format < table::VERSION_V4 {
+        return;
+    }
+    let image = disk.settled();
+    for entry in &table.entries[SYSTEM_DOMAIN * PER_DOMAIN..][..PER_DOMAIN] {
+        assert_eq!(entry.history_count, 0);
+    }
+    for chunk in volume_core::pool(SYSTEM_DOMAIN).filter(|chunk| !table.references(*chunk)) {
+        let first = (DATA_START + u64::from(chunk) * CHUNK_SECTORS) as usize;
+        assert!(image[first..first + CHUNK_SECTORS as usize]
+            .iter()
+            .all(|sector| *sector == [0; SECTOR]));
+    }
 }
 
 #[test]

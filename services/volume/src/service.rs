@@ -10,7 +10,7 @@
 use crate::{
     checksum_update, chunks_for, pool, quota, table, wire, Disk, Status, CHUNK, CHUNK_SECTORS,
     COLLECTIONS, DATA_START, DOMAINS, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, MAX_CHUNKS, NAME,
-    NO_CHUNK, PER_DOMAIN, SECTOR, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
+    NO_CHUNK, PER_DOMAIN, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, TRANSACT_MAX, VOLUME_SECTORS,
 };
 use table::{Collection, Entry, Next, Table, Version};
 #[cfg(feature = "l2-install")]
@@ -430,6 +430,16 @@ impl Service {
                 if !self.read_only && (initialized || !refused) {
                     disk.flush()?;
                     self.counters.flushes += 1;
+                }
+                // What the previous session freed but did not wipe, or uploaded
+                // but did not commit. An error must not close the documents:
+                // the next writable mount tries again.
+                if !self.read_only && self.table.format >= table::version_for(SYSTEM_DOMAIN) {
+                    for chunk in pool(SYSTEM_DOMAIN) {
+                        if !self.table.references(chunk) {
+                            let _ = self.wipe(chunk, disk);
+                        }
+                    }
                 }
                 Ok(Some(initialized))
             });
@@ -1139,7 +1149,7 @@ impl Service {
         entry.current.chunks[session.chunk_count..].fill(NO_CHUNK);
         entry.current.sums[session.chunk_count..].fill(0);
         entry.present = true;
-        self.touch(&mut entry, request.request_id, clock)?;
+        self.touch(domain, &mut entry, request.request_id, clock)?;
         self.publish(
             domain,
             &Patch::one(session.object, entry),
@@ -1175,7 +1185,18 @@ impl Service {
     /// object's history by `revision + 1`, so a tombstone can never take
     /// revision `u64::MAX`: refused as exhausted, like the generation, before
     /// anything is published.
-    fn touch(&self, entry: &mut Entry, request_id: u64, clock: u64) -> Result<(), (Status, u64)> {
+    /// The system domain keeps no earlier version: its records have their own
+    /// second slot, and a revoked record must not stay readable.
+    fn touch(
+        &self,
+        domain: usize,
+        entry: &mut Entry,
+        request_id: u64,
+        clock: u64,
+    ) -> Result<(), (Status, u64)> {
+        if domain == SYSTEM_DOMAIN {
+            Self::purge(entry);
+        }
         let limit = if entry.present {
             u64::MAX
         } else {
@@ -1245,7 +1266,7 @@ impl Service {
             }
             _ => return Err((Status::NoSys, 0)),
         }
-        self.touch(&mut entry, request.request_id, clock)?;
+        self.touch(domain, &mut entry, request.request_id, clock)?;
         self.publish(domain, &Patch::one(object, entry), request.request_id, disk)?;
         // Count only durable restores, like transactions.
         if request.operation == wire::RESTORE {
@@ -1477,7 +1498,7 @@ impl Service {
                 wire::SUB_DELETE => Self::delete(&mut entry),
                 _ => Self::purge(&mut entry),
             }
-            self.touch(&mut entry, request.request_id, clock)?;
+            self.touch(domain, &mut entry, request.request_id, clock)?;
             patch.push(object, entry);
         }
         self.publish(domain, &patch, request.request_id, disk)?;
@@ -1555,9 +1576,39 @@ impl Service {
         self.table.clocks = clocks;
         self.table.collections = collections;
         for (object, entry) in next.objects {
-            self.table.entries[*object] = *entry;
+            let old = core::mem::replace(&mut self.table.entries[*object], *entry);
+            if domain == SYSTEM_DOMAIN {
+                for chunk in old.versions().flat_map(Version::chunks) {
+                    if !entry.references(*chunk) {
+                        // The change is durable, and `Io` would tell the client
+                        // that it is not. The next writable mount wipes again.
+                        let _ = self.wipe(*chunk, disk);
+                    }
+                }
+            }
         }
         self.counters.commits += 1;
+        Ok(())
+    }
+
+    /// Zero one free chunk. Only sectors that still hold content are written.
+    fn wipe(&mut self, chunk: u16, disk: &mut impl Disk) -> Result<(), Status> {
+        let first = DATA_START + u64::from(chunk) * CHUNK_SECTORS;
+        let mut wiped = false;
+        for sector in first..first + CHUNK_SECTORS {
+            let mut bytes = [0; SECTOR];
+            disk.read(sector, &mut bytes)?;
+            self.counters.read_sectors += 1;
+            if bytes != [0; SECTOR] {
+                disk.write(sector, &[0; SECTOR])?;
+                self.counters.data_sectors += 1;
+                wiped = true;
+            }
+        }
+        if wiped {
+            disk.flush()?;
+            self.counters.flushes += 1;
+        }
         Ok(())
     }
 
