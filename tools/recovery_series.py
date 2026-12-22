@@ -22,7 +22,7 @@ command of that report with another fault, on a fresh disk and fresh firmware va
              (WINDOW:INITMASK:31) that follows RESTART_GENERATION
   T4         network: the line of the new lease, which stands for the first correct answer;
              no client request is made. Display: the menu is on the screen again after its
-             key, equal to a capture before the fault except for SAME of the pixels (clock)
+             key, equal to a capture before the fault except for SAME of the pixels (clock and settings notice)
 
 Other tasks and saves are not checked, so tasks are 0 of 0 and lost_confirmed is null.
 With more than one core group, the seed fixes neither which runs overlap nor which
@@ -68,8 +68,11 @@ REPORTS = (b"WINDOW:FAULT_SLOT", b"WINDOW:EXIT_SLOT", b"SERVICE:SILENT")
 DETECTIONS = (*REPORTS, b"SERVICE:RESTART_SLOT", b"WINDOW:RESTART_GENERATION")
 FAILURE = net.FAILURE
 MENU = "meta_l"
-# Share of the pixels that may differ: far below the menu, above the clock.
-SAME = 0.001
+# Share of the pixels that may differ: far below one row of the menu (2 %), above the
+# clock and the settings notice (0.13 %), which may come and go with the display.
+SAME = 0.003
+# The key also closes the menu, so a second one waits longer than a slow desktop needs.
+KEY_S = 20
 
 
 def fault(seed: int, case: dict, run: int) -> str:
@@ -209,11 +212,11 @@ class Screen(threading.Thread):
             self.cause = "no-reference"
             return
         # One press when the programs report ready, because the key also closes the menu.
-        # That report never sets T4; a wrong one costs this run at least two seconds.
+        # That report never sets T4; a wrong one costs this run at least KEY_S.
         self.until(lambda: "T3" in self.points.times and self.points.ready, 0.002)
         pressed = 0.0
         while not self.stopped.is_set():
-            if time.monotonic() - pressed > 2:
+            if time.monotonic() - pressed > KEY_S:
                 self.key(MENU)
                 self.presses += 1
                 pressed = time.monotonic()
@@ -323,7 +326,7 @@ def start(case: dict, run: int, seed: int, base: dict, cores: list[int], logs: P
     if cause is None and points.replacements > 1 and points.outcome == "recovered":
         cause = "repeated-replacement"
     if cause is None and screen and screen.presses > 1 and points.outcome == "recovered":
-        # The first key did not open the menu, so T4 is up to two seconds late.
+        # The first key did not open the menu, so T4 is KEY_S or more late.
         cause = "repeated-key"
     (logs / f"{case['case']}-{run}.txt").write_bytes(log)
     return {"case": case["case"], "run": run, "outcome": points.outcome or "stopped", "times": points.times,

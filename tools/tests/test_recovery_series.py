@@ -137,7 +137,7 @@ class RecoverySeries(unittest.TestCase):
 
     def test_pictures_are_compared_by_pixel(self):
         one = b"P6\n100 20\n255\n" + bytes(6000)
-        for pixels, expected in ((0, True), (2, True), (3, False)):
+        for pixels, expected in ((0, True), (6, True), (7, False)):
             self.assertIs(series.same(one, one[:-3 * pixels or None] + b"\1\0\0" * pixels), expected)
         self.assertFalse(series.same(one, one + b"\0"))
 
