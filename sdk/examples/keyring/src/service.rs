@@ -693,6 +693,13 @@ fn main() -> ! {
             let _ = native::yield_now();
         }
     }
+    // Word 184 names the key domain of the second ingress; 0 keeps domain 1.
+    let projects = support::word(184) != 0;
+    let second = match support::word(184) {
+        0 => 1,
+        domain if (2..keyring_core::DOMAINS as u64).contains(&domain) => domain as usize,
+        _ => startup_error(5),
+    };
     let mut random = random_ingress(&ingress, reply_to);
     let mut admin = admin_ingress(&ingress, reply_to);
     let mut relay = relay_store(admin.as_ref(), random.is_some());
@@ -706,11 +713,10 @@ fn main() -> ! {
             startup_error(10);
         }
     }
-    // RANDOM and administrative ingress retain their existing polling paths.
+    // RANDOM and administrative ingress retain their existing polling paths,
+    // except beside a project domain: a resident desktop must not poll.
     let idle_wait = supports_ipc_wait(native::abi_info().unwrap_or_else(|_| startup_error(3)))
-        && random.is_none()
-        && admin.is_none();
-    let conditions = ingress.map(WaitCondition::receive);
+        && (projects || random.is_none() && admin.is_none());
     let app = support::word(160);
     if app == 0 {
         startup_error(5);
@@ -741,7 +747,7 @@ fn main() -> ! {
             continue;
         }
         let mut received_any = false;
-        for (domain, endpoint) in ingress.iter().enumerate() {
+        for (domain, endpoint) in [0, second].into_iter().zip(&ingress) {
             tick();
             let received = native::receive(*endpoint);
             match &received {
@@ -804,12 +810,30 @@ fn main() -> ! {
             };
             poll_admin(&mut service, &mut broker, ingress, relay_held);
         }
-        if idle_wait && !received_any {
+        // A waiting RANDOM reply is retried by polling, not by a receive event.
+        let retry = random.as_ref().is_some_and(|ingress| ingress.has_pending);
+        if idle_wait && !received_any && !retry {
+            let mut conditions = [WaitCondition::receive(ingress[0]); 4];
+            conditions[1] = WaitCondition::receive(ingress[1]);
+            let mut count = 2;
+            for receive in [
+                random
+                    .as_ref()
+                    .filter(|ingress| !ingress.retired)
+                    .map(|ingress| ingress.receive),
+                admin.as_ref().map(|ingress| ingress.receive),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                conditions[count] = WaitCondition::receive(receive);
+                count += 1;
+            }
             let deadline = native::monotonic_ticks()
                 .ok()
                 .and_then(|now| now.checked_add(IPC_WAIT_HORIZON_TICKS))
                 .unwrap_or_else(|| startup_error(7));
-            if native::ipc_wait(&conditions, deadline).is_err() {
+            if native::ipc_wait(&conditions[..count], deadline).is_err() {
                 startup_error(7);
             }
         } else {

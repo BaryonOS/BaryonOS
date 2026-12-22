@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "f9ed87e906f8c581f767358c54015ff16803af3e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/fault-signals",
+  "task": "Record the reaction per failure signal and the test case for memory that a reset must keep",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Documentation only. No detection is implemented and no recovery time was measured."
+}
