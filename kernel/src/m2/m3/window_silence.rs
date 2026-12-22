@@ -1,8 +1,10 @@
 //! First sign of a hang (SERVICE-STATE-CONTRACT.md, "Hang detection"): the
 //! processor time that a process used since it last called the kernel. It finds a
-//! loop, not a service that waits for ever. It only prints a record: nothing is
-//! replaced, ended or slowed down, and an app is never reported. The lasting log
-//! gets no entry, because the contract wants the limit measured under load first.
+//! loop without kernel calls. It does not find a loop that keeps calling the kernel,
+//! nor a service that waits for ever. It only prints a record, once for each process:
+//! nothing is replaced, ended or slowed down, and an app is never reported. The
+//! lasting log gets no entry, because the contract wants the limit measured under
+//! load first.
 use super::*;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
