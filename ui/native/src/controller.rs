@@ -465,7 +465,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.forget_library();
         }
         if !self.document.is_saving() {
-            let can_save = self.view().can_save;
+            let can_save = self.can_save();
             if matches!(self.focus, Focus::CancelSave)
                 || (!can_save && matches!(self.focus, Focus::Save | Focus::SaveAndBack))
             {
@@ -512,6 +512,14 @@ impl<'a, T: Transport> Controller<'a, T> {
             .map_err(|e| self.failed(Error::Cleanup(e)))?;
         self.forget_library();
         self.invalidate()
+    }
+    #[inline(never)]
+    fn can_save(&self) -> bool {
+        self.view().can_save
+    }
+    #[inline(never)]
+    fn contents(&self) -> Option<&str> {
+        self.view().contents
     }
     pub fn view(&self) -> View<'_> {
         let draft = self.document.draft();
@@ -834,7 +842,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.scroll = 0;
         self.back_after_save = false;
         self.app_close = AppClose::None;
-        if self.view().contents.is_none() {
+        if self.contents().is_none() {
             return Err(self.failed(Error::InvalidUtf8));
         }
         self.status = Status::Opened;
@@ -1016,7 +1024,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.pressed = None;
         self.dragging = false;
         self.refuse_read_only()?;
-        if self.screen != Screen::Editor || !self.view().can_save || self.document.is_saving() {
+        if self.screen != Screen::Editor || !self.can_save() || self.document.is_saving() {
             return Err(Error::InvalidInput);
         }
         let draft = self.document.draft().ok_or(Error::InvalidInput)?;
@@ -1611,7 +1619,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match self.screen {
             Screen::Rename | Screen::Organize => {
                 visit(Focus::FormInput, l.form_input, true);
-                visit(Focus::FormConfirm, l.form_confirm, self.view().can_save);
+                visit(Focus::FormConfirm, l.form_confirm, self.can_save());
                 if self.screen == Screen::Organize {
                     for i in 0..volume_core::COLLECTIONS {
                         visit(Focus::CollectionSlot(i), l.collection_slot(i), true);
@@ -1857,7 +1865,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         // Replaced text invalidates any pending pointer press/drag selection.
         self.dragging = false;
         self.pressed = None;
-        let current_length = self.view().contents.ok_or(Error::InvalidUtf8)?.len();
+        let current_length = self.contents().ok_or(Error::InvalidUtf8)?.len();
         self.replace_text(0..current_length, value)
             .map_err(|error| self.failed(Error::Storage(error)))?;
         self.focus = Focus::Document;
@@ -2126,7 +2134,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.invalidate()
             }
             Focus::SaveAndBack => {
-                if !self.view().can_save {
+                if !self.can_save() {
                     return Err(Error::InvalidInput);
                 }
                 let close_app = self.app_close == AppClose::Confirm;
@@ -2187,7 +2195,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.screen != Screen::Editor
             || self.document.is_saving()
             || self.document.is_closed()
-            || self.view().contents.is_none()
+            || self.contents().is_none()
             || self.desktop_overlay()
         {
             return Ok(());
@@ -2195,7 +2203,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         let layout = Layout::for_screen(self.viewport, self.screen);
         let (x, y) = pointer.unwrap_or_else(|| {
             let at = layout.text_metrics().position_with_affinity(
-                self.view().contents.unwrap_or(""),
+                self.contents().unwrap_or(""),
                 self.caret,
                 self.caret_trailing,
             );
@@ -2232,7 +2240,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         match index {
             0 => {
                 self.anchor = 0;
-                self.caret = self.view().contents.map_or(0, str::len);
+                self.caret = self.contents().map_or(0, str::len);
                 self.focus = Focus::Document;
                 self.ensure_caret();
                 Ok(())
@@ -2308,7 +2316,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.tool == DocumentTool::Read || self.document_menu.is_some() {
             return Err(Error::InvalidInput);
         }
-        if self.screen != Screen::Editor || self.view().contents.is_none() {
+        if self.screen != Screen::Editor || self.contents().is_none() {
             return Err(self.failed(Error::InvalidUtf8));
         }
         let range = text::selection(self.anchor, self.caret);
@@ -2546,7 +2554,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if range.is_empty() {
             return None;
         }
-        self.view().contents?.get(range)
+        self.contents()?.get(range)
     }
     /// Called only after clipboard delivery and the original input ACK.
     /// DocumentSession performs its existing atomic size/rights validation.
@@ -2671,7 +2679,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::FormCancel, true);
                 stops.add(
                     Focus::FormConfirm,
-                    !self.workspace.form().is_empty() && self.view().can_save,
+                    !self.workspace.form().is_empty() && self.can_save(),
                 );
             }
             Screen::Filter => {
@@ -2701,7 +2709,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::RestoreHistory, self.view().can_restore());
             }
             Screen::ConfirmClose => {
-                stops.add(Focus::SaveAndBack, self.view().can_save);
+                stops.add(Focus::SaveAndBack, self.can_save());
                 stops.add(Focus::KeepEditing, true);
                 stops.add(Focus::Discard, true);
             }
@@ -2915,9 +2923,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 // A read-only grant must show the SDK's ReadOnly refusal (UX-SR
                 // negative cases, NATIVE-MATERIAAL-PROBE recover); the Read
                 // tool and other disabled states stay silent.
-                return if self.view().can_save
-                    || (!self.editable && self.tool == DocumentTool::Write)
-                {
+                return if self.can_save() || (!self.editable && self.tool == DocumentTool::Write) {
                     self.save()
                 } else {
                     Ok(())
@@ -2925,7 +2931,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             if event.key == PhysicalKey::A && matches!(self.focus, Focus::Document) {
                 self.anchor = 0;
-                self.caret = self.view().contents.map_or(0, str::len);
+                self.caret = self.contents().map_or(0, str::len);
                 self.ensure_caret();
                 return self.invalidate();
             }
@@ -2971,7 +2977,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.document.is_saving() {
             return Ok(());
         }
-        let Some(contents) = self.view().contents else {
+        let Some(contents) = self.contents() else {
             return Err(self.failed(Error::InvalidUtf8));
         };
         let selected = text::selection(self.anchor, self.caret);
@@ -3189,7 +3195,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 } else if layout.context_menu.contains(x, y) && !self.document.is_saving() {
                     Some(Focus::ContextMenu)
                 } else if layout.save.contains(x, y)
-                    && (self.view().can_save || self.document.is_saving())
+                    && (self.can_save() || self.document.is_saving())
                 {
                     Some(if self.document.is_saving() {
                         Focus::CancelSave
@@ -3215,14 +3221,13 @@ impl<'a, T: Transport> Controller<'a, T> {
             ]
             .into_iter()
             .find_map(|(rect, focus)| {
-                (rect.contains(x, y)
-                    && (!matches!(focus, Focus::SaveAndBack) || self.view().can_save))
+                (rect.contains(x, y) && (!matches!(focus, Focus::SaveAndBack) || self.can_save()))
                     .then_some(focus)
             }),
         }
     }
     fn point_caret(&mut self, x: u32, y: u32, extend: bool) {
-        if let Some(contents) = self.view().contents {
+        if let Some(contents) = self.contents() {
             let layout = Layout::for_screen(self.viewport, self.screen);
             let x_64 = u64::from(x.saturating_sub(layout.text_left()))
                 * u64::from(self.viewport.scale().factor())
