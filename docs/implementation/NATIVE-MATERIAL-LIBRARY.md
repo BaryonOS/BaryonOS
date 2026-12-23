@@ -267,4 +267,4 @@ The choice after a save conflict did not fit in what was left: the app was
 status texts and one builder for the semantic nodes brought it to
 175,426 bytes, which leaves 4,798. The app itself moved from the stack to static
 memory, so the deepest path went from 64,304 to 54,496 bytes. The build with the
-second writer for the native case measures 177,026 bytes.
+second writer for the native case measures 177,042 bytes.
