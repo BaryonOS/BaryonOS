@@ -23,16 +23,27 @@ impl Transport for Nobody {
     }
 }
 
-#[test]
-fn another_language_changes_the_words_and_keeps_the_work() {
-    set_language(Some("en"));
+fn sample() -> Document<'static, Nobody> {
     let buffer = || vec![0u8; volume_core::MAX_LENGTH].leak();
-    let buffers = Buffers {
+    Document::sample(Buffers {
         draft: buffer(),
         original: buffer(),
         staging: buffer(),
-    };
-    let mut sheets = Document::<Nobody>::sample(buffers).unwrap();
+    })
+    .unwrap()
+}
+fn press(sheets: &mut Document<'_, Nobody>, key: PhysicalKey) {
+    sheets.key(KeyboardEvent {
+        key,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    });
+}
+
+#[test]
+fn another_language_changes_the_words_and_keeps_the_work() {
+    set_language(Some("en"));
+    let mut sheets = sample();
     for key in [
         PhysicalKey::Down,
         PhysicalKey::F2,
@@ -40,11 +51,7 @@ fn another_language_changes_the_words_and_keeps_the_work() {
         PhysicalKey::Enter,
         PhysicalKey::Menu,
     ] {
-        sheets.key(KeyboardEvent {
-            key,
-            action: KeyAction::Press,
-            modifiers: KeyboardModifiers::default(),
-        });
+        press(&mut sheets, key);
     }
     let draw = |sheets: &Document<'_, Nobody>| {
         let mut pixels = vec![0; 640 * 484];
@@ -65,5 +72,30 @@ fn another_language_changes_the_words_and_keeps_the_work() {
         assert_eq!(sheets.generation() != generation, redrawn);
         assert_eq!(kept(&sheets), work);
         assert_eq!(draw(&sheets) == english, tag == "en");
+    }
+
+    // The word for a formula that fails is part of the kept results.
+    let mut sheets = sample();
+    for key in [
+        PhysicalKey::Down,
+        PhysicalKey::Right,
+        PhysicalKey::Equal,
+        PhysicalKey::Digit1,
+        PhysicalKey::Slash,
+        PhysicalKey::Digit0,
+        PhysicalKey::Enter,
+    ] {
+        press(&mut sheets, key);
+    }
+    let cells = |sheets: &Document<'_, Nobody>| {
+        let mut pixels = vec![0; 640 * 100];
+        View::new(sheets, 640, 484, 1).tile(0, 120, 640, 100, &mut pixels);
+        pixels
+    };
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("=1/0"));
+    let english = cells(&sheets);
+    for tag in ["nl", "en"] {
+        sheets.system_language(Some(tag));
+        assert_eq!(cells(&sheets) == english, tag == "en");
     }
 }
