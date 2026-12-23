@@ -35,11 +35,6 @@ mod settings;
     feature = "native-hid-input-probe"
 ))]
 compile_error!("the settings service runs only in the product window session");
-#[cfg(all(
-    feature = "native-window-session-installer",
-    feature = "test-window-session-projects"
-))]
-compile_error!("an installer start has no project service and no key gates");
 #[cfg(feature = "test-window-session-assist")]
 #[path = "window_assist.rs"]
 mod assist;
