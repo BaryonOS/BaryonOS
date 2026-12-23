@@ -109,6 +109,7 @@ touchscreen. On a supported device with a touchscreen, touch input therefore
 is no longer conditional hardware, and
 [product case 344](../implementation/PRODUCT-TASKS.md#touch-pointer-and-file-selection)
 is Base there. It is not applicable to a device without a touchscreen. The
-complete release requires it on those devices. It is no condition for the first
+complete release requires it on those devices. Separately from the owner
+decision, the project's order of work makes it no condition for the first
 installable image, which keeps priority on installation, sign-in and start. This
 adds no reference device, weight or score and records no implementation or test.
