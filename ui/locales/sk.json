@@ -2668,11 +2668,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Nie je isté, či je Baryon OS na tomto disku úplný. Vytiahnite inštalačný disk a reštartujte, aby ste to zistili.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS je nainštalovaný",
    "source": "2e9389a1",

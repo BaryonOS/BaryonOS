@@ -2668,11 +2668,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Не е сигурно дали Baryon OS е записана изцяло на този диск. Извадете инсталационния диск и рестартирайте, за да видите.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS е инсталирана",
    "source": "2e9389a1",

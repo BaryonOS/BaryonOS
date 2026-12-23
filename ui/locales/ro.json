@@ -2668,11 +2668,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Nu este sigur dacă Baryon OS este complet pe acest disc. Scoateți discul de instalare și reporniți pentru a afla.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS este instalat",
    "source": "2e9389a1",

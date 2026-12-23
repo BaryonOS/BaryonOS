@@ -1094,7 +1094,7 @@ fn run() -> ! {
                     boot.registry,
                     Some(Message::Install(consent.plan().target().identity)),
                 ),
-                Some(Wish::Restart) | None => (link.send, None),
+                Some(Wish::Restart | Wish::Shutdown) | None => (link.send, None),
             };
             if let Some(message) = message {
                 let message =
@@ -1130,6 +1130,21 @@ fn run() -> ! {
         let now = tick();
         if !damage.has_pending() {
             scene.question_painted(now);
+            // The last picture stays when the computer cannot turn itself off, so this waits for it.
+            if scene
+                .shell
+                .wish()
+                .take_if(|wish| matches!(wish, Wish::Shutdown))
+                .is_some()
+                && scene
+                    .prepare_session_stop(support::word(936))
+                    .unwrap_or_else(|_| fail(17))
+            {
+                send(
+                    boot.registry,
+                    &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
+                );
+            }
         }
         lock_if_idle!(now);
         for index in 0..scene.active_count() {

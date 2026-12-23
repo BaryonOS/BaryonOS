@@ -2668,11 +2668,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Es ist nicht sicher, ob Baryon OS auf diesem Datenträger vollständig ist. Entferne den Installationsdatenträger und starte neu, um es herauszufinden.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS ist installiert",
    "source": "2e9389a1",

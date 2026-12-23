@@ -2668,11 +2668,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Det er ikke sikkert, om Baryon OS er komplet på denne disk. Tag installationsdisken ud, og genstart for at se det.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS er installeret",
    "source": "2e9389a1",

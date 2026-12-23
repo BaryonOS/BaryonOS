@@ -73,11 +73,6 @@ pub enum Reason {
     NoAnswer,
 }
 
-/// The drive may already start Baryon OS. Without an answer nobody knows that.
-pub(crate) fn may_start(reason: Reason, left: Left) -> bool {
-    left == Left::Unclear && reason != Reason::NoAnswer
-}
-
 /// What the caller has to do now.
 #[derive(Debug)]
 pub enum Request {
@@ -87,6 +82,7 @@ pub enum Request {
     Install(Confirmation),
     Stop,
     Restart,
+    Shutdown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +111,7 @@ pub enum Control {
     Stop,
     ToPlan,
     Restart,
+    Shutdown,
 }
 
 pub struct Installer {
@@ -129,9 +126,9 @@ pub struct Installer {
     screen: Screen,
     /// The person asked to stop; the writer has not answered yet.
     stopping: bool,
-    /// The person asked for a restart, which may already have begun.
+    /// The person asked for a restart or to shut down, which may already have begun.
     restarting: bool,
-    /// Init could not restart.
+    /// Init could not do that.
     unrestarted: bool,
     /// There are more drives than the list can hold.
     too_many: bool,
@@ -199,7 +196,10 @@ impl Installer {
         self.stopping
     }
     pub fn unrestarted(&self) -> bool {
-        self.unrestarted && self.has(Control::Restart)
+        self.unrestarted && (self.has(Control::Restart) || self.has(Control::Shutdown))
+    }
+    pub fn shutting_down(&self) -> bool {
+        self.restarting && self.has(Control::Shutdown)
     }
     pub fn restart_refused(&mut self) {
         self.restarting = false;
@@ -431,13 +431,23 @@ impl Installer {
                     each(Control::Stop);
                 }
             }
-            // Only without the right can the person choose again in this start.
+            // Only without the right can the person choose again in this start, unless the
+            // kernel refuses every drive from now on.
             Screen::Stopped {
                 reason: Reason::Refused,
                 ..
-            } => each(Control::ToPlan),
-            // The writer withstands a power cut at every write, also in silence.
-            Screen::Stopped { .. } | Screen::Complete => each(Control::Restart),
+            } => {
+                each(Control::ToPlan);
+                each(Control::Restart);
+            }
+            // A copy that may be complete must start without the installation drive. In silence
+            // the work may go on; the writer withstands a power cut at every write.
+            Screen::Complete
+            | Screen::Stopped {
+                left: Left::Unclear,
+                ..
+            } => each(Control::Shutdown),
+            Screen::Stopped { .. } => each(Control::Restart),
         }
     }
     pub fn has(&self, control: Control) -> bool {
@@ -633,10 +643,14 @@ impl Installer {
                 self.open(Screen::Plan, Some(Control::ChooseDrive));
                 Some(Request::Look)
             }
-            Control::Restart => {
+            Control::Restart | Control::Shutdown => {
                 (self.restarting, self.unrestarted) = (true, false);
                 self.changed();
-                Some(Request::Restart)
+                Some(if control == Control::Restart {
+                    Request::Restart
+                } else {
+                    Request::Shutdown
+                })
             }
         }
     }

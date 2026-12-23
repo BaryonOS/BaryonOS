@@ -2668,11 +2668,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Δεν είναι βέβαιο αν το Baryon OS είναι πλήρες σε αυτόν τον δίσκο. Αφαιρέστε τον δίσκο εγκατάστασης και επανεκκινήστε για να δείτε.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Το Baryon OS εγκαταστάθηκε",
    "source": "2e9389a1",
