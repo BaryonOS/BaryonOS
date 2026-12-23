@@ -34,9 +34,10 @@ google/fonts commit `29b4ec6d` and recorded in `ui/design/fonts/FONTS.md`.
 SHA-256 29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031.
 
 `scripts/generate_inter_atlas.py` rasterises it offline (Pillow, FreeType,
-raqm/HarfBuzz) into `assets/inter-atlas.rle` and `src/atlas_inter.rs`; the
+raqm/HarfBuzz) into `assets/inter-atlas.rle`, `src/atlas_inter.rs` and the letter sets
+`assets/letters-*.bnls`; the
 records, features and tool versions are in `assets/inter-atlas-provenance.json`.
-The atlas is a rasterised derivative of the font software and is distributed
+The atlas and the letter sets are rasterised derivatives of the font software, distributed
 under the same OFL-1.1 terms; this is a conservative reading, not legal advice.
 It is compiled only with the cargo feature `inter-atlas`; default builds contain
-no Inter data. The TTF is not bundled or parsed at runtime.
+no Inter data, and no product contains the letter sets yet. The TTF is not bundled or parsed at runtime.

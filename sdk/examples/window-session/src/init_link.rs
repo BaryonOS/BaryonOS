@@ -32,11 +32,14 @@ impl Link {
         number: impl Fn(&[u8; N]) -> K,
     ) -> Result<[u8; N], Status> {
         let out = Outgoing::new(self.tag, request).map_err(|_| Status::Protocol)?;
+        let start = tick();
         // Answers to earlier requests that came too late. More can follow below.
         while let Ok(late) = native::receive(self.receive) {
             let _ = native::close_received_caps(&late);
+            if tick() - start > self.ticks {
+                return Err(Status::Timeout);
+            }
         }
-        let start = tick();
         while let Err(error) = native::send(self.send, &out) {
             if !error.is_again() || tick() - start > self.ticks {
                 return Err(Status::Timeout);

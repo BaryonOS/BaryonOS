@@ -2549,6 +2549,12 @@ fn a_right_with_an_unknown_result_is_ended() {
             assert_eq!(e.open_in_app(0, 1, 1, true), Ok(()));
             assert_eq!(e.open_in_app(0, 0, 9, true), Err(Error::Conflict));
             assert!(app(1));
+            // A request that is never sent changes nothing.
+            for (app, revision) in [(0, 0), (volume_core::DOCUMENT_APPS, 1)] {
+                let refused = Err(Error::Service(Status::Invalid));
+                assert_eq!(e.open_in_app(app, 0, revision, true), refused);
+            }
+            assert!(app(1));
             host.borrow_mut().fault = Fault::DropGrant;
             assert!(matches!(
                 e.open_in_app(0, 0, 1, true),

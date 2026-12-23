@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "7500589b4fae4c2b16799d1ade37c7ce2f04033f",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/counter-check",
+  "task": "Refuse a sign-in when the recovery counter of the TPM did not rise",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The step that raises the recovery counter compares the last value with the bound of the approval. A TPM, or something between it and the processor, that reports an increment without making it now ends in a refusal, so an older approval does not stay valid unnoticed. A host test and the check with a software TPM cover this. The answers of the TPM are not authenticated yet, so a false value of the counter itself is not detected. No criterion is met by this."
+}
