@@ -93,7 +93,8 @@ pub extern "C" fn _start() -> ! {
     );
 
     let Some(target) = device(TARGET) else {
-        sleep(LIMIT);
+        // The kernel refuses one wait of this length.
+        (0..LIMIT / 10).for_each(|_| sleep(10));
         check(support::word(WRITE) == 0, 23);
         native::exit(100);
     };
