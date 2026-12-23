@@ -6,9 +6,10 @@ with unknown data and one with a Baryon OS volume. Two independent checks cover 
 not write: its bytes afterwards, and the write counter of QEMU during the run,
 which also shows a write that was undone.
 
-There is no installer yet, so no disk may be written. An installer run names its
-one disk with `Disks(target=...)`; `install_disk.check` then reads the result, and
-`install_order.check` the order in which it was written.
+Without `--case` no disk may be written. `--case` installs from the medium onto one
+disk with the keyboard, as a person does. `install_disk.check` then reads the result and
+`install_order.check` the order in which it was written; an installed disk starts twice
+without the medium and keeps a document. This needs the installer start of the product.
 
 Every disk is a new regular file in a new run directory; no option takes a disk
 or a path. First run `tools/run_signed_desktop.py --case release` on the same
@@ -16,10 +17,8 @@ source: this uses its images. QEMU evidence only.
 """
 from __future__ import annotations
 import argparse
-import hashlib
 import json
 import shutil
-import stat
 import sys
 import uuid
 from pathlib import Path
@@ -27,28 +26,17 @@ from pathlib import Path
 from common import environment, save_json, source_hash
 from evidence_paths import report_error
 import install_disk
+from install_disk import COUNTERS, SIZE, digest
 import install_order
+import run_disk_layouts as layouts
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import volume_disk
 
-# Holds the update store, which needs 96 MiB. The files are sparse.
-SIZE = 256 * 1024 * 1024
 FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATURES["gpt"],
             "unknown": volume_disk.FOREIGN_SIGNATURES["unknown"],
             "baryon": ((0, 0, volume_disk.format_marker()),)}
 FIRST_SLOT = 0xA  # after the store
-# A discard erases data on a real disk but is no write to QEMU; a refused attempt is one too.
-COUNTERS = [f"{outcome}{kind}_operations" for kind in ("wr", "unmap") for outcome in ("", "failed_", "invalid_")]
-
-
-def digest(path: Path) -> str:
-    """The bytes of a private regular file: no link, no device."""
-    info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-        raise ValueError(f"{path.name} is not a private regular file")
-    with path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def _keep(run: Path, disk: Path) -> None:
@@ -184,8 +172,102 @@ class Writes(desktop.net.RelinkFault):
         return dict(kind="QMP query-blockstats", writes=dict(self.writes))
 
 
+# The list does not offer these disks, so the person can agree to nothing.
+NOT_OFFERED = "installed", "too-small"
+MEDIUM = ("medium", 9, 0, None)
+TARGET = ("target", layouts.VOLUME_SLOT, None, None)
+
+
+def said(case: str, lines: list[str]) -> list[str]:
+    """The marks of the installer. The write right comes at most once, and nothing follows the end."""
+    marks = [line for line in lines if line.startswith("INSTALLER:")]
+    end = {"installed": "INSTALLER:DONE", "failed": "INSTALLER:STOPPED", "refused": "INSTALLER:STOPPED"}[INSTALLS[case][2]]
+    rights = marks.count("INSTALLER:WRITE_RIGHT")
+    if marks[:1] != ["INSTALLER:START"] or not any(mark.startswith("INSTALLER:TARGET") for mark in marks):
+        raise ValueError(f"no installer with a target: {marks}")
+    ends = [mark for mark in marks if mark.startswith(("INSTALLER:DONE", "INSTALLER:STOPPED"))]
+    if case in NOT_OFFERED:
+        if rights or ends:
+            raise ValueError(f"a disk that is not offered was installed on: {marks}")
+    elif rights != 1 or len(ends) != 1 or not marks[-1].startswith(end):
+        raise ValueError(f"expected one write right and then {end}: {marks}")
+    return marks
+
+
+def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int) -> dict:
+    """One installation. `good` is the directory of an earlier one that succeeded."""
+    make, fail, _ = INSTALLS[case]
+    medium, disk, log = (directory / name for name in ("medium.img", "target.img", "target.log"))
+    layouts.prepare(directory, roms)
+    install_disk.write(medium, layouts.store_image(), layouts.boot_image(), SIZE, medium=True)
+    make(good, disk)
+    log.open("xb").close()
+    before = {path: digest(path) for path in (medium, disk)}
+    drives = [MEDIUM, TARGET]
+    with layouts.started(directory, 0, drives, qemu, timeout, {"target": install_order.drive("target", fail)}) as machine:
+        machine.until(lambda: b"INSTALLER:START" in machine.kernel())
+        machine.pause(5)
+        # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.
+        for mark in (b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET"):
+            machine.until(lambda: mark in machine.kernel())
+            machine.pause(2)
+            machine.keys("tab")
+            machine.keys("ret")
+        if case in NOT_OFFERED:
+            machine.pause(10)
+        else:
+            machine.until(lambda: b"INSTALLER:DONE" in machine.kernel() or b"INSTALLER:STOPPED" in machine.kernel())
+            machine.pause(3)  # Time for a write after the end.
+        if "medium" in layouts.written(machine, drives):
+            raise ValueError("the installation medium was written")
+        # No power-off: what the installer calls done must already be on the disk.
+        layouts.quit_now(machine)
+        lines = machine.kernel().replace(b"\r", b"").decode("ascii", "replace").splitlines()
+    if digest(medium) != before[medium]:
+        raise ValueError("the installation medium changed")
+    return dict(marks=said(case, lines), **judge(case, disk, log, before[disk], layouts.store_image()))
+
+
+def starts_alone(installed: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int) -> dict:
+    """Two starts with the installed disk only; the second finds the document of the first."""
+    def copy(path: Path) -> tuple[int, int]:
+        shutil.copyfile(installed, path)
+        return install_disk.check(path, layouts.store_image())["data"]
+    report: dict = {}
+    layouts.CASES["target-alone"] = ([("target", layouts.VOLUME_SLOT, 0, copy)], "", [layouts.CAPTURED], "target")
+    layouts.run("target-alone", directory, roms, qemu, timeout, report)
+    return report
+
+
+def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str) -> bool:
+    """The other cases start from what the case `empty` leaves, so that one runs first."""
+    good, passed = None, True
+    for case in ["empty", *(case for case in cases if case != "empty")]:
+        directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
+        directory.mkdir()
+        report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
+        try:
+            report["install"] = install(case, good, directory, roms, qemu, timeout)
+            if case == "empty":
+                good = directory
+            if INSTALLS[case][2] == "installed":
+                alone = directory / "alone"
+                alone.mkdir()
+                report["alone"] = starts_alone(directory / "target.img", alone, roms, qemu, timeout)
+            report["passed"] = source_hash() == frozen
+        except Exception as error:
+            report["error"] = report_error(error)
+        save_json(rpb.OUT / f"install-{case}.json", report)
+        print(f"install {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
+        passed &= report["passed"]
+        if good is None:
+            return False
+    return passed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--case", action="append", choices=INSTALLS, help="install; `empty` always runs first")
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=300)
@@ -199,6 +281,8 @@ def main() -> int:
         release = json.loads((rpb.OUT / "desktop-release.json").read_text(encoding="utf-8"))
         if release["passed"] is not True or release["source_sha256"] != frozen:
             raise ValueError("no passed release case of this source")
+        if args.case:
+            return int(not run_cases(args.case, (args.bios_rom, args.vga_rom), qemu, args.timeout, frozen))
         seeded = rpb.OUT / "desktop-release"
         state = ((seeded / "store.img").read_bytes(), (seeded / "OVMF_VARS.fd").read_bytes())
         directory, disks = rpb.OUT / f"install-{uuid.uuid4().hex[:8]}", Disks()

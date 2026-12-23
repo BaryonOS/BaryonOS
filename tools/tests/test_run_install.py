@@ -162,5 +162,25 @@ class InstallCasesTests(unittest.TestCase):
             ri.judge("too-small", disk, log, before, self.store)
 
 
+class MarkTests(unittest.TestCase):
+    START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
+    RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
+
+    def test_each_outcome_has_its_own_end(self):
+        for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, "INSTALLER:STOPPED:NOT_BLANK"],
+                            "flush-fails": [*self.RIGHT, "INSTALLER:STOPPED:DISK"], "installed": self.START}.items():
+            self.assertEqual(ri.said(case, ["M2:PASS", *lines]), lines)
+
+    def test_a_wrong_report_fails(self):
+        done = [*self.RIGHT, "INSTALLER:DONE"]
+        for case, lines in (("empty", self.RIGHT), ("empty", []), ("empty", [*self.START, "INSTALLER:DONE"]),
+                            ("empty", [*self.RIGHT, "INSTALLER:WRITE_RIGHT", "INSTALLER:DONE"]),
+                            ("empty", [*done, "INSTALLER:STEP:2"]), ("empty", [*done, "INSTALLER:DONE"]),
+                            ("flush-fails", done), ("foreign-byte", done), ("too-small", done),
+                            ("installed", [*self.START, "INSTALLER:WRITE_RIGHT"]), ("empty", ["INSTALLER:START"])):
+            with self.subTest(case, lines=lines), self.assertRaises(ValueError):
+                ri.said(case, lines)
+
+
 if __name__ == "__main__":
     unittest.main()

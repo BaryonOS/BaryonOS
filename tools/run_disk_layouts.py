@@ -8,6 +8,7 @@ a usable disk no byte may change. A refused layout must give its own reason. Fir
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import shutil
 import struct
@@ -27,8 +28,7 @@ import run_signed_desktop as desktop
 import volume_disk
 from common import environment, firmware, source_hash
 from evidence_paths import report_error
-from install_disk import DATA_TYPE, SECTOR, TABLE
-from run_install import COUNTERS, SIZE, digest
+from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
 from soak_check import soak_check
 
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
@@ -262,9 +262,9 @@ class Machine:
         return cold.product_acks(self.kernel())
 
 
-def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
-    """One start and power-off. Every wait has the same deadline."""
-    drives, reason, _, target = CASES[case]
+@contextlib.contextmanager
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None):
+    """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive."""
     log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
                "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
@@ -277,40 +277,54 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         if slot == "bridge":
             command += ["-device", "pcie-root-port,id=bridge,addr=0x9,chassis=1"]
         place = "bus=bridge" if slot == "bridge" else f"addr={slot:#x}"
-        command += ["-drive", f"if=none,id={name},format=raw,cache=writeback,file={name}.img",
+        image = (images or {}).get(name, f"if=none,id={name},format=raw,cache=writeback,file={name}.img")
+        command += ["-drive", image,
                     "-device", f"virtio-blk-pci,drive={name},id={name}blk,{place},disable-legacy=on,num-queues=1,"
                     "queue-size=8" + ("" if order is None else f",bootindex={order}")]
-    before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
-    result = dict(acks=[], status=None)
     with (directory / f"stderr-{number}.txt").open("xb") as stderr:
         process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
         try:
             deadline = time.monotonic() + timeout
-            control = preview.QmpPipe(process, deadline)
-            machine = Machine(process, log, control, deadline)
-            if reason == "NO_STORE":
-                machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
-            else:
-                machine.until(lambda: cold.product_ready(machine.kernel()))
-            machine.pause(5)  # Time for a write that must not come.
-            if target:
-                result["acks"] = machine.save(number)
-            if reason != "NO_STORE" and any(slot == VOLUME_SLOT for _, slot, *_ in drives):
-                machine.keys("f10")
-                machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())
-                machine.pause(1)
-                result["status"] = control.command("query-status")["status"]
-            counters = {entry.get("device"): entry["stats"] for entry in control.command("query-blockstats")}
-            # A drive without a counter raises here: absence is no evidence of zero writes.
-            result["written"] = [name for name, *_ in drives if any(counters[name][key] for key in COUNTERS)]
-            control.command("quit")
-            process.wait(timeout=20)
+            yield Machine(process, log, preview.QmpPipe(process, deadline), deadline)
         finally:
             if process.poll() is None:
                 process.kill()
                 process.wait()
-    raw = log.read_bytes()
+
+
+def written(machine: Machine, drives) -> list[str]:
+    counters = {entry.get("device"): entry["stats"] for entry in machine.control.command("query-blockstats")}
+    # A drive without a counter raises here: absence is no evidence of zero writes.
+    return [name for name, *_ in drives if any(counters[name][key] for key in COUNTERS)]
+
+
+def quit_now(machine: Machine) -> None:
+    machine.control.command("quit")
+    machine.process.wait(timeout=20)
+
+
+def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
+    """One start and power-off. Every wait has the same deadline."""
+    drives, reason, _, target = CASES[case]
+    before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
+    result = dict(acks=[], status=None)
+    with started(directory, number, drives, qemu, timeout) as machine:
+        if reason == "NO_STORE":
+            machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
+        else:
+            machine.until(lambda: cold.product_ready(machine.kernel()))
+        machine.pause(5)  # Time for a write that must not come.
+        if target:
+            result["acks"] = machine.save(number)
+        if reason != "NO_STORE" and any(slot == VOLUME_SLOT for _, slot, *_ in drives):
+            machine.keys("f10")
+            machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())
+            machine.pause(1)
+            result["status"] = machine.control.command("query-status")["status"]
+        result["written"] = written(machine, drives)
+        quit_now(machine)
+    raw = (directory / f"serial-{number}.txt").read_bytes()
     result["loader"] = desktop.split(raw)[0]
     result["refusals"] = [line for line in result["loader"] if line.startswith("BOOT:DISK")]
     result["kernel"] = [line.decode("ascii", "replace") for line in raw.replace(b"\r", b"").splitlines()
