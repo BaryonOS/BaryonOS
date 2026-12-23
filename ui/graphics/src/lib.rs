@@ -17,7 +17,7 @@ mod cursor_geometry;
 pub mod icon;
 pub mod mark;
 mod mark_geometry;
-#[cfg(feature = "text-probe")]
+#[cfg(any(test, feature = "text-probe"))]
 pub mod probe;
 pub mod text;
 pub mod theme;
@@ -108,7 +108,7 @@ impl<'a> Canvas<'a> {
             - i64::from(self.rect.x)) as usize;
         self.pixels[index] = blend(color, self.pixels[index], coverage);
     }
-    #[cfg(feature = "text-probe")]
+    #[cfg(any(test, feature = "text-probe"))]
     fn at(&self, x: i32, y: i32) -> Option<u32> {
         let row = (i64::from(y) - i64::from(self.rect.y)) * i64::from(self.rect.width);
         let index = row + i64::from(x) - i64::from(self.rect.x);
@@ -320,7 +320,7 @@ impl<'a> Canvas<'a> {
         }
     }
     pub fn text(&mut self, x: i32, y: i32, value: &str, font: Font, color: u32) -> u32 {
-        #[cfg(feature = "text-probe")]
+        #[cfg(any(test, feature = "text-probe"))]
         probe::text(self, x, y, value, font, color);
         text::draw(self, x, y, value, font, color)
     }

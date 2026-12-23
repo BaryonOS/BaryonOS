@@ -15,6 +15,8 @@ pub struct Drawn {
     /// Pixels of ink that are on no canvas. A frame in tiles draws a text again
     /// for each tile.
     pub lost: usize,
+    /// Where those pixels are, so that a second drawing on one canvas does not hide them.
+    off: Vec<(i32, i32)>,
     /// WCAG contrast with the ground, at the worst pixel of the ink, times 100.
     pub contrast: u32,
 }
@@ -63,27 +65,26 @@ pub(crate) fn text(canvas: &Canvas<'_>, x: i32, y: i32, value: &str, font: Font,
     );
     let mut mask = vec![0; (area.width * area.height) as usize];
     if let Ok(mut c) = Canvas::new(area, &mut mask) {
-        c.text(x, y, value, font, 0xff_ffff);
+        // Only the lowest byte is read.
+        c.text(x, y, value, font, 255);
     }
     let (mut left, mut top, mut right, mut bottom) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-    let (mut lost, mut here, mut worst) = (0, 0, u32::MAX);
+    let (mut off, mut worst) = (Vec::new(), u32::MAX);
     for (i, _) in mask.iter().enumerate().filter(|(_, m)| **m & 255 > 127) {
         let px = area.x + (i as u32 % area.width) as i32;
         let py = area.y + (i as u32 / area.width) as i32;
         (left, top) = (left.min(px), top.min(py));
         (right, bottom) = (right.max(px + 1), bottom.max(py + 1));
         match canvas.at(px, py) {
-            Some(ground) => {
-                here += 1;
-                worst = worst.min(contrast(color, ground));
-            }
-            None => lost += 1,
+            Some(ground) => worst = worst.min(contrast(color, ground)),
+            None => off.push((px, py)),
         }
     }
     if left < right {
         let ink = Rect::new(left, top, (right - left) as u32, (bottom - top) as u32);
         if let Some(d) = known.map(|i| &mut drawn[i]) {
-            d.lost = d.lost.saturating_sub(here);
+            d.off.retain(|&(px, py)| canvas.at(px, py).is_none());
+            d.lost = d.off.len();
             d.contrast = d.contrast.min(worst);
         } else {
             drawn.push(Drawn {
@@ -91,10 +92,38 @@ pub(crate) fn text(canvas: &Canvas<'_>, x: i32, y: i32, value: &str, font: Font,
                 at: (x, y),
                 font,
                 ink,
-                lost,
+                lost: off.len(),
+                off,
                 contrast: worst,
             });
         }
     }
     DRAWN.with(|d| *d.borrow_mut() = Some(drawn));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Size, Weight};
+
+    #[test]
+    fn a_cut_text_stays_cut_when_it_is_drawn_again_and_whole_in_tiles() {
+        let font = Font::new(Size::Body, Weight::Regular, false);
+        let mut pixels = vec![0; 64 * 32];
+        let mut draw = |tiles: &[i32]| {
+            let drawn = record(|| {
+                for &x in tiles {
+                    let area = Rect::new(x, 0, 32, 32);
+                    let mut canvas = Canvas::new(area, &mut pixels[..32 * 32]).unwrap();
+                    canvas.text(20, 4, "MMM", font, 255);
+                }
+            });
+            assert_eq!(drawn.len(), 1);
+            drawn[0].lost
+        };
+        let cut = draw(&[0]);
+        assert!(cut > 0);
+        assert_eq!(draw(&[0, 0, 0]), cut);
+        assert_eq!(draw(&[0, 32]), 0);
+    }
 }
