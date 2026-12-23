@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Soubor se změnil. Prohlédněte si rozdíly a znovu zvolte verzi.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Tato verze se už neuchovává. Zvolte verzi.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Úplný náhled textu není k dispozici. Nic nebylo obnoveno.",
    "source": "654d18e9",
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Uložení je nejisté. Text zůstává otevřený.",
+   "text": "Uložení je nejisté. Text je otevřený.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Tento disk už obsahuje jiná data. Nic se nezměnilo.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Nebyl nalezen žádný disk. Aplikace Soubory nemůže otevírat ani ukládat dokumenty.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Uložená data jsou poškozená. Nic se nezměnilo.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Po režimu spánku se disk nepodařilo zkontrolovat. Chcete-li používat své soubory, restartujte počítač.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -344,7 +369,7 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Obnoveno. Znovu otevřít před úpravou",
+   "text": "Obnoveno. Nejdřív znovu otevřete.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
@@ -361,6 +386,16 @@
   "fs_assignment_failed_compact": {
    "text": "Nezařazeno. Znovu otevřít a zařadit.",
    "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_compared_again_compact": {
+   "text": "Soubor se změnil. Zvolte znovu.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Verze se už neuchovává.",
+   "source": "d4a64218",
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
@@ -471,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Disk není prázdný. Beze změny.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Nebyl nalezen žádný disk.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Data poškozena. Nic se nezměnilo.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Pro použití souborů restartujte.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Dřívější obsah",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Všechny dokumenty",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Obnovením se dřívější text uloží jako nová revize.",
-   "source": "00253f1d",
+   "text": "Obnoví text a název. Uchovává dvě dřívější verze.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Řádky",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Porovnání",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Aktuální",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Navrhovaná",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Řádek",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Beze změny",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Změněno",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Liší se jen mezery nebo konce řádků",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Pro tuto verzi není znám",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Název",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Jen v aktuální",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Jen v navrhované",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Žádné rozdíly v textu",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Rozdíly:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Aktuální soubor nelze přečíst jako text",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Celý text",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(prázdný řádek)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Předchozí řádky",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Další řádky",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Částečný náhled",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Zvolit",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Která verze zůstane?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "„Použít soubor“ trvale zahodí váš neuložený text.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "„Použít soubor“ smaže váš text",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Ponechat obě",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Z vašeho textu se stane nový soubor.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Ponechat moji",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Verze v souboru se přesune do historie.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Použít soubor",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Vaše",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "V souboru",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Jen ve vaší",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Jen v souboru",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Soubor už neexistuje nebo ho nelze zobrazit. Svůj text si můžete ponechat jako nový soubor.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (kopie)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Nesprávné heslo",
-   "source": "14b55f3d",
+   "text": "Toto heslo není správné.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Zadejte své heslo.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Příliš mnoho pokusů. Zkuste to znovu za ",
-   "source": "021db289",
+   "text": "Počkejte ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Před dalším pokusem počkejte.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Můžete to zkusit znovu.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Odemknout",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Jiný uživatel",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Zobrazit heslo",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock je zapnutý.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Toto zařízení se spustilo",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Odhlášeno",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Zatím se nikdo nepřihlásil",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Klávesnice: angličtina (USA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Přihlášení se nezdařilo. Zkuste to znovu.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Přihlášení není k dispozici. Bezpečnostní čip neodpovídá.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Přihlášení není k dispozici. Bezpečnostní čip chybí.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1408,9 +1673,9 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
-  "single_language": {
-   "text": "Jazyk a vstup jsou v tomto sestavení pevně dané.",
-   "source": "effa35a8",
+  "change_language_later": {
+   "text": "Jazyk můžete později změnit v Nastavení.",
+   "source": "81c701c5",
    "status": "ai-verified"
   },
   "name_prompt": {
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Zadejte heslo.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Použijte 8 až 128 znaků.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1998,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Změny se mohou ztratit. Chcete-li pokračovat, zopakujte volbu.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "Aplikace se nezavřela. Esc: návrat.",
    "source": "13bdf513",
@@ -2036,11 +2311,6 @@
   "storage_scope": {
    "text": "Své dokumenty otevřete v Souborech.",
    "source": "51a3c778",
-   "status": "ai-verified"
-  },
-  "input_scope": {
-   "text": "Čeština · Klávesnice a myš",
-   "source": "27da79e9",
    "status": "ai-verified"
   },
   "temporary": {

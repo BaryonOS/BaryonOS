@@ -154,7 +154,7 @@
    "status": "ai-verified"
   },
   "fs_readonly_device": {
-   "text": "Μόνο για ανάγνωση σε αυτή τη συσκευή.",
+   "text": "Μόνο για ανάγνωση εδώ.",
    "source": "b4be3954",
    "status": "ai-verified"
   },
@@ -196,6 +196,16 @@
   "fs_needs_save": {
    "text": "Αποθηκεύστε πρώτα τις αλλαγές ή συνεχίστε την επεξεργασία.",
    "source": "f2a12fc1",
+   "status": "ai-verified"
+  },
+  "fs_compared_again": {
+   "text": "Το αρχείο άλλαξε. Δείτε τις διαφορές και επιλέξτε ξανά έκδοση.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Αυτή η έκδοση δεν διατηρείται πλέον. Επιλέξτε έκδοση.",
+   "source": "2a764912",
    "status": "ai-verified"
   },
   "fs_preview_unavailable": {
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Αβέβαιη αποθήκευση. Το κείμενο μένει ανοιχτό.",
+   "text": "Ίσως δεν σώθηκε. Κείμενο ανοιχτό.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -304,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Αποθήκευση. Το κείμενο μένει ανοιχτό.",
+   "text": "Αποθήκευση. Το κείμενο ανοιχτό.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Αυτός ο δίσκος περιέχει ήδη άλλα δεδομένα. Δεν άλλαξε τίποτα.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Δεν βρέθηκε δίσκος. Τα Αρχεία δεν μπορούν να ανοίξουν ή να αποθηκεύσουν έγγραφα.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Τα αποθηκευμένα δεδομένα έχουν βλάβη. Δεν άλλαξε τίποτα.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Ο δίσκος δεν μπόρεσε να ελεγχθεί μετά την αναστολή λειτουργίας. Επανεκκινήστε τον υπολογιστή για να χρησιμοποιήσετε τα αρχεία σας.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -344,7 +369,7 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Επανήλθε. Ξανανοίξτε πριν αλλαγές.",
+   "text": "Επανήλθε. Πρώτα ανοίξτε ξανά.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
@@ -354,7 +379,7 @@
    "status": "ai-verified"
   },
   "fs_needs_save_compact": {
-   "text": "Αποθηκεύστε πρώτα ή συνεχίστε εδώ.",
+   "text": "Αποθηκεύστε πρώτα ή συνεχίστε.",
    "source": "ac53360e",
    "status": "ai-verified"
   },
@@ -363,8 +388,18 @@
    "source": "ae31ff41",
    "status": "ai-verified"
   },
+  "fs_compared_again_compact": {
+   "text": "Το αρχείο άλλαξε. Επιλέξτε ξανά.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Η έκδοση δεν διατηρείται πλέον.",
+   "source": "d4a64218",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable_compact": {
-   "text": "Χωρίς προβολή. Δεν έγινε επαναφορά.",
+   "text": "Χωρίς προβολή. Χωρίς επαναφορά.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
@@ -399,12 +434,12 @@
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
-   "text": "Μη διαθέσιμα προστατευμένα αρχεία.",
+   "text": "Προστατευμένα αρχεία μη διαθέσιμα",
    "source": "b14297d7",
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Προστατευμένα: αδύνατη αποθήκευση.",
+   "text": "Προστατευμένα: χωρίς αποθήκευση.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -444,7 +479,7 @@
    "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
-   "text": "Αποσυνδέθηκε δίσκος. Κείμενο ανοιχτό",
+   "text": "Χωρίς δίσκο. Το κείμενο ανοιχτό.",
    "source": "64381593",
    "status": "ai-verified"
   },
@@ -471,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Μη κενός δίσκος. Καμία αλλαγή.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Δεν βρέθηκε δίσκος.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Δεδομένα με βλάβη. Καμία αλλαγή.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Επανεκκινήστε για χρήση αρχείων.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -754,7 +804,7 @@
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
-   "text": "Μετακινήθηκε στα Πρόσφατα διαγραμμένα.",
+   "text": "Τώρα στα Πρόσφατα διαγραμμένα.",
    "source": "7538e269",
    "status": "ai-verified"
   },
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Παλαιότερο περιεχόμενο",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Όλα τα έγγραφα",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Η επαναφορά αποθηκεύει το παλαιότερο κείμενο ως νέα αναθεώρηση.",
-   "source": "00253f1d",
+   "text": "Επαναφέρει κείμενο και όνομα. Διατηρεί δύο παλαιότερες εκδόσεις.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Γραμμές",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Σύγκριση",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Τρέχουσα",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Προτεινόμενη",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Γραμμή",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Χωρίς αλλαγή",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Άλλαξε",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Διαφέρουν μόνο κενά ή τέλη γραμμών",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Άγνωστο για αυτή την έκδοση",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Όνομα",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Μόνο στην τρέχουσα",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Μόνο στην προτεινόμενη",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Καμία διαφορά στο κείμενο",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Διαφορές:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Το τρέχον αρχείο δεν διαβάζεται ως κείμενο",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Ολόκληρο το κείμενο",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(κενή γραμμή)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Προηγούμενες γραμμές",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Επόμενες γραμμές",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Μερική προεπισκόπηση",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Επιλογή",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Ποια έκδοση θα μείνει;",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "Η επιλογή «Από αρχείο» απορρίπτει οριστικά το μη αποθηκευμένο κείμενό σας.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "«Από αρχείο»: σβήνει τη δική σας",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Διατήρηση και των δύο",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Το κείμενό σας γίνεται νέο αρχείο.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Διατήρηση της δικής μου",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Η έκδοση στο αρχείο μεταφέρεται στο ιστορικό.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Από αρχείο",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Δική σας",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Στο αρχείο",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Μόνο στη δική σας",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Μόνο στο αρχείο",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Το αρχείο δεν υπάρχει πια ή δεν μπορεί να εμφανιστεί. Μπορείτε να διατηρήσετε το κείμενό σας ως νέο αρχείο.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (αντίγραφο)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Λάθος κωδικός πρόσβασης",
-   "source": "14b55f3d",
+   "text": "Αυτός ο κωδικός πρόσβασης είναι λάθος.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Εισαγάγετε κωδικό πρόσβασης.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Πάρα πολλές προσπάθειες. Δοκιμάστε ξανά σε ",
-   "source": "021db289",
+   "text": "Περιμένετε ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " δευτ.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Περιμένετε πριν δοκιμάσετε ξανά.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Μπορείτε να δοκιμάσετε ξανά.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Ξεκλείδωμα",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Άλλος χρήστης",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Εμφάνιση κωδικού",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Το Caps Lock είναι ενεργό.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Αυτή η συσκευή ξεκίνησε",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Αποσυνδεθήκατε",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Δεν συνδέθηκε ακόμη κανείς",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Πληκτρολόγιο: Αγγλικά (ΗΠΑ)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Η σύνδεση απέτυχε. Δοκιμάστε ξανά.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας δεν αποκρίνεται.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Η σύνδεση δεν είναι διαθέσιμη. Το τσιπ ασφαλείας λείπει.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1408,9 +1673,9 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
-  "single_language": {
-   "text": "Η γλώσσα και η εισαγωγή είναι σταθερές σε αυτή την έκδοση.",
-   "source": "effa35a8",
+  "change_language_later": {
+   "text": "Αλλάξτε τη γλώσσα αργότερα στις Ρυθμίσεις.",
+   "source": "81c701c5",
    "status": "ai-verified"
   },
   "name_prompt": {
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Ορίστε κωδικό πρόσβασης.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Χρησιμοποιήστε 8 έως 128 χαρακτήρες.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1998,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Πιθανή απώλεια αλλαγών. Για συνέχεια, επαναλάβετε την επιλογή σας.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "Η εφαρμογή δεν έκλεισε. Esc: πίσω.",
    "source": "13bdf513",
@@ -2036,11 +2311,6 @@
   "storage_scope": {
    "text": "Ανοίξτε τα έγγραφά σας στα Αρχεία.",
    "source": "51a3c778",
-   "status": "ai-verified"
-  },
-  "input_scope": {
-   "text": "Ελληνικά · Πληκτρολόγιο και ποντίκι",
-   "source": "27da79e9",
    "status": "ai-verified"
   },
   "temporary": {
@@ -2159,7 +2429,7 @@
    "status": "ai-verified"
   },
   "fs_answer_question": {
-   "text": "Απαντήστε στην ερώτηση στην οθόνη.",
+   "text": "Απαντήστε στην ερώτηση της οθόνης",
    "source": "51cf134b",
    "status": "ai-verified"
   },
@@ -2194,7 +2464,7 @@
    "status": "ai-verified"
   },
   "fs_ask_later_compact": {
-   "text": "Συχνά αιτήματα. Δοκιμάστε αργότερα.",
+   "text": "Συχνά αιτήματα. Δοκιμάστε μετά.",
    "source": "668139c9",
    "status": "ai-verified"
   },
