@@ -4,6 +4,7 @@ use nieuw_os_tpm_crb::codec::{
     self, pak_point, EcdsaP256, Error, Name, NvIndex, ObjectHandle, Password, PolicySession,
     Request, Response, EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
 };
+use nieuw_os_tpm_crb::o2::{Exchange, Op};
 
 const PAK: u32 = 0x8000_0001;
 const SRK: u32 = 0x8000_0000;
@@ -502,4 +503,35 @@ fn eao_create_carries_one_fixed_data_byte_and_decodes_only_into_caller_buffers()
     let wrong: &'static [u8; EAO_PUBLIC] = Box::leak(Box::new(sign.try_into().unwrap()));
     assert_eq!(enc_err(load(&[0x66; 16], wrong)), Error::Protocol);
     assert_eq!(enc_err(load(&[], area)), Error::Input);
+}
+
+/// Wrapped areas of a request: each public area must be that of its template.
+#[test]
+fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
+    let mut sealed = vec![0, 8, 0, 0x0b];
+    sealed.extend(codec::SEALED_ATTRIBUTES.to_be_bytes());
+    sealed.extend([&tpm2b(&[0x42; 32])[..], &[0, 0x10], &tpm2b(&[9; 32])].concat());
+    let wrapped = |public: Vec<u8>| {
+        let mut area = [public, 128u16.to_le_bytes().to_vec()].concat();
+        area.resize(area.len() + MAX_PRIVATE, 0x66);
+        area
+    };
+    let (pak, eao) = (wrapped(pak_public(1, 2)), wrapped(eao_public(3)));
+    let sealed = wrapped(sealed);
+    let two = [&pak[..], &sealed].concat();
+    for (op, areas, foreign) in [
+        (Op::EpochAdvance, &eao, vec![1]),
+        (Op::Approve, &pak, vec![1]),
+        (Op::Unseal, &two, vec![1, pak.len() + 7]),
+    ] {
+        let at = op.request_len() - areas.len();
+        let mut exchange = Exchange::new(op);
+        exchange.request_mut()[at..].copy_from_slice(areas);
+        assert_eq!(exchange.start(), Ok(()), "{op:?}");
+        for byte in foreign {
+            exchange.request_mut()[at + byte] ^= 0x40;
+            assert!(exchange.start().is_err(), "{op:?} {byte}");
+            exchange.request_mut()[at + byte] ^= 0x40;
+        }
+    }
 }

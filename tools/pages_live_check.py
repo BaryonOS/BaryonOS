@@ -6,7 +6,6 @@ import argparse
 import http.client
 import sys
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -20,7 +19,7 @@ def fetch(url: str) -> bytes | None:
     try:
         with urllib.request.urlopen(url, timeout=30) as response:
             return response.read()
-    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError):
+    except (OSError, http.client.HTTPException):
         return None
 
 
@@ -43,8 +42,8 @@ def main(argv: list[str] | None = None) -> int:
     if not names:
         print("no files to compare", file=sys.stderr)
         return 2
-    deadline = time.monotonic() + args.wait
     left = differing(args.site, args.address.rstrip("/"), names)
+    deadline = time.monotonic() + args.wait  # after the first pass, so a slow one still leaves a retry
     while left and time.monotonic() < deadline:
         time.sleep(min(PAUSE, max(0, deadline - time.monotonic())))
         left = differing(args.site, args.address.rstrip("/"), left)

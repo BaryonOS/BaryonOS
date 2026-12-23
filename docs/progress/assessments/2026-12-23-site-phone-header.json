@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "7500589b4fae4c2b16799d1ade37c7ce2f04033f",
+  "assessment_basis": "parent_commit",
+  "branch": "fix/site-phone-header",
+  "task": "Space the header of the websites by word width on narrow screens, as specified by the design workstream.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Style rules for the narrow header of the Baryon OS and Autoference websites. No product behaviour changed."
+}

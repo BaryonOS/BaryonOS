@@ -3,7 +3,7 @@
   "source_commit": "7c80fd04551b5aa3ac9d872e7e2306d7aad722f7",
   "assessment_basis": "parent_commit",
   "branch": "claude/restart-cases-hosted",
-  "task": "Run the eight service replacement cases on GitHub and split the slowest signed boot job (#494)",
+  "task": "Run the service replacement cases on GitHub and split the slowest signed boot job (#494)",
   "previous_score": 49,
   "summary": "49/100 unchanged. Existing product tests now also run in the merge queue; no test, limit or check is removed."
 }
