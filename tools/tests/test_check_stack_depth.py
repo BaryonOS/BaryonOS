@@ -27,15 +27,26 @@ class StackDepthTest(unittest.TestCase):
         self.assertEqual(found, (8 + 8 + 0x20 + 8 + 0x100, ["start", "large"], False))
 
     def test_a_probe_loop_counts_its_whole_range_once(self):
-        for first in ("sub    $0x8000,%r11", "lea    -0x8000(%rsp),%r11"):
+        for first in (["mov    %rsp,%r11", "sub    $0x8000,%r11"], ["lea    -0x8000(%rsp),%r11"]):
             found = self.depth(
-                function(0x10, "f", first, "sub    $0x1000,%rsp", "sub    $0xee8,%rsp")
+                function(0x10, "f", *first, "sub    $0x1000,%rsp", "sub    $0xee8,%rsp")
             )
             self.assertEqual(found[0], 8 + 0x8000 + 0xEE8)
+
+    def test_arithmetic_in_the_loop_register_is_no_frame(self):
+        for value in ("0x8000", "0xfffffffffffe0000"):
+            found = self.depth(function(0x10, "f", "mov    %rax,%r11", f"sub    ${value},%r11"))
+            self.assertEqual(found[0], 8)
 
     def test_pages_without_a_loop_all_count(self):
         found = self.depth(function(0x10, "f", *["sub    $0x1000,%rsp"] * 3))
         self.assertEqual(found[0], 8 + 0x3000)
+
+    def test_128_bytes_are_taken_by_adding_a_negative_number(self):
+        found = self.depth(
+            function(0x10, "f", "add    $0xffffffffffffff80,%rsp", "sub    $0xffffffffffffff80,%rsp")
+        )
+        self.assertEqual(found[0], 8 + 128)
 
     def test_a_tail_jump_counts_and_a_jump_inside_a_function_does_not(self):
         found = self.depth(
