@@ -1576,13 +1576,25 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                              image_check=lambda image: notification_closed_matches(
                                  image, fixture["frames"]["workspace-notice-closed"],
                                  captured["clipboard-numeric"], scale))
-                    key("f6"); key("ctrl", "v")
+                    # The menu covers the desktop and starts the other app: copied
+                    # text must outlast it (#1687).
+                    shell_key("meta_l", "a")
+                    observe("menu", lambda raw: comp(raw).get("SHELL") == 15)
+                    if workspace:
+                        observe("menu Resync acknowledgements", lambda raw:
+                                notification_resync_matches(panel_input, app_input_progress(raw)))
+                        panel_input = app_input_progress(serial(directory / "serial.txt"))
+                    shell_key("down"); shell_key("ret")
+                    observe("calculator from the menu", lambda raw: comp(raw).get("SHELL") == 4
+                            and comp(raw).get("FOCUSED") == 1 and comp(raw).get("SHELL_READY") == 1)
+                    key("ctrl", "v")
                     wait("clipboard-pasted", lambda raw, s: s["CALCULATOR"][-1]["EXPRESSION_BYTES"] == 1 and s["CALCULATOR"][-1]["EXPRESSION_SUM"] == volume_disk.fnv(b"3") and s["CALCULATOR"][-1]["EVALUATIONS"] == 0, "clipboard-pasted")
                     if workspace:
                         expected_input = {role: dict(progress) for role, progress in panel_input.items()}
-                        expected_input["MATERIAL"]["INPUT_ACKS"] += 1  # F6 FocusLost.
+                        expected_input["MATERIAL"]["INPUT_ACKS"] += 1  # FocusLost.
                         expected_input["CALCULATOR"]["KEYS"] += 4
-                        expected_input["CALCULATOR"]["INPUT_ACKS"] += 4  # Ctrl+V edges.
+                        # Ctrl+V edges, and one more without a key when the menu closes.
+                        expected_input["CALCULATOR"]["INPUT_ACKS"] += 5
                         observe("post-panel focus cancellation", lambda raw:
                                 numbers(raw, "WINDOW:MATERIAL:INPUT_ACKS")[-1]
                                 >= expected_input["MATERIAL"]["INPUT_ACKS"])
