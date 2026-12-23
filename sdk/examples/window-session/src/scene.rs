@@ -2329,14 +2329,32 @@ impl Scene {
         let now = (self.shell.blocks_apps(), self.shell.signs_in());
         let before = core::mem::replace(&mut self.cover, now);
         if now.0 && !before.0 || now.1 && !before.1 {
-            self.revoke_cover_input(damage, owners, queues, clipboard)?;
+            self.end_app_input(false, damage, owners, queues, clipboard)?;
         }
         Ok(())
     }
 
-    /// Both local input and init messages can change the trusted cover.
+    /// Both local input and init messages can change the trusted cover. What a person
+    /// typed just before one of these pages opened still belongs to the app. Every
+    /// other cover, a lock first of all, drops it.
     pub fn revoke_cover_input(
         &mut self,
+        damage: &mut Damage,
+        owners: [&mut Option<usize>; 2],
+        queues: &mut [crate::input::Queue],
+        clipboard: &mut crate::clipboard::Broker,
+    ) -> Result<(), Invalid> {
+        use crate::shell::Page;
+        let keeps = matches!(
+            self.shell.page(),
+            Page::Desktop | Page::Search | Page::Launcher | Page::Settings | Page::Session
+        );
+        self.end_app_input(keeps, damage, owners, queues, clipboard)
+    }
+
+    fn end_app_input(
+        &mut self,
+        keeps_typed: bool,
         damage: &mut Damage,
         owners: [&mut Option<usize>; 2],
         queues: &mut [crate::input::Queue],
@@ -2351,10 +2369,14 @@ impl Scene {
             *owner = None;
         }
         self.cancel_pointer();
+        let reason = nieuw_os_input_core::CancelReason::FocusLost;
         for queue in queues.iter_mut() {
-            queue
-                .cancel(nieuw_os_input_core::CancelReason::FocusLost)
-                .map_err(|_| Invalid)?;
+            if keeps_typed {
+                queue.leave(reason)
+            } else {
+                queue.cancel(reason)
+            }
+            .map_err(|_| Invalid)?;
         }
         // Copied text is for the next app, also when Search or the menu starts it.
         if self.shell.signs_in() {

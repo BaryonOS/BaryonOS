@@ -945,8 +945,8 @@ fn run() -> ! {
                 }
                 if was_blocked != scene.shell.blocks_apps() {
                     // Entering or leaving a trusted cover: close every Veld
-                    // overlay, release a swallowed overlay press and revoke
-                    // all app input (main's strict path); a lock clears copied text.
+                    // overlay, release a swallowed overlay press and end
+                    // all app input; a lock also drops what waits and clears copied text.
                     scene
                         .revoke_cover_input(
                             &mut damage,
@@ -994,6 +994,9 @@ fn run() -> ! {
                     && !scene.visible(previous)
                     && scene.focused == previous
                 {
+                    if app_pointer_capture == Some(previous) {
+                        app_pointer_capture = None;
+                    }
                     if app_pointer_hover == Some(previous) {
                         app_pointer_hover = None;
                     }

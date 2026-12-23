@@ -554,6 +554,57 @@ fn copied_text_outlasts_every_cover_but_a_sign_in_page() {
     }
 }
 
+/// A slow app gets what was typed before Search or the menu opened; a lock drops it.
+#[test]
+fn text_typed_just_before_a_cover_reaches_the_app_unless_the_screen_locks() {
+    for page in [
+        Page::Search,
+        Page::Launcher,
+        Page::Settings,
+        Page::Session,
+        Page::Lock,
+        Page::Users,
+        Page::Auth,
+        Page::Unlocking,
+        Page::Question,
+        Page::Installer,
+    ] {
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut queues = queues();
+        let mut broker = Broker::new();
+        let mut taken = Vec::new();
+        queues[1].push(Event::Key(key(PhysicalKey::N))).unwrap();
+        // The page comes, and goes again before the app reads anything.
+        for page in [page, Page::Desktop] {
+            scene.shell.open(page);
+            scene
+                .revoke_cover_input(
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut queues,
+                    &mut broker,
+                )
+                .unwrap();
+        }
+        let mut id = 10;
+        while queues[1].has_pending() {
+            let seen = input(&mut queues[1], 1, wire::Operation::Peek, id, 0);
+            taken.push(seen[40]);
+            let sequence = u64::from_le_bytes(seen[48..56].try_into().unwrap());
+            input(&mut queues[1], 1, wire::Operation::Ack, id + 1, sequence);
+            id += 2;
+        }
+        let kept = matches!(
+            page,
+            Page::Search | Page::Launcher | Page::Settings | Page::Session
+        );
+        // The kinds of event: the key (1) when it is kept, and the end of the input (3).
+        let expected: &[u8] = if kept { &[1, 3] } else { &[3] };
+        assert_eq!(taken, expected, "{page:?}");
+    }
+}
+
 /// Search already covers the apps, so the lock is no new cover for them.
 #[test]
 fn a_lock_from_another_cover_clears_copied_text() {

@@ -159,7 +159,8 @@ impl Queue {
     }
     /// The person goes to another window: what was typed before that still belongs to this
     /// app, so the end of the input comes behind it. The new generation takes
-    /// the clipboard right from the keys that still wait.
+    /// the clipboard right from the keys that still wait. A full queue has no room for the
+    /// end: then the app loses what waits and is told so.
     pub fn leave(&mut self, reason: CancelReason) -> Result<(), Error> {
         if self.retired {
             return Ok(());
@@ -176,7 +177,12 @@ impl Queue {
                     && self.offered != Some(item.sequence) =>
             {
                 // The app still has to say that it lost input.
-                if item.event != Event::Cancel(CancelReason::QueueFull) {
+                let lost = [
+                    CancelReason::QueueFull,
+                    CancelReason::SourceLost,
+                    CancelReason::SourceDead,
+                ];
+                if !lost.map(Event::Cancel).contains(&item.event) {
                     item.event = Event::Cancel(reason);
                 }
             }
@@ -522,6 +528,11 @@ mod tests {
             q.items[q.head].unwrap().event,
             Event::Cancel(CancelReason::QueueFull)
         );
+        for reason in [CancelReason::SourceLost, CancelReason::SourceDead] {
+            q.cancel(reason).unwrap();
+            q.leave(CancelReason::FocusLost).unwrap();
+            assert_eq!(q.items[q.head].unwrap().event, Event::Cancel(reason));
+        }
         q.retire();
         q.leave(CancelReason::FocusLost).unwrap();
         assert!(!q.has_pending());
