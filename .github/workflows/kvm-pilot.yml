@@ -2,154 +2,66 @@ name: Experimental hosted KVM pilot
 
 on:
   workflow_dispatch:
-    inputs:
-      full_evidence:
-        description: 'Scan the full selection locally on the runner. D1 pauses full archive uploads.'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: kvm-pilot-${{ github.ref }}
-  cancel-in-progress: true
-
-defaults:
-  run:
-    shell: bash
-
 jobs:
-  kvm-pilot:
-    name: kvm-pilot-${{ matrix.gate }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
+  survey:
+    name: ${{ matrix.gate }} ${{ matrix.accel }}
+    runs-on: ${{ matrix.gate == 'secure-boot' && 'ubuntu-26.04' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        gate: [system, volume, window]
+        accel: [tcg, kvm]
+        gate: [product-boot, signed-desktop, update, secure-boot, s08, m6b, writable, catalog, leaf-loss, switcher2, volume, system]
     env:
-      PILOT_GATE: ${{ matrix.gate }}
-      NOS_QEMU_ACCEL: kvm
-      NOS_QEMU_MACHINE: pc-q35-8.2
+      GATE: ${{ matrix.gate }}
+      ACCEL: ${{ matrix.accel }}
+      NOS_QEMU_MACHINE: ${{ matrix.gate == 'secure-boot' && 'pc-q35-10.0' || 'pc-q35-8.2' }}
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
-      NOS_BUILD_DIR: ${{ github.workspace }}/build/kvm-pilot/${{ matrix.gate }}
-      NOS_TARGET_DIR: ${{ github.workspace }}/target/kvm-pilot/${{ matrix.gate }}
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target/kvm-pilot/${{ matrix.gate }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-      - name: Pinned Rust and real targets
-        run: |
+      - uses: ./.github/actions/setup-python
+      - run: |
           rustup toolchain install 1.100.0 --profile minimal
           rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned QEMU and OVMF
-        uses: ./.github/actions/setup-qemu
-      - name: Require usable hosted KVM
-        run: |
-          set -euo pipefail
-          test -c /dev/kvm
-          sudo chmod 0666 /dev/kvm
-          test -r /dev/kvm
-          test -w /dev/kvm
-          qemu-system-x86_64 -accel help | grep -Fx kvm
-          python3 -B - <<'PY'
-          import sys
-          sys.path.insert(0, "tools")
-          from common import qemu_accel
-          assert qemu_accel() == "kvm"
-          PY
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch the selected gate's locked dependencies
-        run: |
-          set -euo pipefail
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml
-          if [[ "$PILOT_GATE" == window ]]; then
-            for manifest in \
-              sdk/examples/materiaal/Cargo.toml \
-              sdk/examples/input-service/Cargo.toml \
-              sdk/examples/window-session/Cargo.toml \
-              sdk/examples/calculator/Cargo.toml \
-              ui/graphics/Cargo.toml \
-              ui/native/Cargo.toml \
-              ui/surface-protocol/Cargo.toml
-            do
-              cargo +1.100.0 fetch --locked --manifest-path "$manifest"
-            done
-          fi
-      - name: Run the selected KVM pilot gate
-        env:
-          CARGO_NET_OFFLINE: 'true'
-        run: |
-          set -euo pipefail
-          case "$PILOT_GATE" in
-            system)
-              python3 -B -u tools/test_system.py
-              ;;
-            volume)
-              python3 -B -u tools/test_volume.py
-              ;;
-            window)
-              python3 -B -u tools/build.py --kernel-feature native-window-session-probe
-              python3 -B -u tools/run_window_session.py \
-                --clipboard \
-                --timeout 1800 \
-                --bios-rom /usr/share/seabios/bios-256k.bin \
-                --vga-rom /usr/share/seabios/vgabios-stdvga.bin
-              ;;
-            *)
-              echo "::error::Unknown KVM pilot gate: $PILOT_GATE"
-              exit 2
-              ;;
-          esac
-      - name: Require passing reports bound to KVM
-        if: ${{ always() }}
-        run: |
-          python3 -B - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-
-          gate = os.environ["PILOT_GATE"]
-          root = Path(os.environ["NOS_BUILD_DIR"])
-          patterns = {
-              "system": ("run/system-*/result.json", 6, "system-gate.json"),
-              "volume": ("run/volume-*/result.json", 54, "volume-gate.json"),
-              "window": ("window-session-report.json", 1, None),
-          }
-          pattern, count, summary = patterns[gate]
-          reports = sorted(root.glob(pattern))
-          if len(reports) != count:
-              raise SystemExit(f"expected {count} {gate} reports, found {len(reports)}")
-          for path in reports:
-              report = json.loads(path.read_text(encoding="utf-8"))
-              command = report.get("command")
-              if report.get("passed") is not True or not isinstance(command, list):
-                  raise SystemExit(f"non-passing or malformed report: {path}")
-              try:
-                  acceleration = command[command.index("-accel") + 1]
-              except (ValueError, IndexError):
-                  raise SystemExit(f"missing acceleration evidence: {path}")
-              if acceleration != "kvm":
-                  raise SystemExit(f"non-KVM report: {path}: {acceleration}")
-          if summary is not None:
-              verdict = json.loads((root / summary).read_text(encoding="utf-8"))
-              if verdict.get("status") != "completed" or verdict.get("passed") is not True:
-                  raise SystemExit(f"gate summary did not pass: {summary}")
-          PY
-      - name: Preserve pilot evidence
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
+      - uses: ./.github/actions/setup-qemu
         with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ inputs.full_evidence }}
-          name: kvm-pilot-${{ matrix.gate }}
-          path: |
-            build/kvm-pilot/${{ matrix.gate }}/
+          swtpm: ${{ matrix.gate != 'secure-boot' && 'true' || 'false' }}
+      - uses: ./.github/actions/fetch-locked-deps
+      - name: Accelerator
+        run: |
+          lscpu | grep "Model name"
+          if [ "$ACCEL" = kvm ]; then
+            sudo chmod 0666 /dev/kvm
+            echo NOS_QEMU_ACCEL=kvm >> "$GITHUB_ENV"
+            # Survey only: this branch never becomes a pull request.
+            sed -i 's/"tcg,thread=single"/"kvm"/g; s/'"'tcg,thread=single'"'/"kvm"/g' $(grep -l 'tcg,thread=single' tools/*.py | grep -v 'tools/common.py')
+          fi
+      - name: Gate
+        run: |
+          set -euo pipefail
+          roms="--bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin"
+          case "$GATE" in
+            product-boot) python3 -B -u tools/run_product_boot.py ;;
+            signed-desktop) python3 -B -u tools/run_signed_desktop.py $roms ;;
+            update) python3 -B -u tools/test_update.py ;;
+            secure-boot) python3 -B -u tools/run_secure_boot.py --case all ;;
+            s08) python3 -B -u tools/test_storage_resilience.py ;;
+            m6b) python3 -B -u tools/test_m6b.py ;;
+            writable) python3 -B -u tools/test_m6.py ;;
+            catalog) python3 -B -u tools/test_m6c.py ;;
+            leaf-loss)
+              python3 -B -u tools/build.py --kernel-feature native-window-session-probe
+              python3 -B -u tools/run_window_session.py --clipboard --workspace --leaf-loss --timeout 1800 $roms ;;
+            switcher2)
+              python3 -B -u tools/build.py --kernel-feature native-window-session-hidpi-probe
+              python3 -B -u tools/run_window_session.py --switcher --scale 2 --timeout 1800 $roms ;;
+            volume) python3 -B -u tools/test_volume.py ;;
+            system) python3 -B -u tools/test_system.py ;;
+          esac
