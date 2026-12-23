@@ -20,7 +20,9 @@ use nieuw_os_window_session::{
     app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
     apps::MAX_APPS,
     boot::CONTROL,
+    consent::Consent,
     idle::{Idle, InitState, NativeIdle},
+    install,
     quantum::{self, Jobs},
     recovery::{
         app_mask, ready_bit_with_apps, ready_mask, Bond, Bonds, Group, Recovery, ANSWER_TICKS,
@@ -246,6 +248,12 @@ fn run() -> ! {
     let mut waiting = start;
     let mut again = false;
     let mut restarts = 0u64;
+    // Zero in every start but one from an installation medium. The kernel compares the
+    // disk that the person agreed to with the disk itself and gives the right once.
+    let installer = Handle::from_raw(support::word(752))
+        .ok()
+        .map(ChildProcess::from_handle);
+    let mut consent = Consent::default();
     // The network service, or none in a build without one (window_services.rs).
     let mut network = Handle::from_raw(support::word(672))
         .ok()
@@ -308,6 +316,22 @@ fn run() -> ! {
             let index = boot.pids[..boot.app_count + 3]
                 .iter()
                 .position(|p| *p == m.sender());
+            if let (Some(_), install::TAG) = (installer, m.tag()) {
+                // Only the current screen speaks for the person, and for one disk at a time.
+                match install::Message::decode(m.payload()) {
+                    Some(install::Message::Install(disk)) if index == Some(boot.app_count) => {
+                        // No installation starts while the computer is about to stop.
+                        let taken = if stopping {
+                            consent.deny(boot.generation)
+                        } else {
+                            consent.ask(disk, boot.generation)
+                        };
+                        rejected += u64::from(!taken);
+                    }
+                    _ => rejected += 1,
+                }
+                continue;
+            }
             if local.is_some() {
                 let active = running && !recovering && !stopping;
                 if m.sender() == caller {
@@ -396,6 +420,30 @@ fn run() -> ! {
                 continue;
             };
             mask |= bit;
+        }
+        if let (Some(installer), Some(disk)) = (installer, &consent.asked) {
+            match native::grant_install(installer, disk.as_bytes()) {
+                // The kernel still asks the disk.
+                Err(e) if e.is_again() => {}
+                // -17: the right was given before. Any other error: nobody has it.
+                result => consent.answered(matches!(
+                    result,
+                    Ok(_) | Err(nieuw_os_sdk_runtime::Error::Kernel(-17))
+                )),
+            }
+        }
+        // An installer that ended before it had the right wrote nothing and never will.
+        let refuse = installer.is_some_and(|installer| {
+            consent.refuse(boot.generation, || {
+                !matches!(native::status(installer), Ok(ProcessStatus::Running))
+            })
+        });
+        if refuse {
+            let answer = install::Message::Refused.encode();
+            let answer = Outgoing::new(install::TAG, &answer).unwrap_or_else(|_| fail(5));
+            if native::send(boot.comp, &answer).is_ok() {
+                consent.heard(boot.generation);
+            }
         }
         for i in 0..boot.app_count {
             if gone & 1 << i == 0 && ended(&boot, i).is_some() {
