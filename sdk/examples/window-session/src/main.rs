@@ -1094,7 +1094,7 @@ fn run() -> ! {
                     boot.registry,
                     Some(Message::Install(consent.plan().target().identity)),
                 ),
-                Some(Wish::Restart) | None => (link.send, None),
+                Some(Wish::Restart | Wish::Shutdown) | None => (link.send, None),
             };
             if let Some(message) = message {
                 let message =
