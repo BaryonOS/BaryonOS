@@ -2252,6 +2252,701 @@
    "text": "Exporteren zonder beveiliging",
    "source": "61386ea2",
    "status": "ai-verified"
+  },
+  "calculator_expression": {
+   "text": "Berekening",
+   "source": "c67415bc",
+   "status": "machine-translated"
+  },
+  "calculator_history_empty": {
+   "text": "Nog niets berekend",
+   "source": "fb569a84",
+   "status": "machine-translated"
+  },
+  "calculator_history_session": {
+   "text": "Resultaten blijven in deze sessie.",
+   "source": "b1e9ebd8",
+   "status": "machine-translated"
+  },
+  "calculator_history_clear": {
+   "text": "Geschiedenis wissen",
+   "source": "49612149",
+   "status": "machine-translated"
+  },
+  "photos_denied": {
+   "text": "Geen toegang tot deze afbeelding.",
+   "source": "f2899193",
+   "status": "machine-translated"
+  },
+  "photos_revoked": {
+   "text": "Toegang tot de afbeelding is ingetrokken.",
+   "source": "bc1f6dfb",
+   "status": "machine-translated"
+  },
+  "photos_changed": {
+   "text": "De gekozen versie is gewijzigd. Open opnieuw.",
+   "source": "df36d904",
+   "status": "machine-translated"
+  },
+  "photos_read_failed": {
+   "text": "De afbeelding kon niet worden gelezen.",
+   "source": "39207fea",
+   "status": "machine-translated"
+  },
+  "photos_too_large": {
+   "text": "De afbeelding past niet binnen het afgesproken geheugenbudget.",
+   "source": "6f2b1d01",
+   "status": "machine-translated"
+  },
+  "photos_damaged": {
+   "text": "De afbeelding is beschadigd.",
+   "source": "b15e37d8",
+   "status": "machine-translated"
+  },
+  "photos_unsupported": {
+   "text": "Dit afbeeldingsformaat wordt niet ondersteund.",
+   "source": "bcb9aca9",
+   "status": "machine-translated"
+  },
+  "photos_memory": {
+   "text": "Onvoldoende geheugen om de afbeelding te openen.",
+   "source": "accac52e",
+   "status": "machine-translated"
+  },
+  "photos_cancelled": {
+   "text": "Openen geannuleerd.",
+   "source": "565ea461",
+   "status": "machine-translated"
+  },
+  "photos_failed": {
+   "text": "De afbeelding kon niet worden verwerkt.",
+   "source": "fac3247a",
+   "status": "machine-translated"
+  },
+  "photos_empty": {
+   "text": "Geen afbeelding geopend.",
+   "source": "3da7fda7",
+   "status": "machine-translated"
+  },
+  "photos_opening": {
+   "text": "Afbeelding openen.",
+   "source": "007c78c4",
+   "status": "machine-translated"
+  },
+  "photos_opened": {
+   "text": "Afbeelding geopend.",
+   "source": "b213de01",
+   "status": "machine-translated"
+  },
+  "photos_closed": {
+   "text": "Afbeeldingsviewer gesloten.",
+   "source": "4bce9507",
+   "status": "machine-translated"
+  },
+  "downloads_title": {
+   "text": "Downloadportaal",
+   "source": "e03d6033",
+   "status": "machine-translated"
+  },
+  "downloads_label": {
+   "text": "Downloadportaal, geen browser",
+   "source": "77af21a8",
+   "status": "machine-translated"
+  },
+  "downloads_not_browser": {
+   "text": "Geen browser",
+   "source": "8d4dd3af",
+   "status": "machine-translated"
+  },
+  "downloads_saves_only": {
+   "text": "Toont geen pagina's; slaat alleen op.",
+   "source": "0b721b14",
+   "status": "machine-translated"
+  },
+  "downloads_address": {
+   "text": "Adres (alleen http://)",
+   "source": "17d655f7",
+   "status": "machine-translated"
+  },
+  "downloads_enter_address": {
+   "text": "Typ een http-adres en kies Ophalen.",
+   "source": "52dd4c13",
+   "status": "machine-translated"
+  },
+  "downloads_fetch": {
+   "text": "Ophalen",
+   "source": "cd7d61bf",
+   "status": "machine-translated"
+  },
+  "downloads_cancel": {
+   "text": "Afbreken",
+   "source": "19766ed6",
+   "status": "machine-translated"
+  },
+  "downloads_save": {
+   "text": "Opslaan in Bestanden",
+   "source": "4480ab07",
+   "status": "machine-translated"
+  },
+  "downloads_fetching": {
+   "text": "Bezig met ophalen...",
+   "source": "d4ceaa57",
+   "status": "machine-translated"
+  },
+  "downloads_fetched": {
+   "text": "Opgehaald. De inhoud wordt niet geopend.",
+   "source": "911e1a84",
+   "status": "machine-translated"
+  },
+  "downloads_saving": {
+   "text": "Bezig met opslaan...",
+   "source": "dc85af8f",
+   "status": "machine-translated"
+  },
+  "downloads_saved": {
+   "text": "Opgeslagen in Bestanden.",
+   "source": "f095c2ed",
+   "status": "machine-translated"
+  },
+  "downloads_url": {
+   "text": "Dit is geen geldig http-adres.",
+   "source": "890293bd",
+   "status": "machine-translated"
+  },
+  "downloads_https": {
+   "text": "https wordt nog niet ondersteund. Er wordt niet teruggevallen op http.",
+   "source": "1651161c",
+   "status": "machine-translated"
+  },
+  "downloads_not_found": {
+   "text": "Adres niet gevonden.",
+   "source": "120ca05c",
+   "status": "machine-translated"
+  },
+  "downloads_denied": {
+   "text": "Deze app heeft geen netwerkrecht voor dit adres.",
+   "source": "24aba641",
+   "status": "machine-translated"
+  },
+  "downloads_timeout": {
+   "text": "Geen antwoord binnen de tijd.",
+   "source": "e7a50435",
+   "status": "machine-translated"
+  },
+  "downloads_malformed": {
+   "text": "Het antwoord van de server is ongeldig.",
+   "source": "012aed55",
+   "status": "machine-translated"
+  },
+  "downloads_too_large": {
+   "text": "Het bestand is groter dan 63 KiB.",
+   "source": "c5e804c6",
+   "status": "machine-translated"
+  },
+  "downloads_quota": {
+   "text": "Te weinig ruimte in Bestanden.",
+   "source": "ac0846e1",
+   "status": "machine-translated"
+  },
+  "downloads_truncated": {
+   "text": "De verbinding stopte voor het einde.",
+   "source": "d0993dc0",
+   "status": "machine-translated"
+  },
+  "downloads_redirect": {
+   "text": "De server verwijst door. Het portaal volgt dat niet vanzelf.",
+   "source": "b84d4a3e",
+   "status": "machine-translated"
+  },
+  "downloads_refused": {
+   "text": "De server weigerde het bestand.",
+   "source": "0f2f3f19",
+   "status": "machine-translated"
+  },
+  "downloads_network": {
+   "text": "Netwerkfout.",
+   "source": "1bd8a2e6",
+   "status": "machine-translated"
+  },
+  "downloads_cancelled": {
+   "text": "Afgebroken.",
+   "source": "4b5ea033",
+   "status": "machine-translated"
+  },
+  "downloads_save_unavailable": {
+   "text": "Opslaan in Bestanden is hier nog niet beschikbaar.",
+   "source": "7eccb250",
+   "status": "machine-translated"
+  },
+  "downloads_save_failed": {
+   "text": "Opslaan mislukt.",
+   "source": "19b9455c",
+   "status": "machine-translated"
+  },
+  "downloads_bytes": {
+   "text": "Grootte in bytes: ",
+   "source": "25721b06",
+   "status": "machine-translated"
+  },
+  "downloads_status": {
+   "text": "HTTP-status: ",
+   "source": "9b143d36",
+   "status": "machine-translated"
+  },
+  "downloads_waiting": {
+   "text": "Wacht op de bevestiging",
+   "source": "6382ba0c",
+   "status": "machine-translated"
+  },
+  "downloads_keys": {
+   "text": "Enter kiezen · Esc terug",
+   "source": "a76a1fe2",
+   "status": "machine-translated"
+  },
+  "help_title": {
+   "text": "Hulp en diagnose",
+   "source": "fd28e5cb",
+   "status": "machine-translated"
+  },
+  "help_tab_help": {
+   "text": "Hulp",
+   "source": "b79cac92",
+   "status": "machine-translated"
+  },
+  "help_tab_diagnostics": {
+   "text": "Diagnose",
+   "source": "268f14bb",
+   "status": "machine-translated"
+  },
+  "help_severity_debug": {
+   "text": "Detail",
+   "source": "1a03bd2f",
+   "status": "machine-translated"
+  },
+  "help_severity_info": {
+   "text": "Info",
+   "source": "170322a3",
+   "status": "machine-translated"
+  },
+  "help_severity_warning": {
+   "text": "Waarschuwing",
+   "source": "e981ddae",
+   "status": "machine-translated"
+  },
+  "help_severity_error": {
+   "text": "Fout",
+   "source": "54a0e8c1",
+   "status": "machine-translated"
+  },
+  "help_severity_critical": {
+   "text": "Kritiek",
+   "source": "427dd296",
+   "status": "machine-translated"
+  },
+  "help_means_debug": {
+   "text": "Technisch detail",
+   "source": "d635f31f",
+   "status": "machine-translated"
+  },
+  "help_means_info": {
+   "text": "Normale gebeurtenis",
+   "source": "21f4c49b",
+   "status": "machine-translated"
+  },
+  "help_means_warning": {
+   "text": "Vraagt aandacht",
+   "source": "c1ebc781",
+   "status": "machine-translated"
+  },
+  "help_means_error": {
+   "text": "Bewerking mislukt",
+   "source": "4e1af7c7",
+   "status": "machine-translated"
+  },
+  "help_means_critical": {
+   "text": "Onderdeel gestopt",
+   "source": "c005a1db",
+   "status": "machine-translated"
+  },
+  "help_area_kernel": {
+   "text": "Kern",
+   "source": "8a716159",
+   "status": "machine-translated"
+  },
+  "help_area_processes": {
+   "text": "Processen",
+   "source": "4a81a7ba",
+   "status": "machine-translated"
+  },
+  "help_area_permissions": {
+   "text": "Rechten",
+   "source": "abccc78c",
+   "status": "machine-translated"
+  },
+  "help_area_storage": {
+   "text": "Opslag",
+   "source": "a69c4dec",
+   "status": "machine-translated"
+  },
+  "help_area_network": {
+   "text": "Netwerk",
+   "source": "1744b964",
+   "status": "machine-translated"
+  },
+  "help_area_runtime": {
+   "text": "Uitvoering",
+   "source": "10931158",
+   "status": "machine-translated"
+  },
+  "help_area_security": {
+   "text": "Beveiliging",
+   "source": "8f6fb4eb",
+   "status": "machine-translated"
+  },
+  "help_area_updates": {
+   "text": "Updates",
+   "source": "22e2bada",
+   "status": "machine-translated"
+  },
+  "help_system_information": {
+   "text": "Systeemgegevens",
+   "source": "b120922c",
+   "status": "machine-translated"
+  },
+  "help_choose_topic": {
+   "text": "Kies een onderwerp",
+   "source": "a11d13ad",
+   "status": "machine-translated"
+  },
+  "help_offline": {
+   "text": "Hulp, offline",
+   "source": "b6c75495",
+   "status": "machine-translated"
+  },
+  "help_no_source": {
+   "text": "Geen diagnosebron toegekend",
+   "source": "4ce666e3",
+   "status": "machine-translated"
+  },
+  "help_no_source_log": {
+   "text": "Deze app heeft geen toegang tot het systeemlogboek gekregen.",
+   "source": "24edee15",
+   "status": "machine-translated"
+  },
+  "help_no_source_status": {
+   "text": "Daarom toont de app geen systeemstatus.",
+   "source": "1d9c96ff",
+   "status": "machine-translated"
+  },
+  "help_no_source_help": {
+   "text": "De hulp werkt wel volledig offline.",
+   "source": "20487b57",
+   "status": "machine-translated"
+  },
+  "help_denied": {
+   "text": "Diagnose geweigerd",
+   "source": "de5fba76",
+   "status": "machine-translated"
+  },
+  "help_denied_request": {
+   "text": "Het systeem weigerde deze aanvraag.",
+   "source": "a6930786",
+   "status": "machine-translated"
+  },
+  "help_denied_details": {
+   "text": "Privacygevoelige details krijgt alleen beheer te zien.",
+   "source": "dc4e9a46",
+   "status": "machine-translated"
+  },
+  "help_no_messages": {
+   "text": "Geen meldingen",
+   "source": "a06faf26",
+   "status": "machine-translated"
+  },
+  "help_no_messages_text": {
+   "text": "Er zijn geen meldingen.",
+   "source": "ce33bd13",
+   "status": "machine-translated"
+  },
+  "help_messages": {
+   "text": "Meldingen",
+   "source": "04d7b483",
+   "status": "machine-translated"
+  },
+  "help_redacted_messages": {
+   "text": "Afgeschermde meldingen",
+   "source": "2a369926",
+   "status": "machine-translated"
+  },
+  "help_redacted": {
+   "text": "Afgeschermd: details zijn weggelaten.",
+   "source": "00e95717",
+   "status": "machine-translated"
+  },
+  "help_redacted_short": {
+   "text": "Details afgeschermd",
+   "source": "a3ab8bf1",
+   "status": "machine-translated"
+  },
+  "help_overwritten": {
+   "text": "Afgeschermd; oudere meldingen zijn al overschreven.",
+   "source": "94a9df58",
+   "status": "machine-translated"
+  },
+  "help_overwritten_short": {
+   "text": "Oude meldingen overschreven",
+   "source": "81345e02",
+   "status": "machine-translated"
+  },
+  "help_details_omitted": {
+   "text": "details weggelaten",
+   "source": "86b1ed42",
+   "status": "machine-translated"
+  },
+  "help_no_details": {
+   "text": "geen details",
+   "source": "fceb3b74",
+   "status": "machine-translated"
+  },
+  "help_work_area": {
+   "text": "Werkvlak",
+   "source": "6e04f9c5",
+   "status": "machine-translated"
+  },
+  "help_window": {
+   "text": "Venster",
+   "source": "19734a1b",
+   "status": "machine-translated"
+  },
+  "help_scale": {
+   "text": "Schaal",
+   "source": "f102986b",
+   "status": "machine-translated"
+  },
+  "help_kernel_abi": {
+   "text": "Kernel-ABI",
+   "source": "568e30c2",
+   "status": "machine-translated"
+  },
+  "help_unknown": {
+   "text": "Onbekend",
+   "source": "b764cdc0",
+   "status": "machine-translated"
+  },
+  "help_back": {
+   "text": "Terug (Esc)",
+   "source": "8c6c9cf3",
+   "status": "machine-translated"
+  },
+  "help_hint_open": {
+   "text": "Enter opent",
+   "source": "b26f66f4",
+   "status": "machine-translated"
+  },
+  "help_hint_scroll": {
+   "text": "Blader met pijltjes",
+   "source": "8912f4a4",
+   "status": "machine-translated"
+  },
+  "help_hint_back": {
+   "text": "Esc terug",
+   "source": "048a72be",
+   "status": "machine-translated"
+  },
+  "help_hint_diagnostics": {
+   "text": "Tab Systeem · F1 Hulp",
+   "source": "f7af0b43",
+   "status": "machine-translated"
+  },
+  "help_hint_system": {
+   "text": "Tab Hulp",
+   "source": "10fa972a",
+   "status": "machine-translated"
+  },
+  "help_hint_system_scroll": {
+   "text": "Tab Hulp · Blader met pijltjes",
+   "source": "f5adab51",
+   "status": "machine-translated"
+  },
+  "help_welcome": {
+   "text": "Welkom bij Baryon OS",
+   "source": "75205b82",
+   "status": "machine-translated"
+  },
+  "help_welcome_about": {
+   "text": "Deze app geeft hulp en toont diagnose-informatie.",
+   "source": "0dce28d0",
+   "status": "machine-translated"
+  },
+  "help_welcome_offline": {
+   "text": "Alle hulpteksten staan op dit apparaat. Je hebt geen internetverbinding nodig om ze te lezen.",
+   "source": "6034cc08",
+   "status": "machine-translated"
+  },
+  "help_welcome_choose": {
+   "text": "Kies een onderwerp met de pijltoetsen en druk op Enter om het te openen. Met Esc ga je terug naar de lijst. Met Tab ga je naar het volgende tabblad.",
+   "source": "b3f98cfd",
+   "status": "machine-translated"
+  },
+  "help_keys": {
+   "text": "Vensters en toetsen",
+   "source": "67ca2bc9",
+   "status": "machine-translated"
+  },
+  "help_keys_super": {
+   "text": "Super is de toets met het logo.",
+   "source": "ae08b86d",
+   "status": "machine-translated"
+  },
+  "help_keys_desktop": {
+   "text": "Super+D verbergt alle vensters. Nogmaals Super+D zet ze terug.",
+   "source": "f5d164ad",
+   "status": "machine-translated"
+  },
+  "help_keys_files": {
+   "text": "Super+E gaat naar Bestanden.",
+   "source": "6c0f81e5",
+   "status": "machine-translated"
+  },
+  "help_keys_settings": {
+   "text": "Super+I opent Instellingen.",
+   "source": "65a9ebdc",
+   "status": "machine-translated"
+  },
+  "help_keys_cover": {
+   "text": "Super+L schermt je werk af. Dit beveiligt je account niet.",
+   "source": "2e04d1c3",
+   "status": "machine-translated"
+  },
+  "help_keys_focus": {
+   "text": "Met F6 verplaats je de focus naar het volgende venster. Toetsen gaan alleen naar het venster dat de focus heeft.",
+   "source": "2ec48c47",
+   "status": "machine-translated"
+  },
+  "help_keys_app": {
+   "text": "In deze app:",
+   "source": "9c560f3d",
+   "status": "machine-translated"
+  },
+  "help_keys_arrows": {
+   "text": "  Pijl omhoog en omlaag: onderwerp of regel kiezen",
+   "source": "c79a5c56",
+   "status": "machine-translated"
+  },
+  "help_keys_page": {
+   "text": "  Page Up en Page Down: een scherm verder of terug",
+   "source": "19c5b9a1",
+   "status": "machine-translated"
+  },
+  "help_keys_enter": {
+   "text": "  Enter of spatie: onderwerp openen",
+   "source": "bf353529",
+   "status": "machine-translated"
+  },
+  "help_keys_esc": {
+   "text": "  Esc: terug naar de lijst",
+   "source": "e96d03aa",
+   "status": "machine-translated"
+  },
+  "help_keys_tab": {
+   "text": "  Tab: Hulp, Diagnose en Systeem",
+   "source": "4bc0e940",
+   "status": "machine-translated"
+  },
+  "help_keys_shift_tab": {
+   "text": "  Shift+Tab: vorig tabblad",
+   "source": "2b6d42c7",
+   "status": "machine-translated"
+  },
+  "help_keys_system": {
+   "text": "Systeem toont de afmetingen van het werkvlak en dit venster in pixels, plus de schaal. Kernel-ABI is de versie van de interface waarmee de app met de kernel communiceert.",
+   "source": "068752ac",
+   "status": "machine-translated"
+  },
+  "help_privacy": {
+   "text": "Rechten en privacy",
+   "source": "5cae9fc1",
+   "status": "machine-translated"
+  },
+  "help_privacy_granted": {
+   "text": "Een app krijgt alleen de rechten die je toekent. Installeren geeft een app geen toegang tot je bestanden, het netwerk of beheerfuncties.",
+   "source": "edf365ae",
+   "status": "machine-translated"
+  },
+  "help_privacy_self": {
+   "text": "Deze app heeft zelf geen toegang tot je bestanden, het netwerk of apparaten. Diagnose-informatie ziet de app alleen als het systeem een afgeschermde diagnosebron toekent.",
+   "source": "5e2d17a1",
+   "status": "machine-translated"
+  },
+  "help_reading": {
+   "text": "Diagnose lezen",
+   "source": "118c44d0",
+   "status": "machine-translated"
+  },
+  "help_reading_source": {
+   "text": "Het tabblad Diagnose toont meldingen uit het systeemlogboek, als die bron is toegekend.",
+   "source": "5f321169",
+   "status": "machine-translated"
+  },
+  "help_reading_severity": {
+   "text": "Ernst van een melding:",
+   "source": "54019744",
+   "status": "machine-translated"
+  },
+  "help_reading_info": {
+   "text": "  Info: normale gebeurtenis",
+   "source": "747f3d05",
+   "status": "machine-translated"
+  },
+  "help_reading_warning": {
+   "text": "  Waarschuwing: iets vraagt aandacht",
+   "source": "58cf9049",
+   "status": "machine-translated"
+  },
+  "help_reading_error": {
+   "text": "  Fout: een bewerking is mislukt",
+   "source": "1e8f15f8",
+   "status": "machine-translated"
+  },
+  "help_reading_critical": {
+   "text": "  Kritiek: een onderdeel is gestopt",
+   "source": "071fa1d8",
+   "status": "machine-translated"
+  },
+  "help_reading_redacted": {
+   "text": "Afgeschermd betekent dat privacygevoelige details, zoals proces- en programmagegevens, zijn weggelaten.",
+   "source": "f0d4ab17",
+   "status": "machine-translated"
+  },
+  "help_reading_older": {
+   "text": "Oudere meldingen kunnen al zijn overschreven; de app zegt het als dat zo is.",
+   "source": "15de6ce9",
+   "status": "machine-translated"
+  },
+  "help_report": {
+   "text": "Een probleem melden",
+   "source": "59274c49",
+   "status": "machine-translated"
+  },
+  "help_report_describe": {
+   "text": "Beschrijf wat je deed en wat je verwachtte.",
+   "source": "0dd11800",
+   "status": "machine-translated"
+  },
+  "help_report_export": {
+   "text": "Een export van de diagnose bevat alleen de afgeschermde meldingen: geen procesidentiteit, programma-hash of foutcontext.",
+   "source": "e7edc99d",
+   "status": "machine-translated"
+  },
+  "help_report_file": {
+   "text": "Je kunt een export nog niet in een bestand opslaan.",
+   "source": "1c4f7035",
+   "status": "machine-translated"
+  },
+  "language_name": {
+   "text": "Nederlands",
+   "source": "ba118bf7",
+   "status": "machine-translated"
   }
  }
 }
