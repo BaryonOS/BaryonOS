@@ -1,6 +1,8 @@
-//! After a lock nobody reaches the desktop, an app or a document without the
-//! password. Host evidence only: the shell with a sign-in service, and the scene
-//! with the routing order of `main`. Neither shows what a native image does.
+//! After a lock nobody reaches the desktop, an app or a document through the
+//! screen without the password. Host evidence only: the shell with a sign-in
+//! service, and the scene with the routing order of `main`. This says nothing
+//! about data on the disk or in memory: that a protected project cannot be read
+//! after a lock is a promise about keys, with tests of its own.
 use byuf_client::wire::{ask, op, Header, HEADER, TAG};
 use nieuw_os_graphics::Rect;
 use nieuw_os_input_core::{CancelReason, Event};
