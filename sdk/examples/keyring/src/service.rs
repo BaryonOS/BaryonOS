@@ -754,7 +754,7 @@ fn main() -> ! {
     let projects = support::word(184) != 0;
     let second = match support::word(184) {
         0 => 1,
-        domain if (2..keyring_core::DOMAINS as u64).contains(&domain) => domain as usize,
+        domain if (2..keyring_core::OPEN_DOMAINS as u64).contains(&domain) => domain as usize,
         _ => startup_error(5),
     };
     let mut random = random_ingress(&ingress, reply_to);

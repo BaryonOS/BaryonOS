@@ -10,8 +10,8 @@ use keyring_core::{
     },
     records::{RecordContext, RecordKind},
     wire::{self, Header, GENERATE, REVOKE},
-    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, RECOVERY_BLOB,
-    RESEED_INTERVAL, SECRET_BYTES,
+    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, OPEN_DOMAINS,
+    RECOVERY_BLOB, RESEED_INTERVAL, SECRET_BYTES,
 };
 
 /// Entropy-accounted operations performed by `committed_base`: allocate,
@@ -924,8 +924,10 @@ fn durable_dispatch_refuses_malformed_key_mutation_without_store_call() {
             let refused = durable(&mut s, &mut e, 0, header, body, &mut store);
             assert_eq!(refused, (Status::Invalid, vec![]));
         }
-        let foreign = durable(&mut s, &mut e, DOMAINS, key_op(op, 0), &[], &mut store);
-        assert_eq!(foreign, (Status::Invalid, vec![]));
+        for domain in [OPEN_DOMAINS, DOMAINS] {
+            let foreign = durable(&mut s, &mut e, domain, key_op(op, 0), &[], &mut store);
+            assert_eq!(foreign, (Status::Invalid, vec![]));
+        }
     }
     assert_eq!(store.calls, 0);
     assert_eq!(s.snapshot_info(), before);

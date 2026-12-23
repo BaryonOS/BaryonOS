@@ -110,7 +110,7 @@ S5_TAIL = ("POWER:S5:PM1A=0x0604:SLP_TYP=0:SCI_EN=1", "POWER:S5:WRITE")
 # B02 persistence objects: the app's sealed record (domain 0) and init's
 # encrypted key-state snapshot (domain 1). Both are ciphertext, never fixtures.
 SEALED_OBJECT, SEALED_LENGTH, SEALED_NAME = 1, 168, "verzegeld"
-KEYSTATE_OBJECT, KEYSTATE_LENGTH, KEYSTATE_NAME = 8, 136, "sleutelstatus"
+KEYSTATE_OBJECT, KEYSTATE_LENGTH, KEYSTATE_NAME = 8, 136, "key-state-0"
 OPAQUE_OBJECTS = frozenset({SEALED_OBJECT, KEYSTATE_OBJECT})
 VOLUME_ID = b"NOS-SYSTEM-VOL01"
 KEYSTATE_HEADER = (b"NOSKEY01" + (3).to_bytes(2, "little") + (1).to_bytes(2, "little") + bytes(4) + VOLUME_ID

@@ -779,6 +779,26 @@ fn authenticated_fixture(
 }
 
 #[test]
+fn an_authenticated_state_with_a_key_in_the_reserved_domain_is_refused() -> Result<(), &'static str>
+{
+    let (mut original, mut source) = ready(26);
+    original.generate(0, &mut source).unwrap();
+    let (blob, info) = export(&mut original, &mut source);
+    let (mut recipient, mut other) = ready(27);
+    let before = recipient.snapshot_info();
+    for (domain, answer) in [(3, Err(Status::Invalid)), (2, Ok(1))] {
+        let changed = authenticated_fixture(&blob, |plain| {
+            plain[KEY_BYTES + 8 + domain * 4] = 1;
+        })?;
+        assert_eq!(recipient.snapshot_info(), before);
+        let restored =
+            recipient.restore_persistent(&OWNER, &SECRET, &changed, info.generation, &mut other);
+        assert_eq!(restored.map(|info| info.created[domain]), answer);
+    }
+    Ok(())
+}
+
+#[test]
 fn authenticated_invalid_allocations_and_unallocated_revocations_fail_atomically(
 ) -> Result<(), &'static str> {
     let (mut original, mut source) = ready(26);

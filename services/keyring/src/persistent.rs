@@ -15,7 +15,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     Domain, EntropySource, Service, Status, DOMAINS, KEYS_PER_DOMAIN, KEY_BYTES, NONCE_BYTES,
-    SECRET_BYTES, TAG_BYTES,
+    OPEN_DOMAINS, SECRET_BYTES, TAG_BYTES,
 };
 
 /// Version 1 held two domains and version 2 named no account. Both are refused,
@@ -35,6 +35,18 @@ const MAGIC: &[u8; 8] = b"NOSKEY01";
 pub struct Owner {
     pub volume: [u8; 16],
     pub account: u64,
+}
+
+/// Object and name of the key state for the account at this place, the index of its
+/// TPM counter, in init's domain of the volume. Only this function knows the number.
+/// A place without an object is refused: the domain has no room for a second state
+/// until volume format v7 (#1658). The name only shows a wrong object early; the
+/// account in the header is the proof.
+pub const fn stored_object(place: u8) -> Option<(u64, &'static [u8])> {
+    match place {
+        0 => Some((8, b"key-state-0")),
+        _ => None,
+    }
 }
 
 /// Whether a later release wrote these bytes. A reader of the stored object has
@@ -453,7 +465,10 @@ impl Service {
             let offset = KEY_BYTES + 8 + i * 4;
             let created = u16::from_le_bytes([plain[offset], plain[offset + 1]]);
             let revoked = u16::from_le_bytes([plain[offset + 2], plain[offset + 3]]);
-            if usize::from(created) > KEYS_PER_DOMAIN || revoked & !allocated_mask(created) != 0 {
+            if usize::from(created) > KEYS_PER_DOMAIN
+                || revoked & !allocated_mask(created) != 0
+                || i >= OPEN_DOMAINS && created != 0
+            {
                 return Err(Status::Invalid);
             }
             let current = if same_master {

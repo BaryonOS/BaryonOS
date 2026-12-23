@@ -9,8 +9,8 @@ use crate::{
         KeyStateStore, Owner, SnapshotInfo, StoreError, WriteAheadError, PERSISTENT_BLOB,
     },
     records::{RecordContext, RecordKind, RECORD_SUITE, RECORD_VERSION},
-    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, NONCE_BYTES, RECOVERY_BLOB,
-    SECRET_BYTES, TAG_BYTES,
+    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, NONCE_BYTES, OPEN_DOMAINS,
+    RECOVERY_BLOB, SECRET_BYTES, TAG_BYTES,
 };
 
 pub const TAG: u64 = 0x4b45_5931;
@@ -249,7 +249,7 @@ pub fn encode_record_context(context: RecordContext) -> Result<[u8; RECORD_CONTE
 }
 
 pub fn decode_record_context(domain: usize, bytes: &[u8]) -> Result<RecordContext, Status> {
-    if domain >= DOMAINS
+    if domain >= OPEN_DOMAINS
         || bytes.len() != RECORD_CONTEXT
         || &bytes[..8] != b"NOSCTX01"
         || bytes[8..10] != RECORD_VERSION.to_le_bytes()

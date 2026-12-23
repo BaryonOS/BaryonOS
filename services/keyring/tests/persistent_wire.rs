@@ -4,10 +4,10 @@
 
 use hex_literal::hex;
 use keyring_core::{
-    persistent::{is_newer, Owner, SnapshotInfo, PERSISTENT_BLOB},
+    persistent::{is_newer, stored_object, Owner, SnapshotInfo, PERSISTENT_BLOB},
     records::{RecordContext, RecordKind},
     wire::{self, Header},
-    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, SECRET_BYTES,
+    EntropySource, Service, Status, DOMAINS, MAX_PLAINTEXT, MAX_SEALED, OPEN_DOMAINS, SECRET_BYTES,
 };
 
 const VOLUME: [u8; wire::VOLUME_ID] = *b"wire-volume-0001";
@@ -377,7 +377,7 @@ fn account_number_zero_names_nobody() {
 #[test]
 fn project_domains_are_separate_and_survive_a_restart() {
     let (mut live, mut source) = ready(6);
-    for domain in 0..DOMAINS {
+    for domain in 0..OPEN_DOMAINS {
         assert_eq!(live.generate(domain, &mut source), Ok(0));
     }
     let bound = |domain| RecordContext {
@@ -396,7 +396,7 @@ fn project_domains_are_separate_and_survive_a_restart() {
         )
         .unwrap();
     let (blob, info) = export(&mut live, &mut source);
-    assert_eq!(info.created, [1; DOMAINS]);
+    assert_eq!(info.created, [1, 1, 1, 0]);
     let (mut cold, mut other) = ready(7);
     cold.restore_persistent(&OWNER, &SECRET, &blob, info.generation, &mut other)
         .unwrap();
@@ -420,6 +420,60 @@ fn project_domains_are_separate_and_survive_a_restart() {
         .unwrap();
     assert_eq!(out, [7; MAX_PLAINTEXT]);
     assert_eq!(cold.generate(DOMAINS, &mut other), Err(Status::Invalid));
+}
+
+#[test]
+fn the_reserved_domain_takes_no_operation() {
+    const CLOSED: usize = 3;
+    assert_eq!(OPEN_DOMAINS..DOMAINS, CLOSED..CLOSED + 1);
+    let (mut service, mut source) = ready(6);
+    service.generate(2, &mut source).unwrap();
+    let before = service.snapshot_info();
+    let record = RecordContext {
+        domain: CLOSED as u8,
+        ..context()
+    };
+    let (mut out, mut plain) = ([0; MAX_SEALED], [0; MAX_PLAINTEXT]);
+    let refused = Err(Status::Invalid);
+    assert_eq!(
+        service.generate(CLOSED, &mut source).map(usize::from),
+        refused
+    );
+    assert_eq!(service.revoke(CLOSED, 0), Err(Status::Invalid));
+    assert_eq!(
+        service.seal(CLOSED, 0, b"x", &mut source, &mut out),
+        refused
+    );
+    assert_eq!(
+        service.unseal(CLOSED, 0, &[0; MAX_SEALED], &mut source, &mut plain),
+        refused
+    );
+    assert_eq!(
+        service.seal_record(CLOSED, 0, record, b"x", &mut source, &mut out),
+        refused
+    );
+    assert_eq!(
+        service.unseal_record(CLOSED, 0, record, &[0; MAX_SEALED], &mut source, &mut plain),
+        refused
+    );
+    assert_eq!(out, [0; MAX_SEALED]);
+    assert_eq!(service.snapshot_info(), before);
+    // Recovery makes every index of the open domains used, and leaves this one empty.
+    let (mut secret, mut blob) = ([0; SECRET_BYTES], [0; keyring_core::RECOVERY_BLOB]);
+    service
+        .export_recovery(&mut source, &mut secret, &mut blob)
+        .unwrap();
+    let (mut recovered, mut other) = ready(7);
+    recovered.restore(&secret, &blob, &mut other).unwrap();
+    assert_eq!(recovered.snapshot_info().created, [16, 16, 16, 0]);
+}
+
+#[test]
+fn only_the_first_account_has_a_place_on_the_volume() {
+    assert_eq!(stored_object(0), Some((8, &b"key-state-0"[..])));
+    for place in 1..=u8::MAX {
+        assert_eq!(stored_object(place), None);
+    }
 }
 
 #[test]

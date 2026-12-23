@@ -8,7 +8,7 @@
 //! shortcut: public secret and compiled-in floor, until the TPM anchor and the
 //! sealed secret exist (ADR-B02-T3-ANCHOR-20261127, #564).
 use keyring_core::{
-    persistent::{Owner, SnapshotInfo, PERSISTENT_BLOB},
+    persistent::{stored_object, Owner, SnapshotInfo, PERSISTENT_BLOB},
     random::clear_bytes,
     wire as kw, Status as KeyStatus, DOMAINS, SECRET_BYTES,
 };
@@ -23,9 +23,13 @@ const OWNER: Owner = Owner {
     volume: *b"NOS-PROJECT-VOL1",
     account: 1,
 };
-/// First object of volume domain 1, which only init may use.
-const OBJECT: u64 = 8;
-const NAME: &[u8] = b"project-keys";
+/// The key state of the first account, in volume domain 1, which only init may use.
+const PLACE: (u64, &[u8]) = match stored_object(0) {
+    Some(place) => place,
+    None => panic!("the first account has a place"),
+};
+const OBJECT: u64 = PLACE.0;
+const NAME: &[u8] = PLACE.1;
 const REVISION: u64 = 1;
 const EXPECTED: SnapshotInfo = SnapshotInfo {
     generation: 3,
