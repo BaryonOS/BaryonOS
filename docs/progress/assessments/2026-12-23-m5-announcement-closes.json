@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "1ccf9c029a6472fd174b0fd8a36c537dc5464d72",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/m5-announcement-closes",
+  "task": "Repair a race in the M5 test of refused storage requests",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The test counted two closes of the announcement as closes of the first refused request when the service was interrupted between them. Only the test changes. No criterion gained evidence."
+}

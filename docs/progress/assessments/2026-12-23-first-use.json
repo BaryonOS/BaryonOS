@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "3ff143c75d0081d6f1fdf8a0035de2c8cf6641a7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sign-in-first-use",
+  "task": "Make the first account with a recovery key and show the accounts of the computer",
+  "criteria": [
+    "U02"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The sign-in showed one built-in account. It can now show the accounts that a service names, and when there are none it makes the first one: name, password, a recovery key and a typed copy of that key. No service answers these calls yet, so the pages have host tests only and the product image still shows that accounts cannot be used."
+}

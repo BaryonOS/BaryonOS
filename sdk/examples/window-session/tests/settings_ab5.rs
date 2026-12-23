@@ -604,3 +604,47 @@ fn rows_start_below_the_whole_explanation_and_close_keeps_its_text() {
         }
     }
 }
+
+/// A setting that fits is one text, so its value stays on the same pixels. In a
+/// narrow window the name is cut and the value stays whole.
+#[test]
+fn a_row_shows_the_whole_value_of_its_setting() {
+    let (mut whole, mut cut) = (0, 0);
+    for width in [960, 450] {
+        let area = Rect::new(0, 0, width, 690);
+        for category in 0..11 {
+            let mut state = Settings::default();
+            state.select(category);
+            let view = View {
+                query: "",
+                focus: 0,
+                reduced_motion: true,
+                pointer: (settings::PointerSize::Standard, false),
+                app_count: 2,
+                network_detail: "",
+                persistent: true,
+            };
+            let mut pixels = vec![0; (area.width * area.height) as usize];
+            let mut c = Canvas::new(area, &mut pixels).unwrap();
+            let drawn = nieuw_os_graphics::probe::record(|| state.draw(&mut c, area, 1, view));
+            let font = Font::new(Size::Body, Weight::Regular, false);
+            for control in state.controls(area, 1, view).into_iter().flatten() {
+                let (label, b) = (control.label, control.bounds);
+                let Some(at) = label.rfind(" · ") else {
+                    continue;
+                };
+                let fits = font.measure(label) + 44 <= b.width;
+                let text = if fits { label } else { &label[at..] };
+                let on_row = drawn.iter().any(|d| {
+                    d.text == text
+                        && d.ink.y >= b.y
+                        && d.ink.y + d.ink.height as i32 <= b.y + b.height as i32
+                        && d.ink.x + d.ink.width as i32 <= b.x + b.width as i32
+                });
+                assert!(on_row, "{width} {label}");
+                *(if fits { &mut whole } else { &mut cut }) += 1;
+            }
+        }
+    }
+    assert!(whole > 0 && cut > 0, "{whole} {cut}");
+}

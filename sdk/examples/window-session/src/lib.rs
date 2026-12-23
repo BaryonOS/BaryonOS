@@ -10,6 +10,7 @@ pub mod apps;
 pub mod auth_service;
 pub mod boot;
 pub mod clipboard;
+pub mod consent;
 #[cfg(any(test, feature = "document-apps"))]
 pub mod documents;
 pub mod idle;
