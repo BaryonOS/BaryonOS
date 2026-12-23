@@ -25,6 +25,7 @@ use nieuw_os_document_session::{
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
 pub(crate) use ui_core::us_character;
+use ui_core::{accented, us_accent};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 use volume_core::PER_DOMAIN;
 
@@ -3372,13 +3373,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         // US Set 1: opt in with Right Alt + ' or ". Plain quotes remain printable.
         if mods.right_alt {
-            if press
-                && event.key == PhysicalKey::Quote
-                && self.editable
-                && self.document_input_context()
-            {
-                self.consumed_keys[slot] = true;
-                self.pending_accent = us_character(event.key, shift, false);
+            if press && self.editable && self.document_input_context() {
+                if let Some(accent) = us_accent(event.key, mods) {
+                    self.consumed_keys[slot] = true;
+                    self.pending_accent = Some(accent);
+                }
             }
             return Ok(());
         }
@@ -3400,24 +3399,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 let Some(byte) = us_character(key, shift, mods.caps_lock) else {
                     return Ok(());
                 };
-                let Some(accent) = accent else {
-                    return self.insert(char::from(byte).encode_utf8(&mut [0; 4]));
-                };
-                let vowels = if accent == b'\'' {
-                    "áéíóúÁÉÍÓÚ"
-                } else {
-                    "äëïöüÄËÏÖÜ"
-                };
-                if let Some(c) = "aeiouAEIOU"
-                    .find(char::from(byte))
-                    .and_then(|i| vowels.chars().nth(i))
-                {
-                    return self.insert(c.encode_utf8(&mut [0; 4]));
-                }
-                // Keep unsupported pairs as one edit. Space quotes the accent.
-                let bytes = [accent, byte];
-                let len = if byte == b' ' { 1 } else { 2 };
-                self.insert(core::str::from_utf8(&bytes[..len]).map_err(|_| Error::InvalidInput)?)
+                self.insert(accented(accent, byte, &mut [0; 2]))
             }
         }
     }
