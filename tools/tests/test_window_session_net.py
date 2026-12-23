@@ -388,7 +388,9 @@ class ProductCases(unittest.TestCase):
                                  ("source-exit", start + shown(3, 1, 5).replace(b"FAULT", b"EXIT")),
                                  ("policy-fault", start + shown(3, 1, 6)),
                                  ("policy-exit", start + shown(3, 1, 6).replace(b"FAULT", b"EXIT")),
-                                 ("source-and-policy", start + shown(3, 1, 6, 5))):
+                                 ("source-and-policy", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2
+                                  + shown(3, 2, 5, 6).replace(b"GENERATION:%020d" % 2, b"GENERATION:%020d" % 3)
+                                  .replace(b"RECOVERIES:%020d" % 1, b"RECOVERIES:%020d" % 2))):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
                 ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
@@ -401,7 +403,7 @@ class ProductCases(unittest.TestCase):
                 ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
                 ("display-app-hang", start + shown(0, 1, 4)), ("source-fault", start + shown(3, 1, 4)),
-                ("source-fault", start + shown(3, 1, 4, 5)), ("source-and-policy", start + shown(3, 1, 5)), ("start-app-hang", alone),
+                ("source-fault", start + shown(3, 1, 4, 5)), ("source-and-policy", start + shown(3, 1, 5)), ("source-and-policy", start + shown(3, 1, 5, 6)), ("start-app-hang", alone),
                 ("source-fault", alone), ("policy-exit", start + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
