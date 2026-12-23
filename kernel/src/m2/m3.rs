@@ -1870,8 +1870,9 @@ impl State {
                 #[cfg(not(feature = "native-smp-m3"))]
                 let Some(slot) = candidate.or_else(|| {
                     let processes = &self.processes;
-                    self.turns
-                        .next(clock(), self.amount, |slot| processes[slot].status == Status::Ready)
+                    self.turns.next(clock(), self.amount, |slot| {
+                        processes[slot].status == Status::Ready
+                    })
                 }) else {
                     break;
                 };
