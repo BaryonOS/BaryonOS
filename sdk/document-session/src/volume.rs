@@ -973,11 +973,13 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     pub fn reconnect(&mut self, session: VolumeSession<T>) {
         let _ = self.close();
         self.session = session;
+        self.forget_history();
         self.uncertain &= self.loaded.is_some();
     }
 
     /// Read the stored document again and compare it with the draft. After
-    /// `Ok` the draft is clean when these bytes are stored, and dirty when the
+    /// `Ok` the draft is clean when these bytes are stored, under the name that
+    /// the draft gave them if it changed the name, and dirty when the
     /// loaded revision is still the stored one. Any other content is a
     /// Conflict. Writes nothing and never changes the draft. Only for the lost
     /// result of a save: it says nothing about a lost delete or restore.
@@ -996,7 +998,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.uncertain = false;
         match stored {
             Some(stat)
-                if self.buffers.staging[..stat.length] == self.buffers.draft[..loaded.length] =>
+                if self.buffers.staging[..stat.length] == self.buffers.draft[..loaded.length]
+                    && (!self.renamed()
+                        || stat.name[..stat.name_length] == loaded.name[..loaded.name_length]) =>
             {
                 self.buffers.original.copy_from_slice(self.buffers.draft);
                 self.place(loaded.object, &stat, stat.length);

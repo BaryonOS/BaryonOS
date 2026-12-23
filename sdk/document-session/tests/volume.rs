@@ -1275,6 +1275,39 @@ fn a_lost_save_result_is_settled_only_by_the_stored_bytes() {
 }
 
 #[test]
+fn settling_keeps_a_new_name_that_was_not_stored() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.rename_draft(b"new.txt").unwrap();
+            assert_eq!(e.settle(), Ok(()));
+            assert!(e.is_dirty());
+            assert_eq!(e.draft().unwrap().name, b"new.txt");
+            host.borrow_mut().fault = Fault::DropCommit;
+            assert!(e.save().is_err());
+            e.reconnect(renewed(host));
+            assert_eq!(e.settle(), Ok(()));
+            assert!(!e.is_dirty());
+            assert_eq!(e.draft().unwrap().name, b"new.txt");
+        });
+    });
+}
+
+#[test]
+fn new_endpoints_forget_the_version_read_over_the_old_ones() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            e.replace_contents(b"mine").unwrap();
+            host.borrow_mut().seed(0, b"other");
+            assert_eq!(e.save(), Err(Error::Conflict));
+            e.view_stored().unwrap();
+            e.reconnect(renewed(host));
+            assert_eq!(e.keep_draft(), Err(Error::InvalidRequest));
+            assert_eq!(e.draft().unwrap().contents, b"mine");
+        });
+    });
+}
+
+#[test]
 fn an_equal_revision_with_other_bytes_is_a_conflict() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {
