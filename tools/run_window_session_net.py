@@ -132,10 +132,12 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
             "display-app-hang": ("7 2 900 1;4 1 2000 1", 0, 1),
             "start-app-hang": ("3 2 1 1;4 1 2000 1", 0, 1),
             "source-fault": ("5 1 2000 1", 0, 1), "source-exit": ("5 0 2000 1", 0, 1),
-            "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1)}
+            "policy-fault": ("6 1 2000 1", 0, 1), "policy-exit": ("6 0 2000 1", 0, 1),
+            "source-and-policy": ("5 1 2000 1;6 1 2000 1", 0, 1)}
 # The apps that rebind to the last display group: bit 0 Files, bit 1 Calculator. One that loops does not.
 REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
-           "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3}
+           "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3,
+           "source-and-policy": 3}
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
@@ -578,7 +580,7 @@ def tpm_outcome(serial: bytes, tpm_option: str) -> None:
 
 def recovery_order(case: str, serial: bytes) -> None:
     """Each end of the service: the record goes to zero, then a new process gets a new lease."""
-    _, services, displays = RECOVERY[case]
+    plan, services, displays = RECOVERY[case]
     limit, hang = case == "service-limit", case == "service-hang"
     def numbers(label: bytes) -> list[int]:
         return [int(value) for value in re.findall(rb"^" + label + rb":(\d+)\r?$", serial, re.MULTILINE)]
@@ -593,6 +595,11 @@ def recovery_order(case: str, serial: bytes) -> None:
     done = (numbers(b"WINDOW:RECOVERIES")[-1:], numbers(b"WINDOW:REBIND_ACKS")[-1:])
     if displays and done != ([displays], [REBOUND[case]]):
         raise ValueError(f"finished display replacements and apps on the last one: {done}")
+    # Only what the plan ends may end by itself; the kernel ends the rest of the group.
+    ended = sorted(numbers(b"WINDOW:FAULT_SLOT") + numbers(b"WINDOW:EXIT_SLOT"))
+    planned = sorted(int(part.split()[0]) for part in plan.split(";") if part.split()[1] in "01")
+    if displays and ended != planned:
+        raise ValueError(f"processes that ended {ended}, expected {planned}")
     stored = numbers(b"WINDOW:INCIDENTS:STORED")
     count = services + limit + displays
     if stored[-1:] != [count] * bool(count) or any(numbers(b"WINDOW:INCIDENTS:LOST")):
@@ -617,8 +624,10 @@ def recovery_log(case: str, image: bytes) -> list[dict]:
     # After a device error the service ends by itself, so that it gets the device back.
     fault = "ProcessExit" if case in ("service-exit", "service-device", "source-exit", "policy-exit") else "InvalidInstruction"
     network = ("Network", fault, "SuppressedByPolicy" if limit else "Restarted", 0 if limit else 1, 4 if limit else 1)
+    # The log names the process whose end took the group down.
+    display = {"source": "Input", "policy": "Policy"}.get(case.split("-")[0], "Compositor")
     # A loop is not stored: its limit is not measured yet (window_silence.rs).
-    wanted = [network] * bool(RECOVERY[case][1]) + [("Compositor", fault, "Restarted", 1, 1)] * RECOVERY[case][2]
+    wanted = [network] * bool(RECOVERY[case][1]) + [(display, fault, "Restarted", 1, 1)] * RECOVERY[case][2]
     seen = [tuple(entry[key] for key in ("service", "fault", "outcome", "attempt", "count")) for entry in entries]
     if sorted(seen) != sorted(wanted):
         raise ValueError(f"incidents {seen}, expected {wanted}")

@@ -213,7 +213,9 @@ struct Runtime {
     compositor_control: u64,
     presentation_retired: bool,
     /// How the input source or the input policy ended, until poll ends the compositor.
-    group_end: Option<(u8, u64)>,
+    group_end: Option<(usize, u8, u64)>,
+    /// The member whose end the next replacement of the group records.
+    group_cause: usize,
     // Actual kernel-issued identities. Startup pages are writable user data
     // and cannot choose what the kernel closes or whom it terminates.
     pids: [u64; 3],
@@ -283,6 +285,7 @@ static mut RUNTIME: Runtime = Runtime {
     compositor_control: 0,
     presentation_retired: false,
     group_end: None,
+    group_cause: COMP,
     pids: [0; 3],
     app_pids: [0; APP_COUNT],
     app_graphics: [[0; 4]; APP_COUNT],
@@ -1087,6 +1090,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     runtime().input_epoch = input_epoch;
     runtime().compositor_process = process;
     runtime().presentation_retired = false;
+    // An end that was not handled yet belongs to the group that is gone.
+    runtime().group_end = None;
+    let cause = core::mem::replace(&mut runtime().group_cause, COMP);
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -1107,7 +1113,12 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     super::tpm_fixture::manifest(s);
     require(m4::engine().check_invariants(), b"RESTART_ENGINE");
     s.audit();
-    services::report(s, ServiceIdentity::Compositor, fault, outcome);
+    let ended = match cause {
+        SOURCE => ServiceIdentity::Input,
+        POLICY => ServiceIdentity::Policy,
+        _ => ServiceIdentity::Compositor,
+    };
+    services::report(s, ended, fault, outcome);
     print_number(b"WINDOW:RESTART_GENERATION:", generation);
     print_number(b"WINDOW:COMPOSITOR_PID:", s.processes[COMP].pid);
     Ok(process)
@@ -1196,7 +1207,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         }
         COMP => {} // Only init may decide whether/when to replace this group.
         SOURCE | POLICY if APP_ENDS_SURVIVABLE => {
-            runtime().group_end = Some((PROCESS_EXITED, s.last_event.code));
+            runtime().group_end = Some((slot, PROCESS_EXITED, s.last_event.code));
         }
         // Owner rule: a settings end degrades to local defaults, never a stop.
         #[cfg(feature = "native-window-session-settings")]
@@ -1228,14 +1239,16 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
 ));
 fn record_group_end(slot: usize, vector: u64) {
     if matches!(slot, SOURCE | POLICY) {
-        runtime().group_end = Some((PROCESS_FAULTED, vector));
+        runtime().group_end = Some((slot, PROCESS_FAULTED, vector));
     }
 }
 /// The display group lives and ends together. Init only holds the compositor, so the
 /// end of the input source or the input policy becomes the end of the compositor.
+#[cfg(not(feature = "native-hid-input-probe"))]
 fn end_group(s: &mut State) {
-    if let Some((state, code)) = runtime().group_end.take() {
+    if let Some((slot, state, code)) = runtime().group_end.take() {
         if m4::engine().process_died(s.processes[COMP].pid, state, code) {
+            runtime().group_cause = slot;
             s.processes[COMP].status = Status::Dying;
             s.cleanup(COMP);
         }

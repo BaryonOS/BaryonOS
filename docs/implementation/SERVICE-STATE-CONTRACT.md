@@ -317,7 +317,7 @@ Each step needs these native cases in a disposable virtual machine:
 | A dependency is gone | A dependent service waits in its limited state and keeps running. It is not replaced for the fault of another. |
 | No free processor time | Kernel detection and init run before applications while a recovery is active. |
 | No free memory or handles | The reservation in rule 3 is used. It is refilled before the next replacement is allowed. |
-| The input source or the input policy ends | The kernel ends the compositor with the same cause. Init then replaces the three processes as one group, within the limit for the display. |
+| The input source or the input policy ends | The kernel ends the compositor with the same cause. Init then replaces the three processes as one group, within the limit for the display. The incident log names the process that ended first. An end before the group is ready ends the session, as for the compositor. A loop is only recorded. |
 | Graphics load or a graphics fault | The compositor group already has its own path. Software drawing is the fallback. |
 | Storage saturated or stuck | A lane reset has a deadline. Without an acknowledgement storage stays off and the system is limited. |
 | Kernel failure | Restart. A failed kernel does not write to user storage and does not repair itself. |
@@ -385,7 +385,7 @@ becoming an outage.
 
 | Signal | Today | First reaction | When it repeats | Against a false alarm |
 |---|---|---|---|---|
-| A service exits or causes a processor exception | Only the display service is replaced; the end of six other processes ends the session | Replace the service | Attempt limit, then limited state or restart | None needed: the end is a fact. An ordered end, such as a lock, is not a fault |
+| A service exits or causes a processor exception | The network service and the display group (compositor, input source, input policy) are replaced; the end of init, the volume service or the key service ends the session | Replace the service | Attempt limit, then limited state or restart | None needed: the end is a fact. An ordered end, such as a lock, is not a fault |
 | A service uses processor time without a system call | Not seen | Record; later replace, see [Hang detection](#hang-detection) | As above | Counts processor time of the process, not clock time |
 | A service misses probes or a request deadline | Not seen, except while the display service is replaced or a device request runs | Record; later replace, see Hang detection | As above | Both limits are measured under load first; a service that waits for a device is not at fault |
 | An application does not answer | Not seen | The shell says so and offers Wait and Close | The same choice again | Never ended automatically; unsaved work may still return |

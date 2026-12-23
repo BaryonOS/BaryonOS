@@ -371,21 +371,24 @@ class ProductCases(unittest.TestCase):
             return b"WINDOW:INCIDENTS:STORED:%020d\nWINDOW:INCIDENTS:LOST:%020d\n" % (count, lost)
         silent = start + down + served(2) + STARTING + record()
         once = silent + stored(1)
-        def shown(apps: int, incidents: int) -> bytes:
-            return (b"WINDOW:RESTART_GENERATION:%020d\nWINDOW:RECOVERIES:%020d\nWINDOW:REBIND_ACKS:%020d\n"
+        def shown(apps: int, incidents: int, *slots: int) -> bytes:
+            return (b"".join(b"WINDOW:FAULT_SLOT:%020d\n" % slot for slot in slots) + b"WINDOW:RESTART_GENERATION:%020d\nWINDOW:RECOVERIES:%020d\nWINDOW:REBIND_ACKS:%020d\n"
                     % (2, 1, apps) + stored(incidents))
-        display = shown(3, 2)
+        display = shown(3, 2, 4, 8)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
         loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
         hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
-        alone = start + shown(1, 1)
+        alone = start + shown(1, 1, 4)
         for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
                                  ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display), ("display-app-hang", alone),
-                                 ("start-app-hang", start + shown(2, 1)),
-                                 *((case, start + shown(3, 1)) for case in
-                                   ("source-fault", "source-exit", "policy-fault", "policy-exit"))):
+                                 ("start-app-hang", start + shown(2, 1, 4)),
+                                 ("source-fault", start + shown(3, 1, 5)),
+                                 ("source-exit", start + shown(3, 1, 5).replace(b"FAULT", b"EXIT")),
+                                 ("policy-fault", start + shown(3, 1, 6)),
+                                 ("policy-exit", start + shown(3, 1, 6).replace(b"FAULT", b"EXIT")),
+                                 ("source-and-policy", start + shown(3, 1, 6, 5))):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
                 ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
@@ -397,7 +400,8 @@ class ProductCases(unittest.TestCase):
                 ("service-hang", hang.replace(b"RECOVERY:T0:%020d\n" % 3, b"")),
                 ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
-                ("display-app-hang", start + shown(0, 1)), ("start-app-hang", alone),
+                ("display-app-hang", start + shown(0, 1, 4)), ("source-fault", start + shown(3, 1, 4)),
+                ("source-fault", start + shown(3, 1, 4, 5)), ("source-and-policy", start + shown(3, 1, 5)), ("start-app-hang", alone),
                 ("source-fault", alone), ("policy-exit", start + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
