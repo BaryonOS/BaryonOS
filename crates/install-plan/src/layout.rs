@@ -55,7 +55,7 @@ pub enum Part {
 /// between two attempts: an interrupted installation is recognised by them.
 pub trait Medium {
     /// Read whole sectors, at most `CHUNK`, from `first` in that part. The exact
-    /// byte count, or `None` on error or cancellation.
+    /// byte count, or `None` on error.
     fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize>;
 }
 
@@ -276,7 +276,8 @@ pub(crate) fn classify<T: ReadOnlyTarget, M: Medium>(
                 }
                 let ids = ids.as_ref().ok_or(Failure::Disk)?;
                 content(capacity, ids, medium, first, want).ok_or(Failure::Medium)?;
-                // A power cut leaves each byte old, which was zero, or new.
+                // A power cut leaves each byte old, which was zero, or new. `Ids::found`
+                // also needs pieces of at least 128 bytes, not smaller ones.
                 let ours = |(have, want): (&u8, &u8)| *have == 0 || have == want;
                 // The first header comes last: with it the installation is complete.
                 let header = SECTOR..2 * SECTOR;
