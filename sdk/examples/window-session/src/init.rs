@@ -391,8 +391,8 @@ fn run() -> ! {
         // finds [2] in its queue when it is.
         let group = boot.ready_mask() & !u16::from(boot.app_mask());
         if !running && !recovering && mask & group == group {
-            for i in 0..boot.app_count {
-                let _ = send_once(boot.apps[i], &[2]);
+            for app in &boot.apps[..boot.app_count] {
+                let _ = send_once(*app, &[2]);
             }
             running = true;
             support::put(440, 1);
