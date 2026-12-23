@@ -155,6 +155,8 @@ pub struct Device<A: Access> {
     stride: u64,
     queues: [Queue; 2],
     next_identifier: u16,
+    /// What an identity request waits for.
+    asked: Step,
     last_namespace: u32,
     namespace: u32,
     started: bool,
@@ -209,6 +211,7 @@ impl<A: Access> Device<A> {
                 Queue::new(1, QUEUE_ENTRIES.min(caps.queue_entries)),
             ],
             next_identifier: 0,
+            asked: Step::Controller,
             last_namespace: 0,
             namespace: 0,
             started: false,
@@ -251,7 +254,7 @@ impl<A: Access> Device<A> {
         self.fault
     }
     /// The disk still takes requests and has not been reset or removed since it
-    /// started. A changed size is not seen: that needs a new start.
+    /// started. A changed size is not seen: [`Operation::Identity`] asks for that.
     pub fn unchanged(&self) -> bool {
         self.state == State::Ready && self.healthy().is_ok()
     }
@@ -308,8 +311,12 @@ impl<A: Access> Device<A> {
         self.since = now_ms;
         let blocks = u64::from(self.disk.sector_bytes) / SECTOR_BYTES as u64;
         let command = match operation {
-            Operation::Identity => return Ok(()),
-            Operation::Flush if self.answers(operation) => return Ok(()),
+            Operation::Identity => {
+                self.ask_again(Step::Controller, now_ms);
+                return Ok(());
+            }
+            // Without a cache every completed write is stored; `poll_into` answers.
+            Operation::Flush if self.disk.write_cache == WriteCache::Absent => return Ok(()),
             Operation::Flush => Command::flush(self.namespace),
             Operation::Read { .. } | Operation::Write { .. } => Command::transfer(
                 operation.is_mutating(),
@@ -336,6 +343,8 @@ impl<A: Access> Device<A> {
 
     /// The result of the request, once. The whole sectors of a successful read, or the
     /// [`IDENTITY_BYTES`] of the serial number, are copied to the start of `data`.
+    /// For the serial number the disk is asked again; if it, the model or the properties
+    /// in [`Self::disk`] differ from the start, the disk closes.
     ///
     /// - `Success`: done. For a flush: every write that completed before it is stored.
     /// - `Io` or `Unsupported`: the controller refused or failed the request. After a
@@ -839,21 +848,57 @@ impl<A: Access> Device<A> {
         Ok(())
     }
 
-    /// Requests that need no command. Without a cache every completed write is stored,
-    /// and the serial number cannot change while the controller runs.
-    fn answers(&self, operation: Operation) -> bool {
-        match operation {
-            Operation::Flush => self.disk.write_cache == WriteCache::Absent,
-            Operation::Identity => true,
-            Operation::Read { .. } | Operation::Write { .. } => false,
+    /// Asks a running disk again for what it reported at the start.
+    fn ask_again(&mut self, step: Step, now_ms: u64) {
+        let (kind, namespace) = match step {
+            Step::Controller => (wire::IDENTIFY_CONTROLLER, 0),
+            _ => (wire::IDENTIFY_NAMESPACE, self.namespace),
+        };
+        self.access.clear(Page::Data);
+        let data = self.access.physical(Page::Data);
+        self.issue(ADMIN, Command::identify(kind, namespace, data));
+        self.asked = step;
+        self.since = now_ms;
+    }
+
+    /// The controller and then the namespace must still report the accepted disk.
+    fn same_disk(&mut self, now_ms: u64) -> Result<Option<Completion>, Error> {
+        let answer = self.completion(ADMIN)?;
+        // Also after an answer: the disk that gave it must still be there.
+        self.healthy()?;
+        let Some((status, _)) = answer else {
+            self.within(now_ms, COMMAND_LIMIT_MS)?;
+            return Ok(None);
+        };
+        if let Some(refused) = refusal(status) {
+            return Ok(Some(refused));
         }
+        let accepted = (self.disk, self.identity);
+        let result = match self.asked {
+            Step::Controller => self.accept_controller(),
+            _ => self.accept_namespace(),
+        };
+        let reported = (self.disk, self.identity);
+        (self.disk, self.identity) = accepted;
+        result?;
+        if reported != accepted {
+            return Err(Error::Protocol);
+        }
+        if self.asked == Step::Controller {
+            self.ask_again(Step::Namespace, now_ms);
+            return Ok(None);
+        }
+        Ok(Some(Completion::Success))
     }
 
     fn outcome(&mut self, operation: Operation, now_ms: u64) -> Result<Option<Completion>, Error> {
         if self.state != State::Ready {
             return Err(Error::Offline);
         }
-        if self.answers(operation) {
+        if operation == Operation::Identity {
+            return self.same_disk(now_ms);
+        }
+        if operation == Operation::Flush && self.disk.write_cache == WriteCache::Absent {
             self.healthy()?;
             return Ok(Some(Completion::Success));
         }

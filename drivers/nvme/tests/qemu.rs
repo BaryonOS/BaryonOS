@@ -289,6 +289,13 @@ fn stores_and_returns_sectors() {
             let flushed = run(&mut device, clock, Operation::Flush, &mut []);
             assert_eq!(flushed, Ok(Completion::Success));
 
+            let mut serial = [0xff; 20];
+            assert_eq!(
+                run(&mut device, clock, Operation::Identity, &mut serial),
+                Ok(Completion::Success)
+            );
+            assert_eq!(&serial, b"TEST\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0");
+
             // A reset and a second start on the same pages find the data again.
             device.begin_reset(now(clock));
             while !device.poll_reset(now(clock)).unwrap() {}

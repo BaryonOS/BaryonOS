@@ -146,6 +146,13 @@ impl Controller {
             peeked: Cell::new(false),
         }
     }
+    /// Another controller comes in this place. The pages are memory of the host.
+    pub fn replace(&mut self, other: Self) {
+        *self = Self {
+            pages: self.pages,
+            ..other
+        };
+    }
     /// The power fails: only the medium keeps its data.
     pub fn power_cut(&mut self) {
         self.cached.clear();
@@ -229,7 +236,7 @@ impl Controller {
                 let queue = (bell / stride / 2) as usize;
                 if (bell / stride).is_multiple_of(2) {
                     self.serve(queue, value);
-                } else {
+                } else if self.csts & 1 == 1 {
                     let ring = self.completion[queue].expect("doorbell of a missing queue");
                     assert!(value == ring.index || self.doubled, "completion head");
                 }

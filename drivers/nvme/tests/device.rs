@@ -386,26 +386,148 @@ fn the_write_cache_decides_about_the_flush_command() {
     assert_eq!(device.poll_into(0, &mut []), Ok(Some(Completion::Unknown)));
 }
 
+fn identity(device: &mut Device<Host>, data: &mut [u8]) -> Outcome {
+    device.submit(Operation::Identity, None, 0)?;
+    // One poll for the controller and one for the namespace.
+    match device.poll_into(0, data) {
+        Ok(None) => device.poll_into(0, data),
+        outcome => outcome,
+    }
+}
+
 #[test]
-fn the_identity_request_returns_the_serial_number_without_a_command() {
+fn the_identity_request_asks_the_disk_again() {
     let (host, mut device) = started(Controller::new(9, 100));
-    let sent = host.0.borrow().opcodes.len();
-    let mut data = [0x5a; 32];
+    for round in 1..20 {
+        let mut data = [0x5a; 32];
+        assert_eq!(
+            identity(&mut device, &mut data),
+            Ok(Some(Completion::Success))
+        );
+        assert_eq!(&data[..20], b"TEST-SERIAL\0\0\0\0\0\0\0\0\0");
+        assert_eq!(data[20..], [0x5a; 12]);
+        let state = host.0.borrow();
+        let asked = state.opcodes.iter().filter(|sent| **sent == (0, 6));
+        assert_eq!(asked.count(), 3 + 2 * round);
+    }
+    assert!(device.unchanged());
     assert_eq!(
-        run(&mut device, Operation::Identity, &mut data),
+        run(&mut device, write(0, 1), &mut [1; 512]),
         Ok(Some(Completion::Success))
     );
-    assert_eq!(&data[..20], b"TEST-SERIAL\0\0\0\0\0\0\0\0\0");
-    assert_eq!(data[20..], [0x5a; 12]);
-    assert_eq!(host.0.borrow().opcodes.len(), sent);
-    assert!(device.unchanged());
-    // A disk that is gone has no identity.
     device.submit(Operation::Identity, None, 0).unwrap();
     assert_eq!(device.poll_into(0, &mut [0; 19]), Err(Error::Invalid));
-    host.0.borrow_mut().removed = true;
-    assert!(!device.unchanged());
-    assert_eq!(device.poll_into(0, &mut data), Err(Error::Offline));
+    // A refusal is no identity, and changes nothing.
+    assert_eq!(device.poll_into(0, &mut [0; 20]), Ok(None));
+    assert_eq!(
+        device.poll_into(0, &mut [0; 20]),
+        Ok(Some(Completion::Success))
+    );
+    host.0.borrow_mut().refuse_admin = Some((6, 6));
+    assert_eq!(
+        identity(&mut device, &mut [0; 20]),
+        Ok(Some(Completion::Io))
+    );
+    assert!(device.unchanged());
+}
+
+#[test]
+fn an_identity_request_without_an_answer_ends() {
+    // The answer is there, but the disk that gave it is not.
+    let (host, mut device) = started(Controller::new(9, 100));
+    device.submit(Operation::Identity, None, 0).unwrap();
+    assert_eq!(device.poll_into(0, &mut [0; 20]), Ok(None));
+    host.0.borrow_mut().replace(Controller::new(9, 100));
+    assert_eq!(device.poll_into(0, &mut [0; 20]), Err(Error::Offline));
     closed(&host, &mut device);
+    // The answer never comes.
+    let (host, mut device) = started(Controller::new(9, 100));
+    device.submit(Operation::Identity, None, 5).unwrap();
+    host.0
+        .borrow_mut()
+        .poke(Page::AdminCompletion, 0, &[0; 4096]);
+    assert_eq!(
+        device.poll_into(4 + COMMAND_LIMIT_MS, &mut [0; 20]),
+        Ok(None)
+    );
+    assert_eq!(
+        device.poll_into(5 + COMMAND_LIMIT_MS, &mut [0; 20]),
+        Err(Error::Timeout)
+    );
+    closed(&host, &mut device);
+}
+
+#[test]
+fn a_disk_that_was_replaced_after_the_identity_request_gets_no_write() {
+    let (host, mut device) = started(Controller::new(9, 100));
+    assert_eq!(
+        identity(&mut device, &mut [0; 20]),
+        Ok(Some(Completion::Success))
+    );
+    host.0.borrow_mut().replace(Controller::new(9, 100));
+    assert_eq!(
+        device.submit(write(0, 1), Some(&[1; 512]), 0),
+        Err(Error::Offline)
+    );
+    assert!(host.0.borrow().opcodes.is_empty());
+    closed(&host, &mut device);
+}
+
+#[test]
+fn a_replaced_or_changed_disk_does_not_pass_the_identity_request() {
+    type Change = fn(&mut Controller);
+    let cases: &[(&str, Error, Change)] = &[
+        // Another disk in the same place: it has not been started.
+        ("replaced, same names", Error::Offline, |c| {
+            c.replace(Controller::new(9, 100))
+        }),
+        ("removed", Error::Offline, |c| c.removed = true),
+        ("reset", Error::Offline, |c| c.power_cut()),
+        ("serial", Error::Protocol, |c| c.controller[4] ^= 1),
+        ("model", Error::Protocol, |c| c.controller[24] ^= 1),
+        ("size", Error::Protocol, |c| c.namespace[0] -= 1),
+        ("sector size", Error::Protocol, |c| c.namespace[134] = 12),
+        ("write protection", Error::Protocol, |c| c.namespace[99] = 1),
+        ("no disk", Error::Range, |c| c.namespace[..8].fill(0)),
+    ];
+    for (name, reason, change) in cases {
+        // Before the request, and while it is with the controller.
+        for late in [false, true] {
+            let (host, mut device) = started(Controller::new(9, 100));
+            let before = device.disk();
+            if !late {
+                change(&mut host.0.borrow_mut());
+            }
+            let mut data = [0x5a; 20];
+            let outcome = match device.submit(Operation::Identity, None, 0) {
+                Ok(()) => {
+                    let first = device.poll_into(0, &mut data);
+                    if late {
+                        assert_eq!(first, Ok(None), "{name}");
+                        change(&mut host.0.borrow_mut());
+                        // Changed data after the last answer: a new request sees it.
+                        match device.poll_into(0, &mut data) {
+                            Ok(_) => {
+                                data = [0x5a; 20];
+                                identity(&mut device, &mut data)
+                            }
+                            outcome => outcome,
+                        }
+                    } else if first == Ok(None) {
+                        device.poll_into(0, &mut data)
+                    } else {
+                        first
+                    }
+                }
+                Err(error) => Err(error),
+            };
+            assert_eq!(outcome, Err(*reason), "{name} {late}");
+            assert_eq!(data, [0x5a; 20]);
+            assert_eq!(device.disk(), before);
+            assert!(!device.unchanged());
+            closed(&host, &mut device);
+        }
+    }
 }
 
 #[test]
