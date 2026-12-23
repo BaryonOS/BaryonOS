@@ -14,6 +14,8 @@ const SECRET: &[u8] = b"public TEST passphrase";
 const PASSED: u64 = 704;
 /// In the same word: the kernel lets init lock while this operation runs.
 const LOCK_NOW: u64 = 1 << 9;
+/// Ticks: long enough for the kernel's `TPM2_Shutdown` and a slow host after it.
+const REST: u64 = 300;
 
 /// What happens while an unseal, the longest operation, runs.
 #[derive(Clone, Copy, PartialEq)]
@@ -94,6 +96,13 @@ fn bad_pointers() -> bool {
         && native::auth_tpm_collect(Op::Pcrs as u64, &mut reply) == Ok(Ok(()))
 }
 
+fn rest() {
+    let start = native::monotonic_ticks().unwrap_or(0);
+    while native::monotonic_ticks().is_ok_and(|now| now.wrapping_sub(start) < REST) {
+        let _ = native::yield_now();
+    }
+}
+
 // The entry section, which holds the caller, must fit in one page.
 #[inline(never)]
 pub fn run() {
@@ -112,6 +121,8 @@ pub fn run() {
     let Ok((set, u)) = enrolled else { return };
     let opens = |tpm: &mut Kernel| unlock(tpm, &set.slots(), SECRET).is_ok_and(|out| *out == *u);
     case(1, opens(&mut tpm));
+    // The session stays signed in and rests: here the runner cuts the power.
+    rest();
     let wrong = unlock(&mut tpm, &set.slots(), b"wrong").err();
     // The right secret afterwards: the refusal left nothing in the TPM.
     case(2, wrong == Some(Error::WrongSecret) && opens(&mut tpm));
@@ -141,6 +152,10 @@ pub fn run() {
     let lost = lost == Some(Error::Tpm(Fault::Unavailable));
     let locked = lost && native::auth_lock_epoch() != epoch;
     case(7, locked && opens(&mut tpm));
+    // The right secret came after the wrong one, so the kernel ends this rest
+    // with TPM2_Shutdown again. After the next one it does not.
+    rest();
+    let _ = unlock(&mut tpm, &set.slots(), b"wrong");
     let _ = unlock(&mut Kernel(During::Exit), &set.slots(), SECRET);
     native::exit(18);
 }

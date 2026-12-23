@@ -51,7 +51,7 @@ CASES = {
 }
 
 
-TRIAL_LINE = re.compile(rb"^UPDATE:TRIAL:(.*)$", re.MULTILINE)
+TRIAL_LINE = re.compile(rb"^UPDATE:TRIAL:(.*?)\r?$", re.MULTILINE)
 # Per boot of the trial chain: the volume, the loader lines, the trial lines of the kernel, and whether the
 # desktop keeps running. A volume that cannot be served makes the first attempt unhealthy.
 TRIAL = [
@@ -115,6 +115,9 @@ def verdict(serial: bytes, lines: list[str], trial: tuple[bytes, ...] = (), tpm:
         return False, f"loader lines {decision}"
     if TRIAL_LINE.findall(desktop) != list(trial):
         return False, f"trial lines {TRIAL_LINE.findall(desktop)}"
+    # The reset after an unhealthy trial must not count as a failed attempt in the TPM (issue 1675).
+    if trial and not runs and b"TPMCRB:CLEAR" not in desktop.rpartition(b"UPDATE:TRIAL:")[2].splitlines():
+        return False, "no orderly stop of the TPM before the reset"
     return net.evaluate_product("no-nic", desktop, feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 

@@ -156,12 +156,19 @@ fn lock_before_exit() {
         return;
     }
     let power = handle(160);
-    app_exit::lock_for_shutdown(
+    let locked = app_exit::lock_for_shutdown(
         || native::lock_keyring(power),
         native::monotonic_ticks,
         native::yield_now,
-    )
-    .unwrap_or_else(|_| fail(20));
+    );
+    // TEST only: the LOCK case of the sign-in cases already ended the Key
+    // Service, and this kernel refuses a second LOCK of that instance.
+    #[cfg(feature = "auth-tpm-test")]
+    let locked = match locked {
+        Err(nieuw_os_sdk_runtime::Error::Kernel(-14)) => Ok(()),
+        locked => locked,
+    };
+    locked.unwrap_or_else(|_| fail(20));
 }
 
 /// Startup words 608 to 624 and 664: the link to the volume service. 704 and
