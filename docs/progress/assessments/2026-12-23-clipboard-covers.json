@@ -1,9 +1,9 @@
 {
   "date": "2026-12-23",
-  "source_commit": "a73c15f462698a66ed0d978fea6f45b3fd37baaf",
+  "source_commit": "55620769d47d0beee0b39978ff9a9c74d39c8cb2",
   "assessment_basis": "parent_commit",
   "branch": "claude/clipboard-keeps",
   "task": "Keep copied text when Search, the menu, a panel or a question covers the desktop.",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Copied text used to disappear whenever a page or a question covered the desktop, so it could not be pasted into an app that was opened from Search or the menu. A cover now ends only the rights that were given for the copied text; the text itself stays. The lock screen and the pages for signing in still clear it. A host test covers every kind of cover, and in the virtual machine text copied in Files was pasted into Calculator after opening it from the menu."
+  "summary": "49/100 unchanged. Copied text used to disappear whenever a page or a question covered the desktop, so it could not be pasted into an app that was opened from Search or the menu. A cover now ends only the rights that were given for the copied text; the text itself stays. The lock screen and the pages for signing in still clear it. Host tests cover every kind of cover and a lock from Search, and in the virtual machine text copied in Files was pasted into Calculator after opening it from the menu."
 }
