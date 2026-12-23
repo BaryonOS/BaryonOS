@@ -1408,6 +1408,11 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
+  "change_language_later": {
+   "text": "Ändere die Sprache später in den Einstellungen.",
+   "source": "81c701c5",
+   "status": "machine-translated"
+  },
   "name_prompt": {
    "text": "Wähle einen Namen für dieses Profil.",
    "source": "8b4c62a8",

@@ -1408,6 +1408,11 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
+  "change_language_later": {
+   "text": "Altere o idioma mais tarde em Definições.",
+   "source": "81c701c5",
+   "status": "machine-translated"
+  },
   "name_prompt": {
    "text": "Escolha um nome para este perfil.",
    "source": "8b4c62a8",
