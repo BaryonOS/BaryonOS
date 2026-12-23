@@ -1,0 +1,19 @@
+<!-- source: 89825eda status: ai-verified -->
+<h2>Qu’est-ce que l’IA locale est censée faire ?</h2>
+<p>L’orientation du produit considère l’IA comme un outil facultatif pour un travail explicitement sélectionné, par exemple pour clarifier, résumer, comparer ou traduire des contenus. L’édition normale doit rester utile sans IA. Le résultat d’un modèle ne crée aucune autorisation et n’autorise aucune action du système.</p>
+
+<h2>L’inférence peut-elle utiliser le cloud ?</h2>
+<p>Non. L’inférence de l’IA du système doit s’exécuter sur l’appareil de l’utilisateur, sans autorisation réseau pour l’inférence, sans repli vers un NAS et sans requête silencieuse à un fournisseur. Le téléchargement d’un modèle est un processus distinct, explicitement autorisé, qui ne doit recevoir ni contexte de document, ni historique, ni index, ni clés de contenu.</p>
+
+<h2>Quelle est la première expérience ?</h2>
+<p>La première expérience approuvée consiste à évaluer un petit modèle dont la version est figée et un moteur Rust candidat, selon des exigences délimitées en matière de mémoire, de contexte, d’annulation et de calcul numérique. Les premières tâches natives sont délibérément étroites. La provenance du modèle, le rattachement du tokeniseur et de la configuration, la qualité des réponses, la latence et le comportement en matière de ressources doivent encore être mesurés.</p>
+
+<h2>Qu’est-ce qui n’a pas été établi ?</h2>
+<p>Un analyseur syntaxique ou une expérience de modèle sur l’hôte n’est pas un assistant natif utile. La feuille de route exige encore une véritable inférence locale, un contexte sélectionné et délimité, le blocage des voies d’envoi de données, un comportement maîtrisé en cas de ressources insuffisantes et un système d’exploitation qui reste réactif. Aucune affirmation générale sur la qualité, les langues ou l’accélération matérielle ne découle de cette expérience.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/LOCAL-AI-L01-PROPOSAL.md">Première expérience d’IA locale <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md#3-ai-exclusively-on-the-device">Contrat de confidentialité pour l’IA <span aria-hidden="true">↗</span></a>
+  <a href="/autoference/">Autoference dans Baryon OS <span aria-hidden="true">→</span></a>
+  <a href="/docs/research/">Axes de recherche <span aria-hidden="true">→</span></a>
+</div>

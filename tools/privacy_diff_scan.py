@@ -9,6 +9,7 @@ a file outside the repository); no public workflow sets it.
 
 import argparse
 import ast
+import collections
 import difflib
 import fnmatch
 import ipaddress
@@ -112,7 +113,7 @@ def _ignored(rule: str, value: str) -> bool:
     if rule == "serial-field":
         # Synthetic emulator serials (for example a QEMU test disk) are not hardware identities.
         return bool(PLACEHOLDER.match(value) or re.search(r"(?i)test|fixture|example|synthetic|qemu", value)
-                    or value.startswith("NOS-"))
+                    or value.startswith(("NOS-", "BOS-")))
     return False
 
 
@@ -414,6 +415,9 @@ def _text(data: bytes) -> list[str]:
     return data.replace(b"\x00", b"").decode("utf-8", errors="replace").splitlines()
 
 
+MAX_EQUAL_PAIRS = 100_000
+
+
 def added_lines(base: str, head: str, root: Path = ROOT,
                 files: list[tuple[str, bytes, bool]] | None = None) -> list[tuple[str, int, str]]:
     """(path, line, text) for every line head adds relative to base, plus each changed path (line 0).
@@ -445,10 +449,23 @@ def added_lines(base: str, head: str, root: Path = ROOT,
         if not old:
             lines.extend((path, number, text) for number, text in enumerate(new, 1))
             continue
-        matcher = difflib.SequenceMatcher(None, old, new, autojunk=False)
+        start, end = 0, 0
+        shortest = min(len(old), len(new))
+        while start < shortest and old[start] == new[start]:
+            start += 1
+        while end < shortest - start and old[-1 - end] == new[-1 - end]:
+            end += 1
+        old, changed = old[start:len(old) - end], new[start:len(new) - end]
+        # The matcher visits the pairs of equal lines again for every block it finds. Past the limit
+        # the whole changed part counts as added: every new text is still in it.
+        seen = collections.Counter(old)
+        if sum(seen[text] for text in changed) > MAX_EQUAL_PAIRS:
+            lines.extend((path, number, text) for number, text in enumerate(changed, start + 1))
+            continue
+        matcher = difflib.SequenceMatcher(None, old, changed, autojunk=False)
         for tag, _, _, j1, j2 in matcher.get_opcodes():
             if tag in ("insert", "replace"):
-                lines.extend((path, number + 1, new[number]) for number in range(j1, j2))
+                lines.extend((path, start + number + 1, changed[number]) for number in range(j1, j2))
     return lines
 
 

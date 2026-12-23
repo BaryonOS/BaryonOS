@@ -1,0 +1,19 @@
+<!-- source: 64bc3500 status: ai-verified -->
+<h2>Wie wird die Paketherkunft geprüft?</h2>
+<p>Der auf dem Host getestete Verifizierungskern bindet ein versioniertes Manifest an ein Anwendungs-Image und prüft dessen Länge, Digest, ABI-Bereich und zwei Signaturen anhand von Schlüsseln aus einer ausdrücklich ausgewählten Quelle. Das Paket kann seinen eigenen vertrauenswürdigen Schlüssel nicht selbst benennen. Die Verifizierung belegt Integrität und Herkunft nach dieser Richtlinie, nicht Sicherheit oder Berechtigung.</p>
+
+<h2>Was geschieht bei der Installation?</h2>
+<p>Der vorgesehene Installer reserviert Speicherplatz, streamt das verifizierte unveränderliche Image, schreibt es transaktional fest und aktualisiert einen dauerhaften Katalog. Bei Unterbrechungen und bei Ein-/Ausgabe mit ungewissem Ergebnis muss er in einen sicheren, sperrenden Zustand übergehen (fail closed) und sich aus dem maßgeblichen Zustand wiederherstellen. Die Installation gewährt keine Capability für Dokumente, Netzwerk, Geräte oder Administration.</p>
+
+<h2>Worin unterscheiden sich App-Updates von Systemupdates?</h2>
+<p>App-Updates folgen der ausgewählten Richtlinie für Herausgeber und Quellen und wahren die Trennung zwischen Code und Nutzerdaten. Systemupdates brauchen zusätzlich eine authentische Boot- und Vertriebskette, sichere Migration, Wiederherstellung nach Unterbrechungen, Schutz vor Downgrades und einen gültigen vorherigen Systemslot. Beide Wege erfordern eine ausdrücklich festgelegte Herkunft und ein ausdrücklich festgelegtes Wiederherstellungsverhalten.</p>
+
+<h2>Was funktioniert jetzt?</h2>
+<p>Paketverifizierung, Quellenrichtlinie und Arbeiten an Transaktion und Katalog im Host-Modell sind vorhanden, während der native Installer und der vollständige App-Lebenszyklus offen bleiben. Für signierte Systemupdates und das Rollback-Verhalten gibt es abgenommene Nachweise zum dokumentierten Kriterium, aber die umfassendere vertrauenswürdige Release-Kette und die physische Wiederherstellungskette sind nicht vollständig.</p>
+
+<div class="guide-links">
+  <a href="/docs/recovery/">Wiederherstellung und Zuverlässigkeit <span aria-hidden="true">→</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Spezifikation der App-Pakete <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/B03-SIGNED-UPDATES.md">Entwurf für signierte Updates <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Apps und Berechtigungen <span aria-hidden="true">→</span></a>
+</div>

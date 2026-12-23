@@ -1,0 +1,18 @@
+<!-- source: 3266e0b7 status: ai-verified -->
+<h2>Wat is een capability?</h2>
+<p>Een capability is een begrensde bevoegdheid voor een resource en een bewerking. Het ontwerp gebruikt handles die door de kernel zijn gevalideerd, in plaats van te vertrouwen op een willekeurige naam of pointer. IPC brengt begrensde verzoeken over tussen geïsoleerde processen; de ontvangende dienst moet invoer en gedelegeerde rechten nog steeds valideren.</p>
+
+<h2>Wat is de Security Floor?</h2>
+<p>Privacyvoorkeuren mogen uitleg of geselecteerde vormen van delen veranderen, maar mogen het volgende niet uitschakelen: procesisolatie, handhaving van capabilities, isolatie van sleutels, geheugenbescherming, de authenticiteit van pakketten en updates en de bescherming van niet-betrokken gegevens. Een app installeren of externe opslag kiezen geeft geen brede impliciete bevoegdheid. De Security Floor is een bindende ontwerpeis; aan de native implementatie ervan wordt nog gewerkt.</p>
+
+<h2>Welke dreigingen vallen binnen het bereik?</h2>
+<p>De contracten dekken kwaadaardige of gebrekkige apps, ongeldige IPC, uitputting van resources, opslagfouten, manipulatie van pakketten, netwerkblokkering en geselecteerde sleutel- en herstelpaden. Andere grenzen vereisen eigen bewijs: een gecompromitteerde kernel of vertrouwde dienst, fysieke aanvallen, firmware, de toeleveringsketen, terugdraaien (rollback), zijkanalen en niet-ondersteunde hardware kunnen niet met één test van een subsysteem terzijde worden geschoven.</p>
+
+<h2>Is bewezen dat het besturingssysteem veilig is?</h2>
+<p>Nee. Geaccepteerde criteria tonen alleen iets aan voor de vastgelegde configuraties en gevallen. Voor de volledige release zijn nog bredere native integratie, fysiek bewijs en gerichte onafhankelijke beoordeling door deskundigen nodig. Beveiligingsproblemen horen vertrouwelijk te worden gemeld en niet in openbare projectkanalen bekend te worden gemaakt.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/KERNEL-AND-SECURITY-CONTRACT.md">Kernel- en beveiligingscontract <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Beveiligingsbeleid <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/security/advisories/new">Een kwetsbaarheid vertrouwelijk melden <span aria-hidden="true">↗</span></a>
+</div>

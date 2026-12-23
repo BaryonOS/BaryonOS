@@ -5,7 +5,7 @@
 # firmware reclaims it during one boot (28 s under KVM, 11 s under TCG on the
 # C4 host). This resets the store to its template before that happens, but only
 # when every record, live or deleted, is one OVMF writes by itself (B's
-# conditions, #1072). Any other record, such as the loader's NieuwOsMinVersion
+# conditions, #1072). Any other record, such as the loader's BaryonOsMinVersion
 # rollback floor or Secure Boot keys, or any doubt about the format keeps the
 # store: a reset must never lower a floor or drop enrolled keys. A live boot
 # entry counts only when the firmware made it, and a boot order only when it
