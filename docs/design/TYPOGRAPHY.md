@@ -856,7 +856,7 @@ purpose: this is a conservative reading, not legal advice.
 - Wider spacing (Ruimere tekst): not implemented in any prototype, and
   `text.rs` has no spacing parameter (section 8.6).
 - Tooling outside this record: `measure_fonts.py` to measure `cv11` and 15 px;
-  `atlas_estimate.py` to cover the ten extra characters and the glyph table;
+  `atlas_estimate.py` to cover the ten extra characters;
   pair distinctness with tabular digits and 4-bit coverage as the atlas draws
   them; `native_specimen.py` to round like `blend`; the OpenAlex lookup output
   to be stored.
