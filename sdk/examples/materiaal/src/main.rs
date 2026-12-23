@@ -17,7 +17,7 @@ use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
 use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
 use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
+use nieuw_os_surface_protocol::{client::Session as Surface, Geometry};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
@@ -94,6 +94,51 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
+/// Failure code `code` when it does not open, `code + 1` without a geometry.
+#[inline(never)]
+fn open_surface(config: &Bootstrap, abi: u64, code: u64) -> (Surface<NativeReplyWait>, Geometry) {
+    let mut surface = Surface::new(
+        NativeReplyWait::new(abi),
+        config.compositor_pid,
+        config.surface_epoch,
+        config.surface_send,
+        config.surface_receive,
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(code));
+    let geometry = surface.geometry().unwrap_or_else(|_| fail(code + 1));
+    (surface, geometry)
+}
+#[inline(never)]
+fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<NativeTransport> {
+    Input::new(
+        NativeTransport,
+        Binding {
+            epoch: config.input_epoch,
+            service_pid: config.policy_pid,
+            client_id: config.input_client,
+            width: geometry.width,
+            height: geometry.height,
+            send: config.input_send,
+            receive: config.input_receive,
+        },
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(code))
+}
+#[inline(never)]
+fn open_volume(config: &Bootstrap, code: u64) -> VolumeSession<NativeTransport> {
+    VolumeSession::new(
+        NativeTransport,
+        config.document_epoch,
+        config.volume_pid,
+        0,
+        config.document_send,
+        config.document_receive,
+        POLL,
+    )
+    .unwrap_or_else(|_| fail(code))
+}
 fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
@@ -132,16 +177,7 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
 #[cfg(feature = "test-save-conflict")]
 #[inline(never)]
 fn save_from_elsewhere(config: &Bootstrap, object: u64) {
-    let volume = VolumeSession::new(
-        NativeTransport,
-        config.document_epoch,
-        config.volume_pid,
-        0,
-        config.document_send,
-        config.document_receive,
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(30));
+    let volume = open_volume(config, 30);
     let (mut draft, mut original, mut staging) = ([0; 64], [0; 64], [0; 64]);
     let mut other = nieuw_os_document_session::volume::DocumentSession::new(
         volume,
@@ -182,16 +218,7 @@ pub extern "C" fn materiaal_main() -> ! {
     if !go {
         fail(4);
     }
-    let mut surface = Surface::new(
-        NativeReplyWait::new(abi),
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
+    let (mut surface, geometry) = open_surface(&config, abi, 5);
     if support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -212,35 +239,13 @@ pub extern "C" fn materiaal_main() -> ! {
     )
     .unwrap_or_else(|_| fail(7));
     let window_session = support::word(656) == 1;
-    let input = Input::new(
-        NativeTransport,
-        Binding {
-            epoch: config.input_epoch,
-            service_pid: config.policy_pid,
-            client_id: config.input_client,
-            width: geometry.width,
-            height: geometry.height,
-            send: config.input_send,
-            receive: config.input_receive,
-        },
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(8));
+    let input = open_input(&config, geometry, 8);
     let input = if window_session {
         input.with_window_theme()
     } else {
         input
     };
-    let volume = VolumeSession::new(
-        NativeTransport,
-        config.document_epoch,
-        config.volume_pid,
-        0,
-        config.document_send,
-        config.document_receive,
-        POLL,
-    )
-    .unwrap_or_else(|_| fail(9));
+    let volume = open_volume(&config, 9);
     // SAFETY: This is the sole access to this static. The nonreturning entry
     // splits it once into three disjoint borrowed arrays, retained by the sole
     // document owner. No references to kernel/foreign memory or host allocation.
@@ -351,16 +356,7 @@ pub extern "C" fn materiaal_main() -> ! {
                 {
                     fail(18);
                 }
-                let mut surface = Surface::new(
-                    NativeReplyWait::new(abi),
-                    next.compositor_pid,
-                    next.surface_epoch,
-                    next.surface_send,
-                    next.surface_receive,
-                    POLL,
-                )
-                .unwrap_or_else(|_| fail(19));
-                let geometry = surface.geometry().unwrap_or_else(|_| fail(20));
+                let (mut surface, geometry) = open_surface(&next, abi, 19);
                 if support::word(664) == 1 {
                     let stale = window_probe::stale(&[
                         config.input_send.handle(),
@@ -383,20 +379,7 @@ pub extern "C" fn materiaal_main() -> ! {
                         .unwrap_or_else(|| fail(98));
                     support::put(672, count);
                 }
-                let input = Input::new(
-                    NativeTransport,
-                    Binding {
-                        epoch: next.input_epoch,
-                        service_pid: next.policy_pid,
-                        client_id: next.input_client,
-                        width: geometry.width,
-                        height: geometry.height,
-                        send: next.input_send,
-                        receive: next.input_receive,
-                    },
-                    POLL,
-                )
-                .unwrap_or_else(|_| fail(21));
+                let input = open_input(&next, geometry, 21);
                 app.rebind_presentation(input.with_window_theme(), surface, geometry)
                     .unwrap_or_else(|_| fail(22));
                 config = next;
