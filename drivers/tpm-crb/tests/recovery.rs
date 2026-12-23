@@ -736,6 +736,32 @@ fn an_exchange_says_that_only_flushes_are_left() {
     assert!(exchange.ended());
     assert_eq!(exchange.outcome(), Err(Some(0x9a2)));
 
+    // Refused with the storage root key loaded: its flush is still due.
+    let mut exchange = Exchange::new(Op::CreatePak);
+    exchange.start().unwrap();
+    let mut out = [0; MAX_COMMAND];
+    let mut code = |exchange: &Exchange| {
+        let command = exchange.command(&mut out)?.unwrap();
+        Some(u32::from_be_bytes(
+            command.bytes()[6..10].try_into().unwrap(),
+        ))
+    };
+    assert_eq!(code(&exchange), Some(0x131));
+    let name = [&[0, 0x0b][..], &[0x77; 32]].concat();
+    let key = Response::Object {
+        handle: obj(SRK),
+        name: name[..].try_into().unwrap(),
+    };
+    exchange.accept(Answer::Decoded(key)).unwrap();
+    assert!(!exchange.ended());
+    exchange.accept(Answer::Refused(0x9a2)).unwrap();
+    assert_eq!(code(&exchange), Some(0x165));
+    assert!(exchange.ended());
+    exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
+    assert_eq!(code(&exchange), None);
+    assert!(exchange.ended());
+    assert_eq!(exchange.outcome(), Err(Some(0x9a2)));
+
     let (_, _, exchange) = signed(Op::Mark, &[0; 48], PHASES[0]);
     assert!(exchange.ended() && exchange.outcome().is_ok());
 }

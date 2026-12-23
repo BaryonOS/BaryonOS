@@ -175,7 +175,7 @@ const OTHER: [[u8; 32]; 2] = [[0; 32], [0x5A; 32]];
 fn an_enrolment_runs_only_in_an_ordinary_start() {
     let mut tpm = Recorder::default();
     let closed = Branch::Closed.pcr13();
-    let trial = [Branch::Open, Branch::Confirmed].map(Branch::pcr13);
+    let trial = [Branch::Open, Branch::TrialEnded].map(Branch::pcr13);
     for value in [OTHER, trial].concat() {
         tpm.phases = vec![value];
         assert_eq!(add(&mut tpm, &[]).err(), Some(Error::NotApproved));
@@ -210,6 +210,33 @@ fn an_enrolment_approves_every_branch_of_the_running_state() {
         tpm.phases = vec![value];
         let refused = unlock(&mut tpm, &set.slots(), b"public TEST passphrase").err();
         assert_eq!(refused, Some(Error::NotApproved));
+    }
+}
+
+/// Only the end of a trial gives a second attempt. Any other change of PCR 13 during a
+/// start is an error, also when the set has an approval for the new value.
+#[test]
+fn an_unlock_tries_again_only_after_the_end_of_a_trial() {
+    let mut tpm = Recorder::default();
+    let set = add(&mut tpm, &[]).unwrap();
+    let approvals = Approvals::decode(set.slots()[2].unwrap()).unwrap();
+    for first in Branch::ALL {
+        for then in Branch::ALL {
+            // Without the approval of `first`, so the first attempt ends without an unseal.
+            let mut left = approvals.entries().to_vec();
+            left.retain(|approval| approval.branch != first);
+            let mut record = [0; RECORD_MAX];
+            let length = Approvals::new(&left).unwrap().encode(&mut record);
+            let mut slots = set.slots();
+            slots[2] = Some(&record[..length]);
+            tpm.phases = vec![first.pcr13(), then.pcr13()];
+            tpm.asked.clear();
+            let opened = unlock(&mut tpm, &slots, b"public TEST passphrase").is_ok();
+            let ended = (first, then) == (Branch::Open, Branch::TrialEnded);
+            assert_eq!(opened, ended, "{first:?} to {then:?}");
+            let unsealed = tpm.asked.iter().any(|(op, _)| *op == Op::Unseal);
+            assert_eq!(unsealed, ended, "{first:?} to {then:?}");
+        }
     }
 }
 

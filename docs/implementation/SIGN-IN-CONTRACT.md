@@ -81,10 +81,11 @@ request, not as a commit.
    account are one object, so no power cut leaves a part of them.
    The kernel can confirm a trial during a sign-in: it ends the running operation of
    the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
-   tries once more only when that became another of the three values and nothing
-   withdrew the sign-in. Once the TPM gave its verdict on the password, the kernel lets
-   that operation end first, so one wrong password costs one try of the TPM. It can cost two when the TPM also stops
-   answering, or the operation runs out of time, at that moment. When the kernel ends the first read of PCR 13, the service
+   tries once more only when that went from the value of a trial start to the third one
+   and nothing withdrew the sign-in. Once the TPM gave its verdict on the password, the kernel lets
+   that operation end first, so one wrong password costs one try of the TPM. It can
+   cost two when the TPM also stops answering, or the operation runs out of time, at
+   that moment. When the kernel ends the first read of PCR 13, the service
    cannot know what the value was: the screen gets `LOCKED`, and the person tries again.
 8. **The recovery key is shown once**, at first use, on the screen only. It is
    not spoken unless the person asks, never copied, and never part of a capture

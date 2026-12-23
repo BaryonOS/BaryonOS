@@ -157,12 +157,12 @@ pub fn set_digests(seal: &[u8], approvals: &[u8], rcv: &[u8]) -> [[u8; DIGEST_BY
 pub enum Branch {
     Closed = 0,
     Open = 1,
-    Confirmed = 2,
+    TrialEnded = 2,
 }
 impl Branch {
     /// Whoever approves a state signs all of them in one write.
-    pub const ALL: [Self; 3] = [Self::Closed, Self::Open, Self::Confirmed];
-    /// `P_CLOSED`, `P_OPEN` and `P_CONFIRMED` of `update_core::trial_tpm`. The loader
+    pub const ALL: [Self; 3] = [Self::Closed, Self::Open, Self::TrialEnded];
+    /// `P_CLOSED`, `P_OPEN` and `P_TRIAL_ENDED` of `update_core::trial_tpm`. The loader
     /// leaves the first in PCR 13 after an ordinary start and the second after a
     /// trial start. The third is what the kernel makes of the second when it ends
     /// the window of the trial, also when the release could not be recorded as
@@ -180,7 +180,7 @@ impl Branch {
                 0x39, 0xbf, 0x73, 0x68, 0xb1, 0x68, 0xfd, 0x55, 0x80, 0xb6, 0x75, 0x47, 0xf4, 0xdc,
                 0x1a, 0x36, 0x96, 0xc0,
             ],
-            Self::Confirmed => [
+            Self::TrialEnded => [
                 0x4d, 0x9a, 0xc8, 0x4b, 0x07, 0x9b, 0xcb, 0x32, 0x9d, 0xe2, 0xef, 0x44, 0x9e, 0x6d,
                 0x5f, 0x43, 0x9f, 0x0e, 0x2a, 0x80, 0x05, 0x22, 0x77, 0xda, 0x16, 0x44, 0x17, 0xd2,
                 0x5a, 0x5f, 0xb5, 0x0b,

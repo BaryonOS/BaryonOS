@@ -766,7 +766,7 @@ healthy trial the kernel extends `SEAL` into PCR 13
 `P_OPEN` alone the right secret is refused for the rest of that start.
 
 - **Item 2** reads: one approval exists for `P_CLOSED`, one for `P_OPEN` and one for
-  `P_CONFIRMED = SHA-256(P_OPEN || SHA-256("BARYON-TRIAL-SEAL-V1"))`. The three are
+  `P_TRIAL_ENDED = SHA-256(P_OPEN || SHA-256("BARYON-TRIAL-SEAL-V1"))`. The three are
   constants. They are signed together, with the same PCR 7, bound, index name and blob
   generation, and stored and replaced in one set write. The re-approval in item 5
   covers the same three.
@@ -782,7 +782,7 @@ healthy trial the kernel extends `SEAL` into PCR 13
   version stays.
 - The sign-in service chooses the approval by the value of PCR 13 at that moment. When
   the kernel confirms the trial during an unlock, there is one more attempt, only if
-  PCR 13 became another approved value and no lock came in between.
+  PCR 13 went from `P_OPEN` to `P_TRIAL_ENDED` and no lock came in between.
 - An enrolment runs only at `P_CLOSED`. A trial start makes no account, also after its
   confirmation.
 

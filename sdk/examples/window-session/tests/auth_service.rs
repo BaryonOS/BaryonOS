@@ -332,7 +332,7 @@ impl Tpm for Model {
         if let Some((left, stops)) = &mut self.confirms {
             if *left == 0 {
                 let stops = *stops;
-                (self.phase, self.confirms) = (Some(Branch::Confirmed.pcr13()), None);
+                (self.phase, self.confirms) = (Some(Branch::TrialEnded.pcr13()), None);
                 if stops {
                     return Err(Fault::Unavailable);
                 }
@@ -724,8 +724,8 @@ fn a_trial_start_signs_in_and_makes_no_account() {
     // Init may go on calling the start a trial, or follow the confirmation.
     for (branch, phase) in [
         (Branch::Open, Branch::Open),
-        (Branch::Open, Branch::Confirmed),
-        (Branch::Confirmed, Branch::Confirmed),
+        (Branch::Open, Branch::TrialEnded),
+        (Branch::TrialEnded, Branch::TrialEnded),
     ] {
         computer.world.borrow_mut().branch = Some(branch);
         computer.tpm.phase = Some(phase.pcr13());
@@ -749,7 +749,7 @@ fn a_trial_start_signs_in_and_makes_no_account() {
 
     computer.tpm.phase = None;
     let (account, _) = computer.first_use();
-    for phase in [Branch::Open, Branch::Confirmed, Branch::Closed] {
+    for phase in [Branch::Open, Branch::TrialEnded, Branch::Closed] {
         computer.restart();
         computer.tpm.phase = Some(phase.pcr13());
         computer.world.borrow_mut().branch = Some(phase);
