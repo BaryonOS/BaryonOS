@@ -231,7 +231,8 @@ impl Tpm for Swtpm {
     }
 }
 
-/// Hides the last increment and reports others that it does not make.
+/// Reports success for every increment without making it, and reads the counter
+/// one too low.
 struct Stuck<'a>(&'a mut Swtpm);
 impl Tpm for Stuck<'_> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
