@@ -1,6 +1,6 @@
 {
   "date": "2026-12-23",
-  "source_commit": "76c23fe2d3ac1bd9acda6e11a7bda86135545d06",
+  "source_commit": "cdb492cf5c83cd60bec9c5b93cf09d0bd75f71ab",
   "assessment_basis": "parent_commit",
   "branch": "feat/letter-sets",
   "task": "Add letter sets, a language resource with a checking reader and the last twelve official languages of the European Union",
