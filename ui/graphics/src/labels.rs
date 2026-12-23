@@ -1,9 +1,21 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
+use crate::language::{message_list, MessageList, Resource, Words};
+use crate::letters::Fault;
 use core::sync::atomic::{AtomicUsize, Ordering};
+use fill_once::FillOnce;
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
+        #[derive(Clone, Copy)]
         pub struct Labels { $(pub $key: &'static str,)* }
+        impl Labels {
+            /// The names of the messages, in the order of the language file.
+            pub const LIST: MessageList = message_list(&[$(stringify!($key),)*]);
+            fn read(words: &Words<'static>) -> Option<Self> {
+                let mut texts = (0..words.len()).map_while(|index| words.get(index));
+                Some(Self { $($key: texts.next()?,)* })
+            }
+        }
         pub const ENGLISH: Labels = Labels { $($key:$en,)* };
         pub const DUTCH: Labels = Labels { $($key:$nl,)* };
     }
@@ -588,24 +600,75 @@ static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
+/// The language file, and the languages of it that have been used. Their numbers follow
+/// those of `LANGUAGES`.
+static FILE: FillOnce<Resource<'static>> = FillOnce::new();
+static READ: [FillOnce<Labels>; 24] = [const { FillOnce::new() }; 24];
 
-/// Choose the language of every later frame. Without a choice, or with a
-/// language this image does not have, that is the language of the image.
+/// Offer the languages of the language file from now on. On a fault, and without a
+/// file, there are the languages of the image only.
+pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
+    FILE.set(Resource::parse(file)?);
+    Ok(())
+}
+
+/// Choose the language of every later frame, and its letters. Without a choice, or
+/// with a language that is missing or damaged, that is the language of the image.
 /// True when the words are now other ones: then draw everything again.
 pub fn set_language(tag: Option<&str>) -> bool {
-    let index = LANGUAGES.iter().position(|l| Some(l.language_tag) == tag);
+    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag == tag);
+    let index = match tag.map(|tag| own(tag).ok_or(tag)) {
+        Some(Err(tag)) => from_file(tag),
+        built_in => {
+            super::draw_built_in();
+            built_in.and_then(Result::ok)
+        }
+    };
     let index = index.unwrap_or(OWN);
     LANGUAGE.swap(index, Ordering::Relaxed) != index
 }
 
+/// The number of a language of the file, after its letters are in use.
+fn from_file(tag: &str) -> Option<usize> {
+    let read = || {
+        let file = FILE.get()?;
+        let words = file.words(tag, Labels::LIST).ok()?;
+        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag == tag);
+        let at = READ.iter().position(known).or_else(|| {
+            let labels = Labels::read(&words)?;
+            READ.iter().position(|place| place.set(labels))
+        })?;
+        super::draw_letters(file, words.letters()).ok()?;
+        Some(LANGUAGES.len() + at)
+    };
+    let index = read();
+    if index.is_none() {
+        super::draw_built_in();
+    }
+    index
+}
+
+/// The tags that can be chosen: those of the image and then those of the file.
+pub fn languages() -> impl Iterator<Item = &'static str> {
+    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag);
+    let file = FILE.get().into_iter().flat_map(Resource::languages);
+    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag != *tag)))
+}
+
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    LANGUAGES[(LANGUAGE.load(Ordering::Relaxed) + 1) % LANGUAGES.len()].language_tag
+    let later = languages().skip_while(|tag| *tag != UI.language_tag).nth(1);
+    later.unwrap_or(LANGUAGES[0].language_tag)
 }
 
 impl core::ops::Deref for Current {
     type Target = Labels;
     fn deref(&self) -> &Labels {
-        LANGUAGES[LANGUAGE.load(Ordering::Relaxed)]
+        let index = LANGUAGE.load(Ordering::Relaxed);
+        let read = || READ.get(index - LANGUAGES.len())?.get();
+        match LANGUAGES.get(index) {
+            Some(labels) => labels,
+            None => read().unwrap_or(LANGUAGES[OWN]),
+        }
     }
 }
