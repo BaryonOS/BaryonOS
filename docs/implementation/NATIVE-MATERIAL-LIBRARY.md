@@ -247,6 +247,8 @@ data/BSS, for the reader of the language file. The product with this reader and 
 five apps leaves 45,120 of 65,536 frames free ten seconds after the start (QEMU, 256 MiB). The tables of
 the reader take 200 KB in each of five processes: Files, Calculator, Photos,
 Diagnostics and the compositor. The data limit returns to 256 KiB with issue #1733.
+How the kernel gives the file to the apps is in
+[ADR-LANGUAGE-FILE-20261223](../decisions/ADR-LANGUAGE-FILE-20261223.md).
 
 Since 22 December 2026 the app is built with fat LTO and the kernel code model.
 The earlier failure had one cause: LTO merges the app with the prebuilt core

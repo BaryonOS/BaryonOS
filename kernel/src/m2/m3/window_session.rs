@@ -40,6 +40,9 @@ compile_error!("the settings service runs only in the product window session");
 mod assist;
 #[path = "window_installer.rs"]
 pub(super) mod installer;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_language.rs"]
+pub(super) mod language;
 #[path = "window_retirement.rs"]
 mod retirement;
 #[path = "window_services.rs"]
@@ -1598,6 +1601,8 @@ pub(super) fn poll(s: &mut State) {
     net::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
+    #[cfg(feature = "native-window-session-net")]
+    language::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(all(
