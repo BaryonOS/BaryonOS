@@ -604,6 +604,7 @@ fn device_call(
                 && r.current.as_ref().is_some_and(|current| {
                     op == Operation::Write {
                         sector: 4 + current.sequence(),
+                        count: 1,
                     }
                 })
         });
