@@ -1,10 +1,11 @@
 //! Bounded presentation state for real volume objects; never an authority.
+use crate::compare::{Kind, Line, Page, LINES};
+use crate::render::Label;
 use nieuw_os_document_session::volume::{CollectionInfo, Deleted, ListFilter, Stat};
 use nieuw_os_graphics::text::labels::UI;
 use volume_core::{COLLECTIONS, NAME, PER_DOMAIN};
 
 pub const QUERY: usize = 64;
-pub const PREVIEW: usize = 2048;
 /// After every document, the unassigned ones and the collections.
 pub(crate) const PROTECTED_SLOT: usize = COLLECTIONS + 2;
 pub(crate) const FILTER_SLOTS: usize = PROTECTED_SLOT + 1;
@@ -21,21 +22,28 @@ pub struct Workspace {
     pub(crate) collections: [CollectionInfo; COLLECTIONS],
     pub(crate) metadata: Option<Stat>,
     /// Only the visible list row, keyed by its listed object and revision.
-    pub(crate) file_detail: Option<(u64, u64, crate::render::Label)>,
+    pub(crate) file_detail: Option<(u64, u64, Label)>,
     pub(crate) detail_needs_refresh: bool,
     pub(crate) filter: ListFilter,
     /// The app was given a channel to the service of protected files.
     pub(crate) protected: bool,
     pub(crate) selected_collection: usize,
     pub(crate) selected_history: usize,
-    pub(crate) preview: [u8; PREVIEW],
-    pub(crate) preview_len: usize,
-    pub(crate) preview_scroll: usize,
-    pub(crate) preview_complete: bool,
-    pub(crate) preview_total: usize,
+    /// The selected version beside the current text.
+    pub(crate) comparison: Page,
+    pub(crate) comparison_summary: Label,
+    /// What differs, for each visual line that is a caption.
+    pub(crate) comparison_captions: [Label; LINES],
+    /// The revision on each side, then the place of the page in the comparison.
+    pub(crate) comparison_sides: [Label; 3],
+    /// The name the selected version would bring back, when the volume tells it.
+    pub(crate) history_name: Option<([u8; NAME], usize)>,
+    /// The file changed after the comparison: Restore waits until the person
+    /// chooses a version. Not derived from the notice, which others replace.
+    pub(crate) choose_again: bool,
     /// "Recent verwijderd" rows in the order `DocumentSession::deleted` returned.
     pub(crate) deleted: [Deleted; PER_DOMAIN],
-    pub(crate) deleted_labels: [crate::render::Label; PER_DOMAIN],
+    pub(crate) deleted_labels: [Label; PER_DOMAIN],
     pub(crate) deleted_count: usize,
     pub(crate) selected_deleted: usize,
     pub(crate) deleted_scroll: usize,
@@ -69,13 +77,14 @@ impl Workspace {
             protected: false,
             selected_collection: 0,
             selected_history: 1,
-            preview: [0; PREVIEW],
-            preview_len: 0,
-            preview_scroll: 0,
-            preview_complete: false,
-            preview_total: 0,
+            comparison: Page::EMPTY,
+            comparison_summary: Label::new(),
+            comparison_captions: [Label::new(); LINES],
+            comparison_sides: [Label::new(); 3],
+            history_name: None,
+            choose_again: false,
             deleted: [Deleted::EMPTY; PER_DOMAIN],
-            deleted_labels: [crate::render::Label::new(); PER_DOMAIN],
+            deleted_labels: [Label::new(); PER_DOMAIN],
             deleted_count: 0,
             selected_deleted: 0,
             deleted_scroll: 0,
@@ -139,15 +148,16 @@ impl Workspace {
     pub fn selected_history(&self) -> usize {
         self.selected_history
     }
-    pub fn preview_total(&self) -> usize {
-        self.preview_total
+    pub fn comparison(&self) -> &Page {
+        &self.comparison
     }
-    pub fn preview_truncated(&self) -> bool {
-        self.preview_len < self.preview_total
+    /// The current name and the one of the selected version.
+    pub fn compared_names(&self) -> (&str, Option<&str>) {
+        compared_names(&self.metadata, &self.history_name)
     }
     pub(crate) fn set_deleted_count(&mut self, count: usize) {
         self.deleted_count = count;
-        self.deleted_labels.fill(crate::render::Label::new());
+        self.deleted_labels.fill(Label::new());
         for i in 0..count {
             self.deleted_labels[i] = crate::render::deleted_title(&self.deleted[i]);
         }
@@ -158,20 +168,69 @@ impl Workspace {
     pub fn deleted_scroll(&self) -> usize {
         self.deleted_scroll
     }
-    pub fn preview_scroll(&self) -> usize {
-        self.preview_scroll
-    }
-    pub fn preview(&self) -> Option<&str> {
-        self.preview_complete
-            .then(|| core::str::from_utf8(&self.preview[..self.preview_len]).ok())
-            .flatten()
-    }
-    pub(crate) fn clear_preview(&mut self) {
-        self.preview.fill(0);
-        self.preview_len = 0;
-        self.preview_scroll = 0;
-        self.preview_complete = false;
-        self.preview_total = 0;
+    /// Write the summary, sides and captions of the comparison that was laid out.
+    pub(crate) fn describe_comparison(&mut self, readable: bool) {
+        self.comparison_summary = Label::new();
+        let summary = &mut self.comparison_summary;
+        match self.comparison.differences {
+            _ if !readable => summary.text(UI.compare_unreadable),
+            0 => summary.text(UI.compare_none),
+            1 => summary.text("1 ").text(UI.compare_one),
+            n => summary.number(n as u64).text(" ").text(UI.compare_more),
+        };
+        let page = &self.comparison;
+        self.comparison_sides = [Label::new(); 3];
+        let chosen = self.metadata.and_then(|stat| {
+            let version = stat.history.get(self.selected_history.checked_sub(1)?)?;
+            Some([
+                (UI.compare_current, stat.revision),
+                (UI.compare_proposed, version.revision),
+            ])
+        });
+        for (label, (side, revision)) in self
+            .comparison_sides
+            .iter_mut()
+            .zip(chosen.into_iter().flatten())
+        {
+            label
+                .text(side)
+                .text(" · ")
+                .text(UI.editor_revision)
+                .text(" ")
+                .number(revision);
+        }
+        self.comparison_sides[2]
+            .number((page.top + page.lines().len().min(1)) as u64)
+            .text("-")
+            .number((page.top + page.lines().len()) as u64)
+            .text(" ")
+            .text(UI.editor_of)
+            .text(" ")
+            .number(page.total as u64)
+            .text(" · PgUp/PgDn");
+        let lines = page.lines();
+        for (at, caption) in self.comparison_captions.iter_mut().enumerate() {
+            *caption = Label::new();
+            if let Some(Line::Caption(row)) = lines.get(at) {
+                let kind = match row.kind {
+                    Kind::Same => UI.compare_same,
+                    Kind::Changed => UI.compare_changed,
+                    Kind::Spacing => UI.compare_spacing,
+                    Kind::Unknown => UI.compare_unknown,
+                    Kind::OnlyCurrent => UI.compare_only_current,
+                    Kind::OnlyProposed => UI.compare_only_proposed,
+                };
+                let place = if row.number == 0 {
+                    caption.text(UI.compare_name)
+                } else {
+                    caption
+                        .text(UI.compare_line)
+                        .text(" ")
+                        .number(row.number as u64)
+                };
+                place.text(" · ").text(kind);
+            }
+        }
     }
     pub(crate) fn set_form(&mut self, value: &str) -> bool {
         if value.len() > NAME || value.chars().any(char::is_control) {
@@ -188,4 +247,18 @@ impl Workspace {
                 .windows(self.query_len)
                 .any(|part| part.eq_ignore_ascii_case(&self.query[..self.query_len]))
     }
+}
+
+pub(crate) fn compared_names<'a>(
+    stat: &'a Option<Stat>,
+    name: &'a Option<([u8; NAME], usize)>,
+) -> (&'a str, Option<&'a str>) {
+    let text = |name: &'a [u8], length: usize| {
+        core::str::from_utf8(name.get(..length).unwrap_or_default()).unwrap_or("")
+    };
+    (
+        stat.as_ref()
+            .map_or("", |stat| text(&stat.name, stat.name_length)),
+        name.as_ref().map(|(name, length)| text(name, *length)),
+    )
 }
