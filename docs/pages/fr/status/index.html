@@ -64,7 +64,7 @@
                 <li><a href="/status/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
                 <li><a href="/nl/status/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
                 <li><a href="/de/status/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
-                <li><a href="/fr/status/" lang="fr" hreflang="fr" aria-current="true">✓ Français</a></li>
+                <li><a href="/fr/status/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a></li>
                 <li><a href="/es/status/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
               </ul>
             </details>
@@ -106,6 +106,13 @@
         </ul>
         <p>Ces affirmations décrivent des parcours acceptés séparément, tous mesurés dans la machine virtuelle QEMU. Elles ne signifient pas que tous les composants forment une seule image système complète et prise en charge.</p>
 
+        <h2>Qu’est-ce qui est en cours de test ?</h2>
+        <ul class="status-facts">
+          <li><strong>Récupération après une défaillance</strong><span>Remplacement d’un service réseau défaillant, redémarrage automatique avec une limite et journal des défaillances conservé après un redémarrage. Testés avec des défaillances provoquées délibérément dans une machine virtuelle.</span></li>
+          <li><strong>Clés d’ouverture de session</strong><span>Des bibliothèques pour une puce de sécurité et pour le stockage des enregistrements de données d’ouverture de session, testées sur un ordinateur de développement. Elles ne sont pas reliées à un système en cours d’exécution, et Baryon OS ne peut pas encore ouvrir de session pour un utilisateur.</span></li>
+        </ul>
+        <p>Ces parties sont expérimentales et ne comptent pas comme des résultats acceptés de la feuille de route. <a href="/fr/docs/recovery/">Récupération et fiabilité</a> et <a href="/fr/docs/profiles/">Profils et accessibilité</a> décrivent leurs limites.</p>
+
         <h2>Qu’est-ce qui est conçu mais pas encore démontré ?</h2>
         <ul class="status-facts">
           <li><strong>Orientation du produit</strong><span>Un bureau familier, le modèle de données Matériau, une autorité explicite accordée aux applications et une expérience connectée qui donne la priorité au local ; pas encore démontrés de bout en bout.</span></li>
@@ -113,7 +120,7 @@
         </ul>
 
         <h2>Que reste-t-il à accomplir avant un usage quotidien ?</h2>
-        <p>Les points ouverts comprennent la prise en charge du matériel physique, des tâches de bureau accessibles de bout en bout, les applications du quotidien, l’installation native d’applications, le stockage chiffré sur plusieurs appareils, l’acceptation de l’IA locale, la récupération complète exigée pour publier une version, l’endurance, l’évaluation par des utilisateurs et un circuit de distribution pouvant être maintenu. La matrice de publication contraignante conserve des scénarios normaux et des scénarios d’échec pour chaque tâche du produit.</p>
+        <p>Les points ouverts comprennent la prise en charge du matériel physique, des tâches de bureau accessibles de bout en bout, les applications du quotidien, l’ouverture de session, l’installation sûre du système, l’installation native d’applications, le stockage chiffré sur plusieurs appareils, l’acceptation de l’IA locale, la récupération complète exigée pour publier une version, l’endurance, l’évaluation par des utilisateurs et un circuit de distribution pouvant être maintenu. La matrice de publication contraignante conserve des scénarios normaux et des scénarios d’échec pour chaque tâche du produit.</p>
 
         <h2>Comment vérifier une affirmation sur l’état du projet ?</h2>
         <p>Utilisez les critères fixes pour l’acceptation formelle, le compte rendu de l’état du projet pour l’intégration actuelle et les comptes rendus de vérification pour les preuves liées aux sources. Une compilation réussie, une capture d’écran de prototype ou un test côté hôte répond à une question plus étroite qu’une exécution native dans QEMU, un essai sur du matériel physique ou une évaluation par des personnes.</p>
@@ -149,7 +156,7 @@
         <a href="/status/" lang="en" hreflang="en">English</a>
         <a href="/nl/status/" lang="nl" hreflang="nl">Nederlands</a>
         <a href="/de/status/" lang="de" hreflang="de">Deutsch</a>
-        <a href="/fr/status/" lang="fr" hreflang="fr" aria-current="true">✓ Français</a>
+        <a href="/fr/status/" lang="fr" hreflang="fr" aria-current="true"><span aria-hidden="true">✓ </span>Français</a>
         <a href="/es/status/" lang="es" hreflang="es">Español</a>
         <p>Les traductions sont réalisées et vérifiées par des modèles d’IA distincts. Sauf indication contraire, aucune personne ne les a relues.</p>
       </div>

@@ -45,7 +45,7 @@
         <ul class="nav-list">
           <li><a href="/de/">Übersicht</a></li>
           <li><a href="/de/docs/" aria-current="true">Dokumentation</a></li>
-          <li><a href="/status/">Status</a></li>
+          <li><a href="/de/status/">Status</a></li>
           <li><a href="/de/contribute/">Mitwirken</a></li>
           <li class="nav-search">
             <form class="header-search" role="search" action="/search/" method="get">
@@ -102,6 +102,14 @@
         <h2>Was ist implementiert?</h2>
         <p>Native Sitzungs- und UI-Komponenten sind vorhanden, aber der vollständige erste Start, die Authentifizierung, die Trennung der Schlüssel mehrerer Benutzer und die native Abnahme der Barrierefreiheit sind weiterhin offen. Browser-Prototypen können Interaktionsideen testen; sie belegen weder die Durchsetzung durch den Kernel noch das Verhalten assistiver Technologien im nativen Betriebssystem.</p>
 
+        <h2>Wie weit ist die Anmeldung?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Baryon OS kann noch keinen Benutzer anmelden. Teile der Grundlage sind als Bibliotheken vorhanden, die auf einem Entwicklungsrechner getestet wurden:</p>
+        <ul>
+          <li><strong>Sicherheitschip.</strong> Dieser Code erzeugt einen Anmeldeschlüssel und entsperrt ihn über einen Sicherheitschip (TPM). Ein separater Wiederherstellungsschlüssel öffnet denselben Kontoschlüssel ohne den Chip. Die Tests verwendeten eine Softwareversion des Chips, keinen physischen Chip.</li>
+          <li><strong>Speicherung von Anmeldedatensätzen.</strong> Dieser Code ersetzt einen Satz von Datensätzen in einem Schritt. Die Datensätze enthalten verschlüsselte Schlüssel, kein lesbares Geheimnis.</li>
+        </ul>
+        <p>Diese Teile sind nicht mit einem laufenden System verbunden. Der Anmeldebildschirm, die Verbindung zwischen den Teilen und Tests mit physischen Chips sind weiterhin offen.</p>
+
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Entwurf für Profile und Benutzer <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Anspruch an Gestaltung und Barrierefreiheit <span aria-hidden="true">↗</span></a>
@@ -134,7 +142,7 @@
       <p>Baryon OS <span>·</span> Unabhängige Betriebssystemforschung</p>
       <div>
         <a href="/de/docs/">Dokumentation</a>
-        <a href="/status/">Status</a>
+        <a href="/de/status/">Status</a>
         <a href="/de/contribute/">Mitwirken</a>
         <a href="/search/">Suche</a>
         <a href="https://github.com/BaryonOS/BaryonOS">Quellcode</a>

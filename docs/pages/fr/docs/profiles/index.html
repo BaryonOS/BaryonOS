@@ -45,7 +45,7 @@
         <ul class="nav-list">
           <li><a href="/fr/">Vue d’ensemble</a></li>
           <li><a href="/fr/docs/" aria-current="true">Documentation</a></li>
-          <li><a href="/status/">État</a></li>
+          <li><a href="/fr/status/">État</a></li>
           <li><a href="/fr/contribute/">Contribuer</a></li>
           <li class="nav-search">
             <form class="header-search" role="search" action="/search/" method="get">
@@ -102,6 +102,14 @@
         <h2>Qu’est-ce qui est mis en œuvre ?</h2>
         <p>Des composants natifs de session et d’interface utilisateur existent, mais le premier démarrage complet, l’authentification, la séparation des clés entre plusieurs utilisateurs et l’acceptation de l’accessibilité native restent des points ouverts. Des prototypes dans un navigateur peuvent tester des idées d’interaction ; ils ne démontrent ni l’application des règles par le noyau ni le comportement des technologies d’assistance dans le système d’exploitation natif.</p>
 
+        <h2>Où en est l’ouverture de session ?</h2>
+        <p><strong class="status-mark" data-status="experimental">État : expérimental.</strong> Baryon OS ne peut pas encore ouvrir de session pour un utilisateur. Des parties de la base existent sous forme de bibliothèques, testées sur un ordinateur de développement :</p>
+        <ul>
+          <li><strong>Puce de sécurité.</strong> Ce code crée une clé d’ouverture de session et la déverrouille au moyen d’une puce de sécurité (TPM). Une clé de récupération distincte ouvre la même clé de compte sans la puce. Les tests ont utilisé une version logicielle de la puce, et non une puce physique.</li>
+          <li><strong>Stockage des enregistrements de données d’ouverture de session.</strong> Ce code remplace un ensemble d’enregistrements en une seule étape. Les enregistrements contiennent des clés chiffrées, et non un secret lisible.</li>
+        </ul>
+        <p>Ces parties ne sont pas reliées à un système en cours d’exécution. L’écran d’ouverture de session, la liaison entre les parties et les tests avec des puces physiques restent des points ouverts.</p>
+
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Conception des profils et des utilisateurs <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Ambition de conception et d’accessibilité <span aria-hidden="true">↗</span></a>
@@ -134,7 +142,7 @@
       <p>Baryon OS <span>·</span> Recherche indépendante sur les systèmes d’exploitation</p>
       <div>
         <a href="/fr/docs/">Documentation</a>
-        <a href="/status/">État</a>
+        <a href="/fr/status/">État</a>
         <a href="/fr/contribute/">Contribuer</a>
         <a href="/search/">Recherche</a>
         <a href="https://github.com/BaryonOS/BaryonOS">Code source</a>

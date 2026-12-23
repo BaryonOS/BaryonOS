@@ -45,7 +45,7 @@
         <ul class="nav-list">
           <li><a href="/es/">Visión general</a></li>
           <li><a href="/es/docs/" aria-current="true">Documentación</a></li>
-          <li><a href="/status/">Estado</a></li>
+          <li><a href="/es/status/">Estado</a></li>
           <li><a href="/es/contribute/">Contribuir</a></li>
           <li class="nav-search">
             <form class="header-search" role="search" action="/search/" method="get">
@@ -102,6 +102,14 @@
         <h2>¿Qué está implementado?</h2>
         <p>Existen componentes nativos de sesión y de interfaz de usuario, pero siguen pendientes el primer inicio completo, la autenticación, la separación de claves entre varios usuarios y la aceptación de la accesibilidad nativa. Los prototipos en el navegador pueden poner a prueba ideas de interacción; no demuestran la aplicación de restricciones por parte del kernel ni el comportamiento de la tecnología de apoyo en el sistema operativo nativo.</p>
 
+        <h2>¿En qué punto está el inicio de sesión?</h2>
+        <p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> Baryon OS todavía no puede iniciar la sesión de un usuario. Partes de la base existen como bibliotecas, probadas en un ordenador de desarrollo:</p>
+        <ul>
+          <li><strong>Chip de seguridad.</strong> Este código crea una clave de inicio de sesión y la desbloquea mediante un chip de seguridad (TPM). Una clave de recuperación aparte abre la misma clave de cuenta sin el chip. Las pruebas utilizaron una versión de software del chip, no un chip físico.</li>
+          <li><strong>Almacenamiento de los registros de datos de inicio de sesión.</strong> Este código reemplaza un conjunto de registros en un solo paso. Los registros contienen claves cifradas, no un secreto legible.</li>
+        </ul>
+        <p>Estas partes no están conectadas a un sistema en ejecución. La pantalla de inicio de sesión, la conexión entre las partes y las pruebas con chips físicos siguen pendientes.</p>
+
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Diseño de perfiles y usuarios <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Ambición de diseño y accesibilidad <span aria-hidden="true">↗</span></a>
@@ -134,7 +142,7 @@
       <p>Baryon OS <span>·</span> Investigación independiente sobre sistemas operativos</p>
       <div>
         <a href="/es/docs/">Documentación</a>
-        <a href="/status/">Estado</a>
+        <a href="/es/status/">Estado</a>
         <a href="/es/contribute/">Contribuir</a>
         <a href="/search/">Búsqueda</a>
         <a href="https://github.com/BaryonOS/BaryonOS">Código fuente</a>

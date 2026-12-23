@@ -45,7 +45,7 @@
         <ul class="nav-list">
           <li><a href="/nl/">Overzicht</a></li>
           <li><a href="/nl/docs/" aria-current="true">Documentatie</a></li>
-          <li><a href="/status/">Status</a></li>
+          <li><a href="/nl/status/">Status</a></li>
           <li><a href="/nl/contribute/">Bijdragen</a></li>
           <li class="nav-search">
             <form class="header-search" role="search" action="/search/" method="get">
@@ -92,7 +92,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>Wat hoort er te gebeuren als een systeemdienst uitvalt?</h2>
         <p>In het ontwerp wordt een uitgevallen systeemdienst afzonderlijk vervangen terwijl de rest van het systeem blijft werken. Volledig opnieuw opstarten is het laatste redmiddel. De projecteigenaar heeft dit op 22 december 2026 geaccepteerd als basiseigenschap van de architectuur.</p>
-        <p><strong class="status-mark" data-status="planned">Status: gepland.</strong> De onderstaande regels zijn bindend voor het ontwerp. Het gedeelde herstelmechanisme dat ze beschrijven, is nog niet gebouwd.</p>
+        <p><strong class="status-mark" data-status="planned">Status: gepland als geheel.</strong> De onderstaande regels zijn bindend voor het ontwerp. Een eerste deel van het gedeelde mechanisme bestaat. Dat omvat de netwerkdienst, en de beelddienst samen met de twee diensten die invoer verwerken. De andere systeemdiensten hebben het nog niet.</p>
 
         <h2>Welke regels staan vast?</h2>
         <ul>
@@ -107,6 +107,17 @@
         <h2>Wat als het bureaublad niet start?</h2>
         <p>De geplande herstelomgeving staat los van het bureaublad, de diensten en instellingen daarvan en het opslagvolume van de gebruiker. Ze is ontworpen om dat volume alleen-lezen te openen en om bevestiging te vragen voordat ze iets schrijft, herstelt of wist. Installatie en toegankelijk herstel op ondersteunde hardware staan nog open.</p>
 
+        <h2>Wat wordt er getest?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> Deze onderdelen hebben tests met opzettelijk veroorzaakte storingen in een virtuele machine doorstaan. Ze tellen nog niet mee als geaccepteerde resultaten op de roadmap.</p>
+        <ul>
+          <li><strong>Netwerkdienst.</strong> Een netwerkdienst die door een fout was gestopt, werd vervangen terwijl de bureaubladsessie doorging. Toen de limiet aan het aantal pogingen was bereikt, bleef het netwerk uit en ging de sessie offline verder.</li>
+          <li><strong>Beeld en invoer.</strong> Toen een van de twee invoerdiensten stopte, werd die samen met de beelddienst vervangen. De actieve apps gingen door.</li>
+          <li><strong>Automatisch opnieuw opstarten.</strong> Na een fatale storing of een systeem dat niet meer reageerde, startte de machine uit zichzelf opnieuw op. Toen hetzelfde systeemimage bleef falen, startte de loader een tweede, afzonderlijk ondertekend testimage vanuit het herstelslot. Zonder zo'n image bleef de machine na de volgende storing gestopt. Het testimage was een gewoon bureaublad, niet de geplande herstelomgeving.</li>
+          <li><strong>Storingslogboek.</strong> Het systeem houdt een logboek van storingen in diensten en sessies bij dat na een herstart bewaard blijft. Het logboek bevat hoogstens 40 vermeldingen. Een vermelding legt tijdstippen en de duur van de sessie vast. Ze bevat geen inhoud, bestandsnaam, adres of identiteit van het apparaat of de gebruiker, en er wordt niets vanaf het apparaat verzonden.</li>
+          <li><strong>Apps die niet reageren.</strong> Zo'n app houdt de vervanging van de beelddienst of de start van een sessie niet langer op.</li>
+        </ul>
+        <p>Er zijn bekende beperkingen. Een systeemdienst die blijft draaien maar niet meer reageert, wordt nog niet vervangen. Er is nog geen scherm dat het logboek toont, exporteert of wist. Storingen van apps en updates worden niet vastgelegd. Een storing die de machine stopt, kan in het logboek ontbreken als daarna de stroom wegvalt. Het systeem laat de gebruiker nog niet weten dat een app niet meer reageert. De herstartlimiet en de detectie van een systeem dat niet meer reageert, zijn niet getest op fysieke hardware, waar ze mogelijk niet werken.</p>
+
         <h2>Wat is aangetoond?</h2>
         <p>Afzonderlijke onderdelen hebben hun acceptatiecontroles in een virtuele machine doorstaan:</p>
         <ul>
@@ -119,6 +130,8 @@
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Besluit over herstel van diensten <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Besluit over automatisch opnieuw opstarten <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Besluit over het storingslogboek (voorgesteld) <span aria-hidden="true">↗</span></a>
           <a href="/nl/docs/storage/">Opslag, synchronisatie en NAS <span aria-hidden="true">→</span></a>
           <a href="/nl/docs/packages/">Pakketten en updates <span aria-hidden="true">→</span></a>
           <a href="/nl/docs/progress/">Roadmap en bewijs <span aria-hidden="true">→</span></a>
@@ -148,7 +161,7 @@
       <p>Baryon OS <span>·</span> Onafhankelijk onderzoek naar besturingssystemen</p>
       <div>
         <a href="/nl/docs/">Documentatie</a>
-        <a href="/status/">Status</a>
+        <a href="/nl/status/">Status</a>
         <a href="/nl/contribute/">Bijdragen</a>
         <a href="/search/">Zoeken</a>
         <a href="https://github.com/BaryonOS/BaryonOS">Broncode</a>
