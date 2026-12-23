@@ -618,8 +618,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         changed
     }
+    /// `pid` is the project service from now on; 0 while there is none.
     pub fn connect_projects(&mut self, pid: u64) {
-        self.questions = Some(Questions::new(pid));
+        match &mut self.questions {
+            Some(questions) => questions.replace(pid),
+            None => self.questions = Some(Questions::new(pid)),
+        }
     }
     pub fn questions(&mut self) -> Option<&mut Questions> {
         self.questions.as_mut()

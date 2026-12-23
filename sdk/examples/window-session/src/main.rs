@@ -22,7 +22,7 @@ use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
     app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, STOP_REFUSED},
     apps::MAX_APPS,
-    boot::{AppEnd, Bootstrap, CONTROL},
+    boot::{AppEnd, Bootstrap, ProjectsLink, CONTROL},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
@@ -377,8 +377,9 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
-    if let Some(link) = boot.projects {
-        scene.shell.connect_projects(link.pid);
+    let mut projects = boot.projects.map(|link| link.service);
+    if let Some(service) = projects {
+        scene.shell.connect_projects(service.pid());
     }
     // Both services write to the same endpoint; the sender tells them apart.
     let services = (boot.settings.map(|link| link.reply)).or(boot.projects.map(|link| link.reply));
@@ -479,6 +480,18 @@ fn run() -> ! {
             {
                 clear_chord = ClearChord::default();
                 last_buttons = 0;
+            }
+        };
+    }
+    // The project service ends at a lock, and its question with it.
+    macro_rules! project_service {
+        () => {
+            if let Some(service) = &mut projects {
+                let now = ProjectsLink::service(support::word);
+                if now != *service {
+                    *service = now;
+                    scene.shell.connect_projects(now.pid());
+                }
             }
         };
     }
@@ -989,7 +1002,8 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
-            if boot.projects.is_some_and(|link| link.pid == message.0) {
+            project_service!();
+            if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
@@ -1001,11 +1015,13 @@ fn run() -> ! {
         if boot.settings.is_some() {
             support::put(settings::REPORT, scene.shell.settings_report());
         }
+        project_service!();
         project_question!(None);
-        if let (Some(link), Some(questions)) = (boot.projects, scene.shell.questions()) {
+        let to = projects.and_then(|service| service.send());
+        if let (Some(to), Some(questions)) = (to, scene.shell.questions()) {
             // One attempt for each: this never waits for the service.
             while let Some(message) = questions.outgoing() {
-                match native::send(link.send, &message) {
+                match native::send(to, &message) {
                     Ok(()) => questions.sent(),
                     Err(e) if e.is_again() => break,
                     Err(_) => questions.lost(),

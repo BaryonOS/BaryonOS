@@ -15,7 +15,10 @@ use nieuw_os_document_session::{
 };
 use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
-use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
+use nieuw_os_materiaal_app::{
+    bootstrap::{Bootstrap, Projects},
+    idle, App, Evidence, Observation,
+};
 use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
 use nieuw_os_surface_protocol::client::Session as Surface;
 
@@ -127,6 +130,13 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     support::put(400, u64::from(e.ready));
 }
 
+/// Without a service every request ends at once, and nothing is sent.
+fn project_client(p: Projects) -> byuf_client::Client<NativeTransport> {
+    let nobody = SendEndpoint::from_handle(p.receive.handle());
+    let send = p.service.send().unwrap_or(nobody);
+    byuf_client::Client::new(NativeTransport, p.service.pid(), send, p.receive, POLL)
+}
+
 #[no_mangle]
 pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
@@ -229,14 +239,9 @@ pub extern "C" fn materiaal_main() -> ! {
         config.input_epoch,
     )
     .unwrap_or_else(|_| fail(10));
-    if let Some(p) = config.projects {
-        controller.attach_projects(byuf_client::Client::new(
-            NativeTransport,
-            p.pid,
-            p.send,
-            p.receive,
-            POLL,
-        ));
+    let mut projects = config.projects;
+    if let Some(p) = projects {
+        controller.attach_projects(project_client(p));
     }
     if window_session {
         controller
@@ -274,6 +279,14 @@ pub extern "C" fn materiaal_main() -> ! {
     let mut paused = false;
     loop {
         tick();
+        if let Some(p) = projects.as_mut().filter(|_| !paused) {
+            let service = Projects::service(support::word);
+            if service != p.service {
+                p.service = service;
+                // A failure is on the screen; the open text stays.
+                let _ = app.controller_mut().replace_projects(project_client(*p));
+            }
+        }
         if !paused {
             let _ = if session_preview || window_session {
                 app.step_interactive()

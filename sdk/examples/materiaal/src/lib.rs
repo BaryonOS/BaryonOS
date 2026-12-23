@@ -186,6 +186,10 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     pub fn controller(&self) -> &Controller<'a, V> {
         &self.controller
     }
+    /// To set the controller up once it is in its final memory.
+    pub fn controller_mut(&mut self) -> &mut Controller<'a, V> {
+        &mut self.controller
+    }
     /// An authenticated init request to close this application, independent of
     /// system shutdown. The controller retains dirty work until an explicit
     /// save/discard decision and refuses a competing ordinary save.

@@ -384,18 +384,18 @@ again, and a confirmed save is on the disk already. The epoch is the same number
 at every start of the machine, which is enough while the service starts once
 per start, together with all its clients (5.3).
 
-### 5.3 A client that starts again *[design, not built]*
+### 5.3 A client that starts again *[receivers built, kernel side open]*
 
-No client of the service can start again without a restart of the machine today,
-so nothing here is implemented or tested. The first one that can (a document
-app, or the project service, which ends at every lock and starts again at the
-unlock) follows this form. It holds for every client, because each one is known
-only by its ingress and its process number.
+The first client that can start again without a restart of the machine is the
+project service, which ends at every lock and starts again at the unlock. A
+document app can follow the same form. It holds for every client, because each
+one is known only by its ingress and its process number. The volume service,
+Files and the shell read the words below; no kernel changes them yet, so there
+is no native evidence.
 
-1. **Who says so.** Only the kernel or init. The message arrives on init's
-   ingress, or in a start-up word that only the kernel can write. No client can
-   announce its own successor, and no request names a process number that
-   authority depends on.
+1. **Who says so.** Only the kernel, in three words of the startup page of each
+   receiver, which only the kernel can write. No client can announce its own
+   successor, and no request names a process number that authority depends on.
 2. **First the old process ends.** The kernel has ended it, so its number is
    never used again, and has revoked its send right to the service and the
    service's right to send it replies.
@@ -404,11 +404,28 @@ only by its ingress and its process number.
    (`end_grant`) or restore right (`end_binding`), the requests that still wait
    in its queue, and the handles that the service holds for it. A saved document
    stays saved; an unfinished save did not happen.
-4. **Then the new number is accepted**, together with a new pair of endpoints.
-   Between 3 and 4 the service knows no client in that place and answers nobody
-   there.
+4. **Then the new number is accepted**, together with a new endpoint for the
+   replies. Between 3 and 4 the service knows no client in that place and answers
+   nobody there. The ingress stays: a process that receives keeps its own
+   endpoint, and the new process gets a new right to send to it. So the receiver
+   sleeps on the same endpoints as before, and the first message wakes it.
 5. **The new process starts with nothing.** A document app has no right until
    Files gives one. The project service gets the same domain, and no upload.
+
+| Word | Meaning |
+|---|---|
+| 1000 | the number of the change: odd while the kernel writes, even when it is done, 0 when it never wrote |
+| 1008 | the process number of the project service; 0: nobody |
+| 1016 | the handle to send to it; 0: nobody |
+
+A receiver reads 1000, 1008, 1016 and 1000 again
+([`peer.rs`](../../sdk/runtime/src/peer.rs)). Only an equal and even number
+counts; otherwise the place is empty until the next look. It looks after it
+received a message and before it checks the sender. The kernel writes the words
+before the new process runs, so its first message is never refused. The place
+exists when the ingress is there: word 264 of the volume service, 56 of Files
+and 728 of the shell. While word 1000 is zero, the words of the start (280 and
+272, 696 and 64, 736 and 720) name the process and the handle.
 
 A failure at any step leaves the place empty. A second notice for a number that
 is already gone changes nothing. The service itself may start again only with a
