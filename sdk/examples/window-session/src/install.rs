@@ -8,7 +8,9 @@
 //! A display that is replaced starts this module anew, so it cannot know whether
 //! an earlier one consented. Therefore init answers `Refused` only when no right
 //! was given in this start, and the service answers `Look` during and after the
-//! work with the state of that work, never with a list of drives.
+//! work with the state of that work, never with a list of drives. Init sends
+//! `Refused` once for a consent and once when the service ended without a right,
+//! the last also to a page that started later.
 use install_plan::{
     plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, Refusal,
 };
@@ -66,6 +68,8 @@ pub enum Reason {
     Writer(Failure),
     /// The system gave no right to write.
     Refused,
+    /// The service ended before it got a right.
+    Gone,
     NoAnswer,
 }
 
@@ -345,19 +349,21 @@ impl Installer {
             _ => {}
         }
     }
-    /// Init is certain that the right to write was never given.
+    /// Init is certain that the right to write was never given. Without a consent
+    /// to answer, the service has ended.
     pub fn refused(&mut self) {
-        let asked = matches!(
-            self.screen,
-            Screen::Working(_)
-                | Screen::Stopped {
-                    reason: Reason::NoAnswer,
-                    ..
-                }
-        );
-        if asked && !self.began {
-            self.end(Reason::Refused, Left::Unchanged);
+        if self.began || self.ended {
+            return;
         }
+        let reason = match self.screen {
+            Screen::Working(_)
+            | Screen::Stopped {
+                reason: Reason::NoAnswer,
+                ..
+            } => Reason::Refused,
+            _ => Reason::Gone,
+        };
+        self.end(reason, Left::Unchanged);
     }
     /// Silence does not tell what is on the drive.
     pub fn tick(&mut self, now: u64) {
@@ -408,6 +414,10 @@ impl Installer {
                 }
                 each(Control::Look);
                 each(Control::Back);
+                // Perhaps nobody is there to answer. A slow drive may still do so.
+                if !self.looked && !self.too_many {
+                    each(Control::Restart);
+                }
             }
             Screen::Working(progress) => {
                 // Before the first report there is nothing to stop yet, and the

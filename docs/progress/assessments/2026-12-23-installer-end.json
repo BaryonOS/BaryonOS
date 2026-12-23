@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "4589ba2872ec52bbc6dc6107f4c57c3f2a5e7bea",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/installer-end",
+  "task": "End the installer page when the installing service stops before it got a right",
+  "criteria": [
+    "A04",
+    "U04"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The drive screen looked for drives without end when the service had stopped. A refusal by init without a consent now ends the page with a restart, and the drive screen offers a restart while no list has arrived. Host tests in English and Dutch; the part of init and the native trial belong to the installer workstream."
+}

@@ -550,6 +550,13 @@ fn every_screen() -> Vec<Installer> {
     let mut refused = working();
     refused.refused();
     all.push(refused);
+    let mut looking = Installer::new();
+    act(&mut looking, Control::ChooseDrive);
+    looking.restart_refused();
+    all.push(looking);
+    let mut gone = Installer::new();
+    gone.refused();
+    all.push(gone);
     let mut silent = working();
     silent.tick(99 * SECOND);
     all.push(silent);
@@ -784,7 +791,10 @@ fn a_list_counts_only_when_it_is_complete() {
     hear(&mut installer, Message::Drive(place(500, 1, 2), second));
     hear(&mut installer, Message::Drive(place(500, 1, 2), second));
     assert!(!installer.looked() && installer.drives().next().is_none());
-    assert_eq!(controls(&installer), [Control::Look, Control::Back]);
+    assert_eq!(
+        controls(&installer),
+        [Control::Look, Control::Back, Control::Restart]
+    );
     // A newer list starts over; the rest of the old one does not complete it.
     hear(&mut installer, Message::Drive(place(501, 0, 2), blank()));
     assert!(!installer.looked());
@@ -814,6 +824,38 @@ fn only_a_refusal_before_the_first_answer_says_that_nothing_was_written() {
     work(&mut installer, Stage::Write, 1, 9);
     installer.refused();
     assert!(matches!(installer.screen(), Screen::Working(_)));
+}
+
+#[test]
+fn an_installer_that_ended_before_the_work_never_leaves_a_page_without_a_way_out() {
+    // It never answered, or it ended while the person was choosing.
+    let mut looking = Installer::new();
+    act(&mut looking, Control::ChooseDrive);
+    assert!(matches!(
+        act(&mut looking, Control::Restart),
+        Some(Request::Restart)
+    ));
+    // It also ends with the consent under way: init answers both.
+    let mut crossed = working();
+    crossed.refused();
+    assert_eq!(controls(&crossed), [Control::ToPlan]);
+    for mut installer in [Installer::new(), looking, planned(), crossed] {
+        // Only init knows it.
+        hear(&mut installer, Message::Refused);
+        assert!(!texts(&installer).join(" ").contains(UI.ins_none_written));
+        installer.refused();
+        let all = texts(&installer).join(" ");
+        assert!(all.contains(UI.ins_gone) && all.contains(UI.ins_none_written));
+        assert_eq!(controls(&installer), [Control::Restart]);
+        // A late list does not bring the choice back.
+        list(&mut installer, &[blank()]);
+        assert_eq!(controls(&installer), [Control::Restart]);
+    }
+    // After a report of work it does not count, whatever is on the screen.
+    let mut complete = working();
+    hear(&mut complete, Message::Complete);
+    complete.refused();
+    assert_eq!(complete.screen(), Screen::Complete);
 }
 
 #[test]
@@ -899,9 +941,9 @@ fn a_service_that_does_not_stop_does_not_keep_the_screen() {
 /// Init starts a compositor that broke off again. The service works on.
 #[test]
 fn a_page_that_replaces_another_shows_the_work_that_goes_on() {
+    // Even if init was wrong about its end: a report of work always shows.
     let mut installer = planned();
     installer.refused();
-    assert_eq!(installer.screen(), Screen::Plan);
     work(&mut installer, Stage::Write, 1, 9);
     assert_eq!(controls(&installer), [Control::Stop]);
     hear(&mut installer, Message::Complete);
