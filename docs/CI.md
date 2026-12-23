@@ -101,7 +101,7 @@ No component test or native test case was removed for this change.
 | Python coverage on host-quality | [7.18.0](https://pypi.org/project/coverage/7.18.0/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
 | Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
 | cargo-deny licence gate on host-quality | [0.22.3](https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3), musl release archive with its SHA-256 pinned | `.github/workflows/ci.yml` |
-| Node | [26.15.0 LTS](https://nodejs.org/en/blog/release/v26.15.0) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
+| Node | [26.15.1 LTS](https://nodejs.org/en/blog/release/v26.15.1) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
 | QEMU x86/common/data | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
 | OVMF | `2024.02-2ubuntu0.10` | Same QEMU setup |
 | SeaBIOS | `1.16.3-2` | Same QEMU setup |
