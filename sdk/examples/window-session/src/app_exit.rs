@@ -40,8 +40,6 @@ impl Refusal {
 pub const SESSION_OPEN: [u8; 9] = [18, 0, 0, 0, 0, 0, 0, 0, 0];
 /// `[22, slot]` from the compositor: a person wants this ended app again.
 pub const OPEN_REQUEST: u8 = 22;
-/// In place of a slot: a lock withdraws every request that did not start an app yet.
-pub const OPEN_WITHDRAW: u8 = 255;
 /// `[23, slot, outcome]` from init: 0 it runs, 1 it did not work, 2 too many starts.
 pub const OPEN_ANSWER: u8 = 23;
 pub const CONTROL_TICKS: u64 = 200;
