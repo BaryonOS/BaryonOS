@@ -1618,6 +1618,8 @@ impl State {
             assert_eq!(p.count, 67);
         }
         self.processes[slot] = p;
+        #[cfg(feature = "keyring-lock-core")]
+        system::process_started(slot, pid);
         #[cfg(feature = "native-smp-m3")]
         {
             // Publish every new shared kernel alias before making the task
