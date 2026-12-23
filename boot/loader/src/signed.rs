@@ -672,7 +672,9 @@ fn product(
         product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
         Write as Step,
     };
-    use update_core::trial_tpm::{EVENT_CLOSED, EVENT_OPEN, PCR_ZERO, P_CLOSED, P_OPEN};
+    use update_core::trial_tpm::{
+        EVENT_CLOSED, EVENT_OPEN, EVENT_RECOVERY, PCR_ZERO, P_CLOSED, P_OPEN, P_RECOVERY,
+    };
     struct Serial;
     impl Write for Serial {
         fn write_str(&mut self, text: &str) -> core::fmt::Result {
@@ -866,6 +868,7 @@ fn product(
             let (event, pcr) = match phase {
                 Phase::Open => (EVENT_OPEN, P_OPEN),
                 Phase::Closed => (EVENT_CLOSED, P_CLOSED),
+                Phase::Recovery => (EVENT_RECOVERY, P_RECOVERY),
             };
             let verified = matches!(tpm, Tpm::Ready(a) if a.identity == Identity::Verified);
             // The extend is outside the proven session, so only an authenticated

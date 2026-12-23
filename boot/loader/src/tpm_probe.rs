@@ -284,7 +284,7 @@ struct Event {
     data: [u8; 22],
 }
 
-/// `HashLogExtendEvent(13, event)`, `EVENT_OPEN` or `EVENT_CLOSED`: firmware
+/// `HashLogExtendEvent(13, event)`, one of the `EVENT_*`: firmware
 /// hashes the event string in every active bank and logs it (U2; the HAUTH
 /// loader reads every active bank back).
 #[cfg(any(feature = "tpm-hauth-verify-test", feature = "product-boot-test"))]

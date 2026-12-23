@@ -45,6 +45,13 @@ fn phase_values() {
     assert_eq!(DIGEST_SEAL, sha(&[EVENT_SEAL]));
     assert_eq!(P_OPEN, extend(PCR_ZERO, EVENT_OPEN));
     assert_eq!(P_CLOSED, extend(PCR_ZERO, EVENT_CLOSED));
+    assert_eq!(P_RECOVERY, extend(PCR_ZERO, EVENT_RECOVERY));
+    assert_eq!(P_INSTALL, extend(PCR_ZERO, EVENT_INSTALL));
+    // Neither start can use what is bound to the other phases or to the loader.
+    for own in [P_RECOVERY, P_INSTALL] {
+        assert!(![PCR_ZERO, P_OPEN, P_CLOSED].contains(&own));
+    }
+    assert_ne!(P_RECOVERY, P_INSTALL);
     // The kernel's SEAL must close the CONFIRM window.
     assert_ne!(extend(P_OPEN, EVENT_SEAL), P_OPEN);
     assert_ne!(P_OPEN, P_CLOSED);
