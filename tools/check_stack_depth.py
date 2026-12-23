@@ -33,6 +33,7 @@ UNREACHABLE = {
 
 HEAD = re.compile(r"^([0-9a-f]+) <(.*)>:$")
 PROBE = re.compile(r"\bsub\s+\$0x([0-9a-f]+),%r11|\blea\s+-0x([0-9a-f]+)\(%rsp\),%r11")
+LOOP = re.compile(r"\bcmp\s+%r11,%rsp$")
 FRAME = re.compile(r"\bsub\s+\$0x([0-9a-f]{1,8}),%rsp$")
 # -128 fits in one byte and 128 does not, so 128 bytes are taken by adding -128.
 SMALL = re.compile(r"\badd\s+\$0xffffffffffffff80,%rsp$")
@@ -43,10 +44,10 @@ PAGE = 0x1000
 def parse(listing: str) -> tuple[dict, dict, dict, int]:
     """Names, frame sizes and direct calls by address, and the indirect calls."""
     names, frames, calls = {}, {}, {}
-    current, probing, copied, indirect = None, False, False, 0
+    current, probing, copied, known, indirect = None, False, False, False, 0
     for line in listing.splitlines():
         if match := HEAD.match(line):
-            current, probing = int(match[1], 16), False
+            current, probing, known = int(match[1], 16), False, False
             names[current], frames[current], calls[current] = match[2], 8, set()
             continue
         if current is None:
@@ -57,7 +58,9 @@ def parse(listing: str) -> tuple[dict, dict, dict, int]:
         if (match := PROBE.search(line)) and (after or match[2]):
             # The loop below it moves the stack pointer one page at a time.
             frames[current] += int(match[1] or match[2], 16)
-            probing = True
+            probing = known = True
+        elif LOOP.search(line) and not known:
+            raise ValueError(f"{names[current]}: a stack loop of unknown size; teach PROBE its form")
         elif match := FRAME.search(line):
             if probing and int(match[1], 16) == PAGE:
                 probing = False

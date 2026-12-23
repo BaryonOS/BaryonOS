@@ -38,6 +38,12 @@ class StackDepthTest(unittest.TestCase):
             found = self.depth(function(0x10, "f", "mov    %rax,%r11", f"sub    ${value},%r11"))
             self.assertEqual(found[0], 8)
 
+    def test_a_loop_of_unknown_size_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "f: a stack loop of unknown size"):
+            self.depth(
+                function(0x10, "f", "sub    $0x1000,%rsp", "cmp    %r11,%rsp", "sub    $0x8,%rsp")
+            )
+
     def test_pages_without_a_loop_all_count(self):
         found = self.depth(function(0x10, "f", *["sub    $0x1000,%rsp"] * 3))
         self.assertEqual(found[0], 8 + 0x3000)
