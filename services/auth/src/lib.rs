@@ -146,7 +146,7 @@ pub enum Step {
     /// Stop an unlock chain that still runs, ask init for 0x92 LOCK, then call
     /// [`Service::lock_done`].
     Lock,
-    /// Make a recovery key, then call [`Service::offered`].
+    /// Make a recovery key, then call [`Service::offered`] or [`Service::trial_start`].
     Draw,
     /// The person has copied `key`. Create the account and its wrapped key in one
     /// atomic commit (nothing partial on exit, cancel or power loss), then call
@@ -497,6 +497,13 @@ impl Service {
         };
         let text = draft.key.insert(key).encode();
         Some(self.reply(op, id, GRANTED, now, &text[..]))
+    }
+
+    /// The other outcome of [`Step::Draw`]: a trial start makes no account.
+    pub fn trial_start(&mut self, now: u64) -> Option<[u8; SIZE]> {
+        let (op, id) = self.pending.take_if(|(op, _)| *op == ENROL)?;
+        self.draft = None;
+        Some(self.reply(op, id, UNAVAILABLE, now, &[TRIAL_START]))
     }
 
     /// Whether a recovery key waits for its copy.

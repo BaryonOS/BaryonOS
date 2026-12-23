@@ -67,9 +67,26 @@ request, not as a commit.
 7. **A sign-in needs a TPM that the loader verified.** Every other class starts
    the limited state of ADR-B03-PRODUCT-TPM. A sign-in without a TPM is not
    decided here.
-   An account is made, and opens with its password, only while PCR 13 holds the
-   value of an ordinary start or of a trial start (`Branch::pcr13`). Any other
-   start, also one for recovery or the installer, needs a value of its own there.
+   An account is made only in an ordinary start. It opens with its password in an
+   ordinary start and in a trial start, before and after the kernel confirms the
+   trial: PCR 13 then holds one of three values (`Branch::pcr13`). First use signs an
+   approval of each, because the first start after an update is a trial. Any other
+   start, also one for recovery or the installer, needs a value of its own there. The
+   loader does not give one yet: it hands a recovery image the value of an ordinary
+   start (`crates/update-core/src/trial.rs`). Until it does, no recovery image may have
+   the TPM call of this service.
+   Whoever later signs an approval for a state signs all three branches of that state
+   and stores them in the same write. Approvals of another state stay beside them until
+   the counter revokes them (ADR-O2-RECOVERY-20261210, item 4). The records of an
+   account are one object, so no power cut leaves a part of them.
+   The kernel can confirm a trial during a sign-in: it ends the running operation of
+   the TPM, or the approval no longer fits. The service then reads PCR 13 again, and
+   tries once more only when that went from the value of a trial start to the third one
+   and nothing withdrew the sign-in. Once the TPM gave its verdict on the password, the kernel lets
+   that operation end first, so one wrong password costs one try of the TPM. It can
+   cost two when the TPM also stops answering, or the operation runs out of time, at
+   that moment. When the kernel ends the first read of PCR 13, the service
+   cannot know what the value was: the screen gets `LOCKED`, and the person tries again.
 8. **The recovery key is shown once**, at first use, on the screen only. It is
    not spoken unless the person asks, never copied, and never part of a capture
    of the screen: an image that can capture the screen shows no recovery key
@@ -160,6 +177,7 @@ For first use and the list (section 4):
 | `LOCKED` or `UNAVAILABLE` to `CONFIRM` | `Rejected`: read the list again. The key is of no use any more |
 | `LOCKED` to `ENROL` | `Rejected`: a lock came before the key |
 | `UNAVAILABLE` to `ENROL` | `Unavailable` |
+| `UNAVAILABLE` to `ENROL`, with the byte 1 (`TRIAL_START`) | an update is being tried: an account can be made after a restart. Until the screen has a value for it, `Unavailable` |
 | `UNAVAILABLE` to `LIST` | not read; the service reads the disk again after this answer, so another request can succeed |
 | `BUSY` to `LIST` | nothing yet: the disk is being read, and the adapter asks again |
 
@@ -233,7 +251,9 @@ found them empty. A place that cannot be read is answered as a failure of the
 list, never as an empty list: the epoch index of an account whose records were not
 read would look free, and an enrolment would replace it.
 
-1. The screen sends a name and a password. The service keeps both in memory,
+1. The screen sends a name and a password. In a trial start the service refuses here,
+   before it shows a key: a release that is not confirmed yet makes no lasting
+   records. Otherwise the service keeps both in memory,
    makes the recovery key and answers with it as text: 32 symbols in 8 groups
    of 4, 39 bytes with the 7 hyphens. The symbols are the digits and the capital
    letters without I, L, O and U. The TPM and the disk are not touched yet.
@@ -397,6 +417,23 @@ those of a password; the key has 128 random bits, so that count is not what prot
 It only signs in: it sets no new password and changes no record. The state of the boot
 is not checked on this way, which is why it also works after the TPM or the firmware
 changed.
+
+**Rules for later changes of the records.** They keep room for several users,
+administrators and companies without a change of the format now.
+
+1. Whoever changes the format of any of the four records also raises the version of the
+   set (`services/keyring/src/o2/side.rs`). Only then does an older release, for example
+   after a failed update, see records that are newer and leave them alone. Otherwise it
+   takes them for damaged.
+2. The one recovery record of an account holds the personal recovery key and never a key
+   of a company: whoever has that key opens the personal files too. Recovery by a company
+   belongs to the key of its own storage area.
+3. The account number is local to the computer. It is no staff number and no identity on
+   a network. A link to an organisation is a separate, signed record.
+4. An account without a role, or with one that cannot be read, is an ordinary user. The
+   fields of the records are not authenticated, so a role never stands in them alone: it
+   needs a value that is bound to a key or to the TPM. No role opens the files of another
+   account.
 
 ## 7. Not decided here
 

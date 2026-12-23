@@ -248,6 +248,7 @@ catalog! {
     focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
+    size_window: "Size · Alt+F8", "Grootte · Alt+F8";
     resume_work: "OPEN WINDOWS", "OPEN VENSTERS";
     find_window: "Search open windows", "Zoek in open vensters";
     no_matching_window: "No matching windows", "Geen passende vensters";
@@ -334,6 +335,8 @@ catalog! {
     downloads: "Downloads", "Downloads";
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
+    size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
+    size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
     quantum_run: "Run local quantum simulation", "Lokale quantumsimulatie starten";
     quantum_running: "Quantum simulation started", "Quantumsimulatie gestart";
     quantum_busy: "Quantum simulation already running", "Quantumsimulatie loopt al";
@@ -598,7 +601,7 @@ catalog! {
     sheets_empty: "Open a .csv file from Files.", "Open een .csv-bestand vanuit Bestanden.";
     sheets_no_table: "Not a CSV table. Not opened.", "Geen CSV-tabel. Niet geopend.";
     sheets_reopen: "Open it again from Files.", "Open het opnieuw vanuit Bestanden.";
-    sheets_keep: "Keep my text open", "Keep my text open";
+    sheets_keep: "Keep my text open", "Mijn tekst open houden";
     sheets_error: "#ERROR", "#FOUT";
     sheets_refused: "Refused", "Geweigerd";
     sheets_header_in_use: "delete the data rows first", "verwijder eerst de rijen";
@@ -611,13 +614,13 @@ catalog! {
     sheets_last_column: "the last column stays", "de laatste kolom blijft";
     sheets_too_wide: "number too wide for the cell", "getal te breed voor de cel";
     sheets_out_of_memory: "out of memory", "onvoldoende geheugen";
-    sheets_no_undo: "This change cannot be undone.", "This change cannot be undone.";
+    sheets_no_undo: "This change cannot be undone.", "Dit kan niet ongedaan worden gemaakt.";
     sheets_not_allowed: "not allowed", "niet toegestaan";
     sheets_insert_row: "Insert row", "Rij invoegen";
     sheets_insert_column: "Insert column", "Kolom invoegen";
     sheets_delete_row: "Delete row", "Rij verwijderen";
     sheets_delete_column: "Delete column", "Kolom verwijderen";
-    sheets_read_new: "Discard and read new version", "Discard and read new version";
+    sheets_read_new: "Discard and read new version", "Verwerpen en nieuwe lezen";
     sheets_add_row: "Empty table. Insert adds a row.", "Lege tabel. Insert voegt een rij toe.";
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";

@@ -879,6 +879,16 @@ impl<'a, T: Transport> Controller<'a, T> {
     /// Old PEEK/ACK work belongs to the old endpoint pair and must be closed by
     /// the adapter, never resent to the newly bound service.
     pub fn rebind_input(&mut self, new_epoch: u64) -> Result<(), Error> {
+        self.resize_input(new_epoch)?;
+        self.awaiting_input = true;
+        if self.sound() {
+            self.status = Status::InputLost;
+        }
+        Ok(())
+    }
+    /// The same endpoints under a later epoch, for another window size. The queue keeps
+    /// what was typed, so nothing is lost and the status stays.
+    pub fn resize_input(&mut self, new_epoch: u64) -> Result<(), Error> {
         if new_epoch == 0 || new_epoch == self.input_epoch {
             return Err(Error::InputEpoch);
         }
@@ -894,10 +904,6 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.focus_generation = 0;
         self.end_press();
         self.cursor = None;
-        self.awaiting_input = true;
-        if self.sound() {
-            self.status = Status::InputLost;
-        }
         self.invalidate()
     }
     /// Pointer left the assigned surface or its pointer stream was cancelled.
