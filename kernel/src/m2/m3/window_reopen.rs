@@ -55,8 +55,10 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     if installer::installing() || r.presentation_retired || r.group_end.is_some() || !whole {
         return Err(-9);
     }
-    // The old process is not cleaned up yet, or the screen has not read the last start.
+    // The old process is not cleaned up yet, or the screen has not read its startup page
+    // (word 472 is 1 afterwards) or the last start.
     if r.app_ends[place] == 0
+        || word(s, COMP, 472) != 1
         || s.processes[slot].status != Status::Dead
         || word(s, COMP, STARTED + 56) != 0
     {
@@ -106,6 +108,15 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     state.input_epoch = input_epoch;
     state.app_pids[place] = pid;
     state.app_ends[place] = 0;
+    #[cfg(any(
+        feature = "native-window-session-probe",
+        feature = "native-session-route",
+        feature = "session-xhci-hid"
+    ))]
+    if let Some(seen) = state.app_generations.get_mut(place) {
+        *seen = u64::MAX;
+        state.input_progress[place] = [u64::MAX; 2];
+    }
     state.app_process[place] = process;
     state.app_control[place] = init_control;
     state.app_replies[place] = replies.map(|(_, reply)| reply);
