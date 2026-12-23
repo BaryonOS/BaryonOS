@@ -518,17 +518,23 @@ fn with_window(mode: EditMode, check: fn(&Rc<RefCell<Host>>, &mut Controller<'_,
     };
     check(&host, &mut controller(&host, mode, buffers));
 }
+fn activate(ui: &mut Controller<'_, Port>, id: SemanticId) -> Result<(), Error> {
+    ui.activate_semantic(id, ui.view().generation)
+}
 fn refuse(host: &Rc<RefCell<Host>>, reason: VolumeStatus) -> Status {
     host.borrow_mut().refuse_all = Some(reason);
     Status::Failed(Error::Storage(StorageError::Service(reason)))
 }
 fn tab(ui: &mut Controller<'_, Port>, epoch: u64, sequence: u64) -> Focus {
+    key(ui, epoch, sequence, PhysicalKey::Tab)
+}
+fn key(ui: &mut Controller<'_, Port>, epoch: u64, sequence: u64, key: PhysicalKey) -> Focus {
     ui.deliver(InputEnvelope {
         epoch,
         sequence,
         generation: 1,
         event: Event::Key(KeyboardEvent {
-            key: PhysicalKey::Tab,
+            key,
             action: KeyAction::Press,
             modifiers: KeyboardModifiers::default(),
         }),
@@ -541,6 +547,9 @@ fn tab(ui: &mut Controller<'_, Port>, epoch: u64, sequence: u64) -> Focus {
 fn the_reason_of_an_unusable_disk_is_always_the_last_one() {
     run_scenario(|| {
         with_window(EditMode::ReadWrite, |host, ui| {
+            // A document that was open does not come back over the reason.
+            ui.open(0).unwrap();
+            ui.request_back().unwrap();
             let read = refuse(host, VolumeStatus::Io);
             assert!(ui.refresh().is_err());
             // A new connection of the input keeps it.
@@ -564,6 +573,14 @@ fn rows_of_a_refused_list_cannot_be_reached() {
             refuse(host, VolumeStatus::Io);
             assert!(ui.refresh().is_err());
             assert!((12..30).all(|n| !matches!(tab(ui, INPUT_EPOCH, n), Focus::Object(_))));
+            // Also when the disk answers again: nobody saw which row this is.
+            host.borrow_mut().refuse_all = None;
+            assert!(ui.view().objects.is_empty());
+            assert!(activate(ui, SemanticId::Object(0)).is_err());
+            assert!((30..40).any(|n| tab(ui, INPUT_EPOCH, n) == Focus::Search));
+            key(ui, INPUT_EPOCH, 40, PhysicalKey::Enter);
+            assert_eq!(ui.view().screen, Screen::Material);
+            assert!(ui.document().draft().is_none());
         })
     });
 }
@@ -579,6 +596,17 @@ fn a_window_that_may_only_read_also_forgets_the_reason() {
             ui.refresh().unwrap();
             assert_eq!(ui.view().status, Status::ReadOnly);
             assert!(!ui.view().editable);
+            // As long as it holds, it is not forgotten.
+            let foreign = refuse(host, VolumeStatus::Foreign);
+            assert!(ui.refresh().is_err());
+            ui.rebind_input(99).unwrap();
+            tab(ui, 99, 1);
+            assert_eq!(ui.view().status, foreign);
+            let gone = refuse(host, VolumeStatus::NoDevice);
+            for _ in 0..2 {
+                assert!(ui.refresh().is_err());
+                assert_eq!(ui.view().status, gone);
+            }
         })
     });
 }
@@ -618,8 +646,46 @@ fn nobody_is_told_to_restart_while_text_is_not_saved() {
                 failed(StorageError::Service(VolumeStatus::Quarantined))
             );
             assert_eq!(told, failed(StorageError::Closed));
+            // Once the text is given up, a restart is the way on.
+            assert!(ui.save().is_err());
+            assert_eq!(status_label(ui.view().status), told);
+            ui.request_back().unwrap();
+            let _ = activate(ui, SemanticId::Discard);
+            for _ in 0..2 {
+                let _ = ui.refresh();
+                assert_eq!(ui.view().screen, Screen::Material);
+                assert!(!ui.view().editable && ui.view().focus != Focus::New);
+                assert_eq!(
+                    status_label(ui.view().status),
+                    failed(StorageError::Service(VolumeStatus::Quarantined))
+                );
+            }
         })
     });
+}
+
+#[test]
+fn a_service_that_stops_later_offers_nothing_that_writes() {
+    run_scenario(|| with_window(EditMode::ReadWrite, stops));
+    run_scenario(|| with_window(EditMode::ReadWrite, stops_after_open));
+}
+fn stops_after_open(host: &Rc<RefCell<Host>>, ui: &mut Controller<'_, Port>) {
+    ui.open(0).unwrap();
+    ui.request_back().unwrap();
+    stops(host, ui);
+}
+fn stops(host: &Rc<RefCell<Host>>, ui: &mut Controller<'_, Port>) {
+    ui.refresh().unwrap();
+    let root = host.borrow().request_root;
+    host.borrow_mut().engine.revoke(2, root).unwrap();
+    for _ in 0..2 {
+        assert!(ui.refresh().is_err());
+        assert!(!ui.view().editable && ui.view().focus != Focus::New);
+        assert_eq!(
+            ui.view().status,
+            Status::Failed(Error::Storage(StorageError::Closed))
+        );
+    }
 }
 
 fn failed(error: StorageError) -> &'static str {

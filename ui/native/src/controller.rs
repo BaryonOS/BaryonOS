@@ -376,12 +376,15 @@ pub struct Controller<'a, T> {
     desktop: Option<crate::desktop::Desktop>,
     document: DocumentSession<'a, T>,
     editable: bool,
+    /// The window may never write, whatever the disk says.
+    read_only: bool,
     viewport: Viewport,
     screen: Screen,
     tool: DocumentTool,
     focus: Focus,
     status: Status,
-    /// Ready or ReadOnly: what a cleared search notice returns to.
+    /// Ready, ReadOnly or why the disk cannot be used: what a cleared notice
+    /// returns to.
     idle_status: Status,
     objects: [ListEntry; PER_DOMAIN],
     unfiltered: [ListEntry; PER_DOMAIN],
@@ -444,6 +447,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             desktop: None,
             document,
             editable: mode == EditMode::ReadWrite,
+            read_only: mode != EditMode::ReadWrite,
             viewport,
             screen: Screen::Material,
             tool: DocumentTool::Write,
@@ -574,23 +578,25 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.focus = Focus::Save;
             }
         }
+        let restart = matches!(
+            error,
+            Error::Storage(StorageError::Service(
+                volume_core::Status::RemountRefused | volume_core::Status::Quarantined
+            ))
+        );
+        if restart {
+            // The session closes with this answer, so no later one says it.
+            self.idle_status = Status::Failed(error);
+        }
+        let closed = Error::Storage(StorageError::Closed);
         self.status = match self.idle_status {
             _ if self.document.is_uncertain() => {
                 Status::Failed(Error::Storage(StorageError::Uncertain))
             }
+            // A restart would lose this text.
+            _ if self.document.is_dirty() && (restart || error == closed) => Status::Failed(closed),
             // The session closes after some of these answers: keep the reason.
-            Status::Failed(_) if error == Error::Storage(StorageError::Closed) => self.idle_status,
-            // Their sentence says to restart; that would lose this text.
-            _ if self.document.is_dirty()
-                && matches!(
-                    error,
-                    Error::Storage(StorageError::Service(
-                        volume_core::Status::RemountRefused | volume_core::Status::Quarantined
-                    ))
-                ) =>
-            {
-                Status::Failed(Error::Storage(StorageError::Closed))
-            }
+            Status::Failed(_) if error == closed => self.idle_status,
             _ => Status::Failed(error),
         };
         // A repaint or a local name filter must not revive pre-error metadata.
@@ -891,11 +897,12 @@ impl<'a, T: Transport> Controller<'a, T> {
             Ok(count) => {
                 if matches!(self.idle_status, Status::Failed(_)) {
                     // The volume opened after all.
-                    self.editable = true;
-                    self.idle_status = Status::Ready;
-                    self.status = Status::Ready;
-                } else if matches!(self.status, Status::Failed(Error::Storage(e)) if unusable(e)) {
-                    // The same in a window that may only read.
+                    self.editable = !self.read_only;
+                    self.idle_status = if self.read_only {
+                        Status::ReadOnly
+                    } else {
+                        Status::Ready
+                    };
                     self.status = self.idle_status;
                 }
                 self.unfiltered = objects;
@@ -911,26 +918,25 @@ impl<'a, T: Transport> Controller<'a, T> {
                     // The rows may be those of the filter before this one.
                     self.forget_library();
                 }
-                let first = !self.list_loaded && self.document.draft().is_none();
-                self.list_loaded = false;
-                let silent = first && silent(error);
-                let writes = self.editable || matches!(self.idle_status, Status::Failed(_));
-                let unusable = writes && (silent || unusable(error));
+                // What is not shown can also not be opened or deleted.
+                self.forget_rows();
+                let silent = silent(error);
+                let unusable = !self.document.is_dirty() && (silent || unusable(error));
                 let error = self.failed(Error::Storage(error));
                 if unusable {
                     // Offer nothing that writes, and keep saying why.
                     self.editable = false;
-                    if !matches!(self.idle_status, Status::Failed(_)) || !silent {
-                        self.idle_status = Status::Failed(if silent {
-                            Error::Storage(StorageError::Closed)
-                        } else {
-                            error
-                        });
+                    if !silent {
+                        self.idle_status = Status::Failed(error);
+                    } else if !matches!(self.idle_status, Status::Failed(_)) {
+                        self.idle_status = Status::Failed(Error::Storage(StorageError::Closed));
                     }
                     self.status = self.idle_status;
-                    if self.focus == Focus::New {
-                        self.focus = Focus::Refresh;
-                    }
+                }
+                if matches!(self.focus, Focus::Object(_) | Focus::Previous | Focus::Next)
+                    || (self.focus == Focus::New && !self.editable)
+                {
+                    self.focus = Focus::Refresh;
                 }
                 Err(error)
             }
@@ -1079,6 +1085,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.focus = Focus::Refresh;
             self.end_press();
         }
+        self.forget_rows();
+    }
+    fn forget_rows(&mut self) {
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
         self.unfiltered.fill(ListEntry::EMPTY);
@@ -2957,7 +2966,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 stops.add(Focus::Filter, true);
                 let actions = layout.file_actions(self.view());
                 for i in 0..self.object_count {
-                    stops.add(Focus::Object(i), self.list_loaded);
+                    stops.add(Focus::Object(i), true);
                     for action in actions.iter().flatten() {
                         stops.add(action.focus, action.after == i);
                     }
@@ -3544,7 +3553,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             if self.sound() {
                 self.status = if self.document.is_dirty() {
                     Status::Dirty
-                } else if self.document.draft().is_some() {
+                } else if self.document.draft().is_some() && self.screen != Screen::Material {
                     Status::Opened
                 } else {
                     self.idle_status
