@@ -15,6 +15,11 @@ const SCRIPT: [PhysicalKey; 11] = {
 };
 const BODY: (u32, u32) = (320, 484);
 
+/// As deep as the engine goes. Must match FORMULA in tools/run_table_editor.py.
+fn formula() -> String {
+    format!("={}12{}", "sum(".repeat(32), ")".repeat(32))
+}
+
 fn body(editor: &Editor) -> Vec<u8> {
     let frame = Frame::new(editor, BODY.0, BODY.1, 1);
     let mut out = Vec::with_capacity((BODY.0 * BODY.1 * 3) as usize);
@@ -47,9 +52,45 @@ fn smoke_script_oracles() {
     assert_eq!((editor.draft(), editor.refusal()), (None, None));
     let edited = body(&editor);
     assert_ne!(initial, edited);
+    for ch in formula().chars() {
+        use PhysicalKey::*;
+        let (key, left_shift) = match ch {
+            '=' => (Equal, false),
+            's' => (S, false),
+            'u' => (U, false),
+            'm' => (M, false),
+            '1' => (Digit1, false),
+            '2' => (Digit2, false),
+            '(' => (Digit9, true),
+            _ => (Digit0, true),
+        };
+        editor.key(KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_shift,
+                ..KeyboardModifiers::default()
+            },
+        });
+    }
+    editor.key(KeyboardEvent {
+        key: PhysicalKey::Enter,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers::default(),
+    });
+    assert_eq!((editor.edits(), editor.refusals()), (3, 1));
+    assert_eq!(editor.cursor(), (3, 2));
+    assert_eq!(editor.table().cell(3, 2), Some(formula().as_str()));
+    let deepest = body(&editor);
+    // Below the line that shows the formula, the grid is that of a plain 12.
+    editor.set(3, 2, "=12").unwrap();
+    let grid = (BODY.0 * 24 * 3) as usize;
+    assert_eq!(deepest[grid..], body(&editor)[grid..]);
+    assert_ne!(deepest[grid..], edited[grid..]);
     if let Some(directory) = std::env::var_os("OS_TABLE_FIXTURE_DIRECTORY") {
         let directory = std::path::PathBuf::from(directory);
         std::fs::write(directory.join("initial.rgb"), &initial).unwrap();
         std::fs::write(directory.join("edited.rgb"), &edited).unwrap();
+        std::fs::write(directory.join("formula.rgb"), &deepest).unwrap();
     }
 }

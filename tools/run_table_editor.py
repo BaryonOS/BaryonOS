@@ -5,7 +5,9 @@ Boots the window-session probe built with NOS_FORMAT_APP=table-editor, compares
 the app body with a host oracle of the built-in sample table, focuses the slot
 with F6, types a fixed key script (one accepted number edit, one refused
 non-number, Escape, Insert row), waits for the kernel's slot snapshot to show
-exactly that outcome and compares the edited body, then shuts down with F10.
+exactly that outcome and compares the edited body. Then it types a formula with
+the deepest nesting, which needs the most process stack, and compares its result.
+F10 shuts down.
 A pass needs real kernel markers and raw QEMU exit 33. The oracle is rendered
 on the host by the same crate's view code, so the comparison proves native
 execution, keyboard delivery and pixel transport, not an independent font or
@@ -36,6 +38,9 @@ MANIFEST = ROOT / "sdk/examples/table-editor/Cargo.toml"
 READONLY_BUDGET = 512 * 1024
 # Must match SCRIPT in sdk/examples/table-editor/tests/native_fixture.rs.
 SCRIPT = ("down", "down", "right", "1", "2", "ret", "right", "x", "ret", "esc", "insert")
+# Must match formula() there: as deep as the formula engine goes.
+FORMULA = "=" + "sum(" * 32 + "12" + ")" * 32
+CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0")}
 # Kernel snapshot names are the calculator slot's; the table editor writes:
 # EVALUATIONS=edits, FAILURES=refusals, CURRENT/CARET=cursor row/column,
 # ACTIVE=draft open, ANSWER_LOW/ANSWER_HIGH=rows/columns.
@@ -74,12 +79,12 @@ def generate_oracle(directory: Path, deadline: float) -> dict:
         raise ValueError("Table-editor host oracle failed: " + str(directory))
     size = CALCULATOR_BODY[2] * CALCULATOR_BODY[3] * 3
     frames = {}
-    for name in ("initial", "edited"):
+    for name in ("initial", "edited", "formula"):
         path = private_path(directory / f"{name}.rgb", regular=True)
         frames[name] = path.read_bytes()
         if len(frames[name]) != size:
             raise ValueError("Wrong table-editor oracle size")
-    if frames["initial"] == frames["edited"]:
+    if len(set(frames.values())) != 3:
         raise ValueError("Oracle frames do not differ")
     return dict(command=command, exit=result.returncode, frames=frames,
                 sha256={name: sha256(directory / f"{name}.rgb") for name in frames})
@@ -118,7 +123,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
     created = False
     report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
-                  body=list(CALCULATOR_BODY), script=list(SCRIPT), expected=EXPECTED,
+                  body=list(CALCULATOR_BODY), script=list(SCRIPT), formula=FORMULA, expected=EXPECTED,
                   run_directory=build_reference(directory, BUILD),
                   scope="Built-in sample table drawn and edited by keyboard in the ring-3 table editor "
                         "in the calculator app slot; no save/reopen, conflict, I/O-error, recovery or "
@@ -148,6 +153,15 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         while not predicate(serial(directory / "serial.txt")):
             check_wait(process, deadline, name)
             time.sleep(0.05)
+
+    def send(*codes: str) -> None:
+        raw = serial(directory / "serial.txt")
+        keys = last_number(raw, "WINDOW:CALCULATOR:KEYS") + 2 * len(codes)
+        acks = last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") + 2 * len(codes)
+        control.command("send-key", {"keys": [{"type": "qcode", "data": code} for code in codes], "hold-time": 1})
+        # Press and release both reach and are acknowledged by the app before the next key.
+        wait_serial("+".join(codes), lambda raw: last_number(raw, "WINDOW:CALCULATOR:KEYS") >= keys
+                    and last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") >= acks)
 
     try:
         directory = private_path(directory)
@@ -205,14 +219,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f6"}], "hold-time": 1})
             wait_serial("F6 focus", lambda raw: (snapshots(raw, "COMPOSITOR") or [{}])[-1].get("FOCUSED") == 1)
             for key in SCRIPT:
-                raw = serial(directory / "serial.txt")
-                keys = last_number(raw, "WINDOW:CALCULATOR:KEYS")
-                acks = last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS")
-                control.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 1})
-                # Press and release both reach and are acknowledged by the app before the next key.
-                wait_serial(key, lambda raw: last_number(raw, "WINDOW:CALCULATOR:KEYS") >= keys + 2
-                            and last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") >= acks + 2)
+                send(key)
             report["edited"] = wait_frame("edited", lambda s: outcome(s) == EXPECTED)
+            for character in FORMULA:
+                send(*CHORDS.get(character, (character,)))
+            send("ret")
+            report["formula_frame"] = wait_frame("formula", lambda s: outcome(s) == {**EXPECTED, "EVALUATIONS": 3})
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=remaining(deadline))
             raw = serial(directory / "serial.txt")

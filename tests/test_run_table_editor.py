@@ -96,6 +96,11 @@ class SmokeContract(unittest.TestCase):
         self.assertEqual(int(body[1]), len(table.SCRIPT))
         self.assertEqual(keys, [QCODES[key] for key in table.SCRIPT])
 
+    def test_formula_matches_the_host_fixture_formula(self):
+        self.assertIn('format!("={}12{}", "sum(".repeat(32), ")".repeat(32))', FIXTURE.read_text())
+        self.assertEqual(table.FORMULA, "={}12{}".format("sum(" * 32, ")" * 32))
+        self.assertIn("(editor.edits(), editor.refusals()), (3, 1)", fixture_code(FIXTURE.read_text()))
+
     def test_expected_outcome_matches_the_host_fixture_assertions(self):
         source = "\n".join(line.strip() for line in fixture_code(FIXTURE.read_text()).splitlines()
                            if line.strip().startswith("assert_eq!("))
