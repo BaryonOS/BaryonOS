@@ -212,3 +212,34 @@ execution requires a C linker. A host compilation/lint check is not a pixel
 trial; the native QEMU/screenshot gate must pass on the exact commit before
 the new display counts as evidence of native execution. The score remains
 41/100 until a complete rubric criterion is accepted with appropriate evidence.
+
+## Password form — 23 December 2026
+
+The screen follows section 3 of the [sign-in contract](SIGN-IN-CONTRACT.md). It
+appears only when the broker offers a password for the chosen account. The
+product still uses `UnavailableBroker`, so it keeps showing the earlier page
+until the authentication service exists.
+
+| Situation | The form |
+|---|---|
+| Entry | One field with the focus, a button that shows the password, Unlock and Another user |
+| Wrong password | An empty field with the focus and one sentence; no count of attempts |
+| Wait set by the service | Only Unlock is closed; the seconds count down; then the form says that a new attempt is possible |
+| Checking | Entry is closed; Escape withdraws the request |
+| Service or chip stopped for this start | The reason, Restart and Shut down. The page stays: Escape, a lock and another user lead back to it, and the desktop stays covered when the computer cannot stop yet |
+
+The form shows each state with a symbol and a sentence, never with colour alone.
+Texts are in `ui/locales` and marked critical.
+
+Evidence: host tests of the shell and of `SessionFlow` in English and Dutch. The
+route from lock to desktop passes natively with
+`tools/run_window_session.py --session-route`. On 23 December 2026 a local
+throwaway build with a stand-in broker also showed the form in QEMU: typing,
+showing the password, a refusal, a wait of nine seconds and a check in progress.
+That broker is not in the repository. It is no evidence of authentication, and
+there was no accessibility trial, hardware run or user trial.
+
+Not built yet: the list of accounts, first use with a recovery key, recovery of
+a forgotten password, a choice of keyboard layout, a PIN, an on-screen keyboard
+on this page, and Restart and Shut down on the lock page, the list of users and
+the form itself.
