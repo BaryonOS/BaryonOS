@@ -1069,6 +1069,34 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             assert_eq!(sheets.notice(), None);
             draw(&sheets);
             step("read again");
+            // Every reference moves. A full cell has no place for a longer one, and
+            // a full table none for a new row.
+            let change = |sheets: &mut Sheets, key, modifiers, refused: Option<TableError>| {
+                press(sheets, key, modifiers);
+                let refusal = refused.map(Refusal::Table);
+                assert_eq!(sheets.cells().refusal(), refusal);
+                draw(sheets);
+                step("row or column");
+            };
+            let shift = KeyboardModifiers {
+                left_shift: true,
+                ..KeyboardModifiers::default()
+            };
+            let control = KeyboardModifiers {
+                left_control: true,
+                ..KeyboardModifiers::default()
+            };
+            let none = KeyboardModifiers::default();
+            let field_limit = long.then_some(TableError::FieldLimit);
+            let row_limit = (rows == 256).then_some(TableError::RowLimit);
+            change(&mut sheets, Insert, none, field_limit.or(row_limit));
+            keys(&mut sheets, &[Down]);
+            change(&mut sheets, Delete, control, None);
+            change(&mut sheets, Delete, shift, field_limit);
+            if !long {
+                change(&mut sheets, Insert, none, None);
+                change(&mut sheets, Insert, shift, None);
+            }
         });
     }
     // A table full of quotes gives the largest export, too large for a file.

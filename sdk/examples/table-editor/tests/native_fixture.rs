@@ -29,6 +29,13 @@ const SIGNS: [(&[PhysicalKey], &str); 4] = [
     (&[PhysicalKey::Right, PhysicalKey::Up], "=9999999999+0,9"),
 ];
 
+/// A formula, and the row that is inserted above the cell it refers to. The cursor
+/// ends on the formula. Must match MOVE in tools/run_table_editor.py.
+const MOVE: (&str, [PhysicalKey; 5]) = {
+    use PhysicalKey::*;
+    ("=b2*2", [Up, Up, Insert, Down, Down])
+};
+
 fn press(editor: &mut Editor, key: PhysicalKey, left_shift: bool) {
     editor.key(KeyboardEvent {
         key,
@@ -45,6 +52,7 @@ fn enter(editor: &mut Editor, text: &str) {
         let (key, shift) = match ch {
             '=' => (Equal, false),
             '+' => (Equal, true),
+            'b' => (B, false),
             's' => (S, false),
             'u' => (U, false),
             'm' => (M, false),
@@ -124,6 +132,15 @@ fn smoke_script_oracles() {
     assert_eq!((editor.edits(), editor.refusals()), (7, 1));
     assert_eq!(editor.cursor(), (3, 1));
     let signs = body(&editor);
+    press(&mut editor, PhysicalKey::Up, false);
+    enter(&mut editor, MOVE.0);
+    for key in MOVE.1 {
+        press(&mut editor, key, false);
+    }
+    assert_eq!((editor.edits(), editor.refusals()), (9, 1));
+    assert_eq!((editor.cursor(), editor.table().rows()), ((3, 1), 6));
+    assert_eq!(editor.table().cell(3, 1), Some("=b3*2"));
+    let moved = body(&editor);
     // Below the line that shows the formula, the grid is that of a plain 12.
     let mut plain = Editor::sample().unwrap();
     for key in SCRIPT {
@@ -139,5 +156,6 @@ fn smoke_script_oracles() {
         std::fs::write(directory.join("edited.rgb"), &edited).unwrap();
         std::fs::write(directory.join("formula.rgb"), &deepest).unwrap();
         std::fs::write(directory.join("signs.rgb"), &signs).unwrap();
+        std::fs::write(directory.join("moved.rgb"), &moved).unwrap();
     }
 }

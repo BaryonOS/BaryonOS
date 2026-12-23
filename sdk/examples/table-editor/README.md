@@ -97,7 +97,7 @@ columns: row 0 is the literal header, `Kind::Number` cells accept only
 stored as typed.
 Column kinds are app state only; the CSV file does not store them yet.
 Refusals (not a number, number too large, row/column/cell/text limit,
-last column, rows or columns that formulas refer to) change nothing and are shown as `REFUSED: ...`
+last column) change nothing and are shown as `REFUSED: ...`
 (`GEWEIGERD: ...` in Dutch).
 `editor::NATIVE_LIMITS` (256 rows, 16 columns, 256-byte cells, 64 KiB text)
 bounds the table inside the app's private 1 MiB arena. A file holds at most
@@ -143,11 +143,15 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
   `OUT OF MEMORY` (`ONVOLDOENDE GEHEUGEN`), until the table or the view changes.
 - Results are calculated for the cells in view and kept until the table or the
   view changes.
-- **Temporary limit:** references in formulas do not move along with rows and
-  columns. While the table has a formula, inserting between rows or columns and
-  deleting them is refused, with the reason on the line above the grid. Adding a
-  row below the last one or a column after the last one stays possible, because
-  it changes no reference. Moving the references is a later change.
+- **References move along** when a row or column is inserted or deleted, by the
+  rules of the [engine](../spreadsheet/README.md#moving-references); nothing else
+  in a formula changes. A reference to a deleted cell becomes `#REF!` and the cell
+  shows an error until the formula is repaired. This also holds for a row below the
+  last one: a formula that already refers to the empty cell there keeps that cell,
+  one place further.
+- An insert or a delete that gives a formula of more than 256 bytes or a table of
+  more than 64 KiB of text, or for which memory runs out, is refused and changes
+  nothing. `Editor::apply` is the only place that inserts and deletes.
 
 `render::Frame` draws the table with the project's 5x7 font (read back from
 `ui_core::Canvas`); `document_view::View` puts the title of an open file
@@ -160,7 +164,8 @@ native-window-session-probe`, with the slot's six endpoint grants unchanged.
 check), types a fixed key script after F6 focus, requires the kernel slot
 snapshot to show the exact outcome and the edited body, then types a formula
 nested 32 deep and compares its result, then cells that show `~`, `#`, quotes and
-a cut text, then F10 and raw exit 33.
+a cut text, then inserts a row above a cell that a formula refers to, then F10 and
+raw exit 33.
 
 This test slot has no document, so `tools/build.py` passes `--sample` to
 `build.py`: only that build has the built-in table, labelled

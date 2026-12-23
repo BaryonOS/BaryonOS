@@ -1,7 +1,9 @@
 //! Formulas in the grid: the cell shows a result, the table keeps the text as
 //! typed. The pixels are read back as text. Host only.
 use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH, UI};
-use nieuw_os_spreadsheet::{decimal, CellError};
+use nieuw_os_spreadsheet::{
+    decimal, Address, Calculation, Cell as Input, CellError, Error as FormulaError, Value,
+};
 use nieuw_os_table_editor::{
     editor::{Editor, Refusal, NATIVE_LIMITS},
     render::{self, Frame},
@@ -273,6 +275,7 @@ fn an_error_shows_a_word_and_the_line_says_why_and_where() {
         ("=MAX(B2)", "", CellError::NoNumbers),
         ("=nope(1)", "", CellError::UnknownName),
         ("=Q1", "", CellError::InvalidReference),
+        ("=1+#REF!", "", CellError::Gone),
         ("=SUM(1,5)", "", CellError::AmbiguousComma),
         ("=", "", CellError::Arithmetic(decimal::Kind::Empty)),
         (
@@ -310,7 +313,6 @@ fn every_word_and_reason_fits() {
             Refusal::NumberTooLarge,
             Refusal::HeaderInUse,
             Refusal::LastColumn,
-            Refusal::Formulas,
             Refusal::Table(Error::RowLimit),
             Refusal::Table(Error::ColumnLimit),
             Refusal::Table(Error::FieldLimit),
@@ -337,6 +339,7 @@ fn every_word_and_reason_fits() {
         CellError::Cycle,
         CellError::UnknownName,
         CellError::InvalidReference,
+        CellError::Gone,
         CellError::AmbiguousComma,
         CellError::Text,
         CellError::NoNumbers,
@@ -492,7 +495,7 @@ fn every_change_of_the_table_and_the_window_gives_new_results() {
     assert_eq!(place(&small, 1, 2, 3), number("64"));
     assert_eq!(place(&small, 1, 1, 3), number("63"));
     assert_eq!(cell(&editor, bottom, 3), number("64"));
-    // A deleted row moves the other cells, which are no formulas here.
+    // A deleted row moves the other cells.
     let mut editor = document("A\n2\n3\n");
     assert_eq!(cell(&editor, 1, 0), typed("2"));
     select(&mut editor, 1, 0);
@@ -504,63 +507,281 @@ fn every_change_of_the_table_and_the_window_gives_new_results() {
     assert_eq!(cell(&editor, 1, 1), number("3"));
 }
 
-#[test]
-fn rows_and_columns_do_not_move_under_a_formula() {
-    type Do = fn(&mut Editor);
-    let row: Do = |editor| keys(editor, &[Insert]);
-    let column: Do = |editor| shifted(editor, Insert);
-    let less_row: Do = |editor| controlled(editor, Delete);
-    let less_column: Do = |editor| shifted(editor, Delete);
-    // The range ends at the last row, and B2 also reads outside the table.
-    let csv = "N,Sum,Last\n1,=SUM(A2:A4)+D9+A5,x\n2,=MAX(A2:A4),y\n3, =A4,z\n";
-    let results = |editor: &Editor| [1, 2, 3].map(|row| cell(editor, row, 1).0);
-    for (at, action) in [
-        ((0, 0), row),
-        ((2, 2), row),
-        ((1, 0), column),
-        ((3, 1), column),
-        ((0, 0), less_row),
-        ((3, 0), less_row),
-        ((2, 2), less_column),
-        ((2, 0), less_column),
-    ] {
-        let mut editor = document(csv);
-        select(&mut editor, at.0, at.1);
-        action(&mut editor);
-        assert_eq!(editor.refusal(), Some(Refusal::Formulas), "{at:?}");
-        assert_eq!((editor.cursor(), editor.edits()), (at, 0));
-        assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
-        let reason = render::reason(Refusal::Formulas, &UI);
-        assert_eq!(line(&editor), format!("{}: {reason}", UI.sheets_refused()));
-    }
-    // A new row or column at the end moves nothing, and is empty.
+type Do = fn(&mut Editor);
+const ROW: Do = |editor| keys(editor, &[Insert]);
+const COLUMN: Do = |editor| shifted(editor, Insert);
+const LESS_ROW: Do = |editor| controlled(editor, Delete);
+const LESS_COLUMN: Do = |editor| shifted(editor, Delete);
+
+/// The file after `action` with the cursor at a cell.
+fn after(csv: &str, at: (usize, usize), action: Do) -> String {
     let mut editor = document(csv);
-    let before = results(&editor);
-    assert_eq!(before, ["6", "3", "3"]);
-    select(&mut editor, 3, 0);
-    row(&mut editor);
-    assert_eq!((editor.refusal(), editor.table().rows()), (None, 5));
-    assert_eq!(results(&editor), before);
-    select(&mut editor, 4, 2);
-    column(&mut editor);
-    assert_eq!((editor.refusal(), editor.table().columns()), (None, 4));
-    assert_eq!(results(&editor), before);
-    // Without a formula below the header everything moves again.
-    for at in 1..4 {
-        editor.set(at, 1, "").unwrap();
-    }
-    editor.set(0, 0, "=1").unwrap();
-    select(&mut editor, 2, 0);
-    for (action, size) in [
-        (row, (6, 4)),
-        (column, (6, 5)),
-        (less_column, (6, 4)),
-        (less_row, (5, 4)),
+    select(&mut editor, at.0, at.1);
+    action(&mut editor);
+    assert_eq!((editor.refusal(), editor.edits()), (None, 1));
+    String::from_utf8(editor.table().export_kept().unwrap()).unwrap()
+}
+
+#[test]
+fn an_insert_or_a_delete_changes_only_the_references_in_formulas() {
+    // The header is text, and so are the cells that only look like a formula.
+    let csv = "=B2,\"=B3\"\r\n1,\"= sum( $b$3 ;1,50)&\"\n'=B3,B3\n =b2,\"\"\"B3\"\"\"\n";
+    for (at, action, expected) in [
+        (
+            (1, 0),
+            ROW,
+            "=B2,\"=B3\"\r\n1,\"= sum( $b$4 ;1,50)&\"\n,\n'=B3,B3\n =b2,\"\"\"B3\"\"\"\n",
+        ),
+        (
+            (0, 0),
+            COLUMN,
+            "=B2,,\"=B3\"\r\n1,,\"= sum( $c$3 ;1,50)&\"\n'=B3,,B3\n =c2,,\"\"\"B3\"\"\"\n",
+        ),
+        (
+            (2, 0),
+            LESS_ROW,
+            "=B2,\"=B3\"\r\n1,\"= sum( #REF! ;1,50)&\"\n =b2,\"\"\"B3\"\"\"\n",
+        ),
+        (
+            (0, 0),
+            LESS_COLUMN,
+            "\"=B3\"\r\n\"= sum( $a$3 ;1,50)&\"\nB3\n\"\"\"B3\"\"\"\n",
+        ),
+        // After the last row nothing refers to what moves.
+        ((3, 0), ROW, &format!("{csv},\n")),
     ] {
-        action(&mut editor);
-        assert_eq!(editor.refusal(), None);
-        assert_eq!((editor.table().rows(), editor.table().columns()), size);
+        assert_eq!(after(csv, at, action), expected);
     }
+}
+
+#[test]
+fn a_formula_whose_cell_is_deleted_says_so_and_can_be_repaired() {
+    let mut editor = document("N,Sum\n1,=A3*2\n2,=IFERROR(B2;0)\n3,=SUM(A2:A4)\n");
+    assert_eq!(cell(&editor, 3, 1), number("6"));
+    select(&mut editor, 2, 0);
+    LESS_ROW(&mut editor);
+    assert_eq!(cell(&editor, 1, 1), error());
+    assert_eq!(cell(&editor, 2, 1), number("4"));
+    select(&mut editor, 1, 1);
+    assert_eq!(
+        line(&editor),
+        drawn(&format!("B2  {}  =#REF!*2", CellError::Gone))
+    );
+    keys(&mut editor, &[F2, Left, Left]);
+    keys(&mut editor, &[Backspace; 5]);
+    keys(&mut editor, &[A, Digit3, Enter]);
+    assert_eq!(editor.table().cell(1, 1), Some("=a3*2"));
+    assert_eq!(cell(&editor, 1, 1), number("6"));
+}
+
+/// `action` with the cursor at a cell is refused and nothing else changes.
+fn refused(editor: &mut Editor, at: (usize, usize), action: Do, why: Refusal) {
+    select(editor, at.0, at.1);
+    let (before, edits) = (editor.table().export_kept().unwrap(), editor.edits());
+    action(editor);
+    assert_eq!(editor.refusal(), Some(why));
+    assert_eq!((editor.cursor(), editor.edits()), (at, edits));
+    assert!(editor.table().export_kept().unwrap() == before);
+    let reason = render::reason(why, &UI);
+    assert_eq!(line(editor), format!("{}: {reason}", UI.sheets_refused()));
+}
+
+#[test]
+fn an_insert_or_a_delete_that_does_not_fit_changes_nothing() {
+    // The first formula fits, the second one would get 257 bytes.
+    let long = format!("={}A9", " ".repeat(253));
+    let mut editor = document(&format!("N,M\n=A9,\n,{long}\n"));
+    let why = Refusal::Table(Error::FieldLimit);
+    refused(&mut editor, (0, 0), ROW, why);
+    refused(&mut editor, (2, 0), LESS_COLUMN, why);
+    // The cell that is too long goes itself.
+    LESS_ROW(&mut editor);
+    assert_eq!((editor.refusal(), editor.table().rows()), (None, 2));
+
+    // A table that is full of text, with two formulas.
+    let mut editor = document(&format!("N,M\n=A9,=A9\n{}", ",\n".repeat(200)));
+    let mut left = NATIVE_LIMITS.text_bytes - 2 - 6;
+    for at in 4.. {
+        let length = left.min(256);
+        editor.set(at / 2, at % 2, &"x".repeat(length)).unwrap();
+        left -= length;
+        if left == 0 {
+            break;
+        }
+    }
+    refused(&mut editor, (0, 0), ROW, Refusal::Table(Error::TextLimit));
+    // The deleted text makes room for the marks.
+    select(&mut editor, 8, 0);
+    LESS_ROW(&mut editor);
+    assert_eq!(editor.refusal(), None);
+    assert_eq!(editor.table().cell(1, 1), Some("=#REF!"));
+    // The count of the text is still exact.
+    let left = 512 - 6;
+    editor.set(150, 0, &"x".repeat(256)).unwrap();
+    editor.set(150, 1, &"x".repeat(left - 256)).unwrap();
+    let more = editor.set(151, 0, "x");
+    assert_eq!(more, Err(Refusal::Table(Error::TextLimit)));
+}
+
+#[test]
+fn an_insert_or_a_delete_without_memory_changes_nothing() {
+    let csv = "N,Sum\n1,=A9+B9\n2,=SUM(A9:B9)\n3,=A4+A4\n";
+    for action in [ROW, COLUMN, LESS_ROW, LESS_COLUMN] {
+        let mut failed = 0;
+        loop {
+            let mut editor = document(csv);
+            select(&mut editor, 3, 0);
+            LEFT.set(Some(failed));
+            action(&mut editor);
+            LEFT.set(None);
+            if editor.refusal().is_none() {
+                assert_eq!(editor.edits(), 1);
+                break;
+            }
+            let why = Refusal::Table(Error::OutOfMemory);
+            assert_eq!((editor.refusal(), editor.edits()), (Some(why), 0));
+            assert_eq!(editor.cursor(), (3, 0));
+            assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+            failed += 1;
+        }
+        assert!(failed > 0);
+    }
+}
+
+struct Random(u64);
+impl Random {
+    fn below(&mut self, limit: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 33) as usize % limit
+    }
+    /// A reference, sometimes outside the table, and its row and column from 0.
+    fn reference(&mut self) -> (String, (usize, usize)) {
+        let (row, column) = (self.below(9), self.below(7));
+        let letter = b"Aa"[self.below(2)] + column as u8;
+        let mut dollar = || ["", "$"][self.below(2)];
+        let text = format!("{}{}{}{}", dollar(), letter as char, dollar(), row + 1);
+        (text, (row, column))
+    }
+    /// The text of a cell, and the first and last cell of each reference in it.
+    fn cell(&mut self) -> (String, Vec<[(usize, usize); 2]>) {
+        let kind = self.below(9);
+        let plain = ["", "7", "word", "-2,5"];
+        if let Some(text) = plain.get(kind) {
+            return (text.to_string(), vec![]);
+        }
+        let (a, a_at) = self.reference();
+        let (b, b_at) = self.reference();
+        let (c, c_at) = self.reference();
+        let text = match kind {
+            4 => format!("={a}+SUM({b}:{c})"),
+            5 => format!("=IFERROR({a};MAX({b} : {c};1))"),
+            6 => format!("=IF({a}<>1;SUM({b}:{c});\"A2\")"),
+            7 => format!("=IFERROR(AVERAGE({b}:{c})/{a};0)"),
+            _ => return (format!("={a}"), vec![[a_at; 2]]),
+        };
+        let corners = [
+            (b_at.0.min(c_at.0), b_at.1.min(c_at.1)),
+            (b_at.0.max(c_at.0), b_at.1.max(c_at.1)),
+        ];
+        (text, vec![[a_at; 2], corners])
+    }
+}
+
+/// The result of a cell without positions in the text, which may move.
+fn outcome(
+    editor: &Editor,
+    at: (usize, usize),
+    place: impl Fn((usize, usize)) -> (usize, usize),
+) -> String {
+    let address = Address::new(at.1, at.0 + 1).unwrap();
+    let mut calculation = Calculation::new(|at| -> Input { editor.input(at) }).unwrap();
+    match calculation.value(address) {
+        Ok(Value::Number(number)) => format!("{} {}", number.value.raw(), number.rounded),
+        Err(FormulaError::Cell { address, kind, .. }) => {
+            let at = place((address.row() - 1, address.column()));
+            format!("{at:?} {kind:?}")
+        }
+        other => format!("{other:?}"),
+    }
+}
+
+#[test]
+fn results_stay_the_same_for_every_cell_that_does_not_need_a_deleted_one() {
+    let mut random = Random(0x5EED_2026);
+    let (mut compared, mut marked) = ([0; 4], 0);
+    for round in 0..2000 {
+        let (rows, columns) = (2 + random.below(6), 2 + random.below(4));
+        let cells: Vec<Vec<_>> = (0..rows)
+            .map(|_| (0..columns).map(|_| random.cell()).collect())
+            .collect();
+        let lines = cells.iter().map(|row| {
+            let row = row
+                .iter()
+                .map(|cell| format!("\"{}\"", cell.0.replace('"', "\"\"")));
+            row.collect::<Vec<_>>().join(",") + "\n"
+        });
+        let csv: String = lines.collect();
+        let mut editor = document(&csv);
+        let which = round % 4;
+        let at = (1 + random.below(rows - 1), random.below(columns));
+        select(&mut editor, at.0, at.1);
+        // The row or column that comes or goes, and whether a cell is in it.
+        let line = [at.0 + 1, at.1 + 1, at.0, at.1][which];
+        let gone = |at: (usize, usize)| which >= 2 && [at.0, at.1][which - 2] == line;
+        let next = |mut at: (usize, usize)| {
+            let place = if which % 2 == 0 { &mut at.0 } else { &mut at.1 };
+            match which {
+                0 | 1 => *place += usize::from(*place >= line),
+                _ => *place -= usize::from(*place > line),
+            }
+            at
+        };
+        // Every cell that needs a deleted one, directly or through others. The
+        // header row only holds text.
+        let mut needs = vec![vec![false; columns]; rows];
+        loop {
+            let before = needs.clone();
+            for (row, column) in (1..rows).flat_map(|r| (0..columns).map(move |c| (r, c))) {
+                let mut read = cells[row][column].1.iter().flat_map(|[first, last]| {
+                    (first.0..=last.0).flat_map(|r| (first.1..=last.1).map(move |c| (r, c)))
+                });
+                needs[row][column] = read.any(|at| {
+                    gone(at) || before.get(at.0).and_then(|row| row.get(at.1)) == Some(&true)
+                });
+            }
+            if needs == before {
+                break;
+            }
+        }
+        let all = (0..rows).flat_map(|r| (0..columns).map(move |c| (r, c)));
+        let all: Vec<_> = all.filter(|at| !gone(*at)).collect();
+        let before: Vec<_> = all.iter().map(|at| outcome(&editor, *at, next)).collect();
+        [ROW, COLUMN, LESS_ROW, LESS_COLUMN][which](&mut editor);
+        assert_eq!((editor.refusal(), editor.edits()), (None, 1));
+        for (at, before) in all.into_iter().zip(before) {
+            let after = outcome(&editor, next(at), |at| at);
+            let references = &cells[at.0][at.1].1;
+            if at.0 > 0
+                && references
+                    .iter()
+                    .any(|ends| ends.iter().all(|at| gone(*at)))
+            {
+                assert_eq!(
+                    after,
+                    format!("{:?} Gone", next(at)),
+                    "{at:?} {line}\n{csv}"
+                );
+                marked += 1;
+            } else if !needs[at.0][at.1] {
+                assert_eq!(after, before, "{at:?} {line}\n{csv}");
+                compared[which] += usize::from(at.0 > 0 && !references.is_empty());
+            }
+        }
+    }
+    println!("formulas compared: {compared:?}, marked: {marked}");
+    assert!(compared.iter().all(|count| *count > 500) && marked > 500);
 }
 
 /// 256 bytes of formula: 32 functions deep, as deep as the engine goes.

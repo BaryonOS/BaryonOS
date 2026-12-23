@@ -488,7 +488,6 @@ keyboard_labels! {
     sheets_cell_too_long: "CELL TEXT TOO LONG", "TEKST IN DE CEL TE LANG";
     sheets_text_limit: "TABLE TEXT LIMIT REACHED", "TABEL HEEFT TE VEEL TEKST";
     sheets_last_column: "LAST COLUMN STAYS", "DE LAATSTE KOLOM BLIJFT";
-    sheets_formulas_stay: "FORMULAS WOULD POINT TO OTHER CELLS", "FORMULES WIJZEN DAN NAAR ANDERE CELLEN";
     sheets_too_wide: "NUMBER TOO WIDE FOR THE CELL", "GETAL TE BREED VOOR DE CEL";
     sheets_out_of_memory: "OUT OF MEMORY", "ONVOLDOENDE GEHEUGEN";
     sheets_not_allowed: "NOT ALLOWED", "NIET TOEGESTAAN";

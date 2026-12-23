@@ -23,7 +23,7 @@ import run_table_editor as table
 FIXTURE = Path(table.ROOT) / "sdk/examples/table-editor/tests/native_fixture.rs"
 # QEMU qcode -> ui_core::PhysicalKey name used by the Rust fixture.
 QCODES = {"down": "Down", "right": "Right", "1": "Digit1", "2": "Digit2", "ret": "Enter",
-          "x": "X", "esc": "Escape", "insert": "Insert"}
+          "x": "X", "esc": "Escape", "insert": "Insert", "up": "Up"}
 
 
 def fixture_code(source: str) -> str:
@@ -113,6 +113,15 @@ class SmokeContract(unittest.TestCase):
         source = fixture_code(FIXTURE.read_text())
         self.assertIn("(editor.edits(), editor.refusals()), (7, 1)", source)
         self.assertIn("editor.cursor(), (3, 1)", source)
+
+    def test_move_matches_the_host_fixture_and_its_outcome(self):
+        source = FIXTURE.read_text()
+        formula, keys = re.search(r'const MOVE: .*?\("(.*?)", \[(.*?)\]\)', source, re.S).groups()
+        self.assertEqual(table.MOVE[0], formula)
+        self.assertEqual([QCODES[key] for key in table.MOVE[1]], keys.split(", "))
+        source = fixture_code(source)
+        self.assertIn("(editor.edits(), editor.refusals()), (9, 1)", source)
+        self.assertIn("(editor.cursor(), editor.table().rows()), ((3, 1), 6)", source)
 
     def test_expected_outcome_matches_the_host_fixture_assertions(self):
         source = "\n".join(line.strip() for line in fixture_code(FIXTURE.read_text()).splitlines()
