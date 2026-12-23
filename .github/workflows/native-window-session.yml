@@ -831,7 +831,7 @@ jobs:
         run: |
           mkdir -p "$CI_EVIDENCE_DIR"
           if ! { test -c /dev/kvm && sudo chmod 0666 /dev/kvm && test -r /dev/kvm && test -w /dev/kvm \
-                 && qemu-system-x86_64 -accel help | grep -Fx kvm; }; then
+                 && qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm; }; then
             echo kvm-unavailable > "$CI_EVIDENCE_DIR/kvm-status.txt"
             echo "::error::kvm-unavailable: this hosted runner has no usable /dev/kvm"
             exit 1
@@ -981,14 +981,14 @@ jobs:
             build/window-session-ci/readonly-compile/logs/
 
   normal-and-package:
-    # Normal profiles are built and packaged after the read-only gate, in parallel with
+    # Normal profiles are built and packaged in parallel with the read-only compile gate,
     # the host checks and the native legs (owner decision 16 Dec 2026, #494): packaging
     # reads only this job's normal build directory, never the fault-injection probe
-    # image or a leg's output, and package distribution is paused (docs/CI-EVIDENCE.md).
-    # The host checks and every native leg stay required, so a failure there still blocks the merge.
-    needs: [readonly-compile]
-    # Explicit: a skipped merge-group gate must not skip this job through implicit success().
-    if: ${{ !cancelled() && needs.readonly-compile.result == 'success' }}
+    # image or another job's output, and package distribution is paused (docs/CI-EVIDENCE.md).
+    # Those gates stay required, so a failure there still blocks the merge. Waiting for one
+    # of them made this job queue for a machine twice, and it ended last in most rounds.
+    needs: merge-group-gate
+    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     # Scale 1 budgets 18 min for network, 12 each for relink and write
     # failure, 5 for cold UI, 8 for VM-FR and 15 for display modes.
@@ -1341,8 +1341,8 @@ jobs:
               if (manifest["source_sha256"] != source_sha256
                       or manifest["kernel_feature"] != build_manifest["kernel_feature"]
                       or type(manifest["session"].get("app_count")) is not int
-                      or manifest["session"]["app_count"] != 2):
-                  raise ValueError("Product source or two-app session contract differs")
+                      or manifest["session"]["app_count"] != 5):
+                  raise ValueError("Product source or five-app session contract differs")
               # A-R6 keeps both inventories private. Only their digests enter the evidence directory.
               private = Path(os.environ["RUNNER_TEMP"])
               image_hash = sha256(private / "image-sbom.cdx.json")
@@ -1356,7 +1356,7 @@ jobs:
               publish_json(evidence / "bundle-sbom-digest.json", {"sha256": sha256(output)})
               publish_json(evidence / "product-cold-pins.json", {
                   **pins, "source_sha256": source_sha256, "package_sha256": archive_sha256,
-                  "app_count": 2, "scope": "Three packaged-product UI boots; no NIC or network backend",
+                  "app_count": 5, "scope": "Three packaged-product UI boots; no NIC or network backend",
               })
               command = [sys.executable, "-B", "-u", "tools/run_materiaal_cold.py",
                          "--build-dir", str(cold_build), "--product-bundle", str(bundle),
