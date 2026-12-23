@@ -367,6 +367,22 @@ fn a_state_has_one_encoding_of_its_name_and_the_first_version_is_refused() {
     ] {
         assert_eq!(Name::new(name), None, "{name:?}");
     }
+    // Every character that ends a line or changes the direction, and no other one near.
+    let refused = |c: char| Name::new(format!("a{c}").as_bytes()).is_none();
+    let special: Vec<_> = ('\u{a0}'..='\u{ffff}').filter(|c| refused(*c)).collect();
+    let expected = ['\u{61c}', '\u{200e}', '\u{200f}']
+        .into_iter()
+        .chain('\u{2028}'..='\u{202e}')
+        .chain('\u{2066}'..='\u{2069}');
+    assert_eq!(special, expected.collect::<Vec<_>>());
+    // Also in a record: `abc` becomes U+202E, which has as many bytes.
+    let mut bytes = encoded(|o| {
+        let name = Name::new(b"abc").unwrap();
+        State { name, ..state() }.encode(o)
+    });
+    assert!(State::decode(&bytes).is_ok());
+    bytes[LENGTH + 1..][..3].copy_from_slice("\u{202e}".as_bytes());
+    assert_eq!(State::decode(&bytes).err(), Some(O2Error::Format));
 }
 
 type Accepts = fn(&[u8]) -> bool;

@@ -47,8 +47,8 @@ impl<const N: usize> Blob<N> {
     }
 }
 
-/// The display name of an account, 1..=[`NAME_MAX`] UTF-8 bytes without control
-/// characters. A NUL would be the same text as the zeros after a shorter name.
+/// The display name of an account: one line of 1..=[`NAME_MAX`] UTF-8 bytes that
+/// shows in the order in which it is stored ([`misleads`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name {
     len: u8,
@@ -56,10 +56,18 @@ pub struct Name {
     bytes: [u8; NAME_MAX],
 }
 
+/// Control characters, line and paragraph separators, and the characters that change
+/// the direction of the text: with them one name can look like another. A NUL would
+/// also be the same text as the zeros after a shorter name.
+fn misleads(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 impl Name {
     pub fn new(name: &[u8]) -> Option<Self> {
         let text = core::str::from_utf8(name).ok()?;
-        if name.is_empty() || name.len() > NAME_MAX || text.chars().any(char::is_control) {
+        if name.is_empty() || name.len() > NAME_MAX || text.chars().any(misleads) {
             return None;
         }
         let mut bytes = [0; NAME_MAX];
