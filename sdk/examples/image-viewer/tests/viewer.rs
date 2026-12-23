@@ -236,23 +236,14 @@ fn semantic_status_follows_the_ui_language_through_open_failure_and_close() {
         v.semantics().status,
         loaded().semantics().status,
     ];
-    let expected = if nieuw_os_graphics::text::labels::UI.language_tag == "nl" {
-        [
-            "Geen afbeelding geopend.",
-            "Afbeelding openen.",
-            "Geen toegang tot deze afbeelding.",
-            "Afbeeldingsviewer gesloten.",
-            "Afbeelding geopend.",
-        ]
-    } else {
-        [
-            "No image open.",
-            "Opening image.",
-            "Access to this image was denied.",
-            "Image viewer closed.",
-            "Image opened.",
-        ]
-    };
+    let ui = &nieuw_os_graphics::text::labels::UI;
+    let expected = [
+        ui.photos_empty,
+        ui.photos_opening,
+        ui.photos_denied,
+        ui.photos_closed,
+        ui.photos_opened,
+    ];
     assert_eq!(statuses, expected);
 }
 

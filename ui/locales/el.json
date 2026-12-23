@@ -2523,6 +2523,711 @@
    "source": "61386ea2",
    "status": "ai-verified"
   },
+  "calculator_expression": {
+   "text": "Παράσταση",
+   "source": "c67415bc",
+   "status": "ai-verified"
+  },
+  "calculator_history_empty": {
+   "text": "Δεν υπάρχουν ακόμη υπολογισμοί",
+   "source": "fb569a84",
+   "status": "ai-verified"
+  },
+  "calculator_history_session": {
+   "text": "Τα αποτελέσματα μένουν σε αυτή τη συνεδρία.",
+   "source": "b1e9ebd8",
+   "status": "ai-verified"
+  },
+  "calculator_history_clear": {
+   "text": "Εκκαθάριση ιστορικού",
+   "source": "49612149",
+   "status": "ai-verified"
+  },
+  "photos_denied": {
+   "text": "Η πρόσβαση σε αυτή την εικόνα απορρίφθηκε.",
+   "source": "f2899193",
+   "status": "ai-verified"
+  },
+  "photos_revoked": {
+   "text": "Η πρόσβαση σε αυτή την εικόνα ανακλήθηκε.",
+   "source": "bc1f6dfb",
+   "status": "ai-verified"
+  },
+  "photos_changed": {
+   "text": "Η επιλεγμένη έκδοση άλλαξε. Ανοίξτε ξανά την εικόνα.",
+   "source": "df36d904",
+   "status": "ai-verified"
+  },
+  "photos_read_failed": {
+   "text": "Δεν ήταν δυνατή η ανάγνωση της εικόνας.",
+   "source": "39207fea",
+   "status": "ai-verified"
+  },
+  "photos_too_large": {
+   "text": "Η εικόνα υπερβαίνει το όριο μνήμης.",
+   "source": "6f2b1d01",
+   "status": "ai-verified"
+  },
+  "photos_damaged": {
+   "text": "Η εικόνα έχει υποστεί βλάβη.",
+   "source": "b15e37d8",
+   "status": "ai-verified"
+  },
+  "photos_unsupported": {
+   "text": "Αυτή η μορφή εικόνας δεν υποστηρίζεται.",
+   "source": "bcb9aca9",
+   "status": "ai-verified"
+  },
+  "photos_memory": {
+   "text": "Δεν υπάρχει αρκετή μνήμη για το άνοιγμα της εικόνας.",
+   "source": "accac52e",
+   "status": "ai-verified"
+  },
+  "photos_cancelled": {
+   "text": "Το άνοιγμα ακυρώθηκε.",
+   "source": "565ea461",
+   "status": "ai-verified"
+  },
+  "photos_failed": {
+   "text": "Δεν ήταν δυνατή η επεξεργασία της εικόνας.",
+   "source": "fac3247a",
+   "status": "ai-verified"
+  },
+  "photos_empty": {
+   "text": "Καμία ανοιχτή εικόνα.",
+   "source": "3da7fda7",
+   "status": "ai-verified"
+  },
+  "photos_opening": {
+   "text": "Άνοιγμα εικόνας.",
+   "source": "007c78c4",
+   "status": "ai-verified"
+  },
+  "photos_opened": {
+   "text": "Η εικόνα άνοιξε.",
+   "source": "b213de01",
+   "status": "ai-verified"
+  },
+  "photos_closed": {
+   "text": "Η προβολή εικόνων έκλεισε.",
+   "source": "4bce9507",
+   "status": "ai-verified"
+  },
+  "downloads_title": {
+   "text": "Πύλη λήψεων",
+   "source": "e03d6033",
+   "status": "ai-verified"
+  },
+  "downloads_label": {
+   "text": "Πύλη λήψεων, όχι πρόγραμμα περιήγησης",
+   "source": "77af21a8",
+   "status": "ai-verified"
+  },
+  "downloads_not_browser": {
+   "text": "Όχι πρόγραμμα περιήγησης",
+   "source": "8d4dd3af",
+   "status": "ai-verified"
+  },
+  "downloads_saves_only": {
+   "text": "Αποθηκεύει αρχεία χωρίς να τα ανοίγει.",
+   "source": "0b721b14",
+   "status": "ai-verified"
+  },
+  "downloads_address": {
+   "text": "Διεύθυνση (μόνο http://)",
+   "source": "17d655f7",
+   "status": "ai-verified"
+  },
+  "downloads_enter_address": {
+   "text": "Εισαγάγετε μια διεύθυνση και επιλέξτε Λήψη.",
+   "source": "52dd4c13",
+   "status": "ai-verified"
+  },
+  "downloads_fetch": {
+   "text": "Λήψη",
+   "source": "cd7d61bf",
+   "status": "ai-verified"
+  },
+  "downloads_cancel": {
+   "text": "Ακύρωση",
+   "source": "19766ed6",
+   "status": "ai-verified"
+  },
+  "downloads_save": {
+   "text": "Αποθήκευση στα Αρχεία",
+   "source": "4480ab07",
+   "status": "ai-verified"
+  },
+  "downloads_fetching": {
+   "text": "Γίνεται λήψη...",
+   "source": "d4ceaa57",
+   "status": "ai-verified"
+  },
+  "downloads_fetched": {
+   "text": "Έγινε λήψη του αρχείου χωρίς να ανοιχτεί.",
+   "source": "911e1a84",
+   "status": "ai-verified"
+  },
+  "downloads_saving": {
+   "text": "Αποθήκευση...",
+   "source": "dc85af8f",
+   "status": "ai-verified"
+  },
+  "downloads_saved": {
+   "text": "Αποθηκεύτηκε στα Αρχεία.",
+   "source": "f095c2ed",
+   "status": "ai-verified"
+  },
+  "downloads_url": {
+   "text": "Μη έγκυρη διεύθυνση HTTP.",
+   "source": "890293bd",
+   "status": "ai-verified"
+  },
+  "downloads_https": {
+   "text": "Το HTTPS δεν είναι διαθέσιμο. Η πύλη δεν μεταβαίνει ποτέ σε HTTP.",
+   "source": "1651161c",
+   "status": "ai-verified"
+  },
+  "downloads_not_found": {
+   "text": "Η διεύθυνση δεν βρέθηκε.",
+   "source": "120ca05c",
+   "status": "ai-verified"
+  },
+  "downloads_denied": {
+   "text": "Αυτή η εφαρμογή δεν έχει άδεια δικτύου για αυτή τη διεύθυνση.",
+   "source": "24aba641",
+   "status": "ai-verified"
+  },
+  "downloads_timeout": {
+   "text": "Το χρονικό όριο του αιτήματος έληξε.",
+   "source": "e7a50435",
+   "status": "ai-verified"
+  },
+  "downloads_malformed": {
+   "text": "Ο διακομιστής έστειλε μη έγκυρη απάντηση.",
+   "source": "012aed55",
+   "status": "ai-verified"
+  },
+  "downloads_too_large": {
+   "text": "Το αρχείο υπερβαίνει τα 63 KiB.",
+   "source": "c5e804c6",
+   "status": "ai-verified"
+  },
+  "downloads_quota": {
+   "text": "Δεν υπάρχει αρκετός χώρος στα Αρχεία.",
+   "source": "ac0846e1",
+   "status": "ai-verified"
+  },
+  "downloads_truncated": {
+   "text": "Η σύνδεση έκλεισε πριν φτάσει ολόκληρο το αρχείο.",
+   "source": "d0993dc0",
+   "status": "ai-verified"
+  },
+  "downloads_redirect": {
+   "text": "Η πύλη δεν ακολούθησε την ανακατεύθυνση.",
+   "source": "b84d4a3e",
+   "status": "ai-verified"
+  },
+  "downloads_refused": {
+   "text": "Ο διακομιστής αρνήθηκε να στείλει το αρχείο.",
+   "source": "07253a99",
+   "status": "ai-verified"
+  },
+  "downloads_network": {
+   "text": "Σφάλμα δικτύου.",
+   "source": "1bd8a2e6",
+   "status": "ai-verified"
+  },
+  "downloads_cancelled": {
+   "text": "Ακυρώθηκε.",
+   "source": "4b5ea033",
+   "status": "ai-verified"
+  },
+  "downloads_save_unavailable": {
+   "text": "Η αποθήκευση στα Αρχεία δεν είναι διαθέσιμη εδώ.",
+   "source": "7eccb250",
+   "status": "ai-verified"
+  },
+  "downloads_save_failed": {
+   "text": "Η αποθήκευση απέτυχε.",
+   "source": "19b9455c",
+   "status": "ai-verified"
+  },
+  "downloads_bytes": {
+   "text": "Μέγεθος σε byte: ",
+   "source": "25721b06",
+   "status": "ai-verified"
+  },
+  "downloads_status": {
+   "text": "Κατάσταση HTTP: ",
+   "source": "9b143d36",
+   "status": "ai-verified"
+  },
+  "downloads_waiting": {
+   "text": "Αναμονή για επιβεβαίωση",
+   "source": "6382ba0c",
+   "status": "ai-verified"
+  },
+  "downloads_keys": {
+   "text": "Enter: επιλογή · Esc: πίσω",
+   "source": "a76a1fe2",
+   "status": "ai-verified"
+  },
+  "help_title": {
+   "text": "Βοήθεια και διαγνωστικά",
+   "source": "fd28e5cb",
+   "status": "ai-verified"
+  },
+  "help_tab_help": {
+   "text": "Βοήθεια",
+   "source": "b79cac92",
+   "status": "ai-verified"
+  },
+  "help_tab_diagnostics": {
+   "text": "Διαγνωστικά",
+   "source": "268f14bb",
+   "status": "ai-verified"
+  },
+  "help_severity_debug": {
+   "text": "Αποσφαλμάτωση",
+   "source": "1a03bd2f",
+   "status": "ai-verified"
+  },
+  "help_severity_info": {
+   "text": "Πληροφορία",
+   "source": "170322a3",
+   "status": "ai-verified"
+  },
+  "help_severity_warning": {
+   "text": "Προειδοποίηση",
+   "source": "e981ddae",
+   "status": "ai-verified"
+  },
+  "help_severity_error": {
+   "text": "Σφάλμα",
+   "source": "54a0e8c1",
+   "status": "ai-verified"
+  },
+  "help_severity_critical": {
+   "text": "Κρίσιμο",
+   "source": "427dd296",
+   "status": "ai-verified"
+  },
+  "help_means_debug": {
+   "text": "Τεχνική λεπτομέρεια",
+   "source": "d635f31f",
+   "status": "ai-verified"
+  },
+  "help_means_info": {
+   "text": "Κανονικό συμβάν",
+   "source": "21f4c49b",
+   "status": "ai-verified"
+  },
+  "help_means_warning": {
+   "text": "Χρειάζεται προσοχή",
+   "source": "c1ebc781",
+   "status": "ai-verified"
+  },
+  "help_means_error": {
+   "text": "Μια λειτουργία απέτυχε",
+   "source": "4e1af7c7",
+   "status": "ai-verified"
+  },
+  "help_means_critical": {
+   "text": "Ένα στοιχείο σταμάτησε",
+   "source": "c005a1db",
+   "status": "ai-verified"
+  },
+  "help_area_kernel": {
+   "text": "Πυρήνας",
+   "source": "8a716159",
+   "status": "ai-verified"
+  },
+  "help_area_processes": {
+   "text": "Διεργασίες",
+   "source": "4a81a7ba",
+   "status": "ai-verified"
+  },
+  "help_area_permissions": {
+   "text": "Άδειες",
+   "source": "abccc78c",
+   "status": "ai-verified"
+  },
+  "help_area_storage": {
+   "text": "Αποθήκευση",
+   "source": "a69c4dec",
+   "status": "ai-verified"
+  },
+  "help_area_network": {
+   "text": "Δίκτυο",
+   "source": "1744b964",
+   "status": "ai-verified"
+  },
+  "help_area_runtime": {
+   "text": "Εκτέλεση",
+   "source": "10931158",
+   "status": "ai-verified"
+  },
+  "help_area_security": {
+   "text": "Ασφάλεια",
+   "source": "8f6fb4eb",
+   "status": "ai-verified"
+  },
+  "help_area_updates": {
+   "text": "Ενημερώσεις",
+   "source": "22e2bada",
+   "status": "ai-verified"
+  },
+  "help_system_information": {
+   "text": "Πληροφορίες συστήματος",
+   "source": "b120922c",
+   "status": "ai-verified"
+  },
+  "help_choose_topic": {
+   "text": "Επιλέξτε θέμα",
+   "source": "a11d13ad",
+   "status": "ai-verified"
+  },
+  "help_offline": {
+   "text": "Βοήθεια εκτός σύνδεσης",
+   "source": "b6c75495",
+   "status": "ai-verified"
+  },
+  "help_no_source": {
+   "text": "Δεν έχει παραχωρηθεί πηγή διαγνωστικών",
+   "source": "4ce666e3",
+   "status": "ai-verified"
+  },
+  "help_no_source_log": {
+   "text": "Αυτή η εφαρμογή δεν έχει πρόσβαση στο αρχείο καταγραφής συστήματος.",
+   "source": "24edee15",
+   "status": "ai-verified"
+  },
+  "help_no_source_status": {
+   "text": "Εδώ δεν εμφανίζεται κατάσταση συστήματος.",
+   "source": "1d9c96ff",
+   "status": "ai-verified"
+  },
+  "help_no_source_help": {
+   "text": "Η Βοήθεια λειτουργεί ακόμη εκτός σύνδεσης.",
+   "source": "20487b57",
+   "status": "ai-verified"
+  },
+  "help_denied": {
+   "text": "Δεν επιτράπηκαν τα διαγνωστικά",
+   "source": "de5fba76",
+   "status": "ai-verified"
+  },
+  "help_denied_request": {
+   "text": "Το σύστημα απέρριψε αυτό το αίτημα.",
+   "source": "a6930786",
+   "status": "ai-verified"
+  },
+  "help_denied_details": {
+   "text": "Μόνο οι διαχειριστές μπορούν να δουν ιδιωτικά στοιχεία.",
+   "source": "dc4e9a46",
+   "status": "ai-verified"
+  },
+  "help_no_messages": {
+   "text": "Κανένα μήνυμα",
+   "source": "a06faf26",
+   "status": "ai-verified"
+  },
+  "help_no_messages_text": {
+   "text": "Δεν υπάρχουν μηνύματα.",
+   "source": "ce33bd13",
+   "status": "ai-verified"
+  },
+  "help_messages": {
+   "text": "Μηνύματα",
+   "source": "04d7b483",
+   "status": "ai-verified"
+  },
+  "help_redacted_messages": {
+   "text": "Μηνύματα με αφαιρεμένα ιδιωτικά στοιχεία",
+   "source": "2a369926",
+   "status": "ai-verified"
+  },
+  "help_redacted": {
+   "text": "Αφαιρέθηκαν ιδιωτικά στοιχεία. Παραλείφθηκαν λεπτομέρειες.",
+   "source": "00e95717",
+   "status": "ai-verified"
+  },
+  "help_redacted_short": {
+   "text": "Κρυφές λεπτομέρειες",
+   "source": "a3ab8bf1",
+   "status": "ai-verified"
+  },
+  "help_overwritten": {
+   "text": "Αφαιρέθηκαν ιδιωτικά στοιχεία. Παλαιότερα μηνύματα αντικαταστάθηκαν.",
+   "source": "94a9df58",
+   "status": "ai-verified"
+  },
+  "help_overwritten_short": {
+   "text": "Παλαιότερα μηνύματα αντικαταστάθηκαν",
+   "source": "81345e02",
+   "status": "ai-verified"
+  },
+  "help_details_omitted": {
+   "text": "παραλείφθηκαν λεπτομέρειες",
+   "source": "86b1ed42",
+   "status": "ai-verified"
+  },
+  "help_no_details": {
+   "text": "καμία λεπτομέρεια",
+   "source": "fceb3b74",
+   "status": "ai-verified"
+  },
+  "help_work_area": {
+   "text": "Περιοχή εργασίας",
+   "source": "6e04f9c5",
+   "status": "ai-verified"
+  },
+  "help_window": {
+   "text": "Παράθυρο",
+   "source": "19734a1b",
+   "status": "ai-verified"
+  },
+  "help_scale": {
+   "text": "Κλίμακα",
+   "source": "f102986b",
+   "status": "ai-verified"
+  },
+  "help_kernel_abi": {
+   "text": "ABI πυρήνα",
+   "source": "568e30c2",
+   "status": "ai-verified"
+  },
+  "help_unknown": {
+   "text": "Άγνωστο",
+   "source": "b764cdc0",
+   "status": "ai-verified"
+  },
+  "help_back": {
+   "text": "Πίσω (Esc)",
+   "source": "8c6c9cf3",
+   "status": "ai-verified"
+  },
+  "help_hint_open": {
+   "text": "Enter: άνοιγμα",
+   "source": "b26f66f4",
+   "status": "ai-verified"
+  },
+  "help_hint_scroll": {
+   "text": "Βέλη: κύλιση",
+   "source": "8912f4a4",
+   "status": "ai-verified"
+  },
+  "help_hint_back": {
+   "text": "Esc: πίσω",
+   "source": "048a72be",
+   "status": "ai-verified"
+  },
+  "help_hint_diagnostics": {
+   "text": "Tab: Σύστημα · F1: Βοήθεια",
+   "source": "f7af0b43",
+   "status": "ai-verified"
+  },
+  "help_hint_system": {
+   "text": "Tab: Βοήθεια",
+   "source": "10fa972a",
+   "status": "ai-verified"
+  },
+  "help_hint_system_scroll": {
+   "text": "Tab: Βοήθεια · Βέλη: κύλιση",
+   "source": "f5adab51",
+   "status": "ai-verified"
+  },
+  "help_welcome": {
+   "text": "Καλώς ορίσατε στο Baryon OS",
+   "source": "75205b82",
+   "status": "ai-verified"
+  },
+  "help_welcome_about": {
+   "text": "Βρείτε εδώ βοήθεια και ελέγξτε τα διαγνωστικά μηνύματα.",
+   "source": "0dce28d0",
+   "status": "ai-verified"
+  },
+  "help_welcome_offline": {
+   "text": "Η βοήθεια είναι αποθηκευμένη σε αυτή τη συσκευή και λειτουργεί χωρίς σύνδεση στο διαδίκτυο.",
+   "source": "6034cc08",
+   "status": "ai-verified"
+  },
+  "help_welcome_choose": {
+   "text": "Επιλέξτε θέμα με τα βέλη και πατήστε Enter για να το ανοίξετε. Πατήστε Esc για να επιστρέψετε στη λίστα. Πατήστε Tab για να μεταβείτε στην επόμενη καρτέλα.",
+   "source": "b3f98cfd",
+   "status": "ai-verified"
+  },
+  "help_keys": {
+   "text": "Παράθυρα και πλήκτρα",
+   "source": "67ca2bc9",
+   "status": "ai-verified"
+  },
+  "help_keys_super": {
+   "text": "Το Super είναι το πλήκτρο με το λογότυπο.",
+   "source": "ae08b86d",
+   "status": "ai-verified"
+  },
+  "help_keys_desktop": {
+   "text": "Πατήστε Super+D για να εμφανιστεί η επιφάνεια εργασίας. Πατήστε ξανά για να επανέλθουν τα παράθυρα.",
+   "source": "f5d164ad",
+   "status": "ai-verified"
+  },
+  "help_keys_files": {
+   "text": "Το Super+E μεταβαίνει στα Αρχεία.",
+   "source": "6c0f81e5",
+   "status": "ai-verified"
+  },
+  "help_keys_settings": {
+   "text": "Το Super+I ανοίγει τις Ρυθμίσεις.",
+   "source": "65a9ebdc",
+   "status": "ai-verified"
+  },
+  "help_keys_cover": {
+   "text": "Το Super+L καλύπτει την οθόνη. Αυτό δεν προστατεύει λογαριασμό.",
+   "source": "2e04d1c3",
+   "status": "ai-verified"
+  },
+  "help_keys_focus": {
+   "text": "Πατήστε F6 για να μεταφέρετε την εστίαση στο επόμενο παράθυρο. Μόνο το παράθυρο με την εστίαση λαμβάνει όσα πληκτρολογείτε.",
+   "source": "2ec48c47",
+   "status": "ai-verified"
+  },
+  "help_keys_app": {
+   "text": "Σε αυτή την εφαρμογή:",
+   "source": "9c560f3d",
+   "status": "ai-verified"
+  },
+  "help_keys_arrows": {
+   "text": "  Πάνω και κάτω βέλος: επιλογή θέματος ή γραμμής",
+   "source": "c79a5c56",
+   "status": "ai-verified"
+  },
+  "help_keys_page": {
+   "text": "  Page Up και Page Down: μία οθόνη πίσω ή μπροστά",
+   "source": "1a47bb62",
+   "status": "ai-verified"
+  },
+  "help_keys_enter": {
+   "text": "  Enter ή διάστημα: άνοιγμα θέματος",
+   "source": "bf353529",
+   "status": "ai-verified"
+  },
+  "help_keys_esc": {
+   "text": "  Esc: πίσω στη λίστα",
+   "source": "e96d03aa",
+   "status": "ai-verified"
+  },
+  "help_keys_tab": {
+   "text": "  Tab: Βοήθεια, Διαγνωστικά και Σύστημα",
+   "source": "4bc0e940",
+   "status": "ai-verified"
+  },
+  "help_keys_shift_tab": {
+   "text": "  Shift+Tab: προηγούμενη καρτέλα",
+   "source": "2b6d42c7",
+   "status": "ai-verified"
+  },
+  "help_keys_system": {
+   "text": "Η καρτέλα Σύστημα δείχνει τις διαστάσεις της περιοχής εργασίας και αυτού του παραθύρου σε pixel, καθώς και την κλίμακα. Το ABI πυρήνα είναι η έκδοση της διεπαφής που χρησιμοποιεί η εφαρμογή για να επικοινωνεί με τον πυρήνα.",
+   "source": "068752ac",
+   "status": "ai-verified"
+  },
+  "help_privacy": {
+   "text": "Άδειες και απόρρητο",
+   "source": "5cae9fc1",
+   "status": "ai-verified"
+  },
+  "help_privacy_granted": {
+   "text": "Μια εφαρμογή παίρνει μόνο τις άδειες που της παραχωρείτε. Η εγκατάσταση μιας εφαρμογής δεν της δίνει πρόσβαση στα αρχεία σας, στο δίκτυο ή σε λειτουργίες διαχειριστή.",
+   "source": "edf365ae",
+   "status": "ai-verified"
+  },
+  "help_privacy_self": {
+   "text": "Αυτή η ίδια η εφαρμογή δεν έχει πρόσβαση στα αρχεία σας, στο δίκτυο ή σε συσκευές. Βλέπει διαγνωστικές πληροφορίες μόνο αν το σύστημα της εκχωρήσει πηγή διαγνωστικών με αφαιρεμένα ιδιωτικά στοιχεία.",
+   "source": "5e2d17a1",
+   "status": "ai-verified"
+  },
+  "help_reading": {
+   "text": "Ανάγνωση διαγνωστικών",
+   "source": "118c44d0",
+   "status": "ai-verified"
+  },
+  "help_reading_source": {
+   "text": "Η καρτέλα Διαγνωστικά δείχνει μηνύματα από το αρχείο καταγραφής συστήματος, αν έχει εκχωρηθεί αυτή η πηγή.",
+   "source": "5f321169",
+   "status": "ai-verified"
+  },
+  "help_reading_severity": {
+   "text": "Σοβαρότητα μηνύματος:",
+   "source": "54019744",
+   "status": "ai-verified"
+  },
+  "help_reading_info": {
+   "text": "  Πληροφορία: κανονικό συμβάν",
+   "source": "747f3d05",
+   "status": "ai-verified"
+  },
+  "help_reading_warning": {
+   "text": "  Προειδοποίηση: κάτι χρειάζεται προσοχή",
+   "source": "58cf9049",
+   "status": "ai-verified"
+  },
+  "help_reading_error": {
+   "text": "  Σφάλμα: μια λειτουργία απέτυχε",
+   "source": "1e8f15f8",
+   "status": "ai-verified"
+  },
+  "help_reading_critical": {
+   "text": "  Κρίσιμο: ένα στοιχείο έχει σταματήσει",
+   "source": "071fa1d8",
+   "status": "ai-verified"
+  },
+  "help_reading_redacted": {
+   "text": "«Αφαιρέθηκαν ιδιωτικά στοιχεία» σημαίνει ότι οι ευαίσθητες για το απόρρητο λεπτομέρειες, όπως δεδομένα διεργασιών και προγραμμάτων, είναι κρυφές.",
+   "source": "f0d4ab17",
+   "status": "ai-verified"
+  },
+  "help_reading_older": {
+   "text": "Παλαιότερα μηνύματα μπορεί να έχουν αντικατασταθεί από νέα· η εφαρμογή το αναφέρει όταν συμβαίνει.",
+   "source": "15de6ce9",
+   "status": "ai-verified"
+  },
+  "help_report": {
+   "text": "Αναφορά προβλήματος",
+   "source": "59274c49",
+   "status": "ai-verified"
+  },
+  "help_report_describe": {
+   "text": "Περιγράψτε τι κάνατε και τι περιμένατε.",
+   "source": "0dd11800",
+   "status": "ai-verified"
+  },
+  "help_report_export": {
+   "text": "Μια εξαγωγή διαγνωστικών περιέχει μόνο τα μηνύματα με αφαιρεμένα ιδιωτικά στοιχεία: καμία ταυτότητα διεργασίας, κανένα hash προγράμματος και κανένα πλαίσιο σφάλματος.",
+   "source": "e7edc99d",
+   "status": "ai-verified"
+  },
+  "help_report_file": {
+   "text": "Δεν μπορείτε ακόμη να αποθηκεύσετε μια εξαγωγή σε αρχείο.",
+   "source": "1c4f7035",
+   "status": "ai-verified"
+  },
+  "language_name": {
+   "text": "Ελληνικά",
+   "source": "ba118bf7",
+   "status": "ai-verified"
+  },
+  "settings_apps": {
+   "text": "Εφαρμογές",
+   "source": "89dd7484",
+   "status": "ai-verified"
+  },
+  "settings_updates": {
+   "text": "Ενημερώσεις",
+   "source": "22e2bada",
+   "status": "ai-verified"
+  },
   "ins_plan": {
    "text": "Το σχέδιό σας",
    "source": "d9ab76c6",
