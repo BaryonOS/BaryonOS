@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "fd34ae86e7f4364f84dabafb4bee014a390d01a9",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-lwe9mz",
+  "task": "Give every account its own epoch counter in the TPM and its name in the stored record",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Adding an account no longer replaces the TPM counter of another one: each of up to eight accounts has its own index, and the record of an account holds its name. Host tests pass, and against a disposable software TPM a first account still opens after a power cut at every command with which a second one is added. The record store still holds one account, no product image runs the sign-in service, and ordinary documents are not encrypted. No criterion gained evidence."
+}

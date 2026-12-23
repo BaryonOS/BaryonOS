@@ -8,7 +8,7 @@ use nieuw_os_tpm_crb::codec::{
     KeyedCommand, EAO_PUBLIC, EK_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_RESPONSE, PAK_PUBLIC,
     SEALED_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{wrapped, Answer, Exchange, Op, EPOCH_INDEX, REFERENCE};
+use nieuw_os_tpm_crb::o2::{wrapped, Answer, Exchange, Op, EPOCH_FIRST, REFERENCE};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::process::ExitCode;
@@ -22,6 +22,8 @@ const OWNER: [u8; 4] = [0x40, 0, 0, 1];
 const DECRYPT: u8 = 0x20;
 const ENCRYPT: u8 = 0x40;
 const RETRY: u32 = 0x922;
+/// The epoch counter of one account; not the first, which a zero would name.
+const EPOCH: u8 = 5;
 
 type D32 = [u8; 32];
 
@@ -360,7 +362,7 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     let secret = extend([0; 32], 0x151, &eao_name, Some(&[]));
     let policy = extend(secret, 0x16c, &0x134u32.to_be_bytes(), None);
     let index = |written: u32| {
-        let mut area = EPOCH_INDEX.to_be_bytes().to_vec();
+        let mut area = (EPOCH_FIRST + u32::from(EPOCH)).to_be_bytes().to_vec();
         area.extend([0, 0x0b]);
         area.extend((EPOCH_ATTRIBUTES | written << 29).to_be_bytes());
         area.extend([0, 32]);
@@ -368,13 +370,15 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
         area.extend([0, 8]);
         name(&area)
     };
-    let define = plain(Op::DefineEpoch, &policy, NO_AUTH, none);
-    let advance = plain(Op::EpochAdvance, &eao, eao_auth, eao_name);
+    let request = [&policy[..], &[EPOCH]].concat();
+    let define = plain(Op::DefineEpoch, &request, NO_AUTH, none);
+    let request = [&eao[..], &[EPOCH]].concat();
+    let advance = plain(Op::EpochAdvance, &request, eao_auth, eao_name);
     define.run(tpm, ON, &mut listen)?;
     advance.run(tpm, ON, &mut listen)?;
     define.run(tpm, ON, &mut listen)?;
     advance.run(tpm, ON, &mut listen)?;
-    let read = plain(Op::EpochRead, &[], NO_AUTH, none);
+    let read = plain(Op::EpochRead, &[EPOCH], NO_AUTH, none);
     let count = |got: &[u8]| u64::from_be_bytes(got[2..10].try_into().unwrap());
     let before = count(&read.run(tpm, ON, &mut listen)?);
     advance.run(tpm, ON, &mut listen)?;
@@ -416,6 +420,7 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
         &reference,
         &pak,
         &item,
+        &[EPOCH],
     ]
     .concat();
     let unseal = plain(
@@ -582,7 +587,7 @@ fn all(binary: &str, dir: &Path) -> Result<(), String> {
     let got = define.run(tpm, ON, &mut |tpm, at, command| {
         let mut answer = direct(tpm, at, command);
         if code(command) == 0x17a && command[command.len() - 12..][..4] == [0, 0, 0, 1] {
-            answer[23..27].copy_from_slice(&(EPOCH_INDEX + 1).to_be_bytes());
+            answer[23..27].copy_from_slice(&(EPOCH_FIRST + u32::from(EPOCH) + 1).to_be_bytes());
         }
         answer
     });
