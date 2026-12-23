@@ -983,6 +983,81 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
+  "conflict_choose": {
+   "text": "Kiezen",
+   "source": "c7f93783",
+   "status": "machine-translated"
+  },
+  "conflict_title": {
+   "text": "Welke versie blijft?",
+   "source": "a413188f",
+   "status": "machine-translated"
+  },
+  "conflict_help": {
+   "text": "Opgeslagen gebruiken wist je nieuwe tekst voorgoed.",
+   "source": "35940064",
+   "status": "machine-translated"
+  },
+  "conflict_compact": {
+   "text": "Opgeslagen kiezen wist je tekst",
+   "source": "235e950e",
+   "status": "machine-translated"
+  },
+  "conflict_both": {
+   "text": "Beide behouden",
+   "source": "93672212",
+   "status": "machine-translated"
+  },
+  "conflict_both_help": {
+   "text": "Je tekst wordt een nieuw bestand.",
+   "source": "67a7e77f",
+   "status": "machine-translated"
+  },
+  "conflict_mine": {
+   "text": "Mijn tekst houden",
+   "source": "0335c833",
+   "status": "machine-translated"
+  },
+  "conflict_mine_help": {
+   "text": "De opgeslagen versie gaat naar de geschiedenis.",
+   "source": "f2ae6a98",
+   "status": "machine-translated"
+  },
+  "conflict_stored": {
+   "text": "Opgeslagen gebruiken",
+   "source": "f64e1501",
+   "status": "machine-translated"
+  },
+  "conflict_yours": {
+   "text": "Van jou",
+   "source": "54b26f7d",
+   "status": "machine-translated"
+  },
+  "conflict_theirs": {
+   "text": "Opgeslagen",
+   "source": "91da9626",
+   "status": "machine-translated"
+  },
+  "conflict_only_yours": {
+   "text": "Alleen in die van jou",
+   "source": "2ac57c0b",
+   "status": "machine-translated"
+  },
+  "conflict_only_stored": {
+   "text": "Alleen in opgeslagen",
+   "source": "821238d5",
+   "status": "machine-translated"
+  },
+  "conflict_gone": {
+   "text": "Het opgeslagen bestand is weg of niet te tonen. Je kunt je tekst als nieuw bestand opslaan.",
+   "source": "3440a930",
+   "status": "machine-translated"
+  },
+  "conflict_copy": {
+   "text": " (kopie)",
+   "source": "d7561245",
+   "status": "machine-translated"
+  },
   "search_files": {
    "text": "Zoek op naam of inhoud",
    "source": "e75ef3d6",
@@ -1444,9 +1519,9 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Onjuist wachtwoord",
-   "source": "14b55f3d",
-   "status": "ai-verified"
+   "text": "Dat wachtwoord klopt niet.",
+   "source": "607b5b47",
+   "status": "machine-translated"
   },
   "sign_in_timeout": {
    "text": "Het duurde te lang. Probeer het opnieuw.",
@@ -1454,9 +1529,9 @@
    "status": "ai-verified"
   },
   "enter_password": {
-   "text": "Voer je wachtwoord in.",
-   "source": "f0d4a579",
-   "status": "ai-verified"
+   "text": "Typ je wachtwoord.",
+   "source": "9150dd61",
+   "status": "machine-translated"
   },
   "method_unavailable": {
    "text": "Niet beschikbaar. Je sessie blijft vergrendeld.",
@@ -1464,14 +1539,79 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Te veel pogingen. Probeer het over ",
-   "source": "021db289",
-   "status": "ai-verified"
+   "text": "Wacht nog ",
+   "source": "e73aa3ce",
+   "status": "machine-translated"
   },
   "retry_suffix": {
-   "text": " s opnieuw.",
-   "source": "5ec0e2ef",
-   "status": "ai-verified"
+   "text": " s",
+   "source": "403d5f23",
+   "status": "machine-translated"
+  },
+  "sign_in_paused": {
+   "text": "Wacht even voordat je het opnieuw probeert.",
+   "source": "189df4b9",
+   "status": "machine-translated"
+  },
+  "sign_in_ready": {
+   "text": "Je kunt het opnieuw proberen.",
+   "source": "bce7e974",
+   "status": "machine-translated"
+  },
+  "unlock": {
+   "text": "Ontgrendelen",
+   "source": "4ac709aa",
+   "status": "machine-translated"
+  },
+  "another_user": {
+   "text": "Andere gebruiker",
+   "source": "9cd8b01b",
+   "status": "machine-translated"
+  },
+  "show_password": {
+   "text": "Wachtwoord tonen",
+   "source": "6aeaa6a5",
+   "status": "machine-translated"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock staat aan.",
+   "source": "55f2c30f",
+   "status": "machine-translated"
+  },
+  "device_started": {
+   "text": "Dit apparaat is gestart",
+   "source": "cb5c839d",
+   "status": "machine-translated"
+  },
+  "signed_out": {
+   "text": "Afgemeld",
+   "source": "80c6e7ca",
+   "status": "machine-translated"
+  },
+  "not_signed_in": {
+   "text": "Nog niet aangemeld",
+   "source": "797c5bd7",
+   "status": "machine-translated"
+  },
+  "keyboard_layout": {
+   "text": "Toetsenbord: Engels (VS)",
+   "source": "5e942a2a",
+   "status": "machine-translated"
+  },
+  "sign_in_failed": {
+   "text": "Aanmelden is mislukt. Probeer het opnieuw.",
+   "source": "57b7106b",
+   "status": "machine-translated"
+  },
+  "sign_in_no_chip": {
+   "text": "Aanmelden kan niet. De beveiligingschip reageert niet.",
+   "source": "9f7ae3dd",
+   "status": "machine-translated"
+  },
+  "sign_in_chip_removed": {
+   "text": "Aanmelden kan niet. De beveiligingschip ontbreekt.",
+   "source": "fce78a6e",
+   "status": "machine-translated"
   },
   "device_storage": {
    "text": "Opslag: op dit apparaat",
@@ -1542,6 +1682,11 @@
    "text": "Voer een wachtwoord in.",
    "source": "f88a41ed",
    "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Gebruik 8 tot 128 tekens.",
+   "source": "0c75aaca",
+   "status": "machine-translated"
   },
   "password_mismatch": {
    "text": "Wachtwoorden komen niet overeen",

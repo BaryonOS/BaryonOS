@@ -147,7 +147,7 @@ fn committed_snapshot_survives_cold_volume_recovery_without_history() {
 fn actual_core_volume_outcome_matches_independent_python_probe_oracle() {
     let principal = |pid: u64| {
         let mut bytes = [0; 32];
-        bytes[..8].copy_from_slice(b"NOSPROC1");
+        bytes[..8].copy_from_slice(b"BOSPROC1");
         bytes[8..16].copy_from_slice(&pid.to_le_bytes());
         Principal(bytes)
     };
@@ -155,7 +155,7 @@ fn actual_core_volume_outcome_matches_independent_python_probe_oracle() {
     // user 1, as the native probe stores it; the guest keeps its PID binding.
     let admin = {
         let mut bytes = [0; 32];
-        bytes[..8].copy_from_slice(b"NOSUSER1");
+        bytes[..8].copy_from_slice(b"BOSUSER1");
         bytes[8..16].copy_from_slice(&1u64.to_le_bytes());
         Principal(bytes)
     };
@@ -285,7 +285,7 @@ fn run_oracle(image: &[[u8; SECTOR]], stage: &str) {
 fn interrupted_evict_purge_matches_native_oracle_before_and_after_repair() {
     let principal = |pid: u64| {
         let mut bytes = [0; 32];
-        bytes[..8].copy_from_slice(b"NOSPROC1");
+        bytes[..8].copy_from_slice(b"BOSPROC1");
         bytes[8..16].copy_from_slice(&pid.to_le_bytes());
         Principal(bytes)
     };
@@ -293,7 +293,7 @@ fn interrupted_evict_purge_matches_native_oracle_before_and_after_repair() {
     // user 1, as the native probe stores it; the guest keeps its PID binding.
     let admin = {
         let mut bytes = [0; 32];
-        bytes[..8].copy_from_slice(b"NOSUSER1");
+        bytes[..8].copy_from_slice(b"BOSUSER1");
         bytes[8..16].copy_from_slice(&1u64.to_le_bytes());
         Principal(bytes)
     };

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "784a57163a45e9f59db4bd45a830672015759a34",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/files-save-conflict",
+  "task": "Ask which version stays when a file changed before a save",
+  "criteria": [
+    "A04",
+    "U04"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When another writer changed the open file, Files shows the unsaved text and the stored text beside each other and asks which one stays: both, mine or the stored one. Nothing is decided by accident and every kept version stays in the history. Host tests pass in English and Dutch, and local native runs of the normal, versions and conflict cases pass; the second writer in the native case is a test build. No criterion is accepted by this: A04 and U04 stay open, and there is no hosted native gate for the question, and no hardware or user evidence."
+}

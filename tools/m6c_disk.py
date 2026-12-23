@@ -19,7 +19,7 @@ from m6c_faults import FAULT_CASES as M6C_FAULT_CASES, outcome_valid
 from m6_observer import OBSERVER_CASES
 
 SIZE, SECTOR, FIRST, SLOTS, OBJECTS, VALUE, NAME = 65536, 512, 4, 32, 4, 128, 32
-MAGIC = b"NOSM6C02"
+MAGIC = b"BOSM6C02"
 
 
 def digest(data: bytes) -> str:
@@ -116,7 +116,7 @@ def scan(data: bytes):
 def legacy_record() -> bytes:
     """One independently encoded, otherwise valid M6b-v1 record, not random damage."""
     record = bytearray(SECTOR)
-    record[:8] = b"NOSM6B01"
+    record[:8] = b"BOSM6B01"
     struct.pack_into("<HHIQQQQHH", record, 8, 1, 64, 0, 1, 1, 0, 1, 2, VALUE)
     record[64:192] = fixture_value(0, 1)
     struct.pack_into("<Q", record, 504, int(digest(record), 16))

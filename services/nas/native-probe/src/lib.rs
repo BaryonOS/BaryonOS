@@ -319,7 +319,7 @@ impl LocalBinding {
     /// Process identity in this local probe, not a cryptographic peer identity.
     pub fn principal(pid: u64) -> Principal {
         let mut bytes = [0; 32];
-        bytes[..8].copy_from_slice(b"NOSPROC1");
+        bytes[..8].copy_from_slice(b"BOSPROC1");
         bytes[8..16].copy_from_slice(&pid.to_le_bytes());
         Principal(bytes)
     }
@@ -341,7 +341,7 @@ impl LocalBinding {
 /// (`capability_core::SESSION_ACTIVE`).
 const SESSION_ACTIVE: u64 = 1;
 
-/// The administrator principal of `user_id`: `NOSUSER1` plus the user, LE.
+/// The administrator principal of `user_id`: `BOSUSER1` plus the user, LE.
 /// User 0 is never an administrator. `initialize` takes the user from the
 /// manifest-bound FIXTURE path, never from whichever process calls first.
 pub fn user_principal(user_id: u64) -> Result<Principal, Error> {
@@ -349,7 +349,7 @@ pub fn user_principal(user_id: u64) -> Result<Principal, Error> {
         return Err(Error::Denied);
     }
     let mut bytes = [0; 32];
-    bytes[..8].copy_from_slice(b"NOSUSER1");
+    bytes[..8].copy_from_slice(b"BOSUSER1");
     bytes[8..16].copy_from_slice(&user_id.to_le_bytes());
     Ok(Principal(bytes))
 }

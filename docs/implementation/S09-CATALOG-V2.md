@@ -97,7 +97,7 @@ The v1 invariants stay. v2 adds or restates these:
 
 ### 3.1 Version field
 
-A v2 copy has the v1 magic `NOSDST\0\x01` and version u16 = 2 at bytes 8..10.
+A v2 copy has the v1 magic `BOSDST\0\x01` and version u16 = 2 at bytes 8..10.
 The magic is unchanged, so every tool that recognises a destination still
 recognises it; the version tells them apart. A v1 service treats a v2 copy as
 invalid (I1). *[decided, V2]* A new magic was the rejected alternative.

@@ -22,7 +22,7 @@ Acceptance: FR-S01 and FR-S02 in [FULL-TEST-RELEASE](../FULL-TEST-RELEASE.md).
 | Authentication service | `window-auth` | sans-IO core and AUTH1 wire in `services/auth`; a process that only queries the lock epoch, in one opt-in profile | the service loop, its endpoint, the verifier, the record store, the kernel signal | Builder |
 | Verifier | inside `window-auth` | `protector.rs` on a draft branch: enrolment and unlock through the TPM, which compares, counts and locks out | one typed system call for its TPM operations, held by this service only | Builder |
 | Record store | settings service, volume domain 2 | the domain keeps one version and wipes freed space (pull request 1598) | the records of an account as one object, two sides in turn | Builder |
-| Keys | Key Service | one `SUPPLY_SECRET` per instance; `LOCK` (system call `0x92`) ends the instance and scrubs it | a fresh instance at every unlock, from the service table; the kernel gates T5f-1 and T5f-2 have no caller yet | Builder |
+| Keys | Key Service | one `SUPPLY_SECRET` per instance; `LOCK` (system call `0x92`) ends the instance and scrubs it | a fresh instance at every unlock, by a start of its own that the kernel does not count; the kernel gates T5f-1 and T5f-2 have no caller yet | Builder |
 | Session management | init | lock revokes input, queues and clipboard of every app; init is the only holder of the right to issue a kernel session, in a test profile | start at the screen instead of the desktop; bind the session on the word of the authentication service; lock and unlock as one counted transition | Builder |
 
 One writer per file. The UI workstream writes `ui/native/src/session.rs`, the
@@ -37,8 +37,13 @@ request, not as a commit.
    at first use also its confirmation buffer, one AUTH1 message, and the secret
    buffer of the service. Each is erased after use; at first use the service
    keeps its buffer until the recovery key is confirmed or the attempt ends
-   (section 4). It is never logged, drawn,
-   spoken, copied, kept for a retry or stored.
+   (section 4). It is never logged, spoken, copied, kept for a retry or stored,
+   and it is not drawn, with one exception: in its own field on the trusted
+   sign-in page, only while the person asks for it, and for one attempt. It is
+   hidden again at submit, lock, a change of page, a blank screen, any loss of
+   focus and in a new display process. The pixels are painted over in the frame
+   that hides it. The semantic tree and the log never carry it, and no app
+   surface is on screen or receives that frame.
 2. **The screen holds no key, record or TPM handle**, with one exception: the
    text of the recovery key at first use, from the reply that carries it until
    the account exists or the person leaves the page; then the screen erases it.
@@ -50,8 +55,11 @@ request, not as a commit.
    input, a queue or the clipboard, and nothing of an app is drawn.
 5. **No answer is a refusal.** A service that is silent, absent or restarted
    leaves the session locked. There is no default account, no stored password,
-   no bypass after a failure and no second way in. A screen that starts, also as
-   a replacement after a failure, starts locked. It opens the desktop only when
+   no bypass after a failure and no second way in: the guest entry of the
+   disposable VM profile exists only in a build without this service, whatever
+   the account and whether or not the service answers (`guest_allowed`).
+   A screen that starts, also as a replacement after a failure, starts locked.
+   It opens the desktop only when
    init says at launch that the kernel session is bound and not locked (Builder).
 6. **The screen shows limits; it does not decide them.** Failure counts, delays
    and lockout come from the service and the TPM. A screen that is replaced or
@@ -110,7 +118,7 @@ flow is back in `CredentialEntry` with an empty field.
 | Failure | Meaning | The screen must |
 |---|---|---|
 | `Denied` | not accepted | say so in plain words, keep the focus in the field; show no count |
-| `TemporarilyLocked(policy)` | a wait until `policy.retry_at_ms()` on the screen's clock | disable entry until then, show the time that is left, announce it once; `submit` during the wait returns the same value and sends nothing |
+| `TemporarilyLocked(policy)` | a wait until `policy.retry_at_ms()` on the screen's clock | close only the button until then; the field keeps the focus and can be typed in; show the time that is left, announce it once; `submit` during the wait returns the same value and sends nothing, and the end of the wait never submits by itself |
 | `TimedOut` | no reply within 30 seconds of `submit` | say that it took too long; the person may try again |
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |
@@ -254,18 +262,26 @@ Key Service instance holds a secret.
 **Lock.** The person, the idle time or init asks. Apps lose input at the
 request, not at the end, and the lock never waits for the service: init calls
 `0x92`, the kernel ends the Key Service instance, scrubs it and advances its
-lock epoch. The kernel answers -8 while a message of the Key Service is pending;
-init then calls again on its next turns, and apps stay without input meanwhile.
+lock epoch. The kernel answers -8 while a request of the Key Service for random
+bytes is under way; init then calls again on its next turns, and apps stay without
+input meanwhile. It discards an unread message of the Key Service and does not wait for its reader.
 The adapter sends AUTH1 `LOCK`. The service asks init for the same lock; init
-answers -14, already locked, as done, because a failure there would leave the
-service at `Unavailable` for the rest of the boot. During a pending `VERIFY` or
+calls `0x92` again, which succeeds without an instance, because a failure there
+would leave the service at `Unavailable` for the rest of the boot.
+During a pending `VERIFY` or
 `ACTIVATE` the service answers `LOCK` and `CANCEL` with `BUSY` today; until the
 service accepts `LOCK` while it waits (Builder), the adapter sends `LOCK` when the
 pending reply has arrived or its 30 seconds are over, and drops that reply.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
-fresh Key Service instance from the service table. Today a lock is final until
-the machine restarts.
+fresh Key Service instance, and a later lock ends that instance too. Until this is
+built, a lock is final until the machine restarts.
+
+A start for an unlock is not a replacement of the service table and uses none of
+its attempts; otherwise a person who locks often would be shut out. Two other
+things limit it: the first gate, which needs a password accepted in the current
+lock epoch, and the TPM, which counts wrong passwords and locks out. The service
+table counts only a replacement after the Key Service itself failed.
 
 ## 6. Order of work
 

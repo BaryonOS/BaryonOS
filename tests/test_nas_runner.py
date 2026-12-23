@@ -97,6 +97,13 @@ def transcript(case, ticks=7000):
 
 
 class NasRunnerTests(unittest.TestCase):
+    def test_replay_mark_and_firmware_path_are_the_literal_kernel_values(self):
+        self.assertEqual(runner.REPLAY_MAGIC, b"BOSRPL01")
+        self.assertEqual(runner.REPLAY_FW_CFG, "opt/baryon-os/nas-replay")
+        kernel = (runner.ROOT / "kernel/src/m2/m3/nas.rs").read_text()
+        self.assertIn('MAGIC: &[u8; 8] = b"BOSRPL01";', kernel)
+        self.assertIn('FW_CFG_NAME: &[u8] = b"opt/baryon-os/nas-replay";', kernel)
+
     def test_safe_serial_keeps_only_allowlisted_failure_diagnostics(self):
         serial = "\n".join([
             "NAS:FAIL:ROLE_RESULT",
@@ -735,7 +742,7 @@ class NasLifecycleTests(unittest.TestCase):
                                               "fault_commit", "fault_commit_resume"])
 
     def test_missing_short_or_unframed_capture_fails_the_normal_run(self):
-        for capture in (b"", runner.REPLAY_MAGIC + PAYLOAD[:-1], b"NOSRPL02" + PAYLOAD,
+        for capture in (b"", runner.REPLAY_MAGIC + PAYLOAD[:-1], b"BOSRPL02" + PAYLOAD,
                         runner.REPLAY_MAGIC + bytes(40) + PAYLOAD[40:],
                         runner.REPLAY_MAGIC + PAYLOAD + b"x"):
             with self.subTest(capture=capture[:12]):
@@ -759,7 +766,7 @@ class NasLifecycleTests(unittest.TestCase):
         cases = (
             ("double-frame", runner.REPLAY_MAGIC + PAYLOAD + runner.REPLAY_MAGIC + second, second[:40]),
             ("junk-prefix", bytes(64) + runner.REPLAY_MAGIC + PAYLOAD, SESSION),
-            ("wrong-magic", b"NOSRPL02" + PAYLOAD, SESSION[8:32]),
+            ("wrong-magic", b"BOSRPL02" + PAYLOAD, SESSION[8:32]),
         )
         for name, capture, leaked in cases:
             with self.subTest(case=name):

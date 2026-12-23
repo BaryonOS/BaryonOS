@@ -1537,8 +1537,7 @@ pub(super) fn poll(s: &mut State) {
         if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
             && word(s, COMP, 472) == 1
         {
-            let (submitted, completed, idle) = m5::broker_summary();
-            put(s, COMP, 936, u64::from(idle && submitted == completed));
+            put(s, COMP, 936, m5::storage_state());
         }
         // REL-05 section 9.1, HEALTH-LIST-2: every service has reported ready and
         // none is being recovered, the first frame is drawn, the volume serves.
@@ -1653,12 +1652,29 @@ pub(super) fn poll(s: &mut State) {
         runtime().compositor_sample_tick = u64::MAX;
         snapshots(s);
     }
-    let (_, _, entropy_idle) = keyring::broker_summary();
+    // After a LOCK `erased` was required above: no bytes for an ended process. A
+    // request of a process that lives until the end does not hold the end up.
+    let entropy_idle =
+        cfg!(feature = "native-window-session-keylock") || keyring::broker_summary().2;
     let (submitted, completed, block_idle) = m5::broker_summary();
-    require(
-        entropy_idle && block_idle && submitted == completed,
-        b"BROKERS_NOT_IDLE",
-    );
+    if APP_ENDS_SURVIVABLE {
+        // A failed disk does not keep the machine on: the compositor told the user (word
+        // 936), unless it failed after that. Every runner takes this record for a failure.
+        let storage = m5::storage_state();
+        if storage == 0 {
+            // A service wrote when the last app ended. The driver limits every request.
+            return;
+        }
+        require(entropy_idle, b"BROKERS_NOT_IDLE");
+        if storage != 1 || submitted != completed {
+            serial::write(b"WINDOW:FAIL:DISK_REQUEST\n");
+        }
+    } else {
+        require(
+            entropy_idle && block_idle && submitted == completed,
+            b"BROKERS_NOT_IDLE",
+        );
+    }
     // #1209: the probe must have run. 2 = not foreign; 1 = foreign, and then
     // the final counts show the unmarked volume was never flushed or written.
     // A mount that failed at startup (word 192 = 9) reports no outcome, and
