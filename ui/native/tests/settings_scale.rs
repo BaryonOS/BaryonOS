@@ -84,11 +84,16 @@ fn drawn_label<'a>(
         SemanticId::NewDocument => Some(if wide { UI.new_document } else { UI.new }),
         SemanticId::CollectionFilter => Some(UI.projects),
         SemanticId::DocumentMenu => Some("···"),
-        SemanticId::RecentlyDeleted => Some(if layout.recently_deleted.width >= 168 {
-            UI.fs_recent
-        } else {
-            UI.fs_recent_short
-        }),
+        SemanticId::RecentlyDeleted => {
+            // Every caller renders at 200 %.
+            let font = Font::new(Size::Body, Weight::Semibold, true);
+            let width = font.measure(UI.fs_recent).div_ceil(2);
+            Some(if width + 16 <= layout.recently_deleted.width {
+                UI.fs_recent
+            } else {
+                UI.fs_recent_short
+            })
+        }
         SemanticId::Rename => Some(UI.editor_rename),
         SemanticId::Organize => Some(UI.editor_organize),
         SemanticId::History => Some(UI.editor_history),
