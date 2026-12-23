@@ -554,7 +554,7 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
             )))
         );
         match UI.language_tag {
-            "nl" => assert_eq!(status.label, "Opslag onzeker. Je tekst blijft open."),
+            "nl" => assert_eq!(status.label, "Opslaan onzeker. Je tekst blijft open."),
             "en" => assert_eq!(status.label, "Save uncertain. Text stays open."),
             tag => panic!("Missing uncertain status for {tag}"),
         }
@@ -565,7 +565,7 @@ fn sr08_uncertain_semantics_never_offer_save_or_replay_impl() {
         );
         assert_eq!(
             DUTCH.fs_storage_uncertain,
-            "Opslag onzeker. Je tekst blijft open."
+            "Opslaan onzeker. Je tekst blijft open."
         );
         assert!(nodes[..count]
             .iter()
