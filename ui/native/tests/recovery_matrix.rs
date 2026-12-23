@@ -612,6 +612,21 @@ fn a_window_that_may_only_read_also_forgets_the_reason() {
 }
 
 #[test]
+fn an_error_of_one_file_ends_with_a_good_list() {
+    run_scenario(|| {
+        with_window(EditMode::ReadWrite, |host, ui| {
+            ui.refresh().unwrap();
+            let read = refuse(host, VolumeStatus::Io);
+            assert!(ui.open(0).is_err());
+            assert_eq!(ui.view().status, read);
+            host.borrow_mut().refuse_all = None;
+            ui.refresh().unwrap();
+            assert_eq!(ui.view().status, Status::Ready);
+        })
+    });
+}
+
+#[test]
 fn a_service_that_never_answers_offers_nothing_that_writes() {
     run_scenario(|| {
         with_window(EditMode::ReadWrite, |host, ui| {

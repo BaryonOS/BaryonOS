@@ -904,6 +904,10 @@ impl<'a, T: Transport> Controller<'a, T> {
                         Status::Ready
                     };
                     self.status = self.idle_status;
+                } else if !self.document.is_dirty()
+                    && matches!(self.status, Status::Failed(Error::Storage(e)) if unusable(e))
+                {
+                    self.status = self.idle_status;
                 }
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
