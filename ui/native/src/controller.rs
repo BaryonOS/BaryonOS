@@ -483,10 +483,11 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.protected = true;
     }
 
-    /// The project service was started again. An open text stays, a question
-    /// that the old one asked is over, and the list is read again.
+    /// The project service ended, or was started again. An open text stays, a save
+    /// and a question of the old one are over, and the list is read again.
     pub fn replace_projects(&mut self, client: byuf_client::Client<T>) -> Result<(), Error> {
         let saving = self.document.is_saving();
+        let gone = client.is_gone();
         let settled = self.document.replace_projects(client);
         self.workspace.protected = true;
         let ended = saving && !self.document.is_saving();
@@ -503,10 +504,10 @@ impl<'a, T: Transport> Controller<'a, T> {
         }
         if self.document.is_project() && !self.document.is_saving() {
             self.update_edit_status();
-        }
-        if asked {
-            // Nobody refused: the service that asked is gone.
-            self.status = Status::Failed(Error::Storage(StorageError::ProjectsUnavailable));
+            // Without this, a save or a question would end without a word.
+            if (gone || asked) && !matches!(self.status, Status::Failed(_)) {
+                self.status = Status::Failed(Error::Storage(StorageError::ProjectsUnavailable));
+            }
         }
         self.invalidate()
     }

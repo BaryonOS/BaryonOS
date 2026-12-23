@@ -42,6 +42,8 @@ const SUPPLY_SECRET: u8 = 13;
 const COMMIT_KEYSTATE: u8 = 14;
 /// Unused part of the sign-in service's page, for its random bytes.
 const AUTH_BYTES: u64 = 960;
+/// The same in the page of the Key Service, which ends right after.
+const KEY_BYTES: u64 = 2048;
 /// Longer than each delay before a counted start (2 s).
 const PATIENCE: u64 = 3000;
 
@@ -72,6 +74,8 @@ struct Test {
     commits: u64,
     /// The sign-in service's entropy handle and ticket.
     entropy: (u64, u64),
+    /// Random bytes that hold a LOCK off, or 0.
+    key_ticket: u64,
     /// The limit of counted starts was met.
     limited: bool,
     held: [usize; 7],
@@ -102,6 +106,7 @@ static mut TEST: Test = Test {
     length: 0,
     commits: 0,
     entropy: (0, 0),
+    key_ticket: 0,
     limited: false,
     held: [0; 7],
     early: false,
@@ -321,11 +326,9 @@ fn advance(s: &mut State, t: &mut Test) {
             if t.run == 2 {
                 // Random bytes for the Key Service hold the lock off for a moment.
                 let request = [word(s, KEY, 48), 32, 0, 0, 0, 0];
-                let first = keyring::syscall(s, KEY, 0x60, request).0;
+                let (first, ticket) = keyring::syscall(s, KEY, 0x60, request);
                 require(first == 0 && lock(s) == -8, b"GATES_LOCK_PENDING");
-                let answer = keyring::syscall(s, KEY, 0x60, request).0;
-                require(system::lock_asked(KEY) && answer < 0, b"GATES_KEY_RANDOM");
-                require(gate(s, 3, t.epoch) == -9, b"GATES_OPEN_WHILE_LOCKING");
+                t.key_ticket = ticket;
             }
         }
         Step::Save => save(s, t),
@@ -340,6 +343,18 @@ fn advance(s: &mut State, t: &mut Test) {
                 b"GATES_START_UNLOCKED",
             );
             t.step = Step::Lock;
+        }
+        Step::Lock if t.key_ticket != 0 => {
+            let handle = word(s, KEY, 48);
+            let answer = [handle, t.key_ticket, DATA + KEY_BYTES, 32, 0, 0];
+            match keyring::syscall(s, KEY, 0x61, answer) {
+                (-8, _) => return,
+                result => require(result == (0, 32), b"GATES_KEY_RANDOM"),
+            }
+            t.key_ticket = 0;
+            // The device is idle now, so only the LOCK that waits can refuse.
+            let again = keyring::syscall(s, KEY, 0x60, [handle, 32, 0, 0, 0, 0]).0;
+            require(again == -8, b"GATES_KEY_RANDOM");
         }
         Step::Lock => match lock(s) {
             0 => {
@@ -673,6 +688,11 @@ fn open(s: &mut State, t: &mut Test) {
     }
     match t.run {
         3 => {
+            // Gate 2 has its signal, but a LOCK already waits for random bytes.
+            let request = [word(s, KEY, 48), 32, 0, 0, 0, 0];
+            let first = keyring::syscall(s, KEY, 0x60, request).0;
+            require(first == 0 && lock(s) == -8, b"GATES_LOCK_PENDING");
+            require(gate(s, 3, t.epoch) == -9, b"GATES_OPEN_WHILE_LOCKING");
             t.step = Step::Lock;
             return;
         }
