@@ -295,8 +295,10 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
 approve and unseal. The caller supplies only the data of an operation. Command
-codes, order, handles, templates, the PCR selection and the epoch index
-`0x0100_B320` are fixed. An exchange ends with no object or session of its own
+codes, order, handles, templates and the PCR selection are fixed. The epoch
+indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
+a `DefineEpoch`, `EpochAdvance`, `EpochRead` or `Unseal` request is the number of
+the index, 0 to 7; any other value is refused before the first command. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
 for what is loaded, which the caller still sends. A command that cannot be
@@ -313,8 +315,10 @@ change the result of a finished program. `discard` wipes request and reply at
 once, also while a command is under way, and keeps only the handles.
 
 `DefineEpoch` first removes an index that an interrupted enrolment left. It
-removes the index of a complete enrolment as well, so the caller must have
-established that no complete set exists. The
+removes the index of a complete enrolment as well, so the caller must choose a
+number that no stored set names. `enrol` in `services/auth` takes the lowest free
+one from the list of its caller, which must hold the index of every stored set.
+The kernel does not know the sets and cannot check this. The
 condition C6 of the ADR excludes `NV_UndefineSpace`, so a product that enrols
 needs an amendment of that condition first.
 `services/auth/examples/sign_in_swtpm.rs` runs enrolment and unlock on it
@@ -385,10 +389,12 @@ cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-non
 
 Three more limits must be resolved before a release uses these operations:
 
-- **One account.** The device has one epoch index, and its write policy belongs
-  to the key of one account. Enrolling a second account replaces the index, and
-  the first account then opens only with its recovery key. The caller refuses
-  an enrolment while a complete set of any account exists.
+- **Room for more accounts.** Each account has its own epoch index, but the
+  record store holds the sets of one account. The service loop, which does not
+  exist yet, must refuse a second account until that store has room for it, and
+  every enrolment while a stored side cannot be read. The core in
+  `services/auth` does neither. The lockout counter of the TPM stays common to all
+  accounts: wrong secrets for one account delay the others too.
 - **Empty owner password.** `CreateSrk`, define and undefine use it. After the
   M1-HAUTH provisioning, which only TEST loaders contain, both enrolment and
   unlock are refused with `0x9a2`. Unlock then needs a persistent storage root

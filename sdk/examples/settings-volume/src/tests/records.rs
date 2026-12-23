@@ -3,7 +3,7 @@ use crate::{proto::REPLY, records::*};
 
 const AUTH: u64 = 42;
 /// The size of a side with four records of the largest encoding.
-const REAL: usize = 2395;
+const REAL: usize = 2428;
 const STEPS: usize = REAL.div_ceil(DATA);
 
 type Answer = (u64, u64, usize, Vec<u8>);
