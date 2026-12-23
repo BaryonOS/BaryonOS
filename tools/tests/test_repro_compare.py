@@ -192,7 +192,7 @@ class MainTests(unittest.TestCase):
         both = [(host, package()) for host in ("a", "b") for _ in range(2)]
         code, result = self.run_main({"a": plain, "b": plain}, both)
         self.assertEqual(code, 0, result["errors"])
-        profile["kernel_feature"] = "native-window-session-apps"
+        profile["kernel_feature"] = "native-window-session-net"
         self.assertEqual(self.run_main({"a": plain, "b": json.dumps(profile)}, both)[0], 1)
         del profile["runs"][0]["sha256"]["boot_disk"]
         missing = json.dumps(profile)

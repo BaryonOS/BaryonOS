@@ -46,14 +46,13 @@ if ($LASTEXITCODE -ne 0 -or $displayTypes -notmatch "(?m)^\s*sdl\s*$") {
 $bundle = $PSScriptRoot
 $manifestPath = Join-Path $bundle "manifest.json"
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-$network = $manifest.kernel_feature -cin @("native-window-session-net", "native-window-session-apps")
+$network = $manifest.kernel_feature -ceq "native-window-session-net"
 $windowSession = $network -or $manifest.kernel_feature -ceq "native-window-session"
 if ($manifest.schema_version -ne 1 -or $manifest.kernel_feature -isnot [string] -or
     (-not $windowSession -and $manifest.kernel_feature -cnotin @("native-system-materiaal", "native-system-session-preview"))) {
     throw "Not a supported native desktop test bundle."
 }
-$viewer = $manifest.kernel_feature -ceq "native-window-session-apps"
-$expectedProcesses = if ($viewer) { 12 } elseif ($network) { 9 } else { 8 }
+$expectedProcesses = if ($network) { 12 } else { 8 }
 if ($windowSession -and (
     $manifest.loader_feature -cne $(if ($network) { "desktop-product" } else { "desktop-mode" }) -or
     $manifest.session.classification -ne "public-workspace-research" -or
@@ -61,7 +60,7 @@ if ($windowSession -and (
     $manifest.session.authentication_integrated -ne $false -or
     ($manifest.session.initial_processes -isnot [int] -and $manifest.session.initial_processes -isnot [long]) -or
     $manifest.session.initial_processes -ne $expectedProcesses -or
-    ($viewer -and (($manifest.session.app_count -isnot [int] -and $manifest.session.app_count -isnot [long]) -or
+    ($network -and (($manifest.session.app_count -isnot [int] -and $manifest.session.app_count -isnot [long]) -or
                    $manifest.session.app_count -ne 5)) -or
     $manifest.session.width -ne 1280 -or $manifest.session.height -ne 720
 )) {
@@ -78,7 +77,7 @@ $requiredFiles = @(
     "licenses/noto-sans-mono-bitmap-MIT.txt",
     "volume.empty.img", "boot.img", "esp/kernel.elf", "esp/EFI/BOOT/BOOTX64.EFI"
 )
-if ($viewer) { $requiredFiles += "licenses/image-codec-NOTICE.md" }
+if ($network) { $requiredFiles += "licenses/image-codec-NOTICE.md" }
 foreach ($relative in $requiredFiles) {
     $entry = $manifest.files.PSObject.Properties[$relative]
     if (-not $entry -or $entry.Value.sha256 -notmatch "^[0-9a-f]{64}$") {
@@ -97,7 +96,7 @@ foreach ($relative in $requiredFiles) {
     }
 }
 if ($windowSession) {
-    $apps = if ($viewer) { "Files, Calculator, Photos, Spreadsheets and Diagnostics" } else { "Files and Calculator" }
+    $apps = if ($network) { "Files, Calculator, Photos, Spreadsheets and Diagnostics" } else { "Files and Calculator" }
     Write-Output "Public research desktop with $apps. Authentication is not integrated."
 }
 $accelerators = (& $QemuPath -accel help 2>&1 | Out-String)

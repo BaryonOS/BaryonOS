@@ -23,9 +23,8 @@ SESSION_PROFILE = "native-system-session-preview"
 WINDOW_PROFILE = "native-window-session"
 # FR-N01 Friday candidate: the same window session plus the resident DHCP network service.
 WINDOW_NET_PROFILE = "native-window-session-net"
-WINDOW_APPS_PROFILE = "native-window-session-apps"
 EXTRA_APP_NAMES = ("image-viewer-app", "table-editor-app", "diagnostics-help-app")
-NETWORK_PROFILES = (WINDOW_NET_PROFILE, WINDOW_APPS_PROFILE)
+NETWORK_PROFILES = (WINDOW_NET_PROFILE,)
 # Resident services every network window profile binds (#1198 part D adds the settings service).
 NETWORK_SERVICES = ("network_service", "settings_service")
 WINDOW_PROFILES = (WINDOW_PROFILE, *NETWORK_PROFILES)
@@ -77,7 +76,7 @@ GRAPHICS_FILES = (
 
 
 def graphics_files(kernel_feature: str | None) -> tuple[tuple[str, str], ...]:
-    if kernel_feature == WINDOW_APPS_PROFILE:
+    if kernel_feature == WINDOW_NET_PROFILE:
         return GRAPHICS_FILES + (("services/image-codec/THIRD-PARTY.md", "licenses/image-codec-NOTICE.md"),)
     return GRAPHICS_FILES
 
@@ -145,7 +144,7 @@ def validate_build(build_directory: Path, *, verify_source: bool = True) -> tupl
     expected_loader = (("desktop-product" if manifest.get("kernel_feature") in NETWORK_PROFILES else "desktop-mode")
                        if window_session else "framebuffer")
     names = WINDOW_APP_NAMES if window_session else APP_NAMES
-    if manifest.get("kernel_feature") == WINDOW_APPS_PROFILE:
+    if manifest.get("kernel_feature") == WINDOW_NET_PROFILE:
         names += EXTRA_APP_NAMES
     if (manifest.get("kernel_feature") not in (PROFILE, SESSION_PROFILE, *WINDOW_PROFILES)
             or manifest.get("loader_feature") != expected_loader
@@ -382,7 +381,7 @@ def package_bundle(
     }
     if manifest["kernel_feature"] in WINDOW_PROFILES:
         network = manifest["kernel_feature"] in NETWORK_PROFILES
-        extras = len(EXTRA_APP_NAMES) if manifest["kernel_feature"] == WINDOW_APPS_PROFILE else 0
+        extras = len(EXTRA_APP_NAMES) if manifest["kernel_feature"] == WINDOW_NET_PROFILE else 0
         package_manifest["session"] = {
             "classification": "public-workspace-research",
             "authentication_integrated": False,

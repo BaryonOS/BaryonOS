@@ -90,7 +90,7 @@ class CrateNoticeTests(unittest.TestCase):
 
     def test_sdk_elves_are_scanned_with_the_features_their_build_passes(self):
         # image-viewer links its heap allocator only under `native`; without it a crate escapes the check.
-        self.assertEqual(crate_notices.build_features("image-viewer"), "native")
+        self.assertIn("native", crate_notices.build_features("image-viewer").split(","))
         self.assertIn("auth-principal", crate_notices.build_features("window-session").split(","))
         calls = []
         with unittest.mock.patch.object(crate_notices, "tree", lambda args, root: calls.append(args) or set()):
