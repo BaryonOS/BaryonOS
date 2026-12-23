@@ -377,7 +377,10 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
             offset: 384,
             length: 128,
         },
-        Operation::Write { sector: 7 },
+        Operation::Write {
+            sector: 7,
+            count: 1,
+        },
         Operation::Flush,
     ] {
         let plan = descriptor_plan_for(op, pool(), 65536).unwrap();
@@ -423,7 +426,10 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
             );
         }
     }
-    let op = Operation::Write { sector: 7 };
+    let op = Operation::Write {
+        sector: 7,
+        count: 1,
+    };
     for length in [0, 511, 513, u32::MAX] {
         let mut plan = descriptor_plan_for(op, pool(), 65536).unwrap();
         plan.entries[1].length = length;
@@ -436,7 +442,13 @@ fn m6_exact_operation_chains_headers_and_all_descriptor_mutations() {
 
 #[test]
 fn m6_used_completion_is_operation_specific_never_decodes_unknown() {
-    for op in [Operation::Write { sector: 4 }, Operation::Flush] {
+    for op in [
+        Operation::Write {
+            sector: 4,
+            count: 1,
+        },
+        Operation::Flush,
+    ] {
         for status in [0, 1, 2] {
             let expected =
                 [Completion::Success, Completion::Io, Completion::Unsupported][status as usize];
@@ -470,7 +482,16 @@ fn m6_used_completion_is_operation_specific_never_decodes_unknown() {
 fn m6_prepared_rejection_has_no_publication_and_failures_are_atomic() {
     let mut p = online();
     let r = p
-        .prepare(binding(), Operation::Write { sector: 7 }, 8, 0, 20)
+        .prepare(
+            binding(),
+            Operation::Write {
+                sector: 7,
+                count: 1,
+            },
+            8,
+            0,
+            20,
+        )
         .unwrap();
     assert_eq!(p.phase(), Phase::Prepared);
     assert!(!r.published);
@@ -498,7 +519,10 @@ fn m6_prepared_rejection_has_no_publication_and_failures_are_atomic() {
     assert_eq!(p.phase(), Phase::Ready);
     assert_eq!(p.request(), None);
     for op in [
-        Operation::Write { sector: 8 },
+        Operation::Write {
+            sector: 8,
+            count: 1,
+        },
         Operation::Read {
             sector: 4,
             offset: 0,
@@ -513,7 +537,13 @@ fn m6_prepared_rejection_has_no_publication_and_failures_are_atomic() {
 
 #[test]
 fn m6_published_unknown_survives_reset_and_cannot_replay() {
-    for op in [Operation::Write { sector: 4 }, Operation::Flush] {
+    for op in [
+        Operation::Write {
+            sector: 4,
+            count: 1,
+        },
+        Operation::Flush,
+    ] {
         let mut p = online();
         let r = p.prepare(binding(), op, 8, 0, 20).unwrap();
         p.publish(r.epoch, r.ticket).unwrap();
@@ -557,7 +587,16 @@ fn m6_unknown_poll_during_reset_or_quarantine_never_releases_pool() {
     for ack in [None, Some(false)] {
         let mut p = online();
         let r = p
-            .prepare(binding(), Operation::Write { sector: 4 }, 8, 0, 20)
+            .prepare(
+                binding(),
+                Operation::Write {
+                    sector: 4,
+                    count: 1,
+                },
+                8,
+                0,
+                20,
+            )
             .unwrap();
         p.publish(r.epoch, r.ticket).unwrap();
         p.start_reset().unwrap();
@@ -579,7 +618,13 @@ fn m6_unknown_poll_during_reset_or_quarantine_never_releases_pool() {
 
 #[test]
 fn m6_device_failures_are_unknown_and_completed_results_do_not_expire() {
-    for op in [Operation::Write { sector: 4 }, Operation::Flush] {
+    for op in [
+        Operation::Write {
+            sector: 4,
+            count: 1,
+        },
+        Operation::Flush,
+    ] {
         for completion in [Completion::Success, Completion::Io, Completion::Unsupported] {
             let mut p = online();
             let r = p.prepare(binding(), op, 8, 0, 20).unwrap();
@@ -607,7 +652,16 @@ fn m6_owner_exit_discards_results_without_unquarantining_or_implying_rollback() 
     for published in [false, true] {
         let mut p = online();
         let r = p
-            .prepare(binding(), Operation::Write { sector: 4 }, 8, 0, 20)
+            .prepare(
+                binding(),
+                Operation::Write {
+                    sector: 4,
+                    count: 1,
+                },
+                8,
+                0,
+                20,
+            )
             .unwrap();
         if published {
             p.publish(r.epoch, r.ticket).unwrap();
@@ -658,7 +712,16 @@ fn m6_mutation_epoch_exhaustion_retains_unknown_and_ticket_never_wraps() {
     p.next_ticket = u64::MAX;
     let before = p;
     assert_eq!(
-        p.prepare(binding(), Operation::Write { sector: 4 }, 8, 0, 20),
+        p.prepare(
+            binding(),
+            Operation::Write {
+                sector: 4,
+                count: 1
+            },
+            8,
+            0,
+            20
+        ),
         Err(Error::Exhausted)
     );
     assert_eq!(p, before);
@@ -681,7 +744,10 @@ fn published(p: &mut Policy, operation: Operation) -> Request {
 fn latched(p: &Policy) -> [bool; LATCH_ENTRIES] {
     p.latches().map(|e| e.is_some_and(|e| e.latched))
 }
-const W100: Operation = Operation::Write { sector: 100 };
+const W100: Operation = Operation::Write {
+    sector: 100,
+    count: 1,
+};
 
 #[test]
 fn o13_register_is_add_only_and_bounded() {
@@ -872,10 +938,114 @@ fn o13_scope_latch_ignores_lane_state() {
 #[test]
 fn o13_refusal_rule_matches_l1() {
     let mut p = latch_policy(&[(100, 1), (200, 1)]);
-    p.latch_operation(Operation::Write { sector: 150 });
+    p.latch_operation(Operation::Write {
+        sector: 150,
+        count: 1,
+    });
     assert_eq!(latched(&p), [false; LATCH_ENTRIES]);
     p.latch_operation(W100);
     assert_eq!(latched(&p), [true, false, false, false]);
     p.latch_operation(Operation::Flush);
     assert_eq!(latched(&p), [true, true, false, false]);
+}
+
+#[test]
+fn whole_sector_requests_stay_inside_the_page_the_device_and_the_latch() {
+    let owner = Binding {
+        pid: 1,
+        object_key: 1 << 32,
+    };
+    let read = |sector, offset, length| Operation::Read {
+        sector,
+        offset,
+        length,
+    };
+    let ready = || {
+        let mut p = Policy::new();
+        p.reset_completed(true).unwrap();
+        p
+    };
+    let pool = DmaPool {
+        descriptors: 0x10_0000,
+        available: 0x10_1000,
+        used: 0x10_2000,
+        request: 0x10_3000,
+        bounce: 0x10_4000,
+    };
+    for n in 1..=MAX_SECTORS {
+        for op in [
+            read(100 - n, 0, n * 512),
+            Operation::Write {
+                sector: 100 - n,
+                count: n,
+            },
+        ] {
+            assert_eq!(op.sectors(), n);
+            let request = ready().prepare(owner, op, 100, 0, 1).unwrap();
+            assert_eq!(u64::from(request.length), n * 512);
+            let chain = descriptor_plan_for(op, pool, 0x20_0000).unwrap();
+            assert_eq!(u64::from(chain.entries[1].length), n * 512);
+            let used = if op.is_mutating() {
+                1
+            } else {
+                n as u32 * 512 + 1
+            };
+            let done = |length| validate_used_for(op, 0, 0, 1, 0, length, 0);
+            assert_eq!(done(used), Ok(Completion::Success));
+            assert_eq!(done(used + 1), Err(Error::Protocol));
+            assert_eq!(done(used - 1), Err(Error::Protocol));
+            // One sector further ends past the device.
+            assert_eq!(ready().prepare(owner, op, 99, 0, 1), Err(Error::Range));
+        }
+    }
+    for op in [
+        read(0, 0, 0),
+        read(0, 0, 129),
+        read(0, 0, 513),
+        read(0, 1, 512),
+        read(0, 512, 512),
+        read(0, 0, 9 * 512),
+        read(u64::MAX, 0, 1024),
+        Operation::Write {
+            sector: 0,
+            count: 0,
+        },
+        Operation::Write {
+            sector: 0,
+            count: 9,
+        },
+        Operation::Write {
+            sector: u64::MAX,
+            count: 2,
+        },
+    ] {
+        assert_eq!(
+            ready().prepare(owner, op, 100, 0, 1),
+            Err(Error::Range),
+            "{op:?}"
+        );
+    }
+    for op in [
+        read(0, 0, 9 * 512),
+        Operation::Write {
+            sector: 0,
+            count: 0,
+        },
+        Operation::Write {
+            sector: 0,
+            count: 9,
+        },
+    ] {
+        assert_eq!(descriptor_plan_for(op, pool, 0x20_0000), Err(Error::Range));
+    }
+    // A run latches every range it touches, also with its last sector only.
+    let mut p = Policy::new();
+    p.register_latch(10, 5).unwrap();
+    p.register_latch(15, 5).unwrap();
+    p.register_latch(20, 5).unwrap();
+    p.latch_operation(Operation::Write {
+        sector: 8,
+        count: 8,
+    });
+    assert!(p.write_latched(10) && p.write_latched(15) && !p.write_latched(20));
 }

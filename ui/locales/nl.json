@@ -201,12 +201,12 @@
   "fs_compared_again": {
    "text": "Het bestand is gewijzigd. Bekijk de verschillen en kies opnieuw een versie.",
    "source": "f687dc0d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_version_gone": {
    "text": "Die versie wordt niet meer bewaard. Kies een versie.",
    "source": "2a764912",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable": {
    "text": "Geen volledige tekstpreview beschikbaar; er is niets hersteld.",
@@ -331,17 +331,17 @@
   "fs_no_disk": {
    "text": "Geen schijf gevonden. Bestanden kan geen documenten openen of opslaan.",
    "source": "0ad1d53b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_damaged": {
    "text": "Opgeslagen gegevens zijn beschadigd. Er is niets gewijzigd.",
    "source": "0b215d1c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restart": {
    "text": "De schijf kon na de slaapstand niet worden gecontroleerd. Start de computer opnieuw op om je bestanden te gebruiken.",
    "source": "b5796334",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_full": {
    "text": "Opslagruimte vol. Niet opgeslagen. Je tekst blijft open.",
@@ -391,12 +391,12 @@
   "fs_compared_again_compact": {
    "text": "Bestand gewijzigd. Kies opnieuw.",
    "source": "9af995ee",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_version_gone_compact": {
    "text": "Versie niet meer bewaard.",
    "source": "d4a64218",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
    "text": "Geen preview; niets hersteld.",
@@ -511,17 +511,17 @@
   "fs_no_disk_compact": {
    "text": "Geen schijf gevonden.",
    "source": "fed6b870",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_damaged_compact": {
-   "text": "Gegevens beschadigd. Niets gewijzigd.",
+   "text": "Data beschadigd. Niets gewijzigd.",
    "source": "d6ffd1db",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_restart_compact": {
    "text": "Start opnieuw op voor je bestanden.",
    "source": "bd21d455",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_failed_compact": {
    "text": "Mislukt. Je tekst blijft open.",
@@ -904,9 +904,9 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Zet tekst en naam terug. Bewaart twee eerdere versies.",
+   "text": "Herstelt tekst en naam. Bewaart twee eerdere versies.",
    "source": "920ff032",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_no_preview": {
    "text": "Geen volledige tekstpreview beschikbaar. Er is niets hersteld.",
@@ -916,97 +916,92 @@
   "compare": {
    "text": "Vergelijking",
    "source": "57152733",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_current": {
    "text": "Huidig",
    "source": "e0d1b682",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_proposed": {
    "text": "Voorstel",
    "source": "9b0c660b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_line": {
    "text": "Regel",
    "source": "d7852cd0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_same": {
    "text": "Ongewijzigd",
    "source": "88b6f742",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_changed": {
    "text": "Gewijzigd",
    "source": "2a6141e4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_spacing": {
    "text": "Alleen spaties of regeleinden verschillen",
    "source": "81484c10",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_unknown": {
    "text": "Niet bekend voor deze versie",
    "source": "bbfbbc1a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_name": {
    "text": "Naam",
    "source": "dcd1d522",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_only_current": {
-   "text": "Alleen in huidig",
+   "text": "Alleen in huidige versie",
    "source": "0ab1e8bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_only_proposed": {
    "text": "Alleen in voorstel",
    "source": "47b2e110",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_none": {
    "text": "Geen verschillen in de tekst",
    "source": "8d71078a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
-  "compare_one": {
-   "text": "verschil",
-   "source": "69ea741e",
-   "status": "machine-translated"
-  },
-  "compare_more": {
-   "text": "verschillen",
-   "source": "936fbcc6",
-   "status": "machine-translated"
+  "compare_count": {
+   "text": "Verschillen:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
   },
   "compare_unreadable": {
    "text": "Het huidige bestand is niet leesbaar als tekst",
    "source": "af9958de",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_whole": {
    "text": "Hele tekst",
    "source": "19f28d17",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_empty": {
    "text": "(lege regel)",
    "source": "016cc1bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_previous": {
    "text": "Vorige regels",
    "source": "62bc7dbc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "compare_next": {
    "text": "Volgende regels",
    "source": "8ec46438",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "editor_of": {
    "text": "van",
@@ -1016,77 +1011,77 @@
   "conflict_choose": {
    "text": "Kiezen",
    "source": "c7f93783",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_title": {
    "text": "Welke versie blijft?",
    "source": "a413188f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "Opgeslagen gebruiken wist je nieuwe tekst voorgoed.",
+   "text": "'Bestand gebruiken' wist je niet-opgeslagen tekst voorgoed.",
    "source": "35940064",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "Opgeslagen kiezen wist je tekst",
+   "text": "'Bestand gebruiken' wist je tekst",
    "source": "235e950e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_both": {
    "text": "Beide behouden",
    "source": "93672212",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_both_help": {
    "text": "Je tekst wordt een nieuw bestand.",
    "source": "67a7e77f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_mine": {
    "text": "Mijn tekst houden",
    "source": "0335c833",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_mine_help": {
-   "text": "De opgeslagen versie gaat naar de geschiedenis.",
+   "text": "De versie in het bestand gaat naar de geschiedenis.",
    "source": "f2ae6a98",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Opgeslagen gebruiken",
+   "text": "Bestand gebruiken",
    "source": "f64e1501",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_yours": {
    "text": "Van jou",
    "source": "54b26f7d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_theirs": {
-   "text": "Opgeslagen",
+   "text": "In bestand",
    "source": "91da9626",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_only_yours": {
    "text": "Alleen in die van jou",
    "source": "2ac57c0b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_only_stored": {
-   "text": "Alleen in opgeslagen",
+   "text": "Alleen in bestand",
    "source": "821238d5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_gone": {
-   "text": "Het opgeslagen bestand is weg of niet te tonen. Je kunt je tekst als nieuw bestand opslaan.",
+   "text": "Het bestand is weg of niet te tonen. Je kunt je tekst als nieuw bestand opslaan.",
    "source": "3440a930",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "conflict_copy": {
    "text": " (kopie)",
    "source": "d7561245",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "search_files": {
    "text": "Zoek op naam of inhoud",
@@ -1551,7 +1546,7 @@
   "wrong_password": {
    "text": "Dat wachtwoord klopt niet.",
    "source": "607b5b47",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_timeout": {
    "text": "Het duurde te lang. Probeer het opnieuw.",
@@ -1561,7 +1556,7 @@
   "enter_password": {
    "text": "Typ je wachtwoord.",
    "source": "9150dd61",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "method_unavailable": {
    "text": "Niet beschikbaar. Je sessie blijft vergrendeld.",
@@ -1571,77 +1566,77 @@
   "retry_prefix": {
    "text": "Wacht nog ",
    "source": "e73aa3ce",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "retry_suffix": {
    "text": " s",
    "source": "403d5f23",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_paused": {
    "text": "Wacht even voordat je het opnieuw probeert.",
    "source": "189df4b9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_ready": {
    "text": "Je kunt het opnieuw proberen.",
    "source": "bce7e974",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "unlock": {
    "text": "Ontgrendelen",
    "source": "4ac709aa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "another_user": {
    "text": "Andere gebruiker",
    "source": "9cd8b01b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "show_password": {
    "text": "Wachtwoord tonen",
    "source": "6aeaa6a5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "caps_lock_on": {
    "text": "Caps Lock staat aan.",
    "source": "55f2c30f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device_started": {
    "text": "Dit apparaat is gestart",
    "source": "cb5c839d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "signed_out": {
    "text": "Afgemeld",
    "source": "80c6e7ca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "not_signed_in": {
    "text": "Nog niet aangemeld",
    "source": "797c5bd7",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "keyboard_layout": {
    "text": "Toetsenbord: Engels (VS)",
    "source": "5e942a2a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_failed": {
    "text": "Aanmelden is mislukt. Probeer het opnieuw.",
    "source": "57b7106b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_no_chip": {
    "text": "Aanmelden kan niet. De beveiligingschip reageert niet.",
    "source": "9f7ae3dd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "sign_in_chip_removed": {
    "text": "Aanmelden kan niet. De beveiligingschip ontbreekt.",
    "source": "fce78a6e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "device_storage": {
    "text": "Opslag: op dit apparaat",
@@ -1681,7 +1676,7 @@
   "change_language_later": {
    "text": "Wijzig de taal later in Instellingen.",
    "source": "81c701c5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Hoe heet dit profiel?",
@@ -1716,7 +1711,7 @@
   "password_length": {
    "text": "Gebruik 8 tot 128 tekens.",
    "source": "0c75aaca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "password_mismatch": {
    "text": "Wachtwoorden komen niet overeen",
@@ -2273,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Wijzigingen kunnen verloren gaan. Herhaal je keuze om door te gaan.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "App bleef open. Esc om terug te gaan.",
    "source": "13bdf513",
@@ -2531,317 +2531,317 @@
   "ins_plan": {
    "text": "Je plan",
    "source": "d9ab76c6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_nothing_written": {
    "text": "Er wordt niets geschreven voordat je akkoord gaat.",
    "source": "e185e7f4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_place": {
    "text": "Waar",
    "source": "1daaa38f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_place": {
    "text": "Kies de schijf voor Baryon OS.",
    "source": "f6473699",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_lost": {
    "text": "De gekozen schijf is veranderd of weg. Kies opnieuw.",
    "source": "19908276",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_change": {
    "text": "Wijzigen",
    "source": "c0bf75bd",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_where": {
    "text": "Waar?",
    "source": "91f45115",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_looking": {
    "text": "De schijven in dit apparaat worden bekeken.",
    "source": "93d965b1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_drives": {
    "text": "Er is geen schijf gevonden.",
    "source": "804c3077",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_too_many": {
    "text": "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.",
    "source": "ff64cd55",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_empty": {
    "text": "Lijkt leeg",
    "source": "4c1c6f02",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_interrupted": {
    "text": "Installeren is hier eerder gestopt.",
    "source": "ceaeeea2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_read_first": {
    "text": "Eerst wordt de hele schijf gelezen. Staat er iets op, dan wordt er niets geschreven.",
    "source": "9f5406ab",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_use": {
    "text": "Deze schijf gebruiken",
    "source": "7c4b2362",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_chosen": {
    "text": "Gekozen",
    "source": "c6da331e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_look": {
    "text": "Opnieuw kijken",
    "source": "d36feef0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_earlier": {
    "text": "Vorige schijven",
    "source": "e478cd57",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_later": {
    "text": "Meer schijven",
    "source": "0765be47",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_installing": {
    "text": "Installeren",
    "source": "8749b169",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_leave_on": {
    "text": "Laat het apparaat aan en de installatieschijf erin.",
    "source": "777bd22b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_stop": {
    "text": "Stoppen",
    "source": "cae7d57b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_stopping": {
    "text": "Bezig met stoppen. Even wachten.",
    "source": "ef70522b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_to_plan": {
    "text": "Het plan weer bekijken",
    "source": "8cfade4e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_unchanged": {
    "text": "Er is niets op deze schijf geschreven.",
    "source": "e5d9adca",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_incomplete": {
    "text": "Baryon OS staat niet compleet op deze schijf.",
    "source": "cae5612d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_files": {
    "text": "Er stonden geen bestanden van jou op.",
    "source": "44fb22b0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_unclear": {
    "text": "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.",
    "source": "8d91b857",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_try_again": {
    "text": "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.",
    "source": "d4dde63b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_no_restart": {
    "text": "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.",
    "source": "072a4891",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_may_start": {
    "text": "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.",
    "source": "d98b5938",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_complete": {
    "text": "Baryon OS is geïnstalleerd",
    "source": "2e9389a1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_take_out": {
    "text": "Haal de installatieschijf eruit. Start daarna opnieuw op.",
    "source": "1b3fde9b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_medium": {
    "text": "Baryon OS start nu vanaf deze schijf.",
    "source": "5ee25197",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_not_empty": {
    "text": "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.",
    "source": "670eb1f9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_unreadable": {
    "text": "Deze schijf reageert niet. Er wordt niets op geschreven.",
    "source": "0dee58a2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_small": {
    "text": "Deze schijf is te klein. Nodig:",
    "source": "7f32f349",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_why_twice": {
    "text": "Deze schijf is niet van een andere te onderscheiden.",
    "source": "18bcf363",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_scan": {
    "text": "De hele schijf lezen",
    "source": "42fc4ebb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_write": {
    "text": "Het systeem schrijven",
    "source": "e93accc5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_check": {
    "text": "Controleren wat is geschreven",
    "source": "84bb2c16",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_part_finish": {
    "text": "Het opstarten klaarzetten",
    "source": "9121ce61",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_changed": {
    "text": "De schijf is niet meer dezelfde",
    "source": "e7533257",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_changed_what": {
    "text": "Hij is veranderd of vervangen nadat je akkoord ging.",
    "source": "35f6714b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_not_blank": {
    "text": "Er staat iets op deze schijf",
    "source": "3d69a399",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_not_blank_what": {
    "text": "Dat bleek bij het lezen van de hele schijf.",
    "source": "eb10d8da",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_medium": {
    "text": "De installatieschijf is niet te lezen",
    "source": "74ecbde0",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_medium_what": {
-   "text": "Een deel is beschadigd of hij is eruit gehaald.",
+   "text": "Een deel ervan is beschadigd of de schijf is eruit gehaald.",
    "source": "25ec911c",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_errors": {
    "text": "De schijf in dit apparaat geeft fouten",
    "source": "8ec8333f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_errors_what": {
    "text": "Hij kon niet bewaren wat is geschreven.",
    "source": "c10232ff",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_differs_what": {
    "text": "Hij gaf iets anders terug dan wat is geschreven.",
    "source": "d39a62f6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_stopped": {
    "text": "Je hebt het installeren gestopt",
    "source": "8535c2b2",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_refused": {
    "text": "Het installeren is niet begonnen",
    "source": "afb2900a",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_refused_what": {
    "text": "Het systeem stond schrijven op deze schijf niet toe.",
    "source": "ce25ae76",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_gone": {
    "text": "Het installeren kan niet doorgaan",
    "source": "c742a0b6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_gone_what": {
    "text": "Het deel van het systeem dat installeert is gestopt.",
    "source": "994fe81d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_none_written": {
-   "text": "Er is niets op een schijf geschreven.",
+   "text": "Er is op geen enkele schijf iets geschreven.",
    "source": "efdd35aa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_silent": {
    "text": "Er komt geen antwoord",
    "source": "1c84f1cb",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_silent_what": {
    "text": "Het deel van het systeem dat installeert, meldt niet wat het doet.",
    "source": "c9d380bc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_install_on": {
    "text": "Installeren op",
    "source": "dafe51b4",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_again_on": {
    "text": "Opnieuw installeren op",
    "source": "718395a6",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_done": {
    "text": "Klaar",
    "source": "11a6767d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_now": {
    "text": "Nu bezig",
    "source": "fe18013d",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "ins_to_come": {
    "text": "Komt nog",
    "source": "45a3a0a1",
-   "status": "machine-translated"
+   "status": "ai-verified"
   }
  }
 }

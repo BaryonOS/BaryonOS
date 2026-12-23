@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Fail on muutunud. Kontrolli erinevusi ja vali versioon uuesti.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Seda versiooni enam ei säilitata. Vali versioon.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Teksti täielik eelvaade puudub. Midagi ei taastatud.",
    "source": "654d18e9",
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Salvestamine pole kindel. Tekst jääb avatuks.",
+   "text": "Salvestus ebakindel. Tekst on avatud.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -304,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Salvestamine käib. Tekst jääb avatuks.",
+   "text": "Salvestab. Tekst jääb avatuks.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Sellel kettal on juba muid andmeid. Midagi ei muudetud.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Ketast ei leitud. Failid ei saa dokumente avada ega salvestada.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Salvestatud andmed on kahjustatud. Midagi ei muudetud.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Ketast ei saanud pärast unerežiimi kontrollida. Taaskäivita arvuti, et oma faile kasutada.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -349,7 +374,7 @@
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Nimi muudetud. Säilitamiseks salvesta.",
+   "text": "Nimi muudetud. Salvesta muudatus.",
    "source": "a4386653",
    "status": "ai-verified"
   },
@@ -361,6 +386,16 @@
   "fs_assignment_failed_compact": {
    "text": "Ei teisaldatud. Ava uuesti ja korrasta.",
    "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_compared_again_compact": {
+   "text": "Fail on muutunud. Vali uuesti.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Versiooni enam ei säilitata.",
+   "source": "d4a64218",
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
@@ -444,12 +479,12 @@
    "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
-   "text": "Salvestusühendus katkes. Tekst avatud.",
+   "text": "Ühendus katkes. Tekst jääb avatuks.",
    "source": "64381593",
    "status": "ai-verified"
   },
   "fs_full_compact": {
-   "text": "Salvestusruum täis. Tekst salvestamata.",
+   "text": "Ruum täis. Tekst salvestamata.",
    "source": "d88914cd",
    "status": "ai-verified"
   },
@@ -471,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Ketas pole tühi. Midagi ei muudetud.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Ketast ei leitud.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Andmed kahjustatud. Muutusi pole.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Taaskäivita, et oma faile kasutada.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Varasem sisu",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Kõik dokumendid",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Taastamine salvestab varasema teksti uue redaktsioonina.",
-   "source": "00253f1d",
+   "text": "Taastab teksti ja nime. Säilitab kaks varasemat versiooni.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Read",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Võrdlus",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Praegune",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Pakutud",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Rida",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Muutmata",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Muudetud",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Erinevad ainult tühikud või realõpud",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Pole selle versiooni kohta teada",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Nimi",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Ainult praeguses versioonis",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Ainult pakutud versioonis",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Tekstis pole erinevusi",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Erinevusi:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Praegune fail pole tekstina loetav",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Kogu tekst",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(tühi rida)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Eelmised read",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Järgmised read",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Osaline eelvaade",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Vali",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Kumb versioon jääb kehtima?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "„Võta failist“ hülgab sinu salvestamata teksti jäädavalt.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "„Võta failist“ kustutab sinu teksti",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Säilita mõlemad",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Sinu tekstist saab uus fail.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Säilita minu oma",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Failis olev versioon liigub ajalukku.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Võta failist",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Sinu oma",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Failis",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Ainult sinu versioonis",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Ainult failis",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Faili pole enam või seda ei saa kuvada. Saad oma teksti uue failina säilitada.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (koopia)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Vale parool",
-   "source": "14b55f3d",
+   "text": "See parool ei ole õige.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Sisesta oma parool.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Liiga palju katseid. Proovi uuesti ",
-   "source": "021db289",
+   "text": "Palun oota ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s pärast.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Palun oota, enne kui uuesti proovid.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Võid uuesti proovida.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Ava lukustus",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Teine kasutaja",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Kuva parool",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock on sees.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "See seade on käivitunud",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Välja logitud",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Pole veel sisse logitud",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Klaviatuur: inglise (USA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Sisselogimine nurjus. Proovi uuesti.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Sisselogimine pole saadaval. Turvakiip ei reageeri.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Sisselogimine pole saadaval. Turvakiip puudub.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1411,7 +1676,7 @@
   "change_language_later": {
    "text": "Muuda keelt hiljem Sätetes.",
    "source": "81c701c5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Vali sellele profiilile nimi.",
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Sisesta parool.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Kasuta 8 kuni 128 märki.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1998,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Muudatused võivad kaduda. Jätkamiseks lülita uuesti välja või taaskäivita.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "Rakendus ei sulgunud. Esc viib tagasi.",
    "source": "13bdf513",
@@ -2251,6 +2526,321 @@
   "ask_allow_export": {
    "text": "Ekspordi kaitseta",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Sinu plaan",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Enne sinu nõusolekut ei kirjutata midagi.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Kuhu",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Vali ketas Baryon OS-i jaoks.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Sinu valitud ketas on muutunud või kadunud. Vali uuesti.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Muuda",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Kuhu?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Vaadatakse selle seadme kettaid.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Ketast ei leitud.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Kettaid on kuvamiseks liiga palju. Eemalda mõni ja vaata uuesti.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Paistab tühi",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "Paigaldamine on siin varem peatatud.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Kõigepealt loetakse kogu ketas läbi. Kui sellel on midagi, ei kirjutata midagi.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Kasuta seda ketast",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Valitud",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Vaata uuesti",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Eelmised kettad",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Veel kettaid",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Paigaldamine",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Jäta seade sisselülitatuks ja paigaldusketas selle sisse.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Peata",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Peatatakse. Palun oota.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Vaata plaani uuesti",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Sellele kettale ei kirjutatud midagi.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS ei ole sellel kettal täielik.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Sellel ei olnud ühtegi sinu faili.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Ei ole kindel, mis sellel kettal nüüd on. Taaskäivita, et uuesti vaadata.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Uuesti proovimiseks taaskäivita nii, et paigaldusketas on sees.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Taaskäivitamine ei alanud. Proovi uuesti.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Ei ole kindel, kas Baryon OS on sellel kettal täielik. Selle nägemiseks eemalda paigaldusketas ja taaskäivita.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Baryon OS on paigaldatud",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Eemalda paigaldusketas. Seejärel taaskäivita.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS töötab praegu sellelt kettalt.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "See ketas ei ole tühi või osa sellest ei ole loetav. Sellele ei kirjutata midagi.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "See ketas ei vasta. Sellele ei kirjutata midagi.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "See ketas on liiga väike. Vaja on:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Seda ketast ei saa teisest eristada.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Kogu ketta lugemine",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Süsteemi kirjutamine",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Kirjutatu kontrollimine",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Käivituse ettevalmistamine",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Ketas ei ole enam sama",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Seda muudeti või see vahetati välja pärast sinu nõusolekut.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Sellel kettal on midagi",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "See leiti kogu ketta lugemisel.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Paigaldusketast ei saa lugeda",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Osa kettast on kahjustatud või ketas võeti välja.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Selle seadme kettal esineb vigu",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "See ei suutnud kirjutatut säilitada.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "See tagastas midagi muud, kui kirjutati.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Sa peatasid paigaldamise",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "Paigaldamine ei alanud",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "Süsteem ei lubanud sellele kettale kirjutada.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_gone": {
+   "text": "Paigaldamist ei saa jätkata",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Süsteemi osa, mis paigaldab, on peatunud.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Ühelegi kettale ei kirjutatud midagi.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "Vastust ei ole",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Süsteemi osa, mis paigaldab, ei teata, mida see teeb.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Paigalda kettale",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Paigalda uuesti kettale",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Valmis",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Praegu",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Veel ees",
+   "source": "45a3a0a1",
    "status": "ai-verified"
   }
  }

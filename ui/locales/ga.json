@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "D'athraigh an comhad. Féach ar na difríochtaí agus roghnaigh leagan arís.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Ní choinnítear an leagan sin níos mó. Roghnaigh leagan.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Níl réamhamharc iomlán ar an téacs ann. Níor aischuireadh aon rud.",
    "source": "654d18e9",
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Sábháil éiginnte. Fanann an téacs oscailte.",
+   "text": "Sábháil éiginnte. Tá an téacs oscailte.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Tá sonraí eile ar an diosca seo cheana. Níor athraíodh aon rud.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Níor aimsíodh diosca. Ní féidir le Comhaid doiciméid a oscailt ná a shábháil.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Tá na sonraí stóráilte damáistithe. Níor athraíodh aon rud.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Níorbh fhéidir an diosca a sheiceáil tar éis codlata. Atosaigh an ríomhaire chun do chomhaid a úsáid.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -344,12 +369,12 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Aischuireadh. Athoscail roimh eagarthóireacht.",
+   "text": "Aischuireadh. Athoscail ar dtús.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Athainmníodh. Sábháil lena choinneáil.",
+   "text": "Athainmníodh. Sábháil an t-ainm.",
    "source": "a4386653",
    "status": "ai-verified"
   },
@@ -363,18 +388,28 @@
    "source": "ae31ff41",
    "status": "ai-verified"
   },
+  "fs_compared_again_compact": {
+   "text": "Athraíodh an comhad. Roghnaigh arís.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Ní choinnítear an leagan a thuilleadh.",
+   "source": "d4a64218",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable_compact": {
-   "text": "Gan réamhamharc. Níor aischuireadh dada.",
+   "text": "Gan réamhamharc. Gan aischur.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Theip ar chuardach inneachair. Triail arís.",
+   "text": "Theip ar chuardach inneachair. Atriail.",
    "source": "eace1062",
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Stopadh an tsábháil. Téacs fós oscailte.",
+   "text": "Stopadh an tsábháil. Téacs oscailte.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -384,7 +419,7 @@
    "status": "ai-verified"
   },
   "fs_clipboard_too_long_compact": {
-   "text": "Roghnúchán rómhór don ghearrthaisce.",
+   "text": "Rogha rómhór don ghearrthaisce.",
    "source": "c87b811d",
    "status": "ai-verified"
   },
@@ -404,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Ní féidir comhaid chosanta a shábháil fós.",
+   "text": "Ní shábháiltear comhaid chosanta fós.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -414,7 +449,7 @@
    "status": "ai-verified"
   },
   "fs_protected_damaged_compact": {
-   "text": "Damáistithe. Níor osclaíodh an comhad.",
+   "text": "Damáistithe. Níor osclaíodh é.",
    "source": "05f0217e",
    "status": "ai-verified"
   },
@@ -439,7 +474,7 @@
    "status": "ai-verified"
   },
   "fs_conflict_compact": {
-   "text": "Leagan nua. Fanann do théacs oscailte.",
+   "text": "Leagan nua. Tá do théacs oscailte.",
    "source": "7fdd1800",
    "status": "ai-verified"
   },
@@ -469,8 +504,23 @@
    "status": "ai-verified"
   },
   "fs_foreign_device_compact": {
-   "text": "Níl an diosca folamh. Níor athraíodh dada.",
+   "text": "Níl an diosca folamh. Gan athrú.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Níor aimsíodh diosca.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Sonraí damáistithe. Gan athrú.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Atosaigh chun do chomhaid a úsáid.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Inneachar níos luaithe",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Gach doiciméad",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Le haischur, sábháiltear an téacs níos luaithe mar leasú nua.",
-   "source": "00253f1d",
+   "text": "Aischuirtear an téacs agus an t-ainm. Coinnítear dhá leagan níos luaithe.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Línte",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Comparáid",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Reatha",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Molta",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Líne",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Gan athrú",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Athraithe",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Spásanna nó deirí línte amháin atá difriúil",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Ní fios é don leagan seo",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Ainm",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Sa leagan reatha amháin",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Sa leagan molta amháin",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "Níl aon difríocht sa téacs",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Difríochtaí:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Ní féidir an comhad reatha a léamh mar théacs",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "An téacs iomlán",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(líne fholamh)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Línte roimhe",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Na chéad línte eile",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Réamhamharc páirteach",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Roghnaigh",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Cén leagan a fhanfaidh?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "Le \"Ón gcomhad\", cuileáiltear go buan do théacs nár sábháladh.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "\"Ón gcomhad\": scriostar do théacs",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Coinnigh an dá leagan",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Déantar comhad nua de do théacs.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Coinnigh mo leagan",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Bogann an leagan stóráilte go dtí an stair.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Ón gcomhad",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Do leagan",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "Stóráilte",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "I do leagan amháin",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Sa leagan stóráilte amháin",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Tá an comhad stóráilte imithe nó ní féidir é a thaispeáint. Is féidir leat do théacs a choinneáil mar chomhad nua.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (cóip)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -959,7 +1159,7 @@
    "status": "ai-verified"
   },
   "saved_project": {
-   "text": "Sábháladh an doiciméad sa tionscadal.",
+   "text": "Doiciméad sábháilte sa tionscadal.",
    "source": "d514d2b2",
    "status": "ai-verified"
   },
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Pasfhocal mícheart",
-   "source": "14b55f3d",
+   "text": "Tá an pasfhocal sin mícheart.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Cuir isteach do phasfhocal.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "An iomarca iarrachtaí. Bain triail eile as i gceann ",
-   "source": "021db289",
+   "text": "Fan ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Fan sula dtriailfidh tú arís.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Is féidir leat triail arís.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Díghlasáil",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Úsáideoir eile",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Taispeáin pasfhocal",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Tá Caps Lock ar siúl.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Tá an gléas seo tosaithe",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Sínithe amach",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Gan síniú isteach fós",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Méarchlár: Béarla (SAM)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Theip ar an síniú isteach. Triail arís.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Níl síniú isteach ar fáil. Níl an tslis slándála ag freagairt.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Níl síniú isteach ar fáil. Tá an tslis slándála ar iarraidh.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1411,7 +1676,7 @@
   "change_language_later": {
    "text": "Athraigh an teanga níos déanaí sna Socruithe.",
    "source": "81c701c5",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "name_prompt": {
    "text": "Roghnaigh ainm don phróifíl seo.",
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Cuir isteach pasfhocal.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Úsáid ó 8 go 128 carachtar.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1998,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Seans go gcaillfear athruithe. Chun leanúint, déan múchadh nó atosú eile.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "Níor dhún an aip. Esc: siar.",
    "source": "13bdf513",
@@ -2159,7 +2434,7 @@
    "status": "ai-verified"
   },
   "fs_not_allowed": {
-   "text": "Ní cheadaítear é. Níor athraíodh aon rud.",
+   "text": "Ní cheadaítear é. Gan athrú.",
    "source": "108aba6f",
    "status": "ai-verified"
   },
@@ -2251,6 +2526,321 @@
   "ask_allow_export": {
    "text": "Easpórtáil gan chosaint",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Do phlean",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Ní scríobhtar aon rud sula n-aontaíonn tú.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Cá háit",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Roghnaigh an diosca do Baryon OS.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Tá an diosca a roghnaigh tú athraithe nó imithe. Roghnaigh arís.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Athraigh",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Cá háit?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Tá na dioscaí sa ghléas seo á scrúdú.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Níor aimsíodh diosca.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Tá an iomarca dioscaí ann le taispeáint. Bain cuid acu amach agus féach arís.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Folamh, de réir dealraimh",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "Stopadh an tsuiteáil anseo cheana.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Léitear an diosca iomlán ar dtús. Má tá aon rud air, ní scríobhtar aon rud.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Úsáid an diosca seo",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Roghnaithe",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Féach arís",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Dioscaí roimhe seo",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Tuilleadh dioscaí",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Ag suiteáil",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Fág an gléas ar siúl agus an diosca suiteála ann.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Stop",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Ag stopadh. Fan, le do thoil.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Féach ar an bplean arís",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Níor scríobhadh aon rud ar an diosca seo.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Níl Baryon OS iomlán ar an diosca seo.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Ní raibh aon chomhad de do chuid air.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Níltear cinnte cad atá ar an diosca seo anois. Atosaigh chun féachaint arís.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Chun triail eile a bhaint as, atosaigh agus an diosca suiteála ann.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Níor thosaigh an t-atosú. Bain triail eile as.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Níltear cinnte an bhfuil Baryon OS iomlán ar an diosca seo. Bain an diosca suiteála amach agus atosaigh chun é a fháil amach.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Tá Baryon OS suiteáilte",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Bain an diosca suiteála amach. Atosaigh ansin.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Tá Baryon OS ag rith ón diosca seo anois.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "Níl an diosca seo folamh, nó ní féidir cuid de a léamh. Ní scríobhtar aon rud air.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "Níl an diosca seo ag freagairt. Ní scríobhtar aon rud air.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "Tá an diosca seo róbheag. Riachtanach:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Ní féidir an diosca seo a aithint ó cheann eile.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "An diosca iomlán a léamh",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "An córas a scríobh",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "An méid a scríobhadh a sheiceáil",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "An tosú a ullmhú",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Ní hé an diosca céanna é a thuilleadh",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Athraíodh nó malartaíodh é tar éis duit aontú.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Tá rud éigin ar an diosca seo",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "Fuarthas é nuair a léadh an diosca iomlán.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Ní féidir an diosca suiteála a léamh",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Tá damáiste do chuid de nó baineadh amach é.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Tá earráidí ar an diosca sa ghléas seo",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "Níorbh fhéidir leis an méid a scríobhadh a choinneáil.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "Thug sé ar ais rud éigin eile seachas an méid a scríobhadh.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Stop tú an tsuiteáil",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "Níor thosaigh an tsuiteáil",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "Níor cheadaigh an córas scríobh ar an diosca seo.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_gone": {
+   "text": "Ní féidir leanúint leis an tsuiteáil",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Tá an chuid den chóras a dhéanann an tsuiteáil stoptha.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Níor scríobhadh aon rud ar dhiosca ar bith.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "Níl aon fhreagra ann",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Ní thuairiscíonn an chuid den chóras a dhéanann an tsuiteáil cad atá á dhéanamh aici.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Suiteáil ar",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Suiteáil arís ar",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Críochnaithe",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Anois",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Fós le teacht",
+   "source": "45a3a0a1",
    "status": "ai-verified"
   }
  }

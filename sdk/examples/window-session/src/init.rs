@@ -161,13 +161,6 @@ fn lock_before_exit() {
         native::monotonic_ticks,
         native::yield_now,
     );
-    // TEST only: the LOCK case of the sign-in cases already ended the Key
-    // Service, and this kernel refuses a second LOCK of that instance.
-    #[cfg(feature = "auth-tpm-test")]
-    let locked = match locked {
-        Err(nieuw_os_sdk_runtime::Error::Kernel(-14)) => Ok(()),
-        locked => locked,
-    };
     locked.unwrap_or_else(|_| fail(20));
 }
 
@@ -181,7 +174,9 @@ fn documents() -> Documents<link::Volume> {
         EXCHANGE_TICKS,
     ));
     Documents::new(
-        volume_core::client::Client::new(volume, support::word(664), 1),
+        // Protected projects number their requests on this link from 1. A late answer
+        // to one of those can never pass for an answer to one of these.
+        volume_core::client::Client::new(volume, support::word(664), 1 << 32),
         core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
             0 => 0,
             place @ 1..=8 => 1 << (place - 1),

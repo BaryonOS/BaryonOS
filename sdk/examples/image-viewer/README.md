@@ -122,7 +122,9 @@ The verification directory binds executed results to source/artifact hashes.
 executable for the existing window-session app slot. With
 `NOS_FORMAT_APP=image-viewer`, `tools/build.py --kernel-feature
 native-window-session-probe` embeds it in place of the calculator image; the
-kernel manifest and the slot's six endpoint grants are unchanged. It decodes
+kernel manifest and the slot's six endpoint grants are unchanged. Only that
+build has the TEST feature `test-picture`; in the product no service gives the
+viewer a file yet, so it draws `No image open.` The trial decodes
 the embedded `alpha.png` fixture from a private 1 MiB BSS arena and blits real
 SUR1 tiles. `tools/run_image_viewer.py --smoke` requires the kernel's slot
 snapshot, the compositor's matching frame, an exact app-body match with an
@@ -131,7 +133,7 @@ exit 33. With `--escape` it also turns and mirrors the picture with the keyboard
 and compares both frames with the turned oracle. The read-only segment is recorded against its 512 KiB linker bound.
 Native-only dependencies are existing path crates; the one registry crate is
 `sdk/heap-allocator`'s pinned `linked_list_allocator` 0.10.6, as in image-probe.
-Open: object-only READ portal instead of the embedded fixture, detach/rebind
+Open: object-only READ portal that gives the product a file, detach/rebind
 on compositor recovery, input-behaviour and accessibility gates.
 
 **Not executed:** object portal,

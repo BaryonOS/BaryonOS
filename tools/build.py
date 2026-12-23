@@ -83,7 +83,6 @@ MEMORY_FEATURES = ("native-memory", "native-memory-nx", "native-memory-guard", "
 WINDOW_NET_CLIENT_FEATURES = ("test-window-session-net-resolve", "test-window-session-net-link")
 # TEST: the product with a fixture in the place of Files and of two document apps.
 WINDOW_DOCUMENTS_FEATURE = "test-window-session-documents"
-WINDOW_APP_FEATURES = ("native-window-session-apps", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE)
 # #1198 part D TEST: the product net profile with the fault-injection compositor (F12 = ud2).
 WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 # #1198 TEST: the product net profile whose settings service fails its first COMMIT
@@ -99,10 +98,10 @@ WINDOW_RECOVERY_MARKER = b"RECOVERY:T0:"
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
                             "test-window-session-projects-files", "test-window-session-projects-files-end",
                             "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
-WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
+WINDOW_NET_FEATURES = ("native-window-session-net", "native-window-session-qsim", WINDOW_DOCUMENTS_FEATURE, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
                        WINDOW_RECOVERY_FEATURE, *WINDOW_PROJECTS_FEATURES)
-PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
+PRODUCT_DISPLAY_FEATURES = ("native-window-session-net",)
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
 WINDOW_FEATURES += ("native-window-session-keystate", "native-window-session-auth", "native-window-session-keylock")
@@ -443,7 +442,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
     elif loader_feature == "smp-handoff":
         raise ValueError("SMP handoff loader requires a native SMP kernel")
     elif kernel_feature in WINDOW_FEATURES:
-        # #1209 slice 1: the product images (net, apps) select the best approved
+        # #1209 slice 1: the product image selects the best approved
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
                 else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
@@ -520,7 +519,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
                                                WINDOW_RELINK_FEATURE),
             session_preview=kernel_feature in ("native-session-route", "native-system-session-preview"),
             hid_probe=kernel_feature == "native-hid-input-probe",
-            image_viewer=kernel_feature in WINDOW_APP_FEATURES,
+            # The two network test clients take the slots of these apps.
+            image_viewer=kernel_feature in WINDOW_NET_FEATURES and kernel_feature not in WINDOW_NET_CLIENT_FEATURES,
             auth=kernel_feature in WINDOW_AUTH_FEATURES,
             auth_tpm_test=kernel_feature == "test-window-session-auth-tpm",
             assist=kernel_feature == "test-window-session-assist",
@@ -817,7 +817,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         from build_users import inspect_user
         binary = format_apps[format_app]
         app_target = TARGET / f"format-{format_app}"
-        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py")],
+        run_logged([sys.executable, "-B", str(ROOT / f"sdk/examples/{format_app}/build.py"),
+                    *(["--test-picture"] if format_app == "image-viewer" else [])],
                    f"build-format-{format_app}", extra_env={"CARGO_TARGET_DIR": str(app_target)})
         app_elf = BUILD / f"users/format-app/{binary}.elf"
         app_elf.parent.mkdir(parents=True, exist_ok=True)
