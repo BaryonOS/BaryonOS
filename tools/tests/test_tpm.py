@@ -603,7 +603,7 @@ class TpmSeedTests(unittest.TestCase):
         self.assertFalse(cut["lrec"]["attributes"] & tpm_seed.WRITTEN)
         self.assertNotIn("sha256", cut["lrec"])
         with tpm_seed.server(*self.tool, self.directory) as tpm:
-            tpm.write_record(tpm_seed.LREC, b"NOSLRC01" + bytes(40) + bytes(range(16)))
+            tpm.write_record(tpm_seed.LREC, b"BOSLRC01" + bytes(40) + bytes(range(16)))
             before = tpm.lrec()
         flipped = tpm_seed.seed(*self.tool, self.directory, "unbound")
         self.assertEqual(flipped["lrec"]["name"], self.names["NAME_LREC_WRITTEN"])

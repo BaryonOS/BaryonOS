@@ -8,7 +8,7 @@ use crate::{verify_hybrid, Reject, ED25519_SIGNATURE, MLDSA65_SIGNATURE};
 
 /// No other signed format starts with these bytes, so a signature over a
 /// manifest or a policy never verifies as an enrollment.
-pub const ENROLL_MAGIC: [u8; 8] = *b"NOSENR01";
+pub const ENROLL_MAGIC: [u8; 8] = *b"BOSENR01";
 const FORMAT: u32 = 1;
 /// `nameAlg` SHA-256 followed by the digest of the EK public area.
 pub const EK_NAME_LEN: usize = 34;
