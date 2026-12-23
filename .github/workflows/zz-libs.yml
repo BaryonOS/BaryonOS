@@ -1,0 +1,37 @@
+name: Trial libraries
+on:
+  push:
+    branches: [claude/emulators-try]
+permissions:
+  contents: read
+jobs:
+  libs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/baryon-emulators
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /opt/baryon-emulators
+          key: emulators-v1-ubuntu-24.04-none
+          restore-keys: emulators-v1-ubuntu-24.04-
+      - name: Libraries before any installation
+        run: |
+          cat /opt/baryon-emulators/pins.env; du -sh /opt/baryon-emulators; ls /opt/baryon-emulators/bin
+          for f in /opt/baryon-emulators/bin/* /opt/baryon-emulators/lib/*.so* /opt/baryon-emulators/lib/swtpm/*.so* /opt/baryon-emulators/lib/x86_64-linux-gnu/qemu/*.so; do [ -f "$f" ] && ldd "$f" 2>/dev/null | awk -v f="$f" '/not found/{print "MISSING", f, $1}'; done | sort -u
+          ldd /opt/baryon-emulators/bin/qemu-system-x86_64 | awk '{print $1}' | sort | tr '\n' ' '
+          for p in libslirp0 libpixman-1-0 libfdt1 liburing2 libaio1t64 libseccomp2 libgnutls30t64 libpng16-16t64 libjson-glib-1.0-0 libtasn1-6 libcap-ng0 ovmf seabios ipxe-qemu gnutls-bin; do dpkg-query -W "$p" 2>/dev/null || echo "absent $p"; done
+      - name: Only the needed packages of the bundle
+        run: |
+          set -euo pipefail
+          t=$(date +%s.%N); lap() { n=$(date +%s.%N); echo "LAP $1 $(echo "$n - $t" | bc)"; t=$n; }
+          curl -fsSL --retry 5 -o /tmp/b.tar https://github.com/BaryonOS/BaryonOS/releases/download/ci-qemu-apt-20261111-r2/qemu-apt-noble.tar
+          lap download
+          echo 'f54c031bb8006aca7e8dab3dbd6e457e075e7b29d466a1df478bb0e55c4617d8  /tmp/b.tar' | sha256sum --check
+          mkdir /tmp/m; tar -xf /tmp/b.tar -C /tmp/m; lap unpack
+          cd /tmp/m; ls *.deb | wc -l
+          sudo dpkg --install libslirp0_*.deb libpixman-1-0_*.deb libfdt1_*.deb liburing2_*.deb libaio1t64_*.deb ovmf_*.deb seabios_*.deb ipxe-qemu_*.deb || true
+          lap install
+          for f in /opt/baryon-emulators/bin/* /opt/baryon-emulators/lib/*.so*; do ldd "$f" 2>/dev/null | awk -v f="$f" '/not found/{print "STILL", f, $1}'; done | sort -u
+          /opt/baryon-emulators/bin/qemu-system-x86_64 --version; /opt/baryon-emulators/bin/swtpm --version
+          /opt/baryon-emulators/bin/qemu-system-x86_64 -machine help | grep -c pc-q35-8.2
