@@ -168,7 +168,20 @@ impl Queue {
             .generation
             .checked_add(1)
             .ok_or(Error::CounterExhausted)?;
-        self.push(Event::Cancel(reason))?;
+        // One end is enough: the switcher opens and then another window comes in front.
+        let last = (self.head + self.length + CAPACITY - 1) % CAPACITY;
+        match self.items[last].as_mut().filter(|_| self.length != 0) {
+            Some(item)
+                if matches!(item.event, Event::Cancel(_))
+                    && self.offered != Some(item.sequence) =>
+            {
+                // The app still has to say that it lost input.
+                if item.event != Event::Cancel(CancelReason::QueueFull) {
+                    item.event = Event::Cancel(reason);
+                }
+            }
+            _ => self.push(Event::Cancel(reason))?,
+        }
         // A full queue was dropped by the push and has its new generation already.
         self.generation = self.generation.max(generation);
         Ok(())
@@ -494,7 +507,7 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(last, Some(Event::Cancel(CancelReason::FocusLost)));
-        assert_eq!(events, 3);
+        assert_eq!(events, 2);
 
         // An app that takes nothing: everything goes and it is told, as with any overflow.
         for _ in 0..CAPACITY {
@@ -503,6 +516,12 @@ mod tests {
         let before = q.generation();
         q.leave(CancelReason::FocusLost).unwrap();
         assert_eq!((q.length, q.generation()), (1, before + 1));
+        q.leave(CancelReason::FocusLost).unwrap();
+        assert_eq!((q.length, q.generation()), (1, before + 2));
+        assert_eq!(
+            q.items[q.head].unwrap().event,
+            Event::Cancel(CancelReason::QueueFull)
+        );
         q.retire();
         q.leave(CancelReason::FocusLost).unwrap();
         assert!(!q.has_pending());
