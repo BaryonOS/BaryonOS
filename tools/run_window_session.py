@@ -562,11 +562,11 @@ def app_input_progress(raw: bytes) -> dict:
     return progress
 
 
-def notification_resync_matches(before: dict, after: dict, *, alt_open: bool = False) -> bool:
+def notification_resync_matches(before: dict, after: dict, *, key_open: bool = False) -> bool:
     for role in ("MATERIAL", "CALCULATOR"):
         keys = after[role]["KEYS"] - before[role]["KEYS"]
-        allowed_keys = (0, 1) if alt_open and role == "MATERIAL" else (0,)
-        # Opening cancels each queue once; the preceding Alt press may already
+        allowed_keys = (0, 1) if key_open and role == "MATERIAL" else (0,)
+        # Opening cancels each queue once; the preceding Alt or Meta press may already
         # have been acknowledged or be superseded by that cancellation.
         if keys not in allowed_keys or after[role]["INPUT_ACKS"] - before[role]["INPUT_ACKS"] != keys + 1:
             return False
@@ -618,7 +618,9 @@ def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
         raise ValueError("The kernel gave up the TPM")
     if not auth_tpm_rests(raw, cut):
         raise ValueError("The kernel did not send TPM2_Shutdown after the last right secret")
-    if not cut and b"TPMCRB:CLEAR" in lines[lines.index(cases[-1]):]:
+    # One rest follows the last right secret, and none the wrong one that ends the session.
+    if not cut and [line for line in lines[lines.index(cases[7]):]
+                    if line in (b"TPMCRB:CLEAR", last)] != [b"TPMCRB:CLEAR", last]:
         raise ValueError("The kernel sent TPM2_Shutdown after a wrong secret")
     stops = [line for line in lines if line.startswith((b"TPMCRB:STOP:", b"POWER:S5:WRITE"))]
     if stops != ([] if cut else [b"TPMCRB:STOP:WITHHELD", b"POWER:S5:WRITE"]):
@@ -1563,7 +1565,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         before_panel_input = app_input_progress(serial(directory / "serial.txt"))
                         shell_key("alt", "n")
                         observe("notification Resync acknowledgements", lambda raw:
-                                notification_resync_matches(before_panel_input, app_input_progress(raw), alt_open=True)
+                                notification_resync_matches(before_panel_input, app_input_progress(raw), key_open=True)
                                 and snapshots(raw, "CALCULATOR")[-1]["ACTIVE"] == 0)
                         workspace_wait("notice-copied")
                         panel_raw = serial(directory / "serial.txt")
@@ -1611,7 +1613,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     observe("menu", lambda raw: comp(raw).get("SHELL") == 15)
                     if workspace:
                         observe("menu Resync acknowledgements", lambda raw:
-                                notification_resync_matches(panel_input, app_input_progress(raw)))
+                                notification_resync_matches(panel_input, app_input_progress(raw), key_open=True))
                         panel_input = app_input_progress(serial(directory / "serial.txt"))
                     shell_key("down"); shell_key("ret")
                     observe("calculator from the menu", lambda raw: comp(raw).get("SHELL") == 4

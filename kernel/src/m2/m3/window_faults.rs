@@ -22,11 +22,7 @@ use super::*;
 use core::arch::asm;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
-#[cfg(any(
-    feature = "native-window-session-apps",
-    feature = "native-window-session-probe",
-    feature = "native-smp"
-))]
+#[cfg(any(feature = "native-window-session-probe", feature = "native-smp"))]
 compile_error!("test-window-session-net-recovery is a TEST profile of its own");
 
 const SELECT: u16 = 0x510;

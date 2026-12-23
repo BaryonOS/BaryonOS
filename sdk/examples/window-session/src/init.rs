@@ -162,13 +162,6 @@ fn lock_before_exit() {
         native::monotonic_ticks,
         native::yield_now,
     );
-    // TEST only: the LOCK case of the sign-in cases already ended the Key
-    // Service, and this kernel refuses a second LOCK of that instance.
-    #[cfg(feature = "auth-tpm-test")]
-    let locked = match locked {
-        Err(nieuw_os_sdk_runtime::Error::Kernel(-14)) => Ok(()),
-        locked => locked,
-    };
     locked.unwrap_or_else(|_| fail(20));
 }
 

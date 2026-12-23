@@ -2192,12 +2192,16 @@ impl Scene {
         if self.lock_if_idle(now, damage, owners, queues, clipboard)? {
             return Ok(AckDecision::Locked);
         }
-        let Some(event) = event else {
+        let Some(mut event) = event else {
             return Ok(AckDecision::Ignored);
         };
-        if let Event::Mouse { input, x, y } = event {
+        let mut moved = false;
+        if let Event::Mouse { input, x, y } = &mut event {
+            moved = input.dx != 0 || input.dy != 0;
             let press = input.buttons.bits() & input.changed.bits() != 0;
-            self.shell.pointed(x, y, press);
+            if self.shell.pointed(*x, *y, press) {
+                (input.dx, input.dy) = (0, 0);
+            }
         }
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
@@ -2213,7 +2217,7 @@ impl Scene {
                         return Ok(AckDecision::Ignored);
                     }
                 }
-                input.dx != 0 || input.dy != 0 || input.changed.bits() != 0
+                moved || input.changed.bits() != 0
             }
             Event::Key(_) | Event::Cancel(_) | Event::PointerLeave | Event::Appearance { .. } => {
                 false
@@ -2309,6 +2313,8 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
+        // `revoke_new_cover` must not cancel once more for this cover.
+        self.cover = (self.shell.blocks_apps(), self.shell.signs_in());
         if self.shell.blocks_apps() {
             self.cancel_palette_input(damage);
         }

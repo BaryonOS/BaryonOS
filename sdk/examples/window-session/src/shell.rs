@@ -400,9 +400,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     repeat_at: Option<u64>,
     /// The held Backspace has erased already, so its release erases nothing.
     repeated: bool,
-    /// The last press was on a letter of the private board. Until the next press
-    /// the position of the pointer would tell which one.
-    on_letter: Option<Rect>,
+    /// The last press was on this letter of this private board. Until the person
+    /// points elsewhere the position of the pointer would tell which one.
+    on_letter: Option<(Rect, Rect)>,
     notice: TextBuf<NOTICE>,
     /// When the warning about lost changes became visible.
     warned: Option<u64>,
@@ -3053,8 +3053,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.on_letter = self
                 .keyboard(width, height, scale)
                 .filter(Keyboard::is_private)
-                .filter(|board| matches!(board.key_at(x as i32, y as i32), Some(Key::Text(_))))
-                .map(|board| board.bounds());
+                .and_then(|board| {
+                    let (_, letter) = board.keys().find(|(key, r)| {
+                        matches!(key, Key::Text(_)) && r.contains(x as i32, y as i32)
+                    })?;
+                    Some((letter, board.bounds()))
+                });
             // The board lay over these. A tap that was meant for one of its keys
             // must not stop the computer when the board just went away.
             let at = |c: &Control| c.bounds.contains(x as i32, y as i32);
@@ -3190,11 +3194,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn tells_a_letter(&self) -> bool {
         self.on_letter.is_some()
     }
-    /// For every mouse event, before anything handles it. The person points at
-    /// something else: a press, or a place where the board was not.
-    pub(crate) fn pointed(&mut self, x: u32, y: u32, press: bool) {
+    /// For every mouse event, before anything handles it. `true` when the person
+    /// starts to point at something else: a press next to the letter, or a place
+    /// where the board was not. How far that is from the letter stays private.
+    pub(crate) fn pointed(&mut self, x: u32, y: u32, press: bool) -> bool {
         self.on_letter
-            .take_if(|board| press || !board.contains(x as i32, y as i32));
+            .take_if(|(letter, board)| {
+                let area = if press { letter } else { board };
+                !area.contains(x as i32, y as i32)
+            })
+            .is_some()
     }
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
@@ -5725,18 +5734,22 @@ mod profile_input_tests {
 
     #[test]
     fn after_a_password_the_pointer_works_again_when_the_person_points_elsewhere() {
-        use crate::{clipboard::Broker, scene::Damage, scene::Scene};
+        use crate::clipboard::Broker;
+        use crate::scene::{AckDecision, Damage, Scene};
         use nieuw_os_input_core::Event;
         use ui_core::{MouseButtons, MouseEvent};
         let (w, h) = (1280, 720);
         let [none, left, right] = [0, 1, 2].map(|bits| MouseButtons::checked(bits).unwrap());
         // Where the pointer goes, what changes there, and whether that is heard.
-        for (clock, buttons, moved, heard) in [
-            (false, none, false, false),
-            (false, right, false, true),
-            (false, left, false, true),
-            (false, none, true, true),
-            (true, left, false, true),
+        let (stays, beside, above, clock) = (0, 1, 2, 3);
+        for (place, buttons, heard) in [
+            (stays, none, false),
+            (stays, right, false),
+            (stays, left, false),
+            (beside, none, false),
+            (beside, left, true),
+            (above, none, true),
+            (clock, left, true),
         ] {
             let mut scene = Scene::new(w, h, 1, [1, 2]).unwrap();
             scene.shell.flow = entry().flow;
@@ -5760,16 +5773,15 @@ mod profile_input_tests {
             scene.shell.open(Page::Desktop);
             scene.windows[scene.focused].body = Rect::new(0, 0, w, h);
             assert!(scene.shell.tells_a_letter());
-            let (x, y) = if clock {
-                (w - 8, 8)
-            } else if moved {
-                (letter.0, board.bounds().y as u32 - 1)
-            } else {
-                letter
-            };
+            let (x, y) = [
+                letter,
+                (letter.0 + b.width, letter.1),
+                (letter.0, board.bounds().y as u32 - 1),
+                (w - 8, 8),
+            ][place];
             let input = MouseEvent {
-                dx: 0,
-                dy: 0,
+                dx: (x as i32 - letter.0 as i32).clamp(-127, 127) as i16,
+                dy: 9,
                 x_overflow: false,
                 y_overflow: false,
                 buttons,
@@ -5783,7 +5795,11 @@ mod profile_input_tests {
                 &mut [],
                 &mut Broker::new(),
             );
-            assert!(decision.is_ok());
+            let Ok(AckDecision::Forward(Event::Mouse { input, .. })) = decision else {
+                panic!("no mouse event");
+            };
+            // Back from the place that an app hears it could count to the letter.
+            assert_eq!((input.dx, input.dy) == (0, 0), heard);
             assert_eq!(!scene.shell.tells_a_letter(), heard);
             assert_eq!(scene.pointer_recipient().is_some(), heard);
         }
