@@ -346,8 +346,8 @@ never keeps the requests of Files or init out of their own queues. The apps
 share one queue, in which the kernel keeps a place for each of them
 ([ADR-QUEUE-SHARE-20261223](../decisions/ADR-QUEUE-SHARE-20261223.md)), so one
 app can delay the requests of the other but not keep them out. The service tries
-once to deliver a reply to an app, so an app that does not read its
-replies cannot hold up Files.
+once to deliver a reply to an app, so an app that does not read its replies
+cannot hold up Files.
 
 `kernel/src/m2/m3/window_documents.rs` fills these words in every image with
 document apps (`native-window-session-apps` and the profiles on top of it):
@@ -426,7 +426,9 @@ mistaken for a new one.
 - A create-only `Busy` reveals that a session is staged on the domain (I6).
 - A document app learns from `Quota` how full domain 0 is, and from `Busy` that
   another client is saving (4.4).
-- Two document apps share the one staged upload of domain 0. One of them can keep the other from saving until Files saves or its right ends.
+- Two document apps share the one staged upload of domain 0. One of them can
+  keep the other from saving until Files saves or its right ends. By sending
+  without pause it can only slow the other down (5.2).
 
 ## 7. Negative tests (host, R4)
 
