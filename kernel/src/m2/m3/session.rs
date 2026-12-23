@@ -234,7 +234,7 @@ fn call(
     #[cfg(feature = "test-window-session-sign-in")]
     if used == 3 && number == SESSION_OPEN || used == 4 {
         super::window_session::sign_in::lock_in_call(state);
-        if !super::window_session::sign_in::current(state, args[used - 1]) {
+        if !super::window_session::sign_in::may_open(state, args[used - 1]) {
             return Err(Error::Revoked);
         }
     }

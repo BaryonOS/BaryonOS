@@ -200,6 +200,15 @@ pub(in crate::m2::m3) fn lock_in_call(s: &mut State) {
 pub(in crate::m2::m3) fn current(s: &State, epoch: u64) -> bool {
     epoch != 0 && epoch == s.auth.epoch()
 }
+/// [`current`] for the call that opens a session, with a line for the runner. The desktop
+/// alone does not show this refusal: AUTH also drops a sign-in from before a lock.
+pub(in crate::m2::m3) fn may_open(s: &State, epoch: u64) -> bool {
+    let current = current(s, epoch);
+    if !current {
+        serial::write(b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED\n");
+    }
+    current
+}
 pub(in crate::m2::m3) fn opened(s: &State) {
     linked().opened = s.auth.epoch();
 }

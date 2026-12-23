@@ -214,8 +214,8 @@ class Second(First):
         # The kernel locks once more between the check of init and its call.
         yield lambda: b"WINDOW:SIGN_IN:LOCK_IN_CALL" in self.serial
         yield lambda: self.waited(6)
-        if self.page == DESKTOP:
-            raise RuntimeError("a sign-in from before a lock opened the desktop")
+        if self.page == DESKTOP or b"WINDOW:SIGN_IN:LATE_SESSION_REFUSED" not in self.serial:
+            raise RuntimeError("the kernel opened a session of a sign-in from before a lock")
         self.note("sign-in from before a lock refused")
         if self.page != AUTH:
             yield from self.form()
