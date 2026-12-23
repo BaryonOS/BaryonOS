@@ -296,10 +296,10 @@ requirements and leaves the mechanism to a later decision:
 - U3: it restores the durable state only with a secret obtained through
   session authentication (KL7). A wrong or absent secret leaves it not READY:
   no domain traffic and no re-grant.
-  An instance whose commit peer differs from its admin caller starts in the
-  opening mode. It accepts one message, from that peer only: `RESTORE_PERSISTENT`
+  An instance whose admin caller is not init but the sign-in service starts in
+  the opening mode. It accepts one message, from that caller only: `RESTORE_PERSISTENT`
   with the secret, or `SUPPLY_SECRET` for the first use, which commits an empty
-  state and never serves. Every other message of the peer spends the opening too,
+  state and never serves. Every other message of the caller spends the opening too,
   and an instance that did not open stays not READY until the next one replaces
   it. No profile starts one in this mode yet; the host tests cover the mode.
 - U4: handles to the old instance fail. Clients receive fresh-generation
