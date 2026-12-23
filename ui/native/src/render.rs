@@ -4696,6 +4696,12 @@ impl Paint<'_> {
     }
 }
 
+/// A stored name as text.
+#[inline(never)]
+pub(crate) fn readable(name: Option<&[u8]>) -> &str {
+    name.and_then(|name| core::str::from_utf8(name).ok())
+        .unwrap_or(UI.fs_unreadable_name)
+}
 fn rename_heading(view: View<'_>) -> &'static str {
     if view.workspace.name_replay.is_some() {
         UI.editor_name_taken
@@ -4704,7 +4710,7 @@ fn rename_heading(view: View<'_>) -> &'static str {
     }
 }
 
-fn is_workspace(screen: Screen) -> bool {
+pub(crate) fn is_workspace(screen: Screen) -> bool {
     matches!(
         screen,
         Screen::Rename
