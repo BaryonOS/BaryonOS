@@ -310,7 +310,7 @@ The PAK signs only a digest that the exchange computes itself, in software, so n
 operation takes a digest:
 
 - `Approve` takes the generation of the blob and signs three approvals in one reply,
-  for PCR 13 = `P_CLOSED`, `P_OPEN` and `P_TRIAL_ENDED` (the constants `PHASES`). The
+  for PCR 13 = `P_CLOSED`, `P_OPEN` and `P_SEALED` (the constants `PHASES`). The
   exchange reads PCR 7, PCR 13 and the counter and name of the epoch index in the same
   program. Unless PCR 13 is `P_CLOSED`, it ends before it loads the PAK.
 - `Mark` takes the account, the sequence number and the TSS digest, and signs the

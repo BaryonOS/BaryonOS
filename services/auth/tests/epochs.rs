@@ -175,7 +175,7 @@ const OTHER: [[u8; 32]; 2] = [[0; 32], [0x5A; 32]];
 fn an_enrolment_runs_only_in_an_ordinary_start() {
     let mut tpm = Recorder::default();
     let closed = Branch::Closed.pcr13();
-    let trial = [Branch::Open, Branch::TrialEnded].map(Branch::pcr13);
+    let trial = [Branch::Open, Branch::Sealed].map(Branch::pcr13);
     for value in [OTHER, trial].concat() {
         tpm.phases = vec![value];
         assert_eq!(add(&mut tpm, &[]).err(), Some(Error::NotApproved));
@@ -232,7 +232,7 @@ fn an_unlock_tries_again_only_after_the_end_of_a_trial() {
             tpm.phases = vec![first.pcr13(), then.pcr13()];
             tpm.asked.clear();
             let opened = unlock(&mut tpm, &slots, b"public TEST passphrase").is_ok();
-            let ended = (first, then) == (Branch::Open, Branch::TrialEnded);
+            let ended = (first, then) == (Branch::Open, Branch::Sealed);
             assert_eq!(opened, ended, "{first:?} to {then:?}");
             let unsealed = tpm.asked.iter().any(|(op, _)| *op == Op::Unseal);
             assert_eq!(unsealed, ended, "{first:?} to {then:?}");

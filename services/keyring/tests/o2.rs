@@ -280,8 +280,8 @@ fn approval(branch: Branch, generation: u32, pcr7: u8) -> Approval {
 /// What the loader leaves in PCR 13, and what the kernel makes of a trial start.
 #[test]
 fn the_branches_name_the_phases_of_the_loader_and_the_kernel() {
-    use update_core::trial_tpm::{P_CLOSED, P_OPEN, P_TRIAL_ENDED};
-    assert_eq!(Branch::TrialEnded.pcr13(), P_TRIAL_ENDED);
+    use update_core::trial_tpm::{P_CLOSED, P_OPEN, P_SEALED};
+    assert_eq!(Branch::Sealed.pcr13(), P_SEALED);
     assert_eq!(Branch::Closed.pcr13(), P_CLOSED);
     assert_eq!(Branch::Open.pcr13(), P_OPEN);
 }

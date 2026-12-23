@@ -46,11 +46,11 @@ fn phase_values() {
     assert_eq!(P_OPEN, extend(PCR_ZERO, EVENT_OPEN));
     assert_eq!(P_CLOSED, extend(PCR_ZERO, EVENT_CLOSED));
     // The kernel's SEAL must close the CONFIRM window.
-    assert_eq!(P_TRIAL_ENDED, extend(P_OPEN, EVENT_SEAL));
-    assert_ne!(P_TRIAL_ENDED, P_OPEN);
+    assert_eq!(P_SEALED, extend(P_OPEN, EVENT_SEAL));
+    assert_ne!(P_SEALED, P_OPEN);
     // Neither the same event in an ordinary start nor a second one gives it.
-    assert_ne!(P_TRIAL_ENDED, extend(P_CLOSED, EVENT_SEAL));
-    assert_ne!(P_TRIAL_ENDED, extend(P_TRIAL_ENDED, EVENT_SEAL));
+    assert_ne!(P_SEALED, extend(P_CLOSED, EVENT_SEAL));
+    assert_ne!(P_SEALED, extend(P_SEALED, EVENT_SEAL));
     assert_ne!(P_OPEN, P_CLOSED);
 }
 

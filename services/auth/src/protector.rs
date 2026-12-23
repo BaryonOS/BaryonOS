@@ -382,7 +382,7 @@ pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
 /// The kernel confirms a trial at a moment of its own, also during an unlock. It then
 /// ends the running operation, unless the TPM already gave its verdict on the secret, or the TPM refuses the approval. So after such an
 /// answer PCR 13 is read again, and only when it went from [`Branch::Open`] to
-/// [`Branch::TrialEnded`] there is one more attempt. The caller lets `tpm` answer nothing after a lock, which rules that attempt out.
+/// [`Branch::Sealed`] there is one more attempt. The caller lets `tpm` answer nothing after a lock, which rules that attempt out.
 pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret, Error> {
     let [Some(state), Some(seal), Some(approvals), Some(_)] = *slots else {
         return Err(O2Error::NoSet.into());
@@ -405,7 +405,7 @@ pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret
         done => return done,
     };
     match pcrs(tpm) {
-        Ok(now) if (first.1, now.1) == (Branch::Open.pcr13(), Branch::TrialEnded.pcr13()) => {
+        Ok(now) if (first.1, now.1) == (Branch::Open.pcr13(), Branch::Sealed.pcr13()) => {
             attempt(tpm, &state, &seal, &approvals, &auth, now)
         }
         _ => Err(error),

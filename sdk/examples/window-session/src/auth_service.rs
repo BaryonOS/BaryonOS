@@ -399,7 +399,7 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 }
             }
             Some(Step::Draw) => match self.desk.machine.branch() {
-                Some(Branch::Open | Branch::TrialEnded) => {
+                Some(Branch::Open | Branch::Sealed) => {
                     self.desk.service.trial_start(self.desk.now())
                 }
                 branch => {
