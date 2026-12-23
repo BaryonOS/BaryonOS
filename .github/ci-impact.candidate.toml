@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 50
+revision = 51
 
 [policy]
 mode = "select"
@@ -666,7 +666,7 @@ owner = "ci-owner"
 granularity = "job"
 events = ["workflow_dispatch", "schedule", "push"]
 obligation = [{ cite = "docs/decisions/ADR-CI-EMULATORS-20261223.md", anchor = "keeps the result in the Actions cache" }]
-trigger.push = { branches = ["main"], paths = [".github/workflows/emulators.yml", "tools/ci/build_emulators.sh", "tools/ci/emulators/**"] }
+trigger.push = { branches = ["main"], paths = [".github/workflows/emulators.yml", ".github/actions/setup-python/action.yml", "tools/ci/build_emulators.sh", "tools/ci/emulators/**"] }
 
 [[workflow.job]]
 id = "build"
