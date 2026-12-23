@@ -17,6 +17,12 @@ pub fn apply<T: Transport>(
     // ACK borrows the offer. A rejected or uncertain ACK must never apply its
     // old action: focus/lifecycle cancellation may have superseded the offer.
     let outcome = session.ack(offer).map_err(Error::Session)?;
+    if outcome == AckOutcome::Acknowledged
+        && matches!(offer.event(), Event::Appearance { .. })
+        && nieuw_os_graphics::text::labels::set_language(offer.language())
+    {
+        app.language_changed().map_err(Error::App)?;
+    }
     let event = match outcome {
         AckOutcome::Acknowledged => offer.event(),
         AckOutcome::Superseded => Event::Cancel(CancelReason::Resync),

@@ -1,6 +1,6 @@
 # ADR-OPEN-DOCUMENT-20261222 — A document opens in another app through a right on that one document
 
-**Status:** Proposed by Builder on 22 December 2026, together with its implementation. On 23 December 2026 two readers approved the rules of the volume service and the wiring in the kernel and in init, one of them in a separate security review. Two points of that review must be repaired before Files gives its first right; they are under Limits. The profile `native-window-session-apps` connects Sheets to the volume service, and a test profile runs the negative tests of condition 3 in a virtual machine, without the two restarts. Files does not give a right yet, so no app can open a document this way.
+**Status:** Proposed by Builder on 22 December 2026, together with its implementation. On 23 December 2026 two readers approved the rules of the volume service and the wiring in the kernel and in init, one of them in a separate security review. After these reviews two points of the security review were repaired (what happens when Files or an app stops) and the document apps moved to the endpoint of init (condition 4); these changes still need a review. The profile `native-window-session-apps` connects Sheets to the volume service, and a test profile runs the negative tests of condition 3 in a virtual machine, without the two restarts. Files does not give a right yet, so no app can open a document this way.
 
 **Decision:** Files stays the only app with access to all documents. When a person opens a document in another app, the volume service gives that app a temporary right on that one document, and the app then reads and saves it directly at the volume service. The app cannot list, find, rename or delete documents.
 
@@ -31,14 +31,13 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 1. The independent security review of the service rules and of the wiring in the kernel is complete.
 2. **Locking.** As soon as sign-in is wired, init decides about locking and ends the rights itself at that moment. The display service sends no notice for it. Only Files can give a right, so init does not renew it: when the same person unlocks, Files gives the right again for the document that is still open in the app, and that person continues without opening it again. Another person gets no right.
 3. The negative tests also run in the native image: another document, an ended right, a restart of the app and a restart of the volume service.
-4. Document apps have an endpoint of the volume service of their own, apart from the one of init. A process can own four endpoints and this is the fourth, so an image with document apps has no room for another client of the volume service, such as the project service. That image needs a decision about it first. A native test shows that an app that keeps sending cannot stop init from closing the volume at shutdown.
+4. Document apps send to the volume service on the endpoint of init, and the service tells them apart by the sender that the kernel stamps. This is safe only because the kernel keeps a place in the queue for each sender ([ADR-QUEUE-SHARE-20261223](ADR-QUEUE-SHARE-20261223.md)); without that rule the apps need an endpoint of their own again. The volume service then uses three of its four endpoints, so an image with document apps has room for one more client, such as the project service. A native test shows that an app that keeps sending cannot stop init from closing the volume at shutdown, within two seconds.
 5. Init waits a limited time for the end of a right and for the closing of the volume, and ends the right of an app that has ended.
 
 ## Limits
 
 - Files and an app cannot save at the same moment. A save that Files starts takes the place of an unfinished save of the app, which must then start again. An app waits while Files is saving.
-- **To repair before Files gives its first right:** when Files itself stops during a save, its unfinished save stays in the service, and no app can save until the next start of the system. Nothing that was confirmed is lost.
-- **To repair before Files gives its first right:** init ends the right of a stopped app once. The service must then refuse a new right for that app; today it accepts one, and a save request that the stopped app left in the queue could then still count.
+- When Files or an app stops, init reports it once. The service then drops the unfinished save of that process and accepts nothing more from Files, or gives that app no new right. Only a restart of the system changes that.
 - The end of Files does not end a right. After init has closed the volume an app with a right can still read its document; it can no longer save.
 - When the document changed in the meantime, the app gets a conflict. What the person then sees is part of the work on each app.
 - In Files a label, a collection, a new name or the removal of older versions also raises the revision of a document. An app that has the document open then reports a conflict although the text is the same. Nothing is lost.
@@ -46,7 +45,8 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 - A right does not protect against an app that misuses the document it was given. That app has no network right.
 - The service has room for two apps with a right.
 - An app can save only while room for one largest document (64 KiB) stays free for Files. The document domain holds 160 KiB, older versions included, so an app can no longer save when more than 96 KiB would be in use. Files can still save, and can make room.
-- One app can keep another from saving, by not finishing a save. This lasts until Files saves or until the right of the first app ends; its right ends when it stops. By sending without pause an app can slow the other down, but the kernel keeps a place in the queue for each of them ([ADR-QUEUE-SHARE-20261223](ADR-QUEUE-SHARE-20261223.md)).
+- One app can keep another from saving, by not finishing a save. This lasts until Files saves or until the right of the first app ends; its right ends when it stops. By sending without pause an app can slow the other down, but not keep it out.
+- An app can also slow init down in this way. At most 15 requests of apps are answered before a request of init, so a right can end and the volume can close that much later. The time depends on the disk.
 - An app can learn how full the document domain is, because a save is refused when it does not fit, and that another save is running. This is accepted. It does not learn when the document was last changed, its labels, its kind or its collection.
 
 **Rollback:** Remove the binding and the calls that give and end a right. Nothing about it is stored on disk, so no document or volume changes, and older images read every document that was saved this way.

@@ -16,6 +16,12 @@ pub fn apply<T: Transport>(
     // ACK borrows the offer. Focus/lifecycle changes can supersede an offered
     // key; a rejected or uncertain ACK must not commit an edit or operation.
     let outcome = session.ack(offer).map_err(Error::Session)?;
+    if outcome == AckOutcome::Acknowledged
+        && matches!(offer.event(), Event::Appearance { .. })
+        && nieuw_os_graphics::text::labels::set_language(offer.language())
+    {
+        app.language_changed().map_err(Error::App)?;
+    }
     let action = match outcome {
         AckOutcome::Acknowledged => app.input(offer.event()).map_err(Error::App)?,
         AckOutcome::Superseded => {

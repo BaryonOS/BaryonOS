@@ -316,7 +316,7 @@ fn contrast_from_token_values_in_all_themes() {
 
 #[test]
 fn settings_search_keeps_the_same_action_for_both_languages() {
-    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+    use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH, UI};
 
     let state = Settings::new();
     for (index, aliases) in [
@@ -353,7 +353,7 @@ fn settings_search_keeps_the_same_action_for_both_languages() {
             )[1]
             .unwrap();
             assert_eq!(entry.target, Target::Category(index), "{query}");
-            assert_eq!(entry.label, settings::CATEGORIES[index].0);
+            assert_eq!(entry.label, settings::categories(&UI)[index].0);
         }
     }
     assert_eq!(state.first_match("no such category"), None);
@@ -464,7 +464,7 @@ fn privacy_search_opens_the_category_without_activating_a_control() {
         assert_eq!(controls[shell.focus()].unwrap().label, UI.privacy);
         let labels: Vec<_> = controls.into_iter().flatten().map(|c| c.label).collect();
         assert_eq!(
-            &labels[1 + settings::CATEGORIES.len()..],
+            &labels[1 + settings::CATEGORIES..],
             &[UI.about, UI.permissions, UI.lock, UI.recovery, UI.close]
         );
     }

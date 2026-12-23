@@ -438,13 +438,13 @@ def execute(args, env, *, cut_marker=None, timeout=MAX_TIMEOUT, on_line=None):
             stderr.decode("utf-8", "replace"), timed_out, killed, running_before_kill)
 
 
-def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT):
+def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT, built: Path = BUILD):
     if case not in FEATURE or not 0 < timeout <= MAX_TIMEOUT:
         raise ValueError("unknown M6e case or invalid timeout")
     feature, profile = FEATURE[case], case
     case = FLOW.get(case, case)
     frozen = source_hash()
-    manifest = json.loads((BUILD / "manifest.json").read_text())
+    manifest = json.loads((built / "manifest.json").read_text())
     if manifest.get("kernel_feature") != feature or manifest.get("source_sha256") != frozen:
         raise ValueError(f"build {feature} from the current source first")
     env = environment()
@@ -454,7 +454,7 @@ def run_volume(case: str, volume_dir: Path | None = None, *, timeout=MAX_TIMEOUT
     code, variables = firmware()
     run_dir = BUILD / "run" / f"volume-{profile}-{uuid.uuid4().hex[:10]}"
     run_dir.mkdir(parents=True)
-    shutil.copytree(BUILD / "esp", run_dir / "esp")
+    shutil.copytree(built / "esp", run_dir / "esp")
     shutil.copy2(variables, run_dir / "OVMF_VARS.fd")
     shutil.copy2(code, run_dir / "OVMF_CODE.fd")
     if case in FRESH:

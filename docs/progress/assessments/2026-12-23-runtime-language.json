@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "9a3eedf03052ce3b789986663550a27d76cd2c3e",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/runtime-language",
+  "task": "Change the interface language while the system runs",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Settings has a language choice with English and Dutch. The choice is kept in the settings record and the desktop and open apps change at once, without a restart. A native run under KVM changes the language while a protected file has unsaved text, saves that text, starts again in Dutch and shows the same text. Further languages, sharing words and letters between apps in memory, and the table editor are not part of this step."
+}
