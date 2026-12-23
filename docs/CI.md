@@ -42,7 +42,7 @@ execution result.
 | Only `docs/**` or root Markdown changed | Required CI remains available; broad specialist workflows do not rerun. On PRs, tooling metadata (the catalogue's `core_only` paths, such as `.agents/**`, `plugins/**` or `LICENSE`) also skips 13 native workflows with a main backstop (`@nonnative`, docs/CI-CONTRACT.md); workflows without `@nonnative` keep their own filters, so `native-hid-input` and `native-xhci` still run (docs/CI-CONTRACT.md) |
 | Merge group in which no changed file can affect the Rust scan | `Analyze (rust)` reports success without scanning and says why; `merge-hold` prints the answer of the rule for its own base. The pull request scan and the scan of `main` after the merge always run (ADR-CI-RUST-SCAN-20261222) |
 | Manual run through Actions | Each regular workflow can be started separately; evidence workflows provide `full_evidence` |
-| `pages-publish.yml` started by hand | From `main`: checks, packs and publishes `docs/pages` of one commit of `main`, and compares the live site with it. From another branch: only a package to look at. Not switched on yet (ADR-CI-PAGES-PUBLISH-20261222) |
+| `docs/pages/**` changed on `main`, or `pages-publish.yml` started by hand | Checks, packs and publishes `docs/pages` of that commit, and compares the live site with it. By hand, an earlier commit of `main` is a rollback. From another branch: only a package to look at (ADR-CI-PAGES-PUBLISH-20261222) |
 | Copilot setup changed | Targeted setup check; after merging, the configuration becomes the Copilot development environment |
 | A gate workflow is re-run, or a listed catalogue workflow finishes, for a PR from this repository | At the start and completion of a watched gate re-run, `merge-hold-recheck.yml` invalidates older passing (`success`, `neutral` or `skipped`) evidence, even while another gate is open. An older active hold is cancelled, followed by exact run identity and force-cancelled if necessary; a passing completion race is re-run. A confirmed blocking hold is retried only after no gate run remains open. Initial starts are skipped and `main` activities are filtered. A `merge-hold` failure with only "Pending:" lines is expected and needs no code fix; act only on "Failed:" lines. If it is still failed once every gate has finished, re-run it by hand (`gh run rerun <run id> --failed`) ([Waiting and Re-check](CI-CONTRACT.md#enforcement-phase-3)) |
 
@@ -101,7 +101,7 @@ No component test or native test case was removed for this change.
 | Python coverage on host-quality | [7.18.0](https://pypi.org/project/coverage/7.18.0/), hashed CPython 3.15/Linux x64 wheel | `setup-python/coverage/requirements.txt` |
 | Rust | 1.100.0 | `rust-toolchain.toml` and workflow steps |
 | cargo-deny licence gate on host-quality | [0.22.3](https://github.com/EmbarkStudios/cargo-deny/releases/tag/0.22.3), musl release archive with its SHA-256 pinned | `.github/workflows/ci.yml` |
-| Node | [26.15.0 LTS](https://nodejs.org/en/blog/release/v26.15.0) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
+| Node | [26.15.1 LTS](https://nodejs.org/en/blog/release/v26.15.1) for prototype/NAS tests, the net-tls H2 OpenSSL peer and Copilot | CI and Copilot setup |
 | QEMU x86/common/data | `1:8.2.2+ds-0ubuntu1.18` | `.github/actions/setup-qemu/action.yml` |
 | OVMF | `2024.02-2ubuntu0.10` | Same QEMU setup |
 | SeaBIOS | `1.16.3-2` | Same QEMU setup |
@@ -270,7 +270,9 @@ the merge queue, not afterwards. `merge-hold` therefore reads the
 conversations of the pull request of a merge group again, after all other
 gates have finished, and fails when one is open. The review bot needs about
 five minutes after a pull request is marked ready: wait for its check, answer
-and resolve its remarks, and only then queue.
+and resolve its remarks, and only then queue. A check that ends without a
+review because the bot's limit was reached counts as finished. Graphify's check
+need not be awaited; its remarks count as review conversations like any other.
 
 `.coderabbit.yaml` keeps automatic incremental reviews active and selects
 `quiet`: important comments remain inline; other suggestions appear in the
