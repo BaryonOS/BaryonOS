@@ -390,7 +390,7 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
             ("header", 160, 12, b"\xed\xf0\xf7"),
             ("Files title", 680, 86, b"\xff\xfd\xf9"),
             ("Calculator title", 1152, 104, b"\xff\xfd\xf9"),
-            ("Orbit", 700, 692, b"\xff\xff\xff"),
+            ("Orbit", 700, 684, b"\xff\xff\xff"),
             ("Files content", 620, 550, b"\xff\xfd\xf9"),
             ("Calculator content", 984, 250, b"\xfb\xfc\xfe"),
         ):

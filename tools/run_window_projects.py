@@ -106,7 +106,7 @@ def works(found: int, *, fresh: bool = False) -> dict:
 REFUSED = expected([3], 2, 2, 0, 0)
 # The client still waits when the runner stops: no exit and no result.
 FAULTED = {name: [] for name in REFUSED} | {"key_state": [1, 2], "serving": [1], "ended": [0],
-                                            "invalid_return_slot": [9]}
+                                            "invalid_return_slot": [12]}
 
 
 def objects(image: bytes, *also: int) -> tuple[int, ...]:
