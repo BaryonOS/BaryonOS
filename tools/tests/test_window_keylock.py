@@ -106,9 +106,12 @@ class WindowKeylock(unittest.TestCase):
         with patch.object(build_materiaal, "private_path", side_effect=AssertionError):
             with self.assertRaises(ValueError):
                 build_materiaal.build_users(auth=True)
-            for option in ("probe", "fault_injection", "session_preview", "hid_probe", "image_viewer"):
+            for option in ("probe", "fault_injection", "session_preview", "hid_probe"):
                 with self.subTest(option=option), self.assertRaises(ValueError):
                     build_materiaal.build_users(auth=True, window_session=True, **{option: True})
+            # The apps are allowed: every networked profile has them, beside AUTH.
+            with self.assertRaises(AssertionError):
+                build_materiaal.build_users(auth=True, window_session=True, image_viewer=True)
 
     def test_auth_binary_cannot_be_missing_extra_or_duplicated(self):
         from unittest.mock import patch
