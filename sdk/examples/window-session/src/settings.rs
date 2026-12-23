@@ -150,13 +150,13 @@ pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
         (labels.devices, Icon::Apps),
         (labels.internet, Icon::Network),
         (labels.display, Icon::Maximize),
-        ("Apps", Icon::Apps),
+        (labels.settings_apps, Icon::Apps),
         (labels.users, Icon::User),
         (labels.storage, Icon::Folder),
         (labels.time_language, Icon::Refresh),
         (labels.accessibility, Icon::User),
         (labels.privacy, Icon::Shield),
-        ("Updates", Icon::Refresh),
+        (labels.settings_updates, Icon::Refresh),
     ]
 }
 const DISPLAY: usize = 3;
