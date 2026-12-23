@@ -7,7 +7,12 @@
 mod support;
 #[path = "../../window-session/src/probe.rs"]
 mod window_probe;
-use core::{arch::global_asm, cell::UnsafeCell, mem::MaybeUninit};
+use core::{
+    arch::global_asm,
+    cell::UnsafeCell,
+    mem::MaybeUninit,
+    sync::atomic::{AtomicU64, Ordering::Relaxed},
+};
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
     volume::{Buffers, VolumeSession},
@@ -41,9 +46,11 @@ static MATERIAAL_DAMAGE: DamageTiles =
 
 type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 
-/// How long a read may still wait for storage once init asks something. It ends before init
-/// gives up on the answer (`app_exit::CONTROL_TICKS`, 200).
+/// How long reads may still wait for storage, together, once init asks something. It ends
+/// before init gives up on the answer (`app_exit::CONTROL_TICKS`, 200).
 const INIT_WAITS: u64 = 100;
+/// When a read first saw that init asks something; 0: init asks nothing. `control` ends it.
+static INIT_ASKED: AtomicU64 = AtomicU64::new(0);
 
 /// The storage connection of Files. Files answers init only between requests, so a silent
 /// service may not hold it. A change keeps its whole time: its result must become known.
@@ -87,7 +94,10 @@ impl Transport for StorageWait {
         if ready != 2 {
             return Ok(ready != 0);
         }
-        let soon = native::monotonic_ticks()?.saturating_add(INIT_WAITS);
+        if INIT_ASKED.load(Relaxed) == 0 {
+            INIT_ASKED.store(native::monotonic_ticks()?, Relaxed);
+        }
+        let soon = INIT_ASKED.load(Relaxed).saturating_add(INIT_WAITS);
         self.wait.wait_receive(from, deadline.min(soon))
     }
 }
@@ -139,6 +149,7 @@ fn send(to: SendEndpoint, operation: u8) {
 fn control(config: &Bootstrap) -> Option<Received> {
     match native::receive(config.control_receive) {
         Ok(message) => {
+            INIT_ASKED.store(0, Relaxed);
             if message.cap_count() != 0 {
                 let _ = native::close_received_caps(&message);
                 fail(93);
