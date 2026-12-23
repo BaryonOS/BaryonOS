@@ -17,6 +17,8 @@ use capability_core::Message;
 
 const LAST_CYCLE: u64 = 20;
 const LIMIT_RUN: u64 = 25;
+/// Files has ended before this run, and the projects still open without it.
+const NO_FILES: u64 = 23;
 const FIRST_SAVE: u64 = 4;
 /// An object of the project service, in two parts. Each of its bytes is its revision.
 const OBJECT: u64 = 31;
@@ -165,7 +167,7 @@ fn dead(s: &State, slot: usize) -> bool {
 fn vacant(s: &State) -> bool {
     [AUTH_SLOT, VOLUME, MATERIAL]
         .into_iter()
-        .all(|slot| word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == 0)
+        .all(|slot| dead(s, slot) || word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == 0)
 }
 fn held(s: &State) -> [usize; 7] {
     let e = m4::engine();
@@ -309,7 +311,8 @@ fn advance(s: &mut State, t: &mut Test) {
             let named = [(AUTH_SLOT, key), (VOLUME, projects), (MATERIAL, projects)]
                 .into_iter()
                 .all(|(slot, pid)| {
-                    word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == pid
+                    slot == MATERIAL && t.run == NO_FILES && dead(s, slot)
+                        || word(s, slot, PLACE) % 2 == 0 && word(s, slot, PLACE + 8) == pid
                 });
             require(named, b"GATES_PLACE");
             t.step = if t.run == 23 {
@@ -364,6 +367,9 @@ fn advance(s: &mut State, t: &mut Test) {
                 );
                 require(gate(s, 3, t.epoch) < 0, b"GATES_OPEN_LOCKED");
                 let others = [VOLUME, MATERIAL, COMP].map(|slot| s.processes[slot].pid);
+                if t.run == NO_FILES {
+                    t.others[1] = 0;
+                }
                 require(others == t.others, b"GATES_OTHERS");
                 if t.run % 2 == 0 {
                     require(lock(s) == 0 && vacant(s), b"GATES_LOCK_TWICE");
@@ -591,6 +597,10 @@ fn locked(s: &mut State, t: &mut Test) {
     if !system::erased() {
         return;
     }
+    if t.run == NO_FILES && !dead(s, MATERIAL) {
+        end(s, MATERIAL);
+        return;
+    }
     t.epoch = signal(s, AUTH_SLOT, 0, 0) as u64;
     if t.run == 2 || t.run == LAST_CYCLE + 1 {
         let now = held(s);
@@ -697,6 +707,17 @@ fn open(s: &mut State, t: &mut Test) {
             return;
         }
         22 => {
+            // The Key Service filled its own table: no opening, and no kernel fault.
+            let (e, key) = (m4::engine(), s.processes[KEY].pid);
+            if e.available_slots(key) > 0 {
+                let root = e.create_endpoint(key).unwrap();
+                while e.derive(key, root, SEND).is_ok() {}
+                require(
+                    e.available_slots(key) == 0 && e.available_nodes() >= 64,
+                    b"GATES_FULL_TABLE",
+                );
+            }
+            require(gate(s, 3, t.epoch) == -7, b"GATES_OPEN_FULL");
             if end(s, KEY) {
                 t.step = Step::Ended;
             }
