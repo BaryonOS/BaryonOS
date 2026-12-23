@@ -23,7 +23,9 @@ compile_error!("settings-service is only for the Baryon OS x86_64-unknown-none t
 
 mod support;
 
-use nieuw_os_sdk_runtime::{native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    native, Handle, Outgoing, ReceiveEndpoint, SendEndpoint, WaitCondition,
+};
 use nieuw_os_settings_volume_example::{
     proto::{self, Service},
     VolumeMedia,
@@ -194,8 +196,10 @@ fn run() -> ! {
                 support::put(480, service.served());
                 support::put(488, service.dropped());
             }
+            // A rebind has no wake-up of its own, so the wait ends at the next tick.
             Err(error) if error.is_again() => {
-                let _ = native::yield_now();
+                let next = native::monotonic_ticks().map_or(0, |now| now.saturating_add(1));
+                let _ = native::ipc_wait(&[WaitCondition::receive(from)], next);
             }
             // The old channel was closed by a rebind after the check above.
             Err(_) if support::word(192) != link => {}

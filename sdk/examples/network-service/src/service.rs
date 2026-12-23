@@ -451,6 +451,7 @@ fn resident() -> ! {
             }
         }
         let tick = now();
+        let frames = support::word(424);
         if !bridge.offline {
             bridge.step(&mut service, tick);
         }
@@ -490,6 +491,9 @@ fn resident() -> ! {
         if bridge.offline {
             // Degraded: no device work is left, so sleep instead of spinning.
             native::ipc_wait(&[], now().saturating_add(100)).unwrap_or_else(|_| fail(43));
+        } else if support::word(424) == frames {
+            // A frame has no wake-up of its own, and no lease needs one sooner.
+            native::ipc_wait(&[], now().saturating_add(1)).unwrap_or_else(|_| fail(43));
         } else {
             native::yield_now().unwrap_or_else(|_| fail(28));
         }
