@@ -928,6 +928,8 @@ pub(super) fn manifest(s: &mut State) {
     // Strictly after the closure: the NAS never holds both session rights.
     let observe =
         session::grant_observe(s, NAS, OBSERVE_WORD).unwrap_or_else(|_| fail(b"SESSION_OBSERVE"));
+    // It takes the engine itself, so before the engine is taken here.
+    let holders = holders_ok(Some(nas));
     let e = m4::engine();
     let state = if ADMIN_LOCKED {
         SESSION_LOCKED
@@ -944,7 +946,7 @@ pub(super) fn manifest(s: &mut State) {
             // B2: the observer itself is an unbound system principal.
             && e.session_of(nas, observe, nas) == Err(Error::Type)
             && e.live_sessions() == usize::from(!ADMIN_UNBOUND)
-            && holders_ok(Some(nas))
+            && holders
             // K: the screen joins the administrator's session (no second
             // session), or holds none in the unbound stage.
             && (!SCREEN_STAGE

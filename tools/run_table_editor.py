@@ -5,10 +5,16 @@ Boots the window-session probe built with NOS_FORMAT_APP=table-editor, compares
 the app body with a host oracle of the built-in sample table, focuses the slot
 with F6, types a fixed key script (one accepted number edit, one refused
 non-number, Escape, Insert row), waits for the kernel's slot snapshot to show
-exactly that outcome and compares the edited body, then shuts down with F10.
+exactly that outcome and compares the edited body. Then it types a formula with
+the deepest nesting, which needs the most process stack, and compares its result, and cells that show
+the signs of the grid: rounded, too wide, an error, cut off and quotes. Last it
+inserts a row above a cell that a formula refers to and compares the moved formula, and undoes that insert.
+Then it types a long text with accents, keeps it with a click on another cell, selects it
+with a click, and inserts a row with the menu of the right mouse button.
+F10 shuts down.
 A pass needs real kernel markers and raw QEMU exit 33. The oracle is rendered
 on the host by the same crate's view code, so the comparison proves native
-execution, keyboard delivery and pixel transport, not an independent font or
+execution, keyboard and mouse delivery and pixel transport, not an independent font or
 layout check. Not a save/reopen, conflict, I/O-error, recovery or a11y gate.
 """
 from __future__ import annotations
@@ -36,6 +42,25 @@ MANIFEST = ROOT / "sdk/examples/table-editor/Cargo.toml"
 READONLY_BUDGET = 512 * 1024
 # Must match SCRIPT in sdk/examples/table-editor/tests/native_fixture.rs.
 SCRIPT = ("down", "down", "right", "1", "2", "ret", "right", "x", "ret", "esc", "insert")
+# Must match formula() there: as deep as the formula engine goes.
+FORMULA = "=" + "sum(" * 32 + "12" + ")" * 32
+# Must match SIGNS there: cells that show ~, #, quotes, a cut text and a row of # with its reason.
+SIGNS = [[["down"], "=1/3"], [["left"], "=1/0"], [["left"], "\"o'<>;*#123456"],
+         [["right", "up"], "=9999999999+0,9"]]
+# Must match MOVE there: a formula, and the row that is inserted above the cell it refers to.
+MOVE = ["=b2*2", ["up", "up", "insert", "down", "down"]]
+# Must match UNDO there: undoes that insert.
+UNDO = ["ctrl", "z"]
+# Must match TEXT there: longer than the line above the grid, with two accents.
+TEXT = "a café with a naïve menu and a very long list of meals"
+ACCENTS = {"é": [["alt_r", "apostrophe"], ["e"]], "ï": [["alt_r", "shift", "apostrophe"], ["i"]]}
+# Must match CLICKS there, in the body: another cell, the cell with the text, the right button on a cell
+# of the first data row, and a choice of its menu.
+CLICKS = [[266, 172], [173, 124], [80, 148], [80, 306]]
+CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0"), "/": ("slash",), ",": ("comma",),
+          "+": ("shift", "equal"), "\"": ("shift", "apostrophe"), "'": ("apostrophe",), "<": ("shift", "comma"),
+          ">": ("shift", "dot"), ";": ("semicolon",), "*": ("shift", "8"), "#": ("shift", "3"),
+          " ": ("spc",)}
 # Kernel snapshot names are the calculator slot's; the table editor writes:
 # EVALUATIONS=edits, FAILURES=refusals, CURRENT/CARET=cursor row/column,
 # ACTIVE=draft open, ANSWER_LOW/ANSWER_HIGH=rows/columns.
@@ -74,12 +99,12 @@ def generate_oracle(directory: Path, deadline: float) -> dict:
         raise ValueError("Table-editor host oracle failed: " + str(directory))
     size = CALCULATOR_BODY[2] * CALCULATOR_BODY[3] * 3
     frames = {}
-    for name in ("initial", "edited"):
+    for name in ("initial", "edited", "formula", "signs", "moved", "undone", "typed", "mouse", "menu", "chosen"):
         path = private_path(directory / f"{name}.rgb", regular=True)
         frames[name] = path.read_bytes()
         if len(frames[name]) != size:
             raise ValueError("Wrong table-editor oracle size")
-    if frames["initial"] == frames["edited"]:
+    if len(set(frames.values())) != 10:
         raise ValueError("Oracle frames do not differ")
     return dict(command=command, exit=result.returncode, frames=frames,
                 sha256={name: sha256(directory / f"{name}.rgb") for name in frames})
@@ -118,9 +143,10 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
     created = False
     report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
-                  body=list(CALCULATOR_BODY), script=list(SCRIPT), expected=EXPECTED,
+                  body=list(CALCULATOR_BODY), script=list(SCRIPT), formula=FORMULA, typed_signs=SIGNS, move=MOVE, undo=UNDO,
+                  text=TEXT, clicks=CLICKS, expected=EXPECTED,
                   run_directory=build_reference(directory, BUILD),
-                  scope="Built-in sample table drawn and edited by keyboard in the ring-3 table editor "
+                  scope="Built-in sample table drawn and edited by keyboard and mouse in the ring-3 table editor "
                         "in the calculator app slot; no save/reopen, conflict, I/O-error, recovery or "
                         "accessibility claim.")
     start = time.monotonic()
@@ -148,6 +174,53 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
         while not predicate(serial(directory / "serial.txt")):
             check_wait(process, deadline, name)
             time.sleep(0.05)
+
+    def send(*codes: str) -> None:
+        raw = serial(directory / "serial.txt")
+        keys = last_number(raw, "WINDOW:CALCULATOR:KEYS") + 2 * len(codes)
+        acks = last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") + 2 * len(codes)
+        control.command("send-key", {"keys": [{"type": "qcode", "data": code} for code in codes], "hold-time": 1})
+        # Press and release both reach and are acknowledged by the app before the next key.
+        wait_serial("+".join(codes), lambda raw: last_number(raw, "WINDOW:CALCULATOR:KEYS") >= keys
+                    and last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") >= acks)
+
+    def write(text: str) -> None:
+        for character in text:
+            for codes in ACCENTS.get(character, [CHORDS.get(character, (character,))]):
+                send(*codes)
+
+    def enter(text: str) -> None:
+        write(text)
+        send("ret")
+
+    def wait_compositor(name: str, **fields) -> None:
+        wait_serial(name, lambda raw: fields.items() <= (snapshots(raw, "COMPOSITOR") or [{}])[-1].items())
+
+    def move(x: int, y: int) -> None:
+        """Relative steps, as a mouse gives them, to a place on the screen."""
+        last = snapshots(serial(directory / "serial.txt"), "COMPOSITOR")[-1]
+        at = [last["POINTER_X"], last["POINTER_Y"]]
+        while at != [x, y]:
+            step = [max(-96, min(96, target - now)) for target, now in zip((x, y), at)]
+            control.command("input-send-event", {"events": [
+                {"type": "rel", "data": {"axis": axis, "value": value}} for axis, value in zip("xy", step) if value]})
+            at = [now + value for now, value in zip(at, step)]
+            wait_compositor("the pointer", POINTER_X=at[0], POINTER_Y=at[1])
+
+    def click(place: list, button: str = "left") -> None:
+        move(CALCULATOR_BODY[0] + place[0], CALCULATOR_BODY[1] + place[1])
+        for down in (True, False):
+            control.command("input-send-event", {"events": [
+                {"type": "btn", "data": {"down": down, "button": button}}]})
+            wait_compositor("the mouse button", BUTTONS={"left": 1, "right": 2}[button] if down else 0)
+
+    def wait_outcome(**fields) -> None:
+        """A click acts only on what the app has drawn, so the last one must be done and drawn."""
+        wait_serial(f"outcome {fields}", lambda raw: outcome(snapshots(raw, "CALCULATOR")[-1]) == {**EXPECTED, **fields})
+
+    def park() -> None:
+        """The pointer is drawn on the screen, so it leaves the body before a comparison."""
+        move(CALCULATOR_BODY[0] - 40, CALCULATOR_BODY[1] + 200)
 
     try:
         directory = private_path(directory)
@@ -205,14 +278,41 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f6"}], "hold-time": 1})
             wait_serial("F6 focus", lambda raw: (snapshots(raw, "COMPOSITOR") or [{}])[-1].get("FOCUSED") == 1)
             for key in SCRIPT:
-                raw = serial(directory / "serial.txt")
-                keys = last_number(raw, "WINDOW:CALCULATOR:KEYS")
-                acks = last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS")
-                control.command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 1})
-                # Press and release both reach and are acknowledged by the app before the next key.
-                wait_serial(key, lambda raw: last_number(raw, "WINDOW:CALCULATOR:KEYS") >= keys + 2
-                            and last_number(raw, "WINDOW:CALCULATOR:INPUT_ACKS") >= acks + 2)
+                send(key)
             report["edited"] = wait_frame("edited", lambda s: outcome(s) == EXPECTED)
+            enter(FORMULA)
+            report["formula_frame"] = wait_frame("formula", lambda s: outcome(s) == {**EXPECTED, "EVALUATIONS": 3})
+            for moves, text in SIGNS:
+                for key in moves:
+                    send(key)
+                enter(text)
+            report["signs"] = wait_frame("signs", lambda s: outcome(s) == {**EXPECTED, "EVALUATIONS": 7, "CARET": 1})
+            send("up")
+            enter(MOVE[0])
+            for key in MOVE[1]:
+                send(key)
+            report["moved"] = wait_frame("moved", lambda s: outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 9, "CARET": 1, "ANSWER_LOW": 6})
+            send(*UNDO)
+            report["undone"] = wait_frame("undone", lambda s: outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 10, "CURRENT": 0, "CARET": 1})
+            write(TEXT)
+            report["typed"] = wait_frame("typed", lambda s: outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 10, "CURRENT": 0, "CARET": 1, "ACTIVE": 1})
+            click(CLICKS[0])
+            wait_outcome(EVALUATIONS=11, CURRENT=2, CARET=2)
+            click(CLICKS[1])
+            park()
+            report["mouse"] = wait_frame("mouse", lambda s: outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 11, "CURRENT": 0, "CARET": 1})
+            click(CLICKS[2], "right")
+            park()
+            report["menu"] = wait_frame("menu", lambda s: outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 11, "CURRENT": 1, "CARET": 0})
+            click(CLICKS[3])
+            park()
+            report["chosen"] = wait_frame("chosen", lambda s: outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 12, "CURRENT": 2, "CARET": 0, "ANSWER_LOW": 6})
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=remaining(deadline))
             raw = serial(directory / "serial.txt")

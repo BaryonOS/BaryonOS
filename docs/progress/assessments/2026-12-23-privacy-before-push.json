@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "a7b1aa01bef1c59c6074fe432fc98424f11e3607",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/privacy-before-push",
+  "task": "Find privacy findings before the push, and let Rust field reads pass (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The serial number rule no longer flags a Rust field read; every clone enables the existing pre-push scan."
+}

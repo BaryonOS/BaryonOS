@@ -291,6 +291,143 @@ fn idle_lock_tracks_real_motion_and_button_changes_but_ignores_repeats_and_resyn
 }
 
 #[test]
+fn ctrl_alt_delete_locks_from_every_page_before_an_app_or_overlay_sees_it() {
+    use PhysicalKey::{Delete, KeypadDecimal, LeftAlt, LeftControl, RightAlt};
+    let both = KeyboardModifiers {
+        left_control: true,
+        right_alt: true,
+        ..Default::default()
+    };
+    let one = |control| KeyboardModifiers {
+        left_control: control,
+        left_alt: !control,
+        ..Default::default()
+    };
+    let send = |scene: &mut Scene, queues: &mut [Queue], broker: &mut Broker, key| {
+        let event = scene.prepare_input(Event::Key(key));
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let mut owners = [Some(0), Some(0)];
+        let [capture, hover] = &mut owners;
+        let owned = [capture, hover];
+        let decision = scene
+            .accept_acknowledged_input(1, event, &mut damage, owned, queues, broker)
+            .unwrap();
+        if decision == AckDecision::Locked {
+            assert_eq!(owners, [None, None]);
+        }
+        decision
+    };
+    for page in [
+        Page::Desktop,
+        Page::Search,
+        Page::Settings,
+        Page::Session,
+        Page::Launcher,
+        Page::Users,
+        Page::Auth,
+        Page::Unlocking,
+        Page::Capability,
+        Page::Welcome,
+        Page::Language,
+        Page::ProfileName,
+        Page::Password,
+        Page::Storage,
+        Page::Summary,
+    ] {
+        for key in [Delete, KeypadDecimal] {
+            let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+            let mut queues = [Queue::new(42, 1, 17).unwrap()];
+            let mut broker = Broker::new();
+            // The pages of first use open only in this preview.
+            scene.shell = nieuw_os_window_session::shell::Shell::new(true);
+            scene.shell.open(page);
+            assert_eq!(scene.shell.page(), page);
+            if page == Page::Password {
+                scene.shell.key(plain(PhysicalKey::A), 1280, 720, 1);
+                assert_eq!(scene.shell.held_secret_bytes(), 1);
+            }
+            for modifiers in [Default::default(), one(true), one(false)] {
+                let event = chord(key, modifiers);
+                let forwarded = AckDecision::Forward(Event::Key(event));
+                assert_eq!(send(&mut scene, &mut queues, &mut broker, event), forwarded);
+                assert_eq!(scene.shell.page(), page);
+            }
+            if page == Page::Desktop {
+                // The switcher would otherwise own the keyboard.
+                let tab = alt(PhysicalKey::Tab);
+                let mut damage = Damage::new(1280, 720).unwrap();
+                assert!(scene.switcher_key(tab, &mut damage).unwrap());
+            }
+            let before = queues[0].generation();
+            let event = chord(key, both);
+            assert_eq!(
+                send(&mut scene, &mut queues, &mut broker, event),
+                AckDecision::Locked
+            );
+            assert_eq!(scene.shell.page(), Page::Lock, "{page:?}");
+            assert_eq!(scene.shell.held_secret_bytes(), 0);
+            assert_eq!(queues[0].generation(), before + 1);
+            assert_eq!(broker.notice(), Notice::Cleared);
+            // The rest of the chord acts on nothing, and a second one stays here.
+            scene.input_drained();
+            for held in [key, LeftControl, LeftAlt] {
+                let release = KeyboardEvent {
+                    action: KeyAction::Release,
+                    ..plain(held)
+                };
+                assert_eq!(scene.prepare_input(Event::Key(release)), None);
+            }
+            for pressed in [LeftControl, RightAlt] {
+                send(&mut scene, &mut queues, &mut broker, plain(pressed));
+            }
+            assert_eq!(
+                send(&mut scene, &mut queues, &mut broker, event),
+                AckDecision::Ignored
+            );
+            assert_eq!(scene.shell.page(), Page::Lock);
+        }
+    }
+}
+
+#[test]
+fn ctrl_alt_delete_locks_from_a_black_screen_with_the_modifiers_already_held() {
+    const MINUTE: u64 = FIVE_MINUTES / 5;
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    scene.shell.open(Page::Settings);
+    use nieuw_os_graphics::text::labels::UI;
+    for label in [UI.display, UI.blank_never] {
+        let control = scene
+            .shell
+            .controls(1280, 720, 1)
+            .into_iter()
+            .flatten()
+            .find(|c| c.label.split(" · ").next() == label.split(" · ").next())
+            .unwrap();
+        let at = center(control.bounds);
+        for down in [true, false] {
+            scene.shell.mouse(at, down, down, 1280, 720, 1);
+        }
+    }
+    let mut send = |now, event| {
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let owners = [&mut None, &mut None];
+        scene
+            .accept_acknowledged_input(now, event, &mut damage, owners, &mut [], &mut Broker::new())
+            .unwrap()
+    };
+    send(0, None);
+    send(MINUTE, None);
+    let both = KeyboardModifiers {
+        left_control: true,
+        left_alt: true,
+        ..Default::default()
+    };
+    let key = Event::Key(chord(PhysicalKey::Delete, both));
+    assert_eq!(send(MINUTE + 1, Some(key)), AckDecision::Locked);
+    assert_eq!(scene.shell.page(), Page::Lock);
+}
+
+#[test]
 fn idle_lock_checks_the_deadline_even_without_a_dispatchable_offer() {
     // Both refused and superseded ACKs commit no event.
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
@@ -1248,9 +1385,10 @@ fn blank_and_lock_timers_run_independently_and_waking_never_reaches_hidden_conte
                 .into_iter()
                 .flatten()
                 .find(|c| c.label.split(" · ").next() == label.split(" · ").next())
-                .unwrap();
+                .unwrap()
+                .bounds;
             for down in [true, false] {
-                let at = center(control.bounds);
+                let at = center(control);
                 scene.shell.mouse(at, down, down, 1280, 720, 1);
             }
         };

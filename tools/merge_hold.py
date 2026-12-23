@@ -19,6 +19,9 @@ ahead of it had finished. A `merge-hold` that ended otherwise proves nothing
 about the entries ahead of it, so those are checked too. The queue merges in
 order, so this group can merge only after those entries; labels and comments
 are therefore read close to this group's merge, not when its own checks end.
+When only skipped or missing gates fail and `main` has landed an entry ahead since the plan was
+made, the plan is made once more from that newer `main` (moved_base_plan). Each such
+plan can add SELECTOR_TIMEOUT to the time counted above; the job limit then fails closed.
 A hold added after that final read, until GitHub merges the group, is not seen
 (ADR-MERGE-HOLD-20261113). The 80-minute budget is counted from before the
 plan: the plan, the group's own checks and gate runs and the whole chain ahead
@@ -1315,6 +1318,27 @@ def merge_group_plan(base_sha, head_sha):
     return plan
 
 
+def moved_base_plan(base_sha, head_sha):
+    """The checked plan from protected main as it is now, or None when main has not moved or in any doubt.
+
+    main can land an entry ahead after this check took its base and before a merge-group gate took
+    its own. The gate then skips what only that landed entry selected, which the older plan still
+    expects. Skips are judged against the newest base; a check that started now would use the same.
+    """
+    old = os.environ["BASE_SHA"]
+    try:
+        if git("fetch", "--no-tags", "--quiet", "origin", f"+refs/heads/main:{MAIN_REF}")[0] != 0:
+            return None
+        code, base = git("merge-base", head_sha, MAIN_REF)
+        if code != 0 or base == old:
+            return None
+        os.environ["BASE_SHA"] = base
+        return merge_group_plan(base_sha, head_sha)
+    except (KeyError, ValueError, TypeError, AttributeError, OSError, subprocess.SubprocessError) as exc:
+        os.environ["BASE_SHA"] = old
+        print(f"::warning::merge-hold keeps its plan from {old}: {exc}", file=sys.stderr)
+        return None
+
 def rust_scan(plan, trusted, head_sha):
     """(may the Rust scan of this queue commit be left out, the reason in one line).
 
@@ -1422,10 +1446,18 @@ def merge_group_hold(token, repo):
     branch = head_ref.removeprefix("refs/heads/")
     # Decide last: the gates, labels and comments are read only after this group's
     # checks and gate runs and every entry ahead (which merge first) have finished.
-    early = wait_for_checks(token, repo, head_sha, int(match.group(1)), plan, branch,
-                            budget - (time.monotonic() - start) - DECISION_RESERVE_SECONDS)
-    # A gate that already failed ended the wait: that full report decides, as the final one would.
-    passed_gates, pending, failed = early or gate_report(token, repo, None, head_sha, plan, queue_branch=branch)
+    while True:
+        early = wait_for_checks(token, repo, head_sha, int(match.group(1)), plan, branch,
+                                budget - (time.monotonic() - start) - DECISION_RESERVE_SECONDS)
+        # A gate that already failed ended the wait: that full report decides, as the final one would.
+        passed_gates, pending, failed = early or gate_report(token, repo, None, head_sha, plan, queue_branch=branch)
+        # Only skips can come from a newer base than this plan's; the base moves forward, so this ends.
+        # GitHub lists a skipped matrix job once, under its template name: its variants are then missing.
+        if not failed or not all(": skipped in run " in line or ": missing from run " in line for line in failed):
+            break
+        if (moved := moved_base_plan(base_sha, head_sha)) is None:
+            break
+        plan, trusted = moved, os.environ["BASE_SHA"]
     _, report, tail = gate_lines(plan, passed_gates, pending, failed)
     enforce, clean = plan.get("policy_mode") != "shadow", not failed and not pending
     ok = clean or not enforce

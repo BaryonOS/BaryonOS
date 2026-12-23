@@ -18,6 +18,17 @@ use nieuw_os_surface_protocol::{
 };
 use ui_core::semantics::Actions;
 
+/// When a wait for the answer to a read ends. Without unsaved work a request to stop leaves
+/// all reads together one more second, before init gives up (`CONTROL_TICKS`, 200). An
+/// interrupted read closes the storage connection, and unsaved work still needs that.
+pub fn read_wait_end(deadline: u64, stop: bool, stop_seen: u64, unsaved: bool) -> u64 {
+    if stop && !unsaved {
+        deadline.min(stop_seen.saturating_add(100))
+    } else {
+        deadline
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Evidence {
     pub ready: bool,
@@ -238,7 +249,8 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
     /// Only a completed, successful turn ending in PEEK Empty may park.
     /// Unsaved document contents alone are not pending work. The current
     /// render must be fully acknowledged; saving/uncertain/recovery states
-    /// and closed or outstanding transports must keep the adapter runnable.
+    /// and a closed or outstanding input or surface must keep the adapter runnable.
+    /// A closed document connection has nothing left to wait for.
     pub fn can_idle(&self) -> bool {
         let view = self.controller.view();
         let document = self.controller.document();
@@ -249,7 +261,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
             && !self.input.is_closed()
             && self.input.outstanding().is_none()
             && !self.surface.is_closed()
-            && !document.is_closed()
             && !document.is_saving()
             && !document.is_uncertain()
             && !document.is_conflicted()
@@ -509,8 +520,14 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.input_failed || self.surface_failed {
             return Ok(());
         }
+        let clean = !self.controller.document().is_dirty();
         // A bounded batch between tiles, never an unbounded event-drain loop.
-        for _ in 0..4 {
+        for turn in 0..4 {
+            // The caller learns about new unsaved work before the next event can start
+            // a read, see `read_wait_end`.
+            if turn != 0 && clean && self.controller.document().is_dirty() {
+                break;
+            }
             let offer = match self.input.peek() {
                 Ok(Peek::Empty) => {
                     self.input_responded = true;

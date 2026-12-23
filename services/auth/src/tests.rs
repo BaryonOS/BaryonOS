@@ -439,12 +439,10 @@ fn begin_at(s: &mut Service, now: u64, account: u64, secret: &[u8]) -> Verificat
 
 #[test]
 fn unknown_account_matches_wrong_secret_even_on_verifier_success() {
+    let mut none = Service::new(HZ, SURFACE, true);
+    none.set_store(Store::Read);
     // Unused entries contain zero, including every slot before first enrolment.
-    for (mut missing, account) in [
-        (Service::new(HZ, SURFACE, true), 0),
-        (svc(), 0),
-        (svc(), 73),
-    ] {
+    for (mut missing, account) in [(none, 0), (svc(), 0), (svc(), 73)] {
         let mut wrong = svc();
         for _ in 0..4 {
             let token = begin(&mut missing, account, GOOD);
@@ -658,14 +656,6 @@ fn a_lock_of_init_ends_every_state_and_answers_who_waits() {
         assert!(s.lock_done(0, true).is_none());
         unlock(&mut s, 42);
     }
-    // An enrolment goes on: it keeps its own answer.
-    let mut s = svc();
-    unlock(&mut s, 42);
-    let grace = wire::enrol(5, b"Grace", GOOD).unwrap();
-    assert!(matches!(send(&mut s, 0, grace), Step::Enrol { .. }));
-    s.lock_started(LATER);
-    assert!(s.lock_done(0, true).is_none());
-    assert_eq!(decode(s.enrolled(0, Some(43)).unwrap()).0, GRANTED);
     // A failed LOCK is final, and init cannot lead the service out of that.
     let mut s = svc();
     s.lock_started(LATER);
@@ -784,41 +774,211 @@ fn n7_test_flag_is_on_every_reply() {
     );
 }
 
+fn empty() -> Service {
+    let mut s = Service::new(HZ, SURFACE, false);
+    s.set_store(Store::Read);
+    s
+}
+fn enrol_msg() -> [u8; SIZE] {
+    wire::enrol(5, b"Ada", GOOD).unwrap()
+}
+fn confirm_msg(copy: &[u8]) -> [u8; SIZE] {
+    wire::confirm(8, copy).unwrap()
+}
+/// First use up to the key on the screen; returns its text.
+fn offer(s: &mut Service, now: u64) -> Vec<u8> {
+    assert!(matches!(send(s, now, enrol_msg()), Step::Draw));
+    let (status, _, text) = decode(
+        s.offered(now, Some(RecoveryKey::from_bytes([0xA7; 16])))
+            .unwrap(),
+    );
+    assert_eq!((status, text.len()), (GRANTED, 39));
+    assert!(s.offers());
+    text
+}
+fn copied(s: &mut Service) {
+    let text = offer(s, 0);
+    assert!(matches!(send(s, 0, confirm_msg(&text)), Step::Enrol { .. }));
+}
+
 #[test]
-fn c2_enrol_only_first_or_unlocked_and_nothing_partial() {
-    let mut s = Service::new(HZ, SURFACE, true);
-    let enrol = |name: &[u8]| wire::enrol(5, name, GOOD).unwrap();
-    // First account while LOCKED: allowed; a failed commit creates nothing.
-    match send(&mut s, 0, enrol(b"Ada")) {
-        Step::Enrol { name, secret } => {
+fn first_use_has_two_exchanges_and_nothing_partial() {
+    let mut s = empty();
+    // No random device: nothing waits.
+    assert!(matches!(send(&mut s, 0, enrol_msg()), Step::Draw));
+    assert_eq!(decode(s.offered(0, None).unwrap()).0, UNAVAILABLE);
+    assert!(!s.offers());
+    assert_eq!(reply_of(send(&mut s, 0, confirm_msg(b""))).0, LOCKED);
+
+    let text = offer(&mut s, 0);
+    // A typing error names its group, counts as no failure and ends nothing.
+    for group in 0..8 {
+        let mut typed = text.clone();
+        typed[group * 5] = if typed[group * 5] == b'0' { b'1' } else { b'0' };
+        for copy in [&typed[..], &text[..group * 5]] {
+            let (status, snap, extra) = reply_of(send(&mut s, 0, confirm_msg(copy)));
+            assert_eq!((status, snap.failures), (INVALID, 0));
+            assert_eq!(extra, [group as u8 + 1]);
+        }
+    }
+    let loose = String::from_utf8(text.clone()).unwrap().to_lowercase();
+    let loose = loose.replace('-', " ");
+    match send(&mut s, 0, confirm_msg(loose.as_bytes())) {
+        Step::Enrol { name, secret, key } => {
             assert_eq!((name.as_bytes(), secret.as_bytes()), (&b"Ada"[..], GOOD));
+            assert_eq!(key.encode()[..], text[..]);
         }
         _ => panic!("expected enrol"),
+    }
+    assert!(!s.offers() && !s.stopped());
+    for message in [enrol_msg(), confirm_msg(&text), verify_msg(1, GOOD)] {
+        assert_eq!(reply_of(send(&mut s, 0, message)).0, BUSY);
     }
     assert_eq!(decode(s.enrolled(0, None).unwrap()).0, UNAVAILABLE);
     assert!(list(&mut s, 0).is_empty());
 
-    assert!(matches!(send(&mut s, 0, enrol(b"Ada")), Step::Enrol { .. }));
+    copied(&mut s);
     let (status, _, extra) = decode(s.enrolled(0, Some(11)).unwrap());
-    assert_eq!(
-        (status, extra.as_slice()),
-        (GRANTED, &11u64.to_le_bytes()[..])
-    );
+    assert_eq!((status, &extra[..]), (GRANTED, &11u64.to_le_bytes()[..]));
     assert!(s.enrolled(0, Some(12)).is_none(), "one outcome per request");
+    assert_eq!(list(&mut s, 0), [(11, b"Ada".to_vec())]);
 
-    // A second account from LOCKED is refused and counted.
-    let (status, snap, _) = reply_of(send(&mut s, 0, enrol(b"Grace")));
-    assert_eq!((status, snap.failures), (INVALID, 1));
+    // The store has room for one account, also in an open session.
+    assert_eq!(reply_of(send(&mut s, 0, enrol_msg())).0, INVALID);
     unlock(&mut s, 11);
+    assert_eq!(reply_of(send(&mut s, 0, enrol_msg())).0, INVALID);
+}
+
+#[test]
+fn everything_that_ends_first_use_erases_it() {
+    let ended = |s: &mut Service, now, text: &[u8]| {
+        assert!(s.draft.is_none());
+        assert_eq!(reply_of(send(s, now, confirm_msg(text))).0, LOCKED);
+        assert_eq!((s.state(), s.snapshot(now).failures), (State::Locked, 0));
+    };
+    for message in [lock_msg(), cancel_msg()] {
+        let mut s = empty();
+        let text = offer(&mut s, 0);
+        assert_eq!(reply_of(send(&mut s, 0, message)).0, GRANTED);
+        ended(&mut s, 0, &text);
+    }
+    let mut s = empty();
+    let text = offer(&mut s, 0);
+    s.rebind(SURFACE);
+    ended(&mut s, 0, &text);
+    let text = offer(&mut s, 0);
+    // The notice of a lock that came before this first use changes nothing.
+    s.lock_started(EPOCH);
+    assert!(s.offers());
+    s.lock_started(LATER);
+    assert!(s.lock_done(0, true).is_none());
+    ended(&mut s, 0, &text);
+    let text = offer(&mut s, 7);
+    let end = 7 + OFFER_SECS * HZ;
+    s.expire(end - 1);
+    assert!(s.offers());
+    s.expire(end);
+    ended(&mut s, end, &text);
+}
+
+#[test]
+fn a_lock_during_an_enrolment_is_answered_when_that_has_ended() {
+    // By the screen: the answer is for the lock.
+    for message in [lock_msg(), cancel_msg()] {
+        for account in [None, Some(11)] {
+            let mut s = empty();
+            copied(&mut s);
+            assert!(matches!(send(&mut s, 0, message), Step::Drop));
+            assert!(s.stopped() && s.lock_done(0, true).is_none());
+            assert_eq!(reply_of(send(&mut s, 0, lock_msg())).0, BUSY);
+            let (status, _, extra) = decode(s.enrolled(0, account).unwrap());
+            assert_eq!((status, extra.len()), (GRANTED, 0));
+            assert_eq!(s.state(), State::Locked);
+            // A write that was already sent counts.
+            assert_eq!(list(&mut s, 0).len(), account.iter().count());
+        }
+    }
+    // By init: the enrolment gets its own answer.
+    for (account, status) in [(None, LOCKED), (Some(11), GRANTED)] {
+        let mut s = empty();
+        copied(&mut s);
+        s.lock_started(LATER);
+        assert!(s.stopped() && s.lock_done(0, true).is_none());
+        assert_eq!(decode(s.enrolled(0, account).unwrap()).0, status);
+        assert_eq!(s.state(), State::Locked);
+    }
+    // By another screen: nobody is left to answer.
+    let mut s = empty();
+    copied(&mut s);
+    s.rebind(SURFACE);
+    assert!(s.stopped() && s.enrolled(0, None).is_none());
+    assert_eq!(s.state(), State::Locked);
+    copied(&mut s);
+}
+
+#[test]
+fn an_unread_store_is_never_an_empty_one() {
+    let list = || wire::request(LIST, 6, &[0; 8]).unwrap();
+    for (store, enrol, listed) in [
+        (Store::Reading, BUSY, BUSY),
+        (Store::Unreadable, UNAVAILABLE, UNAVAILABLE),
+    ] {
+        let mut s = empty();
+        s.set_store(store);
+        assert_eq!(reply_of(send(&mut s, 0, enrol_msg())).0, enrol);
+        assert_eq!(reply_of(send(&mut s, 0, list())).0, listed);
+        assert_eq!(s.snapshot(0).failures, 0);
+    }
+    let mut s = empty();
+    s.set_store(Store::Reading);
+    assert_eq!(reply_of(send(&mut s, 0, verify_msg(1, GOOD))).0, BUSY);
+}
+
+#[test]
+fn a_check_and_an_enrolment_never_overlap() {
+    let mut s = empty();
+    let text = offer(&mut s, 0);
+    let running = begin(&mut s, 42, GOOD);
+    assert_eq!(reply_of(send(&mut s, 0, confirm_msg(&text))).0, BUSY);
+    assert!(s.verified(running, 0, None, [9; TICKET]).is_some());
+    let running = begin(&mut s, 42, GOOD);
+    // The withdrawal also ends the first use.
+    assert_eq!(reply_of(send(&mut s, 0, cancel_msg())).0, GRANTED);
+    assert_eq!(reply_of(send(&mut s, 0, enrol_msg())).0, BUSY);
+    assert!(s.verified(running, 0, None, [9; TICKET]).is_none());
+    copied(&mut s);
+}
+
+#[test]
+fn without_keys_no_reply_says_that_keys_live() {
+    let mut s = svc().without_keys();
+    let live = |s: &Service| s.snapshot(0).flags & KEYS_LIVE != 0;
+    assert!(!live(&s));
+    assert_eq!(attempt(&mut s, 0, GOOD).0, GRANTED);
+    let running = chain(&mut s);
+    assert_eq!(s.unlocking(), Some((42, EPOCH)));
     assert!(matches!(
-        send(&mut s, 0, enrol(b"Grace")),
-        Step::Enrol { .. }
+        s.unlock_secret(&running, EPOCH, 0),
+        Supply::Refused
     ));
-    assert_eq!(decode(s.enrolled(0, Some(12)).unwrap()).0, GRANTED);
-    assert_eq!(
-        list(&mut s, 0),
-        [(11, b"Ada".to_vec()), (12, b"Grace".to_vec())]
-    );
+    assert_eq!(reply_of(s.unlocked(running, 0, true)).0, GRANTED);
+    assert!(!live(&s) && s.unlocking().is_none());
+}
+
+#[test]
+fn a_recovery_key_in_verify_has_exactly_its_symbols() {
+    for length in [1, 31, 32, 33, 39] {
+        let message = wire::verify(1, 42, Method::Recovery, &vec![b'A'; length]).unwrap();
+        assert_eq!(parse(&message).is_some(), length == RECOVERY_SECRET);
+    }
+    for copy in 0..=MAX_COPY {
+        let mut message = confirm_msg(&vec![b'A'; copy]);
+        assert!(parse(&message).is_some());
+        message[HEADER] ^= 1;
+        assert!(parse(&message).is_none());
+    }
+    assert!(wire::confirm(1, &[b'A'; MAX_COPY + 1]).is_none());
+    assert!(parse(&wire::request(CONFIRM, 1, &[]).unwrap()).is_none());
 }
 
 #[test]
