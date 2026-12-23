@@ -83,7 +83,7 @@ Ok, count/length zero and the current own-domain revision.
 
 ## Journal v2
 
-512 bytes, magic `NOSM6C02`, version 2, header size 64. Sequence/request
+512 bytes, magic `BOSM6C02`, version 2, header size 64. Sequence/request
 ID/object ID/object revision remain at 16/24/32/40; operation u16 at 48,
 content length u16 at 50 and name length u16 at 52. Other header bytes zero.
 Content at 64–191, name at 192–223, remainder through 504 zero; diagnostic

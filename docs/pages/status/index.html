@@ -61,7 +61,7 @@
             <details>
               <summary><span class="visually-hidden">Language: </span>English</summary>
               <ul>
-                <li><a href="/status/" lang="en" hreflang="en" aria-current="true">✓ English</a></li>
+                <li><a href="/status/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a></li>
                 <li><a href="/nl/status/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
                 <li><a href="/de/status/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
                 <li><a href="/fr/status/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
@@ -106,6 +106,13 @@
         </ul>
         <p>These statements describe separately accepted paths, all measured in the QEMU virtual machine. They do not mean that all components form one complete, supported system image.</p>
 
+        <h2>What is being tested?</h2>
+        <ul class="status-facts">
+          <li><strong>Recovery after a failure</strong><span>Replacement of a failed network service, automatic restart with a limit, and a failure log that remains after a restart. Tested with deliberately caused failures in a virtual machine.</span></li>
+          <li><strong>Sign-in keys</strong><span>Code for a security chip and for storing sign-in records. The code for the chip has run in a test build in a virtual machine, with a software version of the chip. The storage code has been tested only on a development computer. The normal system uses neither part, and Baryon OS cannot sign a user in yet.</span></li>
+        </ul>
+        <p>These parts are experimental and do not count as accepted roadmap results. <a href="/docs/recovery/">Recovery and reliability</a> and <a href="/docs/profiles/">Profiles and accessibility</a> describe their limits.</p>
+
         <h2>What is designed but not yet demonstrated?</h2>
         <ul class="status-facts">
           <li><strong>Product direction</strong><span>A familiar desktop, the Material data model, explicit app authority and a connected local-first experience; not yet demonstrated end to end.</span></li>
@@ -113,7 +120,7 @@
         </ul>
 
         <h2>What remains open before daily use?</h2>
-        <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
+        <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, sign-in, safe installation of the system, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
 
         <h2>How should a status claim be checked?</h2>
         <p>Use the fixed criteria for formal acceptance, the project-state record for current integration and the verification records for source-bound evidence. A green build, prototype screenshot or host-side test answers a narrower question than a native QEMU run, physical-hardware trial or human evaluation.</p>
@@ -146,7 +153,7 @@
       </div>
       <div id="languages">
         <h2>Language</h2>
-        <a href="/status/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/status/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓ </span>English</a>
         <a href="/nl/status/" lang="nl" hreflang="nl">Nederlands</a>
         <a href="/de/status/" lang="de" hreflang="de">Deutsch</a>
         <a href="/fr/status/" lang="fr" hreflang="fr">Français</a>

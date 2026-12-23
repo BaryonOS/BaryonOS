@@ -10,7 +10,7 @@ userspace service.
 ## Contract and permissions
 
 Root bootstrap is a private 1024-B startup page at DATA. All fields are u64:
-32 `NOSCOMP1` little-endian, 40 BootGeneration>0, 48 DisplaySource,
+32 `BOSCOMP1` little-endian, 40 BootGeneration>0, 48 DisplaySource,
 56 SurfaceRECV, 64 AppReplySEND, 72 AppPID, 80 SurfaceEpoch,
 88 INP1FocusSEND, 96 FocusReplyRECV, 104 PolicyPID, 112 PolicyEpoch,
 120 SupervisorControlRECV, 128 RegistrySEND, 136 InitPID, 144 ClientID.

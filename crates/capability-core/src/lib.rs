@@ -3059,6 +3059,27 @@ impl Engine {
             .count()
     }
 
+    /// B01-LOCK (KL4): drop every queued message `pid` sent and overwrite its
+    /// place in the queue, so that a receiver that never reads neither keeps
+    /// the payload in the kernel nor holds a LOCK off. Messages of other
+    /// senders stay, in their order.
+    pub fn discard_queued_from(&mut self, pid: u64) {
+        for ep in 0..MAX_ENDPOINTS {
+            let mut pos = 0;
+            while self.endpoints[ep].live && pos < usize::from(self.endpoints[ep].len) {
+                let e = &self.endpoints[ep];
+                let at = (usize::from(e.head) + pos) % QUEUE_CAPACITY;
+                if e.queue[at].message.sender_pid == pid {
+                    self.remove_queued(ep, pos);
+                } else {
+                    pos += 1;
+                }
+            }
+        }
+        // Reclaims the capabilities that travelled in those messages.
+        self.maintain();
+    }
+
     /// Return a non-mutating per-process usage snapshot for resources owned by
     /// or held in that process. Queued IPC is charged to its receiving
     /// endpoint owner; capability nodes are attributed to their issuer.
@@ -4954,7 +4975,8 @@ mod digest_differential {
 }
 
 /// B01-LOCK: `queued_from` counts only live queued messages of that sender,
-/// across endpoints and the ring wrap, and drops to zero once they are received.
+/// across endpoints and the ring wrap, and drops to zero once they are received
+/// or discarded.
 #[cfg(test)]
 mod queued_from_tests {
     extern crate std;
@@ -5008,6 +5030,59 @@ mod queued_from_tests {
                 assert_eq!(e.queued_from(2), 0);
                 e.receive(1, one_from_three).unwrap();
                 assert_eq!(e.queued_from(3), 0);
+                assert!(e.check_invariants());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn discard_overwrites_one_sender_and_keeps_the_others_in_order() {
+        std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn(|| {
+                let mut e = Engine::new();
+                for pid in [1, 2, 3] {
+                    e.register(pid).unwrap();
+                }
+                let root = e.create_endpoint(1).unwrap();
+                let receive = e.derive(1, root, RECV).unwrap();
+                let from_two = e.bootstrap_delegate(1, root, 2, SEND).unwrap();
+                let from_three = e.bootstrap_delegate(1, root, 3, SEND).unwrap();
+                e.close(1, root).unwrap();
+                let own = e.create_endpoint(2).unwrap();
+                let nodes = e.stats().nodes;
+                let mut message = Message::new();
+                message.len = 1;
+                // Move the head, so that the queue wraps.
+                for _ in 0..QUEUE_CAPACITY - 2 {
+                    e.send(3, from_three, &message).unwrap();
+                    e.receive(1, receive).unwrap();
+                }
+                for (byte, pid) in [(1, 3), (0xA5, 2), (0xA5, 2), (2, 3), (0xA5, 2)] {
+                    message.data[0] = byte;
+                    let send = if pid == 2 { from_two } else { from_three };
+                    e.send(pid, send, &message).unwrap();
+                }
+                // A message that carries a capability gives its node back too.
+                message.cap_count = 1;
+                message.caps[0].handle = own;
+                message.caps[0].rights = SEND;
+                e.send(2, from_two, &message).unwrap();
+                assert_eq!(e.stats().nodes, nodes + 1);
+                e.discard_queued_from(2);
+                assert_eq!((e.queued_from(2), e.queued_from(3)), (0, 2));
+                assert_eq!(e.stats().nodes, nodes);
+                assert!(e
+                    .endpoints
+                    .iter()
+                    .flat_map(|endpoint| endpoint.queue.iter())
+                    .all(|queued| queued.message.data[0] != 0xA5));
+                for byte in [1, 2] {
+                    assert_eq!(e.receive(1, receive).unwrap().data[0], byte);
+                }
+                assert!(matches!(e.receive(1, receive), Err(Error::Again)));
                 assert!(e.check_invariants());
             })
             .unwrap()
