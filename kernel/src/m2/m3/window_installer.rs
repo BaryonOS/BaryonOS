@@ -49,7 +49,7 @@ mod start {
     /// Counts the links with the screen, after the words of the link.
     const LINK: u64 = 240;
     /// Page of init: names the installer in 0x54.
-    const INIT_INSTALLER: u64 = 712;
+    const INIT_INSTALLER: u64 = 752;
     #[cfg(feature = "test-window-session-installer")]
     const TEST_SECTORS: u64 = 1000;
     /// TEST: for a target of this size the answer waits five ticks, until this one.
