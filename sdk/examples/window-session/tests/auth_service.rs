@@ -1272,7 +1272,7 @@ fn a_silent_disk_ends_a_check_and_its_late_answer_is_not_used() {
     let before = computer.world.borrow().operations;
     computer.world.borrow_mut().silent = true;
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
     assert_eq!(computer.world.borrow().operations, before);
     // The records are gone when the disk works again; its late answer still has them.
     {
@@ -1280,7 +1280,7 @@ fn a_silent_disk_ends_a_check_and_its_late_answer_is_not_used() {
         (world.silent, world.disk) = (false, [None, None]);
     }
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
     assert_eq!(computer.world.borrow().operations, before);
 }
 
@@ -1345,7 +1345,9 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.world.borrow_mut().entropy = None;
     computer.list().unwrap();
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+    computer.world.borrow_mut().entropy = Some(40);
+    computer.sign_in(account, Method::Password, PASSWORD);
 }
 
 #[test]

@@ -371,24 +371,19 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 method,
                 ref mut secret,
             }) => {
-                let mut ticket = [0; TICKET];
-                if self.drbg.is_none() {
-                    self.seed();
-                }
-                let read = self.load(true);
-                if !read && self.desk.service.withdrawn() {
+                let ready = self.drbg.is_some() || self.seed();
+                if !(ready && self.load(true) && current(&self.places).is_ok()) {
                     secret.wipe();
-                    self.desk.service.unchecked(self.desk.now());
+                    let reply = self.desk.service.unchecked(self.desk.now());
+                    self.desk.reply(reply);
+                    self.desk.send(self.desk.now());
                     return;
                 }
-                let mut unsealed = read
-                    .then(|| self.check(tpm, account, method, secret))
-                    .flatten();
+                let unsealed = self.check(tpm, account, method, secret);
                 secret.wipe();
-                match &mut self.drbg {
-                    _ if unsealed.is_none() => {}
-                    Some(drbg) => drbg.fill(&mut ticket),
-                    None => unsealed = None,
+                let mut ticket = [0; TICKET];
+                if let Some(drbg) = self.drbg.as_mut().filter(|_| unsealed.is_some()) {
+                    drbg.fill(&mut ticket);
                 }
                 let now = self.desk.now();
                 let service = &mut self.desk.service;

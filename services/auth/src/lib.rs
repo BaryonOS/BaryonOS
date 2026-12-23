@@ -392,11 +392,16 @@ impl Service {
         Some(self.reply(op, id, GRANTED, now, &ticket))
     }
 
-    /// Instead of [`Service::verified`], for a check that was withdrawn before the secret
-    /// was compared: no guess to count, but the next one waits as long.
-    pub fn unchecked(&mut self, now: u64) {
+    /// Instead of [`Service::verified`], for a check that ended before the secret was
+    /// compared: no guess to count, but the next one waits as long. `None` when the
+    /// request was withdrawn, or else `LOCKED`: another attempt can succeed.
+    pub fn unchecked(&mut self, now: u64) -> Option<[u8; SIZE]> {
         self.checking = None;
         self.delay(now);
+        let (op, id) = self.finish(State::Verifying)?;
+        self.account = None;
+        self.state = State::Locked;
+        Some(self.reply(op, id, LOCKED, now, &[]))
     }
 
     fn delay(&mut self, now: u64) {
