@@ -21,6 +21,9 @@ pub const REPLY: u16 = 0x8000;
 /// Another window size starts a later epoch on the same endpoints, for the surface
 /// and the input of one app. The kernel counts replaced displays in the low half.
 pub const RESIZE_EPOCH: u64 = 1 << 32;
+/// The CONTROL message for another size: init asks an app with it, and the app
+/// answers with the same one when it has changed over.
+pub const RESIZE_CONTROL: u8 = 19;
 pub const MAX_RETAIN_TILES: u32 = 256;
 pub const MAX_TILES: usize = 60 * 135;
 const CHANGED_WORDS: usize = 128;

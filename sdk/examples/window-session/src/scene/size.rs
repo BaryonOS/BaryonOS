@@ -336,6 +336,15 @@ impl Scene {
     pub fn size_is_bound(&self, index: usize) -> bool {
         self.sizes.wanted[index].is_some_and(|w| w.bound)
     }
+    /// The frame that counts as drawn for a sign-in. While an app draws another size,
+    /// its last whole picture still shows.
+    pub fn shown_frame(&self, index: usize, completed: Option<u64>) -> Option<u64> {
+        if self.size_is_bound(index) {
+            Some(1)
+        } else {
+            completed
+        }
+    }
     /// Where the pixels of the app go: its size and its part of the backing store.
     pub(super) fn target(&self, index: usize) -> (Rect, usize) {
         self.sizes.wanted[index]

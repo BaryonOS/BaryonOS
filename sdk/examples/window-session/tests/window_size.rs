@@ -620,8 +620,13 @@ fn two_windows_change_at_once_and_keep_their_own_pixels() {
     desk.damage.mark(Rect::new(0, 0, 1280, 720));
     desk.arrow(PhysicalKey::Right);
     let second = desk.asked(1);
+    // For a sign-in an app that never drew a whole frame does not count as drawn;
+    // one that draws another size does, by its last whole picture.
+    assert_eq!(desk.scene.shown_frame(0, None), None);
+    assert_eq!(desk.scene.shown_frame(0, Some(7)), Some(7));
     desk.bind(0);
     desk.bind(1);
+    assert_eq!(desk.scene.shown_frame(0, None), Some(1));
     // Half of the second is drawn when the first is finished and the store moves.
     let half = Rect::new(0, 0, second.0, second.1 / 16 * 8);
     desk.draw(1, half, NEW);

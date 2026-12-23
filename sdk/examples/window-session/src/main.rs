@@ -580,9 +580,8 @@ fn run() -> ! {
         if scene.finish_unlock(
             damage.has_pending(),
             core::array::from_fn::<_, MAX_APPS, _>(|i| {
-                // While an app draws another size its last whole picture still shows.
-                let shown = scene.size_is_bound(i).then_some(1);
-                shown.or_else(|| surfaces.get(i).and_then(Receiver::completed_frame))
+                let completed = surfaces.get(i).and_then(Receiver::completed_frame);
+                scene.shown_frame(i, completed)
             }),
         ) {
             damage.mark(Rect::new(0, 0, geometry.width, geometry.height));

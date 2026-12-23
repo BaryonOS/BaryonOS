@@ -10,7 +10,7 @@ use crate::boot::CONTROL;
 /// Compositor to init: slot, width and height in pixels.
 const REQUEST: u8 = 20;
 /// Init to the app, and back when the app has changed over.
-pub const APP_RESIZE: u8 = 19;
+pub const APP_RESIZE: u8 = nieuw_os_surface_protocol::RESIZE_CONTROL;
 /// Init to the compositor: the app was not asked.
 pub const REFUSED: u8 = 21;
 pub const MIN: (u32, u32) = (320, 240);

@@ -17,7 +17,9 @@ use nieuw_os_input_client::{Binding, Session as Input};
 use nieuw_os_materiaal::{controller::Controller, Viewport};
 use nieuw_os_materiaal_app::{bootstrap::Bootstrap, idle, App, Evidence, Observation};
 use nieuw_os_sdk_runtime::{native, NativeReplyWait, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::{client::Session as Surface, Geometry, RESIZE_EPOCH};
+use nieuw_os_surface_protocol::{
+    client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
+};
 
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLL: usize = 100_000;
@@ -394,9 +396,9 @@ pub extern "C" fn materiaal_main() -> ! {
                 send(config.registry_send, 7);
                 continue;
             }
-            // [19] is another window size: the same display and endpoints, a later
+            // RESIZE_CONTROL is another window size: the same display and endpoints, a later
             // epoch. A display that ends meanwhile is replaced through [7] and [8].
-            let resized = message.payload() == [19];
+            let resized = message.payload() == [RESIZE_CONTROL];
             if window_session && (resized && !paused || message.payload() == [8] && paused) {
                 let old = config;
                 if resized {
@@ -443,7 +445,10 @@ pub extern "C" fn materiaal_main() -> ! {
                     fail(22);
                 }
                 paused = false;
-                send(config.registry_send, if resized { 13 } else { 8 });
+                send(
+                    config.registry_send,
+                    if resized { RESIZE_CONTROL } else { 8 },
+                );
                 continue;
             }
             if message.payload() == [12] {
