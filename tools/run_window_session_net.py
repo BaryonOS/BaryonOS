@@ -70,7 +70,9 @@ may change the disk. The host fills the remaining objects in this pool.
 test-window-session-net-settings-fault: the product net profile whose settings
 service fails its first volume COMMIT with Io before sending it, after BEGIN and
 APPEND) seeds one valid record and leftovers in a free chunk of that domain, which
-the start must wipe. Boot 1: the ordinary-UI Motion change is refused
+the start must wipe; in a second such chunk one sector cannot be
+read, and the start must wipe up to it, although this kernel lets each reset of the
+disk take five ticks. Boot 1: the ordinary-UI Motion change is refused
 (SERVING 2 marks the injected fault) and reported as not saved; the domain-2
 slots on the stopped disk still decode to the seed bytes. Boot 2 (cold, same
 disk, no input) shows the old record and writes nothing. It is not the product image.
@@ -251,6 +253,10 @@ SERVING_FAULT = 2
 # The last chunk of the system domain, which no record in settings-write-fail uses.
 _FREE = (volume_disk.FIRST + volume_disk.DATA_START + max(volume_disk.pool(volume_disk.SYSTEM_DOMAIN)) * volume_disk.CHUNK_SECTORS) * 512
 LEFTOVER = slice(_FREE, _FREE + volume_disk.CHUNK)
+# The chunk before it, equally free, has one sector that cannot be read: the start wipes up to there.
+UNREADABLE = slice(_FREE - volume_disk.CHUNK, _FREE)
+UNREADABLE_AT = 3 * 512
+VOLUME_DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
 
 
 def settings_seed(case: str) -> bytes:
@@ -274,7 +280,9 @@ def settings_seed(case: str) -> bytes:
     if case == "settings-write-fail":
         # An unfinished save left content in a free chunk; the start must wipe it.
         image = bytearray(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
-        image[LEFTOVER] = b"\xa5" * volume_disk.CHUNK
+        if any(image[UNREADABLE.start:LEFTOVER.stop]):
+            raise ValueError("the last chunks of the system domain are not free")
+        image[UNREADABLE] = image[LEFTOVER] = b"\xa5" * volume_disk.CHUNK
         return bytes(image)
     if case == "settings-unavailable":
         return unreadable(run_settings.system_image((first, encode(1, SETTINGS_OLDER, None))))
@@ -929,7 +937,7 @@ def guest_command(qemu: Path, shape: str = "default", display_memory: int = 4) -
             "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
             "-object", "rng-random,id=rng0,filename=/dev/urandom",
             "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
-            "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
+            "-drive", VOLUME_DRIVE,
             "-device", ("virtio-blk-pci,drive=volume,id=volblk,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,"
                         + "serial=NOS-SYSTEM-TEST")]
 
@@ -952,6 +960,11 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
         volume_disk.create_image(directory / "volume.img", "empty", volume_disk.scope_for(feature))
     check_image(directory / "volume.img")
     command = guest_command(qemu, shape, display_memory)
+    if case == "settings-write-fail":
+        at = command.index(VOLUME_DRIVE)
+        command[at] = (VOLUME_DRIVE.replace("file=", "file.image.filename=") + ",file.driver=blkdebug,file.image.driver=file,"
+                       "file.inject-error.0.event=none,file.inject-error.0.iotype=read,file.inject-error.0.errno=5,"
+                       f"file.inject-error.0.sector={(UNREADABLE.start + UNREADABLE_AT) // 512}")
     if case in RECOVERY:
         command += ["-fw_cfg", "name=opt/baryonos/fault,string=" + RECOVERY[case][0],
                     "-object", "filter-dump,id=dump0,netdev=net0,file=net.pcap"]
@@ -1017,6 +1030,8 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
                     raise ValueError("the domain-2 settings slots changed after the refused write")
                 if any(after[LEFTOVER]):
                     raise ValueError("a free chunk of the system domain kept its old content")
+                if after[UNREADABLE] != bytes(UNREADABLE_AT) + seed[UNREADABLE][UNREADABLE_AT:]:
+                    raise ValueError("a free chunk was not wiped up to the sector that cannot be read")
             except (ValueError, KeyError, IndexError) as problem:
                 if passed:
                     passed, error = False, report_error(problem, build=BUILD)
