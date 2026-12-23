@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "214a17a17ac3f51e70812d166213b2fb978d2935",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/site-language-menu",
+  "task": "Add a language menu and one dismissible language suggestion to the visitor site.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Website only: a language menu in the header, one suggestion for visitors whose browser prefers another available language, and a privacy paragraph on what the site stores in the browser. No automatic redirect and no tracking. No product behaviour changed and no criterion gained evidence."
+}

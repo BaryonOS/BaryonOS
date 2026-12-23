@@ -1,0 +1,18 @@
+<!-- source: 7b9fcaf4 status: ai-verified -->
+<h2>¿Cómo debería ser el primer inicio?</h2>
+<p>El diseño pide una configuración local reconocible: idioma, teclado, red opcional, una cuenta local, material de recuperación, PIN opcional, elección de almacenamiento y un breve recorrido. No es obligatoria una cuenta de un proveedor. Una configuración interrumpida no debe dejar una identidad o unas claves a medio crear.</p>
+
+<h2>¿Cómo se separan los usuarios locales?</h2>
+<p>El modelo previsto distingue los roles de administrador, usuario estándar e invitado temporal. Cada usuario necesita un espacio de nombres y unas claves separados. Un administrador puede gestionar cuentas y liberar espacio local, pero no debe obtener una función que descifre el contenido de otro usuario. Las contraseñas y los secretos de administrador solo tienen cabida en superficies de confianza del sistema.</p>
+
+<h2>¿Cómo encaja la accesibilidad en el diseño?</h2>
+<p>La accesibilidad forma parte de la identidad del producto y no es un tema aparte. El uso con teclado, un escalado legible, el contraste, el movimiento reducido, la tecnología de apoyo y las formas alternativas de entrada son requisitos básicos. Las preferencias adicionales sobre aspecto visual, movimiento, tipografía y estímulos deberían poder combinarse sin desactivar la seguridad o la información esenciales.</p>
+
+<h2>¿Qué está implementado?</h2>
+<p>Existen componentes nativos de sesión y de interfaz de usuario, pero siguen pendientes el primer inicio completo, la autenticación, la separación de claves entre varios usuarios y la aceptación de la accesibilidad nativa. Los prototipos en el navegador pueden poner a prueba ideas de interacción; no demuestran la aplicación de restricciones por parte del kernel ni el comportamiento de la tecnología de apoyo en el sistema operativo nativo.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Diseño de perfiles y usuarios <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Ambición de diseño y accesibilidad <span aria-hidden="true">↗</span></a>
+  <a href="/docs/design/">Escritorio y Material <span aria-hidden="true">→</span></a>
+</div>

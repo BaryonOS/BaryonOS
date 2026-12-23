@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "89791d7f6c17c576f7cf3521acf932ab05b8f365",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-search",
+  "task": "Search the text of protected files in Files",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The search field of Files now also finds a piece of the text inside protected files, in any case. The project service reads the text and answers yes or no, also while another project is open. A damaged file is left out and Files says so. A native run under KVM finds and opens a file by a piece of its text, finds nothing for other words, and shows the message beside a damaged file. The description of each page for assistive technology is written by smaller code with the same result."
+}

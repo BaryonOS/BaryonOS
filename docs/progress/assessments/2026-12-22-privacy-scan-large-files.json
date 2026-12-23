@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "633fef1f585499529c0cb5c26f3f248a995f9f1d",
+  "assessment_basis": "parent_commit",
+  "branch": "fix/privacy-scan-large-files",
+  "task": "Keep the privacy scan of commits within its time limit on large generated files",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The scan of each commit compared the old and new text of a file with a matcher whose time grows with every pair of equal lines. A change to a generated file of 13,595 lines took more than 100 seconds, so the five-minute job was cancelled twice. The scan now leaves out the identical start and end of a file, and counts the whole changed part as added once it holds more than 100,000 pairs of equal lines, so every text that is new in a file is still scanned. The slowest change found below that limit takes 0.7 seconds per file. The same commit takes 0.3 seconds. On the last 250 commits of the main branch the old and the new scan give the same lines. No criterion change."
+}
