@@ -457,11 +457,13 @@ nor at a power-off, a restart or the reset of an unhealthy update trial, until a
 libtpms (0.10.2, `SessionProcess.c`, `IncrementLockout`) cannot write its
 non-volatile memory, it keeps a failed attempt in RAM, and `TPM2_Shutdown` does not
 write it. After `CLEAR` a restart would forget the guess; without it the restart
-itself counts. A wrong secret is `TPM_RC_AUTH_FAIL`, and also a command of AUTH that
-was cancelled or got no usable answer in time, because the TPM may have counted it.
+itself counts. A wrong secret is `TPM_RC_AUTH_FAIL`, and also an `Unseal` that was
+cancelled or got no usable answer in time, because the TPM may have counted it.
 Only `Unseal` uses a key that counts attempts, and libtpms writes a waiting count
 before it checks such a key; a success of another command proves nothing. The cost:
-a person who mistypes once and then switches off loses one extra attempt of the 32.
+a power-off, restart or power cut takes one extra attempt of the 32 when no `Unseal`
+has succeeded since a wrong secret, or since an `Unseal` that was cancelled or got no
+usable answer. A timeout of any other operation costs nothing extra.
 
 **Wear.** Each `CLEAR` writes non-volatile memory, and AUTH decides how often the TPM
 is used: without a limit a compromised AUTH could cause about five of them in a
@@ -477,10 +479,11 @@ time. A TPM that does not cancel it either is given up, like for any other
 command.
 
 **Power-off and restart.** After the apps have stopped the session waits for that
-`CLEAR`, without the 200 ms, and ends in the same tick, so nothing uses the TPM
-after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
-`ORDERLY`, `LATE`, or `WITHHELD` (after a wrong secret), `ABSENT` and `UNAVAILABLE`,
-which wait for nothing.
+`CLEAR`, without the 200 ms, and for the release of the locality. It ends in the
+same tick, so nothing uses the TPM after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
+`ORDERLY`, `LATE`, `WITHHELD`, `ABSENT` or `UNAVAILABLE`. The last two wait for
+nothing. `WITHHELD` (after a wrong secret) does not wait for a `CLEAR`, but does wait,
+within the same 3 s, for a running command or write and for the locality.
 
 **A fatal error, a panic and the automatic reset** never touch the TPM. They are
 orderly when the TPM was at rest, and otherwise count like a power cut.
@@ -497,10 +500,11 @@ does not. Without `STATE` before the suspend the TPM refuses `Startup(STATE)`.
 
 **Test programs.** swtpm 0.10.1 sends `Shutdown` itself before a reset, which hid
 this defect. `tools/run_tpm.py` and `sign_in_swtpm` pass `disable-auto-shutdown`
-when `--print-capabilities` lists it; `tools/tpm_seed.py` sends the command itself,
+when `--print-capabilities` lists it; swtpm gained both in 0.8.0, so an older one
+hides nothing. `tools/tpm_seed.py` sends the command itself,
 because its stop is not that of a guest. `tools/run_window_session.py --auth-tpm`
-cuts the power of a signed-in session at rest in more boots than the TPM allows
-failed attempts. The last boot enters a wrong secret, the right one, rests, enters a
+cuts the power of a signed-in session at rest in four boots; the TPM allows eight
+failed attempts, so its count is exact. The last boot enters a wrong secret, the right one, rests, enters a
 wrong one and powers off: the TPM has counted three attempts, the last for the
 power-off. The TEST fixtures with `native-tpm-crb`
 send none: they give the TPM back after one query and use no such key.

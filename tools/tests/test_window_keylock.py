@@ -1,13 +1,47 @@
 """FR-S02 host negatives for the opt-in shutdown gate. No guest acceptance."""
 from pathlib import Path
+import json
 import sys
+import tempfile
 import unittest
+from contextlib import nullcontext
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_signed_desktop as signed
+import run_tpm
 import run_window_session as session
+import tpm_seed
 
 
 class WindowKeylock(unittest.TestCase):
+    def test_a_wrong_tpm_count_fails_both_reports(self):
+        for last, passed in ((3, True), (2, False), (4, False)):
+            with self.subTest(last=last), tempfile.TemporaryDirectory() as temporary:
+                build = Path(temporary)
+                directory = build / "run" / "window-x"
+                directory.mkdir(parents=True)
+                counts = iter([0] * session.AUTH_TPM_CUTS + [last])
+                backend = lambda record, _: record.update(backend={}) or nullcontext()
+                with patch.object(session, "BUILD", build), patch.object(run_tpm, "backend", backend), \
+                        patch.object(session, "publish_json", lambda path, value: path.write_text(json.dumps(value))), \
+                        patch.object(run_tpm, "fresh_state"), patch.object(run_tpm, "swtpm", return_value=()), \
+                        patch.object(tpm_seed, "server"), patch.object(tpm_seed, "set_test_policy"), \
+                        patch.object(tpm_seed, "snapshot", lambda *_: {"lockout_counter": next(counts)}), \
+                        patch.object(session, "run", lambda **_: {
+                            "passed": True, "run_directory": "<build>/run/window-x"}):
+                    self.assertEqual(session.run_auth_tpm()["passed"], passed)
+                for path in (directory / "result.json", build / "window-session-report.json"):
+                    report = json.loads(path.read_text())
+                    self.assertEqual((report["passed"], report["tpm_failed_attempts"][-1]), (passed, last))
+
+    def test_an_unhealthy_trial_needs_a_complete_clear_line(self):
+        for end in (b"\n", b"\r\n"):
+            for line, passed in ((b"TPMCRB:CLEAR", True), (b"TPMCRB:CLEAR_REFUSED", False), (b"", False)):
+                serial = end.join((signed.SIGNED, b"TPMCRB:CLEAR", b"UPDATE:TRIAL:UNHEALTHY", line, b""))
+                with self.subTest(end=end, line=line):
+                    self.assertEqual(signed.verdict(serial, [], (b"UNHEALTHY",), runs=False)[0], passed)
+
     def test_partial_or_ambiguous_teardown_is_insufficient(self):
         for transcript in (b"", b"SYSTEM:LOCK:LOCKED\n", b"WINDOW:CLEANUP:PASS\nPOWER:S5:WRITE\n",
                            b"POWER:S5:WRITE\nSYSTEM:LOCK:LOCKED\n", b"SYSTEM:LOCK:LOCKED\n" * 2,
@@ -41,7 +75,8 @@ class WindowKeylock(unittest.TestCase):
                 session.run(timeout=100, bios_rom=None, vga_rom=None, auth_shutdown=True, **options)
 
     def test_auth_tpm_requires_every_case_once_over_a_usable_tpm(self):
-        end = [b"TPMCRB:STOP:WITHHELD", b"M1:PASS", b"POWER:S5:WRITE"]
+        locked = b"SYSTEM:LOCK:LOCKED"
+        end = [locked, b"TPMCRB:STOP:WITHHELD", b"M1:PASS", b"POWER:S5:WRITE"]
         cases = session.AUTH_TPM_CASES
         lines = [b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *cases[:8], b"TPMCRB:CLEAR", *cases[8:]]
         session.check_auth_tpm(b"\n".join([*lines, *end, b""]))
@@ -51,8 +86,9 @@ class WindowKeylock(unittest.TestCase):
                       [*lines, b"TPMCRB:UNAVAILABLE:TIMEOUT"]):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
                 session.check_auth_tpm(b"\n".join([*wrong, *end, b""]))
-        for wrong in ([], end[1:], end[::-1], [b"TPMCRB:STOP:ORDERLY", *end[1:]],
-                      [end[0], b"TPMCRB:CLEAR", *end[1:]]):
+        for wrong in ([], end[1:], end[::-1], [locked, *end], [end[1], locked, *end[2:]],
+                      [locked, b"TPMCRB:STOP:ORDERLY", *end[2:]],
+                      [*end[:2], b"TPMCRB:CLEAR", *end[2:]]):
             with self.subTest(end=wrong), self.assertRaises(ValueError):
                 session.check_auth_tpm(b"\n".join([*lines, *wrong, b""]))
         lines = [b"TPMCRB:READY", *session.AUTH_TPM_CASES[:2], b"TPMCRB:CLEAR"]

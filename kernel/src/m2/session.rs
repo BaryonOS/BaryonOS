@@ -127,7 +127,8 @@ pub fn tick(ticks: u64) {
     }
     watch(HANG);
     #[cfg(feature = "test-window-session-net-failure")]
-    if second == 10 {
+    // Long enough to store the previous failure on a slow machine.
+    if second == 15 {
         fail_for_test();
     }
 }

@@ -136,9 +136,9 @@ impl Swtpm {
     }
     /// A power-off or a restart straight after the last operation.
     fn power_off(&mut self) {
-        if self.orderly.stop(self.now) == Stop::Wait {
+        if self.orderly.stop(self.now, true) == Stop::Wait {
             self.idle();
-            assert_eq!(self.orderly.stop(self.now), Stop::Orderly);
+            assert_eq!(self.orderly.stop(self.now, true), Stop::Orderly);
         }
         self.power_cut(codec::Startup::Clear);
     }
@@ -209,7 +209,7 @@ impl Tpm for Swtpm {
             self.orderly.used(self.now);
             let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
             let answer = if rc != 0 {
-                self.orderly.failed(Some(rc));
+                self.orderly.failed(Some(op), Some(rc));
                 Answer::Refused(rc)
             } else if exchange.raw() {
                 Answer::Raw(&response)

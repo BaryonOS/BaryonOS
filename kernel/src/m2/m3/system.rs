@@ -14,13 +14,12 @@ mod keylock;
     not(feature = "test-system-s3-lock-busy")
 ))]
 pub(super) use keylock::lock;
+#[cfg(feature = "keyring-lock-core")]
+pub(super) use keylock::{
+    asked as lock_asked, reserved as lock_reserved, started as process_started,
+};
 #[cfg(feature = "native-window-session-keylock")]
 pub(super) use keylock::{erased, latch};
-
-#[cfg(feature = "native-window-session-keylock")]
-pub(super) fn window_teardown_started() -> bool {
-    keylock::gone()
-}
 
 // KL2 (ADR-KEYRING-LOCK-20261126): SUSPEND requires LOCKED; kernel/Cargo.toml
 // makes every S3 profile carry LOCK, this pins it.
@@ -30,9 +29,9 @@ compile_error!("every S3 profile requires native-system-lock (KL2)");
 /// exactly this many kernel entropy requests keep the broker busy.
 #[cfg(feature = "test-system-s3-lock-busy")]
 const LOCK_BUSY_ATTEMPTS: u64 = 8;
-/// H05-T5d A7: before the real 0x92 handler runs, one kernel entropy request is
-/// in flight (submitted now if the broker is quiet), so LOCK refuses (-8);
-/// anything else stops the VM. SUSPEND then refuses (-25) and init falls back
+/// H05-T5d A7: before the real 0x92 handler runs, one kernel entropy request in
+/// the name of the Key Service is in flight (submitted now if there is none),
+/// so LOCK refuses (-8); anything else stops the VM. SUSPEND then refuses (-25) and init falls back
 /// to S5 once `lock_busy_poll` delivered every such request.
 #[cfg(feature = "test-system-s3-lock-busy")]
 pub(super) fn lock(s: &mut State, slot: usize, a: [u64; 6]) -> i64 {
@@ -44,14 +43,14 @@ pub(super) fn lock(s: &mut State, slot: usize, a: [u64; 6]) -> i64 {
         suspend_state().busy_locks < LOCK_BUSY_ATTEMPTS,
         b"S3_LOCK_BUSY_ATTEMPTS",
     );
-    if keyring::broker_quiet() {
+    if keylock::quiet() {
         let ticket = keyring::kernel_request(s).unwrap_or_else(|_| fail(b"S3_LOCK_BUSY_REQUEST"));
         let p = suspend_state();
         require(p.busy_ticket.is_none(), b"S3_LOCK_BUSY_REQUEST");
         p.busy_ticket = Some(ticket);
         p.busy_requests += 1;
     }
-    require(!keyring::broker_quiet(), b"S3_LOCK_BUSY_QUIET");
+    require(!keylock::quiet(), b"S3_LOCK_BUSY_QUIET");
     let code = keylock::lock(s, slot, a);
     require(code == -8 && !keylock::gone(), b"S3_LOCK_BUSY_GRANTED");
     suspend_state().busy_locks += 1;
@@ -432,7 +431,7 @@ fn lock_busy_poll(s: &State) {
         }
     }
     let p = suspend_state();
-    if !p.busy_drained && p.count == 5 && p.log[4] == -25 && keyring::broker_quiet() {
+    if !p.busy_drained && p.count == 5 && p.log[4] == -25 && keylock::quiet() {
         p.busy_drained = true;
         put(s, INIT, 640, 1);
     }

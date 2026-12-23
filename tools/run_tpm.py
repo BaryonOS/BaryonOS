@@ -372,6 +372,7 @@ def backend(report, directory=None, tpm2=True):
     relative = directory.relative_to(ROOT).as_posix()
     # A swtpm that sends TPM2_Shutdown itself at every reset hides a guest that does
     # not send it: the end of QEMU must stay the power cut that it is on a computer.
+    # Both came with swtpm 0.8.0: one without the flag (0.7.3 in CI) never sends the command.
     hides_cuts = tpm2 and "flags-opt-disable-auto-shutdown" in subprocess.check_output(
         [str(binary), "socket", "--tpm2", "--print-capabilities"], env=env, text=True)
     # Each child owns a new private state directory; do not require the optional

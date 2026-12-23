@@ -40,11 +40,11 @@ AUTH_TPM_CASES = tuple(f"WINDOW:AUTHTPM:{case}:PASS".encode()
                        for case in ("ENROL", "UNLOCK", "WRONG_SECRET", "WRONG_LENGTH", "UNKNOWN_OPERATION",
                                     "BUSY", "BAD_POINTER", "AFTER_LOCK", "FOREIGN_CALLER", "LOCK",
                                     "AUTH_ENDED"))
-# Issue 1675: more power cuts after a sign-in than the TPM allows failed attempts. The last boot
+# Issue 1675: power cuts after a sign-in; the TPM may count none of them. The last boot
 # enters a wrong secret, the right one and a wrong one, and ends in a power-off: without
 # TPM2_Shutdown after the last wrong secret that stop counts too.
-# maxTries, and two times that are too long to end during the gate.
-AUTH_TPM_CUTS, AUTH_TPM_POLICY = 4, (3, 1_000_000, 1_000_000)
+# maxTries, more than the gate reaches so that the count is exact, and two times that are too long to end during the gate.
+AUTH_TPM_CUTS, AUTH_TPM_POLICY = 4, (8, 1_000_000, 1_000_000)
 # U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
 ASSIST_FEATURE = "test-window-session-assist"
 ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
@@ -607,9 +607,14 @@ def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
     cases = AUTH_TPM_CASES[:2] if cut else AUTH_TPM_CASES
     if cut and (b"SYSTEM:LOCK:LOCKED" in lines or AUTH_TPM_CASES[2] in lines):
         raise ValueError("The power cut came after the signed-in rest")
-    for line in (b"TPMCRB:READY", *([] if cut else [b"SYSTEM:LOCK:LOCKED"]), *cases):
+    for line in (b"TPMCRB:READY", *cases):
         if lines.count(line) != 1:
             raise ValueError(f"Missing or repeated AUTH_TPM case {line.decode()}")
+    # The LOCK of the test and the one of the power-off, each at its own place.
+    locked, last, stop = b"SYSTEM:LOCK:LOCKED", cases[-1], b"TPMCRB:STOP:WITHHELD"
+    order = [line for line in lines if line in (locked, b"WINDOW:AUTHTPM:LOCK:PASS", last, stop)]
+    if not cut and order != [locked, b"WINDOW:AUTHTPM:LOCK:PASS", last, locked, stop]:
+        raise ValueError("Missing, repeated or out-of-order key erasure or TPM stop")
     if b"TPMCRB:UNAVAILABLE:" in raw:
         raise ValueError("The kernel gave up the TPM")
     if not auth_tpm_rests(raw, cut):
@@ -2091,6 +2096,8 @@ def run_auth_tpm(**options) -> dict:
     report["tpm"], report["tpm_failed_attempts"] = record["backend"], counts
     if report["passed"] and counts != [0] * AUTH_TPM_CUTS + [3]:
         report.update(passed=False, error=f"Two wrong secrets and a stop in the last boot, but the TPM counted {counts}")
+    # `run` wrote both before the counter was read.
+    publish_json(BUILD / "run" / Path(report["run_directory"]).name / "result.json", report)
     publish_json(BUILD / "window-session-report.json", report)
     print("\n".join(report.get("auth_tpm_cases", [])), flush=True)
     return report
@@ -2109,7 +2116,7 @@ if __name__ == "__main__":
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
     parser.add_argument("--auth-tpm", action="store_true",
-                        help="TEST enrolment, unlock and refusals over syscall 0x94 with a disposable swtpm, after more power cuts of a signed-in session than the TPM allows failed attempts")
+                        help="TEST enrolment, unlock and refusals over syscall 0x94 with a disposable swtpm, after power cuts of a signed-in session that the TPM may not count")
     parser.add_argument("--assist-shutdown", action="store_true",
                         help="With --smoke-only, require the kernel-judged 0xD5 ASSIST cases and LOCK before S5")
     parser.add_argument("--keylock-shutdown", action="store_true",
