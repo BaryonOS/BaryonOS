@@ -310,6 +310,8 @@ impl Installer {
     /// before it answered: only init knows that, see [`Self::refused`].
     pub fn hear(&mut self, message: Message) {
         match message {
+            // The last picture stays.
+            _ if self.shutting_down() => {}
             Message::Drive(place, drive) if self.choosing() => {
                 self.listed((place.list, place.total), Some((place.index, drive)));
             }

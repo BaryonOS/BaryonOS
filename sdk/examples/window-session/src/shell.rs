@@ -714,6 +714,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn wish(&mut self) -> &mut Option<install::Request> {
         &mut self.wish
     }
+    /// Whether to shut down now. The last picture stays when the computer cannot turn itself
+    /// off, so the request waits until this state of the installer is on the screen.
+    pub fn shuts_down(&mut self, drawn: (u64, u64)) -> bool {
+        self.installer().is_some_and(|i| i.generation() == drawn)
+            && (self.wish)
+                .take_if(|wish| matches!(wish, install::Request::Shutdown))
+                .is_some()
+    }
     /// Every key and press stays here, so that no shortcut breaks the work off.
     fn wished(&mut self, request: Option<install::Request>) -> Effect {
         let command = match request {

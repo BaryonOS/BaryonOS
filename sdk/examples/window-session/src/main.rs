@@ -1130,12 +1130,7 @@ fn run() -> ! {
         let now = tick();
         if !damage.has_pending() {
             scene.question_painted(now);
-            // The last picture stays when the computer cannot turn itself off, so this waits for it.
-            if scene
-                .shell
-                .wish()
-                .take_if(|wish| matches!(wish, Wish::Shutdown))
-                .is_some()
+            if scene.shell.shuts_down(installer_drawn.0)
                 && scene
                     .prepare_session_stop(support::word(936))
                     .unwrap_or_else(|_| fail(17))
