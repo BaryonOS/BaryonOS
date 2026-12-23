@@ -340,7 +340,7 @@ mod replay {
     pub const OFFSET: u64 = 256;
     pub const BYTES: usize = 80;
     /// Private output frame: magic, then exactly 80 payload bytes.
-    pub const MAGIC: &[u8; 8] = b"NOSRPL01";
+    pub const MAGIC: &[u8; 8] = b"BOSRPL01";
     /// Dedicated debugcon port; firmware has no device or driver there.
     const OUT_PORT: u16 = 0x4f8;
     const FW_CFG_SELECTOR: u16 = 0x510;

@@ -87,7 +87,7 @@ the product interface must not claim complete deletion.
 
 ## Snapshot and probe limits
 
-`NOSNAS01` v1 has a canonical little-endian encoding with fixed length
+`BOSNAS01` v1 has a canonical little-endian encoding with fixed length
 `SNAPSHOT_BYTES` (17.216 bytes). Header, version, zero fields, namespace status,
 ID uniqueness, quotas, revisions, lengths and unused payload space are
 validated before recovery. A missing or damaged existing record never

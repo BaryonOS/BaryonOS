@@ -117,10 +117,10 @@ guest only the domain-1 volume pair; give neither a block, entropy, launch or
 network grant. The Key Service alone holds an entropy source besides the NAS. Handles are slot/generation **within one process**; equal numbers
 in different processes are no proof of identity or delegation.
 
-For the guest, `LocalBinding` makes a public `NOSPROC1 + PID` principal
+For the guest, `LocalBinding` makes a public `BOSPROC1 + PID` principal
 from the actually checked sender. Since P04 box 1 the administrator is the
-A03 session principal `NOSUSER1 + user_id` instead (see below); a stored
-`NOSPROC1` principal gives no administrator authority. This proves only local
+A03 session principal `BOSUSER1 + user_id` instead (see below); a stored
+`BOSPROC1` principal gives no administrator authority. This proves only local
 process origin, **not** a cryptographic device identity or persistent
 account identity. Manifest PIDs must stably denote the same
 roles in the cold probe; product identity/restart delegation is not derived here.
@@ -530,7 +530,7 @@ the client's queue across the guest's own restart.
 The NAS no longer trusts the administrator's PID. On every administrator
 ingress it calls `session_of` (0xD0) with its `SESSION_OBSERVE` handle (word
 480) on the kernel-supplied `Received.sender`, never on a payload field. Only
-an `Active` bound session yields a principal `NOSUSER1 + user_id` (8 bytes,
+an `Active` bound session yields a principal `BOSUSER1 + user_id` (8 bytes,
 little-endian; user 0 never); `Locked`, `Revoked`, `Closed` and no session
 (`Type`) are `Denied` and the request gets no reply. The principal acts as
 administrator only if it equals the stored administrator (fixture user 1,
@@ -734,7 +734,7 @@ writes the exact pair from its real `Stage` reply (session and the never
 committed pending upload) after issuance into startup bytes 256..336. When
 the guest exits, only the kernel acceptance harness
 (`kernel/src/m2/m3/nas.rs`) reads those ten words, rejects a zero session or
-zero upload (`REPLAY_EXPORT`) and writes `NOSRPL01` followed by the 80 bytes
+zero upload (`REPLAY_EXPORT`) and writes `BOSRPL01` followed by the 80 bytes
 to a dedicated `isa-debugcon` port `0x4f8`. The runner (`tools/test_nas.py`)
 connects that port to a pre-created 0600 file in a private
 0700 directory outside the checkout, requires exactly one frame of 88 bytes and writes
