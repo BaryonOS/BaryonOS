@@ -233,6 +233,8 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         return Err(code);
     }
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
+    // `fault` took the engine itself: take it again.
+    let e = m4::engine();
     let room = user::issue_pid(s.next_pid).is_ok()
         && s.free_count() >= image.pages + SPAWN_FRAME_MARGIN
         && e.available_processes() >= 1
@@ -267,7 +269,10 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     s.spawn_process_from(slot, process_elf(slot));
     let pid = s.processes[slot].pid;
     e.register(pid).unwrap();
-    if let Err(code) = (service.start)(s, epoch) {
+    let started = (service.start)(s, epoch);
+    // The start took the engine itself: take it again.
+    let e = m4::engine();
+    if let Err(code) = started {
         e.process_died(pid, PROCESS_KILLED, 0);
         s.processes[slot].status = Status::Dying;
         s.cleanup(slot);

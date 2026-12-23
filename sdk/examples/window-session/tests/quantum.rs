@@ -111,6 +111,7 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
             assert!(b.height >= 24 * scale);
         }
         let back = rows[6].bounds;
+        let row = rows[5].bounds;
         assert!(back.y + back.height as i32 <= panel.y + panel.height as i32);
         let key = |shell: &mut Shell, key| {
             shell
@@ -158,7 +159,7 @@ fn launcher_has_no_job_until_init_advertises_and_never_opens_a_sixth_window() {
         assert!(shell.quantum_update(&data));
         assert!(shell.detail().contains("00 = 2040 · 11 = 2056"));
         assert!(!shell.quantum_update(&data));
-        let b = rows[5].bounds;
+        let b = row;
         let pos = (b.x as u32 + 3, b.y as u32 + 3);
         assert_eq!(
             shell.mouse(pos, true, true, w, h, scale).command,

@@ -600,6 +600,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nvme-driver"
+version = "0.1.0"
+dependencies = [
+ "virtio-core",
+]
+
+[[package]]
 name = "object-core"
 version = "0.1.0"
 

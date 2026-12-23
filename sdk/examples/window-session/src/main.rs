@@ -1069,12 +1069,11 @@ fn run() -> ! {
                 reply.payload(),
             );
             project_service!();
-            let from_init = message.0 == boot.init_pid;
             if let Some(installer) = (scene.shell.installer())
-                .filter(|_| from_init || boot.installer.is_some_and(|link| link.pid == message.0))
+                .filter(|_| boot.installer.is_some_and(|link| link.pid == message.0))
             {
                 if message.1 == 0 {
-                    installer.receive(from_init, message.2, message.3);
+                    installer.receive(false, message.2, message.3);
                 }
             } else if projects.is_some_and(|service| service.pid() == message.0) {
                 project_question!(Some(message));
@@ -1210,6 +1209,13 @@ fn run() -> ! {
                     *reply = None;
                 }
                 native::exit(0);
+            }
+            // Init answers a consent on its own channel, not on that of the installer.
+            if message.sender() == boot.init_pid && message.tag() == install::TAG {
+                if let Some(installer) = scene.shell.installer() {
+                    installer.receive(true, message.tag(), message.payload());
+                    continue;
+                }
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {

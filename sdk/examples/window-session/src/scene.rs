@@ -2039,6 +2039,11 @@ impl Scene {
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
         self.last_activity.get_or_insert(now);
+        // Writing the key down takes longer than some timers. The shell itself
+        // ends this page after ten minutes and the wait for one answer.
+        if self.shell.copies_recovery_key() {
+            self.last_activity = Some(now);
+        }
         let timers = self.shell.settings().timers;
         let blank = u64::from(timers.blank_minutes()) * 60;
         if !self.blanked && blank != 0 && self.idle_for(now, blank) {
