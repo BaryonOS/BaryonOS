@@ -1888,6 +1888,41 @@
    "source": "d3024bfe",
    "status": "machine-translated"
   },
+  "app_stopped": {
+   "text": "Deze app is gestopt.",
+   "source": "b18e1419",
+   "status": "machine-translated"
+  },
+  "app_loss": {
+   "text": "Niet-opgeslagen wijzigingen kunnen weg zijn.",
+   "source": "23b152c8",
+   "status": "machine-translated"
+  },
+  "app_open_again": {
+   "text": "Opnieuw openen",
+   "source": "ecae00bf",
+   "status": "machine-translated"
+  },
+  "app_starting": {
+   "text": "Wordt gestart…",
+   "source": "bbe5fc3b",
+   "status": "machine-translated"
+  },
+  "app_not_started": {
+   "text": "Deze app is niet gestart.",
+   "source": "82bd2841",
+   "status": "machine-translated"
+  },
+  "app_too_often": {
+   "text": "Te vaak gestart. Wacht een minuut.",
+   "source": "800c59f3",
+   "status": "machine-translated"
+  },
+  "app_no_room": {
+   "text": "Maak eerst een ander venster kleiner.",
+   "source": "b0c7d5ca",
+   "status": "machine-translated"
+  },
   "quantum_run": {
    "text": "Lokale quantumsimulatie starten",
    "source": "33cd31bf",

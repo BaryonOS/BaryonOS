@@ -337,6 +337,13 @@ catalog! {
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
     size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
+    app_stopped: "This app stopped.", "Deze app is gestopt.";
+    app_loss: "Unsaved changes may be lost.", "Unsaved changes may be lost.";
+    app_open_again: "Open again", "Opnieuw openen";
+    app_starting: "Starting…", "Wordt gestart…";
+    app_not_started: "This app did not start.", "Deze app is niet gestart.";
+    app_too_often: "Started too often. Wait a minute.", "Te vaak gestart. Wacht een minuut.";
+    app_no_room: "Make another window smaller first.", "Maak eerst een ander venster kleiner.";
     quantum_run: "Run local quantum simulation", "Lokale quantumsimulatie starten";
     quantum_running: "Quantum simulation started", "Quantumsimulatie gestart";
     quantum_busy: "Quantum simulation already running", "Quantumsimulatie loopt al";

@@ -3,6 +3,7 @@
 //! Only an outline follows the pointer. The app gets its new size once, on release
 //! (see `window_size`), and the window changes when the app has drawn all of it.
 use super::*;
+use crate::shell::Run;
 use crate::window_size::{request, MIN};
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
@@ -48,6 +49,8 @@ pub(super) struct Sizes {
     normal: [Rect; WINDOWS],
     sizing: Option<Sizing>,
     lifted: [Option<Lifted>; WINDOWS],
+    /// Where a window was when its app ended.
+    last: [Option<(Rect, Option<Place>)>; WINDOWS],
     /// Init refused a size at this time; a way back is asked again after the next input.
     refused: Option<Option<u64>>,
 }
@@ -121,7 +124,7 @@ impl Scene {
     /// owner is a window, a window's next size from `WINDOWS` on, or last the Frost.
     fn regions(&self) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
         let windows = (0..self.active_count)
-            .filter(|&i| !self.shell.closed[i])
+            .filter(|&i| self.holds_pixels(i))
             .map(|i| (i, self.windows[i].offset, area(self.windows[i].body)));
         let wanted = self.sizes.wanted.iter().enumerate();
         let wanted = wanted
@@ -176,7 +179,7 @@ impl Scene {
     /// grown. The old picture stays in the store until the new one is whole.
     fn can_go_back(&self, index: usize, len: usize, placed: bool) -> bool {
         let (mut total, mut back) = (frost_len(self.width, self.scale), 0);
-        for i in (0..self.active_count).filter(|&i| !self.shell.closed[i]) {
+        for i in (0..self.active_count).filter(|&i| i == index || self.holds_pixels(i)) {
             let next = self.sizes.wanted[i].map_or(0, |w| area(w.body));
             let mine = i == index;
             total += if mine {
@@ -494,6 +497,52 @@ impl Scene {
             self.want_body(index, body, place);
         }
         damage.mark(self.paint_bounds(index));
+    }
+    /// A closed window has no pixels, unless its app is starting again.
+    fn holds_pixels(&self, index: usize) -> bool {
+        !self.shell.closed[index] || self.shell.run[index] == Run::Starting
+    }
+    /// Keep the place of a window whose app ends, without what the board did to it.
+    pub(super) fn remember_size(&mut self, index: usize) {
+        if self.sizes.last[index].is_none() {
+            let now = (self.coming_body(index), self.current_place(index));
+            let lifted = self.sizes.lifted[index].take();
+            let last = lifted.map_or(now, |l| (self.lifted_back(index, l), l.place));
+            self.sizes.last[index] = Some(last);
+        }
+    }
+    /// An app always starts at the size of its first window. False without room for it.
+    pub(super) fn reserve_start(&mut self, index: usize) -> bool {
+        let work = self.work_body();
+        let mut body = self.default_body(index);
+        let len = area(body);
+        if !self.can_go_back(index, len, false) {
+            return false;
+        }
+        let old = self.windows[index];
+        // The picture of the earlier process is gone, so its room counts as free.
+        self.windows[index].body.width = 0;
+        let Some(offset) = self.free_backing(index, len) else {
+            self.windows[index] = old;
+            return false;
+        };
+        let last = self.sizes.last[index].map_or(old.body, |last| last.0);
+        let right = work.x + work.width.saturating_sub(body.width) as i32;
+        let bottom = work.y + work.height.saturating_sub(body.height) as i32;
+        body.x = last.x.clamp(work.x, right);
+        body.y = last.y.clamp(work.y, bottom);
+        self.windows[index].body = body;
+        self.windows[index].offset = offset;
+        self.sizes.place[index] = None;
+        true
+    }
+    /// Ask for the size from before as soon as the app has drawn its first one.
+    pub(super) fn restore_size(&mut self, index: usize) {
+        let normal = self.sizes.normal[index];
+        if let Some((body, place)) = self.sizes.last[index].take() {
+            self.want_body(index, body, place);
+            self.sizes.normal[index] = normal;
+        }
     }
     pub(super) fn forget_size(&mut self, index: usize) {
         self.sizes.wanted[index] = None;
