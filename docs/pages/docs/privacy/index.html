@@ -6,19 +6,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Where data may go, which choices remain explicit and what local-first actually means.">
   <link rel="canonical" href="https://baryonos.org/docs/privacy/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/docs/privacy/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/docs/privacy/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/docs/privacy/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/docs/privacy/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/docs/privacy/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/docs/privacy/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Privacy and data control · Baryon OS Docs">
   <meta property="og:description" content="Where data may go, which choices remain explicit and what local-first actually means.">
   <meta property="og:url" content="https://baryonos.org/docs/privacy/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Privacy and data control · Baryon OS Docs</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-1">
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Docs","item":"https://baryonos.org/docs/"},{"@type":"ListItem","position":2,"name":"Privacy and data control","item":"https://baryonos.org/docs/privacy/"}]}</script>
 </head>
 <body>
@@ -47,6 +57,18 @@
               </svg>
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
+          </li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Language: </span>English</summary>
+              <ul>
+                <li><a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true">✓ English</a></li>
+                <li><a href="/nl/docs/privacy/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+                <li><a href="/de/docs/privacy/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+                <li><a href="/fr/docs/privacy/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+                <li><a href="/es/docs/privacy/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+              </ul>
+            </details>
           </li>
         </ul>
       </nav>
@@ -80,6 +102,9 @@
         <h2>Can a privacy preference turn off core protection?</h2>
         <p>No. The Security Floor requires process isolation, capability enforcement, key isolation, memory protection and authentic packages and updates regardless of privacy preferences. This is a binding design requirement, not a claim that the whole OS has been proven secure. The <a href="/docs/progress/">roadmap and evidence</a> page links to accepted evidence and remaining work.</p>
 
+        <h2>What does this website store?</h2>
+        <p>The website sets no cookies and loads no advertising or analytics scripts. When you choose a language or close the language suggestion, your browser notes on your device that the suggestion has been answered, so that it does not return. The note contains no identifier and is not sent to the project. The website is hosted on GitHub Pages; <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages">GitHub states</a> that it logs the IP address of visitors for security purposes.</p>
+
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Binding privacy contract <span aria-hidden="true">↗</span></a>
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">NAS and internet design <span aria-hidden="true">↗</span></a>
@@ -97,6 +122,7 @@
           <li><a href="/docs/design/">Desktop and Material</a></li>
           <li><a href="/docs/profiles/">Profiles and accessibility</a></li>
           <li><a href="/docs/apps/">Apps and permissions</a></li>
+          <li><a href="/docs/byuf/">Applications and .byuf</a></li>
           <li><a href="/docs/haven/">Haven app store</a></li>
           <li><a href="/docs/storage/">Storage, sync and NAS</a></li>
           <li><a href="/docs/privacy/" aria-current="page">Privacy and data control</a></li>
@@ -119,8 +145,17 @@
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
       </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/docs/privacy/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/docs/privacy/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/docs/privacy/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/docs/privacy/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+      </div>
     </div>
   </footer>
-
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>

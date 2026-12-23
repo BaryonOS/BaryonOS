@@ -89,12 +89,17 @@ WINDOW_RELINK_FEATURE = "test-window-session-net-relink"
 WINDOW_SETTINGS_FAULT_FEATURE = "test-window-session-net-settings-fault"
 # ADR-AUTOMATIC-RESET-20261222 TEST: the product net profile whose session fails on its own.
 WINDOW_FAILURE_FEATURE = "test-window-session-net-failure"
+# ADR-SERVICE-RECOVERY-20261222 TEST: the product net profile with host-chosen process faults.
+# It takes the product loader, because the comparison with the product image needs an equal one.
+WINDOW_RECOVERY_FEATURE = "test-window-session-net-recovery"
+WINDOW_RECOVERY_MARKER = b"RECOVERY:T0:"
 # BYUF TEST: the product net profile with the project service, its key state and a probe client.
 WINDOW_PROJECTS_FEATURES = ("test-window-session-projects", "test-window-session-projects-end",
-                            "test-window-session-projects-files", "test-window-session-projects-files-end")
+                            "test-window-session-projects-files", "test-window-session-projects-files-end",
+                            "test-window-session-projects-files-shell", "test-window-session-projects-files-closed")
 WINDOW_NET_FEATURES = ("native-window-session-net", *WINDOW_APP_FEATURES, *WINDOW_NET_CLIENT_FEATURES,
                        WINDOW_RELINK_FEATURE, WINDOW_SETTINGS_FAULT_FEATURE, WINDOW_FAILURE_FEATURE,
-                       *WINDOW_PROJECTS_FEATURES)
+                       WINDOW_RECOVERY_FEATURE, *WINDOW_PROJECTS_FEATURES)
 PRODUCT_DISPLAY_FEATURES = ("native-window-session-net", "native-window-session-apps")
 WINDOW_FEATURES = (*WINDOW_NET_FEATURES, "native-window-session", "native-window-session-probe", "native-window-session-hidpi", "native-window-session-hidpi-probe", "native-session-route", "native-hid-input-probe", "session-xhci-hid", "test-window-session-readonly", "test-window-session-readonly-mode")
 # B02 K1: the window session with the volume principal as the only KEY1 client.
@@ -272,6 +277,13 @@ S7_EXTEND_FEATURES = ("test-tpm-s7-anchor-extend", "test-tpm-s7-anchor-ambiguous
                       "test-tpm-s7-anchor-revoke")
 
 
+def check_injection(kernel_feature, kernel: bytes) -> None:
+    """The fault injection of window_faults.rs is in the kernel of its own TEST profile and in no other."""
+    expected = kernel_feature == WINDOW_RECOVERY_FEATURE
+    if (WINDOW_RECOVERY_MARKER in kernel) != expected:
+        raise ValueError(f"fault injection {'missing from' if expected else 'found in'} the kernel of {kernel_feature!r}")
+
+
 def inspect_elf(path):
     data = path.read_bytes()
     if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
@@ -429,7 +441,8 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
         # #1209 slice 1: the product images (net, apps) select the best approved
         # mode; test profiles keep their fixed mode so their evidence is unchanged.
         wanted=("desktop-hidpi" if kernel_feature in ("native-window-session-hidpi", "native-window-session-hidpi-probe")
-                else "desktop-product" if kernel_feature in PRODUCT_DISPLAY_FEATURES else "desktop-mode")
+                else "desktop-product" if kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_RECOVERY_FEATURE)
+                else "desktop-mode")
         signed = (loader_feature == SIGNED_DESKTOP_LOADER
                   and kernel_feature in (*PRODUCT_DISPLAY_FEATURES, WINDOW_FAILURE_FEATURE, WINDOW_RELINK_FEATURE))
         if loader_feature not in (None,wanted) and not signed:
@@ -848,6 +861,7 @@ def build(loader_feature=None, kernel_feature=None, label="normal", image_versio
             raise ValueError("AI job source changed during the build; rebuild on an unchanged source")
     loader = TARGET / "x86_64-unknown-uefi/release/os-loader.efi"
     kernel = TARGET / "x86_64-unknown-none/release/os-kernel"
+    check_injection(kernel_feature, kernel.read_bytes())
     manifest = {"schema_version": 1, "profile": label, "kernel_feature": kernel_feature,
                 "loader_feature": loader_feature, "source_fingerprint_version": 3,
                 "source_sha256": source_at_start, "loader": {"sha256": sha256(loader), **inspect_pe(loader)},

@@ -1,0 +1,20 @@
+<!-- source: af4a18f0 status: ai-verified -->
+<h2>Kan Baryon OS op een eigen apparaat worden geïnstalleerd?</h2>
+<p>Er is geen ondersteunde installatie op een fysieke pc of telefoon beschikbaar. De gedocumenteerde route is een geïsoleerde virtuele QEMU-machine voor ontwikkelen en testen. Dit is geen release voor dagelijks gebruik en geen installatieprogramma.</p>
+
+<h2>Hoe kan een ontwikkelbuild worden gestart?</h2>
+<p>Voor het bouwen of uitvoeren van Baryon OS is een schriftelijke licentie van de projecteigenaar nodig; voor het lezen van de broncode niet. Controleer eerst de <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">licentievoorwaarden</a>. Volg daarna de huidige <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">ontwikkelgids</a> voor de toolchain met vastgezette versies, de firmware en de configuratie van de host. Voer vanuit een checkout van de repository de basiscontroles in deze volgorde uit:</p>
+<ol class="guide-steps">
+  <li><code>python3 -B tools/preflight.py --strict</code></li>
+  <li><code>python3 -B tools/build.py</code></li>
+  <li><code>python3 -B tools/run.py --smoke</code></li>
+</ol>
+<p>Gebruik alleen virtuele wegwerpimages, nooit een echte schijf van de host. Het geselecteerde ontwikkelprofiel en de gedocumenteerde uitvoer daarvan bepalen of de smoketest is geslaagd. De preflight controleert tools; compileren controleert een build; geen van beide bewijst op zichzelf gedrag tijdens de uitvoering.</p>
+
+<h2>Wat laat de smoketest zien?</h2>
+<p>Een geslaagde smoketest toont een begrensd native pad aan in de vastgelegde QEMU-configuratie. De test toont geen volledig bureaublad, ondersteunde hardware, veilig gebruik van persoonlijke gegevens of releaseacceptatie aan. Raadpleeg <a href="/docs/progress/">roadmap en bewijs</a> voordat je een resultaat interpreteert.</p>
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Ontwikkelomgeving inrichten <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Wat tests aantonen <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Releaseacceptatie <span aria-hidden="true">↗</span></a>
+</div>

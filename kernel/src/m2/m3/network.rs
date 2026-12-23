@@ -198,6 +198,33 @@ pub(super) fn bind(pid: u64, handle: u64, key: u64) {
     assert!(runtime().owner.is_none());
     runtime().owner = Some((pid, handle, key));
 }
+/// Whether the device can serve a new owner: -8 while its reset still runs.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn reusable() -> Result<(), i64> {
+    let r = runtime();
+    if r.resetting {
+        return Err(-8);
+    }
+    // A link that used up its budget of changes stays off for this start.
+    if r.owner.is_some() || r.quarantined || r.device.is_none() || r.link.exhausted.is_some() {
+        return Err(-14);
+    }
+    Ok(())
+}
+/// The same device for a new owner. If it does not come back it stays off.
+#[cfg(feature = "native-window-session-net")]
+pub(super) fn restart() -> Result<(), i64> {
+    reusable()?;
+    let r = runtime();
+    if r.device.as_mut().unwrap().restart().is_err() {
+        let now = r.now;
+        stop(r, now, -14);
+        return Err(-14);
+    }
+    link::restart(r);
+    r.offline = 0;
+    Ok(())
+}
 fn authorize(pid: u64, handle: u64) -> Result<u64, i64> {
     let key = m4::engine()
         .check_network(pid, handle)
@@ -426,6 +453,11 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
         0x74 => link::query(runtime()),
         _ => Err(-2),
     }
+}
+/// The device stops as after a transmit timeout.
+#[cfg(feature = "test-window-session-net-recovery")]
+pub(super) fn fail_device(now: u64) {
+    stop(runtime(), now, error(virtio_core::Error::Timeout));
 }
 fn stop(r: &mut Runtime, now: u64, code: i64) {
     if let Some(device) = r.device.as_mut() {
@@ -883,7 +915,7 @@ pub(super) mod link {
         // Open down window: TX submissions and (RX, TX) publications at its start.
         window: Option<(u64, (u16, u16))>,
         refused: (bool, bool, bool),
-        exhausted: Option<u64>,
+        pub(super) exhausted: Option<u64>,
         counters: Counters,
         /// Ticks of the last real down and up edges (N02-T3b ordering proof).
         #[cfg(feature = "test-net-link-edges")]
@@ -1031,6 +1063,20 @@ pub(super) mod link {
         }
     }
 
+    /// A new device lifetime: no old state or window, and epochs that count on.
+    #[cfg(feature = "native-window-session-net")]
+    pub(super) fn restart(r: &mut Runtime) {
+        let old = r.link.monitor.take();
+        attach(&mut r.link, r.device.as_ref().unwrap());
+        if let Some(old) = old {
+            r.link.monitor = r.link.monitor.take().map(|new| new.after(&old));
+        }
+        r.link.state = None;
+        r.link.polled = None;
+        r.link.window = None;
+        r.link.tx_epoch = None;
+    }
+
     /// Unknown counts as unusable; without STATUS the link is assumed active.
     pub(super) fn usable(r: &Runtime) -> bool {
         !r.link.supported || r.link.state.is_some_and(|(_, up)| up)
@@ -1070,12 +1116,21 @@ pub(super) mod link {
     pub(super) fn query(r: &mut Runtime) -> Result<u64, i64> {
         // Any stop, quarantine or latched monitor is Offline (-14), never the
         // stop cause (an Io or Protocol stop maps to -12 or -15), so that -15
-        // below means only "no VIRTIO_NET_F_STATUS".
+        // below means only "no VIRTIO_NET_F_STATUS". One exception: after a
+        // device error a replacement of the owner gets the device back
+        // (window_services.rs), and Io (-12) tells the owner to end.
         let latched = r
             .link
             .monitor
             .as_ref()
             .is_some_and(|monitor| monitor.state().is_err());
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        ))]
+        if r.offline != 0 && r.device.is_some() && !r.quarantined && r.link.exhausted.is_none() {
+            return Err(error(virtio_core::Error::Io));
+        }
         if r.offline != 0 || r.quarantined || latched {
             return Err(error(virtio_core::Error::Offline));
         }

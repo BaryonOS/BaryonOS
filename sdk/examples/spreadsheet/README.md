@@ -1,97 +1,160 @@
-# Numeric spreadsheet consumer
+# Formula engine of the Sheets app
 
-TASK-PLATFORM-M10-RECALC-CONSUMER, base `d10b5cda`. A small concrete
-host consumer of the **existing** `calculator::decimal` arithmetic core:
-set a cell, query a formula with cell references, change input,
-recalculate the same formula. No third arithmetic core, float or macro language.
-The model is `no_std + alloc`; the CLI is exclusively a host program.
+A `no_std + alloc` library that calculates cells with formulas on the
+**existing** `calculator::decimal` arithmetic core, and a small host program for it.
+No second arithmetic core, floating point, macro language, file or network access.
 
 ```sh
-cargo +1.90.0 run --offline --locked --manifest-path sdk/examples/spreadsheet/Cargo.toml --features host-cli --bin sheet-calc -- --set A1 2 --set B1 '=A1*3' --get B1 --set A1 4 --get B1
-# stdout: 6, then 12 (each on its own line)
+cargo +1.100.0 run --offline --locked --manifest-path sdk/examples/spreadsheet/Cargo.toml --features host-cli --bin sheet-calc -- --set A1 2 --set B1 '=SUM(A1;3)' --get B1 --set A1 4 --get B1
+# stdout: 5, then 7 (each on its own line)
 ```
 
-`--set ADDRESS INPUT` and `--get ADDRESS` are executed in order.
-An empty input `--set A1 ''` clears that cell. A `--get` is required.
-Diagnostics default to English. Build with `--features host-cli,locale-nl`
-for Dutch, including arithmetic errors from the calculator.
+## Use from an app
 
-Errors give exit 1/stderr; stdout is only written after **all**
-actions succeed. No partial success values on a later formula error.
-A stdout I/O error can still produce a partial write.
-Use quotes around formulas so that the host shell does not interpret them itself.
-No storage, CSV import or coupling to a not-yet-integrated branch.
+`Calculation::new` takes a function that returns each cell as `Cell::Text` or
+`Cell::Input`, so the app keeps the only copy of the text. `Cell::Text` always stays
+text, also `2026`, `0012` and `=A1`. `Calculation::value` gives `Value::Empty`,
+`Value::Number` or `Value::Text`, or an error.
 
-## Explicitly supported profile
+A `Calculation` borrows the table and calculates each formula cell at most once.
+Make one per redraw and a new one after an edit; then no result can become stale.
+The function must give the same answer for the same cell during that time.
 
-- Canonical addresses `A1` to `Z64`; at most 64 simultaneously occupied cells.
-- Numeric literal with optional sign, point or comma; no text cell.
-- A formula starts with `=`: existing `+ - * / ( )`, numeric literals and
-  canonical cell references. No functions, ranges, absolute refs, names,
-  external files, macros, date/money types or network.
-- Existing decimal semantics: nine fractional places, nearest
-  value with ties-to-even (on a tie, to even). Absolute maximum
-  `9999999999,999999999`. No IEEE/Excel/XLSX parity claim.
-- Rounding remains explicit in `Evaluation::rounded`, even if it took place in an
-  earlier dependency. The CLI shows `[afgerond]` (rounded).
-  This marker and the decimal comma are part of the existing stdout format in both languages.
-- A missing/cleared cell is an error, **not** implicitly zero.
-  A cycle, division by zero, range overflow, invalid literal or
-  reference yields no stored/fabricated result.
+`Sheet` is simple storage of at most 64 cells for the host program and the tests.
 
-Input at most 256 ASCII bytes without control characters; spaces preserved.
-Bounded invalid formula text is retained so it can be corrected;
-evaluation gives an explicit error with the address of the failing cell.
-Non-numeric text cells have not yet been implemented.
-An invalid admission/allocation does not change the previous cell.
+## Limits
 
-Every query starts a new recalculation with a temporary cache per
-cell and cycle detection. References are passed to the existing evaluator
-as parenthesised **values**, never again as source code/formulas.
-As a result, negative values do not change operator precedence.
-No persistent cache that could become stale after edit/clear/error repair.
-At most 32 simultaneous dependency frames; the existing evaluator
-additionally keeps its own 32-level nesting limit. An expanded formula is
-at most 256 bytes and can therefore be refused earlier than the source formula.
-Error positions of the decimal evaluator refer to that expanded formula,
-not to a claimed cursor position in the original cell.
+| Limit | Value |
+| --- | --- |
+| Sheet | `A1` to `P256`: 16 columns, 256 rows |
+| Cell | 256 bytes UTF-8 without control characters, checked by the app or `Sheet` |
+| Nesting | 32 levels of parentheses, functions and signs together |
+| Number | at most `9999999999,999999999`, positive or negative, 9 decimal places |
+| Work | `MAX_READS`: 1,048,576 cell reads by formulas in one `Calculation` |
 
-## Resource and integration boundary
+Results round to the nearest value, ties to even. `Evaluation::rounded` marks a
+number that was rounded or calculated from a rounded number. SUM, MIN, MAX and
+AVERAGE are marked when any number they read is. The condition of IF passes no mark on.
 
-Cell sources use fallible reserves: at most 16 KiB of source bytes plus
-String/cell overhead; temporary formula buffers at most approx. 8 KiB along
-a dependency path, besides stack and cache. The host CLI limits actions
-to 256. This is no native hard heap quota/OOM/performance evidence.
+## Cells
 
-No unsafe or new registry dependency. The path dependency reuses the
-existing calculator package; the lockfile brings in its existing runtime,
-UI and exactly pinned font/zeroize closure. No calculator, renderer,
-workspace, kernel, IPC, B02, launch or package writes.
-The numeric core grants no file, network or process rights.
-The host CLI inherits exclusively the ordinary host process/stdio environment.
+An `Input` is read as follows. Spaces around a formula or a number do not count, also
+not a no-break space from pasted text.
 
-A native table window, shared Work document model, text/typed cells,
-CSV/XLSX/ODS import/export, authorised saving, undo, selection and
-dependency invalidation optimisation remain open. No complete
-spreadsheet app or original M10 acceptance claimed.
+- Nothing is an empty cell.
+- `'` at the very start: the rest is literal text, also `'=A1`.
+- `=`: a formula.
+- An optional sign, then only digits, `.` and `,` with at least one digit: a number.
+  If it is not valid, such as `1.234,56`, the cell is an error and not text,
+  because a sum would skip text unseen.
+- Everything else is text and stays unchanged, spaces included.
 
-## Targeted acceptance
+## Formulas
+
+`+ - * / ( )`, signs, numbers, `"text"`, references and functions. A text cannot
+hold a `"`. References and names may have either case. `$` before the column or the
+row does not change the value.
+
+| Function | Also | Result |
+| --- | --- | --- |
+| `SUM` | `SOM` | the sum; 0 without numbers |
+| `MIN`, `MAX` | | the lowest or highest number; an error without numbers |
+| `AVERAGE` | `GEMIDDELDE` | the sum divided by the count; an error without numbers, or if the sum is too large |
+| `IF(condition; then; else)` | `ALS` | the chosen branch |
+| `IFERROR(value; replacement)` | `ALS.FOUT` | the value, or the replacement if it is an error |
+
+A range such as `A1:B9` stands only as an argument of SUM, MIN, MAX and AVERAGE. Its
+corners may come in any order.
+
+**Separators.** `;` separates arguments. If the formula holds a `;` outside text, a
+comma is only a decimal sign. If it holds none, a comma separates arguments, and
+`SUM(1,5)` is refused, because it can be 1.5 or 1 and 5. Write `SUM(1;5)` or
+`SUM(1.5)`. Outside a function a comma is always a decimal sign: `=12,5/2`.
+
+**Empty and text.** Arithmetic counts an empty cell as 0 and refuses text. SUM, MIN,
+MAX and AVERAGE skip empty cells and text in a range and in an argument that is one
+reference. In any other argument, text is an error and an empty result counts as 0. A
+formula whose result is an empty cell gives 0.
+
+**Conditions.** `= <> < <= > >=` stand only in the condition of IF, once. Without
+a comparison, a number other than 0 is true. An empty cell equals 0 and `""`. A number
+and text are never equal, and text compares exactly. Order between texts, or between
+a number and text, is an error. The branch that is not chosen is not calculated,
+but it must be well formed.
+
+**Errors.** An error carries the address of the cell where it arises, and the
+position in that cell: the number of bytes before it in the input as typed, with the
+`=` and leading spaces, so the first byte is position 0. It points at the operator,
+the name, the comma, or the place where reading stopped. Cycle and "too much
+calculation" have no position. A spelling mistake in the formula comes first, and such a
+formula reads no cell. After that, the first error in reading order is the result.
+
+IFERROR catches errors in values and every error of a referenced cell. It does not
+catch a spelling mistake in its own formula, a reference outside the sheet, lack of
+memory or too much calculation.
+
+**Cycles.** Every cell on a cycle has the error Cycle with its own address, also
+when it uses IFERROR. Cells that share a cycle through another cell are all on it. A
+cell outside the cycle may catch the error. A branch that is not chosen makes no cycle.
+
+**Too much calculation.** Every read of a cell by a formula counts, also inside a range
+and when a formula starts again. After `MAX_READS`, each formula that still has to read a
+cell gets this error. The same result for each order of asking holds only below that
+bound. Running totals `=SUM($A$1:A256)` in 256 rows and 15 columns take 493,440 reads, and
+the sum of a whole column in each of those cells takes 983,040.
+
+## Method and memory
+
+One recursive descent parser evaluates a formula. A formula cell without a result
+stops the evaluation; that cell goes on a work list of at most one place per cell, is
+calculated, and the first formula starts again. Therefore a chain of 4,096
+cells uses no call depth. Cells on a cycle are found as strongly connected components
+of the cells that the formulas read.
+
+Only formula cells have a stored result, of 32 bytes. With 4,096 formula cells the
+heap holds at most 184 KiB: 128 KiB of results, 8 KiB of places and 48 KiB of work
+lists. While the results grow, the old and the new block exist together and
+the peak is below 248 KiB, not counting overhead of the allocator. Every
+allocation is fallible and gives the error "out of memory".
+
+A formula of 32 levels ran in 48 KiB of stack and not in 32 KiB, measured on the
+x86_64 host in a release build.
+
+## Host program
+
+`--set ADDRESS INPUT` and `--get ADDRESS` are executed in order; at most 256 actions.
+Addresses are canonical, such as `B7`. An empty input `--set A1 ''` clears the cell. At
+least one `--get` is required, and `--get` of an empty cell is an error.
+Use quotes around formulas so that the host shell does not interpret them.
+
+Errors give exit 1 and stderr; stdout is only written after **all** actions succeed.
+A stdout I/O error can still produce a partial write. A rounded number is followed
+by `[afgerond]`. This marker and the decimal comma are the same in both languages.
+Messages are in English; build with `--features host-cli,locale-nl` for Dutch.
+
+## Not included
+
+Copying a formula with relative references, dates, money and percentages, other
+functions, comparisons outside IF, text operations, names, more than one sheet, and
+recalculation of only the changed cells. Reading, saving, import and export of files
+and the table window belong to the app. Tests on the host are no evidence of native
+execution, usability or performance on hardware.
+
+## Checks
 
 ```sh
 # Run from the repository root on a prepared Rust toolchain.
 set -e
 export CARGO_TARGET_DIR="$PWD/target/platform-sheet-host"
-cargo +1.90.0 test --offline --locked --manifest-path sdk/examples/spreadsheet/Cargo.toml --features host-cli
-cargo +1.90.0 clippy --offline --locked --manifest-path sdk/examples/spreadsheet/Cargo.toml --features host-cli --all-targets -- -D warnings
-cargo +1.90.0 fmt --manifest-path sdk/examples/spreadsheet/Cargo.toml -- --check
-cargo +1.90.0 build --offline --locked --manifest-path sdk/examples/spreadsheet/Cargo.toml --features host-cli --bin sheet-calc
-cargo +1.90.0 build --offline --locked --release --lib --manifest-path sdk/examples/spreadsheet/Cargo.toml --target x86_64-unknown-none
+manifest=sdk/examples/spreadsheet/Cargo.toml
+for features in host-cli host-cli,locale-nl; do
+  cargo +1.100.0 test --offline --locked --manifest-path $manifest --features $features
+  cargo +1.100.0 clippy --offline --locked --manifest-path $manifest --features $features --all-targets -- -D warnings
+done
+cargo +1.100.0 fmt --manifest-path $manifest -- --check
+cargo +1.100.0 build --offline --locked --release --lib --manifest-path $manifest --target x86_64-unknown-none
+cargo +1.100.0 build --offline --locked --manifest-path $manifest --features host-cli --bin sheet-calc
 python3 -B sdk/examples/spreadsheet/tests/interop.py target/platform-sheet-host/debug/sheet-calc
 ```
 
-Ten tests cover real processes, recalculation after edits/clearing, cycles,
-missing references, error repair, reused dependency DAG,
-operator precedence, rounding propagation and exact limits.
-Python `Decimal` independently checks 32 actual CLI recalculations
-and five rounded dependency results. No native execution,
-GUI/hardware/human or release acceptance.
+`interop.py` compares results of the host program with Python `Decimal`.
