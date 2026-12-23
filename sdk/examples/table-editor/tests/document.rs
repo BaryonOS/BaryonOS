@@ -60,6 +60,8 @@ struct Host {
     /// Every operation that the app sent.
     sent: Vec<u16>,
     lose: Lose,
+    /// The COMMIT that `Lose::CommitRequest` keeps from the service.
+    held: Option<[u8; wire::SIZE]>,
 }
 impl CoreTransport for &mut Host {
     fn call(&mut self, request: &[u8; wire::SIZE]) -> Result<[u8; wire::SIZE], Status> {
@@ -70,7 +72,10 @@ impl CoreTransport for &mut Host {
 impl Host {
     fn save(&mut self, object: u64, content: &[u8]) -> u64 {
         let mut files = Client::new(self, EPOCH, 100_000);
-        let revision = files.stat(object).map_or(0, |stat| stat.revision);
+        // A deleted file still has a revision.
+        let revision = files
+            .stat(object)
+            .map_or_else(|(_, revision)| revision, |stat| stat.revision);
         let fill = |at: usize, out: &mut [u8]| out.copy_from_slice(&content[at..at + out.len()]);
         files
             .write(object, revision, b"Table.csv", content.len(), fill)
@@ -94,6 +99,22 @@ impl Host {
         let mut h = wire::Header::new(wire::END_GRANT, 200_001, EPOCH, 0);
         h.aux = APP as u64;
         self.send(h, &[]);
+    }
+    /// The held COMMIT reaches the service after all.
+    fn deliver(&mut self) -> i32 {
+        let (body, app) = (self.held.unwrap(), Binding::Object(APP));
+        let reply = self
+            .service
+            .handle_for_bound(0, 1, app, &body, &mut self.disk);
+        wire::header(&reply).status
+    }
+    fn remove(&mut self, object: u64) {
+        for operation in [wire::DELETE, wire::PURGE] {
+            let revision = self.service.table().entries[object as usize].revision;
+            let mut h = wire::Header::new(operation, 400_000 + revision, EPOCH, object);
+            h.revision = revision;
+            self.send(h, &[]);
+        }
     }
     fn stored(&mut self) -> Vec<u8> {
         let mut files = Client::new(self, EPOCH, 300_000);
@@ -124,6 +145,7 @@ impl Transport for Port {
         let read = wire::header(&body).operation == wire::READ;
         host.sent.push(wire::header(&body).operation);
         if commit && host.lose == Lose::CommitRequest {
+            host.held = Some(body);
             return Ok(());
         }
         let app = Binding::Object(APP);
@@ -182,6 +204,7 @@ fn granted(content: &[u8], write: bool) -> (Rc<RefCell<Host>>, Sheets) {
         replies: VecDeque::new(),
         sent: Vec::new(),
         lose: Lose::Nothing,
+        held: None,
     };
     host.save(FILE, content);
     host.grant(FILE, 1, write);
@@ -564,6 +587,35 @@ fn an_unknown_save_result_is_read_before_anything_is_said() {
     }
 }
 
+/// Why init renews a right only through a new GRANT of Files.
+#[test]
+fn a_held_commit_is_refused_after_the_new_grant() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    host.borrow_mut().lose = Lose::CommitRequest;
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Uncertain));
+    host.borrow_mut().lose = Lose::Nothing;
+    host.borrow_mut().grant(FILE, 1, true);
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, 1, true);
+    // Sheets said "not saved", and that stays true.
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+    // Nor does it end a later save early.
+    start_save(&mut sheets);
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    sheets.step();
+    assert_eq!(host.borrow_mut().deliver(), Status::Access as i32);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+}
+
 #[test]
 fn a_lost_connection_does_not_stop_the_next_file() {
     let (host, mut sheets) = opened(TABLE);
@@ -661,6 +713,26 @@ fn new_endpoints_during_a_save_drop_the_close_that_waited_for_it() {
     finish_save(&mut sheets);
     assert_eq!(sheets.notice(), Some(Notice::Saved));
     assert!(sheets.is_open());
+}
+
+/// STAT cannot tell the two files apart by `created`: that stamp belongs to the
+/// number and stays. The revision never goes back, so it does.
+#[test]
+fn a_new_file_with_the_same_number_is_a_conflict() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    let created = host.borrow().service.table().entries[FILE as usize].created;
+    host.borrow_mut().remove(FILE);
+    let revision = host.borrow_mut().save(FILE, FROM_FILES);
+    let entry = host.borrow().service.table().entries[FILE as usize];
+    assert_eq!((entry.created, entry.revision), (created, revision));
+    host.borrow_mut().grant(FILE, revision, true);
+    sheets.connect(channel(&host)).unwrap();
+    sheets.open(FILE, revision, true);
+    assert_eq!(sheets.ask(), Some(Ask::Conflict));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    assert!(!sheets.can_save());
+    assert_eq!(host.borrow_mut().stored(), FROM_FILES);
 }
 
 #[test]
