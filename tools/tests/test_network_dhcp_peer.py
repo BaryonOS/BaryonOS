@@ -872,6 +872,7 @@ class BuildSourceFingerprintTest(unittest.TestCase):
                 patch.object(self.builder, "run_logged", side_effect=lambda *_, **__: self.calls.append("compile")), \
                 patch.object(self.builder, "BUILD", build), \
                 patch.object(self.builder, "sha256", return_value="0" * 64), \
+                patch.object(Path, "read_bytes", return_value=b""), \
                 patch.object(self.builder, "inspect_pe", return_value={}), \
                 patch.object(self.builder, "inspect_elf", return_value={"segments": []}), \
                 patch.object(self.builder.shutil, "copy2"), \

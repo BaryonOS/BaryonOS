@@ -372,8 +372,11 @@ With these four ingresses the service owns as many endpoints as one process may,
 so an image cannot hold document apps and the key state of protected projects;
 the build refuses it.
 
-Init ends the right of an app when it sees that the app has ended, and closes
-the volume before the power goes off. Both wait at most two seconds for an
+Init ends the right of an app when it sees that the app has ended, also of an
+app that never reported ready or does not answer, and closes the volume before
+the power goes off. While the display group is replaced init asks the service
+nothing, because that step waits for no other service
+(`SERVICE-STATE-CONTRACT.md`); the right ends directly after it. Both wait at most two seconds for an
 answer, and a failure stops nothing: the number of the ended app is never used
 again, and a confirmed save is on the disk already. The epoch is the same number
 at every start of the machine, which is enough while the service starts once
@@ -484,8 +487,8 @@ service, and the end of a right whose answer was lost
 of Files and of two document apps, on the links of 5.2. An app opens and saves
 the document it got and is refused everything else, also after the right ended
 and after Files opened another document in it. While it fills its queue without
-a pause, Files saves, init ends the right of the other app, which ended during a
-save, and init closes the volume, each within a bound. The runner then compares
+a pause, Files saves, init ends the right of the other app, which never reported
+ready and ended during a save, and init closes the volume, each within a bound. The runner then compares
 the disk with the saved versions. A restart of an app or of the volume service
 is not tested, because no image can do either yet (5.3).
 

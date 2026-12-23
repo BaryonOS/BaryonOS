@@ -38,6 +38,9 @@ mod assist;
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_silence.rs"]
+pub(super) mod silence;
 
 const INIT: usize = 0;
 const KEY: usize = 1;
@@ -182,10 +185,14 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // Includes a temporary endpoint root during construction. No budget depends on
 // reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
 // channels (two endpoints) and at most eight nodes; the settings link adds two
-// channels (window_settings.rs).
+// channels (window_settings.rs), and the project link three handles on
+// endpoints that exist by then (window_projects.rs).
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
-const GROUP_NODES: usize =
-    48 + 8 * EXTRA_APPS + 6 * SETTINGS_LINK + cfg!(feature = "test-window-session-assist") as usize;
+const GROUP_NODES: usize = 48
+    + 8 * EXTRA_APPS
+    + 6 * SETTINGS_LINK
+    + cfg!(feature = "test-window-session-assist") as usize
+    + 3 * cfg!(feature = "test-window-session-projects") as usize;
 const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
@@ -887,7 +894,14 @@ fn construct_group(s: &State) {
         put(s, COMP, 144, APP_COUNT as u64);
     }
     #[cfg(feature = "native-window-session-settings")]
-    settings::link(s, comp, r.generation);
+    {
+        // One endpoint for the messages of all services; the sender tells them apart.
+        let answers = e.create_endpoint(comp).unwrap();
+        settings::link(s, comp, answers, r.generation);
+        #[cfg(feature = "test-window-session-projects")]
+        projects::link(s, comp, answers, r.generation);
+        e.close(comp, answers).unwrap();
+    }
     #[cfg(feature = "test-window-session-assist")]
     assist::link(s, e, comp);
     for (at, value) in [
@@ -993,7 +1007,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         print_number(b"WINDOW:PRESENTATION_RETIRED:", r.generation);
         return Ok(0);
     }
-    // Init issues this phase only after both real pause acknowledgements.
+    // Init issues this phase after the pause answers, or without those that do not
+    // come in time: every living app loses its old handles here either way.
     // Requiring the prior retirement prevents a blocked old RPC from keeping
     // its caller from ever reaching the control handler.
     if !r.presentation_retired {
@@ -1058,6 +1073,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     }
     #[cfg(feature = "native-window-session-settings")]
     settings::unlink(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::unlink(s);
     close_recorded(e, init, r.compositor_control);
     close_recorded(e, init, r.compositor_process);
     for role in GROUP {
@@ -1442,6 +1459,8 @@ pub(super) fn poll(s: &mut State) {
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
+    #[cfg(feature = "native-window-session-net")]
+    silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
     #[cfg(feature = "native-window-session-apps")]
@@ -1450,6 +1469,8 @@ pub(super) fn poll(s: &mut State) {
     projects::poll(s);
     #[cfg(feature = "test-window-session-projects-end")]
     projects::fault(s);
+    #[cfg(feature = "test-window-session-projects-files-shell")]
+    projects::disturb(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
