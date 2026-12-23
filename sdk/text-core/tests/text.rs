@@ -305,9 +305,15 @@ fn only_the_last_change_can_be_taken_back() {
     document.edit(1..1, "y").unwrap();
     assert_eq!(document.undo(again).unwrap_err().1, Error::Order);
     assert_eq!(document.text(), "xy");
-    // A change of another document.
-    let (mut long, mut short) = (open(b"abcdef"), open(b""));
-    let change = long.edit(5..6, "g").unwrap();
-    short.edit(0..0, "é").unwrap();
-    assert_eq!(short.undo(change).unwrap_err().1, Error::Range);
+    // Nor a change of another document, also where it would fit: not after as many
+    // changes, and not the way forward from the first text.
+    let (mut one, mut two) = (open(b"abc"), open(b"xyz"));
+    let change = one.edit(0..1, "A").unwrap();
+    two.edit(0..1, "X").unwrap();
+    let (change, error) = two.undo(change).unwrap_err();
+    assert_eq!((error, two.text()), (Error::Order, "Xyz"));
+    let again = one.undo(change).unwrap();
+    let mut two = open(b"xyz");
+    assert_eq!(two.undo(again).unwrap_err().1, Error::Order);
+    assert_eq!(two.text(), "xyz");
 }

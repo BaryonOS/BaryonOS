@@ -12,7 +12,7 @@ asks first.
 - `Document::edit` changes one part. New line breaks take the most used ending
   of the file. Where CR and LF would come together and read as one break, one of
   them becomes CR LF. `undo` puts the same bytes back. It takes back the
-  last change only and refuses another one.
+  last change only and refuses another one, also from another document.
 - `Document::save` gives the bytes to write. It stops when bytes were unreadable
   or characters do not exist in the encoding. It counts them and names the first
   character. `Losses::Accept` writes replacements instead.

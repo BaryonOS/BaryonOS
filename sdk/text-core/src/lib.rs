@@ -5,6 +5,7 @@ extern crate alloc;
 
 use alloc::{string::String, vec::Vec};
 use core::ops::Range;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 const REPLACEMENT: char = char::REPLACEMENT_CHARACTER;
 
@@ -220,6 +221,11 @@ impl Ending {
     }
 }
 
+fn new_state() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed)
+}
+
 /// The parts between line endings, each with the ending after it. The last part has none.
 pub fn lines(text: &str) -> impl Iterator<Item = (&str, Option<Ending>)> {
     let mut rest = Some(text);
@@ -269,9 +275,8 @@ pub struct Document {
     unreadable: usize,
     /// The bytes of a file with unreadable places; other files follow from the text.
     bytes: Vec<u8>,
-    /// The number of this state of the text, and the highest one given so far.
+    /// The number of this state of the text. No other state of any document has it.
     state: u64,
-    states: u64,
 }
 
 impl Document {
@@ -298,8 +303,7 @@ impl Document {
             ending,
             unreadable,
             bytes,
-            state: 0,
-            states: 0,
+            state: new_state(),
         };
         document.ending = document.ending().0;
         Ok(document)
@@ -361,15 +365,13 @@ impl Document {
         self.replace(at, &new)
     }
 
-    /// Take back the last change that was not yet taken back; another one is refused.
+    /// Take back the last change that was not yet taken back; another one is refused,
+    /// also one of another document.
     /// The result takes back the undo.
     /// A change that could not be taken back is returned.
     pub fn undo(&mut self, change: Change) -> Result<Change, (Change, Error)> {
         if change.after != self.state {
             return Err((change, Error::Order));
-        }
-        if self.text.get(change.at.clone()).is_none() {
-            return Err((change, Error::Range)); // a change of another document
         }
         match self.replace(change.at.clone(), &change.text) {
             Ok(mut undone) => {
@@ -399,8 +401,7 @@ impl Document {
         self.text.replace_range(at.clone(), with);
         let at = at.start..at.start + with.len();
         let before = self.state;
-        self.states += 1;
-        self.state = self.states;
+        self.state = new_state();
         Ok(Change {
             at,
             text,
