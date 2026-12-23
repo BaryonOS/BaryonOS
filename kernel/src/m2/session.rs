@@ -32,6 +32,8 @@ static PREVIOUS: [AtomicU64; 5] = [const { AtomicU64::new(NONE) }; 5];
 const NONE: u64 = u64::MAX;
 /// First port of the running ICH9 TCO timer, or 0.
 static WATCHDOG: AtomicU16 = AtomicU16::new(0);
+/// The port of the watchdog while a failure must leave the machine stopped.
+static WITHHELD: AtomicU16 = AtomicU16::new(0);
 const TCO_CONTROL: u16 = 8;
 const TCO_TIME: u16 = 0x12;
 const TCO_HALT: u16 = 1 << 11;
@@ -63,7 +65,9 @@ pub fn adopt(info: &BootInfo) {
         }
     }
     // A hang must not restart a machine that a failure may not restart.
-    if handoff.watchdog != 0 && !handoff.current.exhausted() {
+    if handoff.current.exhausted() {
+        WITHHELD.store(handoff.watchdog, Relaxed);
+    } else if handoff.watchdog != 0 {
         WATCHDOG.store(handoff.watchdog, Relaxed);
         watch(SLOW_START);
     }
@@ -106,8 +110,20 @@ pub fn tick(ticks: u64) {
     if SECOND.swap(second, Relaxed) == second {
         return;
     }
+    let seconds = second.try_into().unwrap_or(u32::MAX);
     if MAPPED.load(Relaxed) {
-        write(BEAT_OFFSET, &beat(second.try_into().unwrap_or(u32::MAX)));
+        write(BEAT_OFFSET, &beat(seconds));
+    }
+    let record = current(State::Running, Code::NONE);
+    let (restarts, total) = record.counts(seconds);
+    if (restarts, total) != (record.restarts, record.total) {
+        // The loader counts the next start in the same way.
+        RESTARTS.store(restarts, Relaxed);
+        TOTAL.store(total, Relaxed);
+        let port = WITHHELD.swap(0, Relaxed);
+        if port != 0 {
+            WATCHDOG.store(port, Relaxed);
+        }
     }
     watch(HANG);
     #[cfg(feature = "test-window-session-net-failure")]
@@ -187,6 +203,7 @@ fn watch(time: u16) {
 
 /// The machine may stay off or stopped from here.
 fn unwatch() {
+    WITHHELD.store(0, Relaxed);
     let port = WATCHDOG.swap(0, Relaxed);
     if port != 0 {
         power::out16(
