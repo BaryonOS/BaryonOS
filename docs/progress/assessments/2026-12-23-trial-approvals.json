@@ -3,7 +3,7 @@
   "source_commit": "7e5e2d0527ee618e3db99440b33a04781cac9501",
   "assessment_basis": "parent_commit",
   "branch": "claude/both-approvals",
-  "task": "Approve a trial start and its confirmation with every new account",
+  "task": "Approve a trial start and its confirmation with every new account, and let the kernel compute what is signed",
   "previous_score": 49,
-  "summary": "49/100 unchanged. An account made in an ordinary start now also opens with its password in the trial start after an update, before and after the kernel confirms that trial, and when the confirmation comes in the middle of a sign-in. A trial start makes no account. Tested on the host and against a disposable software TPM, at every command and between the operations of an unlock; not yet in a real trial start in QEMU. No product image runs the sign-in service yet, and ordinary documents are not encrypted. No criterion gained evidence."
+  "summary": "49/100 unchanged. An account made in an ordinary start now also opens with its password in the trial start after an update, before and after the kernel confirms that trial, and when the confirmation comes in the middle of a sign-in. A trial start makes no account. The kernel computes what the TPM key signs and approves only these three states, only in an ordinary start. Tested on the host and against a disposable software TPM, at every command and between the operations of an unlock; not yet in a real trial start in QEMU. No product image runs the sign-in service yet, and ordinary documents are not encrypted. No criterion gained evidence."
 }

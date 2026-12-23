@@ -22,7 +22,7 @@ use nieuw_os_tpm_crb::codec::{
     refusal, Refusal, EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC,
 };
 pub use nieuw_os_tpm_crb::o2::Op;
-use nieuw_os_tpm_crb::o2::{wrapped, EPOCHS, EPOCH_FIRST, REPLY_MAX, REQUEST_MAX};
+use nieuw_os_tpm_crb::o2::{wrapped, EPOCHS, EPOCH_FIRST, PHASES, REPLY_MAX, REQUEST_MAX};
 use zeroize::Zeroizing;
 
 const _: () = assert!(
@@ -30,6 +30,15 @@ const _: () = assert!(
         && *EPOCH_INDICES.end() == EPOCH_FIRST + EPOCHS as u32 - 1
         && EPOCHS as usize == crate::wire::MAX_ACCOUNTS
 );
+/// The kernel signs for exactly the branches of the records, in their order.
+const _: () = {
+    assert!(PHASES.len() == Branch::ALL.len());
+    let (mut at, mut byte) = (0, 0);
+    while at < PHASES.len() {
+        assert!(PHASES[at][byte] == Branch::ALL[at].pcr13()[byte]);
+        (at, byte) = (at + (byte + 1) / 32, (byte + 1) % 32);
+    }
+};
 
 /// `U`, the 32-byte secret of an account's keys.
 pub type Secret = Zeroizing<[u8; KEY_BYTES]>;
@@ -180,18 +189,6 @@ impl<T: Tpm> EpochCounter for Epoch<'_, T> {
     }
 }
 
-fn sign(
-    tpm: &mut impl Tpm,
-    auth: &Secret,
-    digest: &[u8; 32],
-    pak: (&[u8], &[u8]),
-) -> Result<([u8; 32], [u8; 32]), Fault> {
-    let mut request = Request::new();
-    request.put(&auth[..]).put(digest).wrapped(pak.0, pak.1);
-    let reply = run(tpm, Op::Approve, &request)?;
-    Ok((array(&reply[..]), array(&reply[32..])))
-}
-
 /// PCR 7 and PCR 13.
 fn pcrs(tpm: &mut impl Tpm) -> Result<([u8; 32], [u8; 32]), Fault> {
     let reply = run(tpm, Op::Pcrs, &Request::new())?;
@@ -279,33 +276,40 @@ pub fn enrol(
     let (blob_public, blob_private) = area::<SEALED_PUBLIC, _>(&reply)?;
     let srk_name = array(&reply[wrapped(SEALED_PUBLIC)..]);
 
-    let pak = (pak_public.as_slice(), pak_private.as_slice());
-    let (tss_seq, tss_digest) = (0, [0; 32]);
-    let digest = o2::mark_hash(account, tss_seq, &tss_digest, bound);
-    let mark = sign(tpm, &pak_auth, &digest, pak)?;
+    // The kernel computes what the PAK signs, from the counter and PCR 7 of now.
+    let (tss_seq, tss_digest) = (0u64, [0; 32]);
+    let mut request = Request::new();
+    request
+        .put(&pak_auth[..])
+        .put(&account.to_le_bytes())
+        .put(&tss_seq.to_le_bytes())
+        .put(&tss_digest)
+        .wrapped(pak_public.as_slice(), pak_private.as_slice())
+        .put(&[number]);
+    let mark = run(tpm, Op::Mark, &request)?;
     // The state is read last, so the approvals name the state after all of the
     // enrolment.
     let (pcr7, pcr13) = pcrs(tpm)?;
     if pcr13 != CLOSED {
         return Err(Error::NotApproved);
     }
-    let mut approve = |branch: Branch| {
-        let approved_policy = policy::approved(&pcr7, &branch.pcr13(), &epoch_name, bound);
-        let digest = o2::a_hash(&approved_policy, GENERATION);
-        let (r, s) = sign(tpm, &pak_auth, &digest, pak)?;
-        Ok::<_, Fault>(Approval {
-            branch,
-            generation: GENERATION,
-            bound,
-            pcr7,
-            approved_policy,
-            r,
-            s,
-        })
-    };
     // Always all (item 2): after an update the first start is a trial.
-    let [closed, open, confirmed] = Branch::ALL.map(&mut approve);
-    let approvals = Approvals::new(&[closed?, open?, confirmed?])?;
+    let mut request = Request::new();
+    request
+        .put(&pak_auth[..])
+        .put(&GENERATION.to_le_bytes())
+        .wrapped(pak_public.as_slice(), pak_private.as_slice())
+        .put(&[number]);
+    let signed = run(tpm, Op::Approve, &request)?;
+    let approvals = Approvals::new(&Branch::ALL.map(|branch| Approval {
+        branch,
+        generation: GENERATION,
+        bound,
+        pcr7,
+        approved_policy: policy::approved(&pcr7, &branch.pcr13(), &epoch_name, bound),
+        r: array(&signed[64 * branch as usize..]),
+        s: array(&signed[64 * branch as usize + 32..]),
+    }))?;
 
     let mut set = Set {
         records: [[0; RECORD_MAX]; 4],
@@ -348,8 +352,8 @@ pub fn enrol(
             tss_seq,
             tss_digest,
             c_m: bound,
-            r: mark.0,
-            s: mark.1,
+            r: array(&mark[..]),
+            s: array(&mark[32..]),
         },
         set_digests: digests,
     })?;

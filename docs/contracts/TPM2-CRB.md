@@ -291,13 +291,13 @@ are in `docs/verification/o2-vtpm-codec-20261210/` (TEST evidence only).
 
 ### O2 operations (`src/o2.rs`)
 
-`o2::Exchange` composes the nine typed operations of
+`o2::Exchange` composes the ten typed operations of
 [ADR-O2-RECOVERY-20261210](../decisions/ADR-O2-RECOVERY-20261210.md) item 7:
 PCR read, create PAK, create EAO, define, advance and read the epoch, seal,
-approve and unseal. The caller supplies only the data of an operation. Command
+approve, unseal and mark. The caller supplies only the data of an operation. Command
 codes, order, handles, templates and the PCR selection are fixed. The epoch
 indices are `0x0100_B320` to `0x0100_B327`, one for each account. The last byte of
-a `DefineEpoch`, `EpochAdvance`, `EpochRead` or `Unseal` request is the number of
+a `DefineEpoch`, `EpochAdvance`, `EpochRead`, `Approve`, `Unseal` or `Mark` request is the number of
 the index, 0 to 7; any other value is refused before the first command. An exchange ends with no object or session of its own
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
@@ -305,6 +305,21 @@ for what is loaded, which the caller still sends. A command that cannot be
 encoded is an error from `command`: the caller then calls `abort`. The
 caller's command and response buffers hold authValues and `U` in clear; the
 caller erases them.
+
+The PAK signs only a digest that the exchange computes itself, in software, so no
+operation takes a digest:
+
+- `Approve` takes the generation of the blob and signs three approvals in one reply,
+  for PCR 13 = `P_CLOSED`, `P_OPEN` and `P_CONFIRMED` (the constants `PHASES`). The
+  exchange reads PCR 7, PCR 13 and the counter and name of the epoch index in the same
+  program. Unless PCR 13 is `P_CLOSED`, it ends before it loads the PAK.
+- `Mark` takes the account, the sequence number and the TSS digest, and signs the
+  statement of the mark with the counter that the exchange read.
+
+The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An approval
+for a later epoch or a later PCR 7 has no operation yet. The exchange does not check that
+the generation is that of a stored blob. In an exchange authorized by the principal, the
+principal checks the digest of each `Sign` before it authorizes it.
 
 An object or session that nothing can flush would stay loaded until a TPM reset,
 and three of them end the service. The caller therefore gives the TPM up when a
@@ -406,7 +421,7 @@ Three more limits must be resolved before a release uses these operations:
 
 ### Exchange authorized by the principal (`Exchange::keyed`)
 
-The same nine operations, but the kernel holds no authValue and no `U`. The
+The same ten operations, but the kernel holds no authValue and no `U`. The
 principal computes them with `crates/tpm-session`; the kernel keeps the fixed
 program, templates and handles. No product code and no kernel profile uses this
 yet: the system call is a later change.
@@ -568,7 +583,7 @@ write policy is `PolicySecret(EAO)` followed by
 in clear (TEST/vTPM only, like `Unseal`). Host tests in
 `drivers/tpm-crb/tests/recovery.rs`; the swtpm round trip, including PolicyNV
 during lockout and the PolicyAuthorize chain with a host-hashed aHash (B:
-`approvedPolicy` and `aHash` are computed on the host, no `TPM2_Hash`), is in
+`approvedPolicy` and `aHash` are computed in software, no `TPM2_Hash`), is in
 `docs/verification/o2-recovery-codec-20261210/`.
 
 ### Salted session codecs (REL-05 step S3b)

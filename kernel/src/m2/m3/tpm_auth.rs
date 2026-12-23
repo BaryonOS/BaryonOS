@@ -27,6 +27,7 @@ const _: () = assert!(
         && !enrols(Op::EpochRead as u64)
         && !enrols(Op::Approve as u64)
         && !enrols(Op::Unseal as u64)
+        && !enrols(Op::Mark as u64)
 );
 /// Only the TEST profile launches AUTH with the enrolment right.
 const ENROL: bool = cfg!(feature = "test-window-session-auth-tpm");

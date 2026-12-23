@@ -786,6 +786,22 @@ healthy trial the kernel extends `SEAL` into PCR 13
 - An enrolment runs only at `P_CLOSED`. A trial start makes no account, also after its
   confirmation.
 
+**Amendment of 23 December 2026: the kernel computes what the PAK signs.** Decided by the
+integrator in [#1741](https://github.com/BaryonOS/BaryonOS/issues/1741).
+
+- **Items 2 and 7:** the kernel, not the auth service, computes `approvedPolicy`, `aHash`
+  and the digest of the mark, with `sha2 =0.10.9` (the version and software backend that
+  the kernel already contains). No operation of the capability signs a digest of its caller.
+- `Approve` signs for the three constants above, only while PCR 13 is `P_CLOSED`, with
+  the PCR 7, the index name and the counter that the kernel read in the same operation.
+  The service supplies the generation. A separate operation `Mark` signs the mark, with
+  the counter that the kernel read.
+- This protects against a faulty or compromised auth service that asks for an approval of
+  another system state. It does not protect against a compromised kernel or against raw
+  access to the TPM by someone who has the secret of the PAK.
+- An approval for the next epoch or for a later PCR 7 (items 4 and 5) cannot be made with
+  `Approve`. The change that builds those transitions needs its own bounded operation.
+
 **Rollback:** revert this file. O2 then falls back to item 3 of the O2
 decision (a fixed `PolicyOR` over PCR {7, 13} with `PolicyAuthValue`) without
 recovery. A PCR 7 change then means data loss for domain 1. The FR-S02 row

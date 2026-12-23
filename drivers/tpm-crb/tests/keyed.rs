@@ -4,7 +4,7 @@
 use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, MAX_COMMAND};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
 
-const OPS: [Op; 9] = [
+const OPS: [Op; 10] = [
     Op::Pcrs,
     Op::CreatePak,
     Op::CreateEao,
@@ -14,17 +14,19 @@ const OPS: [Op; 9] = [
     Op::Seal,
     Op::Approve,
     Op::Unseal,
+    Op::Mark,
 ];
 const RETRY: u32 = 0x922;
 
 /// These ask again right after the start of the session; the others first send
 /// commands that need no authorization.
-const ASK_AGAIN: [Op; 5] = [
+const ASK_AGAIN: [Op; 6] = [
     Op::Pcrs,
     Op::CreatePak,
     Op::CreateEao,
     Op::DefineEpoch,
     Op::Seal,
+    Op::Approve,
 ];
 
 /// The answers to `CreatePrimary` of the endorsement key and `StartAuthSession`,

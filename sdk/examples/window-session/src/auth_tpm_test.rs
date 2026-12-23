@@ -139,7 +139,7 @@ pub fn run() {
     // No such operation, and no such epoch index.
     case(
         4,
-        unknown(10, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]),
+        unknown(Op::Mark as u64 + 1, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]),
     );
     let first = native::auth_tpm_submit(Op::Pcrs as u64, &[]);
     let second = submit(Op::Pcrs as u64, &[]);

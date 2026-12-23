@@ -12,10 +12,10 @@ use auth_core::wire::{self, Method, Snapshot, SIZE};
 use auth_core::{delay_secs, State, MAX_DELAY_SECS, OFFER_SECS};
 use auth_service::{AuthService, Machine, Place, Presence, Records, Screen, Session, StoreError};
 use auth_service::{Turn, PLACE_MAX};
-use keyring_core::o2::policy;
 use keyring_core::o2::records::Branch;
+use keyring_core::o2::{self, policy};
 use nieuw_os_tpm_crb::codec::{EAO_PUBLIC, MAX_PRIVATE, PAK_PUBLIC, SEALED_PUBLIC};
-use nieuw_os_tpm_crb::o2::wrapped;
+use nieuw_os_tpm_crb::o2::{wrapped, PHASES};
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -368,12 +368,22 @@ impl Tpm for Model {
                 );
                 reply[wrapped(SEALED_PUBLIC) + 1] = 0x0B;
             }
-            Op::Approve => {
-                if request[64 + PAK_PUBLIC + 2..][..32] != *auth {
+            Op::Approve | Op::Mark => {
+                let pak = request.len() - 1 - MAX_PRIVATE;
+                if request[pak..][..32] != *auth {
                     return Err(AUTH_FAIL);
                 }
-                reply[..32].copy_from_slice(&digest(&[auth, &request[32..64]]));
-                reply[32..].fill(1);
+                let (counter, name) = self.epoch(number)?;
+                if op == Op::Approve && self.pcr13() != PHASES[0] {
+                    return Err(Fault::Unavailable);
+                }
+                let generation = u32::from_le_bytes(request[32..36].try_into().unwrap());
+                for (signature, pcr13) in reply.chunks_mut(64).zip(PHASES) {
+                    let policy = policy::approved(&[0; 32], &pcr13, &name, counter);
+                    let signed = o2::a_hash(&policy, generation);
+                    signature[..32].copy_from_slice(&digest(&[auth, &signed]));
+                    signature[32..].fill(1);
+                }
             }
             Op::Unseal => {
                 let sealed = request.len() - 1 - wrapped(SEALED_PUBLIC);
