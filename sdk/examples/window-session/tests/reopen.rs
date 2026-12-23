@@ -221,10 +221,17 @@ fn a_lock_wins_and_the_window_waits_behind_it() {
     desk.scene.ask_open(1);
     desk.request().unwrap();
     desk.scene.shell.lock();
-    assert_eq!(desk.request(), Some([22, 255]));
-    assert_eq!(desk.request(), None);
     assert!(desk.reopen(1, EPOCH));
     assert_eq!(desk.scene.shell.page(), Page::Lock);
+    // A lock that came first: nothing started, and nobody is told that it failed.
+    let mut held = Desk::new(1);
+    held.close(1);
+    held.scene.ask_open(1);
+    held.request().unwrap();
+    held.scene.shell.lock();
+    held.scene.open_refused(1, 1, &mut held.damage);
+    assert!(!held.scene.is_starting(1));
+    assert_eq!(held.scene.shell.notice(), "");
     // Its first picture counts for the next sign-in, as after a start.
     for _ in 0..3 {
         desk.press(PhysicalKey::Enter);

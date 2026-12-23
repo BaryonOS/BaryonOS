@@ -397,12 +397,11 @@ fn run() -> ! {
                 sizes.ask(slot, may, || send_once(boot.apps[slot], &[APP_RESIZE]));
                 continue;
             }
-            let asks = index == Some(boot.app_count) && m.tag() == CONTROL;
-            if starts::withdrawal(asks, m.payload()) {
-                starts.withdraw();
-                continue;
-            }
-            if let Some(slot) = starts::request(asks, m.payload(), boot.app_count) {
+            if let Some(slot) = starts::request(
+                index == Some(boot.app_count) && m.tag() == CONTROL,
+                m.payload(),
+                boot.app_count,
+            ) {
                 let may = running && !recovering && !stopping && gone & reported & 1 << slot != 0;
                 starts.ask(slot, may, tick());
                 continue;

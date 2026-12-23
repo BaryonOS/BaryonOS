@@ -116,12 +116,11 @@ picture. Issue #1758 tracks the parts that are not built yet.
 | Message on CONTROL | From, to | Meaning |
 |---|---|---|
 | `22, slot` | compositor, init | a person wants this ended app again |
-| `22, 255` | compositor, init | the session was locked: drop every request that did not start an app yet |
 | `23, slot, outcome` | init, compositor | 0 it runs, 1 it did not work, 2 it started too often |
 
-Init keeps at most one request for an app, for at most 2 seconds, and starts one app at
+Init keeps at most one request for an app, for at most 5 seconds, and starts one app at
 most three times in 60 seconds. It ends the right of the old process on its document
-first. A replaced display gets no answer to a question of the old one.
+first. The kernel starts no app while the session is locked or locks. A replaced display gets no answer to a question of the old one.
 
 **The new process for a running compositor.** The kernel fills one record of 64 bytes
 at 752 on the startup page of the compositor before the call of init returns: the

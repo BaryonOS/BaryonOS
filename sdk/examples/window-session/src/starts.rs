@@ -1,7 +1,7 @@
 //! Starting an app that ended, for init. Only a request of the compositor starts one:
 //! an app that stops by itself never starts by itself.
 use crate::{
-    app_exit::{OPEN_ANSWER, OPEN_REQUEST, OPEN_WITHDRAW},
+    app_exit::{OPEN_ANSWER, OPEN_REQUEST},
     apps::MAX_APPS,
 };
 
@@ -9,7 +9,7 @@ use crate::{
 pub const STARTS: usize = 3;
 pub const WINDOW_TICKS: u64 = 60 * 100;
 /// The kernel may need time to take the old process down. Then the start has failed.
-pub const START_TICKS: u64 = 2 * 100;
+pub const START_TICKS: u64 = 5 * 100;
 
 const STARTED: u8 = 0;
 const FAILED: u8 = 1;
@@ -25,11 +25,6 @@ pub fn request(from_compositor: bool, payload: &[u8], apps: usize) -> Option<usi
     }
 }
 
-/// Whether the compositor withdraws its requests.
-pub fn withdrawal(from_compositor: bool, payload: &[u8]) -> bool {
-    from_compositor && payload == [OPEN_REQUEST, OPEN_WITHDRAW]
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 struct Slot {
     asked: Option<u64>,
@@ -38,11 +33,15 @@ struct Slot {
     at: [Option<u64>; STARTS],
 }
 #[derive(Debug, Default)]
-pub struct Starts([Slot; MAX_APPS]);
+pub struct Starts {
+    slots: [Slot; MAX_APPS],
+    /// Whose turn it is: an app that has to wait holds up no other.
+    turn: usize,
+}
 impl Starts {
     /// `may`: the app has ended, the compositor knows it, and the session goes on.
     pub fn ask(&mut self, slot: usize, may: bool, now: u64) {
-        let state = &mut self.0[slot];
+        let state = &mut self.slots[slot];
         if state.asked.is_some() {
             return;
         }
@@ -56,28 +55,25 @@ impl Starts {
             }
         }
     }
-    /// The session was locked: what did not start yet does not start.
-    pub fn withdraw(&mut self) {
-        while let Some(slot) = self.due() {
-            self.finish(slot, None);
-        }
-    }
     /// The next app to start.
     pub fn due(&self) -> Option<usize> {
-        self.0.iter().position(|slot| slot.asked.is_some())
+        (0..MAX_APPS)
+            .map(|n| (self.turn + n) % MAX_APPS)
+            .find(|&slot| self.slots[slot].asked.is_some())
     }
     /// The kernel cannot start it yet. After `START_TICKS` the start has failed.
     pub fn wait(&mut self, slot: usize, now: u64) {
-        let late = self.0[slot]
+        let late = self.slots[slot]
             .asked
             .is_some_and(|at| now.saturating_sub(at) >= START_TICKS);
         if late {
             self.finish(slot, None);
         }
+        self.turn = slot + 1;
     }
     /// The start is over; `at` is its time when it worked.
     pub fn finish(&mut self, slot: usize, at: Option<u64>) {
-        let state = &mut self.0[slot];
+        let state = &mut self.slots[slot];
         state.asked = None;
         state.owed = Some(if at.is_some() { STARTED } else { FAILED });
         if at.is_some() {
@@ -87,13 +83,13 @@ impl Starts {
     }
     /// The display was replaced: its requests and their answers are void. The limit stays.
     pub fn clear(&mut self) {
-        for slot in &mut self.0 {
+        for slot in &mut self.slots {
             (slot.asked, slot.owed) = (None, None);
         }
     }
     /// Tries each answer once; a full queue is tried again later.
     pub fn send(&mut self, mut send: impl FnMut(&[u8]) -> bool) {
-        for (index, slot) in self.0.iter_mut().enumerate() {
+        for (index, slot) in self.slots.iter_mut().enumerate() {
             if slot
                 .owed
                 .is_some_and(|outcome| send(&[OPEN_ANSWER, index as u8, outcome]))
@@ -158,18 +154,17 @@ mod tests {
     }
 
     #[test]
-    fn a_lock_withdraws_what_did_not_start_yet() {
-        assert!(withdrawal(true, &[22, 255]) && !withdrawal(false, &[22, 255]));
-        assert!(!withdrawal(true, &[22, 1]));
-        assert_eq!(request(true, &[22, 255], MAX_APPS), None);
+    fn an_app_that_has_to_wait_holds_up_no_other() {
         let mut starts = Starts::default();
         starts.ask(0, true, 1);
         starts.ask(1, true, 1);
-        starts.finish(0, Some(2));
-        starts.withdraw();
+        starts.wait(0, 2);
+        assert_eq!(starts.due(), Some(1));
+        starts.finish(1, Some(3));
+        assert_eq!(starts.due(), Some(0));
+        starts.wait(0, 1 + START_TICKS);
         assert_eq!(starts.due(), None);
-        // The one that did start is told as it is.
-        assert_eq!(answers(&mut starts), [[23, 0, 0], [23, 1, 1]]);
+        assert_eq!(answers(&mut starts), [[23, 0, 1], [23, 1, 0]]);
     }
 
     #[test]

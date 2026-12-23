@@ -3,7 +3,7 @@
 //! The compositor names a slot and nothing else. Init decides whether the app may
 //! start, and the kernel gives it the same image and rights as before.
 use super::*;
-use crate::app_exit::{OPEN_REQUEST, OPEN_WITHDRAW};
+use crate::app_exit::OPEN_REQUEST;
 use crate::shell::{Page, Run};
 use nieuw_os_surface_protocol::RESIZE_EPOCH;
 
@@ -31,12 +31,6 @@ impl Scene {
     }
     /// The request for init, once. The room for the window is kept until the answer.
     pub fn take_open_request(&mut self, damage: &mut Damage) -> Option<[u8; 2]> {
-        // After a lock no app starts: init drops what it still holds, and answers that.
-        let withdraw = self.shell.signs_in() && self.shell.run.contains(&Run::Starting);
-        if withdraw && !core::mem::replace(&mut self.open_withdrawn, true) {
-            self.open_request = None;
-            return Some([OPEN_REQUEST, OPEN_WITHDRAW]);
-        }
         let index = self.open_request.take()?;
         if index >= self.active_count
             || self.shell.signs_in()
@@ -44,7 +38,6 @@ impl Scene {
         {
             return None;
         }
-        self.open_withdrawn = false;
         self.mark_leaves(damage);
         let room = self.reserve_start(index);
         let run = if room { Run::Starting } else { Run::NoRoom };
@@ -55,10 +48,13 @@ impl Scene {
     pub fn is_starting(&self, index: usize) -> bool {
         index < self.active_count && self.shell.run[index] == Run::Starting
     }
-    /// Init did not start the app: 1 it did not work, 2 it started too often.
+    /// Init did not start the app: 1 it did not work, 2 it started too often. The kernel
+    /// starts nothing during a lock; that is no failure to report after the sign-in.
     pub fn open_refused(&mut self, index: usize, outcome: u8, damage: &mut Damage) {
         if self.is_starting(index) {
-            let run = if outcome == 2 {
+            let run = if self.shell.signs_in() {
+                Run::Ended
+            } else if outcome == 2 {
                 Run::TooOften
             } else {
                 Run::NotStarted
