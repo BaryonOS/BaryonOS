@@ -191,7 +191,7 @@ account name of 1 to 32 bytes of UTF-8; methods Password and LocalPin.
 **One account for now.** The wire has room for 8 accounts, listed 5 at a time.
 Each account has its own epoch index in the TPM, so a second enrolment leaves the
 first account able to open with its own password. The record store has room for one
-account. Until it has more, the service refuses an enrolment when any record of an
+account. Until it has more, the service must refuse an enrolment when any record of an
 account exists, and the screen offers no way to add one.
 
 Every state has a name and a role for assistive technology, works with the

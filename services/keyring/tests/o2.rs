@@ -357,7 +357,16 @@ fn a_state_has_one_encoding_of_its_name_and_the_first_version_is_refused() {
     }
     assert_eq!(Name::new(b""), None);
     assert_eq!(Name::new(&[b'n'; NAME_MAX + 1]), None);
-    assert_eq!(Name::new(&[0xFF]), None);
+    for name in [
+        &b"\xFF"[..],
+        b"a\0",
+        b"\0",
+        b"a\n",
+        b"\x7Fa",
+        "\u{85}".as_bytes(),
+    ] {
+        assert_eq!(Name::new(name), None, "{name:?}");
+    }
 }
 
 type Accepts = fn(&[u8]) -> bool;

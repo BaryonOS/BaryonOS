@@ -390,9 +390,10 @@ cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-non
 Three more limits must be resolved before a release uses these operations:
 
 - **Room for more accounts.** Each account has its own epoch index, but the
-  record store holds the sets of one account. The service refuses a second
-  account until that store has room for it, and refuses every enrolment while a
-  stored side cannot be read. The lockout counter of the TPM stays common to all
+  record store holds the sets of one account. The service loop, which does not
+  exist yet, must refuse a second account until that store has room for it, and
+  every enrolment while a stored side cannot be read. The core in
+  `services/auth` does neither. The lockout counter of the TPM stays common to all
   accounts: wrong secrets for one account delay the others too.
 - **Empty owner password.** `CreateSrk`, define and undefine use it. After the
   M1-HAUTH provisioning, which only TEST loaders contain, both enrolment and

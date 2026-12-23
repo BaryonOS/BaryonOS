@@ -47,7 +47,8 @@ impl<const N: usize> Blob<N> {
     }
 }
 
-/// The display name of an account, 1..=[`NAME_MAX`] UTF-8 bytes.
+/// The display name of an account, 1..=[`NAME_MAX`] UTF-8 bytes without control
+/// characters. A NUL would be the same text as the zeros after a shorter name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name {
     len: u8,
@@ -57,7 +58,8 @@ pub struct Name {
 
 impl Name {
     pub fn new(name: &[u8]) -> Option<Self> {
-        if name.is_empty() || name.len() > NAME_MAX || core::str::from_utf8(name).is_err() {
+        let text = core::str::from_utf8(name).ok()?;
+        if name.is_empty() || name.len() > NAME_MAX || text.chars().any(char::is_control) {
             return None;
         }
         let mut bytes = [0; NAME_MAX];

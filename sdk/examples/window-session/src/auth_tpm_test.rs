@@ -141,7 +141,10 @@ pub fn run() {
     );
     let unknown = |op, request: &[u8]| submit(op, request) == Some(Call::Kernel(-1));
     // No such operation, and no such epoch index.
-    case(4, unknown(10, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]));
+    case(
+        4,
+        unknown(10, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]),
+    );
     let first = native::auth_tpm_submit(Op::Pcrs as u64, &[]);
     let second = submit(Op::Pcrs as u64, &[]);
     let mut reply = [0; Op::Pcrs.reply_len()];
