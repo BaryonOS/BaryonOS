@@ -93,6 +93,16 @@ struct RelayStore {
     init: u64,
 }
 
+/// Relay mode: commits go to init, and no domain request is served without the
+/// secret. Where init itself is the administrative caller (test profiles) it
+/// supplies the secret. Any other caller is the sign-in service, and its one
+/// `opening` decides about this instance; init then never sees the secret.
+struct Relay {
+    store: RelayStore,
+    held: Option<HeldSecret>,
+    opening: Option<wire::Opening>,
+}
+
 fn bump(at: u64) {
     support::put(at, support::word(at).saturating_add(1));
 }
@@ -186,7 +196,7 @@ impl KeyStateStore for RelayStore {
 
 /// Relay configuration from the startup page. Any partial, overlapping or
 /// unsupported combination stops the service before it serves anything.
-fn relay_store(admin: Option<&AdminIngress>, random: bool) -> Option<RelayStore> {
+fn relay(admin: Option<&AdminIngress>, random: bool) -> Option<Relay> {
     let words = [
         support::word(RELAY_COMMIT_SEND),
         support::word(RELAY_REPLY_RECEIVE),
@@ -204,17 +214,22 @@ fn relay_store(admin: Option<&AdminIngress>, random: bool) -> Option<RelayStore>
         || words[0] == words[1]
         || others.contains(&words[0])
         || others.contains(&words[1])
-        || words[2] != admin.caller
+        || words[2] == support::word(160)
+        || words[2] == support::word(176)
         || native::monotonic_ticks().is_err()
     {
         startup_error(12);
     }
     let send = Handle::from_raw(words[0]).unwrap_or_else(|_| startup_error(12));
     let receive = Handle::from_raw(words[1]).unwrap_or_else(|_| startup_error(12));
-    Some(RelayStore {
-        send: SendEndpoint::from_handle(send),
-        receive: ReceiveEndpoint::from_handle(receive),
-        init: words[2],
+    Some(Relay {
+        store: RelayStore {
+            send: SendEndpoint::from_handle(send),
+            receive: ReceiveEndpoint::from_handle(receive),
+            init: words[2],
+        },
+        held: None,
+        opening: (words[2] != admin.caller).then(|| wire::Opening::new(admin.caller)),
     })
 }
 
@@ -442,7 +457,7 @@ fn poll_admin(
     service: &mut Service,
     broker: &mut Broker,
     ingress: &mut AdminIngress,
-    held: Option<&mut Option<HeldSecret>>,
+    relay: Option<&mut Relay>,
 ) {
     let message = match native::receive(ingress.receive) {
         Ok(message) => message,
@@ -471,8 +486,36 @@ fn poll_admin(
         return;
     };
     let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
-    if let Some(held) = held {
-        // Relay mode: one SUPPLY_SECRET per instance; every other opcode,
+    if let Some(relay) = relay {
+        if let Some(opening) = &mut relay.opening {
+            let Some((reply, held)) = opening.receive(
+                message.sender(),
+                &header,
+                body,
+                service,
+                broker,
+                &RELAY_VOLUME,
+                &mut relay.store,
+            ) else {
+                return;
+            };
+            if Header::decode(&reply).is_some_and(|sent| sent.status == Status::Ok.code()) {
+                support::put(EV_SECRET_SUPPLIED, 1);
+            } else {
+                bump(EV_SECRET_REFUSED);
+                ingress.denied = ingress.denied.saturating_add(1);
+            }
+            // A refused later message must not close an open instance.
+            if held.is_some() {
+                relay.held = held;
+            }
+            evidence(service);
+            admin_evidence(ingress);
+            send(ingress.reply, &reply);
+            return;
+        }
+        let held = &mut relay.held;
+        // Init as the caller: one SUPPLY_SECRET per instance; every other opcode,
         // including EXPORT/RESTORE_PERSISTENT, is refused without dispatch.
         let accepted = if header.op == wire::SUPPLY_SECRET && held.is_none() {
             wire::decode_supply_secret(&header, body)
@@ -702,8 +745,7 @@ fn main() -> ! {
     };
     let mut random = random_ingress(&ingress, reply_to);
     let mut admin = admin_ingress(&ingress, reply_to);
-    let mut relay = relay_store(admin.as_ref(), random.is_some());
-    let mut held: Option<HeldSecret> = None;
+    let mut relay = relay(admin.as_ref(), random.is_some());
     // The administrative and RANDOM ingresses never share an endpoint handle.
     if let (Some(admin), Some(random)) = (&admin, &random) {
         let admin_handles = [admin.receive.handle(), admin.reply.handle()];
@@ -737,10 +779,10 @@ fn main() -> ! {
         if support::word(960) == 1 {
             native::exit(0);
         }
-        // Relay: no domain receive until init supplied the secret.
-        if relay.is_some() && held.is_none() {
+        // Relay: no domain receive without the secret.
+        if relay.as_ref().is_some_and(|relay| relay.held.is_none()) {
             if let Some(ingress) = &mut admin {
-                poll_admin(&mut service, &mut broker, ingress, Some(&mut held));
+                poll_admin(&mut service, &mut broker, ingress, relay.as_mut());
             }
             tick();
             let _ = native::yield_now();
@@ -776,8 +818,8 @@ fn main() -> ! {
                 continue;
             };
             let body = &message.payload()[wire::HEADER..wire::HEADER + usize::from(header.length)];
-            let reply = if let Some(store) = &mut relay {
-                let Some(secret) = &held else {
+            let reply = if let Some(Relay { store, held, .. }) = &mut relay {
+                let Some(secret) = held else {
                     startup_error(12);
                 };
                 let mut durable = wire::Durable {
@@ -803,12 +845,7 @@ fn main() -> ! {
             poll_random(&mut service, &mut broker, ingress);
         }
         if let Some(ingress) = &mut admin {
-            let relay_held = if relay.is_some() {
-                Some(&mut held)
-            } else {
-                None
-            };
-            poll_admin(&mut service, &mut broker, ingress, relay_held);
+            poll_admin(&mut service, &mut broker, ingress, relay.as_mut());
         }
         // A waiting RANDOM reply is retried by polling, not by a receive event.
         let retry = random.as_ref().is_some_and(|ingress| ingress.has_pending);
