@@ -64,18 +64,18 @@ SESSION_LINE = re.compile(rb"^SESSION:(.*)$", re.MULTILINE)
 SKIPPED_A = "BOOT:SLOT:A:SKIPPED:RESTART_LIMIT"
 # A panic, an exception in the kernel, a reported failure, and a hang that only the watchdog ends.
 FAILURES = [b"RESTARTS=0:TOTAL=0:PREVIOUS=NONE", b"RESTART",
-            b"RESTARTS=1:TOTAL=1:PREVIOUS=FAILED:CODE=KERNEL_PANIC:SECONDS=10", b"RESTART",
-            b"RESTARTS=2:TOTAL=2:PREVIOUS=FAILED:CODE=KERNEL_EXCEPTION:SECONDS=10", b"RESTART",
-            b"RESTARTS=3:TOTAL=3:PREVIOUS=FAILED:CODE=TEST_FAILURE:SECONDS=10"]
+            b"RESTARTS=1:TOTAL=1:PREVIOUS=FAILED:CODE=KERNEL_PANIC:SECONDS=15", b"RESTART",
+            b"RESTARTS=2:TOTAL=2:PREVIOUS=FAILED:CODE=KERNEL_EXCEPTION:SECONDS=15", b"RESTART",
+            b"RESTARTS=3:TOTAL=3:PREVIOUS=FAILED:CODE=TEST_FAILURE:SECONDS=15"]
 # Per case: the loader lines of the fifth start, what its session reports, and whether the desktop then runs.
 FAILURE_CASES = {
     "failure": ([rpb.EMPTY_B, SKIPPED_A, *CASES["recovery"][1][2:]],
-                [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10"], True),
+                [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15"], True),
     "failure-alone": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R0, rpb.EMPTY_R1, *CASES["release"][1][1:]],
-                      [b"RESTARTS=4:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10", b"STOPPED:RESTART_LIMIT"], False),
+                      [b"RESTARTS=4:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15", b"STOPPED:RESTART_LIMIT"], False),
     # The loader names every TPM class except the verified one, so exact lines without a class show a verified TPM.
     "failure-tpm": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
-                    [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10"], True),
+                    [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=15"], True),
 }
 
 
