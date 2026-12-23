@@ -9,6 +9,7 @@
 mod layout;
 #[cfg(test)]
 mod power_cuts;
+pub mod wire;
 mod write;
 
 pub use layout::{
