@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Shut down the product session from the keyboard while its data disk is absent or refuses writes.
+"""Shut down the product session from the keyboard while its data disk is absent or refuses writes,
+or its random-number device is absent.
 
-Without a disk the first request stops the session. After a refused write the first one shows
+Without one of these devices the first request stops the session. After a refused write the first one shows
 a warning and the second one goes on. The kernel reports the refused write, so no gate can take
 such a stop for a clean one."""
 from __future__ import annotations
@@ -28,9 +29,11 @@ DRIVE = "if=none,id=volume,format=raw,cache=writeback,file=volume.img"
 REFUSING = ("if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=report,file.driver=blkdebug,"
             "file.image.driver=file,file.image.filename=volume.img,"
             "file.inject-error.0.event=write_aio,file.inject-error.0.errno=5")
+RANDOM = "rng-random,id=rng0,filename=/dev/urandom"
 # How often F10 is needed, at least when that is more than once, and the failure records that a passing run must contain.
-CASES = {"no-disk": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
-READY = b"WINDOW:INITMASK:00000000000000000255\n"
+CASES = {"no-disk": (1, []), "no-random": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
+READY = b"WINDOW:INITMASK:00000000000000000255
+"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
 # The warning counts as read after it was on the screen for a second. A slow computer can need
@@ -40,8 +43,8 @@ READ_S = 5
 
 def command_for(case: str, qemu: Path) -> list[str]:
     command = net.guest_command(qemu)
-    at = command.index(DRIVE)
-    if case == "no-disk":
+    at = command.index(RANDOM if case == "no-random" else DRIVE)
+    if case != "write-fail":
         del command[at - 1:at + 3]
     else:
         command[at] = REFUSING
