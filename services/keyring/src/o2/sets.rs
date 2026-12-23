@@ -1,6 +1,6 @@
 //! The A/B slot sets of ADR item 6 (S-ADR #1056 item 3): selection before
 //! UNLOCK, resume or abort on the first writable mount after UNLOCK, the
-//! freeze while two sets exist, and the `O2STATE01` of a set write. Pure
+//! freeze while two sets exist, and the `O2STATE02` of a set write. Pure
 //! logic over the bytes the sign-in service reads from domain 2 and writes there
 //! as one object per side (the ADR's amendment of 22 December 2026); the
 //! AEAD and the TPM policy stay the authenticity check.
@@ -9,11 +9,11 @@ use super::records::{set_digests, State};
 use super::O2Error;
 use core::cmp::Ordering;
 
-/// One side's four slots in slot order `O2STATE01`, `O2SEAL02`, `O2APPR01`,
+/// One side's four slots in slot order `O2STATE02`, `O2SEAL02`, `O2APPR01`,
 /// `O2RCV01`, as read from domain 2; `None` is an empty slot.
 pub type Slots<'a> = [Option<&'a [u8]>; 4];
 
-/// Order in which the records of a set are made: `O2STATE01` last, because it
+/// Order in which the records of a set are made: `O2STATE02` last, because it
 /// holds the digests of the other three. One write stores all four.
 pub const COMMIT_ORDER: [usize; 4] = [1, 2, 3, 0];
 
@@ -102,7 +102,7 @@ pub fn frozen(a: &Slots, b: &Slots) -> bool {
     occupied(a) && occupied(b)
 }
 
-/// The `O2STATE01` of a set write into the free side: `next` with `set_seq`
+/// The `O2STATE02` of a set write into the free side: `next` with `set_seq`
 /// one above the current set's and the digests of the exact encoded records.
 /// `seal`, `approvals` and `rcv` are made first and this record last
 /// ([`COMMIT_ORDER`]); a record that does not change is copied byte for byte.

@@ -10,6 +10,14 @@ inputs:
 runs:
   using: composite
   steps:
+    # Only the run of emulators.yml on main fills this cache, so a refused download does not
+    # stop a pull request or the merge queue. Without a copy the next step downloads.
+    - name: Restore the Python download
+      if: ${{ inputs.system-python != 'true' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/python-download
+        key: python-download-v1-${{ hashFiles('.github/actions/setup-python/action.yml') }}
     # On a download timeout the action can outlive the job even after a
     # successful retry. Prime only the missing hosted image entry with the
     # same python-versions release. setup-python still selects the interpreter.
@@ -24,13 +32,20 @@ runs:
         # The release installer replaces existing directories. Never let it
         # touch an incomplete entry or a different tool cache.
         [[ ! -e "$cache" && ! -L "$cache" && "${AGENT_TOOLSDIRECTORY-$RUNNER_TOOL_CACHE}" == "$RUNNER_TOOL_CACHE" ]]
+        # A copy from the cache counts only with the pinned hash; otherwise download it.
+        mkdir -p "$RUNNER_TEMP/python-download"
+        cd "$RUNNER_TEMP/python-download"
+        sum='8a3c072dac09429d2fb119d6444cb1bc337c8eb616ddac9777cb668af09464db  python.tar.gz'
+        if ! sha256sum --check --status <<<"$sum"; then
+          curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 90 \
+            --retry 6 --retry-max-time 120 --retry-all-errors -o python.tar.gz \
+            https://github.com/actions/python-versions/releases/download/3.15.3-48195386273/python-3.15.3-linux-24.04-x64.tar.gz
+          sha256sum --check <<<"$sum"
+        fi
+        archive="$PWD/python.tar.gz"
         cd "$(mktemp -d "$RUNNER_TEMP/python.XXXXXXXX")"
-        curl -q --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 15 --max-time 90 \
-          --retry 2 --retry-all-errors --retry-delay 2 -o python.tar.gz \
-          https://github.com/actions/python-versions/releases/download/3.15.3-48195386273/python-3.15.3-linux-24.04-x64.tar.gz
-        echo '8a3c072dac09429d2fb119d6444cb1bc337c8eb616ddac9777cb668af09464db  python.tar.gz' | sha256sum --check
         mkdir dist
-        tar -xzf python.tar.gz -C dist
+        tar -xzf "$archive" -C dist
         cd dist
         timeout -k 10s 120s bash ./setup.sh
         test -f "$cache.complete"
