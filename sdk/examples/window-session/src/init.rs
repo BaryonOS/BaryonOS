@@ -320,13 +320,14 @@ fn run() -> ! {
             if let (Some(_), install::TAG) = (installer, m.tag()) {
                 // Only the current screen speaks for the person, and for one disk at a time.
                 match install::Message::decode(m.payload()) {
-                    Some(install::Message::Install(disk))
-                        if index == Some(boot.app_count) && consent.ask(disk, boot.generation) =>
-                    {
+                    Some(install::Message::Install(disk)) if index == Some(boot.app_count) => {
                         // No installation starts while the computer is about to stop.
-                        if stopping {
-                            consent.answered(false);
-                        }
+                        let taken = if stopping {
+                            consent.deny(boot.generation)
+                        } else {
+                            consent.ask(disk, boot.generation)
+                        };
+                        rejected += u64::from(!taken);
                     }
                     _ => rejected += 1,
                 }

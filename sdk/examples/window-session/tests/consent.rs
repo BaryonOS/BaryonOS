@@ -60,3 +60,25 @@ fn each_screen_hears_that_the_installer_ended_after_the_answer_to_its_consent() 
     }
     assert!(!consent.refuse(1, ended) && consent.refuse(2, ended));
 }
+
+#[test]
+fn the_request_of_a_new_screen_takes_the_place_of_an_older_one() {
+    let mut consent = Consent::default();
+    assert!(consent.ask(1, 1) && consent.ask(2, 2));
+    assert_eq!(consent.asked, Some(2));
+    consent.answered(false);
+    assert!(consent.refuse(2, runs) && !consent.refuse(1, runs));
+}
+
+#[test]
+fn a_denied_consent_is_refused_but_not_while_the_kernel_may_give_the_right() {
+    let mut consent = Consent::default();
+    assert!(consent.ask(1, 1));
+    assert!(!consent.deny(1) && !consent.refuse(1, ended));
+    consent.answered(false);
+    consent.heard(1);
+    assert!(consent.deny(1) && consent.refuse(1, runs));
+    assert!(consent.ask(1, 1));
+    consent.answered(true);
+    assert!(consent.deny(1) && !consent.refuse(1, ended));
+}
