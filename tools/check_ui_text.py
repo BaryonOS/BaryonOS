@@ -1,4 +1,4 @@
-"""Keep native interface text, its translations and the glyph atlas consistent.
+"""Keep native interface text, its translations, the glyph atlas and the letter sets consistent.
 
 ui/locales/en.json is the source of the interface text:
 
@@ -20,12 +20,16 @@ is written as English. It writes nothing while there is any other error, and it
 never removes a line: to remove a message, delete it from en.json and labels.rs.
 Without `--write` the check fails when the file differs.
 
-Fails on: malformed files, a character without a glyph in the default atlas
-(the renderer would draw the replacement mark), a current translation that
+Fails on: malformed files, a character without a glyph (the renderer would draw
+the replacement mark), a current translation that
 breaks how the code joins or splits the text, and a labels.rs that is out of
 date. Missing, stale, obsolete and long translations are reported only, so a
 change to the English text never blocks unrelated work. `--long` lists the long
 ones.
+
+English and Dutch are drawn from the default atlas, every other language from its
+letter set in ui/graphics/assets. English fills the gaps of every language, so it
+must also fit every letter set.
 
 This check reads files. It does not show that a language is built into an
 image, selectable, or legible on a screen, and it says nothing about quality.
@@ -35,6 +39,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import struct
 import sys
 import unicodedata
 from pathlib import Path
@@ -43,9 +48,12 @@ ROOT = Path(__file__).resolve().parents[1]
 LABELS = ROOT / "ui/graphics/src/labels.rs"
 ATLAS = ROOT / "ui/graphics/src/atlas.rs"
 LOCALES = ROOT / "ui/locales"
+LETTERS = ROOT / "ui/graphics/assets"
 SOURCE = "en"
 # The official languages of the European Union, less the source language.
 TAGS = frozenset("bg cs da de el es et fi fr ga hr hu it lt lv mt nl pl pt ro sk sl sv".split())
+# The letter set that draws a language; "latin" when it is not listed.
+LETTER_SETS = {"bg": "cyrillic", "el": "greek"}
 # `ai-verified` text was assessed by a language model that did not write it; see ui/locales/README.md.
 # These hold only for a text whose hash is in "<status>.txt", so an edited text loses them.
 PINNED = ("ai-verified", "human-reviewed")
@@ -122,6 +130,12 @@ def atlas(source: str) -> frozenset[str]:
     codes = found[1].replace(",", " ").split() if found else []
     return frozenset(chr(int(code)) for code in codes) - {"\ufffd"}
 
+
+def letters(name: str) -> frozenset[str]:
+    """Return the characters of one letter set; ui/graphics/src/letters.rs describes the file."""
+    data = (LETTERS / f"letters-{name}.bnls").read_bytes()
+    count, = struct.unpack_from("<I", data, 12)
+    return frozenset(map(chr, struct.unpack_from(f"<{count}I", data, 36))) - {"\ufffd"}
 
 def missing_glyphs(text: str, glyphs: frozenset[str]) -> str:
     return "".join(sorted(set(text) - glyphs))
@@ -228,10 +242,11 @@ def check(labels: str, atlas_source: str, locales: Path) -> tuple[list[str], lis
     The last one equals `labels` while there is an error other than a difference.
     """
     glyphs = atlas(atlas_source)
+    sets = {name: letters(name) for name in {"latin", *LETTER_SETS.values()}}
     errors = [] if glyphs else ["atlas.rs: cannot read CHARS"]
     present, found = catalogue(labels)
     errors += found
-    english, found = source_errors(locales / f"{SOURCE}.json", glyphs)
+    english, found = source_errors(locales / f"{SOURCE}.json", glyphs.intersection(*sets.values()))
     errors += found
     errors += [f"labels.rs: {key} is not in {SOURCE}.json; add it there or remove it here"
                for key in present if key not in english and key != "language_tag"]
@@ -243,7 +258,8 @@ def check(labels: str, atlas_source: str, locales: Path) -> tuple[list[str], lis
     for path in sorted(locales.glob("*.json")):
         if path.stem == SOURCE:
             continue
-        found, current, stale, obsolete, long = translation_errors(path, english, glyphs)
+        found, current, stale, obsolete, long = translation_errors(
+            path, english, glyphs & sets["latin"] if path.stem == "nl" else sets[LETTER_SETS.get(path.stem, "latin")])
         errors += found
         if path.stem == "nl":
             # A critical text without the stricter check stays English.
