@@ -43,14 +43,14 @@ compile_error!("an installer start has no project service and no key gates");
 #[cfg(feature = "test-window-session-assist")]
 #[path = "window_assist.rs"]
 mod assist;
+#[path = "window_installer.rs"]
+pub(super) mod installer;
 #[cfg(feature = "test-window-session-key-gates")]
 #[path = "window_key_gates.rs"]
 mod key_gates;
 #[cfg(feature = "native-key-gates")]
 #[path = "window_keys.rs"]
 mod keys;
-#[path = "window_installer.rs"]
-pub(super) mod installer;
 #[path = "window_retirement.rs"]
 mod retirement;
 #[path = "window_services.rs"]
