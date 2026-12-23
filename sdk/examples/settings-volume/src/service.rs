@@ -35,9 +35,10 @@ use volume_core::{
     wire, Status,
 };
 
-/// In 100 Hz ticks: longer than one disk request, which the kernel ends after 500. The
-/// desktop itself waits for a shorter time and then shows that the settings do not answer.
-const LIMIT: u64 = 1000;
+/// In 100 Hz ticks. The volume answers only after it has read every sector of a blank
+/// disk: 30 to 40 s on a slow emulated machine. The desktop waits for a shorter time and
+/// then shows a notice.
+const LIMIT: u64 = 6000;
 /// Passes of a wait that ends after `LIMIT`.
 fn passes() -> impl Iterator<Item = ()> {
     let end = native::monotonic_ticks().map_or(0, |now| now.saturating_add(LIMIT));
