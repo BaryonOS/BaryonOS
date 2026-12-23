@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "bf4ac6537a8f43e5131878e8ea5d59122bcbfed7",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/packaging-start",
+  "task": "Shorten the merge round: packaging starts at once and the separate Rust workspaces run beside host-quality",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. No check is removed: the packaging job and the new host-components job start beside the jobs they used to follow, and merge-hold blocks on both. Catalogue citations have no line numbers any more. No criterion or acceptance requirement changes."
+}

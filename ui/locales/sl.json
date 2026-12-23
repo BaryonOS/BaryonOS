@@ -198,6 +198,16 @@
    "source": "f2a12fc1",
    "status": "ai-verified"
   },
+  "fs_compared_again": {
+   "text": "Datoteka se je spremenila. Preglejte razlike in znova izberite različico.",
+   "source": "f687dc0d",
+   "status": "ai-verified"
+  },
+  "fs_version_gone": {
+   "text": "Ta različica se ne hrani več. Izberite različico.",
+   "source": "2a764912",
+   "status": "ai-verified"
+  },
   "fs_preview_unavailable": {
    "text": "Ni celotnega predogleda besedila. Nič ni bilo obnovljeno.",
    "source": "654d18e9",
@@ -294,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Shranitev negotova. Besedilo ostaja odprto.",
+   "text": "Shranitev negotova. Besedilo odprto.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -316,6 +326,21 @@
   "fs_foreign_device": {
    "text": "Na tem disku so že drugi podatki. Nič ni bilo spremenjeno.",
    "source": "18564660",
+   "status": "ai-verified"
+  },
+  "fs_no_disk": {
+   "text": "Disk ni najden. Aplikacija Datoteke ne more odpirati ali shranjevati dokumentov.",
+   "source": "0ad1d53b",
+   "status": "ai-verified"
+  },
+  "fs_damaged": {
+   "text": "Shranjeni podatki so poškodovani. Nič ni bilo spremenjeno.",
+   "source": "0b215d1c",
+   "status": "ai-verified"
+  },
+  "fs_restart": {
+   "text": "Po stanju spanja diska ni bilo mogoče preveriti. Za uporabo svojih datotek znova zaženite računalnik.",
+   "source": "b5796334",
    "status": "ai-verified"
   },
   "fs_full": {
@@ -361,6 +386,16 @@
   "fs_assignment_failed_compact": {
    "text": "Ni dodan. Znova odprite, razvrstite.",
    "source": "ae31ff41",
+   "status": "ai-verified"
+  },
+  "fs_compared_again_compact": {
+   "text": "Datoteka spremenjena. Izberite spet.",
+   "source": "9af995ee",
+   "status": "ai-verified"
+  },
+  "fs_version_gone_compact": {
+   "text": "Različica se ne hrani več.",
+   "source": "d4a64218",
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
@@ -471,6 +506,21 @@
   "fs_foreign_device_compact": {
    "text": "Disk ni prazen. Nič ni spremenjeno.",
    "source": "949a4e3d",
+   "status": "ai-verified"
+  },
+  "fs_no_disk_compact": {
+   "text": "Disk ni najden.",
+   "source": "fed6b870",
+   "status": "ai-verified"
+  },
+  "fs_damaged_compact": {
+   "text": "Podatki poškodovani. Brez sprememb.",
+   "source": "d6ffd1db",
+   "status": "ai-verified"
+  },
+  "fs_restart_compact": {
+   "text": "Za uporabo datotek znova zaženite.",
+   "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
@@ -813,11 +863,6 @@
    "source": "e12fd2a2",
    "status": "ai-verified"
   },
-  "editor_content": {
-   "text": "Starejša vsebina",
-   "source": "d7bb1401",
-   "status": "ai-verified"
-  },
   "editor_all": {
    "text": "Vsi dokumenti",
    "source": "68a6651b",
@@ -859,8 +904,8 @@
    "status": "ai-verified"
   },
   "editor_restore_help": {
-   "text": "Obnovitev shrani starejše besedilo kot novo revizijo.",
-   "source": "00253f1d",
+   "text": "Obnovi besedilo in ime. Hrani dve starejši različici.",
+   "source": "920ff032",
    "status": "ai-verified"
   },
   "editor_no_preview": {
@@ -868,9 +913,94 @@
    "source": "9b783f12",
    "status": "ai-verified"
   },
-  "editor_lines": {
-   "text": "Vrstice",
-   "source": "3b26a542",
+  "compare": {
+   "text": "Primerjava",
+   "source": "57152733",
+   "status": "ai-verified"
+  },
+  "compare_current": {
+   "text": "Trenutna",
+   "source": "e0d1b682",
+   "status": "ai-verified"
+  },
+  "compare_proposed": {
+   "text": "Predlagana",
+   "source": "9b0c660b",
+   "status": "ai-verified"
+  },
+  "compare_line": {
+   "text": "Vrstica",
+   "source": "d7852cd0",
+   "status": "ai-verified"
+  },
+  "compare_same": {
+   "text": "Brez sprememb",
+   "source": "88b6f742",
+   "status": "ai-verified"
+  },
+  "compare_changed": {
+   "text": "Spremenjeno",
+   "source": "2a6141e4",
+   "status": "ai-verified"
+  },
+  "compare_spacing": {
+   "text": "Razlikujejo se samo presledki ali konci vrstic",
+   "source": "81484c10",
+   "status": "ai-verified"
+  },
+  "compare_unknown": {
+   "text": "Ni znano za to različico",
+   "source": "bbfbbc1a",
+   "status": "ai-verified"
+  },
+  "compare_name": {
+   "text": "Ime",
+   "source": "dcd1d522",
+   "status": "ai-verified"
+  },
+  "compare_only_current": {
+   "text": "Samo v trenutni",
+   "source": "0ab1e8bd",
+   "status": "ai-verified"
+  },
+  "compare_only_proposed": {
+   "text": "Samo v predlagani",
+   "source": "47b2e110",
+   "status": "ai-verified"
+  },
+  "compare_none": {
+   "text": "V besedilu ni razlik",
+   "source": "8d71078a",
+   "status": "ai-verified"
+  },
+  "compare_count": {
+   "text": "Razlike:",
+   "source": "2b4200bb",
+   "status": "ai-verified"
+  },
+  "compare_unreadable": {
+   "text": "Trenutne datoteke ni mogoče prebrati kot besedilo",
+   "source": "af9958de",
+   "status": "ai-verified"
+  },
+  "compare_whole": {
+   "text": "Celotno besedilo",
+   "source": "19f28d17",
+   "status": "ai-verified"
+  },
+  "compare_empty": {
+   "text": "(prazna vrstica)",
+   "source": "016cc1bd",
+   "status": "ai-verified"
+  },
+  "compare_previous": {
+   "text": "Prejšnje vrstice",
+   "source": "62bc7dbc",
+   "status": "ai-verified"
+  },
+  "compare_next": {
+   "text": "Naslednje vrstice",
+   "source": "8ec46438",
    "status": "ai-verified"
   },
   "editor_of": {
@@ -878,9 +1008,79 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
-  "editor_truncated": {
-   "text": "Delni predogled",
-   "source": "f8be2372",
+  "conflict_choose": {
+   "text": "Izberi",
+   "source": "c7f93783",
+   "status": "ai-verified"
+  },
+  "conflict_title": {
+   "text": "Katera različica ostane?",
+   "source": "a413188f",
+   "status": "ai-verified"
+  },
+  "conflict_help": {
+   "text": "»Vzemi datoteko« trajno zavrže vaše neshranjeno besedilo.",
+   "source": "35940064",
+   "status": "ai-verified"
+  },
+  "conflict_compact": {
+   "text": "»Vzemi datoteko« izbriše vaš vnos",
+   "source": "235e950e",
+   "status": "ai-verified"
+  },
+  "conflict_both": {
+   "text": "Obdrži obe",
+   "source": "93672212",
+   "status": "ai-verified"
+  },
+  "conflict_both_help": {
+   "text": "Vaše besedilo postane nova datoteka.",
+   "source": "67a7e77f",
+   "status": "ai-verified"
+  },
+  "conflict_mine": {
+   "text": "Obdrži mojo",
+   "source": "0335c833",
+   "status": "ai-verified"
+  },
+  "conflict_mine_help": {
+   "text": "Različica v datoteki se premakne v zgodovino.",
+   "source": "f2ae6a98",
+   "status": "ai-verified"
+  },
+  "conflict_stored": {
+   "text": "Vzemi datoteko",
+   "source": "f64e1501",
+   "status": "ai-verified"
+  },
+  "conflict_yours": {
+   "text": "Vaša",
+   "source": "54b26f7d",
+   "status": "ai-verified"
+  },
+  "conflict_theirs": {
+   "text": "V datoteki",
+   "source": "91da9626",
+   "status": "ai-verified"
+  },
+  "conflict_only_yours": {
+   "text": "Samo v vaši",
+   "source": "2ac57c0b",
+   "status": "ai-verified"
+  },
+  "conflict_only_stored": {
+   "text": "Samo v datoteki",
+   "source": "821238d5",
+   "status": "ai-verified"
+  },
+  "conflict_gone": {
+   "text": "Datoteke ni več ali je ni mogoče prikazati. Svoje besedilo lahko obdržite kot novo datoteko.",
+   "source": "3440a930",
+   "status": "ai-verified"
+  },
+  "conflict_copy": {
+   "text": " (kopija)",
+   "source": "d7561245",
    "status": "ai-verified"
   },
   "search_files": {
@@ -1344,8 +1544,8 @@
    "status": "ai-verified"
   },
   "wrong_password": {
-   "text": "Napačno geslo",
-   "source": "14b55f3d",
+   "text": "To geslo je napačno.",
+   "source": "607b5b47",
    "status": "ai-verified"
   },
   "sign_in_timeout": {
@@ -1355,7 +1555,7 @@
   },
   "enter_password": {
    "text": "Vnesite svoje geslo.",
-   "source": "f0d4a579",
+   "source": "9150dd61",
    "status": "ai-verified"
   },
   "method_unavailable": {
@@ -1364,13 +1564,78 @@
    "status": "ai-verified"
   },
   "retry_prefix": {
-   "text": "Preveč poskusov. Poskusite znova čez ",
-   "source": "021db289",
+   "text": "Počakajte ",
+   "source": "e73aa3ce",
    "status": "ai-verified"
   },
   "retry_suffix": {
-   "text": " s.",
-   "source": "5ec0e2ef",
+   "text": " s",
+   "source": "403d5f23",
+   "status": "ai-verified"
+  },
+  "sign_in_paused": {
+   "text": "Počakajte, preden poskusite znova.",
+   "source": "189df4b9",
+   "status": "ai-verified"
+  },
+  "sign_in_ready": {
+   "text": "Lahko poskusite znova.",
+   "source": "bce7e974",
+   "status": "ai-verified"
+  },
+  "unlock": {
+   "text": "Odkleni",
+   "source": "4ac709aa",
+   "status": "ai-verified"
+  },
+  "another_user": {
+   "text": "Drug uporabnik",
+   "source": "9cd8b01b",
+   "status": "ai-verified"
+  },
+  "show_password": {
+   "text": "Pokaži geslo",
+   "source": "6aeaa6a5",
+   "status": "ai-verified"
+  },
+  "caps_lock_on": {
+   "text": "Caps Lock je vklopljen.",
+   "source": "55f2c30f",
+   "status": "ai-verified"
+  },
+  "device_started": {
+   "text": "Ta naprava se je zagnala",
+   "source": "cb5c839d",
+   "status": "ai-verified"
+  },
+  "signed_out": {
+   "text": "Odjavljeno",
+   "source": "80c6e7ca",
+   "status": "ai-verified"
+  },
+  "not_signed_in": {
+   "text": "Nihče se še ni prijavil",
+   "source": "797c5bd7",
+   "status": "ai-verified"
+  },
+  "keyboard_layout": {
+   "text": "Tipkovnica: angleščina (ZDA)",
+   "source": "5e942a2a",
+   "status": "ai-verified"
+  },
+  "sign_in_failed": {
+   "text": "Prijava ni uspela. Poskusite znova.",
+   "source": "57b7106b",
+   "status": "ai-verified"
+  },
+  "sign_in_no_chip": {
+   "text": "Prijava ni na voljo. Varnostni čip se ne odziva.",
+   "source": "9f7ae3dd",
+   "status": "ai-verified"
+  },
+  "sign_in_chip_removed": {
+   "text": "Prijava ni na voljo. Varnostni čip manjka.",
+   "source": "fce78a6e",
    "status": "ai-verified"
   },
   "device_storage": {
@@ -1408,9 +1673,9 @@
    "source": "0a465e95",
    "status": "ai-verified"
   },
-  "single_language": {
-   "text": "Jezik in vnos sta v tej različici nespremenljiva.",
-   "source": "effa35a8",
+  "change_language_later": {
+   "text": "Jezik lahko pozneje spremenite v Nastavitvah.",
+   "source": "81c701c5",
    "status": "ai-verified"
   },
   "name_prompt": {
@@ -1441,6 +1706,11 @@
   "set_password": {
    "text": "Vnesite geslo.",
    "source": "f88a41ed",
+   "status": "ai-verified"
+  },
+  "password_length": {
+   "text": "Uporabite od 8 do 128 znakov.",
+   "source": "0c75aaca",
    "status": "ai-verified"
   },
   "password_mismatch": {
@@ -1998,6 +2268,11 @@
    "source": "5db85f31",
    "status": "ai-verified"
   },
+  "storage_unconfirmed": {
+   "text": "Spremembe se lahko izgubijo. Za nadaljevanje ponovite izbiro.",
+   "source": "4412165f",
+   "status": "ai-verified"
+  },
   "app_stop_timeout": {
    "text": "Aplikacija se ni zaprla. Esc za vrnitev.",
    "source": "13bdf513",
@@ -2036,11 +2311,6 @@
   "storage_scope": {
    "text": "Dokumente odprite v Datotekah.",
    "source": "51a3c778",
-   "status": "ai-verified"
-  },
-  "input_scope": {
-   "text": "Slovenščina · Tipkovnica in miška",
-   "source": "27da79e9",
    "status": "ai-verified"
   },
   "temporary": {

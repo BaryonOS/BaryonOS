@@ -57,7 +57,7 @@ jobs:
           sudo chmod 0666 /dev/kvm
           test -r /dev/kvm
           test -w /dev/kvm
-          qemu-system-x86_64 -accel help | grep -Fx kvm
+          qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm
           python3 -B - <<'PY'
           import sys
           sys.path.insert(0, "tools")
