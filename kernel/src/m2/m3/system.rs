@@ -186,11 +186,11 @@ pub(super) fn power(s: &State, slot: usize, a: [u64; 6]) -> i64 {
     code
 }
 /// No block request in flight, all durable, no block authority left (nobody
-/// can write any more) and the entropy broker idle (no virtio-rng DMA).
+/// can write any more) and no entropy request or reset in progress.
 #[cfg(feature = "native-system-power")]
 fn storage_closed() -> Result<(), i64> {
     m5::power_gate()?;
-    if m4::engine().stats().block_objects != 0 || !keyring::broker_summary().2 {
+    if m4::engine().stats().block_objects != 0 || !keyring::broker_at_rest() {
         return Err(-8);
     }
     Ok(())
@@ -333,6 +333,9 @@ pub(super) fn suspend(s: &mut State, slot: usize, a: [u64; 6]) -> i64 {
         -25
     } else if let Err(code) = storage_closed() {
         code
+    } else if !keyring::broker_summary().2 {
+        // Unlike a stop, a wake would go on with the device.
+        -8
     } else if !m5::sleep_quiescent() && !held_check_skipped() {
         let p = suspend_state();
         p.held_refusals = p.held_refusals.saturating_add(1);
