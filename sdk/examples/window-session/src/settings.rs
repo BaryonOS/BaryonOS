@@ -862,6 +862,8 @@ impl Settings {
             // SEM1 always has the whole text; only the painted one is shortened.
             if entry.target == Target::Search && !view.query.is_empty() {
                 query_label(c, x, y, view.query, font, k.text, room);
+            } else if font.measure(entry.label) <= room {
+                c.text(x, y, entry.label, font, k.text);
             } else {
                 let value = entry.label.rfind(VALUE).unwrap_or(entry.label.len());
                 let (name, value) = entry.label.split_at(value);
