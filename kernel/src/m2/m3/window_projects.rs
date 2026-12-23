@@ -428,11 +428,11 @@ pub(super) fn disturb(s: &mut State) {
         m
     };
     let [service, comp] = [SLOT, COMP].map(|slot| s.processes[slot].pid);
-    let to_shell = linked()[1];
+    let to_shell = linked().to_shell;
     let e = m4::engine();
     let end = match asking {
         1 if cfg!(feature = "test-window-session-projects-files-closed") => {
-            require(e.close(service, linked()[0]).is_ok(), b"PROJECT_CLOSE");
+            require(e.close(service, linked().grant).is_ok(), b"PROJECT_CLOSE");
             Some(COMP)
         }
         1 => {
