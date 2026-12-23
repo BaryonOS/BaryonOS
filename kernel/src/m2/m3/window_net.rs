@@ -128,8 +128,9 @@ pub(super) fn poll(s: &mut State) {
         return;
     }
     if !word(s, SEQUENCE).is_multiple_of(2) {
-        // Half-written words are not shown. What the kernel sees by itself still is.
-        if state(s) < WAITING {
+        // Half-written words are not shown. A state that shows none of them still is, so a
+        // service that never completes its report cannot keep an expired address on the screen.
+        if state(s) != CONNECTED {
             publish_shell(s);
         }
         return;
@@ -212,7 +213,7 @@ fn publish_shell(s: &State) {
     }
     let seen = super::word(s, COMP, SHELL_SHOWN);
     // SAFETY: as for PUBLISHED.
-    if seen != unsafe { ptr::addr_of!(SHOWN).read() } {
+    if seen <= CONNECTED && seen != unsafe { ptr::addr_of!(SHOWN).read() } {
         // SAFETY: as for PUBLISHED.
         unsafe { ptr::addr_of_mut!(SHOWN).write(seen) };
         print_number(b"NET:SHOWN:", seen);
