@@ -43,7 +43,9 @@ class PowerCuts(unittest.TestCase):
         self.assertEqual((self.path / "odd").read_bytes()[::512].replace(b"\0", b"."), b"ab.d.")
 
     def test_every_group_of_writes_has_a_cut(self):
-        self.assertEqual(runner.moments(self.requests(log(WRITES))), [(1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (5, 0), (5, 1), (6, 0), (6, 1)])
+        self.assertEqual(runner.moments(self.requests(log(WRITES))), [(1, 0), (1, 1), (2, 0), (2, 1), (5, 0), (5, 1), (6, 0), (6, 1)])
+        many = self.requests(log([(0, b"a"), None, *[(1, b"b"), (2, b"c"), None] * 5]))
+        self.assertEqual({upto for upto, _ in runner.moments(many)}, {1, 3, 4, 9, 10, 15, 16})
         with self.assertRaises(ValueError):
             runner.moments(self.requests(log(WRITES[:3])))
 

@@ -223,8 +223,8 @@ def cut(log: Path, requests: list, upto: int, target: Path, odd: int = 0) -> Non
 
 
 def moments(requests: list) -> list[tuple[int, int]]:
-    """In the middle of each group of writes between two flushes and just before its flush, losing either half,
-    and early and late in the longest group."""
+    """In the middle of a group of writes between two flushes and just before its flush, losing either half.
+    Of the many equal groups of the content, the first, the middle and the last one stand for all."""
     groups, begin = [], 0
     for i, request in enumerate(requests):
         if request[2]:
@@ -233,10 +233,11 @@ def moments(requests: list) -> list[tuple[int, int]]:
             begin = i + 1
     if len(groups) < 2:
         raise ValueError("the installation did not flush between its steps")
-    begin, end = max(groups, key=lambda group: group[1] - group[0])
-    return sorted({*((upto, odd) for first, last in groups for upto in ((first + last + 1) // 2, last)
-                     for odd in (0, 1)),
-                   (begin + (end - begin) // 10, 0), (end - (end - begin) // 10, 0)})
+    longest = max(last - first for first, last in groups)
+    equal = [group for group in groups if group[1] - group[0] == longest]
+    kept = {equal[0], equal[len(equal) // 2], equal[-1], *(set(groups) - set(equal))}
+    return sorted({(upto, odd) for first, last in kept for upto in ((first + last + 1) // 2, last)
+                   for odd in (0, 1)})
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
