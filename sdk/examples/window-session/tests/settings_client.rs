@@ -836,6 +836,26 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
 }
 
 #[test]
+fn a_start_installs_only_with_the_word_of_the_kernel_and_a_service() {
+    let h = |n: u64| (1 << 32) | n;
+    let with = |link: [u64; 3], installs| {
+        let mut words = startup([0; 4]);
+        words[720 / 8..744 / 8].copy_from_slice(&link);
+        words[744 / 8] = installs;
+        Bootstrap::decode(&words)
+    };
+    let link = [h(42), h(43), 56];
+    let normal = with(link, 0).unwrap();
+    assert!(normal.installer.is_none() && normal.projects.is_some());
+    let installs = with(link, 1).unwrap();
+    assert!(installs.projects.is_none());
+    assert_eq!(installs.installer.unwrap().pid, 56);
+    assert!(with([0; 3], 1).is_err());
+    assert!(with(link, 2).is_err());
+    assert!(with([h(42), h(43), 2], 1).is_err()); // PID of init
+}
+
+#[test]
 fn the_project_link_boot_words_are_all_or_nothing() {
     let h = |n: u64| (1 << 32) | n;
     let with = |settings, projects: [u64; 3]| {

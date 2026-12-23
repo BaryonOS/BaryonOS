@@ -1996,8 +1996,10 @@ impl Scene {
             self.dimmed = true;
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
-        if self.shell.page() == crate::shell::Page::Lock
-            || self.shell.ended()
+        if matches!(
+            self.shell.page(),
+            crate::shell::Page::Lock | crate::shell::Page::Installer
+        ) || self.shell.ended()
             || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
@@ -2104,6 +2106,9 @@ impl Scene {
         self.shell.warning_painted(now, visible);
         if let Some(questions) = self.shell.questions() {
             questions.painted(now, visible);
+        }
+        if let Some(installer) = self.shell.installer() {
+            installer.painted(now, visible);
         }
     }
 
@@ -2235,6 +2240,11 @@ impl Scene {
     /// decision must be reachable even when requested from another window.
     pub fn prepare_session_stop(&mut self, storage_ready: u64) -> Result<bool, Invalid> {
         use crate::shell::Page;
+        // No app and no volume service runs, and the page offers a restart only
+        // when the work is over.
+        if self.shell.page() == Page::Installer {
+            return Ok(true);
+        }
         if !self.session_stop_visible() || !self.shell.storage_allows_stop(storage_ready) {
             return Ok(false);
         }

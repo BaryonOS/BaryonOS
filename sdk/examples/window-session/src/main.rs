@@ -28,6 +28,7 @@ use nieuw_os_window_session::{
     },
     idle::{CompositorState, Idle, NativeIdle},
     input::{PrimaryButton, Queue},
+    install::{self, Message, Request},
     network, quantum, retirement,
     scene::{AckDecision, Damage, Scene, MAX_PIXELS},
     settings,
@@ -415,8 +416,13 @@ fn run() -> ! {
     if let Some(link) = boot.projects {
         scene.shell.connect_projects(link.pid);
     }
+    if boot.installer.is_some() {
+        scene.shell.connect_installer(geometry.height, boot.scale);
+    }
+    let mut installer_drawn = 0;
     // Both services write to the same endpoint; the sender tells them apart.
-    let services = (boot.settings.map(|link| link.reply)).or(boot.projects.map(|link| link.reply));
+    let services = (boot.settings.map(|link| link.reply))
+        .or(boot.projects.or(boot.installer).map(|link| link.reply));
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
     // SAFETY: The only call for this static.
@@ -1045,7 +1051,14 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
-            if boot.projects.is_some_and(|link| link.pid == message.0) {
+            let from_init = message.0 == boot.init_pid;
+            if let Some(installer) = (scene.shell.installer())
+                .filter(|_| from_init || boot.installer.is_some_and(|link| link.pid == message.0))
+            {
+                if message.1 == 0 {
+                    installer.receive(from_init, message.2, message.3);
+                }
+            } else if boot.projects.is_some_and(|link| link.pid == message.0) {
                 project_question!(Some(message));
             } else {
                 changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
@@ -1065,6 +1078,33 @@ fn run() -> ! {
                     Ok(()) => questions.sent(),
                     Err(e) if e.is_again() => break,
                     Err(_) => questions.lost(),
+                }
+            }
+        }
+        if let Some(link) = boot.installer {
+            let (to, message) = match scene.shell.wish() {
+                Some(Request::Look) => (link.send, Some(Message::Look)),
+                Some(Request::Stop) => (link.send, Some(Message::Stop)),
+                // Init asks the kernel for the right to write; the service only gets it.
+                Some(Request::Install(consent)) => (
+                    boot.registry,
+                    Some(Message::Install(consent.plan().target().identity)),
+                ),
+                Some(Request::Restart) | None => (link.send, None),
+            };
+            if let Some(message) = message {
+                let message =
+                    Outgoing::new(install::TAG, &message.encode()).unwrap_or_else(|_| fail(18));
+                // Without an answer the screen says that it does not know.
+                if !native::send(to, &message).is_err_and(|e| e.is_again()) {
+                    *scene.shell.wish() = None;
+                }
+            }
+            if let Some(installer) = scene.shell.installer() {
+                installer.tick(tick());
+                if installer.generation() != installer_drawn {
+                    installer_drawn = installer.generation();
+                    damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                 }
             }
         }

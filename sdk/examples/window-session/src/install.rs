@@ -17,6 +17,9 @@ use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 pub mod render;
 pub mod text;
 
+/// The tag of every [`Message`] between this screen, init and the service.
+pub const TAG: u64 = 0x494e_5354_414c_0001;
+
 const MAX_DRIVES: usize = MAX_DISKS as usize;
 /// Without an answer for this long, the screen says that it does not know.
 const ANSWER: u64 = 5 * MONOTONIC_HZ;
@@ -311,6 +314,14 @@ impl Installer {
                 self.end(Reason::Writer(why), left);
             }
             Message::Complete if self.agreed.is_some() => self.close(Screen::Complete),
+            _ => {}
+        }
+    }
+    /// One message as it arrived. Only init can say that the right was never given.
+    pub fn receive(&mut self, from_init: bool, tag: u64, payload: &[u8]) {
+        match Message::decode(payload).filter(|_| tag == TAG) {
+            Some(Message::Refused) if from_init => self.refused(),
+            Some(message) if !from_init => self.hear(message),
             _ => {}
         }
     }

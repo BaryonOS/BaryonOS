@@ -4,6 +4,7 @@
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
+use crate::install::{self, Installer};
 use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
@@ -175,6 +176,8 @@ pub enum Page {
     Launcher,
     // New pages go last: native runs read these numbers.
     Question,
+    /// The only page of a start that installs.
+    Installer,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -421,6 +424,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_now: u64,
     /// Present only when the boot manifest names a project service.
     questions: Option<Questions>,
+    installer: Option<Installer>,
+    wish: Option<install::Request>,
     /// The name in the question on the screen, as drawn.
     asking: TextBuf<64>,
     /// The user's last requested value, until a stored record equals it.
@@ -500,6 +505,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             questions: None,
+            installer: None,
+            wish: None,
             asking: TextBuf::new(),
             wanted: None,
             declined: false,
@@ -644,6 +651,33 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn connect_projects(&mut self, pid: u64) {
         self.questions = Some(Questions::new(pid));
+    }
+    /// This start installs: from here on there is no other page.
+    pub fn connect_installer(&mut self, height: u32, scale: u32) {
+        let mut installer = Installer::new();
+        installer.set_fits(install::render::fits(height, scale));
+        self.installer = Some(installer);
+        self.wish = Some(install::Request::Look);
+        self.open(Page::Installer);
+    }
+    pub fn installer(&mut self) -> Option<&mut Installer> {
+        self.installer.as_mut()
+    }
+    /// What the person asked for and nobody carried out yet.
+    pub fn wish(&mut self) -> &mut Option<install::Request> {
+        &mut self.wish
+    }
+    /// Every key and press stays here, so that no shortcut breaks the work off.
+    fn wished(&mut self, request: Option<install::Request>) -> Effect {
+        let command = match request {
+            Some(install::Request::Restart) => Command::Restart,
+            None => Command::None,
+            request => {
+                self.wish = request;
+                Command::None
+            }
+        };
+        Effect::take(false, command)
     }
     pub fn questions(&mut self) -> Option<&mut Questions> {
         self.questions.as_mut()
@@ -1419,6 +1453,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         changed
     }
     pub fn open(&mut self, page: Page) {
+        let page = if self.installer.is_some() {
+            Page::Installer
+        } else {
+            page
+        };
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
         let page = if refused { Page::Users } else { page };
         // After the flow ended only a restart helps, so its page stays.
@@ -2117,6 +2156,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 add(1, 288, allow, Icon::Check, ALLOW);
             }
+            // It has its own controls, see `install`.
+            Page::Installer => {}
             Page::Launcher => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
@@ -2479,6 +2520,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        if let Some(installer) = &mut self.installer {
+            let request = installer.key(key, self.service_now);
+            return self.wished(request);
+        }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
         let mut effect = self.key_event(key, width, height, scale);
@@ -2726,6 +2771,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         scale: u32,
     ) -> Effect {
         let (x, y) = position;
+        if let Some(installer) = &mut self.installer {
+            let control = install::render::view(installer, width, height, scale)
+                .and_then(|view| view.hit(x as i32, y as i32));
+            let up = !held && installer.pressed().is_some();
+            let request = installer.pointer(control, down, up, self.service_now);
+            return self.wished(request);
+        }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
                 // The status band and Orbit clock open the Alt+N panel
@@ -2838,6 +2890,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.pressed = None;
         self.pressed_key = None;
         self.repeat_at = None;
+        if let Some(installer) = &mut self.installer {
+            installer.cancel();
+        }
     }
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
@@ -2955,6 +3010,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let s = scale as i32;
         let k = self.chrome();
         let pal = k.palette;
+        if let Some(installer) = &self.installer {
+            match install::render::view(installer, width, height, scale) {
+                Some(view) => view.draw(c, pal),
+                None => c.fill_rect(Rect::new(0, 0, width, height), pal.background),
+            }
+            return;
+        }
         let body = Font::new(Size::Body, Weight::Regular, scale == 2);
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
