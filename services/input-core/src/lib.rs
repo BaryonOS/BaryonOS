@@ -4,7 +4,9 @@
 //! No device I/O or kernel authority is implemented here. `Received` must come
 //! from the real kernel adapter; parsing bytes on a host proves no provenance.
 
+pub mod gesture;
 mod hid;
+pub mod touch;
 pub mod wire;
 use nieuw_os_sdk_runtime::{ReceiveEndpoint, Received};
 use ui_core::{
