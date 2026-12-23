@@ -407,13 +407,13 @@ pub(super) fn finish(s: &mut State) {
 }
 
 /// Send the waiting service to an unmapped address, in the middle of a save: it has
-/// answered a PUT, which only a save sends. It faults when the next request wakes it, and
-/// its client gets no answer.
+/// answered a NEW, which only the first save of a project sends. The text that follows
+/// wakes it, so it faults and its client gets no answer.
 #[cfg(feature = "test-window-session-projects-end")]
 pub(super) fn fault(s: &mut State) {
-    /// `op::PUT` of the project service.
-    const PUT: u64 = 3;
-    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 504) == PUT {
+    /// `op::NEW` of the project service.
+    const NEW: u64 = 2;
+    if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 504) == NEW {
         s.processes[SLOT].context[17] = 0;
     }
 }
