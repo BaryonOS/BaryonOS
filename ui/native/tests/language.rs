@@ -7,7 +7,7 @@ use common::{controller, Host, Port};
 use nieuw_os_document_session::{volume::Buffers, EditMode};
 use nieuw_os_graphics::text::labels::{next_language, UI};
 use nieuw_os_materiaal::{
-    controller::Controller,
+    controller::{Controller, Screen},
     render::{Frame, SemanticId},
     TILE_PIXELS,
 };
@@ -99,6 +99,29 @@ fn check() {
     ui.set_language(Some(next_language())).unwrap();
     let changed = pixels(&ui);
     ui.select_history(1).unwrap();
+    assert!(changed == pixels(&ui));
+
+    // So does the choice after a save conflict.
+    ui.open(0).unwrap();
+    ui.insert("Mine. ").unwrap();
+    host.borrow_mut().seed(0, b"Theirs.");
+    assert!(ui
+        .save()
+        .and_then(|()| {
+            while !ui.advance_save()? {}
+            Ok(())
+        })
+        .is_err());
+    assert_eq!(ui.view().screen, Screen::Conflict);
+    there_and_back(&mut ui, &host);
+    ui.set_language(Some(next_language())).unwrap();
+    let changed = pixels(&ui);
+    ui.activate_semantic(SemanticId::FormCancel, ui.view().generation)
+        .unwrap();
+    // This opens the choice again and reports the conflict once more.
+    ui.activate_semantic(SemanticId::Save, ui.view().generation)
+        .unwrap_err();
+    assert_eq!(ui.view().screen, Screen::Conflict);
     assert!(changed == pixels(&ui));
 }
 
