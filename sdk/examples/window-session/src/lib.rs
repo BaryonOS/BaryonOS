@@ -10,7 +10,7 @@ pub mod apps;
 pub mod auth_broker;
 #[cfg(feature = "auth-principal")]
 pub mod auth_service;
-#[cfg(any(test, feature = "sign-in"))]
+#[cfg(any(feature = "sign-in", all(test, feature = "auth-principal")))]
 pub mod auth_store;
 pub mod boot;
 pub mod clipboard;
