@@ -678,6 +678,44 @@ fn an_account_signs_in_after_a_restart_and_with_its_recovery_key() {
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 1));
 }
 
+/// The first start after an update opens the account, and makes none.
+#[test]
+fn a_trial_start_signs_in_and_makes_no_account() {
+    let mut computer = new(Model::default());
+    computer.tpm.phase = Some(Branch::Open.pcr13());
+    computer.world.borrow_mut().branch = Some(Branch::Open);
+    assert_eq!(computer.list(), Ok(vec![]));
+    let answer = computer.enrol();
+    assert_eq!(
+        (answer.status, &answer.extra[..]),
+        (wire::UNAVAILABLE, &[wire::TRIAL_START][..])
+    );
+    assert_eq!(computer.world.borrow().operations, 0);
+    // Init is wrong about the start: the TPM is not.
+    computer.world.borrow_mut().branch = Some(Branch::Closed);
+    let key = computer.enrol().extra;
+    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    assert_eq!(
+        computer.world.borrow().operations,
+        1,
+        "only PCR 13 was read"
+    );
+    assert_eq!(computer.list(), Ok(vec![]));
+
+    computer.tpm.phase = None;
+    let (account, _) = computer.first_use();
+    for phase in [Branch::Open, Branch::Closed] {
+        computer.restart();
+        computer.tpm.phase = Some(phase.pcr13());
+        computer.world.borrow_mut().branch = Some(phase);
+        assert_eq!(computer.list(), Ok(vec![(account, NAME.to_vec())]));
+        let answer = computer.verify(account, Method::Password, b"wrong");
+        assert_eq!((answer.status, answer.seen.failures), (wire::DENIED, 1));
+        computer.world.borrow_mut().now += 100 * HZ;
+        computer.sign_in(account, Method::Password, PASSWORD);
+    }
+}
+
 /// The TPM did not compare the password, so nobody guessed wrong.
 #[test]
 fn another_start_refuses_the_password_without_counting_it() {
@@ -686,7 +724,7 @@ fn another_start_refuses_the_password_without_counting_it() {
     let key = computer.enrol().extra;
     assert_eq!(computer.confirm(&key).status, wire::GRANTED);
     let (account, _) = computer.list().unwrap()[0];
-    for phase in [Branch::Open.pcr13(), [0; 32], [0x5A; 32]] {
+    for phase in [[0; 32], [0x5A; 32]] {
         computer.tpm.phase = Some(phase);
         for secret in [PASSWORD, &b"wrong"[..]] {
             computer.world.borrow_mut().now += 100 * HZ;
@@ -1423,11 +1461,11 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.world.borrow_mut().entropy = None;
     assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
     computer.world.borrow_mut().entropy = Some(9);
-    let key = computer.enrol().extra;
     computer.world.borrow_mut().branch = None;
-    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
-    let key = computer.enrol().extra;
+    let answer = computer.enrol();
+    assert_eq!((answer.status, answer.extra.len()), (wire::UNAVAILABLE, 0));
     computer.world.borrow_mut().branch = Some(Branch::Closed);
+    let key = computer.enrol().extra;
     computer.world.borrow_mut().entropy = None;
     assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
     assert_eq!(computer.world.borrow().steps, 0);

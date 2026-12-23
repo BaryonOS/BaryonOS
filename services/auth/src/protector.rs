@@ -6,9 +6,9 @@
 //! comes back is `U`, the secret of this account's keys, or nothing.
 //!
 //! TEST limits: a password session on a virtual TPM (item 8), and enrolment
-//! approves the state of the running boot. A trust-state statement (item 3)
-//! does not exist yet, so the mark carries sequence 0 and no approval of
-//! another state can be signed.
+//! approves the PCR 7 of the running boot, for an ordinary and a trial start. A
+//! trust-state statement (item 3) does not exist yet, so the mark carries sequence 0
+//! and no approval of another PCR 7 can be signed.
 use keyring_core::o2::records::{
     set_digests, Approval, Approvals, Blob, Branch, Mark, Name, Seal, State, EPOCH_INDICES,
     NAME_BYTES, RECORD_MAX,
@@ -56,7 +56,7 @@ pub enum Error {
     /// Dictionary-attack lockout of the TPM.
     Lockout,
     /// Intact records, but no approval for the running state: recovery. At an
-    /// enrolment: PCR 13 is not that of the branch.
+    /// enrolment: this is not an ordinary start.
     NotApproved,
     /// The epoch index is not the one of this enrolment: recovery.
     TpmChanged,
@@ -206,8 +206,6 @@ pub struct Account<'a> {
     /// index is missing here can lose it, and then opens only with its recovery
     /// key, so the caller refuses an enrolment while it cannot read a set.
     pub taken: &'a [u32],
-    /// The PCR 13 state of the running boot. PCR 13 must have exactly its value.
-    pub branch: Branch,
 }
 
 /// The lowest number that no stored set names: an interrupted enrolment left no
@@ -219,7 +217,9 @@ fn free_epoch(taken: &[u32]) -> Option<u8> {
 /// Enrolment of one account. The caller has shown `rk` and compared the copy that
 /// the user typed (item 5). The account gets an epoch index of its own, so the
 /// others keep opening with their own secrets. Nothing is stored: the caller commits the
-/// returned set, and until then the account does not exist. The new set is not
+/// returned set, and until then the account does not exist. It opens in an ordinary and
+/// in a trial start, but is only made in an ordinary one: a release that is not
+/// confirmed yet makes no lasting records. The new set is not
 /// tried here: the caller unlocks once with it before it reports the account
 /// as created.
 pub fn enrol(
@@ -230,10 +230,11 @@ pub fn enrol(
     rk: (u64, &RecoveryKey),
 ) -> Result<(Set, Secret), Error> {
     const GENERATION: u32 = 1;
-    let (account, branch) = (new.number, new.branch);
+    const CLOSED: [u8; 32] = Branch::Closed.pcr13();
+    let account = new.number;
     let number = free_epoch(new.taken).ok_or(Error::Full)?;
-    // Any other start, such as one for recovery, makes nothing in the TPM.
-    if pcrs(tpm)?.1 != branch.pcr13() {
+    // Any other start, such as a trial or one for recovery, makes nothing in the TPM.
+    if pcrs(tpm)?.1 != CLOSED {
         return Err(Error::NotApproved);
     }
     let mut random = || {
@@ -282,24 +283,28 @@ pub fn enrol(
     let (tss_seq, tss_digest) = (0, [0; 32]);
     let digest = o2::mark_hash(account, tss_seq, &tss_digest, bound);
     let mark = sign(tpm, &pak_auth, &digest, pak)?;
-    // The state is read last, so an approval names the state after all of the
+    // The state is read last, so the approvals name the state after all of the
     // enrolment.
     let (pcr7, pcr13) = pcrs(tpm)?;
-    if pcr13 != branch.pcr13() {
+    if pcr13 != CLOSED {
         return Err(Error::NotApproved);
     }
-    let approved_policy = policy::approved(&pcr7, &pcr13, &epoch_name, bound);
-    let digest = o2::a_hash(&approved_policy, GENERATION);
-    let (r, s) = sign(tpm, &pak_auth, &digest, pak)?;
-    let approvals = Approvals::new(&[Approval {
-        branch,
-        generation: GENERATION,
-        bound,
-        pcr7,
-        approved_policy,
-        r,
-        s,
-    }])?;
+    let mut approve = |branch: Branch| {
+        let approved_policy = policy::approved(&pcr7, &branch.pcr13(), &epoch_name, bound);
+        let digest = o2::a_hash(&approved_policy, GENERATION);
+        let (r, s) = sign(tpm, &pak_auth, &digest, pak)?;
+        Ok::<_, Fault>(Approval {
+            branch,
+            generation: GENERATION,
+            bound,
+            pcr7,
+            approved_policy,
+            r,
+            s,
+        })
+    };
+    // Always both (item 2): after an update the first start is a trial.
+    let approvals = Approvals::new(&[approve(Branch::Closed)?, approve(Branch::Open)?])?;
 
     let mut set = Set {
         records: [[0; RECORD_MAX]; 4],

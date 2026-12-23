@@ -7,7 +7,7 @@
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{enrol, unlock, Account, Error, Fault, Set, Tpm};
 use auth_core::Name;
-use keyring_core::o2::records::{Approval, Approvals, Blob, Branch, Seal, State, RECORD_MAX};
+use keyring_core::o2::records::{Approval, Approvals, Blob, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side};
 use keyring_core::o2::{policy, recovery, O2Error};
@@ -53,9 +53,13 @@ fn main() {
             number,
             name,
             taken,
-            branch: Branch::Closed,
         };
         enrol(tpm, &mut drbg, &account, secret, (1, &rk))
+    };
+    let epoch = |tpm: &mut Swtpm| {
+        let mut reply = [0; Op::EpochRead.reply_len()];
+        tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
+        u64::from_le_bytes(reply[..8].try_into().unwrap())
     };
     let mut enrolment = |tpm: &mut Swtpm| add(tpm, ACCOUNT, SECRET, &[]);
 
@@ -109,13 +113,25 @@ fn main() {
         Error::NotApproved
     );
     println!("CHECK another system state is refused with the right secret");
-    tpm.rest_and_cut();
 
-    let epoch = |tpm: &mut Swtpm| {
-        let mut reply = [0; Op::EpochRead.reply_len()];
-        tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
-        u64::from_le_bytes(reply[..8].try_into().unwrap())
-    };
+    // An update: its trial start, a start after the confirmation, and one after the
+    // fallback to the release before it. The last two look the same to the TPM.
+    let kept = epoch(&mut tpm);
+    tpm.trial = true;
+    tpm.rest_and_cut();
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("a trial start") == *u);
+    assert_eq!(
+        refused(unlock(&mut tpm, &set.slots(), b"wrong")),
+        Error::WrongSecret
+    );
+    tpm.forget_tries();
+    assert_eq!(enrolment(&mut tpm).err(), Some(Error::NotApproved));
+    assert_eq!(epoch(&mut tpm), kept, "nothing was made in the trial start");
+    tpm.trial = false;
+    tpm.rest_and_cut();
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("an ordinary start") == *u);
+    println!("CHECK a trial start opens with the secret and makes no account");
+
     let mut record = [0; RECORD_MAX];
     let genuine = Approvals::decode(set.slots()[2].unwrap())
         .unwrap()

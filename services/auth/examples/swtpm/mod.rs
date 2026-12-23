@@ -20,9 +20,16 @@ pub struct Swtpm {
     /// Answers this command number as if the power had failed.
     pub cut: Option<usize>,
     orderly: Orderly,
+    /// The next starts are the trial of an update.
+    pub trial: bool,
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
 }
+/// The SHA-256 of `BARYON-TRIAL-OPEN-V1` and `BARYON-TRIAL-CLOSED-V1`.
+const DIGEST_OPEN: [u8; 32] = [
+    0x91, 0x71, 0xe0, 0xbe, 0xb8, 0x29, 0x64, 0x79, 0x6f, 0xce, 0x19, 0x8e, 0xa6, 0xbe, 0x30, 0x82,
+    0x54, 0x2e, 0x47, 0xac, 0x93, 0x41, 0x3b, 0x26, 0x0c, 0xa7, 0x38, 0x02, 0x5b, 0x10, 0x58, 0x7e,
+];
 const DIGEST_CLOSED: [u8; 32] = [
     0x04, 0x5f, 0x89, 0x0d, 0x15, 0x9c, 0xf5, 0x79, 0xea, 0xc9, 0x41, 0xeb, 0xf1, 0xa9, 0x7e, 0xd6,
     0x42, 0xa3, 0xc1, 0xa1, 0x86, 0x7e, 0xff, 0xea, 0xa4, 0x17, 0x07, 0x9b, 0x1a, 0x52, 0x21, 0xb2,
@@ -75,6 +82,7 @@ impl Swtpm {
             commands: 0,
             cut: None,
             orderly: Orderly::new(),
+            trial: false,
             now: 0,
         };
         tpm.hand_over();
@@ -170,10 +178,13 @@ impl Swtpm {
             other => panic!("properties: {other:?}"),
         }
     }
-    /// The loader's extend of an ordinary start, with the SHA-256 of
-    /// `BARYON-TRIAL-CLOSED-V1`: PCR 13 becomes `Branch::Closed`.
+    /// The loader's extend: PCR 13 becomes `Branch::Open` or `Branch::Closed`.
     fn hand_over(&mut self) {
-        self.extend(&DIGEST_CLOSED);
+        self.extend(if self.trial {
+            &DIGEST_OPEN
+        } else {
+            &DIGEST_CLOSED
+        });
         self.orderly = Orderly::new();
     }
     /// Another start than the two that an approval can name.

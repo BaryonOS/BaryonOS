@@ -102,6 +102,7 @@ pub struct Mark {
 /// key's name; `epoch_name` must be a SHA-256 name.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
+    /// Local to this computer: never a staff number or an identity on a network.
     pub account: u64,
     /// For display only. Like every field here it is not authenticated: whoever
     /// can write the disk can change it, so it decides nothing.

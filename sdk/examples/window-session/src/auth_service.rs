@@ -116,7 +116,8 @@ pub trait Machine {
     /// `false`: there is no random device. Then no account can be made and, without a
     /// random ticket, nobody signs in.
     fn entropy(&mut self, out: &mut [u8; 32]) -> bool;
-    /// Of the running boot.
+    /// Of the running boot, so that first use can refuse before it shows a recovery key.
+    /// The TPM decides: an enrolment reads PCR 13 itself.
     fn branch(&mut self) -> Option<Branch>;
 }
 
@@ -396,9 +397,12 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                     Err(_) => service.unchecked(now),
                 }
             }
+            Some(Step::Draw) if self.desk.machine.branch() == Some(Branch::Open) => {
+                self.desk.service.trial_start(self.desk.now())
+            }
             Some(Step::Draw) => {
-                let key = self
-                    .seed()
+                let known = self.desk.machine.branch().is_some();
+                let key = (known && self.seed())
                     .then_some(self.drbg.as_mut())
                     .flatten()
                     .map(RecoveryKey::generate);
@@ -533,7 +537,6 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
         key: &RecoveryKey,
         record: &mut [u8; side::SIDE_MAX],
     ) -> Option<(u64, usize)> {
-        let branch = self.desk.machine.branch()?;
         let read = self.load(true);
         if self.desk.service.stopped() {
             return None;
@@ -559,7 +562,6 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
             number,
             name,
             taken: &[],
-            branch,
         };
         let desk = &mut self.desk;
         let tpm = &mut Watched { tpm, desk };
