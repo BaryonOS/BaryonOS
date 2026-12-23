@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 51
+revision = 52
 
 [policy]
 mode = "select"
@@ -642,6 +642,19 @@ matrix = { component = "small-suites", manifest = "crates/background-job-core/Ca
 cargo = ["crates/background-job-core/Cargo.toml", "crates/firmware-descriptor-core/Cargo.toml", "crates/install-plan/Cargo.toml", "crates/notification-core/Cargo.toml", "crates/system-journal/Cargo.toml", "experiments/ai/model-format/Cargo.toml", "experiments/quantum/native/Cargo.toml", "sdk/examples/audio-player/Cargo.toml", "sdk/examples/ipc-wait-probe/Cargo.toml", "services/auth/Cargo.toml", "services/system-sound/Cargo.toml", "experiments/byuf/host/Cargo.toml", "sdk/examples/network-service/Cargo.toml", "sdk/examples/project-service/Cargo.toml"]
 # Its vendored patch table is outside the Cargo closure.
 inputs = ["services/pdf-render/**"]
+evidence = []
+
+[[workflow.job]]
+# The ignored tests of drivers/nvme on emulated disks; no loader or kernel is built.
+id = "nvme-qemu"
+needs = ["select"]
+condition = "${{ needs.select.outputs.run-nvme-qemu == 'true' }}"
+name = "nvme-qemu"
+class = "rwa"
+activation = "automatic"
+timeout_minutes = 15
+cargo = ["drivers/nvme/Cargo.toml"]
+inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
 evidence = []
 
 [[workflow]]
