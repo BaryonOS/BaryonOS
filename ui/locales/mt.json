@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Mhux ċert li ġie ssejvjat. It-test jibqa' miftuħ.",
+   "text": "Issejvjar inċert. It-test miftuħ.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -1024,7 +1024,7 @@
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "\"Uża l-maħżuna\" jħassar it-test tiegħek",
+   "text": "\"Uża l-maħżuna\" jħassar it-tiegħek",
    "source": "235e950e",
    "status": "ai-verified"
   },

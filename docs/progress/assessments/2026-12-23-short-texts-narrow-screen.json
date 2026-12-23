@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "a987967d653185d4071f3701e369185fe8ec9a89",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/project-thread-xguayd",
+  "task": "Shorten the interface texts that do not fit a narrow screen and test their width in every language",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. 202 translations in 22 languages change: the 158 short status texts that were wider than a screen of 320 points allows, and texts that quote or accompany them. The warning above a save conflict again names the button that erases the text of the user in full in every language. Language models other than the author of the final wording assessed the new texts, and the critical ones also went through a back-translation; no text was reviewed by a person. A new unit test derives the status texts from render.rs and adds up their letter widths at normal and double text size; it failed on the 158 texts before this change and passes now. It measures letter widths, not a rendered screen. No build reads the 22 languages yet. No criterion or acceptance requirement changes."
+}

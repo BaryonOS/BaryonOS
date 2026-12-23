@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Speichern ungewiss. Der Text bleibt geöffnet.",
+   "text": "Speichern ungewiss. Text ist offen.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -314,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Wird gespeichert. Der Text bleibt geöffnet.",
+   "text": "Speichert. Der Text bleibt geöffnet.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -369,7 +369,7 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Wiederhergestellt. Vor dem Bearbeiten neu öffnen.",
+   "text": "Wiederhergestellt. Erst neu öffnen.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
@@ -384,7 +384,7 @@
    "status": "ai-verified"
   },
   "fs_assignment_failed_compact": {
-   "text": "Nicht verschoben. Neu öffnen und ordnen.",
+   "text": "Nicht verschoben. Neu öffnen, ordnen",
    "source": "ae31ff41",
    "status": "ai-verified"
   },
@@ -399,12 +399,12 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
-   "text": "Keine Vorschau. Nichts wiederhergestellt.",
+   "text": "Keine Vorschau. Text unverändert.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Inhaltssuche fehlgeschlagen. Erneut versuchen.",
+   "text": "Inhaltssuche ging nicht. Neu suchen.",
    "source": "eace1062",
    "status": "ai-verified"
   },
@@ -424,7 +424,7 @@
    "status": "ai-verified"
   },
   "fs_clipboard_unavailable_compact": {
-   "text": "Zwischenablage-Fehler. Erneut versuchen.",
+   "text": "Zwischenablage-Fehler. Wiederholen.",
    "source": "4e8fa90e",
    "status": "ai-verified"
   },
@@ -439,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Geschützte Dateien noch nicht speicherbar.",
+   "text": "Geschütztes noch nicht speicherbar.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -489,7 +489,7 @@
    "status": "ai-verified"
   },
   "fs_quota_compact": {
-   "text": "Kontingent voll. Text nicht gespeichert.",
+   "text": "Kontingent voll. Nicht gespeichert.",
    "source": "4b0242f9",
    "status": "ai-verified"
   },
@@ -504,7 +504,7 @@
    "status": "ai-verified"
   },
   "fs_foreign_device_compact": {
-   "text": "Datenträger nicht leer. Nichts geändert.",
+   "text": "Datenträger nicht leer. Unverändert.",
    "source": "949a4e3d",
    "status": "ai-verified"
   },
@@ -519,12 +519,12 @@
    "status": "ai-verified"
   },
   "fs_restart_compact": {
-   "text": "Starte neu, um deine Dateien zu nutzen.",
+   "text": "Neu starten, um Dateien zu nutzen.",
    "source": "bd21d455",
    "status": "ai-verified"
   },
   "fs_failed_compact": {
-   "text": "Fehlgeschlagen. Dein Text bleibt offen.",
+   "text": "Fehlgeschlagen. Text bleibt offen.",
    "source": "40b732c9",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Dateiversion nutzen“ verwirft deinen ungespeicherten Text endgültig.",
+   "text": "„Datei nutzen“ verwirft deinen ungespeicherten Text endgültig.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Dateiversion nutzen“ löscht deinen Text",
+   "text": "„Datei nutzen“ löscht deinen Text",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Dateiversion nutzen",
+   "text": "Datei nutzen",
    "source": "f64e1501",
    "status": "ai-verified"
   },
@@ -2429,7 +2429,7 @@
    "status": "ai-verified"
   },
   "fs_answer_question": {
-   "text": "Beantworte die Frage auf dem Bildschirm.",
+   "text": "Beantworte die Frage am Bildschirm.",
    "source": "51cf134b",
    "status": "ai-verified"
   },

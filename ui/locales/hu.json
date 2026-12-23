@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "A mentés bizonytalan. A szöveg nyitva marad.",
+   "text": "A mentés bizonytalan. Szöveg nyitva.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "A „Tárolt használata” véglegesen elveti az Ön nem mentett szövegét.",
+   "text": "A „Fájlból” véglegesen elveti az Ön nem mentett szövegét.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "A „Tárolt használata” törli az Ön szövegét",
+   "text": "A „Fájlból” törli az Ön szövegét",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Tárolt használata",
+   "text": "Fájlból",
    "source": "f64e1501",
    "status": "ai-verified"
   },
@@ -2429,12 +2429,12 @@
    "status": "ai-verified"
   },
   "fs_answer_question": {
-   "text": "Válaszoljon a képernyőn lévő kérdésre.",
+   "text": "Válaszoljon a képernyő kérdésére.",
    "source": "51cf134b",
    "status": "ai-verified"
   },
   "fs_not_allowed": {
-   "text": "Nem engedélyezett. Semmi sem változott.",
+   "text": "Nem engedélyezett. Nincs változás.",
    "source": "108aba6f",
    "status": "ai-verified"
   },

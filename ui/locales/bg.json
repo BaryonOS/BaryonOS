@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Не е сигурно дали е запазено. Текстът е отворен.",
+   "text": "Може би незапазено. Текст отворен",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -369,27 +369,27 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Върнато. Отворете пак преди промяна.",
+   "text": "Върнато. Първо отворете отново.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Преименувано. Запазете промяната.",
+   "text": "Преименувано. Запазете името.",
    "source": "a4386653",
    "status": "ai-verified"
   },
   "fs_needs_save_compact": {
-   "text": "Запазете първо или редактирайте още.",
+   "text": "Първо запазете или продължете.",
    "source": "ac53360e",
    "status": "ai-verified"
   },
   "fs_assignment_failed_compact": {
-   "text": "Непреместен. Отворете пак, подредете",
+   "text": "Непреместен. Отворете, подредете.",
    "source": "ae31ff41",
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
-   "text": "Файлът е променен. Изберете отново.",
+   "text": "Файлът е променен. Изберете пак.",
    "source": "9af995ee",
    "status": "ai-verified"
   },
@@ -399,7 +399,7 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
-   "text": "Без преглед. Нищо не е възстановено.",
+   "text": "Без преглед. Няма възстановяване.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
@@ -409,7 +409,7 @@
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Запазването спря. Текстът е отворен.",
+   "text": "Запазването спря. Текст отворен.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -439,12 +439,12 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Запис на защитени още не е възможен.",
+   "text": "Защитени файлове: още без запис.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
   "fs_protected_full_compact": {
-   "text": "Пълно. Изпразнете Наскоро изтрити.",
+   "text": "Пълно: изпразнете Наскоро изтрити",
    "source": "ab4a7355",
    "status": "ai-verified"
   },
@@ -479,7 +479,7 @@
    "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
-   "text": "Хранилище без връзка. Текст отворен.",
+   "text": "Без хранилище. Текстът е отворен.",
    "source": "64381593",
    "status": "ai-verified"
   },
@@ -519,7 +519,7 @@
    "status": "ai-verified"
   },
   "fs_restart_compact": {
-   "text": "Рестартирайте за достъп до файлове.",
+   "text": "Рестартирайте за вашите файлове.",
    "source": "bd21d455",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Избор на съхранената“ окончателно отхвърля незапазения ви текст.",
+   "text": "„Избор на файла“ окончателно отхвърля незапазения ви текст.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Избор на съхранената“ изтрива текста ви",
+   "text": "„Избор на файла“ трие текста ви",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Избор на съхранената",
+   "text": "Избор на файла",
    "source": "f64e1501",
    "status": "ai-verified"
   },
@@ -2434,7 +2434,7 @@
    "status": "ai-verified"
   },
   "fs_not_allowed": {
-   "text": "Не е разрешено. Нищо не е променено.",
+   "text": "Не е разрешено. Няма промени.",
    "source": "108aba6f",
    "status": "ai-verified"
   },
@@ -2464,7 +2464,7 @@
    "status": "ai-verified"
   },
   "fs_ask_later_compact": {
-   "text": "Чести запитвания. Опитайте по-късно.",
+   "text": "Твърде често. Опитайте по-късно.",
    "source": "668139c9",
    "status": "ai-verified"
   },

@@ -209,7 +209,7 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable": {
-   "text": "Nėra visos teksto peržiūros. Niekas negrąžinta.",
+   "text": "Nėra visos teksto peržiūros. Nieko negrąžinta.",
    "source": "654d18e9",
    "status": "ai-verified"
   },
@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Neaišku, ar įrašyta. Tekstas lieka atvertas.",
+   "text": "Neaišku, ar įrašyta. Tekstas atvertas.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -349,7 +349,7 @@
    "status": "ai-verified"
   },
   "fs_quota": {
-   "text": "Jūsų kvota išnaudota. Niekas neįrašyta. Jūsų tekstas lieka atvertas.",
+   "text": "Jūsų kvota išnaudota. Nieko neįrašyta. Jūsų tekstas lieka atvertas.",
    "source": "c197df84",
    "status": "ai-verified"
   },
@@ -399,7 +399,7 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
-   "text": "Nėra peržiūros. Niekas negrąžinta.",
+   "text": "Nėra peržiūros. Nieko negrąžinta.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
@@ -514,7 +514,7 @@
    "status": "ai-verified"
   },
   "fs_damaged_compact": {
-   "text": "Duomenys sugadinti. Nieko nepakeista.",
+   "text": "Duomenys sugadinti. Pakeitimų nėra.",
    "source": "d6ffd1db",
    "status": "ai-verified"
   },
@@ -909,7 +909,7 @@
    "status": "ai-verified"
   },
   "editor_no_preview": {
-   "text": "Visa peržiūra nepasiekiama. Niekas negrąžinta.",
+   "text": "Visa peržiūra nepasiekiama. Nieko negrąžinta.",
    "source": "9b783f12",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Naudoti saugomą“ visam laikui atmeta jūsų neįrašytą tekstą.",
+   "text": "„Imti saugomą“ visam laikui atmeta jūsų neįrašytą tekstą.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Naudoti saugomą“ ištrina jūsų tekstą",
+   "text": "„Imti saugomą“ ištrina jūsų tekstą",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Naudoti saugomą",
+   "text": "Imti saugomą",
    "source": "f64e1501",
    "status": "ai-verified"
   },

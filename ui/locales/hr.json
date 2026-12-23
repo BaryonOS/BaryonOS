@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Spremanje nije potvrđeno. Tekst ostaje otvoren.",
+   "text": "Možda nije spremljeno. Tekst otvoren.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -389,7 +389,7 @@
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
-   "text": "Datoteka se promijenila. Odaberite ponovno.",
+   "text": "Datoteka izmijenjena. Birajte ponovno.",
    "source": "9af995ee",
    "status": "ai-verified"
   },
@@ -519,7 +519,7 @@
    "status": "ai-verified"
   },
   "fs_restart_compact": {
-   "text": "Za datoteke ponovno pokrenite uređaj.",
+   "text": "Za datoteke ponovno pokrenite uređaj",
    "source": "bd21d455",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Koristi pohranjenu” trajno odbacuje vaš nespremljeni tekst.",
+   "text": "„Uzmi pohranjenu” trajno odbacuje vaš nespremljeni tekst.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Koristi pohranjenu” briše vaš tekst",
+   "text": "„Uzmi pohranjenu” briše vaš tekst",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Koristi pohranjenu",
+   "text": "Uzmi pohranjenu",
    "source": "f64e1501",
    "status": "ai-verified"
   },
@@ -2434,7 +2434,7 @@
    "status": "ai-verified"
   },
   "fs_not_allowed": {
-   "text": "Nije dopušteno. Ništa nije promijenjeno.",
+   "text": "Nije dopušteno. Nema promjena.",
    "source": "108aba6f",
    "status": "ai-verified"
   },

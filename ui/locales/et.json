@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Salvestamine pole kindel. Tekst jääb avatuks.",
+   "text": "Salvestus ebakindel. Tekst on avatud.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -314,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Salvestamine käib. Tekst jääb avatuks.",
+   "text": "Salvestab. Tekst jääb avatuks.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -374,7 +374,7 @@
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Nimi muudetud. Säilitamiseks salvesta.",
+   "text": "Nimi muudetud. Salvesta muudatus.",
    "source": "a4386653",
    "status": "ai-verified"
   },
@@ -479,12 +479,12 @@
    "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
-   "text": "Salvestusühendus katkes. Tekst avatud.",
+   "text": "Ühendus katkes. Tekst jääb avatuks.",
    "source": "64381593",
    "status": "ai-verified"
   },
   "fs_full_compact": {
-   "text": "Salvestusruum täis. Tekst salvestamata.",
+   "text": "Ruum täis. Tekst salvestamata.",
    "source": "d88914cd",
    "status": "ai-verified"
   },
@@ -514,7 +514,7 @@
    "status": "ai-verified"
   },
   "fs_damaged_compact": {
-   "text": "Andmed kahjustatud. Midagi ei muudetud.",
+   "text": "Andmed kahjustatud. Muutusi pole.",
    "source": "d6ffd1db",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Kasuta failis olevat“ hülgab sinu salvestamata teksti jäädavalt.",
+   "text": "„Võta failist“ hülgab sinu salvestamata teksti jäädavalt.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Kasuta failis olevat“ kustutab sinu teksti",
+   "text": "„Võta failist“ kustutab sinu teksti",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Kasuta failis olevat",
+   "text": "Võta failist",
    "source": "f64e1501",
    "status": "ai-verified"
   },

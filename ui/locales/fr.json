@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Enregistrement incertain. Le texte reste ouvert.",
+   "text": "Peut-être pas enregistré. Texte ouvert",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -314,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Enregistrement en cours. Le texte reste ouvert.",
+   "text": "Enregistrement. Le texte reste ouvert.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -374,12 +374,12 @@
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Renommé. Enregistrez pour conserver.",
+   "text": "Renommé. Enregistrez pour garder.",
    "source": "a4386653",
    "status": "ai-verified"
   },
   "fs_needs_save_compact": {
-   "text": "Enregistrez d'abord ou continuez à modifier.",
+   "text": "Enregistrez d'abord ou continuez.",
    "source": "ac53360e",
    "status": "ai-verified"
   },
@@ -404,12 +404,12 @@
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Recherche de contenu échouée. Réessayez.",
+   "text": "Contenu non analysé. Réessayez.",
    "source": "eace1062",
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Enregistrement arrêté. Le texte reste ouvert.",
+   "text": "Enregistrement arrêté. Texte ouvert.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -419,7 +419,7 @@
    "status": "ai-verified"
   },
   "fs_clipboard_too_long_compact": {
-   "text": "Sélection trop grande pour le presse-papiers.",
+   "text": "Trop grand pour le presse-papiers.",
    "source": "c87b811d",
    "status": "ai-verified"
   },
@@ -439,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Fichiers protégés pas encore enregistrables.",
+   "text": "Fichiers protégés non enregistrables",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -459,12 +459,12 @@
    "status": "ai-verified"
   },
   "fs_no_free_object_compact": {
-   "text": "Pas d'espace pour un nouveau document.",
+   "text": "Pas de place pour un nouveau doc.",
    "source": "9d31eff6",
    "status": "ai-verified"
   },
   "fs_readonly_change_denied_compact": {
-   "text": "Lecture seule. Modification impossible.",
+   "text": "Lecture seule. Non modifiable.",
    "source": "6c1dae24",
    "status": "ai-verified"
   },
@@ -474,7 +474,7 @@
    "status": "ai-verified"
   },
   "fs_conflict_compact": {
-   "text": "Nouvelle version. Votre texte reste ouvert.",
+   "text": "Nouvelle version. Votre texte est là.",
    "source": "7fdd1800",
    "status": "ai-verified"
   },
@@ -514,7 +514,7 @@
    "status": "ai-verified"
   },
   "fs_damaged_compact": {
-   "text": "Données endommagées. Rien n'a changé.",
+   "text": "Données abîmées. Rien n'a changé.",
    "source": "d6ffd1db",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "« Utiliser la stockée » abandonne définitivement votre texte non enregistré.",
+   "text": "« La stockée » abandonne définitivement votre texte non enregistré.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "« Utiliser la stockée » efface votre texte",
+   "text": "« La stockée » efface votre texte",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Utiliser la stockée",
+   "text": "La stockée",
    "source": "f64e1501",
    "status": "ai-verified"
   },
@@ -2464,7 +2464,7 @@
    "status": "ai-verified"
   },
   "fs_ask_later_compact": {
-   "text": "Trop de demandes. Revenez plus tard.",
+   "text": "Trop souvent. Réessayez plus tard.",
    "source": "668139c9",
    "status": "ai-verified"
   },

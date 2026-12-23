@@ -4,6 +4,8 @@ import contextlib
 import io
 import itertools
 import json
+import re
+import struct
 import sys
 import tempfile
 import unittest
@@ -210,6 +212,44 @@ class UiTextTests(unittest.TestCase):
                 errors = [error for error in self.run_check(**files)[0] if "labels.rs differs" not in error]
                 with self.subTest(tag=tag, text=text):
                     self.assert_error(expected, errors) if expected else self.assertEqual(errors, [])
+
+    def test_short_status_texts_fit_a_narrow_screen_in_every_language(self):
+        """The narrowest status line has 272 points, the warning above a save conflict 264.
+
+        A longer text ends in "...", which can hide what a button erases. The widths are those
+        of the letter sets, at 100 % and 200 %, as Font::measure rounds them.
+        """
+        source = (checker.ROOT / "ui/native/src/render.rs").read_text(encoding="utf-8")
+        body = source[source.index("fn status_labels("):source.index("pub fn status_label(")]
+        pairs = [re.findall(r"UI\s*\.(\w+)", pair) for pair in re.findall(r"&\[(\s*UI[^\]]*)\]", body)]
+        self.assertGreater(len(pairs), 40, "status_labels in render.rs has another form")
+        # Letter-set records: Body regular at 100 % and 200 %, then Body semibold.
+        room = {pair[-1]: (272, 1, 6) for pair in pairs} | {"conflict_compact": (264, 2, 7)}
+        advances = {name: self.advances(name) for name in ("latin", *set(checker.LETTER_SETS.values()))}
+        wide = []
+        for path in sorted(checker.LOCALES.glob("*.json")):
+            sizes = advances[checker.LETTER_SETS.get(path.stem, "latin")]
+            messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
+            for key, (limit, single, double) in room.items():
+                if key not in messages:
+                    continue
+                text = messages[key]["text"]
+                width = max(-(-sum(sizes[size][letter] for letter in text) // (64 * scale))
+                            for scale, size in ((1, single), (2, double)))
+                if width > limit:
+                    wide.append(f"{path.stem}: {key} is {width} of {limit} points wide: {text}")
+        self.assertFalse(wide, "\n" + "\n".join(wide))
+
+    @staticmethod
+    def advances(name):
+        """Per size of a letter set, the advance of each character in 1/64 pixel."""
+        data = (checker.LETTERS / f"letters-{name}.bnls").read_bytes()
+        count, = struct.unpack_from("<I", data, 12)
+        letters = [chr(code) for code in struct.unpack_from(f"<{count}I", data, 36)]
+        sizes, = struct.unpack_from("<H", data, 6)
+        start = 36 + 4 * count + 4 * sizes
+        return [{letter: struct.unpack_from("<H", data, start + 12 * (size * count + at) + 10)[0]
+                 for at, letter in enumerate(letters)} for size in range(sizes)]
 
     def test_word_lists_keep_their_length_in_every_language(self):
         for key, count in {"short_weekdays": 7, "long_weekdays": 7, "short_months": 12, "long_months": 12}.items():

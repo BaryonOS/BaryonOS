@@ -154,7 +154,7 @@
    "status": "ai-verified"
   },
   "fs_readonly_device": {
-   "text": "Μόνο για ανάγνωση σε αυτή τη συσκευή.",
+   "text": "Μόνο για ανάγνωση εδώ.",
    "source": "b4be3954",
    "status": "ai-verified"
   },
@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Αβέβαιη αποθήκευση. Το κείμενο μένει ανοιχτό.",
+   "text": "Ίσως δεν σώθηκε. Κείμενο ανοιχτό.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -314,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Αποθήκευση. Το κείμενο μένει ανοιχτό.",
+   "text": "Αποθήκευση. Το κείμενο ανοιχτό.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -369,7 +369,7 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Επανήλθε. Ξανανοίξτε πριν αλλαγές.",
+   "text": "Επανήλθε. Πρώτα ανοίξτε ξανά.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
@@ -379,7 +379,7 @@
    "status": "ai-verified"
   },
   "fs_needs_save_compact": {
-   "text": "Αποθηκεύστε πρώτα ή συνεχίστε εδώ.",
+   "text": "Αποθηκεύστε πρώτα ή συνεχίστε.",
    "source": "ac53360e",
    "status": "ai-verified"
   },
@@ -399,7 +399,7 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
-   "text": "Χωρίς προβολή. Δεν έγινε επαναφορά.",
+   "text": "Χωρίς προβολή. Χωρίς επαναφορά.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
@@ -434,12 +434,12 @@
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
-   "text": "Μη διαθέσιμα προστατευμένα αρχεία.",
+   "text": "Προστατευμένα αρχεία μη διαθέσιμα",
    "source": "b14297d7",
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Προστατευμένα: αδύνατη αποθήκευση.",
+   "text": "Προστατευμένα: χωρίς αποθήκευση.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -479,7 +479,7 @@
    "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
-   "text": "Αποσυνδέθηκε δίσκος. Κείμενο ανοιχτό",
+   "text": "Χωρίς δίσκο. Το κείμενο ανοιχτό.",
    "source": "64381593",
    "status": "ai-verified"
   },
@@ -804,7 +804,7 @@
    "status": "ai-verified"
   },
   "fs_moved_to_deleted": {
-   "text": "Μετακινήθηκε στα Πρόσφατα διαγραμμένα.",
+   "text": "Τώρα στα Πρόσφατα διαγραμμένα.",
    "source": "7538e269",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "Η «Χρήση του αρχείου» απορρίπτει οριστικά το μη αποθηκευμένο κείμενό σας.",
+   "text": "Η επιλογή «Από αρχείο» απορρίπτει οριστικά το μη αποθηκευμένο κείμενό σας.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "Η «Χρήση του αρχείου» σβήνει το κείμενό σας",
+   "text": "«Από αρχείο»: σβήνει τη δική σας",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Χρήση του αρχείου",
+   "text": "Από αρχείο",
    "source": "f64e1501",
    "status": "ai-verified"
   },
@@ -2429,7 +2429,7 @@
    "status": "ai-verified"
   },
   "fs_answer_question": {
-   "text": "Απαντήστε στην ερώτηση στην οθόνη.",
+   "text": "Απαντήστε στην ερώτηση της οθόνης",
    "source": "51cf134b",
    "status": "ai-verified"
   },
@@ -2464,7 +2464,7 @@
    "status": "ai-verified"
   },
   "fs_ask_later_compact": {
-   "text": "Συχνά αιτήματα. Δοκιμάστε αργότερα.",
+   "text": "Συχνά αιτήματα. Δοκιμάστε μετά.",
    "source": "668139c9",
    "status": "ai-verified"
   },

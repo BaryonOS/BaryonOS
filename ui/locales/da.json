@@ -399,17 +399,17 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
-   "text": "Ingen forhåndsvisning. Intet gendannet.",
+   "text": "Kan ikke vises. Intet gendannet.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Indholdssøgning mislykkedes. Prøv igen.",
+   "text": "Indholdssøgning fejlede. Prøv igen.",
    "source": "eace1062",
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Lagring stoppet. Teksten forbliver åben.",
+   "text": "Lagring stoppet. Teksten er åben.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -439,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Kan endnu ikke gemme beskyttede filer.",
+   "text": "Kan ikke gemme beskyttede filer nu.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "”Brug den lagrede” kasserer din ikke-gemte tekst permanent.",
+   "text": "”Brug filen” kasserer din ikke-gemte tekst permanent.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "”Brug den lagrede” sletter din tekst",
+   "text": "”Brug filen” sletter din tekst",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Brug den lagrede",
+   "text": "Brug filen",
    "source": "f64e1501",
    "status": "ai-verified"
   },

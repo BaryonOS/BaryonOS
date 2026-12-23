@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Sábháil éiginnte. Fanann an téacs oscailte.",
+   "text": "Sábháil éiginnte. Tá an téacs oscailte.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -369,12 +369,12 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Aischuireadh. Athoscail roimh eagarthóireacht.",
+   "text": "Aischuireadh. Athoscail ar dtús.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Athainmníodh. Sábháil lena choinneáil.",
+   "text": "Athainmníodh. Sábháil an t-ainm.",
    "source": "a4386653",
    "status": "ai-verified"
   },
@@ -389,7 +389,7 @@
    "status": "ai-verified"
   },
   "fs_compared_again_compact": {
-   "text": "D'athraigh an comhad. Roghnaigh arís.",
+   "text": "Athraíodh an comhad. Roghnaigh arís.",
    "source": "9af995ee",
    "status": "ai-verified"
   },
@@ -399,17 +399,17 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
-   "text": "Gan réamhamharc. Níor aischuireadh dada.",
+   "text": "Gan réamhamharc. Gan aischur.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Theip ar chuardach inneachair. Triail arís.",
+   "text": "Theip ar chuardach inneachair. Atriail.",
    "source": "eace1062",
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Stopadh an tsábháil. Téacs fós oscailte.",
+   "text": "Stopadh an tsábháil. Téacs oscailte.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -419,7 +419,7 @@
    "status": "ai-verified"
   },
   "fs_clipboard_too_long_compact": {
-   "text": "Roghnúchán rómhór don ghearrthaisce.",
+   "text": "Rogha rómhór don ghearrthaisce.",
    "source": "c87b811d",
    "status": "ai-verified"
   },
@@ -439,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Ní féidir comhaid chosanta a shábháil fós.",
+   "text": "Ní shábháiltear comhaid chosanta fós.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -449,7 +449,7 @@
    "status": "ai-verified"
   },
   "fs_protected_damaged_compact": {
-   "text": "Damáistithe. Níor osclaíodh an comhad.",
+   "text": "Damáistithe. Níor osclaíodh é.",
    "source": "05f0217e",
    "status": "ai-verified"
   },
@@ -474,7 +474,7 @@
    "status": "ai-verified"
   },
   "fs_conflict_compact": {
-   "text": "Leagan nua. Fanann do théacs oscailte.",
+   "text": "Leagan nua. Tá do théacs oscailte.",
    "source": "7fdd1800",
    "status": "ai-verified"
   },
@@ -504,7 +504,7 @@
    "status": "ai-verified"
   },
   "fs_foreign_device_compact": {
-   "text": "Níl an diosca folamh. Níor athraíodh dada.",
+   "text": "Níl an diosca folamh. Gan athrú.",
    "source": "949a4e3d",
    "status": "ai-verified"
   },
@@ -514,7 +514,7 @@
    "status": "ai-verified"
   },
   "fs_damaged_compact": {
-   "text": "Sonraí damáistithe. Níor athraíodh aon rud.",
+   "text": "Sonraí damáistithe. Gan athrú.",
    "source": "d6ffd1db",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "Le \"Úsáid an leagan stóráilte\", cuileáiltear go buan do théacs nár sábháladh.",
+   "text": "Le \"Ón gcomhad\", cuileáiltear go buan do théacs nár sábháladh.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "Scriosann \"Úsáid an leagan stóráilte\" do théacs",
+   "text": "\"Ón gcomhad\": scriostar do théacs",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Úsáid an leagan stóráilte",
+   "text": "Ón gcomhad",
    "source": "f64e1501",
    "status": "ai-verified"
   },
@@ -1159,7 +1159,7 @@
    "status": "ai-verified"
   },
   "saved_project": {
-   "text": "Sábháladh an doiciméad sa tionscadal.",
+   "text": "Doiciméad sábháilte sa tionscadal.",
    "source": "d514d2b2",
    "status": "ai-verified"
   },
@@ -2434,7 +2434,7 @@
    "status": "ai-verified"
   },
   "fs_not_allowed": {
-   "text": "Ní cheadaítear é. Níor athraíodh aon rud.",
+   "text": "Ní cheadaítear é. Gan athrú.",
    "source": "108aba6f",
    "status": "ai-verified"
   },

@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Nie wiadomo, czy zapisano. Tekst jest otwarty.",
+   "text": "Zapis niepewny. Tekst jest otwarty.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -439,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Zapis chronionych jeszcze niemożliwy",
+   "text": "Zapis chronionych jeszcze nie działa",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Użyj przechowywanej” trwale odrzuca Twój niezapisany tekst.",
+   "text": "„Weź z pliku” trwale odrzuca Twój niezapisany tekst.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Użyj przechowywanej” usuwa Twój tekst",
+   "text": "„Weź z pliku” usuwa Twój tekst",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Użyj przechowywanej",
+   "text": "Weź z pliku",
    "source": "f64e1501",
    "status": "ai-verified"
   },

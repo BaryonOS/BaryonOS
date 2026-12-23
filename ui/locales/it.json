@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Salvataggio incerto. Il testo resta aperto.",
+   "text": "Salvataggio incerto. Testo aperto.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -314,7 +314,7 @@
    "status": "ai-verified"
   },
   "fs_busy": {
-   "text": "Salvataggio in corso. Il testo resta aperto.",
+   "text": "Salvataggio. Il testo resta aperto.",
    "source": "1a2a5ddd",
    "status": "ai-verified"
   },
@@ -369,7 +369,7 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Ripristinato. Riapri prima di modificare.",
+   "text": "Ripristinato. Prima riapri il file.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
@@ -419,7 +419,7 @@
    "status": "ai-verified"
   },
   "fs_clipboard_too_long_compact": {
-   "text": "Selezione troppo grande per gli Appunti.",
+   "text": "Troppo grande per gli Appunti.",
    "source": "c87b811d",
    "status": "ai-verified"
   },
@@ -439,7 +439,7 @@
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Ancora impossibile salvare file protetti.",
+   "text": "Non può ancora salvare file protetti.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -459,7 +459,7 @@
    "status": "ai-verified"
   },
   "fs_no_free_object_compact": {
-   "text": "Nessuno spazio per nuovo documento.",
+   "text": "Spazio esaurito per nuovi documenti.",
    "source": "9d31eff6",
    "status": "ai-verified"
   },
@@ -474,17 +474,17 @@
    "status": "ai-verified"
   },
   "fs_conflict_compact": {
-   "text": "Nuova versione. Il tuo testo resta aperto.",
+   "text": "Nuova versione. Il testo resta aperto.",
    "source": "7fdd1800",
    "status": "ai-verified"
   },
   "fs_storage_closed_compact": {
-   "text": "Archiviazione disconnessa. Testo aperto.",
+   "text": "Archivio disconnesso. Testo aperto.",
    "source": "64381593",
    "status": "ai-verified"
   },
   "fs_full_compact": {
-   "text": "Archiviazione piena. Testo non salvato.",
+   "text": "Spazio esaurito. Testo non salvato.",
    "source": "d88914cd",
    "status": "ai-verified"
   },
@@ -499,7 +499,7 @@
    "status": "ai-verified"
   },
   "fs_access_denied_compact": {
-   "text": "Nessuna autorizzazione. Nulla è cambiato.",
+   "text": "Accesso negato. Nulla è cambiato.",
    "source": "cbd88ef2",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "«Usa la memorizzata» scarta definitivamente il tuo testo non salvato.",
+   "text": "«Usa il file» scarta definitivamente il tuo testo non salvato.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "«Usa la memorizzata» cancella il tuo testo",
+   "text": "«Usa il file» cancella il tuo testo",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Usa la memorizzata",
+   "text": "Usa il file",
    "source": "f64e1501",
    "status": "ai-verified"
   },

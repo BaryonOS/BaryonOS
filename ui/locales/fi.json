@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Tallennus epävarma. Teksti pysyy avoinna.",
+   "text": "Tallennus epävarma. Teksti on auki.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -369,12 +369,12 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Palautettu. Avaa uudelleen ennen muokkausta.",
+   "text": "Palautettu. Avaa ensin uudelleen.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
   "fs_renamed_pending_save_compact": {
-   "text": "Nimetty uudelleen. Tallenna säilyttääksesi.",
+   "text": "Nimetty uudelleen. Tallenna nimi.",
    "source": "a4386653",
    "status": "ai-verified"
   },
@@ -404,12 +404,12 @@
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Sisältöhaku epäonnistui. Yritä uudelleen.",
+   "text": "Sisältöhaku epäonnistui. Yritä taas.",
    "source": "eace1062",
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Tallennus pysäytetty. Teksti pysyy auki.",
+   "text": "Tallennus pysähtyi. Teksti on auki.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -434,12 +434,12 @@
    "status": "ai-verified"
   },
   "fs_protected_unavailable_compact": {
-   "text": "Suojatut tiedostot eivät ole käytettävissä.",
+   "text": "Suojatut tiedostot eivät avaudu.",
    "source": "b14297d7",
    "status": "ai-verified"
   },
   "fs_protected_read_only_compact": {
-   "text": "Suojattuja tiedostoja ei voi vielä tallentaa.",
+   "text": "Suojattuja ei voi vielä tallentaa.",
    "source": "4584a2c1",
    "status": "ai-verified"
   },
@@ -484,7 +484,7 @@
    "status": "ai-verified"
   },
   "fs_full_compact": {
-   "text": "Tallennustila täynnä. Tekstiä ei tallennettu.",
+   "text": "Tila täynnä. Tekstiä ei tallennettu.",
    "source": "d88914cd",
    "status": "ai-verified"
   },
@@ -519,7 +519,7 @@
    "status": "ai-verified"
   },
   "fs_restart_compact": {
-   "text": "Käynnistä uudelleen käyttääksesi tiedostojasi.",
+   "text": "Käynnistä uudelleen tiedostoja varten",
    "source": "bd21d455",
    "status": "ai-verified"
   },
@@ -2429,7 +2429,7 @@
    "status": "ai-verified"
   },
   "fs_answer_question": {
-   "text": "Vastaa näytöllä olevaan kysymykseen.",
+   "text": "Vastaa näytön kysymykseen.",
    "source": "51cf134b",
    "status": "ai-verified"
   },

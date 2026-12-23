@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Salvare incertă. Textul rămâne deschis.",
+   "text": "Salvare incertă. Textul e deschis.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Folosiți cea stocată” renunță definitiv la textul dvs. nesalvat.",
+   "text": "„Folosiți fișierul” renunță definitiv la textul dvs. nesalvat.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Folosiți cea stocată” vă șterge textul",
+   "text": "„Folosiți fișierul” vă șterge textul",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Folosiți cea stocată",
+   "text": "Folosiți fișierul",
    "source": "f64e1501",
    "status": "ai-verified"
   },

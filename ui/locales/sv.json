@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Osäkert om det sparades. Texten förblir öppen.",
+   "text": "Oklart om det sparades. Text öppen.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -399,17 +399,17 @@
    "status": "ai-verified"
   },
   "fs_preview_unavailable_compact": {
-   "text": "Ingen förhandsvisning. Inget återställt.",
+   "text": "Ingen förhandsvisning. Ej återställt.",
    "source": "2d76e57d",
    "status": "ai-verified"
   },
   "fs_search_names_only_compact": {
-   "text": "Innehållssökning misslyckades. Försök igen.",
+   "text": "Innehållssökning gick fel. Sök igen.",
    "source": "eace1062",
    "status": "ai-verified"
   },
   "fs_cancelled_compact": {
-   "text": "Sparandet stoppat. Texten förblir öppen.",
+   "text": "Sparandet stoppat. Texten är öppen.",
    "source": "708657b1",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "”Använd den lagrade” förkastar din osparade text permanent.",
+   "text": "”Välj den lagrade” förkastar din osparade text permanent.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "”Använd den lagrade” raderar din text",
+   "text": "”Välj den lagrade” raderar din text",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Använd den lagrade",
+   "text": "Välj den lagrade",
    "source": "f64e1501",
    "status": "ai-verified"
   },

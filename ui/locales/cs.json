@@ -304,7 +304,7 @@
    "status": "ai-verified"
   },
   "fs_storage_uncertain": {
-   "text": "Uložení je nejisté. Text zůstává otevřený.",
+   "text": "Uložení je nejisté. Text je otevřený.",
    "source": "afc3860c",
    "status": "ai-verified"
   },
@@ -369,7 +369,7 @@
    "status": "ai-verified"
   },
   "fs_restore_refresh_failed_compact": {
-   "text": "Obnoveno. Znovu otevřít před úpravou",
+   "text": "Obnoveno. Nejdřív znovu otevřete.",
    "source": "c48105c9",
    "status": "ai-verified"
   },
@@ -1019,12 +1019,12 @@
    "status": "ai-verified"
   },
   "conflict_help": {
-   "text": "„Použít ze souboru“ trvale zahodí váš neuložený text.",
+   "text": "„Použít soubor“ trvale zahodí váš neuložený text.",
    "source": "35940064",
    "status": "ai-verified"
   },
   "conflict_compact": {
-   "text": "„Použít ze souboru“ smaže váš text",
+   "text": "„Použít soubor“ smaže váš text",
    "source": "235e950e",
    "status": "ai-verified"
   },
@@ -1049,7 +1049,7 @@
    "status": "ai-verified"
   },
   "conflict_stored": {
-   "text": "Použít ze souboru",
+   "text": "Použít soubor",
    "source": "f64e1501",
    "status": "ai-verified"
   },
