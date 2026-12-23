@@ -175,11 +175,13 @@ impl<I: Io> Transport<I> {
         if !self.notified {
             self.notified = true;
             if let Some(io) = &mut self.io {
-                // Not after a failed access, for another locality or for a
+                // Not after a failed access or before the device was checked
+                // again (clock), for another locality or for a
                 // device that changed; and never while a command can still run.
                 let ours = !matches!(
                     fault,
                     Fault::Io
+                        | Fault::Clock
                         | Fault::Locality
                         | Fault::Unsupported
                         | Fault::Buffer

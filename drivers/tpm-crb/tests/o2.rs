@@ -535,6 +535,20 @@ fn a_command_that_loads_is_known_until_its_answer() {
 }
 
 #[test]
+fn a_program_that_used_its_repetitions_leaves_those_of_the_flushes() {
+    let mut exchange = loaded_exchange();
+    // A hundred repetitions, and then the outcome of the program.
+    for _ in 0..101 {
+        exchange.accept(Answer::Refused(0x922)).unwrap();
+    }
+    // The first flush.
+    exchange.accept(Answer::Refused(0x922)).unwrap();
+    assert!(!exchange.leaked());
+    assert_eq!(flushed(&mut exchange).len(), 4);
+    assert!(!exchange.leaked());
+}
+
+#[test]
 fn what_cannot_be_flushed_is_a_leak() {
     let wrong = || Answer::Decoded(Response::Counter(0));
     // The answer to CreatePrimary, unusable: its handle is unknown.

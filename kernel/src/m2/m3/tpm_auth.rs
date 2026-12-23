@@ -99,8 +99,9 @@ pub(in crate::m2::m3) fn supervise(holder: Option<Holder>, now: u64) {
     service.settle();
     if let Some(exchange) = service.exchange.as_mut().filter(|_| service.core.stop()) {
         exchange.discard();
+        // Not before the wipe is done: every request of the cases has other bytes.
         #[cfg(feature = "test-window-session-auth-tpm")]
-        if now < service.core.deadline() {
+        if now < service.core.deadline() && exchange.request_mut().iter().all(|byte| *byte == 0) {
             service.probe.discarded(holder.is_some());
         }
     }

@@ -120,7 +120,8 @@ NV mutation confirmation. If the bounded completion/clear ACK is missing,
 permanent quarantine follows. No detach, regrant, replay or fabricated
 reset confirmation. Quarantine clears the buffer once, before I/O is blocked, but
 only when START, CANCEL and Idle all read 0 on an unchanged device in the
-transport's own locality; otherwise, and after a failed access, it writes nothing. There is deliberately no reset() API. The same applies on
+transport's own locality; otherwise, and after a failed access or a clock that
+went back, it writes nothing. There is deliberately no reset() API. The same applies on
 unexpected device reset, changed descriptors, corrupt response or
 partial START I/O. Drop calls the quarantine hook once unless never
 used or fully released; it performs no hidden device reset.
@@ -331,8 +332,10 @@ unavailable, 10 s over (the operation can have taken effect) or an update trial
 that goes first, -11 length. The end of the AUTH process
 or a LOCK discards the operation. The kernel wipes its own copy of the request and
 the reply at once. The bytes of a command that is under way stay in the shared
-buffer until the TPM has answered or the command is cancelled, and after a hang
-until a restart, as described above for quarantine. That command can still take
+buffer until the TPM has answered or the command is cancelled. After a hang they
+stay there, and a TPM that finishes later can still add its answer, for Unseal
+the secret itself. Nothing in this session wipes that; the driver clears the
+buffer before its first command after the next start. That command can still take
 effect in the TPM; its reply opens nothing. The kernel looks at the TPM once per
 tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
@@ -362,7 +365,8 @@ A product profile with `native-auth-tpm` needs the following first:
 - **Cancel limit.** The kernel gives a cancelled command 100 ms to end and then
   gives the TPM up until a restart. No physical TPM was measured. One that needs
   longer, for example while it creates a key, would lose its service after a
-  single timeout.
+  single timeout. When AUTH loses the TPM before an update trial has decided, a
+  healthy update ends as unconfirmed.
 - **Suspend and power off** only while no operation is active. Neither checks
   this today. Objects and sessions do not survive the reset of the TPM, and the
   kernel would still wait for the answer.

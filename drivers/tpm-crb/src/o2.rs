@@ -207,6 +207,8 @@ pub struct Exchange {
     discarded: bool,
     leaked: bool,
     retries: u8,
+    /// Of the flushes, so that a program that used all its own costs no TPM.
+    flush_retries: u8,
 }
 
 impl Exchange {
@@ -229,6 +231,7 @@ impl Exchange {
             discarded: false,
             leaked: false,
             retries: RETRIES,
+            flush_retries: RETRIES,
         }
     }
 
@@ -338,8 +341,12 @@ impl Exchange {
 
     fn advance(&mut self, answer: Answer) -> Result<(), Error> {
         let step = self.pending().ok_or(Error::Input)?;
+        let retries = match step {
+            Do::FlushSession | Do::FlushObject(_) => &mut self.flush_retries,
+            _ => &mut self.retries,
+        };
         match answer {
-            Answer::Refused(rc) if AGAIN.contains(&rc) && self.retries > 0 => self.retries -= 1,
+            Answer::Refused(rc) if AGAIN.contains(&rc) && *retries > 0 => *retries -= 1,
             Answer::Refused(rc) => match step {
                 // No index to replace is the normal case. If the TPM refused
                 // for another reason, the definition that follows fails.
