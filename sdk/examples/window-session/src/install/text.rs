@@ -36,6 +36,7 @@ pub fn reason(reason: Reason) -> (&'static str, &'static str) {
         Reason::Writer(Failure::Differs) => (UI.ins_errors, UI.ins_differs_what),
         Reason::Writer(Failure::Cancelled) => (UI.ins_stopped, ""),
         Reason::Refused => (UI.ins_refused, UI.ins_refused_what),
+        Reason::Gone => (UI.ins_gone, UI.ins_gone_what),
         Reason::NoAnswer => (UI.ins_silent, UI.ins_silent_what),
     }
 }
