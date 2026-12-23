@@ -14,6 +14,8 @@ const SECRET: &[u8] = b"public TEST passphrase";
 const PASSED: u64 = 704;
 /// In the same word: the kernel lets init lock while this operation runs.
 const LOCK_NOW: u64 = 1 << 9;
+/// Ticks: long enough for the kernel's `TPM2_Shutdown` and a slow host after it.
+const REST: u64 = 300;
 
 /// What happens while an unseal, the longest operation, runs.
 #[derive(Clone, Copy, PartialEq)]
@@ -112,6 +114,11 @@ pub fn run() {
     let Ok((set, u)) = enrolled else { return };
     let opens = |tpm: &mut Kernel| unlock(tpm, &set.slots(), SECRET).is_ok_and(|out| *out == *u);
     case(1, opens(&mut tpm));
+    // The session stays signed in and rests: here the runner cuts the power.
+    let start = native::monotonic_ticks().unwrap_or(0);
+    while native::monotonic_ticks().is_ok_and(|now| now.wrapping_sub(start) < REST) {
+        let _ = native::yield_now();
+    }
     let wrong = unlock(&mut tpm, &set.slots(), b"wrong").err();
     // The right secret afterwards: the refusal left nothing in the TPM.
     case(2, wrong == Some(Error::WrongSecret) && opens(&mut tpm));

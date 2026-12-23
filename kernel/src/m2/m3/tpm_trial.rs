@@ -228,6 +228,9 @@ pub(super) fn advance(
         // Sealed or not, the reset follows, and also when this command fails.
         (Stage::Seal, _) if !healthy => (Request::Shutdown(codec::Startup::Clear), Stage::Clear),
         (Stage::Seal | Stage::Clear | Stage::Read | Stage::Release, response) => {
+            if matches!((stage, &response), (Stage::Clear, Some(_))) {
+                serial::write(b"TPMCRB:CLEAR\n");
+            }
             let confirmed = matches!(
                 (stage, response),
                 (Stage::Read, Some(Response::Data { len: 64, bytes })) if bytes[..64] == record

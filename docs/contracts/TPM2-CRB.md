@@ -441,7 +441,10 @@ does not. Without `STATE` before the suspend the TPM refuses `Startup(STATE)`.
 **Test programs.** swtpm 0.10.1 sends `Shutdown` itself before a reset, which hid
 this defect. `tools/run_tpm.py` and `sign_in_swtpm` pass `disable-auto-shutdown`
 when `--print-capabilities` lists it; `tools/tpm_seed.py` sends the command itself,
-because its stop is not that of a guest. The TEST fixtures with `native-tpm-crb`
+because its stop is not that of a guest. `tools/run_window_session.py --auth-tpm`
+cuts the power of a signed-in session at rest in more boots than the TPM allows
+failed attempts; the last boot enters one wrong secret and powers off, and the TPM
+has counted one attempt. The TEST fixtures with `native-tpm-crb`
 send none: they give the TPM back after one query and use no such key.
 
 ### O2 recovery codecs (B, #1060 c7583190128)

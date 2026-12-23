@@ -41,13 +41,24 @@ class WindowKeylock(unittest.TestCase):
                 session.run(timeout=100, bios_rom=None, vga_rom=None, auth_shutdown=True, **options)
 
     def test_auth_tpm_requires_every_case_once_over_a_usable_tpm(self):
+        end = [b"TPMCRB:STOP:ORDERLY", b"M1:PASS", b"POWER:S5:WRITE"]
         lines = [b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *session.AUTH_TPM_CASES, b"TPMCRB:CLEAR"]
-        session.check_auth_tpm(b"\n".join([*lines, b""]))
+        session.check_auth_tpm(b"\n".join([*lines, *end, b""]))
         for wrong in (*(lines[:i] + lines[i + 1:] for i in range(len(lines))), [*lines[:-1], *lines[-2:]],
                       [lines[-1], *lines[:-1]],  # the TPM was used after TPM2_Shutdown
                       [*lines, b"TPMCRB:UNAVAILABLE:TIMEOUT"]):
             with self.subTest(wrong=wrong), self.assertRaises(ValueError):
-                session.check_auth_tpm(b"\n".join([*wrong, b""]))
+                session.check_auth_tpm(b"\n".join([*wrong, *end, b""]))
+        for wrong in ([], end[1:], end[::-1], [b"TPMCRB:STOP:LATE", *end[1:]],
+                      [end[0], b"TPMCRB:CLEAR", *end[1:]]):
+            with self.subTest(end=wrong), self.assertRaises(ValueError):
+                session.check_auth_tpm(b"\n".join([*lines, *wrong, b""]))
+        lines = [b"TPMCRB:READY", *session.AUTH_TPM_CASES[:2], b"TPMCRB:CLEAR"]
+        session.check_auth_tpm(b"\n".join([*lines, b""]), cut=True)
+        for wrong in (*(lines[:i] + lines[i + 1:] for i in range(len(lines))), [lines[-1], *lines[:-1]],
+                      [*lines, session.AUTH_TPM_CASES[2]], [*lines, b"SYSTEM:LOCK:LOCKED"], [*lines, *end]):
+            with self.subTest(cut=wrong), self.assertRaises(ValueError):
+                session.check_auth_tpm(b"\n".join([*wrong, b""]), cut=True)
         with self.assertRaises(ValueError):
             session.run(timeout=100, bios_rom=None, vga_rom=None, smoke=True, auth_shutdown=True, tpm=Path("control"))
 
