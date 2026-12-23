@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Compare the tool versions that Dependabot does not see with the newest stable releases.
+
+Prints a Markdown table. Exit 0: all current or held with a reason. Exit 1: something is behind.
+Any other exit: a pin or a release list could not be read, so nothing is claimed.
+"""
+
+import datetime
+import json
+import os
+import re
+import sys
+import urllib.request
+
+BARYON, AUTOFERENCE = "BaryonOS/BaryonOS", "BaryonOS/Autoference"
+CI = ".github/workflows/ci.yml"
+QEMU = ".github/actions/setup-qemu/action.yml"
+VERIFY = ".github/workflows/verify.yml"
+# Tool, repository, file, pattern of the pinned version, where the newest stable version is listed.
+PINS = (
+    ("Rust", BARYON, "rust-toolchain.toml", r'channel = "([\d.]+)"', "rust"),
+    ("Node.js LTS", BARYON, CI, r"node-version: ([\d.]+)", "node"),
+    ("Python", BARYON, ".github/actions/setup-python/action.yml", r"download/([\d.]+)-", "tags:python/cpython"),
+    ("cargo-llvm-cov", BARYON, CI, r"CARGO_LLVM_COV_VERSION: '([\d.]+)'", "tags:taiki-e/cargo-llvm-cov"),
+    ("cargo-deny", BARYON, CI, r"CARGO_DENY_VERSION: ([\d.]+)", "tags:EmbarkStudios/cargo-deny"),
+    ("actionlint", BARYON, CI, r"ACTIONLINT_VERSION: '([\d.]+)'", "tags:rhysd/actionlint"),
+    ("gitleaks", BARYON, ".github/workflows/private-publication-audit.yml", r"download/v([\d.]+)/", "tags:gitleaks/gitleaks"),
+    ("QEMU", BARYON, QEMU, r"qemu-system-x86=1:([\d.]+)", "tags:qemu/qemu"),
+    ("swtpm", BARYON, QEMU, r"swtpm=([\d.]+)-", "tags:stefanberger/swtpm"),
+    ("libtpms", BARYON, QEMU, r"libtpms0=([\d.]+)-", "tags:stefanberger/libtpms"),
+    ("SeaBIOS", BARYON, QEMU, r"seabios=([\d.]+)-", "tags:coreboot/seabios"),
+    ("Rust", AUTOFERENCE, ".github/workflows/essential-checkout-trial.yml", r"RUSTUP_TOOLCHAIN: '([\d.]+)'", "rust"),
+    ("OSV-Scanner", AUTOFERENCE, VERIFY, r"osv-scanner/releases/download/v([\d.]+)/", "tags:google/osv-scanner"),
+    ("pip", AUTOFERENCE, VERIFY, r"'pip==([\d.]+) ", "tags:pypa/pip"),
+)
+# (tool, repository): why it stays behind, and the day on which that is judged again.
+HELD: dict[tuple[str, str], tuple[str, str]] = {}
+
+
+def number(version: str) -> tuple[int, ...]:
+    """1.90 and 1.90.0 are the same version."""
+    parts = [int(part) for part in version.split(".")]
+    return tuple(parts + [0] * (4 - len(parts)))
+
+
+def newest(names: list[str]) -> str:
+    """The highest stable version among tag names; release candidates and other tags do not count."""
+    stable = [match[1] for name in names if (match := re.fullmatch(r"(?:v|rel-)?(\d+(?:\.\d+){1,3})", name))]
+    if not stable:
+        raise ValueError("no stable version in the release list")
+    return max(stable, key=number)
+
+
+def fetch(url: str) -> str:
+    headers = {"User-Agent": "tool-versions"}
+    if url.startswith("https://api.github.com/") and (token := os.environ.get("GITHUB_TOKEN")):
+        headers["Authorization"] = f"Bearer {token}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as reply:
+        return reply.read().decode()
+
+
+def latest(source: str) -> str:
+    if source == "rust":
+        text = fetch("https://static.rust-lang.org/dist/channel-rust-stable.toml")
+        return re.search(r'^\[pkg\.rust\]\nversion = "([\d.]+) ', text, re.M)[1]
+    if source == "node":
+        return newest([row["version"] for row in json.loads(fetch("https://nodejs.org/dist/index.json")) if row["lts"]])
+    repository = source.removeprefix("tags:")
+    refs = json.loads(fetch(f"https://api.github.com/repos/{repository}/git/matching-refs/tags/"))
+    return newest([ref["ref"].removeprefix("refs/tags/") for ref in refs])
+
+
+def pinned(repository: str, path: str, pattern: str) -> str:
+    """The lowest pinned version in the file, so one forgotten place still counts as behind."""
+    found = re.findall(pattern, fetch(f"https://raw.githubusercontent.com/{repository}/main/{path}"))
+    if not found:
+        raise ValueError(f"no version matches {pattern} in {repository} {path}")
+    return min(found, key=number)
+
+
+def state(have: str, want: str, held: tuple[str, str] | None, today: str) -> str:
+    if number(have) >= number(want):
+        return "current"
+    if held and today < held[1]:
+        return f"held until {held[1]}: {held[0]}"
+    return "**behind**"
+
+
+def main() -> int:
+    today = datetime.date.today().isoformat()
+    print("| Tool | Repository | Pinned | Newest stable | State |\n|---|---|---|---|---|")
+    behind = False
+    for tool, repository, path, pattern, source in PINS:
+        have, want = pinned(repository, path, pattern), latest(source)
+        result = state(have, want, HELD.get((tool, repository)), today)
+        behind |= result == "**behind**"
+        print(f"| {tool} | {repository.split('/')[1]} | {have} | {want} | {result} |")
+    return int(behind)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as error:  # an unreadable list must not look like exit 1, "behind"
+        print(f"tool versions not checked: {error}", file=sys.stderr)
+        sys.exit(2)
