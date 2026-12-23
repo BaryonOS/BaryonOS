@@ -4,10 +4,12 @@
 //!
 //! `cargo +1.100.0 test --locked -p pci-core --test bridge_qemu -- --ignored`; the program
 //! is `qemu-system-x86_64` or the value of `PCI_TEST_QEMU`.
-use pci_core::bridge::{find, resolve, PciPath};
+use pci_core::bridge::{find, resolve, PathError, PciPath};
 use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+
+const DISK: [u8; 3] = [0x01, 0x08, 0x02];
 
 struct Machine {
     child: Child,
@@ -99,7 +101,7 @@ fn finds_disks_behind_the_bridges_of_an_emulated_computer() {
         "nvme,serial=D,bus=old,addr=7",
     ]);
     let mut found = vec![];
-    let refused = find(&mut machine, [0x01, 0x08, 0x02], |path, address| {
+    let refused = find(&mut machine, DISK, |path, address| {
         found.push((path, address))
     });
     assert_eq!(refused, Ok(0));
@@ -112,9 +114,9 @@ fn finds_disks_behind_the_bridges_of_an_emulated_computer() {
     ];
     assert_eq!(paths, expected);
     for (path, address) in found {
-        assert_eq!(resolve(&mut machine, &path), Ok(address));
+        assert_eq!(resolve(&mut machine, &path, DISK), Ok(address));
         assert_eq!(address.bus == 0, path.steps().len() == 1);
     }
     let empty = PciPath::new(&[0x10, 0]).unwrap();
-    assert!(resolve(&mut machine, &empty).is_err());
+    assert_eq!(resolve(&mut machine, &empty, DISK), Err(PathError::Absent));
 }

@@ -4,6 +4,8 @@ use pci_core::{ConfigError, PciAddress, PciConfigAccess};
 use std::cell::Cell;
 
 const DISK: [u8; 3] = [0x01, 0x08, 0x02];
+/// Gives a function that answers with the vendor number of an absent one.
+const NOBODY: [u8; 3] = [0xff; 3];
 const BRIDGE: [u8; 3] = [0x06, 0x04, 0x00];
 /// A search of 256 buses reads each function twice, at most six registers each time.
 const READ_LIMIT: u32 = 256 * 256 * 12;
@@ -81,13 +83,14 @@ impl PciConfigAccess for Model {
         let Some(node) = bus.iter().find(|node| node.step == step) else {
             return Ok(u32::MAX);
         };
-        // Function 0 tells truthfully whether there are more, except on device 31.
+        // Function 0 tells truthfully whether there are more, except on device 30.
         let more = bus
             .iter()
             .any(|other| other.step >> 3 == step >> 3 && other.step & 7 != 0);
-        let more = u8::from(more && address.device != 31) << 7;
+        let more = u8::from(more && address.device != 30) << 7;
         let [base, sub, interface] = node.class;
         Ok(match offset {
+            0x00 if node.class == NOBODY => 0x0001_ffff,
             0x00 => 0x0001_1234,
             0x08 => u32::from_le_bytes([0, interface, sub, base]),
             0x0c => u32::from_le_bytes([0, 0, node.header | more, 0]),
@@ -122,7 +125,7 @@ fn all(root: &[Node]) -> (Vec<(PciPath, PciAddress)>, u32) {
     (found, refused.unwrap())
 }
 fn follow(root: &[Node], steps: &[u8]) -> Result<PciAddress, PathError> {
-    resolve(&mut Model::new(root.to_vec()), &path(steps))
+    resolve(&mut Model::new(root.to_vec()), &path(steps), DISK)
 }
 
 #[test]
@@ -158,10 +161,13 @@ fn finds_disks_on_bus_0_and_behind_bridges() {
     ];
     assert_eq!(all(&root), (expected.to_vec(), 0));
     for (path, address) in expected {
-        assert_eq!(resolve(&mut Model::new(root.to_vec()), &path), Ok(address));
+        assert_eq!(
+            resolve(&mut Model::new(root.to_vec()), &path, DISK),
+            Ok(address)
+        );
     }
     assert_eq!(follow(&root, &[0x20, 0]), Err(PathError::NotABridge));
-    assert_eq!(follow(&root, &[0x18]), Err(PathError::NotAnEndpoint));
+    assert_eq!(follow(&root, &[0x18]), Err(PathError::WrongClass));
     assert_eq!(follow(&root, &[0x18, 8]), Err(PathError::Absent));
     assert_eq!(follow(&root, &[0x30, 0]), Err(PathError::Absent));
 }
@@ -245,6 +251,42 @@ fn refuses_a_bus_that_two_bridges_claim() {
 }
 
 #[test]
+fn the_last_possible_function_also_claims_buses() {
+    let root = [
+        bridge(8, [1, 1], vec![disk(0)]),
+        disk(0xf8),
+        bridge(0xff, [1, 1], vec![]),
+    ];
+    assert_eq!(follow(&root, &[8, 0]), Err(PathError::SharedBus));
+}
+
+#[test]
+fn gives_only_the_wanted_class() {
+    let other = |step, class| Node {
+        class,
+        ..disk(step)
+    };
+    let root = [
+        // Another storage interface, another NVMe interface, another base class.
+        other(0x08, [0x01, 0x06, 0x02]),
+        other(0x10, [0x01, 0x08, 0x03]),
+        other(0x18, [0x02, 0x08, 0x02]),
+        other(0x20, NOBODY),
+        // A bridge with subtractive decoding is followed like any other.
+        Node {
+            class: [0x06, 0x04, 0x01],
+            ..bridge(0x28, [1, 1], vec![disk(0)])
+        },
+    ];
+    assert_eq!(all(&root), (vec![(path(&[0x28, 0]), at(1, 0))], 0));
+    assert_eq!(follow(&root, &[0x28, 0]), Ok(at(1, 0)));
+    for step in [0x08, 0x10, 0x18] {
+        assert_eq!(follow(&root, &[step]), Err(PathError::WrongClass));
+    }
+    assert_eq!(follow(&root, &[0x20]), Err(PathError::Absent));
+}
+
+#[test]
 fn follows_only_pci_to_pci_bridges() {
     for wrong in [
         Node {
@@ -283,8 +325,8 @@ fn a_path_of_eight_is_found_and_a_longer_one_is_counted() {
 
 #[test]
 fn hidden_functions_are_not_found() {
-    // Without function 0, and behind a function 0 that names no others (device 31).
-    for root in [vec![disk(0x09)], vec![disk(0xf8), disk(0xf9)]] {
+    // Without function 0, and behind a function 0 that names no others (device 30).
+    for root in [vec![disk(0x09)], vec![disk(0xf0), disk(0xf1)]] {
         let hidden = root.last().unwrap().step;
         assert_eq!(follow(&root, &[hidden]), Err(PathError::Absent));
         assert_eq!(all(&root).0.len(), root.len() - 1);
@@ -295,12 +337,12 @@ fn hidden_functions_are_not_found() {
 fn every_failed_read_ends_the_search() {
     let root = vec![bridge(8, [1, 1], vec![disk(0)])];
     let mut model = Model::new(root.clone());
-    resolve(&mut model, &path(&[8, 0])).unwrap();
+    resolve(&mut model, &path(&[8, 0]), DISK).unwrap();
     for read in 1..=model.reads {
         let mut model = Model::new(root.clone());
         model.fail_at = Some(read);
         let error = PathError::Config(ConfigError::InvalidOffset);
-        assert_eq!(resolve(&mut model, &path(&[8, 0])), Err(error));
+        assert_eq!(resolve(&mut model, &path(&[8, 0]), DISK), Err(error));
     }
     let mut model = Model::new(root.clone());
     find(&mut model, DISK, |_, _| ()).unwrap();
@@ -388,6 +430,15 @@ fn expected(nodes: &[Node], bus: u8, last: u8, steps: &[u8], out: &mut Vec<(PciP
     }
 }
 
+/// The path of every function in the tree, also of those that must not be found.
+fn paths(nodes: &[Node], steps: &[u8], out: &mut Vec<PciPath>) {
+    for node in nodes {
+        let steps = [steps, &[node.step]].concat();
+        out.extend(PciPath::new(&steps));
+        paths(&node.below, &steps, out);
+    }
+}
+
 #[test]
 fn random_topologies_give_exactly_the_reachable_disks() {
     let (mut found_behind, mut refused_total, mut deepest) = (0, 0, 0);
@@ -402,9 +453,20 @@ fn random_topologies_give_exactly_the_reachable_disks() {
         let (found, refused) = all(&root);
         assert_eq!(found, wanted, "seed {seed}: {root:?}");
         for (path, address) in &found {
-            assert_eq!(resolve(&mut Model::new(root.clone()), path), Ok(*address));
+            assert_eq!(
+                resolve(&mut Model::new(root.clone()), path, DISK),
+                Ok(*address)
+            );
             found_behind += u32::from(address.bus != 0);
             deepest = deepest.max(path.steps().len());
+        }
+        let mut every = vec![];
+        if seed % 8 < 2 {
+            paths(&root, &[], &mut every);
+        }
+        for path in every {
+            let resolved = resolve(&mut Model::new(root.clone()), &path, DISK).is_ok();
+            assert_eq!(resolved, found.iter().any(|(other, _)| *other == path));
         }
         refused_total += refused;
     }
@@ -444,7 +506,7 @@ fn a_configuration_space_that_changes_all_the_time_ends_the_search() {
             assert!(!path.steps().is_empty())
         })
         .unwrap();
-        let _ = resolve(&mut noise, &path(&[8, 0, 0]));
+        let _ = resolve(&mut noise, &path(&[8, 0, 0]), DISK);
     }
 }
 

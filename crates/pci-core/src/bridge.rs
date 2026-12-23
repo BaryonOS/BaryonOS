@@ -6,9 +6,13 @@
 //! path, so there are no loops. The search also enters each bus number at most once, even
 //! when the values change while it runs; that bounds the number of reads.
 //!
+//! Only what bridges connect to bus 0 of segment 0 is covered. Other root buses and
+//! segments are neither searched nor counted.
+//!
 //! The answer is a snapshot. The caller keeps other users away from configuration space
-//! and checks the device itself after it has started. This module does not tell whether a
-//! bridge passes memory or DMA on, and does not change that.
+//! and checks the identity of the device itself. A device that has gone reads as absent.
+//! This module does not tell whether a bridge passes memory or DMA on, and does not
+//! change that.
 
 use crate::{ConfigError, PciAddress, PciConfigAccess};
 
@@ -16,7 +20,9 @@ use crate::{ConfigError, PciAddress, PciConfigAccess};
 pub const MAX_PATH: usize = 8;
 
 /// Where a function sits: device and function number of each bridge from bus 0, and then
-/// of the function itself. Unlike a bus number, it does not depend on what firmware assigned.
+/// of the function itself. It holds no bus numbers, but another slot or firmware setting can
+/// still change it: it is a place, not an identity. A path from another root than bus 0
+/// must be refused before it gets here, because the same steps can name another device.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PciPath {
     steps: [u8; MAX_PATH],
@@ -50,8 +56,8 @@ pub enum PathError {
     Absent,
     /// A step before the last one is not a PCI-to-PCI bridge.
     NotABridge,
-    /// The last step is not an ordinary function (header type 0).
-    NotAnEndpoint,
+    /// The last step is not an ordinary function (header type 0) of the wanted class.
+    WrongClass,
     /// The buses of a bridge do not lie after its own bus and within those above it.
     /// A bridge that firmware left without buses also gives this.
     BusNumbers,
@@ -65,10 +71,12 @@ impl From<ConfigError> for PathError {
     }
 }
 
-/// Follows `path` from bus 0 of segment 0 and gives the present address of its function.
+/// Follows `path` and gives the present address of its function, which must be an ordinary
+/// one (header type 0) with `class` (base class, subclass, programming interface).
 pub fn resolve<A: PciConfigAccess>(
     access: &mut A,
     path: &PciPath,
+    class: [u8; 3],
 ) -> Result<PciAddress, PathError> {
     let mut bus = Bus::ROOT;
     let steps = path.steps();
@@ -79,18 +87,19 @@ pub fn resolve<A: PciConfigAccess>(
         bus = bus.behind(&function, &shared)?;
     }
     let function = Function::read(access, bus.number, last)?.ok_or(PathError::Absent)?;
-    if function.header != 0 {
-        return Err(PathError::NotAnEndpoint);
+    if function.header != 0 || function.class != class {
+        return Err(PathError::WrongClass);
     }
     Ok(function.address)
 }
 
-/// Gives `visit` the path and address of every ordinary function (header type 0) with
-/// `class` (base class, subclass, programming interface) that [`resolve`] would accept.
+/// Gives `visit` the path and address of every function that [`resolve`] would accept
+/// for `class`.
 ///
-/// Returns the number of bridges that were not followed, because of their buses or
-/// because the path would be too long. Devices behind those are not reported. A failed
-/// configuration read ends the search, so a part is never taken for the whole.
+/// Returns the number of PCI-to-PCI bridges that were not followed, because of their buses
+/// or because the path would be too long. An empty port that firmware left without buses
+/// is one of them, so a number above zero is not always a fault. A failed configuration
+/// read ends the search with an error; what `visit` received before it is incomplete.
 pub fn find<A: PciConfigAccess>(
     access: &mut A,
     class: [u8; 3],
@@ -233,8 +242,7 @@ impl Bus {
                 continue;
             };
             let [secondary, subordinate] = function.buses;
-            // Without buses, as after a reset, a bridge claims none.
-            if !matches!(function.header, 1 | 2) || subordinate == 0 {
+            if !matches!(function.header, 1 | 2) {
                 continue;
             }
             for bus in secondary..=subordinate {
