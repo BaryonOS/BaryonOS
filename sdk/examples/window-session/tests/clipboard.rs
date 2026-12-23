@@ -576,3 +576,73 @@ fn a_lock_from_another_cover_clears_copied_text() {
         );
     }
 }
+
+/// An app that was quick to acknowledge got the same cancellation twice (#1724).
+#[test]
+fn a_cover_cancels_the_input_of_each_app_once() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut queues = queues();
+    let mut broker = Broker::new();
+    let mut id = 10;
+    let mut cancelled = |queues: &mut [Queue]| {
+        let mut count = [0; 2];
+        for (index, count) in count.iter_mut().enumerate() {
+            while queues[index].has_pending() {
+                let seen = input(&mut queues[index], index, wire::Operation::Peek, id, 0);
+                let sequence = u64::from_le_bytes(seen[48..56].try_into().unwrap());
+                input(
+                    &mut queues[index],
+                    index,
+                    wire::Operation::Ack,
+                    id + 1,
+                    sequence,
+                );
+                id += 2;
+                *count += 1;
+            }
+        }
+        count
+    };
+    // A turn on the desktop, without a cover.
+    scene.shell.open(Page::Desktop);
+    scene
+        .revoke_new_cover(
+            &mut damage,
+            [&mut None, &mut None],
+            &mut queues,
+            &mut broker,
+        )
+        .unwrap();
+    cancelled(&mut queues);
+    // The input handler revokes at once; the next turn finds the same cover.
+    scene.shell.open(Page::Launcher);
+    scene
+        .revoke_cover_input(
+            &mut damage,
+            [&mut None, &mut None],
+            &mut queues,
+            &mut broker,
+        )
+        .unwrap();
+    assert_eq!(cancelled(&mut queues), [1, 1]);
+    // Only a page that no input handler revoked still cancels in its turn.
+    for (page, count) in [
+        (Page::Launcher, [0, 0]),
+        (Page::Desktop, [0, 0]),
+        (Page::Search, [1, 1]),
+        (Page::Search, [0, 0]),
+        (Page::Lock, [1, 1]),
+    ] {
+        scene.shell.open(page);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap();
+        assert_eq!(cancelled(&mut queues), count, "{page:?}");
+    }
+}

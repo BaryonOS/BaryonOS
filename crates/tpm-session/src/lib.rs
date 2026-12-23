@@ -17,8 +17,8 @@
 use hmac::{Hmac, KeyInit, Mac};
 use nieuw_os_tpm_crb::codec::{
     self, ek_point, encode, encode_audited, AuditedRead, Error as Codec, HmacSession, NvIndex,
-    NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_SESSION, DIGEST, EK_PUBLIC,
-    MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
+    NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_EXCLUSIVE, AUDIT_SESSION,
+    DECRYPT, DIGEST, EK_PUBLIC, ENCRYPT, MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
 };
 use p256::elliptic_curve::{point::AffineCoordinates, sec1::ToSec1Point};
 use p256::{PublicKey, SecretKey};
@@ -97,18 +97,61 @@ pub fn cp_hash(code: u32, names: &[&[u8]], parameters: &[u8]) -> [u8; DIGEST] {
     hash.finalize().into()
 }
 
-/// The authValue of the entity that a session authorizes. All zeros is the
-/// empty one, and the one for a session that authorizes nothing.
-pub type AuthValue = [u8; DIGEST];
+/// The authValue of an entity, wiped when it is dropped. All zeros is the empty
+/// one.
+pub struct AuthValue([u8; DIGEST]);
 
-/// The key of an unbound SHA-256 session that is salted to the EK. Every
-/// command needs a new `nonce_caller`: a second use of one repeats the mask of
-/// [`Self::obfuscate`] and lets an old answer pass.
-pub struct SessionKey(Zeroizing<[u8; DIGEST]>);
+impl AuthValue {
+    pub const EMPTY: Self = Self([0; DIGEST]);
 
-impl SessionKey {
+    pub fn new(value: &[u8; DIGEST]) -> Self {
+        Self(*value)
+    }
+}
+impl Drop for AuthValue {
+    fn drop(&mut self) {
+        self.0.zeroize();
+    }
+}
+
+/// What a session does for a command. It decides where the authValue counts, in
+/// the HMAC and in the mask, because a wrong choice can cost an attempt.
+#[derive(Clone, Copy)]
+pub enum Role<'a> {
+    /// Authorizes nothing: an audit session.
+    Audit,
+    /// Authorizes with this value: an HMAC session, or a policy session after
+    /// `PolicyAuthValue` (Part 1, 19.6.5).
+    Value(&'a AuthValue),
+    /// A policy session without `PolicyAuthValue`: the value of the entity
+    /// counts in the mask only (Part 1, 21.1, note 1).
+    Policy(&'a AuthValue),
+}
+
+impl<'a> Role<'a> {
+    fn hmac(self) -> &'a AuthValue {
+        static EMPTY: AuthValue = AuthValue::EMPTY;
+        match self {
+            Self::Value(auth) => auth,
+            Self::Audit | Self::Policy(_) => &EMPTY,
+        }
+    }
+    fn mask(self) -> &'a AuthValue {
+        match self {
+            Self::Policy(auth) => auth,
+            other => other.hmac(),
+        }
+    }
+}
+
+/// The key of an unbound SHA-256 session that is salted to the EK. A second use
+/// of a `nonce_caller` repeats the mask of [`Self::obfuscate`] and lets an old
+/// answer pass, so only [`SessionKey`] uses this.
+struct Key(Zeroizing<[u8; DIGEST]>);
+
+impl Key {
     /// Part 1, 19.6.8, with the nonces of `StartAuthSession`.
-    pub fn new(salt: &[u8; DIGEST], nonce_tpm: &[u8; DIGEST], nonce_caller: &[u8; DIGEST]) -> Self {
+    fn new(salt: &[u8; DIGEST], nonce_tpm: &[u8; DIGEST], nonce_caller: &[u8; DIGEST]) -> Self {
         let mut key = Zeroizing::new([0; DIGEST]);
         kdfa(salt, b"ATH\0", [nonce_tpm, nonce_caller], &mut *key);
         Self(key)
@@ -120,13 +163,13 @@ impl SessionKey {
     fn value(&self, auth: &AuthValue) -> Zeroizing<[u8; 2 * DIGEST]> {
         let mut value = Zeroizing::new([0; 2 * DIGEST]);
         value[..DIGEST].copy_from_slice(&*self.0);
-        value[DIGEST..].copy_from_slice(auth);
+        value[DIGEST..].copy_from_slice(&auth.0);
         value
     }
 
     /// The HMAC of a command (Part 1, 19.6.5) with the TPM's last nonce. In a
     /// policy session `auth` counts only after `PolicyAuthValue`.
-    pub fn command(
+    fn command(
         &self,
         auth: &AuthValue,
         cp_hash: &[u8; DIGEST],
@@ -145,12 +188,7 @@ impl SessionKey {
 
     /// Whether this is the TPM's success answer to the command that carried
     /// `nonce_caller`. Check it before the parameters are used or recovered.
-    pub fn accepts(
-        &self,
-        auth: &AuthValue,
-        answer: &Trailer<'_>,
-        nonce_caller: &[u8; DIGEST],
-    ) -> bool {
+    fn accepts(&self, auth: &AuthValue, answer: &Trailer<'_>, nonce_caller: &[u8; DIGEST]) -> bool {
         let code = answer.command_code.to_be_bytes();
         let rp_hash = sha256(&[&[0; 4], &code, answer.parameters]);
         mac(
@@ -170,7 +208,7 @@ impl SessionKey {
     /// field, in place; the same call recovers it. The newer nonce is
     /// `nonce_caller` in a command and `nonce_tpm` in an answer. In a policy
     /// session `auth` always counts (Part 1, 21.1, note 1).
-    pub fn obfuscate(
+    fn obfuscate(
         &self,
         auth: &AuthValue,
         nonce_newer: &[u8; DIGEST],
@@ -183,6 +221,178 @@ impl SessionKey {
             [nonce_newer, nonce_older],
             parameter,
         );
+    }
+}
+
+/// A salted session: its key, the last nonce of each side, and the only way to
+/// use them. [`Self::turn`] takes the nonce of a command, [`Turn::sign`] uses it
+/// up, and [`Sent::accept`] gives an answer only after its HMAC was right.
+///
+/// ```compile_fail,E0382
+/// fn twice(turn: tpm_session::Turn<'_>) {
+///     turn.sign(&[0; 32], 1);
+///     turn.sign(&[1; 32], 1);
+/// }
+/// ```
+pub struct SessionKey {
+    key: Key,
+    nonce_caller: [u8; DIGEST],
+    nonce_tpm: [u8; DIGEST],
+}
+
+impl SessionKey {
+    /// With the nonces of `StartAuthSession`. Takes the salt, which is for one
+    /// session:
+    ///
+    /// ```compile_fail,E0382
+    /// fn twice(salt: zeroize::Zeroizing<[u8; 32]>) {
+    ///     tpm_session::SessionKey::new(salt, &[0; 32], &[0; 32]);
+    ///     tpm_session::SessionKey::new(salt, &[0; 32], &[0; 32]);
+    /// }
+    /// ```
+    pub fn new(
+        salt: Zeroizing<[u8; DIGEST]>,
+        nonce_tpm: &[u8; DIGEST],
+        nonce_caller: &[u8; DIGEST],
+    ) -> Self {
+        Self {
+            key: Key::new(&salt, nonce_tpm, nonce_caller),
+            nonce_caller: *nonce_caller,
+            nonce_tpm: *nonce_tpm,
+        }
+    }
+
+    /// Start a command. `secret` is its first parameter without the size field,
+    /// and is encrypted in place (`decrypt`). The nonce never comes back, also
+    /// not when the command fails or is not sent.
+    pub fn turn<'a>(&'a mut self, role: Role<'a>, secret: Option<&mut [u8]>) -> Turn<'a> {
+        // The key is new per session, so a nonce only has to differ within it.
+        for byte in self.nonce_caller.iter_mut().rev() {
+            *byte = byte.wrapping_add(1);
+            if *byte != 0 {
+                break;
+            }
+        }
+        let encrypted = secret.is_some();
+        if let Some(secret) = secret {
+            self.key
+                .obfuscate(role.mask(), &self.nonce_caller, &self.nonce_tpm, secret);
+        }
+        Turn {
+            session: self,
+            role,
+            encrypted,
+        }
+    }
+}
+
+/// One command before it has its HMAC.
+pub struct Turn<'a> {
+    session: &'a mut SessionKey,
+    role: Role<'a>,
+    encrypted: bool,
+}
+
+impl<'a> Turn<'a> {
+    pub fn nonce(&self) -> [u8; DIGEST] {
+        self.session.nonce_caller
+    }
+
+    /// The HMAC of the command, over its parameters as they are sent. `None` when
+    /// `DECRYPT` in `attributes` does not say whether [`SessionKey::turn`] encrypted
+    /// a secret: the command would hold it in clear.
+    pub fn sign(self, cp_hash: &[u8; DIGEST], attributes: u8) -> Option<([u8; DIGEST], Sent<'a>)> {
+        let Self {
+            session,
+            role,
+            encrypted,
+        } = self;
+        if encrypted != (attributes & DECRYPT != 0) {
+            return None;
+        }
+        let hmac = session.key.command(
+            role.hmac(),
+            cp_hash,
+            &session.nonce_caller,
+            &session.nonce_tpm,
+            attributes,
+        );
+        let sent = Sent {
+            session,
+            role,
+            attributes,
+        };
+        Some((hmac, sent))
+    }
+}
+
+/// One command that waits for its answer.
+pub struct Sent<'a> {
+    session: &'a mut SessionKey,
+    role: Role<'a>,
+    attributes: u8,
+}
+
+/// The answer is not the TPM's success answer to this command.
+#[derive(Debug)]
+pub struct Unauthentic;
+
+impl<'a> Sent<'a> {
+    /// Only the TPM's success answer to this command is accepted, and only then
+    /// do its parameters mean anything.
+    pub fn accept<'b>(self, answer: &Trailer<'b>) -> Result<Accepted<'a, 'b>, Unauthentic> {
+        let Self {
+            session,
+            role,
+            attributes,
+        } = self;
+        // The TPM alone sets auditExclusive in an answer (Part 2, 8.4).
+        if answer.attributes & !AUDIT_EXCLUSIVE != attributes & !AUDIT_EXCLUSIVE
+            || !session
+                .key
+                .accepts(role.hmac(), answer, &session.nonce_caller)
+        {
+            return Err(Unauthentic);
+        }
+        session.nonce_tpm = *answer.nonce_tpm;
+        Ok(Accepted {
+            session,
+            role,
+            encrypted: attributes & ENCRYPT != 0,
+            parameters: answer.parameters,
+        })
+    }
+}
+
+/// An answer that the TPM gave to this command.
+pub struct Accepted<'a, 'b> {
+    session: &'a SessionKey,
+    role: Role<'a>,
+    encrypted: bool,
+    parameters: &'b [u8],
+}
+
+impl<'b> Accepted<'_, 'b> {
+    /// As they were sent, so the first one can still be encrypted.
+    pub fn parameters(&self) -> &'b [u8] {
+        self.parameters
+    }
+
+    /// The first parameter, decrypted (`encrypt`). It has to be the only one and
+    /// to have exactly `N` bytes.
+    pub fn open<const N: usize>(self) -> Option<Zeroizing<[u8; N]>> {
+        let (size, bytes) = self.parameters.split_first_chunk()?;
+        if !self.encrypted || usize::from(u16::from_be_bytes(*size)) != N {
+            return None;
+        }
+        let mut value = Zeroizing::new(<[u8; N]>::try_from(bytes).ok()?);
+        let SessionKey {
+            key,
+            nonce_caller,
+            nonce_tpm,
+        } = self.session;
+        key.obfuscate(self.role.mask(), nonce_tpm, nonce_caller, &mut *value);
+        Some(value)
     }
 }
 
@@ -215,10 +425,10 @@ fn nv_name(area: &NvPublicArea) -> Name {
 
 /// ECDH with the EK and KDFe (Part 1, "KDFe for ECDH"): the salt, and the
 /// ephemeral public point to send. `None`: `secret` is no scalar of the curve, or
-/// the EK is no point of it. The strength of the session is that of `secret`.
+/// the EK is no point of it. Takes `secret`, which is for one session. The strength of the session is that of `secret`.
 #[allow(clippy::type_complexity)]
 pub fn salt<E>(
-    secret: &[u8; DIGEST],
+    secret: Zeroizing<[u8; DIGEST]>,
     ek: &[u8; EK_PUBLIC],
     enrolled: &Name,
 ) -> Result<(Zeroizing<[u8; DIGEST]>, ([u8; DIGEST], [u8; DIGEST])), Error<E>> {
@@ -231,7 +441,7 @@ pub fn salt<E>(
     point[1 + DIGEST..].copy_from_slice(&ek_y);
     // Refuses a point that is not on the curve.
     let ek = PublicKey::from_sec1_bytes(&point).map_err(|_| Error::Curve)?;
-    let secret = SecretKey::from_slice(secret).map_err(|_| Error::Entropy)?;
+    let secret = SecretKey::from_slice(&secret[..]).map_err(|_| Error::Entropy)?;
     let public = secret.public_key().to_sec1_point(false);
     let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
     x.copy_from_slice(&public.as_bytes()[1..=DIGEST]);
@@ -249,16 +459,11 @@ pub fn salt<E>(
     Ok((Zeroizing::new(salt), (x, y)))
 }
 
-/// An audit session authorizes nothing.
-const NO_AUTH: AuthValue = [0; DIGEST];
-
 /// An open session salted to the verified EK.
 pub struct Session<'a, F> {
     submit: &'a mut F,
     handle: HmacSession,
     key: SessionKey,
-    nonce_caller: [u8; DIGEST],
-    nonce_tpm: [u8; DIGEST],
 }
 
 impl<F, E> Session<'_, F>
@@ -266,22 +471,21 @@ where
     F: FnMut(&[u8], &mut [u8; MAX_RESPONSE]) -> Result<usize, E>,
 {
     fn read(&mut self, read: AuditedRead, name: &Name) -> Result<Response, Error<E>> {
-        // The key is new per session, so a nonce only has to differ within it.
-        for byte in self.nonce_caller.iter_mut().rev() {
-            *byte = byte.wrapping_add(1);
-            if *byte != 0 {
-                break;
-            }
-        }
-        let (key, caller, tpm) = (&self.key, &self.nonce_caller, &mut self.nonce_tpm);
+        let turn = self.key.turn(Role::Audit, None);
+        let mut sent = None;
         let mut buffer = [0; MAX_COMMAND];
         let command = encode_audited(
             read,
             self.handle,
-            caller,
+            &turn.nonce(),
             |code, handles, parameters| {
                 let hash = cp_hash(code, &[&name[..]; 2][..handles], parameters);
-                key.command(&NO_AUTH, &hash, caller, tpm, AUDIT_SESSION)
+                // Without a signature the TPM refuses the zeros.
+                turn.sign(&hash, AUDIT_SESSION)
+                    .map_or([0; DIGEST], |(hmac, waiting)| {
+                        sent = Some(waiting);
+                        hmac
+                    })
             },
             &mut buffer,
         )?;
@@ -289,11 +493,7 @@ where
         let size = (self.submit)(command.bytes(), &mut response).map_err(Error::Transport)?;
         let response = response.get(..size).ok_or(Codec::Length)?;
         Ok(command.decode(response, |t: &Trailer<'_>| {
-            let good = key.accepts(&NO_AUTH, t, caller);
-            if good {
-                *tpm = *t.nonce_tpm;
-            }
-            good
+            sent.is_some_and(|sent| sent.accept(t).is_ok())
         })?)
     }
 
@@ -391,7 +591,7 @@ where
 {
     let (secret, nonce) = entropy.split_first_chunk().expect("half of ENTROPY");
     let nonce_caller: [u8; DIGEST] = nonce.try_into().expect("half of ENTROPY");
-    let (salt, ephemeral) = salt(secret, public, enrolled)?;
+    let (salt, ephemeral) = salt(Zeroizing::new(*secret), public, enrolled)?;
     let request = Request::StartSaltedSession {
         key: ek,
         nonce_caller: &nonce_caller,
@@ -403,9 +603,7 @@ where
     let mut session = Session {
         submit,
         handle,
-        key: SessionKey::new(&salt, &nonce_tpm, &nonce_caller),
-        nonce_caller,
-        nonce_tpm,
+        key: SessionKey::new(salt, &nonce_tpm, &nonce_caller),
     };
     let result = session
         .read(AuditedRead::Pcr { pcr }, &[0; 34])
@@ -417,3 +615,8 @@ where
     let flushed = plain(session.submit, Request::FlushSalted { session: handle });
     result.and_then(|value| flushed.map(|_| value))
 }
+
+#[cfg(test)]
+mod recorded;
+#[cfg(test)]
+mod vectors;

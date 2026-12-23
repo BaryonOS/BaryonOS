@@ -355,8 +355,8 @@ A product profile with `native-auth-tpm` needs the following first:
 
 - **Encrypted and salted sessions.** Today every authValue, `U` and the unsealed
   `U` cross the TPM interface in clear, in password sessions. That is allowed for
-  a virtual TPM under TEST only (item 8 of the O2 decision). The codec has
-  neither parameter encryption nor the salted command variants.
+  a virtual TPM under TEST only (item 8 of the O2 decision). The kernel
+  has to move to the keyed exchange below, which no profile uses yet.
 - **Condition C2.** The operations have no `MARK_VERIFY`.
 - **Condition C7.** The kernel pins the AUTH slot only. There is no recovery
   principal that is the one holder, with the enrolment right, in a boot that the
@@ -397,6 +397,65 @@ Three more limits must be resolved before a release uses these operations:
   M1-HAUTH provisioning they are the TPM's defaults. With an empty lockout
   authorization, anyone who can send raw TPM commands can reset the failure
   count. Provisioning must set that authorization (open).
+
+### Exchange authorized by the principal (`Exchange::keyed`)
+
+The same nine operations, but the kernel holds no authValue and no `U`. The
+principal computes them with `crates/tpm-session`; the kernel keeps the fixed
+program, templates and handles. No product code and no kernel profile uses this
+yet: the system call is a later change.
+
+The kernel first creates the endorsement key and one session that is salted to it: a
+policy session for `Unseal` and an HMAC session for the others (Part 1, 19.6.8 and 19.6.13; Part 3, 11.1). While `waiting` holds, `command`
+gives an error and the caller shows `question` to the principal:
+
+- the number of the question, unique over all exchanges since the start. It is no
+  secret and proves nothing about who answers;
+- the complete answers since the last question that the principal needs, one after the
+  other: those of `CreatePrimary` of the endorsement key, `StartAuthSession`, the
+  `NV_ReadPublic` of the epoch index and each command that the principal authorized. The
+  others, such as a flush or a load, are left out;
+- the next command, with zeros in the nonce, the HMAC and an encrypted parameter.
+
+`answer` takes that number and exactly `answer_len` bytes. An answer to any other
+question than the open one is refused and changes nothing, so a late answer cannot
+reach or stop a newer exchange. For `StartAuthSession` these are the
+ephemeral point x and y and the nonce, 96 bytes. For any other command they are
+the nonce, the HMAC and the parameter that the principal encrypted. Another
+length aborts the exchange; then only flushes are left. `discard` at a question
+aborts too, because no command is under way. A command that the TPM did not start (`TPM_RC_RETRY`) is sent again with
+the same bytes and without another question.
+
+Duties of the principal:
+
+- compare the Name of the endorsement key with the enrolled one, or the salt goes
+  to whoever answered;
+- check the HMAC of each answer before it uses anything from it, and take the
+  Name of each parent from a checked answer. The response HMAC does not cover a
+  handle: a swapped handle makes the next command fail, because its cpHash holds
+  the Name (Part 1, 16 and 18.7);
+- use a nonce once, also after an error, and an ephemeral secret and its salt for
+  one session. `tpm-session` takes both by value and refuses to sign a command
+  whose attributes do not say what happened to its secret;
+- compare the Name of the epoch index in a checked answer or an accepted command
+  with the expected Name. `EpochName` is an answer without an HMAC;
+- after `EpochAdvance`, read the epoch with `EpochRead`. The increment itself runs in a
+  policy session without an HMAC, so its answer proves nothing. Whoever holds back
+  the increment can still deliver it later: a read that shows the old value means
+  "not counted yet" and never "will not be counted".
+
+A changed or invented answer can stop an operation; it cannot make a principal
+that follows these duties accept a wrong value.
+
+Duties of the kernel, for the system call that will use this:
+
+- take an answer only from the process that owns the exchange, and check that
+  before the number;
+- keep the TPM step busy while a question waits: no other operation and no
+  `TPM2_Shutdown(CLEAR)` goes in between;
+- when it has to stop while a question waits, call `abort` at once, send the
+  flushes and send no `CLEAR` for the operation that did not end. The change that
+  adds the system call has to test this, and an answer from another process.
 
 ### Orderly stop (`src/orderly.rs`)
 
