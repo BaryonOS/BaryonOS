@@ -212,6 +212,10 @@ struct Runtime {
     compositor_process: u64,
     compositor_control: u64,
     presentation_retired: bool,
+    /// How the input source or the input policy ended, until poll ends the compositor.
+    group_end: Option<(usize, u8, u64)>,
+    /// The member whose end the next replacement of the group records.
+    group_cause: usize,
     // Actual kernel-issued identities. Startup pages are writable user data
     // and cannot choose what the kernel closes or whom it terminates.
     pids: [u64; 3],
@@ -280,6 +284,8 @@ static mut RUNTIME: Runtime = Runtime {
     compositor_process: 0,
     compositor_control: 0,
     presentation_retired: false,
+    group_end: None,
+    group_cause: COMP,
     pids: [0; 3],
     app_pids: [0; APP_COUNT],
     app_graphics: [[0; 4]; APP_COUNT],
@@ -990,7 +996,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
             status != Status::Dead
         }
     }) || [SOURCE, POLICY].iter().enumerate().any(|(i, slot)| {
-        s.processes[*slot].status == Status::Dead || s.processes[*slot].pid != r.pids[i + 1]
+        // Their own end may be the reason for the replacement.
+        s.processes[*slot].status != Status::Dead && s.processes[*slot].pid != r.pids[i + 1]
     }) {
         return Err(-9);
     }
@@ -1050,6 +1057,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     let fault = services::fault(s, a[1]);
     let outcome = services::record_group(s.ticks);
     for role in [SOURCE, POLICY] {
+        if s.processes[role].status == Status::Dead {
+            continue;
+        }
         let pid = s.processes[role].pid;
         m4::engine().process_died(pid, PROCESS_KILLED, 0);
         s.processes[role].status = Status::Dying;
@@ -1080,6 +1090,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     runtime().input_epoch = input_epoch;
     runtime().compositor_process = process;
     runtime().presentation_retired = false;
+    // An end that was not handled yet belongs to the group that is gone.
+    runtime().group_end = None;
+    let cause = core::mem::replace(&mut runtime().group_cause, COMP);
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -1100,7 +1113,12 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     super::tpm_fixture::manifest(s);
     require(m4::engine().check_invariants(), b"RESTART_ENGINE");
     s.audit();
-    services::report(s, ServiceIdentity::Compositor, fault, outcome);
+    let ended = match cause {
+        SOURCE => ServiceIdentity::Input,
+        POLICY => ServiceIdentity::Policy,
+        _ => ServiceIdentity::Compositor,
+    };
+    services::report(s, ended, fault, outcome);
     print_number(b"WINDOW:RESTART_GENERATION:", generation);
     print_number(b"WINDOW:COMPOSITOR_PID:", s.processes[COMP].pid);
     Ok(process)
@@ -1188,6 +1206,9 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             record_app_end(s, slot, if s.last_event.code == 0 { 1 } else { 2 });
         }
         COMP => {} // Only init may decide whether/when to replace this group.
+        SOURCE | POLICY if APP_ENDS_SURVIVABLE => {
+            runtime().group_end = Some((slot, PROCESS_EXITED, s.last_event.code));
+        }
         // Owner rule: a settings end degrades to local defaults, never a stop.
         #[cfg(feature = "native-window-session-settings")]
         settings::SLOT => record_app_end(s, slot, 0),
@@ -1205,15 +1226,34 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, context[15]);
     require(survivable_fault(slot), b"CRITICAL_SERVICE_FAULT");
     record_app_end(s, slot, 2);
+    record_group_end(slot, context[15]);
 }
 /// The product profile survives an app's own exit, fault or invalid return;
 /// probe and session-route builds keep app ends fatal so their tests stay
-/// strict. A service of the fixed table is replaced (window_services.rs);
+/// strict. A service of the fixed table is replaced (window_services.rs), and
+/// the input source and input policy are replaced with the compositor;
 /// every other service fault stays critical.
 const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-window-session-probe",
     feature = "native-session-route"
 ));
+fn record_group_end(slot: usize, vector: u64) {
+    if matches!(slot, SOURCE | POLICY) {
+        runtime().group_end = Some((slot, PROCESS_FAULTED, vector));
+    }
+}
+/// The display group lives and ends together. Init only holds the compositor, so the
+/// end of the input source or the input policy becomes the end of the compositor.
+#[cfg(not(feature = "native-hid-input-probe"))]
+fn end_group(s: &mut State) {
+    if let Some((slot, state, code)) = runtime().group_end.take() {
+        if m4::engine().process_died(s.processes[COMP].pid, state, code) {
+            runtime().group_cause = slot;
+            s.processes[COMP].status = Status::Dying;
+            s.cleanup(COMP);
+        }
+    }
+}
 fn survivable_fault(slot: usize) -> bool {
     #[cfg(feature = "test-window-session-projects")]
     if slot == projects::SLOT {
@@ -1227,7 +1267,9 @@ fn survivable_fault(slot: usize) -> bool {
     if matches!(slot, qsim::SERVICE | qsim::CALLER) {
         return APP_ENDS_SURVIVABLE;
     }
-    slot == COMP || services::survives(slot) || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
+    slot == COMP
+        || services::survives(slot)
+        || APP_ENDS_SURVIVABLE && (APPS.contains(&slot) || matches!(slot, SOURCE | POLICY))
 }
 #[inline(always)]
 fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
@@ -1246,6 +1288,7 @@ pub(super) fn observe_invalid_return(s: &State, slot: usize) {
     m4::engine().process_died(s.processes[slot].pid, PROCESS_FAULTED, 13);
     require(survivable_fault(slot), b"CRITICAL_INVALID_RETURN");
     record_app_end(s, slot, 2);
+    record_group_end(slot, 13);
 }
 
 /// Diagnostic observations are app-reported counters, never authority, a
@@ -1448,6 +1491,7 @@ pub(super) fn poll(s: &mut State) {
     // Before the brokers, which take a finished request off the pending list.
     #[cfg(feature = "test-window-session-net-recovery")]
     faults::poll(s);
+    end_group(s);
     keyring::broker_tick(s);
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
