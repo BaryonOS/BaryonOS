@@ -1525,6 +1525,9 @@
   "app_stop_timeout": {
    "text": "App did not close. Esc to return."
   },
+  "app_is_busy": {
+   "text": "App is busy. Try again."
+  },
   "app_stop_locked": {
    "text": "An app did not close. Sign in to see why."
   },

@@ -1491,6 +1491,12 @@ fn run() -> ! {
             None => scene.own_pointer_role(),
         };
         scene.set_pointer_role(role, &mut damage);
+        let focused = scene.focused;
+        if scene.set_app_is_busy(
+            close_requests.app_is_busy(&queues[focused], pending[focused].is_some()),
+        ) {
+            damage.mark(scene.clipboard_notice_bounds());
+        }
         if scene.set_clipboard_notice(clipboard.notice()) {
             damage.mark(scene.clipboard_notice_bounds());
             if scene.notifications_are_open() {

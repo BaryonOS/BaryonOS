@@ -231,6 +231,7 @@ pub struct Scene {
     pub switches: u64,
     mode: WorkspaceMode,
     clipboard_notice: ClipboardNotice,
+    app_is_busy: bool,
     palette: ProgramPalette,
     palette_keys: [bool; PhysicalKey::Menu as usize + 1],
     cancelled_keys: [bool; PhysicalKey::Menu as usize + 1],
@@ -415,6 +416,7 @@ impl Scene {
             switches: 0,
             mode: WorkspaceMode::Work,
             clipboard_notice: ClipboardNotice::None,
+            app_is_busy: false,
             palette: ProgramPalette::new(),
             palette_keys: [false; PhysicalKey::Menu as usize + 1],
             cancelled_keys: [false; PhysicalKey::Menu as usize + 1],
@@ -1804,6 +1806,20 @@ impl Scene {
             self.notification_focus_close = true;
         }
         true
+    }
+
+    /// Say in the header that the focused app holds up a session action.
+    pub fn set_app_is_busy(&mut self, busy: bool) -> bool {
+        core::mem::replace(&mut self.app_is_busy, busy) != busy
+    }
+    pub(crate) fn header_status(&self) -> &'static str {
+        if self.app_is_busy {
+            UI.app_is_busy
+        } else if self.notification_is_present() {
+            self.clipboard_notice.label()
+        } else {
+            UI.notifications
+        }
     }
 
     /// Return a window's repaint bounds, including its one-pixel contour.
@@ -3242,10 +3258,8 @@ impl Scene {
                 } else {
                     UI.size_hint_short
                 }
-            } else if self.notification_is_present() {
-                self.clipboard_notice.label()
             } else {
-                UI.notifications
+                self.header_status()
             };
             // A status label cannot overwrite Offline, time or system identity.
             if font.measure(label).saturating_add(8 * s) <= bounds.width {

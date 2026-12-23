@@ -614,6 +614,7 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
 }
 
 /// The words of the current language. Read them again for every frame.

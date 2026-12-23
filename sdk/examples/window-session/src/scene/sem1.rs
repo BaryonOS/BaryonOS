@@ -189,11 +189,7 @@ impl Scene {
                 id: HEADER_STATUS,
                 parent: ROOT,
                 role: Role::Status,
-                label: if self.notification_is_present() {
-                    self.clipboard_notice.label()
-                } else {
-                    UI.notifications
-                },
+                label: self.header_status(),
                 bounds: rect(self.clipboard_notice_bounds())?,
                 live: Live::Polite,
                 ..Node::default()
