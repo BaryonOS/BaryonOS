@@ -676,7 +676,8 @@ fn product(
         fail(b"NO_STORE");
     };
     let disk = super::disk::find(fw, store.handle, device);
-    store.writable = disk != Disk::Rejected;
+    // Never an installation medium, also not to retire a recovery image on it.
+    store.writable = matches!(disk, Disk::Unavailable | Disk::Captured { .. });
     let header = header(&store, scratch);
     let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     if cfg!(feature = "product-cut-test") {

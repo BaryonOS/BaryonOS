@@ -41,6 +41,7 @@ pub(super) mod installer;
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+#[cfg(feature = "native-window-session-net")]
 #[path = "window_silence.rs"]
 pub(super) mod silence;
 

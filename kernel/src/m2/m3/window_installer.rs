@@ -33,6 +33,8 @@ mod start {
     pub const ELF: &[u8] = include_bytes!(env!("NOS_INSTALLER_SERVICE_ELF"));
     /// Longest identity in a request of init.
     const MAX_IDENTITY: usize = 64;
+    /// 0x54: the right was given already. The only error, with -8, that is no refusal.
+    const GIVEN: i64 = -17;
 
     // Page of the installer.
     const MEDIUM: u64 = 40;
@@ -48,6 +50,11 @@ mod start {
     const LINK: u64 = 240;
     /// Page of init: names the installer in 0x54.
     const INIT_INSTALLER: u64 = 712;
+    #[cfg(feature = "test-window-session-installer")]
+    const TEST_SECTORS: u64 = 1000;
+    /// TEST: for a target of this size the answer waits five ticks, until this one.
+    #[cfg(feature = "test-window-session-installer")]
+    const TEST_HOLD: (u64, u64) = (1024 * 1024 * 1024 / 512 / 2, 1008);
     /// Lines about a disk that was looked at, for one start.
     const LOOKS: u64 = 16;
 
@@ -66,6 +73,7 @@ mod start {
             length: usize,
             identity: [u8; MAX_IDENTITY],
         },
+        /// Also after init heard that the right was given, with `GIVEN`.
         Refused(i64),
     }
     struct Install {
@@ -98,12 +106,18 @@ mod start {
         !matches!(s.processes[VOLUME].status, Status::Dead | Status::Dying)
     }
 
+    /// Sectors of the medium, when the disk in the slot of the record also has the
+    /// size of the record.
+    fn medium() -> Option<u64> {
+        let Disk::Installer { sectors, .. } = crate::m2::disk() else {
+            return None;
+        };
+        install::sectors(1).filter(|n| *n == sectors)
+    }
+
     pub fn manifest(s: &State) {
         let Disk::Installer {
-            store,
-            firmware,
-            sectors,
-            ..
+            store, firmware, ..
         } = crate::m2::disk()
         else {
             return;
@@ -121,8 +135,7 @@ mod start {
                     .unwrap()
             })
         };
-        // The driver looks at the slot of the record; the size must fit as well.
-        let medium = read(1, install::sectors(1).filter(|n| *n == sectors));
+        let medium = read(1, medium());
         let target = read(0, install::sectors(0));
         serial::write(if medium != 0 {
             b"DISK:CAPTURED\n"
@@ -148,6 +161,9 @@ mod start {
         // Only to name it: init can see it end, and cannot end it.
         let name = e.create_process_with(init, installer, OBSERVE).unwrap();
         put(s, INIT, INIT_INSTALLER, name);
+        // TEST: init chooses its questions by the size of the target.
+        #[cfg(feature = "test-window-session-installer")]
+        put(s, INIT, TEST_SECTORS, install::sectors(0).unwrap_or(0));
         install().pid = installer;
         serial::write(b"INSTALLER:START\n");
     }
@@ -212,8 +228,9 @@ mod start {
     }
 
     /// 0x54, only for init: let the installer write the target, when that disk
-    /// itself still says to be `identity`. -8: asked, call again. Every other error
-    /// means that this identity gave no right, also when the installer has ended.
+    /// itself still says to be `identity`. -8: asked, call again. `GIVEN`: the right
+    /// was given, but not to this question. Every other error means that no right
+    /// was given; after the first question it also means that none will be.
     pub fn grant(s: &State, slot: usize, a: [u64; 6]) -> Result<(), i64> {
         if !installing() {
             return Err(-2);
@@ -221,29 +238,22 @@ mod start {
         if slot != INIT || s.processes[INIT].status == Status::Dead || runtime().init_done {
             return Err(-5);
         }
-        if a[3..].iter().any(|v| *v != 0) || !(1..=MAX_IDENTITY as u64).contains(&a[2]) {
-            return Err(-1);
-        }
         let init = s.processes[INIT].pid;
-        let named = m4::engine()
-            .check_process(init, a[0], OBSERVE)
-            .map_err(|e| e.code())?;
-        let given = matches!(install().right, Right::Given { .. });
-        if named.child != install().pid || !given && !alive(s) {
-            return Err(-5);
-        }
-        let length = a[2] as usize;
-        let mut identity = [0; MAX_IDENTITY];
-        let plan = m4::plan(s, slot, a[1], a[2], false).map_err(|e| e.code())?;
-        m4::read_plan_into(&plan, &mut identity[..length]);
+        let question = question(s, slot, a);
         match install().right {
             Right::Open => {
+                let (length, identity) = question?;
+                if !alive(s) {
+                    return Err(-5);
+                }
                 let ticket = match install::ask(s, init) {
                     Ok(ticket) => ticket,
                     // The installer has a request on this disk.
                     Err(-8) => return Err(-8),
                     Err(code) => return refuse(code),
                 };
+                #[cfg(feature = "test-window-session-installer")]
+                put(s, INIT, TEST_HOLD.1, s.ticks + 5);
                 install().right = Right::Asked {
                     ticket,
                     length,
@@ -256,31 +266,48 @@ mod start {
                 length: l,
                 identity: i,
             } => {
-                if (l, i) == (length, identity) {
+                if question == Ok((l, i)) && alive(s) {
                     return Err(-8);
                 }
                 // `decide` takes the answer, which now fits no disk.
                 install().right = Right::Asked {
                     ticket,
                     length: 0,
-                    identity,
+                    identity: i,
                 };
-                Err(-5)
+                Err(question.err().unwrap_or(-5))
             }
             Right::Given {
                 length: l,
                 identity: i,
             } => {
-                if (l, i) != (length, identity) {
-                    return Err(-5);
+                if question != Ok((l, i)) {
+                    return Err(GIVEN);
                 }
-                install().right = Right::Refused(-5);
+                install().right = Right::Refused(GIVEN);
                 #[cfg(feature = "test-window-session-installer")]
                 serial::write(b"TEST:INSTALLER_GRANT_ANSWERED\n");
                 Ok(())
             }
             Right::Refused(code) => Err(code),
         }
+    }
+    /// The identity in a request of init about this installer.
+    fn question(s: &State, slot: usize, a: [u64; 6]) -> Result<(usize, [u8; MAX_IDENTITY]), i64> {
+        if a[3..].iter().any(|v| *v != 0) || !(1..=MAX_IDENTITY as u64).contains(&a[2]) {
+            return Err(-1);
+        }
+        let named = m4::engine()
+            .check_process(s.processes[slot].pid, a[0], OBSERVE)
+            .map_err(|e| e.code())?;
+        if named.child != install().pid {
+            return Err(-5);
+        }
+        let length = a[2] as usize;
+        let mut identity = [0; MAX_IDENTITY];
+        let plan = m4::plan(s, slot, a[1], a[2], false).map_err(|e| e.code())?;
+        m4::read_plan_into(&plan, &mut identity[..length]);
+        Ok((length, identity))
     }
     fn refuse(code: i64) -> Result<(), i64> {
         install().right = Right::Refused(code);
@@ -299,6 +326,10 @@ mod start {
             return;
         };
         let [init, installer] = [INIT, VOLUME].map(|slot| s.processes[slot].pid);
+        #[cfg(feature = "test-window-session-installer")]
+        if install::sectors(0) == Some(TEST_HOLD.0) && s.ticks < word(s, INIT, TEST_HOLD.1) {
+            return;
+        }
         let Some(answer) = install::answer(init, ticket) else {
             return;
         };
@@ -312,6 +343,7 @@ mod start {
         if drive.sector_size != 512
             || drive.identity().is_empty()
             || drive.identity() != &identity[..length]
+            || medium().is_none()
             || !alive(s)
         {
             let _ = refuse(-5);
@@ -345,6 +377,9 @@ mod start {
             return;
         }
         decide(s);
+        progress(s);
+    }
+    fn progress(s: &State) {
         let phase = word(s, VOLUME, PHASE);
         // Nothing the installer says counts before the right and after the end.
         if word(s, VOLUME, WRITE) == 0 || install().over || phase <= install().phase {
@@ -372,7 +407,8 @@ mod start {
     }
     /// Its handles go with it, so the target cannot be written any more.
     pub fn ended(s: &State) {
-        poll(s);
+        // It may have stopped right after its last word; its page is still there.
+        progress(s);
         #[cfg(feature = "test-window-session-installer")]
         print_number(b"TEST:INSTALLER_EXIT:", s.last_event.code);
         if word(s, VOLUME, WRITE) != 0 {
@@ -381,7 +417,7 @@ mod start {
         install().links = [0; 2];
     }
 }
-pub(super) use start::{can_relink, ended, installing, link, manifest, poll, unlink, ELF};
+pub(super) use start::{ELF, can_relink, ended, installing, link, manifest, poll, unlink};
 #[cfg(feature = "native-window-session-installer")]
 pub(in super::super) use start::{grant, looked};
 
@@ -395,9 +431,5 @@ pub(in super::super) fn starts(slot: usize) -> bool {
 }
 /// The screen and init want at least two.
 pub(super) fn app_count() -> usize {
-    if installing() {
-        2
-    } else {
-        APP_COUNT
-    }
+    if installing() { 2 } else { APP_COUNT }
 }
