@@ -139,8 +139,8 @@ fn the_start_asks_for_the_drives_and_the_consent_names_the_drive() {
     start.click(Control::Stop);
     assert!(matches!(start.wish(), Some(Request::Stop)));
     start.service(Message::Complete);
-    // A restart is the request of the desktop, and storage has no say in it.
-    assert_eq!(start.click(Control::Restart).command, Command::Restart);
+    // To shut down is the request of the desktop, and storage has no say in it.
+    assert_eq!(start.click(Control::Shutdown).command, Command::Shutdown);
     for state in 0..4 {
         assert!(start.scene.prepare_session_stop(state).unwrap());
     }

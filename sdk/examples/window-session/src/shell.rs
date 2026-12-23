@@ -718,6 +718,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn wished(&mut self, request: Option<install::Request>) -> Effect {
         let command = match request {
             Some(install::Request::Restart) => Command::Restart,
+            Some(install::Request::Shutdown) => Command::Shutdown,
             None => Command::None,
             request => {
                 self.wish = request;

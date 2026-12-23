@@ -30,8 +30,9 @@ SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose a drive, the first drive, then Install, which needs a second on the screen.
 KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
-# The end of an installation offers a restart. The medium is still there, so it starts again.
-RESTART = ("tab", "ret")
+# The end of an installation only offers to shut down, because the medium is still there.
+SHUT_DOWN = ("tab", "ret")
+OFF = b"POWER:S5:WRITE"
 PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it. In a restart all end with code 0.
@@ -62,11 +63,12 @@ class Person(net.RelinkFault):
         if time.monotonic() < self.next or "end" in taken:
             return
         pressed = sum("key" in action for action in self.actions)
-        keys = KEYS + RESTART if "done" in taken else KEYS
+        keys = KEYS + SHUT_DOWN if "done" in taken else KEYS
         self.next = time.monotonic() + PAUSE_S
         if pressed == len(keys):
-            # An installation that still runs has more keys to come.
-            if DONE[0].encode() not in serial or b"INSTALLER:STOPPED:" in serial:
+            # An installation that still runs has more keys to come. The last picture is the one
+            # that stays on a computer that cannot turn itself off.
+            if DONE[0].encode() not in serial or b"INSTALLER:STOPPED:" in serial or OFF in serial:
                 self.picture("end")
             return
         self.picture(f"before-{pressed}", key=keys[pressed])
@@ -95,9 +97,10 @@ def desktop(serial: bytes) -> bool:
     return DESKTOP.issubset(serial.replace(b"\r", b"").split(b"\n")) and b"INSTALLER:" not in serial
 
 
-def installed(_case, serial, _evidence):
+def installed(_case, serial, evidence):
     found = steps(serial)
-    return found == [*START, *DONE, *START], f"the installation reported {found}"
+    passed = found == [*START, *DONE] and OFF in serial.replace(b"\r", b"").split(b"\n")
+    return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
 def refused(size: int = SIZE):
@@ -152,7 +155,7 @@ class Bench:
               random: bool = True) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name."""
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
-                   "-serial", "file:serial.txt", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
+                   "-serial", "file:serial.txt", "-nic", "none", "-no-shutdown", "-qmp", "unix:qmp.sock,server=on,wait=off",
                    "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                    "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                    "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
