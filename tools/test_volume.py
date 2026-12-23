@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Complete M6e/S06 gate: host tests, then fifty-four real QEMU invocations in order.
+"""Complete M6e/S06 gate: host tests, then fifty-four real QEMU invocations, each after its parent.
 
 normal -> cold read-only recover (same image) -> S09 archive export into a
 disjoint range of that image (volume mounted read-only) -> restore of only that
@@ -153,21 +153,12 @@ def main() -> int:
     def failed(future):
         return future.done() and (future.exception() is not None or not future.result()["passed"])
 
-    futures, latest, images = [], {}, {}
-    pool = ThreadPoolExecutor(3)
-    try:
-        for case, parent in PLAN:
-            feature = FEATURE[case]
-            if feature not in images:
-                build(None, feature, feature)
-                images[feature] = BUILD / "volume-images" / feature
-                shutil.copytree(BUILD / "esp", images[feature] / "esp")
-                shutil.copy2(BUILD / "manifest.json", images[feature])
-            latest[case] = pool.submit(stage, case, images[feature], latest[parent] if parent else None)
-            futures.append(latest[case])
-            if any(map(failed, futures)):
-                break
+    def record():
+        """Report every finished stage in plan order, also when a build or another stage breaks off the gate."""
+        summary["stages"] = []
         for (case, parent), future in zip(PLAN, futures):
+            if not future.done() or future.cancelled() or future.exception() is not None:
+                continue
             report = future.result()
             summary["stages"].append({"case": case, "parent": parent, "passed": report["passed"],
                                       "kernel_feature": report["kernel_feature"],
@@ -183,13 +174,30 @@ def main() -> int:
                                       "raw_qemu_exit": report["raw_qemu_exit"],
                                       "duration_s": report["duration_s"],
                                       "error": report.get("error")})
-            save_json(path, summary)
-            if not report["passed"]:
+        save_json(path, summary)
+
+    futures, latest, images = [], {}, {}
+    pool = ThreadPoolExecutor(3)
+    try:
+        for case, parent in PLAN:
+            feature = FEATURE[case]
+            if feature not in images:
+                build(None, feature, feature)
+                images[feature] = BUILD / "volume-images" / feature
+                shutil.copytree(BUILD / "esp", images[feature] / "esp")
+                shutil.copy2(BUILD / "manifest.json", images[feature])
+            latest[case] = pool.submit(stage, case, images[feature], latest[parent] if parent else None)
+            futures.append(latest[case])
+            record()
+            if any(map(failed, futures)):
+                break
+        for future in futures:
+            if not future.result()["passed"]:
                 summary["status"] = "failed"
-                save_json(path, summary)
                 return 1
     finally:
         pool.shutdown(cancel_futures=True)
+        record()
     # Leave the ordinary M1 image in place like the other gates. The verdict
     # is written only after that build, so a failing build never leaves a
     # passing summary behind.
@@ -199,7 +207,9 @@ def main() -> int:
         summary["status"] = "failed"
         save_json(path, summary)
         raise
-    summary.update(status="completed", passed=source_hash() == frozen and test_inputs() == tests)
+    complete = [(stage["case"], stage["parent"], stage["passed"]) for stage in summary["stages"]] == [
+        (case, parent, True) for case, parent in PLAN]
+    summary.update(status="completed", passed=complete and source_hash() == frozen and test_inputs() == tests)
     save_json(path, summary)
     print(f"M6e gate passed={summary['passed']} stages={len(summary['stages'])}")
     return 0 if summary["passed"] else 1

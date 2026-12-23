@@ -799,19 +799,21 @@ class Plan(unittest.TestCase):
         for cases in in_place:
             self.assertEqual(len(cases), 1, f"{cases} would use the directory of one parent at the same time")
 
-    def test_one_failed_stage_fails_the_gate_and_ends_its_report(self):
+    def test_the_gate_passes_only_with_every_stage_and_reports_what_finished(self):
         import test_volume as gate
         broken, fields = "archive-export", ("kernel_feature", "kernel_sha256", "loader_sha256", "ring3_sha256",
                                             "run_directory", "volume_identity", "before_sha256", "after_sha256",
                                             "raw_qemu_exit", "duration_s", "volume_directory")
-        for outcome in ("failed", "raised"):
+        for outcome in ("passed", "failed", "raised", "build"):
             def run(case, _directory, *, built):
                 self.assertEqual((built / "esp/feature").read_text(), rv.FEATURE[case])
                 if case == broken and outcome == "raised":
                     raise ValueError("stage broke")
-                return dict(dict.fromkeys(fields, "x"), passed=case != broken), {}
+                return dict(dict.fromkeys(fields, "x"), passed=outcome != "failed" or case != broken), {}
 
             def build(_target=None, feature="normal", _label=None):
+                if outcome == "build" and feature == rv.FEATURE["k5"]:
+                    raise ValueError("build broke")
                 (root / "esp").mkdir(exist_ok=True)
                 (root / "esp/feature").write_text(feature)
                 (root / "manifest.json").write_text("{}")
@@ -820,14 +822,19 @@ class Plan(unittest.TestCase):
                 with (contextlib.redirect_stdout(io.StringIO()),
                       unittest.mock.patch.multiple(gate, BUILD=root, HOST=(), run_volume=run, build=build,
                                                    source_hash=lambda: "s", test_inputs=dict)):
-                    if outcome == "failed":
-                        self.assertEqual(gate.main(), 1)
+                    if outcome in ("passed", "failed"):
+                        self.assertEqual(gate.main(), int(outcome == "failed"))
                     else:
-                        self.assertRaisesRegex(ValueError, "stage broke", gate.main)
+                        self.assertRaisesRegex(ValueError, "broke", gate.main)
                 summary = json.loads((root / "volume-gate.json").read_text())
-                self.assertFalse(summary["passed"])
-                self.assertEqual([stage["case"] for stage in summary["stages"]],
-                                 ["normal", "recover", broken][:3 if outcome == "failed" else 2])
+                self.assertEqual(summary["passed"], outcome == "passed")
+                reported = [(stage["case"], stage["parent"]) for stage in summary["stages"]]
+                if outcome == "passed":
+                    self.assertEqual(reported, gate.PLAN)
+                elif outcome == "build":
+                    self.assertIn(("normal", None), reported)  # Stages still waiting at that moment are cancelled.
+                else:
+                    self.assertEqual((broken, "recover") in reported, outcome == "failed")
 
     def test_tables(self):
         import build
