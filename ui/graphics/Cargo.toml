@@ -11,6 +11,9 @@ locale-nl = []
 # Swaps the atlas module: the two are never linked together.
 inter-atlas = []
 
+[dependencies]
+fill-once = { path = "../../crates/fill-once" }
+
 [workspace]
 resolver = "2"
 

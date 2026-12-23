@@ -27,6 +27,8 @@ pub(crate) const HEAD: usize = 36;
 pub(crate) const CHECK: usize = 32;
 /// The largest em and glyph that the clock and the row decoder can draw.
 const MAX_EM: u16 = 64;
+/// Below this em an enlarged clock would leave the range of its coverage arithmetic.
+const MIN_EM: u16 = 8;
 const MAX_GLYPH: u8 = 96;
 
 /// Why a file is not a usable letter set.
@@ -159,7 +161,7 @@ impl<'a> LetterSet<'a> {
     fn check_sizes(&self) -> Result<(), Fault> {
         for index in 0..SIZES {
             let (em, line) = self.size(index);
-            if em == 0 || em > MAX_EM || line < em || line > 2 * em {
+            if !(MIN_EM..=MAX_EM).contains(&em) || line < em || line > 2 * em {
                 return Err(Fault::Size);
             }
         }
@@ -215,14 +217,21 @@ impl<'a> LetterSet<'a> {
         None
     }
     /// Em and line height in pixels.
-    fn size(&self, index: usize) -> (u16, u16) {
+    pub(crate) fn size(&self, index: usize) -> (u16, u16) {
         (
             u16_at(self.sizes, index * 4),
             u16_at(self.sizes, index * 4 + 2),
         )
     }
+    /// The glyph of a character in one of the `SIZES`; the last one is the fallback.
+    pub(crate) fn draws(&self, size: usize, character: char) -> Glyph {
+        let last = self.chars.len() / 4 - 1;
+        self.glyph(size, self.position(character).unwrap_or(last))
+    }
+    pub(crate) fn rows(&self) -> &'a [u8] {
+        self.rows
+    }
     /// The glyph of the character at `position` in one of the `SIZES`.
-    #[cfg(all(test, feature = "inter-atlas"))]
     fn glyph(&self, size: usize, position: usize) -> Glyph {
         let at = (size * (self.chars.len() / 4) + position) * 12;
         glyph(&self.glyphs[at..at + 12])
@@ -254,7 +263,7 @@ mod tests {
             include_bytes!("../assets/letters-cyrillic.bnls"),
         ),
     ];
-    const COUNT: usize = 306;
+    const COUNT: usize = 322;
     const FIRST_SIZE: usize = HEAD + COUNT * 4;
     const FIRST_GLYPH: usize = FIRST_SIZE + SIZES * 4;
 
@@ -288,8 +297,9 @@ mod tests {
         ];
         for ((name, file), own) in SETS.into_iter().zip(own) {
             let set = LetterSet::parse(file).unwrap();
-            assert_eq!((set.name(), set.version()), (name, 1));
-            for character in names.chars().chain(own.chars()) {
+            assert_eq!((set.name(), set.version()), (name, 2));
+            let signs = "‑†‰‹™←→√∞≈≠≤≥✓✗π";
+            for character in names.chars().chain(own.chars()).chain(signs.chars()) {
                 assert!(set.has(character), "{name}: {character}");
             }
             assert!(!set.has('漢') && !set.has('\n'));
@@ -345,6 +355,7 @@ mod tests {
             (FIRST_SIZE - 4, &[0xfe, 0xff], Fault::Characters),
             (FIRST_SIZE - 8, &[0, 0xd8, 0, 0], Fault::Characters),
             (FIRST_SIZE, &[0, 0], Fault::Size),
+            (FIRST_SIZE, &[7, 0, 7, 0], Fault::Size),
             (FIRST_SIZE, &[65, 0, 70, 0], Fault::Size),
             (FIRST_SIZE + 2, &[0, 0], Fault::Size),
             (FIRST_SIZE + 2, &[0xff, 0xff], Fault::Size),
