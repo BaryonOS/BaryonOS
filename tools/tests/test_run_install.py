@@ -1,12 +1,15 @@
 """Host-only checks of the installer test disks: a write that is not allowed never passes."""
 import os
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
 import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import install_disk
+import install_order
 import run_install as ri
 
 
@@ -101,6 +104,82 @@ class DiskTests(unittest.TestCase):
         os.link(self.directory / "empty.img", self.directory / "linked.img")
         with self.assertRaisesRegex(ValueError, "private regular file"):
             ri.digest(self.directory / "empty.img")
+
+
+class InstallCasesTests(unittest.TestCase):
+    """Each case with a good installation whose write log is made here, in the order of the writer."""
+
+    @classmethod
+    def setUpClass(cls):
+        scratch = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(scratch.cleanup)
+        cls.run_dir = Path(scratch.name)
+        cls.store = b"synthetic store".ljust(install_disk.STORE_SECTORS * 512, b"\x5a")
+        good = cls.run_dir / "target.img"
+        install_disk.write(good, cls.store, install_disk.esp.product_image(b"kernel", b"loader"), ri.SIZE)
+        total, middle = ri.SIZE // 512, ri.FIRST + install_disk.FIRMWARE
+        with good.open("rb") as disk, (cls.run_dir / "target.log").open("xb") as log:
+            steps = [(ri.FIRST, 1024), (middle, install_disk.STORE), None, (2, 32), (total - 33, 32), None,
+                     (0, 1), (total - 1, 1), None, (1, 1), None]
+            log.write(struct.pack("<QQQI", install_order.MAGIC, 1, len(steps), 512).ljust(512, b"\0"))
+            for step in steps:
+                first, length = step or (0, 0)
+                disk.seek(first * 512)
+                log.write(struct.pack("<4Q", first, length, step is None, 0).ljust(512, b"\0"))
+                log.write(disk.read(length * 512))
+
+    def make(self, case):
+        disk = Path(self.enterContext(tempfile.TemporaryDirectory())) / "target.img"
+        ri.INSTALLS[case][0](self.run_dir, disk)
+        return disk
+
+    def test_the_good_run_is_installed(self):
+        log = self.run_dir / "target.log"
+        result = ri.judge("empty", self.run_dir / "target.img", log, "", self.store)
+        self.assertEqual((result["content_writes"], result["table_writes"]), (2, 5))
+        for case in ("installed", "flush-fails", "last-write-fails"):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                ri.judge(case, self.run_dir / "target.img", log, "", self.store)
+
+    def test_a_cut_disk_is_not_installed(self):
+        for case in ("cut-content", "cut-table", "cut-second-table", "foreign-byte"):
+            with self.subTest(case=case):
+                disk = self.make(case)
+                self.assertNotEqual(ri.digest(disk), ri.digest(self.run_dir / "target.img"))
+                with self.assertRaises(ValueError):
+                    install_disk.check(disk, self.store)
+
+    def test_a_refused_disk_keeps_every_byte(self):
+        disk = self.make("too-small")
+        before, log = ri.digest(disk), disk.with_suffix(".log")
+        log.touch()
+        self.assertEqual(ri.judge("too-small", disk, log, before, self.store), {})
+        with self.assertRaisesRegex(ValueError, "was written"):
+            ri.judge("too-small", disk, self.run_dir / "target.log", before, self.store)
+        with disk.open("r+b") as file:
+            file.write(b"\1")
+        with self.assertRaisesRegex(ValueError, "disk changed"):
+            ri.judge("too-small", disk, log, before, self.store)
+
+
+class MarkTests(unittest.TestCase):
+    START = ["INSTALLER:START", "INSTALLER:TARGET:BLANK"]
+    RIGHT = [*START, "INSTALLER:WRITE_RIGHT", "INSTALLER:STEP:1"]
+
+    def test_each_outcome_has_its_own_end(self):
+        for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, "INSTALLER:STOPPED:NOT_BLANK"],
+                            "flush-fails": [*self.RIGHT, "INSTALLER:STOPPED:DISK"], "installed": self.START}.items():
+            self.assertEqual(ri.said(case, ["M2:PASS", *lines]), lines)
+
+    def test_a_wrong_report_fails(self):
+        done = [*self.RIGHT, "INSTALLER:DONE"]
+        for case, lines in (("empty", self.RIGHT), ("empty", []), ("empty", [*self.START, "INSTALLER:DONE"]),
+                            ("empty", [*self.RIGHT, "INSTALLER:WRITE_RIGHT", "INSTALLER:DONE"]),
+                            ("empty", [*done, "INSTALLER:STEP:2"]), ("empty", [*done, "INSTALLER:DONE"]),
+                            ("flush-fails", done), ("foreign-byte", done), ("too-small", done),
+                            ("installed", [*self.START, "INSTALLER:WRITE_RIGHT"]), ("empty", ["INSTALLER:START"])):
+            with self.subTest(case, lines=lines), self.assertRaises(ValueError):
+                ri.said(case, lines)
 
 
 if __name__ == "__main__":

@@ -67,6 +67,17 @@ class InstallDiskTests(unittest.TestCase):
     def test_the_written_layout_is_accepted(self):
         self.assertEqual(self.check(), dict(firmware=(2048, 131072), store=(133120, 198656), data=(331776, 190464)))
 
+    def test_an_installation_medium_is_no_installed_disk(self):
+        path = self.path.with_name("medium")
+        with self.path.open("rb") as file:
+            image = file.read((disk.esp.PART_END + 1) * 512)
+        disk.write(path, self.store, image, SIZE, medium=True)
+        raw = path.read_bytes()
+        self.assertEqual(raw[1024 + 128:1024 + 144], disk.MEDIUM_STORE_TYPE.bytes_le)
+        self.assertFalse(any(raw[1024 + 256:1024 + disk.TABLE * 512]))
+        with self.assertRaisesRegex(ValueError, "not firmware, store and data"):
+            disk.check(path, self.store)
+
     def test_every_structural_change_is_refused(self):
         def bounds(index, first=0, last=0):
             def change(entries):

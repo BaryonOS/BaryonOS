@@ -204,13 +204,24 @@ compared byte for byte afterwards, and the write counter of QEMU is read during 
 which also shows a write that was undone. A later installer run names its one target; the
 other disks keep this check.
 
+`tools/run_disk_layouts.py` starts the signed desktop from one partitioned disk (#1623): alone, beside
+an empty disk or a copy, on another place, and with a wrong partition table. Each start from a usable
+disk saves a note, and only the volume of that disk may change. A refused layout gives its own reason.
+Files then opens no note; the keys of a save give no acknowledgement and change no byte. On the target
+disk itself, a write outside the volume that is undone is not seen, because the counter is per drive.
+
 `tools/install_disk.py` holds the layout of #1623: firmware volume, update store and data
 volume with their fixed types, in this order, with both partition tables. `check` refuses
 every deviation, and `write` makes the same disk without an installer. The whole volume area
 of the data partition must be zero. The volume service opens a volume that it finds there, so an
 installer that does not clear this area brings the files of the previous system back.
-Neither tool takes a device or a path of an existing disk. The start from an installed disk,
-and a save beside an unprepared blank disk, are not tested yet.
+No tool here takes a device or a path of an existing disk.
+
+`tools/install_order.py` reads the write log of QEMU after one installer run. A disk that
+lost power at any moment of that run is either complete or has no partition table, because
+everything else is flushed before the first write to the table and nothing follows it. The
+target disk can also refuse one sector or every flush; then no table may be written. No
+installer writes a disk yet, so only the check itself is tested.
 
 ## 7. What B03 does not prove
 
