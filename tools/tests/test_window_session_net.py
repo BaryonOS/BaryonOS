@@ -3,10 +3,13 @@
 from __future__ import annotations
 import io
 import json
+import os
 import re
+import socket
 import sys
 import unittest
 import tempfile
+import time
 from contextlib import ExitStack, redirect_stdout
 from copy import deepcopy
 from pathlib import Path
@@ -417,7 +420,8 @@ class ProductCases(unittest.TestCase):
         loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
         hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
         alone = start + shown(29, 1, 4)
-        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
+        early = SERVED + MANIFESTS + STARTING + down + served(2) + STARTING + record() + stored(1)
+        for case, transcript in (("service-random", early), ("service-fault", once), ("service-exit", once), ("service-device", once),
                                  ("service-limit", off), ("service-hang", hang),
                                  ("service-and-display", once + display), ("display-app-hang", alone),
                                  ("start-app-hang", start + shown(30, 1, 4)),
@@ -430,7 +434,8 @@ class ProductCases(unittest.TestCase):
                                   .replace(b"RECOVERIES:%020d" % 1, b"RECOVERIES:%020d" % 2))):
             self.assertEqual(runner.evaluate_product(case, transcript, feature=runner.CASES[case][0]), (True, None), case)
         for case, transcript in (
-                ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
+                ("service-random", once), ("service-random", early + down), ("service-random", start + stored(1)),
+                ("service-fault", early), ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
@@ -482,10 +487,47 @@ class ProductCases(unittest.TestCase):
         self.assertEqual(sent, [(1, None, False), (3, "10.0.2.15", True), (3, "10.0.2.15", False)])
         runner.resumed("service-exit", sent)
         runner.resumed("service-limit", sent[:2])
+        runner.resumed("service-random", sent[:2])
         for case, wrong in (("service-exit", sent[:2]), ("service-exit", sent[:2] + sent[:2]),
-                            ("service-exit", sent[:2] + [(3, "10.0.2.16", False)]), ("service-limit", sent)):
+                            ("service-exit", sent[:2] + [(3, "10.0.2.16", False)]), ("service-limit", sent), ("service-random", sent)):
             with self.assertRaises(ValueError, msg=(case, wrong)):
                 runner.resumed(case, wrong)
+
+    def test_the_held_random_source_answers_after_the_fault(self):
+        plan, fault = b"RECOVERY:PLAN:%020d\n" % 8, b"WINDOW:FAULT_SLOT:%020d\n" % 8
+        with tempfile.TemporaryDirectory() as root:
+            # Longer than a socket address may be.
+            directory = Path(root) / ("d" * 60) / ("e" * 60)
+            directory.mkdir(parents=True)
+            serial, source = directory / "serial.txt", runner.HeldRandom(directory)
+            handle = os.open(directory, os.O_PATH)
+            self.addCleanup(os.close, handle)
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as guest:
+                guest.connect(f"/proc/self/fd/{handle}/rng.sock")
+                guest.settimeout(5)
+                def ask() -> bytes:
+                    guest.sendall(b"\x02\x08")
+                    return guest.recv(64)
+                self.assertEqual((len(ask()), source.outlived), (8, 0))  # the firmware: no serial output yet
+                serial.write_bytes(plan)
+                with patch.object(runner, "RANDOM_HOLD_S", 0.05):
+                    self.assertEqual((len(ask()), source.outlived), (8, 0))  # no fault came
+                with patch.object(runner, "RANDOM_HOLD_S", 0.3):
+                    # Both parts of one guest request share one hold.
+                    started = time.monotonic()
+                    guest.sendall(b"\x02\xff\x02\x01")
+                    self.assertEqual(len(guest.recv(256, socket.MSG_WAITALL)), 256)
+                    self.assertTrue(0.3 <= time.monotonic() - started < 0.6)
+                with patch.object(runner, "RANDOM_HOLD_S", 60):
+                    guest.sendall(b"\x02\x08")
+                    guest.settimeout(0.1)
+                    with self.assertRaises(TimeoutError):
+                        guest.recv(1)
+                    serial.write_bytes(plan + fault)
+                    guest.settimeout(5)
+                    self.assertEqual(len(guest.recv(8, socket.MSG_WAITALL)), 8)
+                self.assertEqual((len(ask()), source.outlived), (8, 1))  # the replacement does not wait
+            source.close()
 
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
