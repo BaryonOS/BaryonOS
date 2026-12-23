@@ -5213,7 +5213,10 @@ mod profile_input_tests {
             scene.shell.flow = entry().flow;
             scene.shell.form_in_test = true;
             scene.shell.open(Page::Auth);
+            scene.pointer = (300, 400);
+            assert_eq!(scene.reported_pointer(1), [300, 400, 1]);
             scene.shell.activate(34);
+            assert_eq!(scene.reported_pointer(1), [0; 3]);
             let tree = |scene: &Scene| {
                 let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
                 let count = scene.sem1_nodes(&mut nodes).unwrap();

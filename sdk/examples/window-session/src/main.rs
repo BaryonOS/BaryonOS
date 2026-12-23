@@ -1405,6 +1405,7 @@ fn run() -> ! {
         // previous ready flag before publishing a new page/input counter, then
         // release readiness last, as the two app publishers already do.
         support::put(528, 0);
+        let reported = scene.reported_pointer(last_buttons);
         for (at, v) in [
             (400, 1),
             (408, received),
@@ -1418,9 +1419,9 @@ fn run() -> ! {
             (456, scene.switches),
             (464, surfaces[0].completed_frame().unwrap_or(0)),
             (480, surfaces[1].completed_frame().unwrap_or(0)),
-            (496, u64::from(scene.pointer.0)),
-            (504, u64::from(scene.pointer.1)),
-            (512, last_buttons),
+            (496, reported[0]),
+            (504, reported[1]),
+            (512, reported[2]),
             (520, scene.shell.page() as u64),
             // Inside this sequence, so 528 tells whether this result is on screen.
             (920, quantum_results),

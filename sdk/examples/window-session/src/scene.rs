@@ -1798,6 +1798,17 @@ impl Scene {
         self.shell.cancel_pointer();
     }
 
+    /// Pointer position and buttons for the serial log. Over the board of a
+    /// password they would tell which keys were pressed, so there are none.
+    pub fn reported_pointer(&self, buttons: u64) -> [u64; 3] {
+        let board = self.shell.keyboard(self.width, self.height, self.scale);
+        if board.is_some_and(|board| board.is_private()) {
+            [0; 3]
+        } else {
+            [self.pointer.0.into(), self.pointer.1.into(), buttons]
+        }
+    }
+
     /// The keyboard moves the trusted footer and spans the whole viewport width.
     pub fn shell_bounds(&self) -> Rect {
         if self
