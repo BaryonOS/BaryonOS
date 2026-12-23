@@ -490,6 +490,7 @@ keyboard_labels! {
     sheets_last_column: "LAST COLUMN STAYS", "DE LAATSTE KOLOM BLIJFT";
     sheets_too_wide: "NUMBER TOO WIDE FOR THE CELL", "GETAL TE BREED VOOR DE CEL";
     sheets_out_of_memory: "OUT OF MEMORY", "ONVOLDOENDE GEHEUGEN";
+    sheets_no_undo: "CHANGE CANNOT BE UNDONE", "WIJZIGING KAN NIET ONGEDAAN WORDEN GEMAAKT";
     sheets_not_allowed: "NOT ALLOWED", "NIET TOEGESTAAN";
     sheets_read_new: "Discard and read new version", "Verwerpen en opnieuw lezen";
 }

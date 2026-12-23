@@ -368,6 +368,7 @@ impl<'a> Frame<'a> {
                 }
                 Ok(())
             }
+            (None, None) if editor.is_unrecorded() => status.write_str(UI.sheets_no_undo()),
             (None, None) if table.rows() == 0 => write!(status, "EMPTY TABLE - INSERT ADDS A ROW"),
             (None, None) => {
                 let _ = write!(status, "{place}{}  ", row + 1);

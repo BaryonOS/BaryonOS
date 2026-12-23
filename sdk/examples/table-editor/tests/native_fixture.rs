@@ -36,6 +36,9 @@ const MOVE: (&str, [PhysicalKey; 5]) = {
     ("=b2*2", [Up, Up, Insert, Down, Down])
 };
 
+/// Undoes that insert. Must match UNDO in tools/run_table_editor.py.
+const UNDO: PhysicalKey = PhysicalKey::Z;
+
 fn press(editor: &mut Editor, key: PhysicalKey, left_shift: bool) {
     editor.key(KeyboardEvent {
         key,
@@ -141,6 +144,18 @@ fn smoke_script_oracles() {
     assert_eq!((editor.cursor(), editor.table().rows()), ((3, 1), 6));
     assert_eq!(editor.table().cell(3, 1), Some("=b3*2"));
     let moved = body(&editor);
+    editor.key(KeyboardEvent {
+        key: UNDO,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            left_control: true,
+            ..KeyboardModifiers::default()
+        },
+    });
+    assert_eq!((editor.edits(), editor.refusals()), (10, 1));
+    assert_eq!((editor.cursor(), editor.table().rows()), ((0, 1), 5));
+    assert_eq!(editor.table().cell(2, 1), Some("=b2*2"));
+    let undone = body(&editor);
     // Below the line that shows the formula, the grid is that of a plain 12.
     let mut plain = Editor::sample().unwrap();
     for key in SCRIPT {
@@ -157,5 +172,6 @@ fn smoke_script_oracles() {
         std::fs::write(directory.join("formula.rgb"), &deepest).unwrap();
         std::fs::write(directory.join("signs.rgb"), &signs).unwrap();
         std::fs::write(directory.join("moved.rgb"), &moved).unwrap();
+        std::fs::write(directory.join("undone.rgb"), &undone).unwrap();
     }
 }

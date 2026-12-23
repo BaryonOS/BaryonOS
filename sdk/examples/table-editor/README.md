@@ -84,8 +84,9 @@ literal formulas and deterministic malformed mutations.
 `tests/document.rs` opens, edits, saves and reads the largest files again with
 the allocator and the arena size of the native app, and makes every allocation
 of a small file fail once.
-The cross-build proves only target compilation; no volume storage,
-undo, XLSX/Office parity or release acceptance.
+`tests/undo.rs` undoes and repeats random changes and compares the whole table
+with a kept copy after every step.
+The cross-build proves only target compilation; no volume storage, XLSX/Office parity or release acceptance.
 
 ## Native table editor (A-FMT-1, FR-A14 step 1)
 
@@ -114,12 +115,31 @@ the underlying text. Enter commits the draft and Escape cancels it.
 Outside a draft, Delete clears a cell. Insert adds a row
 below, Shift+Insert a text column to the right; Ctrl+Delete deletes the row,
 Shift+Delete the column. Delete the data rows before removing the header
-to prevent a data row from becoming a label. Other Ctrl/Alt/Super
+to prevent a data row from becoming a label. Ctrl+Z undoes the last change of the
+table; Ctrl+Y or Ctrl+Shift+Z does it again. Other Ctrl/Alt/Super
 combinations are ignored.
 
 While the table scrolls, the header row and the first column stay in view, so
 a value keeps its heading. With room for only one row of cells the heading gives
 way to the row of the cursor; with room for only one column, the first column does.
+
+### Undo
+
+Undo gives back every cell with the spelling of its file, the size of the table,
+the kinds of the columns and the cursor. Results are calculated again. A cell that
+is still being typed is no change yet, so then these keys do nothing.
+
+- `history::History` keeps the texts that a change replaced or deleted, for at most
+  128 changes in 32 KiB; the oldest go first. A new change ends what could be done
+  again. An insert or a delete is done again with `Editor::apply`.
+- A change that does not fit alone, or for whose history no memory is left, still
+  happens. It empties the history, and the line above the grid says
+  `CHANGE CANNOT BE UNDONE` (`WIJZIGING KAN NIET ONGEDAAN WORDEN GEMAAKT`).
+- If memory runs out during an undo, it is refused and changes nothing.
+- An undo after a save makes the file unsaved again. A file whose changes were
+  all undone still counts as unsaved; saving it then sends nothing.
+- Every opened file and every new version that is read starts without a history. A
+  file that may only be read has none.
 
 ### Formulas
 
@@ -164,7 +184,7 @@ native-window-session-probe`, with the slot's six endpoint grants unchanged.
 check), types a fixed key script after F6 focus, requires the kernel slot
 snapshot to show the exact outcome and the edited body, then types a formula
 nested 32 deep and compares its result, then cells that show `~`, `#`, quotes and
-a cut text, then inserts a row above a cell that a formula refers to, then F10 and
+a cut text, then inserts a row above a cell that a formula refers to and undoes that, then F10 and
 raw exit 33.
 
 This test slot has no document, so `tools/build.py` passes `--sample` to

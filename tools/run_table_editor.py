@@ -8,7 +8,7 @@ non-number, Escape, Insert row), waits for the kernel's slot snapshot to show
 exactly that outcome and compares the edited body. Then it types a formula with
 the deepest nesting, which needs the most process stack, and compares its result, and cells that show
 the signs of the grid: rounded, too wide, an error, cut off and quotes. Last it
-inserts a row above a cell that a formula refers to and compares the moved formula.
+inserts a row above a cell that a formula refers to and compares the moved formula, and undoes that insert.
 F10 shuts down.
 A pass needs real kernel markers and raw QEMU exit 33. The oracle is rendered
 on the host by the same crate's view code, so the comparison proves native
@@ -47,6 +47,8 @@ SIGNS = [[["down"], "=1/3"], [["left"], "=1/0"], [["left"], "\"o'<>;*#123456"],
          [["right", "up"], "=9999999999+0,9"]]
 # Must match MOVE there: a formula, and the row that is inserted above the cell it refers to.
 MOVE = ["=b2*2", ["up", "up", "insert", "down", "down"]]
+# Must match UNDO there: undoes that insert.
+UNDO = ["ctrl", "z"]
 CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0"), "/": ("slash",), ",": ("comma",),
           "+": ("shift", "equal"), "\"": ("shift", "apostrophe"), "'": ("apostrophe",), "<": ("shift", "comma"),
           ">": ("shift", "dot"), ";": ("semicolon",), "*": ("shift", "8"), "#": ("shift", "3")}
@@ -88,12 +90,12 @@ def generate_oracle(directory: Path, deadline: float) -> dict:
         raise ValueError("Table-editor host oracle failed: " + str(directory))
     size = CALCULATOR_BODY[2] * CALCULATOR_BODY[3] * 3
     frames = {}
-    for name in ("initial", "edited", "formula", "signs", "moved"):
+    for name in ("initial", "edited", "formula", "signs", "moved", "undone"):
         path = private_path(directory / f"{name}.rgb", regular=True)
         frames[name] = path.read_bytes()
         if len(frames[name]) != size:
             raise ValueError("Wrong table-editor oracle size")
-    if len(set(frames.values())) != 5:
+    if len(set(frames.values())) != 6:
         raise ValueError("Oracle frames do not differ")
     return dict(command=command, exit=result.returncode, frames=frames,
                 sha256={name: sha256(directory / f"{name}.rgb") for name in frames})
@@ -132,7 +134,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
     directory = BUILD / "run" / ("table-editor-" + uuid.uuid4().hex)
     created = False
     report = dict(schema_version=1, passed=False, smoke=True, kernel_feature=FEATURE,
-                  body=list(CALCULATOR_BODY), script=list(SCRIPT), formula=FORMULA, typed_signs=SIGNS, move=MOVE, expected=EXPECTED,
+                  body=list(CALCULATOR_BODY), script=list(SCRIPT), formula=FORMULA, typed_signs=SIGNS, move=MOVE, undo=UNDO, expected=EXPECTED,
                   run_directory=build_reference(directory, BUILD),
                   scope="Built-in sample table drawn and edited by keyboard in the ring-3 table editor "
                         "in the calculator app slot; no save/reopen, conflict, I/O-error, recovery or "
@@ -248,6 +250,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path) -> dict:
                 send(key)
             report["moved"] = wait_frame("moved", lambda s: outcome(s) == {
                 **EXPECTED, "EVALUATIONS": 9, "CARET": 1, "ANSWER_LOW": 6})
+            send(*UNDO)
+            report["undone"] = wait_frame("undone", lambda s: outcome(s) == {
+                **EXPECTED, "EVALUATIONS": 10, "CURRENT": 0, "CARET": 1})
             control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             process.wait(timeout=remaining(deadline))
             raw = serial(directory / "serial.txt")

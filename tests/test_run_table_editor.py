@@ -123,6 +123,13 @@ class SmokeContract(unittest.TestCase):
         self.assertIn("(editor.edits(), editor.refusals()), (9, 1)", source)
         self.assertIn("(editor.cursor(), editor.table().rows()), ((3, 1), 6)", source)
 
+    def test_undo_matches_the_host_fixture_and_its_outcome(self):
+        source = fixture_code(FIXTURE.read_text())
+        self.assertIn(f"const UNDO: PhysicalKey = PhysicalKey::{table.UNDO[1].upper()};", source)
+        self.assertEqual(table.UNDO[0], "ctrl")
+        self.assertIn("(editor.edits(), editor.refusals()), (10, 1)", source)
+        self.assertIn("(editor.cursor(), editor.table().rows()), ((0, 1), 5)", source)
+
     def test_expected_outcome_matches_the_host_fixture_assertions(self):
         source = "\n".join(line.strip() for line in fixture_code(FIXTURE.read_text()).splitlines()
                            if line.strip().startswith("assert_eq!("))

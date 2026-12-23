@@ -1,7 +1,11 @@
 //! Keyboard table editing on top of [`Table`]: a cursor, a draft cell, typed
 //! columns and explicit refusals. Row 0 is the literal header row and is always
 //! text. Column kinds are app state only; the CSV file does not store them yet.
-use crate::{render::Results, Error, Limits, Table};
+use crate::{
+    history::{texts, History, Step, Text},
+    render::Results,
+    reserve, Error, Limits, Row, Table,
+};
 use alloc::{string::String, vec::Vec};
 use core::{cell::RefCell, fmt::Write};
 use nieuw_os_spreadsheet::{
@@ -107,6 +111,8 @@ pub struct Editor {
     draft: Option<String>,
     caret: usize,
     refusal: Option<Refusal>,
+    history: History,
+    unrecorded: bool,
     generation: u64,
     edits: u64,
     refusals: u64,
@@ -144,6 +150,8 @@ impl Editor {
             draft: None,
             caret: 0,
             refusal: None,
+            history: History::default(),
+            unrecorded: false,
             generation: 1,
             edits: 0,
             refusals: 0,
@@ -188,6 +196,11 @@ impl Editor {
     }
     pub fn refusal(&self) -> Option<Refusal> {
         self.refusal
+    }
+    /// The last change did not fit in the history, so nothing can be undone. Shown
+    /// until the next action.
+    pub fn is_unrecorded(&self) -> bool {
+        self.unrecorded
     }
     /// Starts at 1 and changes with every visible change.
     pub fn generation(&self) -> u64 {
@@ -239,8 +252,8 @@ impl Editor {
 
     /// The only place that inserts or deletes a row or a column. The references in
     /// all formulas move along, but not for a new last row or column: it takes the
-    /// place of empty space that formulas may already refer to. A refusal changes
-    /// no cell.
+    /// place of empty space that formulas may already refer to. The
+    /// cursor goes to the new row or column. A refusal changes no cell and no history.
     fn apply(&mut self, shift: Shift) -> Result<(), Error> {
         let mut formula = String::new();
         let mut text_bytes = 0;
@@ -279,6 +292,7 @@ impl Editor {
                 }
             }
         }
+        let mut step = Step::new(Some(shift), self.cursor());
         match shift {
             Shift::InsertRow(at) => {
                 let first = self.table.columns() == 0;
@@ -289,30 +303,94 @@ impl Editor {
                 if first {
                     self.kinds.push(Kind::Text);
                 }
+                step.first = first;
+                self.row = at;
             }
             Shift::InsertColumn(at) => {
                 self.kinds.try_reserve(1).map_err(|_| Error::OutOfMemory)?;
                 self.table.insert_column(at)?;
                 self.kinds.insert(at, Kind::Text);
+                self.column = at;
             }
-            Shift::DeleteRow(at) => self.table.delete_row(at)?,
-            Shift::DeleteColumn(at) => {
-                self.table.delete_column(at)?;
-                self.kinds.remove(at);
+            _ => {}
+        }
+        // From here on nothing fails: every limit is checked and all memory is there.
+        self.history.open();
+        for (row, line) in self.table.rows.iter().enumerate() {
+            for (column, cell) in line.cells.iter().enumerate() {
+                if deleted(row, column) {
+                    self.history.add(Text {
+                        row,
+                        column,
+                        deleted: true,
+                        quoted: cell.quoted,
+                        text: &cell.text,
+                    });
+                }
             }
         }
-        // From here on nothing fails: every length and all memory is there.
+        match shift {
+            Shift::DeleteRow(at) => {
+                step.crlf = self.table.rows[at].crlf;
+                self.table.delete_row(at)?;
+                self.row = self.row.min(self.table.rows().saturating_sub(1));
+            }
+            Shift::DeleteColumn(at) => {
+                self.table.delete_column(at)?;
+                step.kind = self.kinds.remove(at);
+                self.column = self.column.min(self.table.columns().saturating_sub(1));
+            }
+            _ => {}
+        }
         for row in 0..self.table.rows() {
             for column in 0..self.table.columns() {
                 if !last && self.moved(row, column, shift, &mut formula) == Ok(true) {
                     let text = &mut self.table.rows[row].cells[column].text;
+                    self.history.add(Text {
+                        row,
+                        column,
+                        deleted: false,
+                        quoted: false,
+                        text,
+                    });
                     text.clear();
                     text.push_str(&formula);
                 }
             }
         }
         self.table.text_bytes = text_bytes;
+        self.unrecorded = !self.history.close(step);
         Ok(())
+    }
+
+    /// Undo the last change, or do the last undone one again. A refusal changes
+    /// nothing.
+    fn replay(&mut self, redo: bool) -> Result<Change, Refusal> {
+        let Some((step, bytes)) = self.history.next(redo) else {
+            return Ok(Change::None);
+        };
+        let cursor = self.cursor();
+        (self.row, self.column) = step.cursor;
+        let result = match step.shift {
+            None => texts(bytes)
+                .nth(usize::from(redo))
+                .ok_or(Error::CellOutOfBounds)
+                .and_then(|cell| self.table.replace_cell(cell.row, cell.column, cell.text))
+                .map(drop),
+            Some(shift) if redo => {
+                self.history.replaying = true;
+                let result = self.apply(shift);
+                self.history.replaying = false;
+                result
+            }
+            Some(shift) => revert(&mut self.table, &mut self.kinds, shift, step, bytes),
+        };
+        if let Err(error) = result {
+            (self.row, self.column) = cursor;
+            return Err(Refusal::Table(error));
+        }
+        self.history.passed(redo);
+        Ok(Change::Content)
     }
 
     pub fn value(&self, row: usize, column: usize) -> Option<Value<'_>> {
@@ -350,9 +428,21 @@ impl Editor {
         if self.table.cell(row, column) == Some(text) {
             return Ok(Change::View);
         }
-        self.table
-            .set_cell(row, column, text)
+        let old = self
+            .table
+            .replace_cell(row, column, text)
             .map_err(Refusal::Table)?;
+        self.history.open();
+        for text in [&old, text] {
+            self.history.add(Text {
+                row,
+                column,
+                deleted: false,
+                quoted: false,
+                text,
+            });
+        }
+        self.unrecorded = !self.history.close(Step::new(None, self.cursor()));
         Ok(Change::Content)
     }
 
@@ -377,7 +467,10 @@ impl Editor {
         };
         match result {
             Ok(Change::None) if self.refusal.is_none() => return,
-            Ok(Change::None | Change::View) => self.refusal = None,
+            Ok(Change::None | Change::View) => {
+                self.refusal = None;
+                self.unrecorded = false;
+            }
             Ok(Change::Content) => {
                 self.refusal = None;
                 self.edits += 1;
@@ -516,14 +609,12 @@ impl Editor {
             (Insert, false, false, false) => {
                 let at = if rows == 0 { 0 } else { row + 1 };
                 self.apply(Shift::InsertRow(at)).map_err(Refusal::Table)?;
-                self.row = at;
                 return Ok(Change::Content);
             }
             (Insert, true, false, false) => {
                 let at = if columns == 0 { 0 } else { column + 1 };
                 self.apply(Shift::InsertColumn(at))
                     .map_err(Refusal::Table)?;
-                self.column = at;
                 return Ok(Change::Content);
             }
             (Delete, false, true, false) => {
@@ -533,7 +624,6 @@ impl Editor {
                     return Err(Refusal::HeaderInUse);
                 }
                 self.apply(Shift::DeleteRow(row)).map_err(Refusal::Table)?;
-                self.row = row.min(self.table.rows().saturating_sub(1));
                 return Ok(Change::Content);
             }
             (Delete, true, false, false) => {
@@ -542,9 +632,10 @@ impl Editor {
                         Error::ColumnLimit => Refusal::LastColumn,
                         other => Refusal::Table(other),
                     })?;
-                self.column = column.min(self.table.columns().saturating_sub(1));
                 return Ok(Change::Content);
             }
+            (Z, redo, true, false) => return self.replay(redo),
+            (Y, false, true, false) => return self.replay(true),
             (key, shift, false, false) if rows > 0 => {
                 return match character(key, shift) {
                     Some(byte) => {
@@ -565,6 +656,76 @@ impl Editor {
             Change::View
         })
     }
+}
+
+/// Undo an insert or a delete. All memory comes first, so a refusal changes
+/// nothing. The limits need no check: the table was like this before.
+fn revert(
+    table: &mut Table,
+    kinds: &mut Vec<Kind>,
+    shift: Shift,
+    step: Step,
+    bytes: &[u8],
+) -> Result<(), Error> {
+    let mut line = Vec::new();
+    for old in texts(bytes) {
+        if old.deleted {
+            reserve(&mut line, 1)?;
+            line.push(crate::Cell {
+                text: crate::text(old.text, old.text.len())?,
+                quoted: old.quoted,
+            });
+        } else {
+            let text = &mut table.rows[old.row].cells[old.column].text;
+            text.try_reserve_exact(old.text.len().saturating_sub(text.len()))
+                .map_err(|_| Error::OutOfMemory)?;
+        }
+    }
+    match shift {
+        Shift::DeleteRow(_) => reserve(&mut table.rows, 1)?,
+        Shift::DeleteColumn(_) => {
+            reserve(kinds, 1)?;
+            for row in &mut table.rows {
+                reserve(&mut row.cells, 1)?;
+            }
+        }
+        _ => {}
+    }
+    for old in texts(bytes).filter(|old| !old.deleted) {
+        let text = &mut table.rows[old.row].cells[old.column].text;
+        text.clear();
+        text.push_str(old.text);
+    }
+    match shift {
+        Shift::InsertRow(at) => {
+            table.rows.remove(at);
+            if step.first {
+                table.columns = 0;
+                kinds.clear();
+            }
+        }
+        Shift::InsertColumn(at) => {
+            for row in &mut table.rows {
+                row.cells.remove(at);
+            }
+            table.columns -= 1;
+            kinds.remove(at);
+        }
+        Shift::DeleteRow(at) => {
+            let crlf = step.crlf;
+            table.rows.insert(at, Row { cells: line, crlf });
+        }
+        Shift::DeleteColumn(at) => {
+            for (row, cell) in table.rows.iter_mut().zip(line) {
+                row.cells.insert(at, cell);
+            }
+            table.columns += 1;
+            kinds.insert(at, step.kind);
+        }
+    }
+    let cells = table.rows.iter().flat_map(|row| &row.cells);
+    table.text_bytes = cells.map(|cell| cell.text.len()).sum();
+    Ok(())
 }
 
 /// The draft owns its full budget up front, so typing never reallocates.

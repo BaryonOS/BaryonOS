@@ -612,6 +612,99 @@ fn a_cell_that_does_not_fit_stops_the_save_and_stays_open() {
     assert_eq!(host.borrow().sent(wire::BEGIN), 0);
 }
 
+/// Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z.
+fn undo_keys(sheets: &mut Sheets, keys: &[(PhysicalKey, bool)]) {
+    for (key, left_shift) in keys {
+        let modifiers = KeyboardModifiers {
+            left_control: true,
+            left_shift: *left_shift,
+            ..KeyboardModifiers::default()
+        };
+        press(sheets, *key, modifiers);
+    }
+}
+const UNDO: (PhysicalKey, bool) = (PhysicalKey::Z, false);
+const REDO: [(PhysicalKey, bool); 2] = [(PhysicalKey::Y, false), (PhysicalKey::Z, true)];
+
+#[test]
+fn an_undo_after_a_save_is_unsaved_and_can_be_saved() {
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    undo_keys(&mut sheets, &[UNDO]);
+    // The file has these bytes already, so nothing is sent.
+    assert!(sheets.is_unsaved());
+    start_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert_eq!(host.borrow().sent(wire::BEGIN), 0);
+    undo_keys(&mut sheets, &REDO[..1]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), EDITED);
+    assert!(!sheets.is_unsaved());
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(sheets.notice(), Some(Notice::Unsaved));
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(host.borrow_mut().stored(), TABLE);
+}
+
+#[test]
+fn undo_does_nothing_in_a_question_or_in_a_file_that_may_only_be_read() {
+    let (_host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    sheets.request_close();
+    assert_eq!(sheets.ask(), Some(Ask::Close));
+    undo_keys(&mut sheets, &[UNDO, REDO[0], REDO[1]]);
+    assert_eq!(sheets.ask(), Some(Ask::Close));
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    sheets.choose(Action::Keep);
+    undo_keys(&mut sheets, &[UNDO]);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("2"));
+
+    let (_host, mut sheets) = granted(TABLE, false);
+    sheets.open(FILE, 1, false);
+    undo_keys(&mut sheets, &[UNDO, REDO[0], REDO[1]]);
+    assert_eq!((sheets.cells().edits(), sheets.is_unsaved()), (0, false));
+}
+
+#[test]
+fn another_table_starts_without_a_history() {
+    let nothing_left = |sheets: &mut Sheets| {
+        let (edits, content) = (
+            sheets.cells().edits(),
+            sheets.cells().table().export_kept().unwrap(),
+        );
+        undo_keys(sheets, &[UNDO, REDO[0], REDO[1]]);
+        assert_eq!(sheets.cells().edits(), edits);
+        assert_eq!(sheets.cells().table().export_kept().unwrap(), content);
+    };
+    // The same file is read again, with one change to undo and one to do again.
+    let (host, mut sheets) = opened(TABLE);
+    edit(&mut sheets);
+    keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
+    undo_keys(&mut sheets, &[UNDO]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    host.borrow_mut().grant(FILE, 2, true);
+    sheets.open(FILE, 2, true);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    nothing_left(&mut sheets);
+    // A newer version is read.
+    host.borrow_mut().save(FILE, FROM_FILES);
+    keys(&mut sheets, &[PhysicalKey::Digit8, PhysicalKey::Enter]);
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    sheets.choose(Action::ReadNew);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("10"));
+    nothing_left(&mut sheets);
+    // The file is closed.
+    edit(&mut sheets);
+    sheets.request_close();
+    sheets.choose(Action::Discard);
+    assert!(!sheets.is_open());
+    nothing_left(&mut sheets);
+}
+
 /// Three parts, so that something can happen between two of them.
 fn large() -> Vec<u8> {
     let mut content = TABLE.to_vec();
@@ -1105,6 +1198,20 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             keys(&mut sheets, &[Down, F2, Backspace, Digit1, Enter]);
             draw(&sheets);
             step("edit");
+            // A full history: 128 KiB of old and new text, or more steps than it has.
+            for _ in 0..if long { 128 } else { 70 } {
+                keys(&mut sheets, &[F2, Backspace, Digit2, Enter]);
+                keys(&mut sheets, &[F2, Backspace, Digit1, Enter]);
+            }
+            step("full history");
+            for key in [UNDO, REDO[0]] {
+                let edits = sheets.cells().edits();
+                undo_keys(&mut sheets, &[key; 128]);
+                let steps = sheets.cells().edits() - edits;
+                assert_eq!(steps, if long { 50 } else { 128 });
+                draw(&sheets);
+                step("undo or redo");
+            }
             start_save(&mut sheets);
             finish_save(&mut sheets);
             step("save");
@@ -1208,7 +1315,8 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             println!("{key:?}, {rows} rows: {opened} + {kept}, {fresh} if read again");
             assert!(refused.is_none() || kept == 0);
             // Not more than the same table from a file takes.
-            assert!(opened + kept <= fresh, "{rows}");
+            let history = if refused.is_none() { 32 * 1024 } else { 0 };
+            assert!(opened + kept <= fresh + history, "{rows}");
         });
     }
     // A table full of quotes gives the largest export, too large for a file.

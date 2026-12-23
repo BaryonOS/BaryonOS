@@ -34,12 +34,13 @@ static ALLOCATOR: UserAllocator = UserAllocator::new();
 // shortcut: fixed private BSS arena because this profile has no heap-growth
 // syscall. Always in use: three document buffers (192 KiB), the largest table
 // (256 KiB) and its results in view (112 KiB for 16 columns of 83 rows at
-// 1920x1080, the largest surface). On top of these 560 KiB comes one of these: an
+// 1920x1080, the largest surface), and the history of undo (32 KiB, from the first
+// change). On top of these 592 KiB comes one of these: an
 // export while it grows (at most 384 KiB), a second table when a new version of
 // the file is read (256 KiB), or a calculation (240 KiB). An insert or a delete
 // rewrites formulas in place: longer ones stay within the 256 KiB of the table, and
-// a refused one keeps no memory. So at most 944 KiB; the
-// most that tests/document.rs measures is 816 KiB. Move to heap_grow when the
+// a refused one keeps no memory. So at most 976 KiB; the
+// most that tests/document.rs measures is 848 KiB. Move to heap_grow when the
 // profile has it.
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 

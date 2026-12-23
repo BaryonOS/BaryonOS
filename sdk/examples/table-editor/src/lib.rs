@@ -9,6 +9,7 @@ extern crate alloc;
 pub mod document;
 pub mod document_view;
 pub mod editor;
+mod history;
 pub mod render;
 
 use alloc::{string::String, vec::Vec};
@@ -212,6 +213,11 @@ impl Table {
 
     /// Failed edits preserve the old cell, text budget and exported contents.
     pub fn set_cell(&mut self, row: usize, column: usize, value: &str) -> Result<(), Error> {
+        self.replace_cell(row, column, value).map(drop)
+    }
+
+    /// `set_cell` that gives the old text.
+    fn replace_cell(&mut self, row: usize, column: usize, value: &str) -> Result<String, Error> {
         let old = self.cell(row, column).ok_or(Error::CellOutOfBounds)?;
         let next_bytes = self
             .text_bytes
@@ -220,9 +226,9 @@ impl Table {
             .filter(|bytes| *bytes <= self.limits.text_bytes)
             .ok_or(Error::TextLimit)?;
         let replacement = text(value, self.limits.field_bytes)?;
-        self.rows[row].cells[column].text = replacement;
         self.text_bytes = next_bytes;
-        Ok(())
+        let text = &mut self.rows[row].cells[column].text;
+        Ok(core::mem::replace(text, replacement))
     }
 
     /// Insert an empty row before `at` (`at == rows()` appends). A table without
