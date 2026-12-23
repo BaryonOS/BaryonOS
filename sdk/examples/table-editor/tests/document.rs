@@ -841,7 +841,7 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
     assert!(include_str!("../src/app.rs").contains("ARENA_BYTES: usize = 1024 * 1024;"));
     // SAFETY: only here, once, before the first allocation in the arena.
     NATIVE
-        .initialize(unsafe { &mut *(&raw mut ARENA) })
+        .initialize(unsafe { &mut *std::ptr::addr_of_mut!(ARENA) })
         .unwrap();
     for (rows, long) in [(256, true), (256, false), (192, false)] {
         let content = chain(rows, long);
