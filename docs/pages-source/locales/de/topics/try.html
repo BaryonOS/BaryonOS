@@ -1,0 +1,20 @@
+<!-- source: af4a18f0 status: ai-verified -->
+<h2>Lässt sich Baryon OS auf einem persönlichen Gerät installieren?</h2>
+<p>Eine unterstützte Installation auf einem physischen PC oder Telefon ist nicht verfügbar. Der dokumentierte Weg ist eine isolierte virtuelle QEMU-Maschine für Entwicklung und Tests. Sie ist weder ein Release für den täglichen Einsatz noch ein Installer.</p>
+
+<h2>Wie lässt sich ein Entwicklungs-Build starten?</h2>
+<p>Wer Baryon OS bauen oder ausführen will, benötigt eine schriftliche Lizenz des Projektinhabers; für das Lesen des Quellcodes ist keine nötig. Prüfe zuerst die <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Lizenzbedingungen</a>. Folge dann dem aktuellen <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Entwicklungsleitfaden</a> für die Toolchain mit festgelegter Version, die Firmware und die Einrichtung des Hosts. Führe in einem Checkout des Repositorys die grundlegenden Prüfungen in dieser Reihenfolge aus:</p>
+<ol class="guide-steps">
+  <li><code>python3 -B tools/preflight.py --strict</code></li>
+  <li><code>python3 -B tools/build.py</code></li>
+  <li><code>python3 -B tools/run.py --smoke</code></li>
+</ol>
+<p>Verwende ausschließlich virtuelle Wegwerf-Images, niemals ein echtes Laufwerk des Hosts. Das ausgewählte Entwicklungsprofil und seine dokumentierte Ausgabe bestimmen, ob der Smoke-Test bestanden ist. Die Vorabprüfung prüft Werkzeuge, die Kompilierung prüft einen Build; keine von beiden beweist für sich allein das Laufzeitverhalten.</p>
+
+<h2>Was zeigt der Smoke-Test?</h2>
+<p>Ein bestandener Smoke-Test belegt einen begrenzten nativen Pfad in der dokumentierten QEMU-Konfiguration. Er belegt weder einen vollständigen Desktop noch unterstützte Hardware, eine sichere Verwendung persönlicher Daten oder eine Release-Abnahme. Lies <a href="/docs/progress/">Fahrplan und Nachweise</a>, bevor du ein Ergebnis einordnest.</p>
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Einrichtung der Entwicklungsumgebung <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Was Tests belegen <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Release-Abnahme <span aria-hidden="true">↗</span></a>
+</div>

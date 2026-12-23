@@ -1,7 +1,8 @@
 //! The A/B slot sets of ADR item 6 (S-ADR #1056 item 3): selection before
 //! UNLOCK, resume or abort on the first writable mount after UNLOCK, the
 //! freeze while two sets exist, and the `O2STATE01` of a set write. Pure
-//! logic over the bytes init reads from domain 2. Init owns every write; the
+//! logic over the bytes the sign-in service reads from domain 2 and writes there
+//! as one object per side (the ADR's amendment of 22 December 2026); the
 //! AEAD and the TPM policy stay the authenticity check.
 
 use super::records::{set_digests, State};
@@ -12,8 +13,8 @@ use core::cmp::Ordering;
 /// `O2RCV01`, as read from domain 2; `None` is an empty slot.
 pub type Slots<'a> = [Option<&'a [u8]>; 4];
 
-/// Commit order of a set write: the three records, then `O2STATE01`, which
-/// publishes the set.
+/// Order in which the records of a set are made: `O2STATE01` last, because it
+/// holds the digests of the other three. One write stores all four.
 pub const COMMIT_ORDER: [usize; 4] = [1, 2, 3, 0];
 
 /// A slot set. Neither side has a fixed role.
@@ -32,17 +33,16 @@ impl Side {
     }
 }
 
-/// What the first writable mount after UNLOCK does before any other domain-1
-/// or domain-2 write (the pre-UNLOCK mount does neither).
+/// What the first unlock does before any other write to domain 1 or to a side
+/// (nothing before UNLOCK does either).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pending {
     /// One complete set and an empty other side.
     None,
-    /// Delete every occupied slot of this side, one TRANSACT of at most four
-    /// `SUB_DELETE`s: an incomplete set, or a newer complete set that is not
-    /// current.
+    /// Delete the object of this side: an incomplete set, or a newer complete
+    /// set that is not current.
     Abort(Side),
-    /// A current newer set: init runs the PURGE if the domain-1 key-state
+    /// A current newer set: the PURGE if the domain-1 key-state
     /// history is not empty, then the promotion, which deletes the older set
     /// on this side.
     Resume(Side),
@@ -95,16 +95,16 @@ pub fn select(a: &Slots, b: &Slots, account: u64, d1_revision: u64) -> Result<Se
 }
 
 /// Freeze: while both sides hold a record (two sets, complete or being
-/// staged), init refuses with `Busy` every write except the staging,
-/// promotion or deletion of the set in progress and a rotation's own
-/// domain-1 key-state export.
+/// staged), every write to a side except the staging, promotion or deletion of
+/// the set in progress, and every domain-1 key-state write except a rotation's
+/// own export, is refused with `Busy`.
 pub fn frozen(a: &Slots, b: &Slots) -> bool {
     occupied(a) && occupied(b)
 }
 
 /// The `O2STATE01` of a set write into the free side: `next` with `set_seq`
 /// one above the current set's and the digests of the exact encoded records.
-/// Init commits `seal`, `approvals` and `rcv` first and this record last
+/// `seal`, `approvals` and `rcv` are made first and this record last
 /// ([`COMMIT_ORDER`]); a record that does not change is copied byte for byte.
 /// Selection errors propagate from [`select`], including `NoSet` when neither
 /// side is complete or the sequences tie. With a selected set, an occupied

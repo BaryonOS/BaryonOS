@@ -1005,7 +1005,7 @@ function silk(){
      const binding=scoreTime?2014:current==='ref/01'?1690:current==='ref/join'?2582:Math.max(e.arrival_ms,a.ms*.42);
      const entrance=scoreTime?[0,308,318][j]:j*binding*.11;
      const t=Math.max(0,Math.min(1,(progress*a.ms-entrance)/(binding-entrance)));
-     const separate=/disconnected|stopped|removed|revoked|shutdown|cancel|suspend|off$/.test(e.id);
+     const separate=/(?:disconnected|stopped|removed|revoked|shutdown|cancel|suspend|off)$/.test(e.id);
      const stop=/failed|denied|urgent|critical|security|unavailable|conflict|error/.test(e.id);
      const move=separate?1-t:stop?t*.62:t;
      u+=(.585-u)*(.5-.5*Math.cos(move*Math.PI));

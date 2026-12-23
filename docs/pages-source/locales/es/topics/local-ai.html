@@ -1,0 +1,19 @@
+<!-- source: 89825eda status: ai-verified -->
+<h2>¿Para qué está pensada la IA local?</h2>
+<p>La dirección del producto trata la IA como una herramienta opcional para trabajos seleccionados de forma explícita, como aclarar, resumir, comparar o traducir material. La edición normal debe seguir siendo útil sin IA. El resultado de un modelo no crea un permiso ni autoriza una acción del sistema.</p>
+
+<h2>¿Puede la inferencia utilizar la nube?</h2>
+<p>No. Se exige que la inferencia de la IA del sistema se ejecute en el dispositivo del usuario, sin permiso de red para la inferencia, sin recurrir a un NAS como alternativa y sin solicitudes a un proveedor hechas sin avisar. La descarga de modelos es un proceso separado y autorizado de forma explícita que no debe recibir contexto de documentos, historial, índices ni claves de contenido.</p>
+
+<h2>¿Cuál es el primer experimento?</h2>
+<p>El primer experimento aprobado consiste en evaluar un modelo pequeño con versión fijada y un motor candidato en Rust bajo requisitos acotados de memoria, contexto, cancelación y cálculo numérico. Las primeras tareas nativas son deliberadamente limitadas. La procedencia del modelo, la vinculación entre el tokenizador y la configuración, la calidad de las respuestas, la latencia y el consumo de recursos todavía deben medirse.</p>
+
+<h2>¿Qué no se ha acreditado?</h2>
+<p>Un analizador sintáctico o un experimento con un modelo en el anfitrión no es un asistente nativo útil. La hoja de ruta sigue exigiendo una inferencia local real, un contexto seleccionado y acotado, la denegación de las vías de subida de datos, un comportamiento controlado cuando los recursos son insuficientes y un sistema operativo que siga respondiendo. De este experimento no se desprende ninguna afirmación general sobre calidad, idiomas o aceleración por hardware.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/LOCAL-AI-L01-PROPOSAL.md">Primer experimento de IA local <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md#3-ai-exclusively-on-the-device">Contrato de privacidad de la IA <span aria-hidden="true">↗</span></a>
+  <a href="/autoference/">Autoference en Baryon OS <span aria-hidden="true">→</span></a>
+  <a href="/docs/research/">Líneas de investigación <span aria-hidden="true">→</span></a>
+</div>

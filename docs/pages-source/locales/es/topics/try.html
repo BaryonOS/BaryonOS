@@ -1,0 +1,20 @@
+<!-- source: af4a18f0 status: ai-verified -->
+<h2>¿Se puede instalar Baryon OS en un dispositivo personal?</h2>
+<p>No hay disponible ninguna instalación con soporte en un PC o un teléfono físicos. La vía documentada es una máquina virtual aislada de QEMU para desarrollo y pruebas. No es una versión para el uso diario ni un instalador.</p>
+
+<h2>¿Cómo se puede iniciar una compilación de desarrollo?</h2>
+<p>Para compilar o ejecutar Baryon OS se necesita una licencia por escrito del propietario del proyecto; para leer el código fuente, no. Consulta primero las <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">condiciones de licencia</a>. Después sigue la <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">guía de desarrollo</a> actual para preparar las herramientas de compilación con versión fijada, el firmware y el anfitrión. Desde una copia de trabajo del repositorio, ejecuta las comprobaciones básicas en este orden:</p>
+<ol class="guide-steps">
+  <li><code>python3 -B tools/preflight.py --strict</code></li>
+  <li><code>python3 -B tools/build.py</code></li>
+  <li><code>python3 -B tools/run.py --smoke</code></li>
+</ol>
+<p>Utiliza únicamente imágenes virtuales desechables, nunca un disco real del anfitrión. El perfil de desarrollo seleccionado y su salida documentada determinan si se ha superado la prueba de humo. La comprobación previa verifica las herramientas; la compilación comprueba que el código compila; ninguna de las dos demuestra por sí sola el comportamiento en tiempo de ejecución.</p>
+
+<h2>¿Qué muestra la prueba de humo?</h2>
+<p>Una prueba de humo superada acredita una ruta nativa acotada en la configuración de QEMU registrada. No acredita un escritorio completo, hardware compatible, un uso seguro de datos personales ni la aceptación para publicar una versión. Consulta <a href="/docs/progress/">Hoja de ruta y evidencia</a> antes de interpretar un resultado.</p>
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DEVELOPMENT.md">Preparación del entorno de desarrollo <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/TEST-STRATEGY.md">Qué demuestran las pruebas <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/FULL-TEST-RELEASE.md">Aceptación para publicar una versión <span aria-hidden="true">↗</span></a>
+</div>
