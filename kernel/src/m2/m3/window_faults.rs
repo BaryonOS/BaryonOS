@@ -6,7 +6,8 @@
 //! ";" between them. KIND is 0 for an exit, 1 for an invalid instruction, 2 for
 //! a loop that never answers and 3 for a network device that stops while the
 //! process runs. KIND 4, 5 and 6 are the first three again, but wait after TICK
-//! until the process has a random-data request pending. COUNT is how many
+//! until the process has a random-data request pending. Eight more spares the
+//! process of that moment: its successor gets the fault at its first turn. COUNT is how many
 //! successive processes in that slot get the fault, at least one; a process gets
 //! one fault at most. Equal ticks give failures at the same time. Without the item
 //! no fault happens, and only a virtual machine has it. The item outlives a reset,
@@ -78,8 +79,9 @@ fn load() {
         .unwrap_or_else(|| fail(b"FAULT_PLAN"));
     let mut cells = PLANS.iter();
     for part in text.split(|b| *b == b';') {
-        let plan = parse(part)
-            .filter(|[slot, kind, _, count]| *slot < SLOTS as u64 && *kind <= 6 && *count > 0);
+        let plan = parse(part).filter(|[slot, kind, _, count]| {
+            *slot < SLOTS as u64 && *kind & 7 <= 6 && *kind < 16 && *count > 0
+        });
         let (Some(plan), Some(cell)) = (plan, cells.next()) else {
             fail(b"FAULT_PLAN")
         };
@@ -133,6 +135,10 @@ pub(super) fn poll(s: &mut State) {
 fn inject(s: &mut State, plan: &[AtomicU64; 5]) {
     let [slot, kind, tick, left] = [0, 1, 2, 3].map(|i| plan[i].load(Relaxed));
     let slot = slot as usize;
+    if left != 0 && s.ticks >= tick && kind & 8 != 0 && plan[4].load(Relaxed) == 0 {
+        plan[4].store(s.processes[slot].pid, Relaxed);
+    }
+    let kind = kind & 7;
     // Only a Ready process has a saved context that its next dispatch uses.
     if left == 0
         || s.ticks < tick

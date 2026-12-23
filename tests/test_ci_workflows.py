@@ -1095,8 +1095,7 @@ tar() { echo extracted; exit 99; }
         with mock.patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
             import run_window_session_net as net_runner
         projects |= {f"{prefix}net-recovery/{name}" for name in
-                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY
-                       if case not in ("source-and-policy", "display-app-hang")))}
+                     ("manifest.json", *(f"window-session-net-{case}-report.json" for case in net_runner.RECOVERY))}
         self.assertEqual(set(inputs["required-paths"].split()),
                          {prefix + "evidence/source.json", missing} | projects)
         for path in projects:
