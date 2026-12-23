@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "b54f801da635665d101a0462ab646ab6ab0fe475",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/tpm-sessions",
+  "task": "Public functions for authorized and encrypted TPM sessions",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. crates/tpm-session offers the command HMAC, the check of an answer, the cpHash, a Name, the salt to the enrolled endorsement key and the XOR obfuscation of a parameter as public functions, with the rule for trailing zeros of an authValue. The exchange of the loader stays byte-identical. The test values come from OpenSSL, and a software TPM accepted and answered commands made with the functions. No product code uses the new functions yet, and no physical TPM was tried. No criterion or acceptance requirement changes."
+}
