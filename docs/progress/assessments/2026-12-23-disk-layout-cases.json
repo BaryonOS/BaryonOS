@@ -5,5 +5,5 @@
   "branch": "claude/disk-layout-cases",
   "task": "Native cases for a system on one partitioned disk",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Test tools only: seventeen native cases for the signed desktop on one partitioned disk, beside other disks and with a wrong partition table. No product code, criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. Test tools only: eighteen native cases for the signed desktop on one partitioned disk, beside other disks and with a wrong partition table. No product code, criterion or acceptance requirement changes."
 }

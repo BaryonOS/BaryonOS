@@ -148,6 +148,10 @@ SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
 CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
 
 
+def data_deleted(rows) -> None:
+    rows[2] = [bytes(16), bytes(16), 0, 0, 0, bytes(72)]
+
+
 def refused(change, reason: str):
     return [("disk", VOLUME_SLOT, 0, installed(change))], reason, [REJECTED], None
 
@@ -162,6 +166,8 @@ CASES = {
     "copy-boots": ([("other", 3, 0, installed()), DISK], "", [MISMATCH], None),
     "copy-last": ([DISK, ("other", 9, None, installed())], "", [CAPTURED], "disk"),
     "no-data": refused(retype(2), "DATA_COUNT"),
+    # The space is still there: this is no installation medium.
+    "data-deleted": refused(data_deleted, "DATA_COUNT"),
     "two-data": refused(two_data, "DATA_COUNT"),
     "store-type": refused(retype(1), "STORE_TYPE"),
     # The loader finds no store, so it starts no kernel.
