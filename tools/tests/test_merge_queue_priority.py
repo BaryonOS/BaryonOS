@@ -249,6 +249,22 @@ class MergeGroupPriorityTests(TestCase):
         self.apply(api)
         self.assertEqual(api.posts, [rerun(1)])
 
+    def test_a_run_that_is_still_stopping_keeps_its_record_until_it_can_resume(self):
+        for status in sorted(cleanup.ACTIVE_RUN_STATUS):
+            with self.subTest(status=status):
+                api = FakeApi(0)
+                api.add(pr_run(1, status=status), [job("in_progress", started=True)])
+                api.markers.append({"id": 1001, "key": "merge-queue-deferred-1", "ref": "refs/heads/main",
+                                    "created_at": api.queued[0]["updated_at"]})
+                lines = self.apply(api)
+                self.assertEqual((api.posts, api.deleted), ([], []))
+                self.assertIn("cancellation not finished 1", lines[-1])
+        api = FakeApi(0)  # the same run at a later pass
+        api.add(pr_run(1, status="completed", conclusion="cancelled"),
+                [job("completed", "cancelled", started=True)])
+        self.apply(api)
+        self.assertEqual((api.posts, api.deleted), ([rerun(1)], [1001]))
+
     def test_settled_records_are_deleted_and_held_ones_kept(self):
         api = FakeApi(10)
         api.add(pr_run(1, minutes_ago=31, status="completed", conclusion="cancelled"),

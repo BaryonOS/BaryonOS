@@ -101,10 +101,14 @@ class Repository(unittest.TestCase):
                 self.assertEqual([f for f in ic.closure(features, product) if f.startswith("test-")], [])
         self.assertEqual(features["default"], [])
 
-    def test_no_product_source_prints_the_marker_outside_a_test_feature(self):
-        # The marker does not exist yet. Whoever adds it must replace this with a check on the built product kernel.
-        found = [p for p in (ROOT / "kernel/src").rglob("*.rs") if ic.MARKER in p.read_bytes()]
-        self.assertEqual(found, [])
+    def test_a_build_takes_the_marker_only_in_the_injection_profile(self):
+        self.assertEqual(build.WINDOW_RECOVERY_MARKER, ic.MARKER)
+        for feature in (*build.PRODUCT_DISPLAY_FEATURES, build.WINDOW_RECOVERY_FEATURE, None):
+            injects = feature == build.WINDOW_RECOVERY_FEATURE
+            with self.subTest(feature):
+                build.check_injection(feature, b"x" + ic.MARKER * injects)
+                with self.assertRaises(ValueError):
+                    build.check_injection(feature, b"x" + ic.MARKER * (not injects))
 
 
 if __name__ == "__main__":

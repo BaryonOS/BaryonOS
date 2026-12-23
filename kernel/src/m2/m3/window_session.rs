@@ -7,6 +7,9 @@ use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
+#[cfg(feature = "test-window-session-net-recovery")]
+#[path = "window_faults.rs"]
+mod faults;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_net.rs"]
 mod net;
@@ -29,6 +32,8 @@ compile_error!("the settings service runs only in the product window session");
 mod assist;
 #[path = "window_retirement.rs"]
 mod retirement;
+#[path = "window_services.rs"]
+mod services;
 
 const INIT: usize = 0;
 const KEY: usize = 1;
@@ -699,7 +704,8 @@ pub(super) fn manifest(s: &mut State) {
     }
     construct_group(s);
     #[cfg(feature = "native-window-session-net")]
-    net::manifest(s);
+    net::start(s, net::EPOCH).unwrap();
+    services::manifest(s);
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
     if EXTRA_APPS + SETTINGS_LINK > 0 {
         // Measured capacity after the full manifest (#614 c7582210881): the
@@ -955,6 +961,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     if slot != INIT || s.processes[INIT].status == Status::Dead || r.init_done {
         return Err(-5);
     }
+    if a[2] == 2 {
+        return services::restart(s, a);
+    }
     let authority = retirement::Authority::<APP_COUNT> {
         init,
         launch: r.group_launch,
@@ -993,6 +1002,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     if !r.presentation_retired {
         return Err(-9);
     }
+    services::permit_group(s.ticks)?;
     e.check_delegation(init, r.registry_root, SEND)
         .map_err(|v| v.code())?;
     let generation = r.generation.checked_add(1).ok_or(-7)?;
@@ -1032,6 +1042,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     // Commit. Fresh identities/epochs are written only after all old group
     // objects are closed. Ordinary allocation failures after complete preflight
     // are kernel bugs and stop the VM; no partial success escapes to init.
+    services::record_group(s.ticks);
     for role in [SOURCE, POLICY] {
         let pid = s.processes[role].pid;
         m4::engine().process_died(pid, PROCESS_KILLED, 0);
@@ -1190,7 +1201,8 @@ pub(super) fn observe_fault(s: &State, slot: usize, context: &[u64; 22], _: u64)
 }
 /// The product profile survives an app's own exit, fault or invalid return;
 /// probe and session-route builds keep app ends fatal so their tests stay
-/// strict. Every other service fault stays critical.
+/// strict. A service of the fixed table is replaced (window_services.rs);
+/// every other service fault stays critical.
 const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-window-session-probe",
     feature = "native-session-route"
@@ -1208,7 +1220,7 @@ fn survivable_fault(slot: usize) -> bool {
     if matches!(slot, qsim::SERVICE | qsim::CALLER) {
         return APP_ENDS_SURVIVABLE;
     }
-    slot == COMP || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
+    slot == COMP || services::survives(slot) || APP_ENDS_SURVIVABLE && APPS.contains(&slot)
 }
 #[inline(always)]
 fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
@@ -1426,6 +1438,9 @@ fn save_ack(s: &State) {
 }
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn poll(s: &mut State) {
+    // Before the brokers, which take a finished request off the pending list.
+    #[cfg(feature = "test-window-session-net-recovery")]
+    faults::poll(s);
     keyring::broker_tick(s);
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
@@ -1466,7 +1481,7 @@ pub(super) fn poll(s: &mut State) {
         {
             let up =
                 |slot: usize| !matches!(s.processes[slot].status, Status::Dead | Status::Dying);
-            let healthy = [INIT, COMP, VOLUME].into_iter().all(up)
+            let healthy = [INIT, COMP, VOLUME, net::NET].into_iter().all(up)
                 && word(s, INIT, 440) == 1
                 && word(s, INIT, 424) == 0
                 && word(s, COMP, 472) == 1
@@ -1821,5 +1836,5 @@ fn other_exit(_s: &State, _slot: usize) {
     if net::exit(_s, _slot) {
         return;
     }
-    fail(b"CRITICAL_SERVICE_EXIT")
+    require(services::survives(_slot), b"CRITICAL_SERVICE_EXIT")
 }

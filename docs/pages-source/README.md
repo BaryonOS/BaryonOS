@@ -28,12 +28,13 @@ The rules are:
 - `status` is `machine-translated`, `ai-verified` or `human-reviewed`. `ai-verified` means that a second, different model assessed the translation independently; for critical text it also covers a back-translation, a comparison with the source and a repeat after each correction. `human-reviewed` is used only when a person has reviewed the text. A text that is only `machine-translated` is not shown.
 - Every locale file starts with `"format": 1`, then `locale` and `messages`; other fields are refused.
 - Critical text names a licence condition or a security route: the pages in `CRITICAL_FRAGMENTS` and the messages marked `critical`. Its translation is withdrawn as soon as the English text changes. One missing critical text does not hold back a language.
+- `assets/language.js` closes the language menu and offers a visitor one suggestion when the browser prefers another language in which the page exists. It never redirects. It stores only `language-suggestion` in the browser. Without scripts the menu and the footer list keep working.
 - No page or language carries a machine translation label. The text `translation.method` below the list of languages explains the method (project owner decision of 22 December 2026).
 - The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
 
 Known limit: search covers the English pages only, and the search form on a translated page opens the English search page. The page at the former address `/docs/contribute/` is also English only.
 
-The design workstream set the form of the language chooser: a list in the footer and one link in the header, without a new component. It appears once a second language is active.
+The language chooser is a list in the footer, a menu in the header and one suggestion below the header. The project owner asked for the menu and the suggestion on 22 December 2026. Their form is provisional until the design workstream has reviewed it. The chooser appears once a second language is active.
 
 ## Design and implementation
 
