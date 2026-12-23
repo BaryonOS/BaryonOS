@@ -3,6 +3,12 @@
 **Status:** preparation accepted by the project owner on 22 December 2026 (20:49 UTC). Publishing to production
 is not switched on. That needs a second, explicit step of the project owner.
 
+**Update, 23 December 2026:** switched on. The project owner made both settings below. One publication (run
+51339057080), one rollback to `73d08122c` (run 51340868627) and the return to the newest version (run 51341338161)
+were started by hand, and each time every live file equalled the commit. A merge into `main` that changes
+`docs/pages` now publishes by itself, and the copy by hand to a separate branch has ended. The paragraphs below
+describe the preparation.
+
 **Context:** the site is a copy of `docs/pages` on a separate branch, made by hand after a merge. The checks of
 the site run apart from that copy, and nothing compares the result with the source.
 
