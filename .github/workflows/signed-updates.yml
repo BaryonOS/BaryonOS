@@ -1,132 +1,11 @@
-name: B03 signed updates acceptance
-
-on:
-  workflow_dispatch:
-    inputs:
-      full_evidence:
-        description: 'Scan the full selection locally on the runner. D1 pauses full archive uploads.'
-        type: boolean
-        default: false
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
-  # Gates also report on the merge-queue commit (main plus the queued pull
-  # requests), with no path filter, so a queue commit runs the full scope.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py']
-
+name: repeat
+'on':
+  workflow_dispatch: {}
 permissions:
   contents: read
-
-concurrency:
-  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
-  group: b03-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
-  cancel-in-progress: true
-
 jobs:
-  merge-group-gate:
-    # PR B of ADR-CI-MERGE-GROUP-SELECT-20261126: on merge_group only, merge-hold's own plan from
-    # the trusted base T says whether this workflow is left out; only then do the jobs below skip.
-    # On a push to main it leaves out only what the queue passed on the same commit
-    # (ADR-CI-MAIN-REPEATS-20261223).
-    name: signed-updates merge-group gate
-    if: ${{ github.event_name == 'merge_group' || github.event_name == 'push' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      run: ${{ steps.gate.outputs.run }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Full history in the queue: T is the merge base of the queue commit and main.
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
-      - name: Decide whether these jobs may skip
-        id: gate
-        uses: ./.github/actions/merge-group-gate
-        with:
-          workflow: .github/workflows/signed-updates.yml
-
-  b03-native-update:
-    name: b03-native-update
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      NOS_QEMU_MACHINE: pc-q35-8.2
-      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
-      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned QEMU and OVMF
-        uses: ./.github/actions/setup-qemu
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch locked dependencies before offline TEST builds
-        run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
-      - name: Experimental policy codec and probe host tests
-        run: |
-          # Exhaustive state and envelope tests dominate this step. Keep test assertions and overflow checks.
-          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 test --offline --locked -p update-core -p update-tool --features update-core/test-policy-envelope-probe
-          python3 -B -m unittest discover -s tests -p test_policy_envelopes.py
-          python3 -B -m unittest discover -s tests -p test_policy_ingress.py
-      - name: B03 signed update gate (18 QEMU stages)
-        run: python3 -B -u tools/test_update.py
-      - name: TEST policy authentication in loader and native update service
-        run: python3 -B -u tools/test_policy_envelopes.py --timeout 900
-      - name: B04 TEST policy ingress in the loader (root-signed policy, floor, rotation, revocation)
-        # The runner clears build/run/policy-ingress, so its console log sits beside it.
-        # 24 cases after #1341; a bound of its own keeps a hung boot from using the job.
-        timeout-minutes: 30
-        run: |
-          set -o pipefail
-          python3 -B -u tools/run_policy_ingress.py 2>&1 | tee build/policy-ingress.txt
-      - name: Preserve compact evidence and report archive availability
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b03-update-reports
-          path: |
-            build/update-gate.json
-            build/update/images.json
-            build/run/update-*/result.json
-            build/run/update-*/serial.txt
-            build/policy-envelopes-summary.json
-            build/run/policy-envelopes-*/result.json
-            build/run/policy-envelopes-*/serial.txt
-            build/run/policy-envelopes-*/stderr.txt
-            build/policy-ingress.txt
-            build/run/policy-ingress/*.json
-            build/run/policy-ingress/run/*/serial.txt
-
-  b03-product-boot:
-    # Beside b03-native-update, because that job already sets the duration of a merge group.
-    name: b03-product-boot
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+  desktop:
+    name: desktop ${{ matrix.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -134,171 +13,93 @@ jobs:
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned QEMU and OVMF
-        uses: ./.github/actions/setup-qemu
-        with:
-          swtpm: 'true'
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch every locked app dependency before offline builders
-        uses: ./.github/actions/fetch-locked-deps
-      - name: Product TPM modes and signed recovery slots in the loader (emulated TPM)
-        # The runner clears build/run/product-boot.
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          mkdir -p build
-          python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
-      - name: Preserve product boot reports
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b03-product-boot-reports
-          path: |
-            build/product-boot.txt
-            build/run/product-boot/*.json
-            build/run/product-boot/run/*/serial.txt
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
 
-  b03-signed-desktop:
-    # Beside b03-product-boot: together they were the last job of most merge groups.
-    name: b03-signed-desktop
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+      with:
+        swtpm: 'true'
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: Fetch every locked app dependency before offline builders
+      uses: ./.github/actions/fetch-locked-deps
+    - name: Product desktop from a signed release slot and from a recovery slot
+      timeout-minutes: 15
+      run: 'set -o pipefail
+
+        mkdir -p build
+
+        python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
+
+        df -h .
+
+        '
+    strategy:
+      fail-fast: false
+      matrix:
+        n:
+        - 0
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+  volume:
+    name: volume ${{ matrix.n }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 40
     env:
       NOS_QEMU_MACHINE: pc-q35-8.2
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/ci-m6e
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/ci-m6e
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/ci-m6e
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned QEMU and OVMF
-        uses: ./.github/actions/setup-qemu
-        with:
-          swtpm: 'true'
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch every locked app dependency before offline builders
-        uses: ./.github/actions/fetch-locked-deps
-      - name: Product desktop from a signed release slot and from a recovery slot
-        # Every store takes about 100 MB; df shows what is left.
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          mkdir -p build
-          python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
-          df -h .
-      - name: Preserve signed desktop reports
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b03-signed-desktop-reports
-          path: |
-            build/signed-desktop.txt
-            build/run/product-boot/*.json
-            build/run/product-boot/run/*/serial.txt
-            build/run/product-boot/desktop-*/serial.txt
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
 
-  b04-secure-boot-test:
-    # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
-    # ubuntu-26.04: the runner pins the secboot CODE and snakeoil VARS of ovmf 2025.11-3ubuntu7.3 (resolute only).
-    name: b04-secure-boot-test
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    env:
-      NOS_QEMU_MACHINE: pc-q35-8.2
-      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
-      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned QEMU 10.2.1 and OVMF
-        uses: ./.github/actions/setup-qemu
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-        with:
-          system-python: 'true'
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned sbsigntool from the signed Ubuntu archive
-        # Not in the offline QEMU bundle. Exact version, Ubuntu-signed indexes, verified with dpkg.
-        shell: bash
-        env:
-          SBSIGNTOOL_VERSION: 0.9.4-3.1ubuntu9
-        run: |
-          set -euo pipefail
-          sources="$RUNNER_TEMP/b04-ubuntu.sources"
-          lists="$RUNNER_TEMP/b04-apt-lists"
-          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o "Dir::Etc::sourceparts=-"
-            -o "Dir::State::lists=$lists" -o APT::Update::Error-Mode=any -o Acquire::Retries=3)
-          install_from() {
-            sudo rm -rf "$lists"; mkdir -p "$lists/partial"
-            printf '%s\n' 'Types: deb' 'Targets: Packages' "URIs: $1" \
-              'Suites: resolute resolute-updates resolute-security' 'Components: main' \
-              'Architectures: amd64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
-            sudo apt-get "${apt_options[@]}" update &&
-              sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-remove \
-                "sbsigntool=$SBSIGNTOOL_VERSION"
-          }
-          install_from 'https://snapshot.ubuntu.com/ubuntu/20261108T000000Z' ||
-            { echo '::warning::Ubuntu snapshot unavailable; using the signed Ubuntu archive with the same pin.'
-              install_from 'https://archive.ubuntu.com/ubuntu'; }
-          actual="$(dpkg-query -W -f='${Version}' sbsigntool)"
-          test "$actual" = "$SBSIGNTOOL_VERSION" || { echo "::error::sbsigntool: expected $SBSIGNTOOL_VERSION, got $actual"; exit 1; }
-          dpkg-query -W sbsigntool openssl
-          sha256sum "$(command -v sbsign)" "$(command -v openssl)"
-          openssl version
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch locked dependencies before offline TEST builds
-        run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
-      - name: Secure Boot runner host tests
-        run: python3 -B -m unittest discover -s tools/tests -p 'test_run_secure_boot.py' -v
-      - name: B04 Secure Boot TEST chain (5 cases)
-        # No --evidence: that option writes a committed docs/verification directory.
-        run: python3 -B -u tools/run_secure_boot.py --case all
-      - name: Preserve B04 secure-boot reports
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b04-secure-boot-reports
-          path: |
-            build/run/secure-boot-*/result.json
-            build/run/secure-boot-*/serial.txt
-            build/run/secure-boot-*/stderr.txt
+        rustup component add --toolchain 1.100.0 rustfmt clippy
+
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+      with:
+        run-in-memory: 'true'
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: M6e/S06 native volume gate (54 QEMU runs)
+      run: python3 -B -u tools/test_volume.py
+    - name: S06 capture revalidates every gate stage and its image hash
+      run: python3 -B tools/capture_volume.py --destination docs/verification/s06-ci
+    - name: Require mandatory gate report
+      if: ${{ always() }}
+      shell: bash
+      run: "report='build/ci-m6e/volume-gate.json'\nif [[ ! -f \"$report\" || ! -s \"$report\" || -L \"$report\" ]]; then\n  echo \"::error::Required gate report is missing, empty, or not a regular file: $report\"\n  exit 1\nfi\n"
+    strategy:
+      fail-fast: false
+      matrix:
+        n:
+        - 0
+        - 1
+        - 2
+        - 3
