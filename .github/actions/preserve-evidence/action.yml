@@ -151,6 +151,15 @@ runs:
         # A manually dispatched test version must outlive the owner's feedback period.
         retention-days: ${{ github.event_name == 'workflow_dispatch' && 14 || 1 }}
         compression-level: 0
+    - name: Check that this job built no part its pull request filter skips
+      if: ${{ always() }}
+      shell: bash
+      env:
+        WORKFLOW_REF: ${{ github.workflow_ref }}
+        JOB_STATUS: ${{ inputs.job-status }}
+      run: |
+        python3 -B "$GITHUB_WORKSPACE/tools/ci_impact.py" built --workflow-ref "$WORKFLOW_REF" \
+          $([ "$JOB_STATUS" = success ] && echo --require) target build "$RUNNER_TEMP"
     - name: Report actual archive and package availability
       if: ${{ always() }}
       shell: bash
