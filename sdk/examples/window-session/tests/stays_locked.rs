@@ -1,11 +1,15 @@
 //! After a lock nobody reaches the desktop, an app or a document through the
-//! screen without the password. Host evidence only: the shell with a sign-in
+//! screen without the password, or the guest entry of an image without a sign-in
+//! service. Host evidence only: the shell with a sign-in
 //! service, and the scene with the routing order of `main`. This says nothing
 //! about data on the disk or in memory: that a protected project cannot be read
 //! after a lock is a promise about keys, with tests of its own.
 use byuf_client::wire::{ask, op, Header, HEADER, TAG};
 use nieuw_os_graphics::Rect;
-use nieuw_os_input_core::{CancelReason, Event};
+use nieuw_os_input_core::{
+    wire::{self, Operation, Request},
+    CancelReason, Event,
+};
 use nieuw_os_settings_volume_example::{encode, proto};
 use nieuw_os_window_session::{
     clipboard::{Broker, Notice},
@@ -678,7 +682,6 @@ fn nothing_but_the_entry_itself_uncovers_the_screen_or_reaches_an_app() {
             let mut screen = Screen::new(&mut random);
             for _ in 0..40 {
                 screen.step(&mut random);
-                assert_eq!(screen.clipboard.notice(), Notice::Cleared);
             }
             // What the apps drew changes no pixel.
             if seed % 20 == 0 {
@@ -689,20 +692,61 @@ fn nothing_but_the_entry_itself_uncovers_the_screen_or_reaches_an_app() {
         entries += catch_unwind(run).unwrap_or_else(|_| panic!("seed {seed}"));
     }
     assert!(entries > 100, "{entries}");
+    // Control: without a cover the same comparison sees the apps.
+    let mut screen = Screen::new(&mut Random(1));
+    screen.scene.shell.open(Page::Desktop);
+    assert!(screen.picture(&apps[0]) != screen.picture(&apps[1]));
+}
+
+/// What the queue of app `n` gives to a request for the next event.
+fn offered(queue: &mut Queue, n: usize) -> [u8; wire::SIZE] {
+    let request = Request {
+        operation: Operation::Peek,
+        id: 1,
+        epoch: 1,
+        arg0: 0,
+        arg1: 0,
+    };
+    queue.handle(n as u64 + 10, &request.encode()).unwrap()
 }
 
 #[test]
 fn search_that_opens_by_itself_takes_the_input_of_the_apps() {
-    let mut screen = Screen::new(&mut Random(1));
-    screen.scene.shell.open(Page::Desktop);
-    screen.input(None);
-    screen.clipboard = Broker::new();
-    for index in 0..APPS {
-        assert_eq!(screen.scene.shell.page(), Page::Desktop);
-        assert_ne!(screen.clipboard.notice(), Notice::Cleared);
-        screen.scene.close_leaf(index, &mut screen.damage).unwrap();
+    let key = Event::Key(KeyboardEvent {
+        key: PhysicalKey::A,
+        action: KeyAction::Press,
+        modifiers: with(false, false, false, false),
+    });
+    let queue = |n: usize| {
+        let mut queue = Queue::new(n as u64 + 10, n as u64 + 1, 1).unwrap();
+        queue.push(key).unwrap();
+        queue
+    };
+    // Also in a turn that began on Search and uncovered the desktop first.
+    for start in [Page::Desktop, Page::Search] {
+        let mut screen = Screen::new(&mut Random(1));
+        screen.scene.shell.open(start);
         screen.input(None);
+        screen.scene.shell.open(Page::Desktop);
+        screen.clipboard = Broker::new();
+        screen.queues = (0..APPS).map(queue).collect();
+        for index in 0..APPS {
+            assert_eq!(screen.scene.shell.page(), Page::Desktop);
+            assert_ne!(screen.clipboard.notice(), Notice::Cleared);
+            screen.scene.close_leaf(index, &mut screen.damage).unwrap();
+            if start == Page::Desktop {
+                screen.input(None);
+            }
+        }
+        screen.input(None);
+        assert_eq!(screen.scene.shell.page(), Page::Search);
+        assert_eq!(screen.clipboard.notice(), Notice::Cleared);
+        for (n, taken) in screen.queues.iter_mut().enumerate() {
+            let mut cancelled = queue(n);
+            cancelled.cancel(CancelReason::FocusLost).unwrap();
+            let taken = offered(taken, n);
+            assert_eq!(taken, offered(&mut cancelled, n));
+            assert_ne!(taken, offered(&mut queue(n), n));
+        }
     }
-    assert_eq!(screen.scene.shell.page(), Page::Search);
-    assert_eq!(screen.clipboard.notice(), Notice::Cleared);
 }

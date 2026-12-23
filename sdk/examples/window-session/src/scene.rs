@@ -1900,6 +1900,8 @@ impl Scene {
             } else if self.shell.page() == crate::shell::Page::Desktop {
                 // No window remains to focus: hand focus to Start, never past a lock.
                 self.shell.open(crate::shell::Page::Search);
+                // New for the next turn, also when this turn began on a page.
+                self.cover.0 = false;
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
         }
