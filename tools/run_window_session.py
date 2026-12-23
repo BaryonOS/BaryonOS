@@ -1907,6 +1907,48 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         observe("input after another size", lambda raw: numbers(raw, f"WINDOW:{app}:KEYS")[-1] > seen,
                                 timeout_s=20)
                     report["window_size_gate"] = scale == 1
+                    # The on-screen keyboard types into the app in front by pointer alone, and
+                    # the log tells neither where the pointer is nor whether it is pressed.
+                    if scale == 1:
+                        def quiet(events):
+                            before = comp(observed_serial())["INPUT"]
+                            control.command("input-send-event", {"events": events})
+                            observe("quiet pointer", lambda raw: comp(raw).get("INPUT", 0) > before)
+
+                        def tap(x, y):
+                            while pointer != [x, y]:
+                                step = [max(-96, min(96, target - at)) for target, at in zip((x, y), pointer)]
+                                pointer[:] = [at + delta for at, delta in zip(pointer, step)]
+                                quiet([{"type": "rel", "data": {"axis": axis, "value": delta}}
+                                       for axis, delta in zip(("x", "y"), step) if delta])
+                            for down in (True, False):
+                                quiet([{"type": "btn", "data": {"down": down, "button": "left"}}])
+
+                        if comp(observed_serial()).get("FOCUSED") != 1:
+                            key("f6")
+                        key("shift")
+                        wait("board-before", lambda raw, s: comp(raw).get("FOCUSED") == 1)
+                        parked, app_keys = tuple(pointer), {
+                            role: numbers(observed_serial(), f"WINDOW:{role}:KEYS")[-1]
+                            for role in ("MATERIAL", "CALCULATOR")}
+                        tap(1064, 701)
+                        wait("board-open", lambda raw, s: comp(raw).get("SHELL_READY") == 1,
+                             image_check=lambda image: crop(image, (0, 480, 1280, 240))
+                             != crop(captured["board-before"], (0, 480, 1280, 240)))
+                        for index, (x, y) in enumerate(((767, 503), (980, 641), (962, 688)), 1):  # 7, Backspace, Enter
+                            tap(x, y)
+                            observe("key from the board", lambda raw: numbers(raw, "WINDOW:CALCULATOR:KEYS")[-1]
+                                    == app_keys["CALCULATOR"] + 2 * index)
+                            if any(comp(observed_serial()).get(field) for field in ("POINTER_X", "POINTER_Y", "BUTTONS")):
+                                raise ValueError("The log tells which key of the board was pressed")
+                        if numbers(observed_serial(), "WINDOW:MATERIAL:KEYS")[-1] != app_keys["MATERIAL"]:
+                            raise ValueError("Another app got a key of the board")
+                        tap(268, 503)  # Hide
+                        move(*parked)
+                        key("shift")
+                        wait("board-closed", lambda raw, s: comp(raw).get("FOCUSED") == 1,
+                             image_check=lambda image: image == captured["board-before"])
+                    report["app_board_gate"] = scale == 1
                     if leaf_loss:
                         # #589 option B, TEST injection (fault-injection build only):
                         # F11 makes Materiaal's next surface reply expire, so the

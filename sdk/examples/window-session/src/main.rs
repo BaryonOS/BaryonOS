@@ -800,6 +800,9 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Type(key, shift) => {
+                        scene.type_into_front(key, shift, queues);
+                    }
                     ShellCommand::RunQuantum => {
                         if Outgoing::new(CONTROL, &[quantum::RUN])
                             .and_then(|message| native::send(boot.registry, &message))
@@ -1030,7 +1033,11 @@ fn run() -> ! {
             }
         }
         if scene.shell.repeat_backspace(turn_now) {
-            damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
+            if scene.shell.blocks_apps() {
+                damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
+            } else {
+                scene.type_into_front(PhysicalKey::Backspace, false, queues);
+            }
         }
         let mut changed = false;
         if let Some(link) = boot.settings {
@@ -1458,6 +1465,7 @@ fn run() -> ! {
                 );
             }
         }
+        scene.settle_board(app_pointer_capture.is_some(), &mut damage);
         scene.compact(backing);
         if let Some(request) = scene.take_size_request(|i| {
             surfaces

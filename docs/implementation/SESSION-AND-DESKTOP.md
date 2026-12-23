@@ -268,7 +268,7 @@ letter was pressed last.
 - The board offers the 95 characters that a physical US keyboard types and no
   other, so a password typed here can always be typed there.
 - It types through the same call as the physical keys, into the password field
-  of the compositor only. Nothing is synthesised to an app or to a service.
+  of the compositor only. Over a sign-in no app and no service gets a key.
 - A pressed letter does not light up. The semantics name the keys, never which
   one was pressed. While the board is open, and after a press on a letter until
   the person presses beside that letter or points outside the place of the board,
@@ -285,3 +285,30 @@ It does not stop somebody who watches the screen. A physical Left or Right key
 does nothing in this field, so the board leaves those two out. Host tests cover
 this; on 23 December 2026 the same throwaway build showed it in QEMU, with a
 password typed, refused and sent again by pointer alone.
+
+**The same board for an app.** With an app in front, the keyboard symbol in the
+taskbar opens the board over the taskbar, for that app. Without one it opens Search.
+
+- A key on the board becomes one press and one release in the queue of the app in
+  front, as a physical key does. Only the compositor makes them, and only from a
+  press on its own board. No app, no service and not init can ask for a key or send
+  one, and there is no message for it.
+- The board has the 95 characters, Backspace, Left, Right and Enter. It has no Super,
+  Alt, Control, Tab or Escape, so it cannot give a system key to an app.
+- A press on the board does not change which app is in front, and no app hears the
+  pointer over it. When another app comes to the front while a key is pressed, the
+  release types nothing. The board closes under a lock, a sign-in, a question, a menu
+  or the window switcher, and when no app is in front.
+- When the queue of the app has no room for the press and the release together, the
+  whole key is lost. A key never stays down.
+- The serial log gets no pointer position and no buttons, and the whole board is drawn
+  again for every key, so neither tells which key was pressed. The app itself learns
+  the key, as it does from a physical keyboard.
+- The window of the app makes room above the board and goes back afterwards, unless the
+  person moved or sized it. An app with one size only moves up. On a screen of
+  800 by 500 the board can cover the lower part of a window.
+- Any physical key closes the board. Escape does nothing else then; every other key
+  still reaches the app.
+
+It does not open by itself in a text field yet. Host tests cover these rules, and the
+workspace check types into the calculator in QEMU by pointer alone.

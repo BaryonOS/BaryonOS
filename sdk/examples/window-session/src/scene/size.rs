@@ -47,6 +47,16 @@ pub(super) struct Sizes {
     /// The body from before the window got a place.
     normal: [Rect; WINDOWS],
     sizing: Option<Sizing>,
+    lifted: Option<Lifted>,
+}
+/// A window that makes room for the on-screen keyboard.
+#[derive(Clone, Copy)]
+struct Lifted {
+    index: usize,
+    body: Rect,
+    back: Rect,
+    place: Option<Place>,
+    normal: Rect,
 }
 const fn area(body: Rect) -> usize {
     body.width as usize * body.height as usize
@@ -237,6 +247,58 @@ impl Scene {
         let next = self.sizes.next[index].map(|n| n.1);
         next.or(wanted).unwrap_or(self.sizes.place[index])
     }
+    /// The body that the window has, or gets when its app is ready.
+    pub fn coming_body(&self, index: usize) -> Rect {
+        let next = self.sizes.next[index].map(|n| n.0);
+        next.or(self.sizes.wanted[index].map(|w| w.body))
+            .unwrap_or(self.windows[index].body)
+    }
+    /// The window that the on-screen keyboard types into stays above the board, and goes
+    /// back afterwards unless the person moved or sized it.
+    /// shortcut: an app with one size only moves up, so the board can cover its lower
+    /// part; it follows when that app can change its size.
+    pub(super) fn keep_above(&mut self, board: Option<(usize, Rect)>, damage: &mut Damage) {
+        if self.sizes.lifted.map(|l| l.index) == board.map(|b| b.0) {
+            return;
+        }
+        if let Some(l) = self.sizes.lifted.take() {
+            if self.coming_body(l.index) == l.body && l.body != l.back {
+                self.give_body(l.index, l.back, l.place);
+                self.sizes.normal[l.index] = l.normal;
+            }
+        }
+        if let Some((index, board)) = board {
+            let back = self.coming_body(index);
+            let place = self.current_place(index);
+            let normal = self.sizes.normal[index];
+            let bottom = board.y - (FRAME_BOTTOM * self.scale) as i32;
+            let covered = back.y + back.height as i32 - bottom;
+            let mut body = back;
+            if covered > 0 {
+                body.y = (back.y - covered).max(self.work_body().y);
+                if resizable(index) {
+                    body.height = back.height.min((bottom - body.y).max(0) as u32);
+                    body = self.fit_body(body);
+                }
+                self.give_body(index, body, None);
+            }
+            self.sizes.lifted = Some(Lifted {
+                index,
+                body,
+                back,
+                place,
+                normal,
+            });
+        }
+        damage.mark(Rect::new(0, 0, self.width, self.height));
+    }
+    fn give_body(&mut self, index: usize, body: Rect, place: Option<Place>) {
+        if resizable(index) {
+            self.want_body(index, body, place);
+        } else if !self.retired[index] {
+            self.windows[index].body = body;
+        }
+    }
     /// Super with an arrow key: a half, a quarter, all of the desktop or back.
     pub(super) fn place_key(&mut self, key: PhysicalKey) {
         let index = self.focused;
@@ -404,6 +466,7 @@ impl Scene {
             || self.overlay_is_open()
             || self.switcher_is_open()
             || self.dock().contains(x, y)
+            || self.on_app_board(x as u32, y as u32)
         {
             return None;
         }

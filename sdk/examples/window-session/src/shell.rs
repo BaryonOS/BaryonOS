@@ -321,6 +321,8 @@ pub enum Command {
     RunQuantum,
     Shutdown,
     Restart,
+    /// A key of the on-screen keyboard for the app in front, with Shift or without.
+    Type(PhysicalKey, bool),
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Effect {
@@ -395,6 +397,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     query_len: usize,
     caret: usize,
     keyboard: Option<Layout>,
+    /// The app that the on-screen keyboard can type into.
+    front: Option<usize>,
     upper: bool,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
@@ -504,6 +508,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             query_len: 0,
             caret: 0,
             keyboard: None,
+            front: None,
             upper: false,
             pressed_key: None,
             repeat_at: None,
@@ -3055,7 +3060,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.on_letter = board
                     .keys()
                     .find(|(key, r)| {
-                        board.is_private()
+                        board.is_quiet()
                             && matches!(key, Key::Text(_))
                             && r.contains(x as i32, y as i32)
                     })
@@ -3070,6 +3075,35 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 && (self.power_controls(width, height, scale).iter().flatten()).any(at)
             {
                 self.cancel_pointer();
+                return Effect::take(false, Command::None);
+            }
+        }
+        if let Some(board) = self.keyboard(width, height, scale) {
+            let at = board.key_at(x as i32, y as i32);
+            if down {
+                self.cancel_pointer();
+                if board.bounds().contains(x as i32, y as i32) {
+                    self.pressed_key = at;
+                    return Effect::take(at.is_some(), Command::None);
+                }
+            } else if let Some(key) = self.pressed_key {
+                if held && at == Some(key) {
+                    return Effect::take(false, Command::None);
+                }
+                let repeated = self.repeated;
+                self.cancel_pointer();
+                let command = if !held && !repeated && at == Some(key) {
+                    self.type_key(key)
+                } else {
+                    Command::None
+                };
+                return Effect::take(true, command);
+            } else if self.page == Page::Desktop {
+                // The app under the board never hears of the pointer.
+                if board.bounds().contains(x as i32, y as i32) {
+                    return Effect::take(false, Command::None);
+                }
+            } else if !held && self.pressed.is_none() {
                 return Effect::take(false, Command::None);
             }
         }
@@ -3097,7 +3131,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else if hit(orbit.search) {
                     self.open(Page::Search);
                 } else if hit(orbit.keyboard) {
-                    self.open(Page::Search);
+                    if self.front.is_none() {
+                        self.open(Page::Search);
+                    }
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
                     self.toggle_desktop();
@@ -3118,30 +3154,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return Effect::take(true, Command::None);
             }
             return Effect::pass();
-        }
-        if let Some(board) = self.keyboard(width, height, scale) {
-            let at = board.key_at(x as i32, y as i32);
-            if down {
-                self.cancel_pointer();
-                if board.bounds().contains(x as i32, y as i32) {
-                    self.pressed_key = at;
-                    return Effect::take(at.is_some(), Command::None);
-                }
-            } else if let Some(key) = self.pressed_key {
-                if held && at == Some(key) {
-                    return Effect::take(false, Command::None);
-                }
-                let repeated = self.repeated;
-                self.cancel_pointer();
-                let command = if !held && !repeated && at == Some(key) {
-                    self.type_key(key)
-                } else {
-                    Command::None
-                };
-                return Effect::take(true, command);
-            } else if !held && self.pressed.is_none() {
-                return Effect::take(false, Command::None);
-            }
         }
         if self.unseen() {
             self.cancel_pointer();
@@ -3210,10 +3222,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        let empty = if self.page == Page::Search {
-            self.caret == 0
-        } else {
-            self.flow.password_len() == 0
+        let empty = match self.page {
+            Page::Desktop => false,
+            Page::Search => self.caret == 0,
+            _ => self.flow.password_len() == 0,
         };
         if self.pressed_key != Some(Key::Backspace) || empty {
             return false;
@@ -3236,6 +3248,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         let pressed = self.pressed_key?;
         let board = self.keyboard(width, height, scale)?;
+        if board.is_for_app() {
+            // The same for every key, so the damage tells nothing about it.
+            return Some(board.bounds());
+        }
         if board.is_private() && matches!(pressed, Key::Text(_)) {
             // No cap lights up, and the size of the damage would tell which one.
             return Some(Rect::new(0, 0, 0, 0));
@@ -3245,23 +3261,55 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn keyboard(&self, width: u32, height: u32, scale: u32) -> Option<Keyboard> {
+        let board = |layout| Keyboard::new(width, height, scale, layout, self.upper);
+        if self.page == Page::Desktop {
+            let layout = self.keyboard.filter(|_| self.front.is_some())?;
+            return Some(board(layout).for_app(true));
+        }
         // A form that ended accepts no text, so its board goes with it.
         self.keyboard
             .filter(|_| self.page == Page::Search || self.sign_in_form() && !self.ended())
             .map(|layout| {
-                Keyboard::new(width, height, scale, layout, self.upper)
+                board(layout)
                     .private(self.page != Page::Search)
                     .accepts(self.enabled(0), self.enabled(self.submit_index()))
             })
     }
 
-    // Only the Search field and the password field of the compositor consume
-    // these keys. No input is synthesised for a client or a service.
+    /// The app that the on-screen keyboard types into. Another app, or none, never
+    /// gets the key that is still pressed; without an app the board goes away.
+    pub(crate) fn set_front(&mut self, front: Option<usize>) {
+        if self.page == Page::Desktop && self.front != front {
+            self.pressed_key = None;
+            self.repeat_at = None;
+            self.repeated = false;
+            if front.is_none() {
+                self.keyboard = None;
+            }
+        }
+        self.front = front;
+    }
+    pub(crate) fn front(&self) -> Option<usize> {
+        self.front
+    }
+    /// Closes the board over the desktop. `false` when there is none.
+    pub(crate) fn close_app_board(&mut self) -> bool {
+        self.page == Page::Desktop && self.keyboard.take().is_some()
+    }
+
+    // The fields of the compositor consume these keys, or the app in front gets one
+    // through the queue of its physical keys. No service is ever typed into.
     fn type_key(&mut self, key: Key) -> Command {
         self.focus = 0;
+        if self.page == Page::Desktop {
+            if let Some((physical, shift)) = key.physical() {
+                self.upper &= !matches!(key, Key::Text(_));
+                return Command::Type(physical, shift);
+            }
+        }
         match key {
             // Over a password this place only says "Private typing".
-            Key::Device if self.page != Page::Search => {}
+            Key::Device if self.sign_in_form() => {}
             Key::Hide | Key::Device => self.keyboard = None,
             Key::Shift => self.upper = !self.upper,
             Key::Abc | Key::Numbers | Key::Symbols => {
@@ -3386,6 +3434,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pal.text,
         );
         if self.page == Page::Desktop {
+            if let Some(board) = self.keyboard(width, height, scale) {
+                board.draw(c, self.settings.theme(), self.pressed_key);
+                return;
+            }
             if !Orbit::bounds(width, height, scale).intersects(c.bounds()) {
                 return;
             }

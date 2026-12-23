@@ -1,0 +1,48 @@
+//! The on-screen keyboard over the desktop, for the app in front. Only a press on
+//! this board makes a key, and it takes the same queue as a physical one.
+use super::{Damage, Scene};
+use crate::input::Queue;
+use nieuw_os_graphics::Rect;
+use ui_core::PhysicalKey;
+
+impl Scene {
+    pub(super) fn app_board(&self) -> Option<Rect> {
+        if self.shell.blocks_apps() {
+            return None;
+        }
+        let board = self.shell.keyboard(self.width, self.height, self.scale);
+        board.map(|board| board.bounds())
+    }
+    pub(super) fn on_app_board(&self, x: u32, y: u32) -> bool {
+        self.app_board()
+            .is_some_and(|board| board.contains(x as i32, y as i32))
+    }
+    /// What a key of the board changed: the board, when nothing else did.
+    pub(super) fn settled_board(&self) -> Option<Rect> {
+        self.app_board().filter(|_| self.app_board() == self.board)
+    }
+    /// Call this before every event and before drawing. The board follows the app in
+    /// front and goes away under an overlay. A window that the person holds stays put.
+    pub fn settle_board(&mut self, held: bool, damage: &mut Damage) {
+        let covered = self.overlay_is_open() || self.switcher_is_open();
+        let front = (!covered && self.focused_visible()).then_some(self.focused);
+        self.shell.set_front(front);
+        let board = self.app_board();
+        if self.board != board {
+            self.board = board;
+            damage.mark(Rect::new(0, 0, self.width, self.height));
+        }
+        if !held && self.drag.is_none() && !self.sizing_is_active() {
+            self.keep_above(front.zip(board), damage);
+        }
+    }
+    /// A whole key for the app that the board was open for, or nothing.
+    pub fn type_into_front(&self, key: PhysicalKey, shift: bool, queues: &mut [Queue]) {
+        if !self.shell.blocks_apps()
+            && self.focused_visible()
+            && self.shell.front() == Some(self.focused)
+        {
+            queues[self.focused].push_tap(key, shift);
+        }
+    }
+}

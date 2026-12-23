@@ -8,7 +8,7 @@ use nieuw_os_input_core::{
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 
 use crate::settings::Theme;
-use ui_core::MouseButtons;
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, PhysicalKey};
 
 /// A settings reply arriving mid-drag must not change the matching release.
 #[derive(Clone, Copy, Default)]
@@ -227,6 +227,25 @@ impl Queue {
             return Ok(());
         }
         self.push_with(Event::Appearance { high_contrast }, extra)
+    }
+    /// The press and the release of one key from the on-screen keyboard. Without room for
+    /// both the app gets neither, so no key can stay down.
+    pub fn push_tap(&mut self, key: PhysicalKey, shift: bool) {
+        if self.retired || self.length + 2 > CAPACITY || self.next.checked_add(2).is_none() {
+            return;
+        }
+        for action in [KeyAction::Press, KeyAction::Release] {
+            let modifiers = KeyboardModifiers {
+                left_shift: shift,
+                ..Default::default()
+            };
+            let event = Event::Key(KeyboardEvent {
+                key,
+                action,
+                modifiers,
+            });
+            let _ = self.push(event);
+        }
     }
     pub fn push(&mut self, event: Event) -> Result<(), Error> {
         self.push_with(event, Extra::default())
