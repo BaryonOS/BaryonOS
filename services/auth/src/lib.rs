@@ -4,15 +4,16 @@
 //! kernel-stamped sender PID and the current tick, runs the returned [`Step`],
 //! and reports its outcome. This core owns the O8 state machine
 //! (auth → T5f-1 → UNLOCK → T5f-2), the per-boot rate limit and the secret
-//! buffer. [`Service`] holds no key material and verifies nothing itself:
-//! [`protector`] asks the TPM, which compares the user secret and returns `U`.
-//! There is no partial unlock.
+//! buffer. [`Service`] verifies nothing itself: [`protector`] asks the TPM, which
+//! compares the user secret and returns `U`. `U` stays here with its ticket, for
+//! at most [`TICKET_SECS`]: it is wiped when the unlock ends, on a lock or a
+//! cancel, when the surface exits before the unlock, and at the deadline. There is no partial unlock.
 //!
 //! # Migrating verifier callbacks
 //! Bind the new `verification` field of [`Step::Verify`] alongside `account`,
 //! `method` and `secret`. Keep that handle with its verifier job. Replace
 //! `service.verified(now, ok, ticket)` with
-//! `service.verified(verification, now, ok, ticket)` and discard the result
+//! `service.verified(verification, now, unsealed, ticket)` and discard the result
 //! if [`Service::verified`] returns `None`. AUTH1 messages are unchanged.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -79,13 +80,25 @@ impl Drop for Secret {
     }
 }
 
-/// Return this handle to the same live AUTH service with the verifier result.
+/// One sign-in attempt. Return this handle to the same live AUTH service with the
+/// verifier result, and the one of [`Step::Unlock`] with the result of the unlock.
 /// It never crosses AUTH1. The surface may reuse a PID and request ID.
 /// Drain outstanding callbacks before replacing the service instance.
 pub struct Verification(u64);
 
+/// Answer to a key state from init.
+pub enum Supply<'a> {
+    /// The state is of an attempt that a LOCK ended. Drop it: the own one still comes.
+    Stale,
+    /// `U` for the message that opens the Key Service.
+    Secret(&'a protector::Secret),
+    /// Withdrawn or too late: end the chain with `unlocked(attempt, now, false)`.
+    Refused,
+}
+
 pub enum Step {
-    /// The sender is not the bound surface: no reply; the caller counts it.
+    /// No reply. The sender is not the bound surface, which the caller counts, or the
+    /// outcome belongs to an unlock that was withdrawn.
     Drop,
     Reply([u8; SIZE]),
     /// Run the verifier with equivalent work for unknown accounts, then
@@ -97,9 +110,11 @@ pub enum Step {
         secret: Secret,
     },
     /// Run auth signal → T5f-1 → KEY1 SUPPLY_SECRET to a fresh Key Service →
-    /// T5f-2, then call [`Service::unlocked`].
-    Unlock,
-    /// Ask init for 0x92 LOCK, then call [`Service::lock_done`].
+    /// T5f-2, then call [`Service::unlocked`]. [`Service::unlock_secret`] gives
+    /// the secret for that one KEY1 message.
+    Unlock(Verification),
+    /// Stop an unlock chain that still runs, ask init for 0x92 LOCK, then call
+    /// [`Service::lock_done`].
     Lock,
     /// FR-S01: create the profile and its wrapped key in one atomic commit
     /// (nothing partial on exit, cancel or power loss), then call
@@ -146,7 +161,15 @@ pub struct Service {
     epoch: u32,
     verification: u64,
     account: Option<u64>,
-    ticket: Option<([u8; TICKET], u64)>,
+    ticket: [u8; TICKET],
+    unsealed: protector::Secret,
+    /// The TPM still checks a secret, also after a withdrawal: whether that account
+    /// was enrolled. One check at a time, so that every guess meets the delay.
+    checking: Option<bool>,
+    /// The kernel's lock epoch in which the sign-in began.
+    lock_epoch: u64,
+    /// The end of `ticket` and `unsealed`; `None` when nothing is held.
+    expiry: Option<u64>,
     pending: Option<(u8, u64)>,
     accounts: [(u64, Name); MAX_ACCOUNTS],
     account_count: usize,
@@ -169,7 +192,11 @@ impl Service {
             epoch: 0,
             verification: 0,
             account: None,
-            ticket: None,
+            ticket: [0; TICKET],
+            unsealed: Default::default(),
+            checking: None,
+            lock_epoch: 0,
+            expiry: None,
             pending: None,
             accounts: [(
                 0,
@@ -218,9 +245,10 @@ impl Service {
     }
 
     /// One AUTH1 message. The receive buffer is wiped before this returns,
-    /// on every path.
-    pub fn request(&mut self, pid: u32, now: u64, msg: &mut [u8; SIZE]) -> Step {
-        let step = self.dispatch(pid, now, msg);
+    /// on every path. `epoch` is the kernel's lock epoch, read for this message: the
+    /// records of a sign-in are read after it.
+    pub fn request(&mut self, pid: u32, now: u64, epoch: u64, msg: &mut [u8; SIZE]) -> Step {
+        let step = self.dispatch(pid, now, epoch, msg);
         msg.zeroize();
         step
     }
@@ -228,12 +256,44 @@ impl Service {
     /// The surface exited: an unfinished sign-in returns to LOCKED and its
     /// ticket dies. Unlock and lock chains already running finish in the service.
     pub fn surface_exited(&mut self) {
-        self.drop_ticket();
         if matches!(self.state, State::Verifying | State::Authenticated) {
+            self.wipe();
             self.state = State::Locked;
             self.account = None;
             self.pending = None;
         }
+    }
+
+    /// Call on every turn of the service loop: the deadline of a sign-in ends it
+    /// and wipes its secret, also when no message ever comes.
+    pub fn expire(&mut self, now: u64) {
+        if self.expiry.is_some_and(|expiry| now >= expiry) {
+            self.wipe();
+            if self.state == State::Authenticated {
+                self.account = None;
+                self.state = State::Locked;
+            }
+        }
+    }
+
+    /// Init sent the sealed key state that it read for an unlock in `epoch`.
+    pub fn unlock_secret(&mut self, attempt: &Verification, epoch: u64, now: u64) -> Supply<'_> {
+        self.expire(now);
+        if epoch != self.lock_epoch {
+            return Supply::Stale;
+        }
+        if attempt.0 != self.verification || self.state != State::Unlocking || self.expiry.is_none()
+        {
+            return Supply::Refused;
+        }
+        self.keys_live = true;
+        Supply::Secret(&self.unsealed)
+    }
+
+    /// The kernel's lock epoch in which the sign-in began: for the request to init and
+    /// for the signal to the kernel.
+    pub fn lock_epoch(&self) -> u64 {
+        self.lock_epoch
     }
 
     /// The manifest re-delivered the AUTH1 leaf to a new surface PID.
@@ -242,37 +302,60 @@ impl Service {
         self.surface = surface;
     }
 
-    /// Verifier outcome; `None` when the request was abandoned meanwhile.
-    /// Success requires an account already enrolled when VERIFY began.
+    /// Verifier outcome; `None` when the request was abandoned meanwhile. Due for every
+    /// [`Step::Verify`], also when the check itself failed: `VERIFY` gets BUSY until then.
+    /// `unsealed` is `U`, or `None` when the TPM refused. The caller drops its own
+    /// copy, which wipes it. Success requires an account already enrolled when
+    /// VERIFY began.
     pub fn verified(
         &mut self,
         verification: Verification,
         now: u64,
-        ok: bool,
+        unsealed: Option<&protector::Secret>,
         ticket: [u8; TICKET],
     ) -> Option<[u8; SIZE]> {
-        if verification.0 != self.verification {
+        let enrolled = self.checking.take() == Some(true);
+        let current = verification.0 == self.verification;
+        let Some((op, id)) = current.then(|| self.finish(State::Verifying)).flatten() else {
+            // Withdrawn. A wrong guess still counts, or a quick cancel after each
+            // guess would avoid the delay. A right one does not count, but waits as
+            // long as a wrong one.
+            if unsealed.is_none() || !enrolled {
+                self.fail(now);
+            } else {
+                let wait = delay_secs(self.failures.saturating_add(1)) * self.hz;
+                self.retry_at = self.retry_at.max(now.saturating_add(wait));
+            }
             return None;
-        }
-        let (op, id) = self.finish(State::Verifying)?;
-        if !ok || self.account.is_none() {
+        };
+        let (Some(unsealed), Some(_)) = (unsealed, self.account) else {
             self.account = None;
             self.state = State::Locked;
             self.fail(now);
             return Some(self.reply(op, id, DENIED, now, &[]));
-        }
+        };
         self.state = State::Authenticated;
-        self.ticket = Some((ticket, now.saturating_add(TICKET_SECS * self.hz)));
+        // Copied in place: a move would leave a copy on the stack.
+        self.unsealed.copy_from_slice(&unsealed[..]);
+        self.ticket = ticket;
+        self.expiry = Some(now.saturating_add(TICKET_SECS * self.hz));
         Some(self.reply(op, id, GRANTED, now, &ticket))
     }
 
-    /// Unlock chain outcome. Any failed step leaves the session LOCKED.
-    pub fn unlocked(&mut self, now: u64, ok: bool) -> Option<[u8; SIZE]> {
-        let (op, id) = self.finish(State::Unlocking)?;
+    /// Outcome of the unlock chain of `attempt`; [`Step::Drop`] when that attempt was
+    /// withdrawn. A failed step ends through [`Step::Lock`], whose outcome answers
+    /// ACTIVATE: only that ends a Key Service that init started for this attempt.
+    pub fn unlocked(&mut self, attempt: Verification, now: u64, ok: bool) -> Step {
+        let current = attempt.0 == self.verification;
+        let Some((op, id)) = current.then(|| self.finish(State::Unlocking)).flatten() else {
+            return Step::Drop;
+        };
+        self.wipe();
         if !ok {
             self.account = None;
-            self.state = State::Locked;
-            return Some(self.reply(op, id, LOCKED, now, &[]));
+            self.state = State::Locking;
+            self.pending = Some((op, id));
+            return Step::Lock;
         }
         self.state = State::Unlocked;
         self.keys_live = true;
@@ -281,23 +364,56 @@ impl Service {
         self.epoch = self.epoch.wrapping_add(1);
         let mut extra = [0u8; 8];
         extra[..4].copy_from_slice(&self.epoch.to_le_bytes());
-        Some(self.reply(op, id, GRANTED, now, &extra))
+        Step::Reply(self.reply(op, id, GRANTED, now, &extra))
     }
 
-    /// LOCK outcome. A failed LOCK cannot prove key erasure: UNAVAILABLE.
-    pub fn lock_done(&mut self, now: u64, ok: bool) -> Option<[u8; SIZE]> {
-        let (op, id) = self.finish(State::Locking)?;
-        if !ok {
-            self.state = State::Unavailable;
-            return Some(self.reply(op, id, UNAVAILABLE, now, &[]));
+    /// Init locks without a request of the surface: the person or the idle time
+    /// asked init, or a process of the unlock ended. Call this at the notice of init,
+    /// with the kernel's lock epoch of now, and then [`Service::lock_done`]. Every LOCK
+    /// ends the epoch, so a sign-in that began in this one began after that LOCK: the
+    /// late notice does not touch it.
+    pub fn lock_started(&mut self, epoch: u64) {
+        if epoch == self.lock_epoch {
+            return;
         }
-        self.keys_live = false;
-        self.state = if self.failures >= MAX_FAILURES {
+        self.wipe();
+        self.account = None;
+        if self.state != State::Unavailable {
+            self.state = State::Locking;
+        }
+    }
+
+    /// LOCK outcome. A failed LOCK cannot prove key erasure: UNAVAILABLE. The reply
+    /// is for the request that waited: a sign-in that the LOCK ended gets LOCKED.
+    pub fn lock_done(&mut self, now: u64, ok: bool) -> Option<[u8; SIZE]> {
+        if self.state != State::Locking {
+            return None;
+        }
+        self.keys_live = !ok;
+        self.state = if ok {
+            self.locked()
+        } else {
+            State::Unavailable
+        };
+        // An enrolment goes on and has its own outcome.
+        let (op, id) = self.pending.take_if(|(op, _)| *op != ENROL)?;
+        let status = match op {
+            _ if !ok => UNAVAILABLE,
+            LOCK | CANCEL => GRANTED,
+            // No failures are left, so another try cannot help.
+            _ if self.state == State::Unavailable => UNAVAILABLE,
+            _ => LOCKED,
+        };
+        Some(self.reply(op, id, status, now, &[]))
+    }
+
+    /// LOCKED, unless the failures of this boot used up the budget.
+    fn locked(&self) -> State {
+        if self.failures >= MAX_FAILURES {
             State::Unavailable
         } else {
             State::Locked
-        };
-        Some(self.reply(op, id, GRANTED, now, &[]))
+        }
     }
 
     /// ENROL outcome: the account id after an atomic commit, or `None` when
@@ -316,7 +432,8 @@ impl Service {
         }
     }
 
-    fn dispatch(&mut self, pid: u32, now: u64, msg: &[u8; SIZE]) -> Step {
+    fn dispatch(&mut self, pid: u32, now: u64, epoch: u64, msg: &[u8; SIZE]) -> Step {
+        self.expire(now);
         if pid != self.surface {
             return Step::Drop;
         }
@@ -325,11 +442,30 @@ impl Service {
             self.fail(now);
             return Step::Reply(self.reply(op, id, INVALID, now, &[]));
         };
-        if self.pending.is_some() {
-            return Step::Reply(self.reply(op, id, BUSY, now, &[]));
-        }
+        // First: a verifier that never answers must not turn this into BUSY.
         if self.state == State::Unavailable {
             return Step::Reply(self.reply(op, id, UNAVAILABLE, now, &[]));
+        }
+        if self.pending.is_some() || self.state == State::Locking {
+            let withdraws = matches!(request, Request::Lock { .. } | Request::Cancel)
+                && matches!(self.state, State::Verifying | State::Unlocking);
+            if !withdraws {
+                return Step::Reply(self.reply(op, id, BUSY, now, &[]));
+            }
+            // A lock never waits for the TPM or the unlock chain. The withdrawn
+            // request gets no reply of its own; its late outcome finds another
+            // state and is dropped.
+            self.wipe();
+            self.account = None;
+            if self.state == State::Unlocking {
+                // The chain may have opened a Key Service: only LOCK ends that.
+                self.state = State::Locking;
+                self.pending = Some((op, id));
+                return Step::Lock;
+            }
+            self.state = State::Locked;
+            self.pending = None;
+            return Step::Reply(self.reply(op, id, GRANTED, now, &[]));
         }
         let status = match request {
             Request::Status => GRANTED,
@@ -341,6 +477,8 @@ impl Service {
                 if self.state != State::Locked {
                     self.fail(now);
                     INVALID
+                } else if self.checking.is_some() {
+                    BUSY
                 } else if now < self.retry_at {
                     // The secret is not examined.
                     THROTTLED
@@ -356,6 +494,8 @@ impl Service {
                         .iter()
                         .fold(Choice::from(0), |found, (id, _)| found | id.ct_eq(&account));
                     self.account = bool::from(enrolled).then_some(account);
+                    self.checking = Some(bool::from(enrolled));
+                    self.lock_epoch = epoch;
                     self.state = State::Verifying;
                     self.pending = Some((op, id));
                     return Step::Verify {
@@ -367,17 +507,17 @@ impl Service {
                 }
             }
             Request::Activate { ticket } => {
-                let valid = self.state == State::Authenticated
-                    && matches!(self.ticket, Some((held, expiry))
-                        if now < expiry && bool::from(held.ct_eq(ticket)));
-                self.drop_ticket();
-                if valid {
+                // `expire` ran for this message: Authenticated means in time.
+                // The state makes the ticket one-time; the secret stays for the
+                // unlock chain.
+                if self.state == State::Authenticated && bool::from(self.ticket.ct_eq(ticket)) {
                     self.state = State::Unlocking;
                     self.pending = Some((op, id));
-                    return Step::Unlock;
+                    return Step::Unlock(Verification(self.verification));
                 }
                 // Only a sign-in in progress falls back; an unlocked session
                 // changes state through LOCK alone.
+                self.wipe();
                 if self.state == State::Authenticated {
                     self.account = None;
                     self.state = State::Locked;
@@ -392,7 +532,7 @@ impl Service {
                     self.pending = Some((op, id));
                     return Step::Lock;
                 }
-                self.drop_ticket();
+                self.wipe();
                 self.state = State::Locked;
                 GRANTED
             }
@@ -430,7 +570,7 @@ impl Service {
                 return Step::Reply(self.reply(op, id, GRANTED, now, &extra[..used]));
             }
             Request::Cancel => {
-                self.drop_ticket();
+                self.wipe();
                 if self.state == State::Authenticated {
                     self.account = None;
                     self.state = State::Locked;
@@ -451,23 +591,23 @@ impl Service {
     fn fail(&mut self, now: u64) {
         self.failures = self.failures.saturating_add(1);
         self.retry_at = now.saturating_add(delay_secs(self.failures) * self.hz);
-        // An unlocked session keeps its LOCK path; lock_done re-checks the budget.
+        // An unlocked session keeps its LOCK path; `locked` re-checks the budget.
         if self.failures >= MAX_FAILURES
             && !matches!(
                 self.state,
                 State::Unlocked | State::Unlocking | State::Locking
             )
         {
-            self.drop_ticket();
+            self.wipe();
             self.account = None;
             self.state = State::Unavailable;
         }
     }
 
-    fn drop_ticket(&mut self) {
-        if let Some((mut ticket, _)) = self.ticket.take() {
-            ticket.zeroize();
-        }
+    fn wipe(&mut self) {
+        self.ticket.zeroize();
+        self.unsealed.zeroize();
+        self.expiry = None;
     }
 
     fn reply(&self, op: u8, id: u64, status: i32, now: u64, extra: &[u8]) -> [u8; SIZE] {

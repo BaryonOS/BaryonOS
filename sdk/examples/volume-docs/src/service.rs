@@ -304,8 +304,11 @@ pub extern "C" fn _start() -> ! {
     let mut head = foreign::Content::Blank;
     if probe != 0 {
         head = device_head(probe);
-        if head != foreign::Content::Blank {
-            service.refuse_format();
+        match head {
+            foreign::Content::Blank => {}
+            // The disk did not answer: that says nothing about whose data it holds.
+            foreign::Content::Unreadable => service.refuse(Status::Io),
+            _ => service.refuse(Status::Foreign),
         }
         // The probe grant is needed only here; the volume scope stays the
         // sole block handle while serving.
@@ -336,13 +339,12 @@ pub extern "C" fn _start() -> ! {
     } else {
         0
     };
-    // Word 224 reports the outcome after a successful mount, so a marked
-    // Baryon volume on a device that also shows a signature counts as ours.
-    // Bits 0..8: 0 no probe grant or failed mount, 1 refused (unmarked and
-    // not blank, never formatted), 2 serving normally. Bits 8..24: the head
+    // Word 224 reports the outcome after a successful mount. Bits 0..8: 0 no
+    // probe grant or failed mount, 1 refused (the head is not blank, or the
+    // unmarked scope is not), 2 serving normally. Bits 8..24: the head
     // classification (`foreign::Content::code`) when a probe grant exists.
     // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
-    let outcome = match (probe, service.format_refused()) {
+    let outcome = match (probe, service.refused()) {
         _ if failed.is_some() => 0,
         (0, _) => 0,
         (_, true) => 1 | head.code() << 8 | scope << 24,
