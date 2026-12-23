@@ -108,7 +108,8 @@ pub(in crate::m2::m3) fn epoch(s: &State) {
 
 /// TEST: what the runner asks for through the memory of the guest. The mark is how it finds
 /// the number: 1 ends AUTH, 2 raises the lock epoch as a lock does; with 256 * op added:
-/// not now, but while AUTH handles that request.
+/// not now, but while AUTH handles that request. 3 ends AUTH and 4 ends the settings
+/// service while a request `op` of AUTH to the store has no answer.
 #[repr(C)]
 struct Order {
     mark: [u8; 24],
@@ -129,14 +130,18 @@ fn obey(s: &mut State) {
     };
     // SAFETY: as above.
     let number = unsafe { order.read_volatile() };
-    let (op, busy) = (
-        number >> 8,
-        word(s, AUTH_SLOT, 512) != word(s, AUTH_SLOT, 480),
-    );
+    // Requests with the last operation, and the answers, of the screen or of the store.
+    let [asked, last, answered] = if number & 255 > 2 {
+        [528, 536, 496]
+    } else {
+        [512, 520, 480]
+    }
+    .map(|at| word(s, AUTH_SLOT, at));
+    let (op, busy) = (number >> 8, asked != answered);
     if mark[0] != b'T'
-        || !matches!(number & 255, 1 | 2)
+        || !matches!(number & 255, 1..=4)
         || !alive(s, AUTH_SLOT)
-        || op != 0 && !(busy && op == word(s, AUTH_SLOT, 520))
+        || op != 0 && !(busy && op == last)
     {
         return;
     }
@@ -147,9 +152,15 @@ fn obey(s: &mut State) {
         epoch(s);
         return serial::write(b"WINDOW:SIGN_IN:EPOCH_RAISED\n");
     }
-    serial::write(b"WINDOW:SIGN_IN:AUTH_ENDED\n");
+    let slot = if number & 255 == 4 {
+        serial::write(b"WINDOW:SIGN_IN:STORE_ENDED\n");
+        settings::SLOT
+    } else {
+        serial::write(b"WINDOW:SIGN_IN:AUTH_ENDED\n");
+        AUTH_SLOT
+    };
     // An unmapped address, so it ends as after a fault of its own.
-    s.processes[AUTH_SLOT].context[17] = 0;
+    s.processes[slot].context[17] = 0;
 }
 
 /// The page numbers of `shell::Page`, for the runner, and what AUTH says of itself:

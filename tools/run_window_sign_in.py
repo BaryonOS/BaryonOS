@@ -38,7 +38,8 @@ RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
 MEMORY = 256 << 20
 ORDER = b"TEST:SIGN_IN:ORDER:HERE:"
 VERIFY, ENROL = 2, 6  # operations in services/auth/src/wire.rs
-END, LOCK_NOW = 1, 2  # orders to the kernel; with 256 * operation: while AUTH handles that request
+WRITE = 4  # operation in sdk/examples/settings-volume/src/records.rs
+END, LOCK_NOW, END_IN_SAVE, END_STORE = 1, 2, 3, 4  # orders to the kernel; with 256 * operation: while AUTH handles that request
 SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
 
 
@@ -110,8 +111,9 @@ class Person(net.RelinkFault):
 
     def form(self):
         """From the lock page to the password of the only account."""
-        yield self.at(LOCK)
-        self.press("ret")
+        if self.page != USERS:
+            yield self.at(LOCK)
+            self.press("ret")
         yield self.at(USERS)
         yield lambda: self.waited(5)  # until the list of the service is there
         self.press("ret")
@@ -136,8 +138,9 @@ class First(Person):
 
     def fill(self):
         """First use, up to the page that makes the account."""
-        yield self.at(LOCK)
-        self.press("ret")
+        if self.page != WELCOME:
+            yield self.at(LOCK)
+            self.press("ret")
         # The empty list of the service opens first use by itself, maybe before Users is drawn.
         yield lambda: self.page == WELCOME or self.waited(60)
         if self.page != WELCOME:
@@ -260,6 +263,55 @@ class EndedShown(Look):
         yield self.ended()
         yield from self.look("AUTH ended after it showed the recovery key")
         self.gone(SECRET, key, key.replace("-", ""))
+
+
+class EndedSaving(Look):
+    """AUTH ends when it has just sent the records of the new account."""
+    def confirm(self):
+        yield from self.fill()
+        yield from self.ask()
+        while (key := self.key()) is None:
+            yield lambda: self.waited(1)
+        self.press("ret")
+        yield self.at(RECOVERY_COPY)
+        self.type(key.replace("-", ""))
+        return key
+
+    def steps(self):
+        key = yield from self.confirm()
+        self.order(END_IN_SAVE, WRITE)
+        self.press("ret")
+        yield self.ended()
+        yield from self.look("AUTH ended during the save of the records")
+        self.gone(SECRET, key, key.replace("-", ""))
+
+
+class StoreEnded(EndedSaving):
+    """The settings service ends instead: AUTH must not take that for an empty store."""
+    def steps(self):
+        key = yield from self.confirm()
+        self.order(END_STORE, WRITE)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:STORE_ENDED" in self.serial
+        yield from self.look("the settings service ended during the save of the records")
+        if self.page in (WELCOME, LANGUAGE, NAME, PASSWORD):
+            raise RuntimeError("a lost store opened first use")
+        self.gone(SECRET, key, key.replace("-", ""))
+
+
+class After(Look):
+    """The account was saved whole or not at all; both ways end at a desktop."""
+    def steps(self):
+        yield self.at(LOCK)
+        self.press("ret")
+        yield lambda: self.page in (WELCOME, USERS, AUTH) and self.waited(5)
+        self.note(f"the next start: page {self.page}")
+        yield from First.steps(self) if self.page == WELCOME else self.enter_from_list()
+
+    def enter_from_list(self):
+        if self.page != AUTH:
+            yield from self.form()
+        yield from self.enter()
 
 
 class EndedOpen(Look):
@@ -404,6 +456,8 @@ CASES = {
     "goal": (First, Second),
     "ended-making": (EndedMaking, First),
     "ended-shown": (EndedShown, First),
+    "ended-saving": (EndedSaving, After),
+    "store-ended": (StoreEnded, After),
     "ended-open": (First, EndedOpen),
     "lock-during": (First, Raised),
     "cut-making": (CutMaking, First),
