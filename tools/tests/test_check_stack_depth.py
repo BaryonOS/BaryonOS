@@ -24,7 +24,7 @@ class StackDepthTest(unittest.TestCase):
             function(0x20, "small", "sub    $0x8,%rsp"),
             function(0x30, "large", "sub    $0x100,%rsp"),
         )
-        self.assertEqual(found, (8 + 8 + 0x20 + 8 + 0x100, ["start", "large"], False))
+        self.assertEqual(found, (8 + 8 + 0x20 + 8 + 0x100, ["start", "large"], []))
 
     def test_a_probe_loop_counts_its_whole_range_once(self):
         for first in (["mov    %rsp,%r11", "sub    $0x8000,%r11"], ["lea    -0x8000(%rsp),%r11"]):
@@ -59,7 +59,7 @@ class StackDepthTest(unittest.TestCase):
             function(0x10, "f", "jmp    14 <f+0x4>", "jne    20 <g>"),
             function(0x20, "g", "sub    $0x40,%rsp"),
         )
-        self.assertEqual(found, (8 + 8 + 0x40, ["f", "g"], False))
+        self.assertEqual(found, (8 + 8 + 0x40, ["f", "g"], []))
 
     def test_a_cycle_does_not_hide_what_lies_below_it(self):
         found = self.depth(
@@ -69,7 +69,45 @@ class StackDepthTest(unittest.TestCase):
             function(0x40, "deep", "sub    $0x400,%rsp"),
         )
         self.assertEqual(found[0], 8 + (8 + 0x10) + (8 + 0x20) + (8 + 0x400))
-        self.assertTrue(found[2])
+        self.assertEqual(sorted(found[2]), [0x10, 0x20])
+
+    def test_a_function_that_calls_itself_is_named(self):
+        loop = function(0x10, "f", "sub    $0x20,%rsp", "jmp    10 <f>")
+        self.assertEqual(self.depth(loop)[2], [])
+        recursive = function(0x10, "f", "sub    $0x20,%rsp", call(0x10))
+        self.assertEqual(self.depth(recursive), (8 + 0x20, ["f"], [0x10]))
+        self.assertIn("  recursive: f", stack.check("app.elf", recursive)[1])
+
+    def test_an_unknown_change_of_the_stack_is_an_error(self):
+        for line in (
+            "lea    -0x20000(%rsp),%rsp",
+            "sub    %rax,%rsp",
+            "add    $0xfffffffffffe0000,%rsp",
+            "enter  $0x100,$0x0",
+            "mov    %rax,%rsp",
+            "pop    %rsp",
+        ):
+            with self.subTest(line), self.assertRaisesRegex(ValueError, "in an unknown way"):
+                self.depth(function(0x10, "f", line))
+        with self.assertRaisesRegex(ValueError, "a stack loop of unknown size"):
+            self.depth(function(0x10, "f", "sub    $0x1000,%rsp", "cmp    %rax,%rsp"))
+
+    def test_giving_stack_back_is_no_frame_and_alignment_is(self):
+        back = (
+            "add    $0x18,%rsp",
+            "lea    0x8(%rsp),%rsp",
+            "lea    -0x28(%rbp),%rsp",
+            "mov    %rbp,%rsp",
+            "leave",
+            "cmp    $0x8,%rsp",
+        )
+        self.assertEqual(self.depth(function(0x10, "f", *back))[0], 8)
+        found = self.depth(function(0x10, "f", "and    $0xffffffffffffffc0,%rsp"))
+        self.assertEqual(found[0], 8 + 63)
+
+    def test_a_listing_that_cannot_be_read_is_refused(self):
+        self.assertFalse(stack.check("app.elf", function(0x10, ".text", "sub    $0x20,%rsp"))[0])
+        self.assertFalse(stack.check("app.elf", function(0x10, "f", "subq    $32, %rsp"))[0])
 
     def test_the_limit_and_the_calls_it_cannot_follow(self):
         def app(size):

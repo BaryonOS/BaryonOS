@@ -5,5 +5,5 @@
   "branch": "claude/stack-depth",
   "task": "Refuse a build in which a process can come near the end of its stack",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The build of the window session adds the stack frames along every path of direct calls in each process and fails above 56 of the 64 KiB. The network service was at 63 KiB; its long-running part now has its own frame. The check reads machine code and does not see indirect calls or recursion. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. The build of the window session adds the stack frames along every path of direct calls in each process and fails above 56 of the 64 KiB. The deepest path in the network service counted 74,400 bytes, more than its whole stack; its long-running part now has its own frame and the path counts 47,808 bytes. The check reads machine code, does not see indirect calls and counts recursion once. No criterion or acceptance requirement changes."
 }
