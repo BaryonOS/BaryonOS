@@ -38,7 +38,7 @@ from update_disk import HEADER_COPY
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
 VOLUME_SLOT = 5  # the PCI device that the kernel uses for its volume
-KERNEL_LINES = ("DISK:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "POWER:S5:WRITE")
+KERNEL_LINES = ("DISK:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "INSTALLER:START", "POWER:S5:WRITE")
 
 
 def retable(path: Path, change) -> None:

@@ -913,6 +913,9 @@
   "move_window": {
    "text": "Move · Alt+F7"
   },
+  "size_window": {
+   "text": "Size · Alt+F8"
+  },
   "resume_work": {
    "text": "OPEN WINDOWS"
   },
@@ -1166,6 +1169,42 @@
    "text": "Could not create the profile.",
    "critical": true
   },
+  "recovery_key": {
+   "text": "Your recovery key"
+  },
+  "recovery_key_why": {
+   "text": "It opens your files when you forget your password. Write it on paper.",
+   "critical": true
+  },
+  "recovery_key_once": {
+   "text": "Nobody can show this key to you again.",
+   "critical": true
+  },
+  "recovery_making": {
+   "text": "Making your recovery key"
+  },
+  "recovery_copy": {
+   "text": "Type your recovery key"
+  },
+  "recovery_copy_why": {
+   "text": "Type it from your paper. Then you know that you can read it later."
+  },
+  "recovery_wrong_prefix": {
+   "text": "Group ",
+   "context": "Followed by the number of the group"
+  },
+  "recovery_wrong_suffix": {
+   "text": " is not right yet. Compare it with your paper."
+  },
+  "recovery_no_u": {
+   "text": "The key has no letter U. It may be a V."
+  },
+  "accounts_unread": {
+   "text": "The accounts on this computer could not be read."
+  },
+  "read_again": {
+   "text": "Read again"
+  },
   "setup_next": {
    "text": "Next"
   },
@@ -1248,6 +1287,12 @@
   },
   "move_hint_short": {
    "text": "Move · Enter to keep · Esc to cancel"
+  },
+  "size_hint": {
+   "text": "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel"
+  },
+  "size_hint_short": {
+   "text": "Size · Enter to keep · Esc to cancel"
   },
   "quantum_run": {
    "text": "Run local quantum simulation"

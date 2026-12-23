@@ -94,7 +94,7 @@ def validate_build(frozen: str) -> dict:
             or service.read_bytes() not in kernel):
         raise ValueError("Wrong network service identity or embedding for the simulator desktop")
     apps = desktop.get("apps", [])
-    names = window.NAMES | {"image-viewer-app", "table-editor-app", "diagnostics-help-app"}
+    names = window.NAMES | {"installer-service", "image-viewer-app", "table-editor-app", "diagnostics-help-app"}
     if {a["name"] for a in apps} != names or len(apps) != len(names):
         raise ValueError("Wrong native app set")
     for app in apps:

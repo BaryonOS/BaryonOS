@@ -3,10 +3,7 @@
 //! The kernel prints a line for each case that this process marks as passed.
 use crate::support;
 use auth_core::protector::{enrol, unlock, Account, Error, Fault, Tpm};
-use keyring_core::o2::{
-    records::{Branch, Name},
-    rk::RecoveryKey,
-};
+use keyring_core::o2::{records::Name, rk::RecoveryKey};
 use keyring_core::Drbg;
 use nieuw_os_sdk_runtime::{native, Error as Call};
 use nieuw_os_tpm_crb::o2::{Op, EPOCHS};
@@ -119,7 +116,6 @@ pub fn run() {
             number: ACCOUNT,
             name: Name::new(b"Ada").expect("a name"),
             taken: &[],
-            branch: Branch::Closed,
         },
         SECRET,
         (1, &key),
@@ -143,7 +139,7 @@ pub fn run() {
     // No such operation, and no such epoch index.
     case(
         4,
-        unknown(10, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]),
+        unknown(Op::Mark as u64 + 1, &[]) && unknown(Op::EpochRead as u64, &[EPOCHS]),
     );
     let first = native::auth_tpm_submit(Op::Pcrs as u64, &[]);
     let second = submit(Op::Pcrs as u64, &[]);

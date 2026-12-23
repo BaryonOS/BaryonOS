@@ -502,7 +502,7 @@ mod tests {
         assert_eq!(m.call(NEXT, seal, 0), Denied::Access as i64);
 
         assert_eq!(
-            (1..=9).filter(|n| enrols(*n)).collect::<Vec<_>>(),
+            (1..=10).filter(|n| enrols(*n)).collect::<Vec<_>>(),
             [2, 3, 4, 7]
         );
     }
