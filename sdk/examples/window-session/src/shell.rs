@@ -646,7 +646,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 let name = &mut self.asking;
                 name.clear();
                 if q.name().is_empty() {
-                    name.set(UI.ask_unverified());
+                    name.set(UI.ask_unverified);
                 } else {
                     let _ = name.write_char('“');
                     // It is the client's text: nothing in it may steer the line
@@ -1058,9 +1058,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     _ => UI.editor_earlier,
                 };
                 let [about, effect] = match self.asked() {
-                    Some(Ask::Recover) => [version, UI.ask_recover_effect()],
-                    Some(Ask::Export) => [UI.ask_export_original(), UI.ask_export_effect()],
-                    _ => [version, UI.ask_restore_effect()],
+                    Some(Ask::Recover) => [version, UI.ask_recover_effect],
+                    Some(Ask::Export) => [UI.ask_export_original, UI.ask_export_effect],
+                    _ => [version, UI.ask_restore_effect],
                 };
                 [self.asking.as_str(), about, effect, ""]
             }
@@ -1117,14 +1117,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Users => UI.select_user,
             Page::Auth => UI.sign_in,
             Page::Unlocking => UI.open_desktop,
-            Page::Search => UI.search_actions(),
+            Page::Search => UI.search_actions,
             Page::Settings => self.settings.heading(self.query()),
             Page::Session => UI.session,
             Page::Capability => UI.files_access,
             Page::Question => match self.asked() {
-                Some(Ask::Recover) => UI.ask_recover(),
-                Some(Ask::Export) => UI.ask_export(),
-                _ => UI.ask_restore(),
+                Some(Ask::Recover) => UI.ask_recover,
+                Some(Ask::Export) => UI.ask_export,
+                _ => UI.ask_restore,
             },
             Page::Welcome => UI.welcome,
             Page::Language => UI.setup_language,
@@ -1168,7 +1168,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             ),
             Page::Session => UI.public_session,
             Page::Capability => UI.permission_example,
-            Page::Question => UI.ask_detail(),
+            Page::Question => UI.ask_detail,
             Page::Launcher if self.quantum_retired => UI.quantum_failed,
             Page::Launcher => self
                 .quantum
@@ -1843,9 +1843,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Question => {
                 add(0, 232, UI.editor_cancel, Icon::Close, REFUSE);
                 let allow = match self.asked() {
-                    Some(Ask::Recover) => UI.ask_allow_recover(),
-                    Some(Ask::Export) => UI.ask_allow_export(),
-                    _ => UI.ask_allow_restore(),
+                    Some(Ask::Recover) => UI.ask_allow_recover,
+                    Some(Ask::Export) => UI.ask_allow_export,
+                    _ => UI.ask_allow_restore,
                 };
                 add(1, 288, allow, Icon::Check, ALLOW);
             }

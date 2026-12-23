@@ -106,7 +106,7 @@ For IPC, `size` is exactly 320; otherwise `EMSGSIZE` before copying. On receive,
 | `-5 EACCESS` | Required right missing or delegation attempts to enlarge rights |
 | `-6 ETYPE` | Wrong kernel object type |
 | `-7 EQUOTA` | Process or global resource limit reached |
-| `-8 EAGAIN` | Endpoint queue full on send or empty on receive |
+| `-8 EAGAIN` | No free place for this sender on send, or an empty queue on receive |
 | `-9 ECLOSED` | Endpoint has been closed/stopped by owner |
 | `-10 EREVOKED` | Existing local slot refers to revoked node |
 | `-11 EMSGSIZE` | Wrong ABI size, payload >256 or cap_count >2 |
@@ -419,7 +419,7 @@ struct IpcMessageV1 {
 
 Unused cap descriptors and bytes after `len` must be zero on send; this yields a canonical, checkable representation. `sender_pid` comes from the kernel context and is never proof of substantive authority for a service. PIDs are monotonic `u64` without reuse/wrap within the same boot.
 
-Send makes a snapshot; validates endpoint SEND, all caps to be transferred, TRANSFER and rights reduction; then reserves all node and queue places. Transfer is a **copy via a new derived node**, not a move. The source handle remains valid. A failed send leaves nothing behind. At most 16 messages per endpoint, FIFO, no waiting kernel threads.
+Send makes a snapshot; validates endpoint SEND, all caps to be transferred, TRANSFER and rights reduction; then reserves all node and queue places. Transfer is a **copy via a new derived node**, not a move. The source handle remains valid. A failed send leaves nothing behind. At most 16 messages per endpoint, FIFO, no waiting kernel threads. A process that already has a message in the queue, and the receiver when it sends to itself, leaves a free place for each other process that may send and has none there (ADR-QUEUE-SHARE-20261223). A process that is the only sender has all 16 places.
 
 Receive requires RECV and the owner PID. Reserve all required local slots before delivery. Replace message handles with handles from the receiver's own table; report the actual delegated rights. If the receiver has no slots, return EQUOTA and leave the message in place. For a revoked cap in a not yet delivered message the **whole message is cancelled** and the reservation returned; never deliver partial payload/rights. Revocation cleans up such messages within the fixed global scan limits. Bytes already delivered cannot be retrieved.
 

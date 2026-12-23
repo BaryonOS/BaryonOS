@@ -255,6 +255,9 @@ before the closing tile.
   most 16 messages per pass, so a four-tile burst of at most 28 messages spans at least two
   passes, each with its input poll (I6). The implementation run reports the client's
   `EAGAIN` count (`send_calls - sent_messages`) as a diagnostic.
+  Since ADR-QUEUE-SHARE-20261223 the client also leaves a free place for each other
+  process that may send and has no message in the queue. With `init` and four other silent
+  apps it can fill 11 places, so such a burst spans at least three passes.
 - **Replies.** One reply per batch keeps the existing invariant of at most one outstanding
   reply per app. Neither the pending-reply slot nor the 16-slot reply queue can overflow.
 - **Margin.** The cap does not enter the #589 ordering, because the client's batch
