@@ -281,6 +281,10 @@ guess that was withdrawn changes no counter, and the next `VERIFY` waits as long
 after a wrong one. The count of failures in every reply still differs, as after a
 guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
 while another lock runs.
+The adapter of the service reports an outcome for every check, also after an error
+of the TPM or its deadline; without one, `VERIFY` stays at `BUSY`. It runs an
+enrolment and a withdrawn check one after the other. A new instance starts its first
+check only when the TPM is free, because it does not know of a check of the old one.
 A lock that init starts itself ends the attempt in the service as well, and a
 `VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
 such a lock can be late. The service reads the lock epoch from the kernel then: when
@@ -320,4 +324,4 @@ table counts only a replacement after the Key Service itself failed.
 
 Sign-in without a TPM. Fingerprint and the recovery method as ways to sign in.
 Several people signed in at once. Lockout that survives a restart is the TPM's;
-the count of the service is per boot.
+the count of the service is per instance.

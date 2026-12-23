@@ -4717,6 +4717,7 @@ mod profile_input_tests {
     }
 
     impl AuthBroker for OneAccount {
+        fn lock(&mut self) {}
         fn method_available(&self, id: AccountId, method: AuthMethod) -> bool {
             self.up && id == self.id && method == AuthMethod::Password
         }

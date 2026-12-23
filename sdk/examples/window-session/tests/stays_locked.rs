@@ -125,6 +125,7 @@ struct State {
 /// A sign-in service that knows one account.
 struct Service(AccountId, Rc<Cell<State>>);
 impl AuthBroker for Service {
+    fn lock(&mut self) {}
     fn method_available(&self, id: AccountId, method: AuthMethod) -> bool {
         self.1.get().up && id == self.0 && method == AuthMethod::Password
     }

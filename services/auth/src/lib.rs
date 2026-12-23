@@ -37,7 +37,7 @@ pub enum State {
     Unavailable = 7,
 }
 
-/// Failures per boot before UNAVAILABLE. Cross-boot lockout needs TPM
+/// Failures per instance of the service before UNAVAILABLE. Cross-boot lockout needs TPM
 /// dictionary-attack protection (documented TEST limit until H's vTPM path).
 pub const MAX_FAILURES: u32 = 32;
 pub const MAX_DELAY_SECS: u64 = 300;
