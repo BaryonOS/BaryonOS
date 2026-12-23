@@ -12,7 +12,7 @@
 //! the field at offset 48 as its version selector. INSTALL_* and
 //! PROVENANCE_STAT (S09-L2-PROVENANCE section 4) are additive the same way.
 use crate::{
-    domain_of, get32, get64, put32, put64, valid_name, Status, COLLECTIONS, HISTORY,
+    domain_of, get32, get64, put32, put64, valid_name, Status, COLLECTIONS, DOCUMENT_APPS, HISTORY,
     LEGACY_DOMAINS, MAX_LENGTH, NAME, OBJECTS, PER_DOMAIN, TRANSACT_MAX,
 };
 
@@ -72,11 +72,18 @@ pub const LAST: u16 = if cfg!(feature = "l2-install") {
 /// Read-only: ASCII case-insensitive search of the caller's own domain in
 /// object names and current committed content (VOLUME-CONTENT-SEARCH.md).
 pub const SEARCH: u16 = 24;
+/// Files only: give document app `aux` the right to read (`count` 0) or to
+/// read and save (`count` 1) `object` as it is at `revision`
+/// (VOLUME-ENDPOINT-BINDINGS.md 3.4).
+pub const GRANT: u16 = 25;
+/// End the grant of document app `aux`. An app can end only its own.
+pub const END_GRANT: u16 = 26;
 
 /// Whether this peer serves `operation`; every other code is NoSys. Explicit,
 /// because `LAST` depends on the `l2-install` feature and SEARCH lies above it.
 pub const fn served(operation: u16) -> bool {
     STAT <= operation && operation <= LAST
+        || GRANT <= operation && operation <= END_GRANT
         || cfg!(feature = "content-search") && operation == SEARCH
 }
 
@@ -416,6 +423,20 @@ pub fn validate_request(body: &[u8; SIZE], epoch: u64, domain: usize) -> Result<
                 && h.name_length == 0
                 && h.count == 0
                 && h.aux == 0
+        }
+        GRANT => {
+            h.revision != 0
+                && length == 0
+                && h.name_length == 0
+                && h.count <= 1
+                && h.aux < DOCUMENT_APPS as u64
+        }
+        END_GRANT => {
+            base && h.revision == 0
+                && length == 0
+                && h.name_length == 0
+                && h.count == 0
+                && h.aux < DOCUMENT_APPS as u64
         }
         COLLECTION_STAT => {
             base && h.revision == 0
