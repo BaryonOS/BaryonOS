@@ -619,6 +619,9 @@ impl App {
                         Source::Granted {
                             overwritten: true, ..
                         } => UI.help_overwritten,
+                        Source::Granted { .. } if self.entries().next().is_none() => {
+                            UI.help_no_messages
+                        }
                         Source::Granted { .. } => UI.help_redacted,
                     },
                     "\n",

@@ -151,6 +151,17 @@ fn loaded_pages_are_bounded_and_ordered_or_refused_unchanged() {
 }
 
 #[test]
+fn an_empty_source_exports_that_there_are_no_messages() {
+    let mut app = app();
+    app.load(&[], false).unwrap();
+    press(&mut app, PhysicalKey::Tab);
+    assert_eq!(
+        export(&app),
+        format!("{PRODUCT}\n{}\nNo messages\n", UI.help_title)
+    );
+}
+
+#[test]
 fn denial_drops_everything_that_was_shown() {
     let mut app = app();
     app.load(&[entry(1, Severity::Critical)], false).unwrap();

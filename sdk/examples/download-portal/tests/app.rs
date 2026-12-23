@@ -228,7 +228,11 @@ fn https_and_invalid_addresses_are_refused_visibly() {
     type_text(&mut app, "https://example.org/");
     assert_eq!(key(&mut app, PhysicalKey::Enter, false), Action::None);
     assert_eq!(app.phase(), Phase::Failed(Failure::Https));
-    assert_eq!(app.semantics().status, UI.downloads_https);
+    // The words themselves: they are a promise about security.
+    assert_eq!(
+        app.semantics().status,
+        "HTTPS is unavailable. The portal never switches to HTTP."
+    );
     // Typing again starts a new address from the failed one.
     key(&mut app, PhysicalKey::A, false);
     assert_eq!(app.phase(), Phase::Editing);

@@ -86,7 +86,7 @@ fn native_slot_frames() {
     assert_eq!(app.url(), "http://a.b");
     assert_eq!(
         app.semantics().status,
-        nieuw_os_graphics::text::labels::UI.downloads_denied
+        "This app has no network permission for this address."
     );
     let denied = frame(&app);
     assert_ne!(open, denied);
