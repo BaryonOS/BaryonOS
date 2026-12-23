@@ -236,6 +236,10 @@ fn teardown(s: &mut State) {
     // Locals first: `word` reads `gone()`, so no LOCK_STATE borrow may span it.
     let canary = count();
     let entropy = m4::engine().stats().entropy_objects;
+    // None for an instance that failed at its start; others can hold some.
+    let held = m4::engine()
+        .process_usage(s.processes[KEY].pid)
+        .map_or(0, |usage| usage.entropy_objects);
     let words = (s.processes[KEY].status != Status::Dead)
         .then(|| KEY_WORDS.map(|offset| word(s, KEY, offset)));
     for (slot, pid) in ERASED.into_iter().zip(state().pids) {
@@ -255,11 +259,7 @@ fn teardown(s: &mut State) {
     if let Some(words) = words {
         st.words = words;
         st.entropy = (entropy, m4::engine().stats().entropy_objects);
-        // An instance that failed at its start may hold no entropy object.
-        require(
-            st.entropy.1 < st.entropy.0 || st.entropy == (0, 0),
-            b"LOCK_TEARDOWN",
-        );
+        require(st.entropy.1 + held == st.entropy.0, b"LOCK_TEARDOWN");
     }
     st.canary.0 += canary;
     // KL4: `m3_restore` zeroes and verifies the whole service stack before the
