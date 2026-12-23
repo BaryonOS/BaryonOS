@@ -968,6 +968,7 @@ jobs:
             build/window-session-ci/projects-files/evidence/
             build/window-session-ci/projects-files/manifest.json
             build/window-session-ci/projects-files/test-window-session-projects-files-report.json
+            build/window-session-ci/projects-files/run/*/failed-screen.ppm
             build/window-session-ci/projects-files/run/*/*/serial.txt
             build/window-session-ci/projects-files/run/*/*/stderr.txt
 

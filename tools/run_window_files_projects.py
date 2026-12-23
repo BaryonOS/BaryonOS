@@ -103,6 +103,9 @@ DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
 PROTECTED_NL = "0f80551d73069db4"  # The same heading in Dutch.
 OLDER = "26edb64f4d9f8830"  # orchard notes
+FIELD = (524, 176, 547, 200)  # the search text, without the caret
+LIST = (110, 226, 440, 350)  # the first two names in the list
+FOUND = ("d9d704b7df7f830f", "261bb7d5375f7de8")  # "r p", and only the file with "winter plan" in the list
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
@@ -229,8 +232,17 @@ class Desktop:
         return lit(self.frame(), ROWS)
 
     def search(self, text: str) -> None:
+        """Keep `text` short: the search runs at every key, and an app that has 16 key events waiting drops them."""
         self.keys("ctrl+f")
         self.type(text)
+
+    def finds(self) -> None:
+        """Search for a part of "winter plan", and send no other key before exactly that file is listed."""
+        def look():
+            frame = self.frame()
+            return (fingerprint(frame, FIELD), fingerprint(frame, LIST)) == FOUND
+        self.search("r p")
+        self.until("one file found", look)
 
     def new(self, text: str) -> None:
         self.keys("ret")
@@ -348,10 +360,11 @@ def works(start, report: dict) -> None:
     with start("search", saved) as files:
         files.ready(1)
         files.protected()
-        files.search("zebra")
+        files.search("zeb")
         files.until("no file", lambda: not any(files.rows()))
-        files.keys(*("backspace",) * 5)
-        files.search("nter pl")
+        files.keys(*("backspace",) * 3)
+        files.until("every file again", lambda: any(files.rows()))
+        files.finds()
         files.opens(second)  # Enter opens the first file that was found.
         expect("disk after the search", files.stop() == saved, True)
     with start("renamed", saved) as files:
@@ -420,7 +433,7 @@ def works(start, report: dict) -> None:
     with start("damaged-search", damaged) as files:
         files.ready(1)
         files.protected()
-        files.search("nter pl")
+        files.finds()
         files.says("not searched")
         files.opens(second)
         expect("disk after a search with a damaged file", files.stop() == damaged, True)
@@ -604,7 +617,10 @@ def main() -> int:
         report["error"] = f"{error}"
         if running and getattr(running, "last", None):
             report["status_line"] = fingerprint(running.last, STATUS)
-            report["screen"] = str((running.directory / f"screen-{len(running.steps):02}.ppm").relative_to(BUILD))
+        if running and (screens := sorted(running.directory.glob("screen-*.ppm"))):
+            # CI keeps this one screen; those of the other steps stay on the machine.
+            publish(root / "failed-screen.ppm", screens[-1].read_bytes())
+            report["screen"] = str(screens[-1].relative_to(BUILD))
     report["duration_s"] = round(time.monotonic() - started, 1)
     publish_json(path, report)
     print(json.dumps({k: report[k] for k in ("feature", "passed", "error", "duration_s", "began_s", "starts")}, indent=1))

@@ -3702,6 +3702,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
         report = "projects-files/test-window-session-projects-files-report.json"
         upload = steps["Preserve compact evidence and report archive availability"]["with"]
         self.assertIn(report, upload["required-paths"])
+        self.assertIn("projects-files/run/*/failed-screen.ppm", upload["path"])
         self.assertNotIn("window-files-projects", self.jobs["normal-and-package"]["needs"])
 
     def test_six_proof_artifacts_keep_unique_names(self):
