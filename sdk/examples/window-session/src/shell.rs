@@ -374,6 +374,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     accounts: &'static [LocalProfile],
     now_ms: u64,
     page: Page,
+    /// Init did not open the session for this display yet: only pages that cover it.
+    held: bool,
     focus: usize,
     query: [u8; 64],
     query_len: usize,
@@ -465,6 +467,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             accounts,
             now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
+            held: false,
             focus: 0,
             query: [0; 64],
             query_len: 0,
@@ -1420,7 +1423,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn open(&mut self, page: Page) {
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
-        let page = if refused { Page::Users } else { page };
+        let page = match page {
+            _ if refused => Page::Users,
+            // These pages cover the whole session.
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking => page,
+            _ if self.held => Page::Lock,
+            page => page,
+        };
         // After the flow ended only a restart helps, so its page stays.
         let page = match page {
             Page::Lock | Page::Users if self.flow.phase() == Phase::Unavailable => Page::Auth,
@@ -1543,6 +1552,25 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         true
     }
+    /// A new display does not know whether the session is open. It shows only pages that
+    /// cover the session, whatever the user does, until init says so.
+    pub fn hold(&mut self) {
+        self.held = true;
+        self.open(Page::Lock);
+    }
+    /// Init opens the session. Later messages change nothing: a lock of the user stays.
+    /// Where a sign-in exists, the person still signs in.
+    pub fn release(&mut self) -> bool {
+        let held = core::mem::take(&mut self.held);
+        if held
+            && self.broker.guest_allowed()
+            && self.accounts.is_empty()
+            && self.local_account().is_none()
+        {
+            self.open(Page::Desktop);
+        }
+        held
+    }
     pub fn lock(&mut self) {
         self.broker.lock();
         let _ = self.flow.lock();
@@ -1564,7 +1592,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Uncovers the desktop once the compositor has complete app frames: the
     /// guest fixture directly, a local account only when its session is open.
     pub fn finish_unlock(&mut self) -> bool {
-        if self.page != Page::Unlocking {
+        if self.page != Page::Unlocking || self.held {
             return false;
         }
         if self.local_account().is_some() {
@@ -3417,6 +3445,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if self.page != Page::Lock {
+            // The bright bodies of the wallpaper may lie behind these texts
+            // (#1635): a shade with soft edges keeps every one readable.
+            let (p, s) = (self.panel(width, height, scale), scale as i32);
+            let (right, bottom) = (p.x + p.width as i32, p.y + p.height as i32);
+            for y in p.y.max(clip.y)..bottom.min(clip.y + clip.height as i32) {
+                let edge = (y - p.y).min(bottom - y);
+                for x in p.x.max(clip.x)..right.min(clip.x + clip.width as i32) {
+                    let edge = edge.min(x - p.x).min((right - x) / 4);
+                    c.blend_pixel(x, y, wash, (edge * 8 / s).min(160) as u8);
+                }
+            }
             return Palette {
                 text: bright,
                 muted: tone,
@@ -4501,6 +4540,32 @@ mod profile_input_tests {
     }
 
     #[test]
+    fn a_new_display_needs_both_the_sign_in_and_init() {
+        let mut shell = entry();
+        shell.hold();
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Lock);
+        // A service that has not given an account yet is no permission either.
+        let mut shell =
+            Shell::with_services(false, PendingBroker::default(), UnavailableEnrolment, &[]);
+        shell.hold();
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Lock);
+        shell.open(Page::Users);
+        assert_eq!(shell.page(), Page::Users);
+
+        let (mut shell, request) = opening();
+        shell.hold();
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(!shell.finish_unlock());
+        assert!(shell.release());
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
+    }
+
+    #[test]
     fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
         let escape = |shell: &mut Shell<PendingBroker>| {
             type_key(shell, PhysicalKey::Escape, KeyboardModifiers::default())
@@ -4998,6 +5063,47 @@ mod profile_input_tests {
                 let (x, y) = ((at % 1280) as i32, (at / 1280) as i32);
                 let eye = shell.controls(1280, 720, 1)[1].unwrap().bounds;
                 assert!(field.contains(x, y) || revealed && eye.contains(x, y));
+            }
+        }
+    }
+
+    /// `tests/screen_matrix.rs` has no account service, so it never sees the form.
+    #[test]
+    fn every_text_of_the_form_is_whole_and_readable() {
+        use nieuw_os_graphics::probe;
+        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1920, 1080, 2)] {
+            for theme in [
+                settings::Theme::Dark,
+                settings::Theme::Light,
+                settings::Theme::Contrast,
+            ] {
+                let mut shell = entry();
+                shell.settings.set_theme(theme);
+                assert!(shell.sign_in_form());
+                for notice in [
+                    "",
+                    UI.wrong_password,
+                    UI.sign_in_chip_removed,
+                    UI.caps_lock_on,
+                ] {
+                    shell.notice.set(notice);
+                    let all = Rect::new(0, 0, w, h);
+                    let mut pixels = std::vec![0; (w * h) as usize];
+                    let texts = probe::record(|| {
+                        let mut canvas = Canvas::new(all, &mut pixels).unwrap();
+                        shell.render(&mut canvas, w, h, s, 0);
+                    });
+                    assert!(texts.iter().any(|t| t.text == UI.password));
+                    for t in texts {
+                        assert!(
+                            t.lost == 0 && t.contrast >= 450,
+                            "{w}x{h}@{s} {theme:?} {:?}: lost {} contrast {}",
+                            t.text,
+                            t.lost,
+                            t.contrast
+                        );
+                    }
+                }
             }
         }
     }

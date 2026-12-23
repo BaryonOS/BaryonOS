@@ -1849,6 +1849,15 @@ impl Scene {
         }
         true
     }
+    /// As `Shell::release`, with the same way to Search as `finish_unlock`.
+    pub fn release(&mut self) -> bool {
+        let released = self.shell.release();
+        let desktop = self.shell.page() == crate::shell::Page::Desktop;
+        if released && desktop && self.shell.closed[self.focused] {
+            self.shell.open(crate::shell::Page::Search);
+        }
+        released
+    }
 
     pub fn is_retired(&self, index: usize) -> bool {
         index >= self.active_count || self.retired[index]
