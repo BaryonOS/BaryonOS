@@ -377,6 +377,11 @@ fn run() -> ! {
             .shell
             .connect_settings(link.pid, link.epoch, SETTINGS_TIMEOUT_TICKS, tick());
     }
+    if let Some(link) = boot.projects {
+        scene.shell.connect_projects(link.pid);
+    }
+    // Both services write to the same endpoint; the sender tells them apart.
+    let services = (boot.settings.map(|link| link.reply)).or(boot.projects.map(|link| link.reply));
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
     let mut surface_slots: [Receiver; MAX_APPS] = core::array::from_fn(|i| {
@@ -477,11 +482,25 @@ fn run() -> ! {
             }
         };
     }
+    macro_rules! project_question {
+        ($message:expr) => {
+            scene
+                .project_question(
+                    $message,
+                    &mut damage,
+                    [&mut app_pointer_capture, &mut app_pointer_hover],
+                    queues,
+                    &mut clipboard,
+                )
+                .unwrap_or_else(|_| fail(23))
+        };
+    }
     loop {
         // Share the turn clock for the shell and polling. Input ACK and SUR1
         // expiry need fresh samples as IPC can yield to another process.
         let turn_now = tick();
         lock_if_idle!(turn_now);
+        scene.shell.set_time(turn_now);
         if let Some(status) = network::read(support::word) {
             if scene.shell.set_network_status(status) {
                 // The record may be shown in both the status area and Settings.
@@ -947,32 +966,51 @@ fn run() -> ! {
         if scene.shell.repeat_backspace(turn_now) {
             damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
         }
+        let mut changed = false;
         if let Some(link) = boot.settings {
-            let mut changed = scene.shell.settings_tick(turn_now);
+            changed |= scene.shell.settings_tick(turn_now);
             if let Some(frame) = scene.shell.take_settings_request() {
                 let message = Outgoing::new(proto::TAG, &frame).unwrap_or_else(|_| fail(42));
                 if native::send(link.send, &message).is_err() {
                     changed |= scene.shell.settings_send_failed();
                 }
             }
-            for _ in 0..4 {
-                let Ok(reply) = native::receive(link.reply) else {
-                    break;
-                };
-                if reply.cap_count() != 0 {
-                    let _ = native::close_received_caps(&reply);
-                }
-                changed |= scene.shell.settings_reply(
-                    reply.sender(),
-                    reply.cap_count(),
-                    reply.tag(),
-                    reply.payload(),
-                );
+        }
+        for _ in 0..4 {
+            let Some(Ok(reply)) = services.map(native::receive) else {
+                break;
+            };
+            if reply.cap_count() != 0 {
+                let _ = native::close_received_caps(&reply);
             }
-            if changed {
-                damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+            let message = (
+                reply.sender(),
+                reply.cap_count(),
+                reply.tag(),
+                reply.payload(),
+            );
+            if boot.projects.is_some_and(|link| link.pid == message.0) {
+                project_question!(Some(message));
+            } else {
+                changed |= (scene.shell).settings_reply(message.0, message.1, message.2, message.3);
             }
+        }
+        if changed {
+            damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+        }
+        if boot.settings.is_some() {
             support::put(settings::REPORT, scene.shell.settings_report());
+        }
+        project_question!(None);
+        if let (Some(link), Some(questions)) = (boot.projects, scene.shell.questions()) {
+            // One attempt for each: this never waits for the service.
+            while let Some(message) = questions.outgoing() {
+                match native::send(link.send, &message) {
+                    Ok(()) => questions.sent(),
+                    Err(e) if e.is_again() => break,
+                    Err(_) => questions.lost(),
+                }
+            }
         }
         // Only a confirmed, shown setting can reach app presentation.
         if let Some(theme) = scene.theme_change(appearance, &mut damage) {
@@ -987,6 +1025,9 @@ fn run() -> ! {
         // Deadlines in this pass use one non-decreasing time taken here, so a
         // staged tile can expire at most one ingress batch late or early.
         let now = tick();
+        if !damage.has_pending() {
+            scene.question_painted(now);
+        }
         lock_if_idle!(now);
         for index in 0..scene.active_count() {
             if let Some(to) = boot.apps[index]

@@ -1,5 +1,5 @@
 use super::{Error, Phase, ProbeTiming, Service};
-use crate::time;
+use crate::{time, unicast_ipv4};
 
 /// Native integration supplies an already-authorized entropy session. There
 /// is deliberately no built-in RNG, clock seed, constant or network fallback.
@@ -40,6 +40,10 @@ pub(super) struct Schedule {
     due: u64,
     backoff: u64,
     starting: bool,
+    /// Address of an earlier lease that the next start asks for.
+    previous: Option<[u8; 4]>,
+    /// The next start has no random delay.
+    direct: bool,
 }
 
 fn uniform<R: RandomSource>(random: &mut R, count: u32) -> Result<u32, DriveError<R::Error>> {
@@ -76,7 +80,22 @@ impl Service<'_> {
             due: ticks,
             backoff: 400,
             starting: false,
+            previous: None,
+            direct: false,
         });
+        Ok(())
+    }
+
+    /// Like `automatic_link_up`, for a service that replaces another one on a
+    /// link that stayed up. The first attempt asks for the previous address and
+    /// falls back to a normal start after two seconds. Neither waits at random:
+    /// that delay spreads the hosts of a network that start together.
+    pub fn automatic_resume(&mut self, ticks: u64, address: [u8; 4]) -> Result<(), Error> {
+        self.automatic_link_up(ticks)?;
+        if let Some(schedule) = self.automatic.as_mut().filter(|_| unicast_ipv4(address)) {
+            schedule.previous = Some(address);
+            schedule.direct = true;
+        }
         Ok(())
     }
 
@@ -109,7 +128,11 @@ impl Service<'_> {
                 return Ok(DriveOutcome::Backpressure);
             }
             if !schedule.starting || schedule.phase != phase {
-                let delay = 100 + u64::from(uniform(random, 901)?);
+                let delay = if schedule.direct {
+                    0
+                } else {
+                    100 + u64::from(uniform(random, 901)?)
+                };
                 schedule.due = self.deadline(ticks, delay)?;
                 schedule.phase = phase;
                 schedule.starting = true;
@@ -124,9 +147,12 @@ impl Service<'_> {
                 100 + u64::from(uniform(random, 101)?),
                 100 + u64::from(uniform(random, 101)?),
             )?;
-            self.start(xid, ticks, 120)?;
+            let previous = schedule.previous.take();
+            let timeout = if previous.is_some() { 2 } else { 120 };
+            self.start_with(xid, ticks, timeout, previous)?;
             self.timing = timing;
-            phase = Phase::Selecting;
+            phase = self.phase(ticks)?;
+            schedule.direct = previous.is_some();
             schedule.starting = false;
         } else if phase == Phase::RenewalDue {
             if !self.stack.can_queue_control_frame() {
@@ -175,6 +201,8 @@ impl Service<'_> {
                     .ok_or(Error::from(nieuw_os_net_stack::Error::InvalidState))?;
                 let half = (remaining / 2).max(6000);
                 (half + u64::from(uniform(random, 101)?)).min(remaining)
+            } else if schedule.direct {
+                100
             } else {
                 let low = schedule.backoff - 100;
                 let high = (schedule.backoff + 100).min(6400);
@@ -189,6 +217,7 @@ impl Service<'_> {
         }
         schedule.phase = phase;
         schedule.starting = false;
+        schedule.direct = false;
         self.automatic = Some(schedule);
         self.poll(ticks)?;
         Ok(DriveOutcome::Advanced(self.phase(ticks)?))

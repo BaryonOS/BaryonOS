@@ -502,6 +502,24 @@ impl<T: Io> Engine<T> {
         }
     }
 
+    /// Start the same device again for a new owner. Before the acknowledgement
+    /// it may still write to the pinned pages, and `initialize` clears those.
+    fn restart(&mut self) -> Result<(), Error> {
+        if !self.reset_acknowledged() {
+            return Err(Error::Busy);
+        }
+        self.queues = [QueueState::default(); 2];
+        let mac = self.mac;
+        let result = self
+            .initialize()
+            .and_then(|()| (self.mac == mac).then_some(()).ok_or(Error::Protocol))
+            .and_then(|()| self.post_rx());
+        if result.is_err() {
+            self.begin_reset();
+        }
+        result
+    }
+
     fn reset_acknowledged(&self) -> bool {
         !self.ready && self.io.read8(self.common + 20) == 0 && !self.io.bus_master_enabled()
     }
@@ -550,6 +568,13 @@ impl LinkMonitor {
     pub fn state(&self) -> Result<Option<(u64, bool)>, Error> {
         self.tracker.state()?;
         Ok(self.hint.map(|_| (self.epoch, self.up)))
+    }
+
+    /// Count on from the previous lifetime of the device, so that an old epoch
+    /// never names a new link.
+    pub fn after(mut self, previous: &Self) -> Self {
+        self.epoch = previous.epoch;
+        self
     }
 
     /// Number of accepted samples, including synthetic ones.
@@ -682,6 +707,10 @@ impl Device {
     }
     pub fn reset_acknowledged(&self) -> bool {
         self.engine.reset_acknowledged()
+    }
+    /// Only after [`Device::reset_acknowledged`]; posts the receive buffer.
+    pub fn restart(&mut self) -> Result<(), Error> {
+        self.engine.restart()
     }
     pub fn tx_pending(&self) -> bool {
         self.engine.queues[TX].posted

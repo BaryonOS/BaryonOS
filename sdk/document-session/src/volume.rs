@@ -75,6 +75,8 @@ pub enum Error {
     ProjectsFull,
     /// The user did not allow it, or could not be asked. Nothing changed.
     NotAllowed,
+    /// The user was asked too often and is not asked again for some minutes.
+    AskLater,
     /// The name and the suffix of a project do not fit together.
     NameTooLong,
     /// The stored project is damaged or not authentic. It was not opened.
@@ -1361,7 +1363,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_project() {
             return None;
         }
-        let object = self.loaded.filter(|_| selector > 0)?.object;
+        let object = self
+            .loaded
+            .filter(|_| (1..=volume_core::HISTORY).contains(&selector))?
+            .object;
         let mut h = self.session.header(wire::VERSION_STAT, object).ok()?;
         h.revision = expected_revision;
         h.name_length = selector as _;

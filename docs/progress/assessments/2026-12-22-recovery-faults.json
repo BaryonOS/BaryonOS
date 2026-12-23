@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "88b23116543d1576b71d8137274beea677fd6093",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/recovery-faults",
+  "task": "Fault injection for the recovery-time baseline (#530, #697)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The TEST feature test-window-session-net-recovery ends or hangs one process at a tick that the host chooses. Local KVM smoke runs reached all ten process slots with an exit, an invalid instruction or a loop. No recovery-time series was run and no criterion is met by this."
+}

@@ -121,8 +121,8 @@ pub enum Status {
     VersionGone,
     /// Content search is unavailable: the list shows name matches only.
     SearchNamesOnly,
-    /// Protected files are never searched by content, so nothing failed.
-    ProtectedNamesOnly,
+    /// The text of a damaged protected file is unknown, so it is not in the list.
+    DamagedNotSearched,
     /// The system asks the user about a protected file.
     Asking,
     CollectionSavedAssignmentFailed,
@@ -213,7 +213,7 @@ impl View<'_> {
     /// A version is shown to decide on. After a file changed, the person first
     /// chooses the version again: a second click must not replace unseen text.
     pub(crate) fn can_restore(&self) -> bool {
-        self.proposed.is_some() && self.can_save && !matches!(self.status, Status::ComparedAgain)
+        self.proposed.is_some() && self.can_save && !self.workspace.choose_again
     }
     /// The button in the place of Save does something.
     pub(crate) fn save_works(&self) -> bool {
@@ -777,7 +777,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             && !self.document.is_conflicted()
             && !self.document.is_closed()
         {
-            self.lose_input();
+            self.status = Status::InputLost;
         }
         self.invalidate()
     }
@@ -1004,15 +1004,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         let query = (self.workspace.query, self.workspace.query_len);
         if matches!(
             self.status,
-            Status::SearchNamesOnly | Status::ProtectedNamesOnly
+            Status::SearchNamesOnly | Status::DamagedNotSearched
         ) {
             self.status = self.idle_status;
         }
-        if query.1 > 0 && self.workspace.filter == ListFilter::Projects {
-            if !matches!(self.status, Status::Failed(_)) {
-                self.status = Status::ProtectedNamesOnly;
-            }
-        } else if query.1 > 0 {
+        let protected = self.workspace.filter == ListFilter::Projects;
+        if query.1 > 0 && !protected {
             match self.document.search_filtered(
                 self.workspace.filter,
                 &query.0[..query.1],
@@ -1039,9 +1036,26 @@ impl<'a, T: Transport> Controller<'a, T> {
             }
             self.objects.fill(ListEntry::EMPTY);
         }
-        for entry in &self.unfiltered[..self.unfiltered_count] {
-            if self.workspace.matches(&entry.name[..entry.name_length]) {
-                self.objects[self.object_count] = *entry;
+        for i in 0..self.unfiltered_count {
+            let entry = self.unfiltered[i];
+            let mut found = self.workspace.matches(&entry.name[..entry.name_length]);
+            if !found && protected {
+                let query = &query.0[..query.1];
+                match self.document.search_project(entry.object, query) {
+                    Ok(inside) => found = inside,
+                    Err(StorageError::ProjectDamaged) => {
+                        if !matches!(self.status, Status::Failed(_)) {
+                            self.status = Status::DamagedNotSearched;
+                        }
+                    }
+                    Err(error) => {
+                        self.forget_library();
+                        return Err(self.failed(Error::Storage(error)));
+                    }
+                }
+            }
+            if found {
+                self.objects[self.object_count] = entry;
                 self.object_count += 1;
             }
         }
@@ -1062,6 +1076,12 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.workspace.query[..value.len()].copy_from_slice(value.as_bytes());
         self.workspace.query_len = value.len();
         self.focus = Focus::Search;
+        // An older failure must not hide a protected file that is not searched.
+        if self.workspace.filter == ListFilter::Projects
+            && matches!(self.status, Status::Failed(e) if e != Error::Storage(StorageError::Uncertain))
+        {
+            self.status = self.idle_status;
+        }
         self.filter_query()?;
         self.invalidate()
     }
@@ -1340,6 +1360,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.show_version(selector, false)?;
         if self.document.viewed_history().is_some() {
             self.status = Status::ComparedAgain;
+            self.workspace.choose_again = true;
         }
         Ok(())
     }
@@ -1394,22 +1415,13 @@ impl<'a, T: Transport> Controller<'a, T> {
         });
         self.invalidate()
     }
-    /// The notice of lost input replaces the one that asks for a new choice, so
-    /// that comparison ends; Restore stays off until a version is chosen.
-    #[inline(never)]
-    fn lose_input(&mut self) {
-        if matches!(self.status, Status::ComparedAgain) {
-            self.workspace.selected_history = 0;
-            self.forget_comparison();
-        }
-        self.status = Status::InputLost;
-    }
     fn forget_comparison(&mut self) {
         if matches!(self.status, Status::ComparedAgain | Status::VersionGone) {
             self.status = Status::Opened;
         }
         self.document.forget_history();
         self.workspace.history_name = None;
+        self.workspace.choose_again = false;
         self.workspace.comparison = compare::Page::EMPTY;
         self.workspace.describe_comparison(true, false);
     }
@@ -1421,7 +1433,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.tool == DocumentTool::Read
             || self.screen != Screen::History
             || self.document.viewed_history().is_none()
-            || matches!(self.status, Status::ComparedAgain)
+            || self.workspace.choose_again
         {
             return Err(Error::InvalidInput);
         }
@@ -3584,7 +3596,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                     && !self.document.is_conflicted()
                     && !self.document.is_closed()
                 {
-                    self.lose_input();
+                    self.status = Status::InputLost;
                 }
                 self.invalidate()?;
             }

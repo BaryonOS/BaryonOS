@@ -1,0 +1,18 @@
+<!-- source: 7b9fcaf4 status: ai-verified -->
+<h2>À quoi le premier démarrage devrait-il ressembler ?</h2>
+<p>La conception prévoit une configuration locale reconnaissable : langue, clavier, réseau facultatif, compte local, éléments de récupération, code PIN facultatif, choix du stockage et courte visite guidée. Un compte auprès d’un éditeur n’est pas obligatoire. Une configuration interrompue ne doit pas laisser une identité ou des clés créées à moitié.</p>
+
+<h2>Comment les utilisateurs locaux sont-ils séparés ?</h2>
+<p>Le modèle prévu distingue les rôles d’administrateur, d’utilisateur standard et d’invité temporaire. Chaque utilisateur a besoin d’un espace de noms distinct et de clés distinctes. Un administrateur peut gérer les comptes et libérer de l’espace local, mais ne doit pas obtenir de fonction qui déchiffre le contenu d’un autre utilisateur. Les mots de passe et les secrets d’administration n’ont leur place que dans des interfaces système de confiance.</p>
+
+<h2>Quelle place l’accessibilité occupe-t-elle dans la conception ?</h2>
+<p>L’accessibilité fait partie de l’identité du produit et n’est pas un thème séparé. L’utilisation au clavier, une mise à l’échelle lisible, le contraste, la réduction des mouvements, les technologies d’assistance et les autres modes de saisie sont des exigences de base. Des préférences supplémentaires en matière d’affichage, de mouvement, de typographie et de stimulation devraient pouvoir se combiner sans désactiver la sécurité ou les informations essentielles.</p>
+
+<h2>Qu’est-ce qui est mis en œuvre ?</h2>
+<p>Des composants natifs de session et d’interface utilisateur existent, mais le premier démarrage complet, l’authentification, la séparation des clés entre plusieurs utilisateurs et l’acceptation de l’accessibilité native restent des points ouverts. Des prototypes dans un navigateur peuvent tester des idées d’interaction ; ils ne démontrent ni l’application des règles par le noyau ni le comportement des technologies d’assistance dans le système d’exploitation natif.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Conception des profils et des utilisateurs <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/DESIGN-AMBITION.md">Ambition de conception et d’accessibilité <span aria-hidden="true">↗</span></a>
+  <a href="/docs/design/">Bureau et Matériau <span aria-hidden="true">→</span></a>
+</div>

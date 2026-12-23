@@ -40,6 +40,9 @@ pub struct Workspace {
     pub(crate) history_name: Option<([u8; NAME], usize)>,
     /// The version of another writer that the conflict screen shows.
     pub(crate) stored_revision: Option<u64>,
+    /// The file changed after the comparison: Restore waits until the person
+    /// chooses a version. Not derived from the notice, which others replace.
+    pub(crate) choose_again: bool,
     /// "Recent verwijderd" rows in the order `DocumentSession::deleted` returned.
     pub(crate) deleted: [Deleted; PER_DOMAIN],
     pub(crate) deleted_labels: [Label; PER_DOMAIN],
@@ -82,6 +85,7 @@ impl Workspace {
             comparison_sides: [Label::new(); 3],
             history_name: None,
             stored_revision: None,
+            choose_again: false,
             deleted: [Deleted::EMPTY; PER_DOMAIN],
             deleted_labels: [Label::new(); PER_DOMAIN],
             deleted_count: 0,
@@ -206,7 +210,7 @@ impl Workspace {
                 .number(revision);
         }
         self.comparison_sides[2]
-            .number(page.top as u64 + 1)
+            .number((page.top + page.lines().len().min(1)) as u64)
             .text("-")
             .number((page.top + page.lines().len()) as u64)
             .text(" ")

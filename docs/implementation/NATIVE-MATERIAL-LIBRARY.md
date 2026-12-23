@@ -87,8 +87,9 @@ Limits: the comparison works on whole lines. It finds the place where the texts
 meet again within 32 lines on each side, and further away up to 64 times in one
 comparison; after that a longer added or removed block shows as changed lines.
 The smallest window, 320 by 240 logical pixels, shows one line per page. Paging
-is not announced to a screen reader. Protected project files do not use this
-screen yet. The volume keeps two earlier versions; a window lower than 360
+is not announced to a screen reader. For a protected file the screen does not
+show the name of the earlier version, and the system asks before that version
+comes back. The volume keeps two earlier versions; a window lower than 360
 logical pixels states this only in the semantic tree.
 
 Native evidence: `tools/run_materiaal_probe.py --case versions` continues the
@@ -250,8 +251,7 @@ were free. The budget stays 176 KiB. Two changes to existing code return most of
 it: the semantic tree passes the fields of a node to one shared function
 instead of a closure that stored them twice at each call, and the layout is
 borrowed where it was copied. The app now measures
-179,722 bytes, which leaves 502. The next change to this app that needs more
-than that has to save code first. Counted per function as return address, saved
-registers and frame, the deepest path over direct calls is 20,464 bytes;
-indirect calls are not followed, so this figure is not comparable with the count
-above.
+179,369 bytes, which leaves 855, after labels, semantic nodes, the Tab order
+and the line break were each reduced to one shared piece of code. A change to
+this app that needs more has to save code first. The deepest path over direct
+calls, counted as above, is 63,144 bytes of the 65,528 that the stack has.

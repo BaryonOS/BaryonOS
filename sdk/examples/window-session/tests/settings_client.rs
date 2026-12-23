@@ -836,6 +836,43 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
 }
 
 #[test]
+fn the_project_link_boot_words_are_all_or_nothing() {
+    let h = |n: u64| (1 << 32) | n;
+    let with = |settings, projects: [u64; 3]| {
+        let mut words = startup(settings);
+        words[720 / 8..744 / 8].copy_from_slice(&projects);
+        Bootstrap::decode(&words)
+    };
+    let settings = [h(40), h(41), 55, 6];
+    assert!(with(settings, [0; 3]).unwrap().projects.is_none());
+    // With and without a settings service.
+    for settings in [settings, [0; 4]] {
+        let b = with(settings, [h(42), h(43), 56]).unwrap();
+        assert_eq!(b.settings.is_some(), settings[0] != 0);
+        assert_eq!(b.projects.unwrap().pid, 56);
+    }
+    for bad in [
+        [h(42), h(43), 0],
+        [0, h(43), 56],
+        [h(42), 0, 56],
+        [h(42), h(43), 2],  // PID of init
+        [h(42), h(43), 55], // PID of the settings service
+        [h(42), h(43), 11], // PID of the last app
+        [h(42), h(42), 56], // send == reply
+        [h(42), h(41), 56], // reply handle of the settings service
+        [h(42), h(11), 56], // the last app's input reply
+        [42, h(43), 56],    // not a handle
+    ] {
+        assert!(with(settings, bad).is_err(), "{bad:?}");
+    }
+    for at in [712, 744, 752] {
+        let mut stray = startup(settings);
+        stray[at / 8] = 1;
+        assert!(Bootstrap::decode(&stray).is_err(), "word {at}");
+    }
+}
+
+#[test]
 fn accessibility_checks_follow_confirmed_flags_only() {
     let mut shell = connected(COMMITTED, committed_light());
     let checked = |shell: &Shell, label| {

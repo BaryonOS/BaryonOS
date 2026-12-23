@@ -6,19 +6,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A direct view of accepted progress, open product boundaries and release readiness.">
   <link rel="canonical" href="https://baryonos.org/status/">
+  <link rel="alternate" hreflang="en" href="https://baryonos.org/status/">
+  <link rel="alternate" hreflang="nl" href="https://baryonos.org/nl/status/">
+  <link rel="alternate" hreflang="de" href="https://baryonos.org/de/status/">
+  <link rel="alternate" hreflang="fr" href="https://baryonos.org/fr/status/">
+  <link rel="alternate" hreflang="es" href="https://baryonos.org/es/status/">
+  <link rel="alternate" hreflang="x-default" href="https://baryonos.org/status/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Baryon OS">
   <meta property="og:locale" content="en_GB">
   <meta property="og:title" content="Status · Baryon OS">
   <meta property="og:description" content="A direct view of accepted progress, open product boundaries and release readiness.">
   <meta property="og:url" content="https://baryonos.org/status/">
-  <meta name="twitter:card" content="summary">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Status · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-1">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -46,6 +56,18 @@
               </svg>
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
+          </li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Language: </span>English</summary>
+              <ul>
+                <li><a href="/status/" lang="en" hreflang="en" aria-current="true">✓ English</a></li>
+                <li><a href="/nl/status/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
+                <li><a href="/de/status/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
+                <li><a href="/fr/status/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
+                <li><a href="/es/status/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
+              </ul>
+            </details>
           </li>
         </ul>
       </nav>
@@ -91,7 +113,7 @@
         </ul>
 
         <h2>What remains open before daily use?</h2>
-        <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, native app installation, encrypted multi-device storage, local AI acceptance, full release recovery, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
+        <p>Open work includes physical hardware support, accessible end-to-end desktop tasks, everyday applications, native app installation, encrypted multi-device storage, local AI acceptance, full recovery as required for a release, endurance, user evaluation and a maintainable distribution path. The binding release matrix retains normal and failure scenarios for each product task.</p>
 
         <h2>How should a status claim be checked?</h2>
         <p>Use the fixed criteria for formal acceptance, the project-state record for current integration and the verification records for source-bound evidence. A green build, prototype screenshot or host-side test answers a narrower question than a native QEMU run, physical-hardware trial or human evaluation.</p>
@@ -122,8 +144,17 @@
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
       </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/status/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/status/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/status/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/status/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/status/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+      </div>
     </div>
   </footer>
-
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>

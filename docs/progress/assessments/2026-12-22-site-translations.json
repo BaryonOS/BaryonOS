@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "6b8e4bf544f12faa9a2099d06365f7d5821aaa8c",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/site-translations",
+  "task": "Dutch, German, French and Spanish versions of the project website",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All 32 page bodies and 95 of 106 short texts exist in four languages with status ai-verified; the other 11 texts appear on English-only pages. A model other than the translator compared every page with the English. The nine pages that name licence conditions, security routes or the state of the product also went through a back-translation by a run that did not see the source, and a comparison. 45 corrected or new passages were checked again. The models belong to one family and no person reviewed the translations. After the review a further set of passages was corrected and checked again. A script opened 167 pages at 320 and 768 pixels, every page except the not-found page: 33 in each of the four languages and 35 in English. It found no horizontal overflow, and no link in the text of a translated page that leaves its language while a translated page exists. The search page and the moved Contribute page exist only in English. No screen reader test. No criterion changes."
+}

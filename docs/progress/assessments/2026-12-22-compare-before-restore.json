@@ -1,6 +1,6 @@
 {
   "date": "2026-12-22",
-  "source_commit": "7793c13bf4858478c9e7ccf028d26ec2051ede36",
+  "source_commit": "6a1bade5a7856873cda3c86bafbebed630d26b91",
   "assessment_basis": "parent_commit",
   "branch": "claude/horizon-1-2",
   "task": "Compare an earlier version with the current text before restoring it",
