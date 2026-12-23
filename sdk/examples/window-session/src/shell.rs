@@ -3367,6 +3367,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         if self.page != Page::Lock {
+            // The bright bodies of the wallpaper may lie behind these texts
+            // (#1635): a shade with soft edges keeps every one readable.
+            let (p, s) = (self.panel(width, height, scale), scale as i32);
+            let (right, bottom) = (p.x + p.width as i32, p.y + p.height as i32);
+            for y in p.y.max(clip.y)..bottom.min(clip.y + clip.height as i32) {
+                let edge = (y - p.y).min(bottom - y);
+                for x in p.x.max(clip.x)..right.min(clip.x + clip.width as i32) {
+                    let edge = edge.min(x - p.x).min((right - x) / 4);
+                    c.blend_pixel(x, y, wash, (edge * 8 / s).min(160) as u8);
+                }
+            }
             return Palette {
                 text: bright,
                 muted: tone,
