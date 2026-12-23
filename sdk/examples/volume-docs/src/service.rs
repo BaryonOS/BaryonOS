@@ -4,8 +4,8 @@
 //! Native M6e volume service. It owns exactly one scoped block capability
 //! and two kernel-bound ingress endpoints (three with the system domain, four
 //! with protected projects); the endpoint a request arrives on is its only
-//! domain authority. Document apps share the second ingress with init and are
-//! told apart by the sender that the kernel stamps. All volume policy lives in
+//! domain authority. Document apps share one ingress, apart from the one of init,
+//! and are told apart by the sender that the kernel stamps. All volume policy lives in
 //! `volume-core`.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]

@@ -1634,8 +1634,9 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     /// Let document app `app` read, and with `write` also save, a stored
     /// document as it is at `revision`. Only the session of Files may do this;
     /// the right replaces the one that the app had. After a refusal the app
-    /// keeps that earlier right. An unknown result closes this session, and
-    /// then the app has no right.
+    /// keeps that earlier right. An unknown result closes this session and
+    /// asks the service to end the right. If that request is lost as well, init
+    /// ends the right when the app stops.
     pub fn open_in_app(
         &mut self,
         app: usize,
@@ -1652,6 +1653,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         h.revision = revision;
         h.aux = app as u64;
         h.count = u32::from(write);
+        // Never sent, so it must not end an earlier right or this session.
+        let request = upload::encode(&h, &[], 0);
+        upload::validate_request(&request, self.session.epoch, self.session.domain)
+            .map_err(Error::Service)?;
         let end = self.end_request(app)?;
         // Marked as closed, the session keeps its endpoints after a failure.
         self.session.closed = true;
