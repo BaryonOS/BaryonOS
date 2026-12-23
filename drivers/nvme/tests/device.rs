@@ -595,6 +595,13 @@ fn unusable_controllers_and_disks_are_refused() {
         ("format past the count", Error::Protocol, |c| {
             c.namespace[25] = 0
         }),
+        ("format above 15", Error::Unsupported, |c| {
+            (c.namespace[25], c.namespace[26]) = (63, 0x20)
+        }),
+        ("format above 15, unique", Error::Unsupported, |c| {
+            (c.namespace[25], c.namespace[82]) = (1, 15);
+            c.namespace[26] = 0x41
+        }),
         ("empty disk", Error::Range, |c| c.namespace[..8].fill(0)),
         ("impossible size", Error::Range, |c| {
             c.namespace[..8].fill(0xff)
@@ -646,6 +653,10 @@ fn limits_of_a_controller_are_kept() {
             Ok(Some(Completion::Success))
         );
     }
+    // With 16 formats the upper bits of the format index have no meaning.
+    let mut controller = Controller::new(9, 100);
+    (controller.namespace[25], controller.namespace[26]) = (15, 0x61);
+    assert_eq!(started(controller).1.disk().unwrap().sector_bytes, 512);
     // The largest disk whose bytes have 64-bit addresses.
     let (_, mut device) = started(Controller::new(12, u64::MAX / 4096));
     let last = device.disk().unwrap().capacity - 8;

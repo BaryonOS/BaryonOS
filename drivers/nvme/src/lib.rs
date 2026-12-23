@@ -378,11 +378,11 @@ impl<A: Access> Device<A> {
             Ok(None) => return Ok(None),
             Ok(Some(Completion::Success)) if operation == Operation::Identity => {
                 // The contract has zeros behind the serial number, NVMe has spaces.
-                let serial = self.identity.serial;
-                let end = serial.iter().rposition(|byte| *byte != b' ');
+                let reported = &self.identity.serial;
+                let end = reported.iter().rposition(|byte| *byte != b' ');
                 let used = end.map_or(0, |last| last + 1);
                 data.fill(0);
-                data[..used].copy_from_slice(&serial[..used]);
+                data[..used].copy_from_slice(&reported[..used]);
             }
             Ok(Some(Completion::Success)) => self.access.load(Page::Data, 0, data),
             _ => {}
@@ -431,11 +431,14 @@ impl<A: Access> Device<A> {
         if let Request::Prepared(_) = self.request {
             self.request = Request::None;
         }
-        // The first step now, so that a kernel that never polls has asked for the stop.
+        // The first step now: a controller that is ready, or reports a fatal error, is
+        // asked to stop also when the kernel never polls. One that is still starting is
+        // asked at a later poll, and never if it never becomes ready.
         let _ = self.disabled(now_ms);
     }
     /// One step of the reset. `true`: the controller has stopped. After an error the
-    /// DMA pages stay out of use; polling again is allowed.
+    /// DMA pages stay out of use; polling again is allowed. A controller that never
+    /// became ready may still be on then, so bus mastering has to go off.
     pub fn poll_reset(&mut self, now_ms: u64) -> Result<bool, Error> {
         match self.state {
             State::Reset => return Ok(true),
@@ -718,8 +721,13 @@ impl<A: Access> Device<A> {
         let [format] = self.field(namespace::FORMAT);
         let [last_common] = self.field(namespace::LAST_COMMON_FORMAT);
         let [unique] = self.field(namespace::UNIQUE_FORMATS);
-        if u32::from(format & 0xf) > u32::from(last_common) + u32::from(unique) {
+        let last = u32::from(last_common) + u32::from(unique);
+        if u32::from(format & 0xf) > last {
             return Err(Error::Protocol);
+        }
+        // NVM figure 123: with more formats, bits 6:5 are a part of the index.
+        if last > 15 && format & 0x60 != 0 {
+            return Err(Error::Unsupported);
         }
         let entry = namespace::FORMAT_LIST + 4 * usize::from(format & 0xf);
         let entry = u32::from_le_bytes(self.field(entry));
