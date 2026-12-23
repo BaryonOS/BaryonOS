@@ -73,7 +73,7 @@ motion/high contrast and S2 = Light/200 %/reduced motion/standard contrast.
 ## Runner and oracle
 
 `tools/run_settings.py` performs six cold QEMU boots on one image chain.
-`tests/test_settings_oracle.py` checks the NOSSET01 decoder, the recovery
+`tests/test_settings_oracle.py` checks the BOSSET01 decoder, the recovery
 selection and the damage helpers on synthetic images without QEMU. The damage
 helpers edit settings bytes and then repair the volume's FNV sums in both table
 copies, so settings-core's SHA-256 and version checks are what is exercised.
