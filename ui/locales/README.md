@@ -2,7 +2,7 @@
 
 This directory holds the text of the native interface: the English source and
 its translations. `ui/graphics/src/labels.rs` holds the English and the Dutch
-text, generated from these files; the build selects one of the two. The other
+text, generated from these files; both are in every image. The other
 files are resources for later integration: no build reads them yet, so their
 presence does not make a language available in Baryon OS.
 
@@ -10,11 +10,11 @@ presence does not make a language available in Baryon OS.
 
 | Item | State |
 |---|---|
-| English | Source, `en.json`; the text of every built image |
-| Dutch | `nl.json`, 471 of 471 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
-| Language choice by the user | Not implemented; the language is fixed when the image is built |
-| The other 22 official languages of the European Union | 447 of 471 messages each, without a rendering check; the comparison of file versions still shows English |
-| Checks so far | 447 texts of each of these 23 languages have status `ai-verified`; 100 of the 105 critical texts also went through a back-translation and a comparison. The 24 later Dutch texts are `machine-translated`; the critical ones among them show English. No text has been reviewed by a person |
+| English | Source, `en.json`; the first language of every built image |
+| Dutch | `nl.json`, 485 of 485 messages. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
+| Language choice by the user | English and Dutch, in Settings under Time and language; see `docs/implementation/DESKTOP-SHELL.md` |
+| The other 22 official languages of the European Union | 445 or 446 of 485 messages each, without a rendering check; the comparison of file versions still shows English |
+| Checks so far | Those texts, and 445 Dutch ones, have status `ai-verified`; 100 of the 119 critical texts also went through a back-translation and a comparison. The 40 other Dutch texts are `machine-translated`; the critical ones among them show English. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a

@@ -148,15 +148,13 @@ fn reach(start: Start, d: Display) -> Shell {
         Start::Storage => (
             Shell::new(true),
             &[
-                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, B, B, B, B, B, B, B, Tab, B, B,
-                B, B, B, B, B, B, Enter,
+                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, Tab, B, Enter,
             ],
         ),
         Start::Summary => (
             Shell::new(true),
             &[
-                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, B, B, B, B, B, B, B, Tab, B, B,
-                B, B, B, B, B, B, Enter, Enter,
+                Enter, Tab, Tab, Enter, Enter, Enter, A, Enter, B, Tab, B, Enter, Enter,
             ],
         ),
     };

@@ -519,7 +519,7 @@ fn click_setting(scene: &mut Scene, label: &str) {
 #[test]
 fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
     use nieuw_os_graphics::{text::labels::UI, theme::rgb, tokens::light};
-    use nieuw_os_window_session::settings::CATEGORIES;
+    use nieuw_os_window_session::settings::categories;
     for (w, h, s) in [(1280, 720, 1), (1920, 1080, 2)] {
         let mut pixels = backing();
         let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
@@ -527,7 +527,7 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         scene.pointer = (w / 2, h / 2);
         assert_eq!(scene.refresh_frost(&mut pixels), Ok(true));
         scene.shell.open(Page::Settings);
-        click_setting(&mut scene, CATEGORIES[8].0);
+        click_setting(&mut scene, categories(&UI)[8].0);
         let mut damage = Damage::new(w, h).unwrap();
         let delivered = scene.theme_change(None, &mut damage);
         let mut screen = reference(&scene, &pixels);
@@ -537,7 +537,7 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
         damage.mark(scene.shell_damage(true, scene.shell.hidden, panel));
         assert_eq!(
             scene.theme_change(delivered, &mut damage),
-            Some(Theme::Light)
+            Some((Theme::Light, UI.language_tag))
         );
         repaint(&scene, &pixels, &mut damage, &mut screen);
         assert_screen(&screen, &reference(&scene, &pixels), "light surround");
@@ -632,7 +632,7 @@ fn light_shell_repaints_the_surround_and_keeps_app_pixels_at_both_scales() {
 #[test]
 fn a_local_contrast_change_in_settings_repaints_the_surround() {
     use nieuw_os_graphics::text::labels::UI;
-    use nieuw_os_window_session::settings::CATEGORIES;
+    use nieuw_os_window_session::settings::categories;
     let pixels = backing();
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
     let (w, h, s) = (scene.width, scene.height, scene.scale);
@@ -640,10 +640,10 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     // Without a settings service the shown default is confirmed: a fresh
     // compositor delivers it, false included, and then only a change.
     let delivered = scene.theme_change(None, &mut damage);
-    assert_eq!(delivered, Some(Theme::Dark));
+    assert_eq!(delivered, Some((Theme::Dark, UI.language_tag)));
     assert_eq!(scene.theme_change(delivered, &mut damage), None);
     scene.shell.open(Page::Settings);
-    click_setting(&mut scene, CATEGORIES[8].0);
+    click_setting(&mut scene, categories(&UI)[8].0);
     let mut screen = reference(&scene, &pixels);
     let mut damage = Damage::new(w, h).unwrap();
     // Dark -> Light -> Contrast, each with the damage the native loop marks.
@@ -656,7 +656,7 @@ fn a_local_contrast_change_in_settings_repaints_the_surround() {
     assert!(scene.shell.high_contrast());
     assert_eq!(
         scene.theme_change(delivered, &mut damage),
-        Some(Theme::Contrast)
+        Some((Theme::Contrast, UI.language_tag))
     );
     repaint(&scene, &pixels, &mut damage, &mut screen);
     assert_screen(

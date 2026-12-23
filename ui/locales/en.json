@@ -1002,14 +1002,14 @@
    "text": "Checking…"
   },
   "wrong_password": {
-   "text": "That password did not match.",
+   "text": "Incorrect password",
    "critical": true
   },
   "sign_in_timeout": {
    "text": "That took too long. Try again."
   },
   "enter_password": {
-   "text": "Type your password.",
+   "text": "Enter your password.",
    "critical": true
   },
   "method_unavailable": {
@@ -1017,65 +1017,14 @@
    "critical": true
   },
   "retry_prefix": {
-   "text": "Please wait ",
+   "text": "Too many attempts. Try again in ",
    "critical": true,
    "context": "Followed by a number of seconds and then retry_suffix"
   },
   "retry_suffix": {
-   "text": " s",
+   "text": " s.",
    "critical": true,
    "context": "Follows retry_prefix and a number of seconds; s is the unit"
-  },
-  "sign_in_paused": {
-   "text": "Please wait before you try again.",
-   "critical": true
-  },
-  "sign_in_ready": {
-   "text": "You can try again.",
-   "critical": true
-  },
-  "unlock": {
-   "text": "Unlock",
-   "critical": true
-  },
-  "another_user": {
-   "text": "Another user",
-   "critical": true
-  },
-  "show_password": {
-   "text": "Show password",
-   "critical": true
-  },
-  "caps_lock_on": {
-   "text": "Caps Lock is on.",
-   "critical": true
-  },
-  "device_started": {
-   "text": "This device has started",
-   "critical": true
-  },
-  "signed_out": {
-   "text": "Signed out",
-   "critical": true
-  },
-  "not_signed_in": {
-   "text": "Not signed in yet",
-   "critical": true
-  },
-  "keyboard_layout": {
-   "text": "Keyboard: English (US)"
-  },
-  "sign_in_failed": {
-   "text": "Sign-in failed. Try again.",
-   "critical": true
-  },
-  "sign_in_no_chip": {
-   "text": "Sign-in is unavailable. The security chip does not respond.",
-   "critical": true
-  },
-  "sign_in_chip_removed": {
-   "text": "Sign-in is unavailable. The security chip is missing.",
-   "critical": true
   },
   "device_storage": {
    "text": "Storage: on this device"
@@ -1098,8 +1047,8 @@
   "create_here": {
    "text": "Create a local profile on this device."
   },
-  "single_language": {
-   "text": "Language and input are fixed in this build."
+  "change_language_later": {
+   "text": "Change the language later in Settings."
   },
   "name_prompt": {
    "text": "Choose a name for this profile."
@@ -1119,10 +1068,6 @@
   },
   "set_password": {
    "text": "Enter a password.",
-   "critical": true
-  },
-  "password_length": {
-   "text": "Use 8 to 128 characters.",
    "critical": true
   },
   "password_mismatch": {
@@ -1490,9 +1435,6 @@
   },
   "storage_scope": {
    "text": "Open your documents in Files."
-  },
-  "input_scope": {
-   "text": "English · Keyboard and mouse"
   },
   "temporary": {
    "text": "These choices are lost after restart.",

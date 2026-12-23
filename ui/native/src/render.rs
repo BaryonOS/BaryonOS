@@ -773,7 +773,7 @@ impl<'a> Frame<'a> {
     /// status is never clipped below the viewport or elided.
     pub fn status_text(&self) -> &'static str {
         let view = self.view;
-        let [full, compact] = *status_labels(view.status);
+        let [full, compact] = status_labels(view.status);
         let scale = view.viewport.scale();
         let fits = if is_workspace(view.screen) {
             // `Paint::workspace` draws the status as one Small line instead.
@@ -2601,124 +2601,125 @@ fn menu_label(index: usize, tool: DocumentTool) -> &'static str {
     }
 }
 
-/// Every text once in read-only data: the full copy, then the compact one.
-fn status_labels(status: Status) -> &'static [&'static str; 2] {
+/// In the current language: the full copy, then the compact one.
+fn status_labels(status: Status) -> [&'static str; 2] {
+    let ui: &'static nieuw_os_graphics::text::labels::Labels = &UI;
+    let failed = [ui.fs_failed, ui.fs_failed_compact];
     use nieuw_os_document_session::volume::Error as S;
     use volume_core::Status as V;
     let error = match status {
         Status::Failed(error) => error,
-        Status::Ready => return &[UI.ready; 2],
-        Status::ReadOnly => return &[UI.fs_readonly_device; 2],
-        Status::Opened => return &[UI.fs_document_opened; 2],
-        Status::Dirty => return &[UI.fs_unsaved_changes; 2],
-        Status::Saving { .. } => return &[UI.fs_saving; 2],
-        Status::Saved { .. } => return &[UI.fs_saved_device; 2],
+        Status::Ready => return [ui.ready; 2],
+        Status::ReadOnly => return [ui.fs_readonly_device; 2],
+        Status::Opened => return [ui.fs_document_opened; 2],
+        Status::Dirty => return [ui.fs_unsaved_changes; 2],
+        Status::Saving { .. } => return [ui.fs_saving; 2],
+        Status::Saved { .. } => return [ui.fs_saved_device; 2],
         Status::Renamed => {
-            return &[
-                UI.fs_renamed_pending_save,
-                UI.fs_renamed_pending_save_compact,
+            return [
+                ui.fs_renamed_pending_save,
+                ui.fs_renamed_pending_save_compact,
             ]
         }
-        Status::Organized { .. } => return &[UI.saved_project; 2],
-        Status::Restored { .. } => return &[UI.fs_restored_revision, UI.fs_restored_compact],
+        Status::Organized { .. } => return [ui.saved_project; 2],
+        Status::Restored { .. } => return [ui.fs_restored_revision, ui.fs_restored_compact],
         Status::RestoreRefreshFailed { .. } => {
-            return &[
-                UI.fs_restore_refresh_failed,
-                UI.fs_restore_refresh_failed_compact,
+            return [
+                ui.fs_restore_refresh_failed,
+                ui.fs_restore_refresh_failed_compact,
             ]
         }
-        Status::NeedsSave => return &[UI.fs_needs_save, UI.fs_needs_save_compact],
+        Status::NeedsSave => return [ui.fs_needs_save, ui.fs_needs_save_compact],
         Status::CollectionSavedAssignmentFailed => {
-            return &[UI.assignment_failed, UI.fs_assignment_failed_compact]
+            return [ui.assignment_failed, ui.fs_assignment_failed_compact]
         }
         Status::PreviewUnavailable => {
-            return &[UI.fs_preview_unavailable, UI.fs_preview_unavailable_compact]
+            return [ui.fs_preview_unavailable, ui.fs_preview_unavailable_compact]
         }
-        Status::ComparedAgain => return &[UI.fs_compared_again, UI.fs_compared_again_compact],
-        Status::VersionGone => return &[UI.fs_version_gone, UI.fs_version_gone_compact],
+        Status::ComparedAgain => return [ui.fs_compared_again, ui.fs_compared_again_compact],
+        Status::VersionGone => return [ui.fs_version_gone, ui.fs_version_gone_compact],
         Status::SearchNamesOnly => {
-            return &[UI.fs_search_names_only, UI.fs_search_names_only_compact]
+            return [ui.fs_search_names_only, ui.fs_search_names_only_compact]
         }
         Status::DamagedNotSearched => {
-            return &[
-                UI.fs_damaged_not_searched,
-                UI.fs_damaged_not_searched_compact,
+            return [
+                ui.fs_damaged_not_searched,
+                ui.fs_damaged_not_searched_compact,
             ]
         }
-        Status::Asking => return &[UI.fs_answer_question; 2],
-        Status::Cancelled => return &[UI.fs_cancelled, UI.fs_cancelled_compact],
-        Status::InputLost => return &[UI.fs_input_lost, UI.fs_input_lost_compact],
-        Status::ClipboardCopied => return &[UI.clipboard_copied; 2],
-        Status::ClipboardEmpty => return &[UI.clipboard_empty; 2],
-        Status::ClipboardSelection => return &[UI.clipboard_selection; 2],
+        Status::Asking => return [ui.fs_answer_question; 2],
+        Status::Cancelled => return [ui.fs_cancelled, ui.fs_cancelled_compact],
+        Status::InputLost => return [ui.fs_input_lost, ui.fs_input_lost_compact],
+        Status::ClipboardCopied => return [ui.clipboard_copied; 2],
+        Status::ClipboardEmpty => return [ui.clipboard_empty; 2],
+        Status::ClipboardSelection => return [ui.clipboard_selection; 2],
         Status::ClipboardTooLong => {
-            return &[UI.fs_clipboard_too_long, UI.fs_clipboard_too_long_compact]
+            return [ui.fs_clipboard_too_long, ui.fs_clipboard_too_long_compact]
         }
         Status::ClipboardUnavailable => {
-            return &[
-                UI.fs_clipboard_unavailable,
-                UI.fs_clipboard_unavailable_compact,
+            return [
+                ui.fs_clipboard_unavailable,
+                ui.fs_clipboard_unavailable_compact,
             ]
         }
-        Status::Deleted => return &[UI.fs_moved_to_deleted; 2],
-        Status::Undeleted => return &[UI.fs_undeleted; 2],
-        Status::Purged => return &[UI.fs_purged; 2],
-        Status::PurgeRefreshFailed => return &[UI.fs_purge_refresh_failed; 2],
+        Status::Deleted => return [ui.fs_moved_to_deleted; 2],
+        Status::Undeleted => return [ui.fs_undeleted; 2],
+        Status::Purged => return [ui.fs_purged; 2],
+        Status::PurgeRefreshFailed => return [ui.fs_purge_refresh_failed; 2],
     };
     let error = match error {
         UiError::Storage(error) => error,
-        UiError::InvalidUtf8 => return &[UI.fs_invalid_utf8, UI.fs_invalid_utf8_compact],
-        UiError::NoFreeObject => return &[UI.fs_no_free_object, UI.fs_no_free_object_compact],
-        _ => return FAILED,
+        UiError::InvalidUtf8 => return [ui.fs_invalid_utf8, ui.fs_invalid_utf8_compact],
+        UiError::NoFreeObject => return [ui.fs_no_free_object, ui.fs_no_free_object_compact],
+        _ => return failed,
     };
     let service = match error {
         S::Service(status) => status,
-        S::ProtectedProject => return &[UI.fs_protected_project, UI.fs_protected_project_compact],
+        S::ProtectedProject => return [ui.fs_protected_project, ui.fs_protected_project_compact],
         S::ProjectsUnavailable => {
-            return &[
-                UI.fs_protected_unavailable,
-                UI.fs_protected_unavailable_compact,
+            return [
+                ui.fs_protected_unavailable,
+                ui.fs_protected_unavailable_compact,
             ]
         }
         S::ProjectsReadOnly => {
-            return &[UI.fs_protected_read_only, UI.fs_protected_read_only_compact]
+            return [ui.fs_protected_read_only, ui.fs_protected_read_only_compact]
         }
-        S::ProjectsFull => return &[UI.fs_protected_full, UI.fs_protected_full_compact],
-        S::NotAllowed => return &[UI.fs_not_allowed; 2],
-        S::AskLater => return &[UI.fs_ask_later, UI.fs_ask_later_compact],
-        S::ProjectDamaged => return &[UI.fs_protected_damaged, UI.fs_protected_damaged_compact],
-        S::NameTooLong => return &[UI.fs_name_too_long; 2],
+        S::ProjectsFull => return [ui.fs_protected_full, ui.fs_protected_full_compact],
+        S::NotAllowed => return [ui.fs_not_allowed; 2],
+        S::AskLater => return [ui.fs_ask_later, ui.fs_ask_later_compact],
+        S::ProjectDamaged => return [ui.fs_protected_damaged, ui.fs_protected_damaged_compact],
+        S::NameTooLong => return [ui.fs_name_too_long; 2],
         S::ReadOnly => {
-            return &[
-                UI.fs_readonly_change_denied,
-                UI.fs_readonly_change_denied_compact,
+            return [
+                ui.fs_readonly_change_denied,
+                ui.fs_readonly_change_denied_compact,
             ]
         }
-        S::ContentTooLarge => return &[UI.fs_content_too_large, UI.fs_content_too_large_compact],
-        S::Conflict => return &[UI.fs_conflict, UI.fs_conflict_compact],
-        S::Uncertain => return &[UI.fs_storage_uncertain; 2],
-        S::Closed => return &[UI.fs_storage_closed, UI.fs_storage_closed_compact],
-        S::Busy => return &[UI.fs_busy; 2],
-        _ => return FAILED,
+        S::ContentTooLarge => return [ui.fs_content_too_large, ui.fs_content_too_large_compact],
+        S::Conflict => return [ui.fs_conflict, ui.fs_conflict_compact],
+        S::Uncertain => return [ui.fs_storage_uncertain; 2],
+        S::Closed => return [ui.fs_storage_closed, ui.fs_storage_closed_compact],
+        S::Busy => return [ui.fs_busy; 2],
+        _ => return failed,
     };
     match service {
         // UX-SR07 copy from UX-MATERIAAL-SAVE-RECOVERY.md.
         // Access is a service refusal (read-only grant, cross-domain object or
         // foreign upload session). It also reaches here from READ, so the copy
         // names the document and that nothing changed, not a failed save.
-        V::Access => &[UI.fs_access_denied, UI.fs_access_denied_compact],
+        V::Access => [ui.fs_access_denied, ui.fs_access_denied_compact],
         // #1209: the device holds a partition table or file system that is
         // not ours; the user has permission, so the copy names the disk.
-        V::Foreign => &[UI.fs_foreign_device, UI.fs_foreign_device_compact],
-        V::Full => &[UI.fs_full, UI.fs_full_compact],
-        V::Quota => &[UI.fs_quota, UI.fs_quota_compact],
+        V::Foreign => [ui.fs_foreign_device, ui.fs_foreign_device_compact],
+        V::Full => [ui.fs_full, ui.fs_full_compact],
+        V::Quota => [ui.fs_quota, ui.fs_quota_compact],
         // Io also reaches here from READ (open, metadata), so the copy must not
         // claim a save happened; Full and Quota only arise from writes.
-        V::Io => &[UI.fs_io_failed, UI.fs_io_failed_compact],
-        _ => FAILED,
+        V::Io => [ui.fs_io_failed, ui.fs_io_failed_compact],
+        _ => failed,
     }
 }
-const FAILED: &[&str; 2] = &[UI.fs_failed, UI.fs_failed_compact];
 
 pub fn status_label(status: Status) -> &'static str {
     status_labels(status)[0]

@@ -1,5 +1,6 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
+use core::sync::atomic::{AtomicUsize, Ordering};
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
         pub struct Labels { $(pub $key: &'static str,)* }
@@ -275,12 +276,12 @@ catalog! {
     fido_missing: "FIDO2 key · service unavailable", "FIDO2-sleutel · dienst niet beschikbaar";
     sign_in_unavailable: "Sign-in is unavailable right now.", "Aanmelden is nu niet beschikbaar.";
     checking: "Checking…", "Even controleren…";
-    wrong_password: "That password did not match.", "That password did not match.";
+    wrong_password: "Incorrect password", "Onjuist wachtwoord";
     sign_in_timeout: "That took too long. Try again.", "Het duurde te lang. Probeer het opnieuw.";
-    enter_password: "Type your password.", "Type your password.";
+    enter_password: "Enter your password.", "Voer je wachtwoord in.";
     method_unavailable: "Unavailable. Your session stays locked.", "Niet beschikbaar. Je sessie blijft vergrendeld.";
-    retry_prefix: "Please wait ", "Please wait ";
-    retry_suffix: " s", " s";
+    retry_prefix: "Too many attempts. Try again in ", "Te veel pogingen. Probeer het over ";
+    retry_suffix: " s.", " s opnieuw.";
     device_storage: "Storage: on this device", "Opslag: op dit apparaat";
     language_input: "Language: English · keyboard and mouse", "Taal: Nederlands · toetsenbord en muis";
     setup_language: "Language and input", "Taal en invoer";
@@ -288,7 +289,7 @@ catalog! {
     setup_storage: "Storage", "Opslag";
     summary: "Summary", "Samenvatting";
     create_here: "Create a local profile on this device.", "Maak een lokaal profiel op dit apparaat.";
-    single_language: "Language and input are fixed in this build.", "Taal en invoer staan vast in deze versie.";
+    change_language_later: "Change the language later in Settings.", "Wijzig de taal later in Instellingen.";
     name_prompt: "Choose a name for this profile.", "Hoe heet dit profiel?";
     choose_password: "Choose a password and confirm it.", "Kies een wachtwoord en bevestig het.";
     no_vendor: "No vendor account needed.", "Een account bij de leverancier is niet nodig.";
@@ -414,7 +415,6 @@ catalog! {
     apps_scope: "Apps included in this boot image.", "Apps in de huidige opstartimage.";
     profile_scope: "Only the account service can open profiles.", "Een profiel wordt alleen via de accountdienst geopend.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
-    input_scope: "English · Keyboard and mouse", "Nederlands · Toetsenbord en muis";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
@@ -458,20 +458,6 @@ catalog! {
     ask_allow_restore: "Restore this version", "Deze versie terugzetten";
     ask_allow_recover: "Recover this version", "Deze versie herstellen";
     ask_allow_export: "Export without protection", "Exporteren zonder beveiliging";
-    sign_in_paused: "Please wait before you try again.", "Please wait before you try again.";
-    sign_in_ready: "You can try again.", "You can try again.";
-    unlock: "Unlock", "Unlock";
-    another_user: "Another user", "Another user";
-    show_password: "Show password", "Show password";
-    caps_lock_on: "Caps Lock is on.", "Caps Lock is on.";
-    device_started: "This device has started", "This device has started";
-    signed_out: "Signed out", "Signed out";
-    not_signed_in: "Not signed in yet", "Not signed in yet";
-    keyboard_layout: "Keyboard: English (US)", "Toetsenbord: Engels (VS)";
-    sign_in_failed: "Sign-in failed. Try again.", "Sign-in failed. Try again.";
-    sign_in_no_chip: "Sign-in is unavailable. The security chip does not respond.", "Sign-in is unavailable. The security chip does not respond.";
-    sign_in_chip_removed: "Sign-in is unavailable. The security chip is missing.", "Sign-in is unavailable. The security chip is missing.";
-    password_length: "Use 8 to 128 characters.", "Use 8 to 128 characters.";
     fs_compared_again: "The file changed. Check the differences and choose a version again.", "The file changed. Check the differences and choose a version again.";
     fs_version_gone: "That version is no longer kept. Choose a version.", "That version is no longer kept. Choose a version.";
     fs_compared_again_compact: "File changed. Choose again.", "File changed. Choose again.";
@@ -512,7 +498,31 @@ catalog! {
     conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
 }
 
-#[cfg(feature = "locale-nl")]
-pub use DUTCH as UI;
-#[cfg(not(feature = "locale-nl"))]
-pub use ENGLISH as UI;
+/// The words of the current language. Read them again for every frame.
+pub struct Current;
+pub static UI: Current = Current;
+static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+/// The language of the image, until someone chooses another one.
+const OWN: usize = cfg!(feature = "locale-nl") as usize;
+static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
+
+/// Choose the language of every later frame. Without a choice, or with a
+/// language this image does not have, that is the language of the image.
+/// True when the words are now other ones: then draw everything again.
+pub fn set_language(tag: Option<&str>) -> bool {
+    let index = LANGUAGES.iter().position(|l| Some(l.language_tag) == tag);
+    let index = index.unwrap_or(OWN);
+    LANGUAGE.swap(index, Ordering::Relaxed) != index
+}
+
+/// The tag after the current one, for a control that steps through them.
+pub fn next_language() -> &'static str {
+    LANGUAGES[(LANGUAGE.load(Ordering::Relaxed) + 1) % LANGUAGES.len()].language_tag
+}
+
+impl core::ops::Deref for Current {
+    type Target = Labels;
+    fn deref(&self) -> &Labels {
+        LANGUAGES[LANGUAGE.load(Ordering::Relaxed)]
+    }
+}
