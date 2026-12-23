@@ -14,8 +14,9 @@ use nieuw_os_sdk_runtime::{
 use nieuw_os_table_editor::{
     document::{Action, Ask, Document, Notice},
     document_view::{choice, words, View},
-    editor::Editor,
-    render::Frame,
+    editor::{Editor, Refusal},
+    render::{self, Frame},
+    Error as TableError,
 };
 use std::{
     alloc::{GlobalAlloc, Layout, System},
@@ -213,7 +214,7 @@ impl Transport for Port {
     }
 }
 
-type Sheets = Document<'static, Port>;
+type Sheets<'a> = Document<'a, Port>;
 
 fn buffers() -> Buffers<'static> {
     let buffer = || vec![0; MAX_LENGTH].leak();
@@ -232,7 +233,7 @@ fn channel(host: &Rc<RefCell<Host>>) -> VolumeSession<Port> {
 }
 
 /// Files saved `content` and opened it in Sheets, which has not read it yet.
-fn granted(content: &[u8], write: bool) -> (Rc<RefCell<Host>>, Sheets) {
+fn granted(content: &[u8], write: bool) -> (Rc<RefCell<Host>>, Sheets<'static>) {
     let mut disk = Memory(vec![[0; SECTOR]; VOLUME_SECTORS as usize]);
     table::write_format_marker(&mut disk).unwrap();
     let mut host = Host {
@@ -250,7 +251,7 @@ fn granted(content: &[u8], write: bool) -> (Rc<RefCell<Host>>, Sheets) {
     (host, sheets)
 }
 
-fn opened(content: &[u8]) -> (Rc<RefCell<Host>>, Sheets) {
+fn opened(content: &[u8]) -> (Rc<RefCell<Host>>, Sheets<'static>) {
     let (host, mut sheets) = granted(content, true);
     sheets.open(FILE, 1, true);
     assert!(sheets.is_open());
@@ -853,7 +854,15 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
         };
         with(Heap::Native, || {
             let draw = |sheets: &Sheets| drop(View::new(sheets, 320, 484, 1));
-            let mut sheets = Document::new(APP, buffers());
+            let mut memory = vec![0; 3 * MAX_LENGTH];
+            let (draft, rest) = memory.split_at_mut(MAX_LENGTH);
+            let (original, staging) = rest.split_at_mut(MAX_LENGTH);
+            let buffers = Buffers {
+                draft,
+                original,
+                staging,
+            };
+            let mut sheets = Document::new(APP, buffers);
             sheets.connect(channel(&host)).unwrap();
             sheets.open(FILE, 1, true);
             assert_eq!(sheets.notice(), None);
@@ -866,17 +875,122 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             start_save(&mut sheets);
             finish_save(&mut sheets);
             step("save");
-            let mut edited = content.clone();
-            let end = content.iter().position(|byte| *byte == b',' && false);
-            assert_eq!(end, None);
+            // An app may not store two versions of the largest file.
             let quota = Notice::Failed(Error::Service(Status::Quota));
-            if rows == 192 {
-                edited.clear();
-                assert_eq!(sheets.notice(), Some(Notice::Saved));
-            } else {
-                // Two versions of this file are more than an app may store.
-                assert_eq!(sheets.notice(), Some(quota));
-            }
+            let saved = rows == 192;
+            assert_eq!(
+                sheets.notice(),
+                Some(if saved { Notice::Saved } else { quota })
+            );
+            let typed = sheets.cells().table().cell(1, 0).unwrap().to_string();
+            assert!(typed.starts_with("=B2+0") && typed.ends_with("01"));
+            // Another version comes in while the old table is still there.
+            with(Heap::Host, || {
+                let text = String::from_utf8(content.clone()).unwrap();
+                let edited = text.replacen(&typed.replace("01", "00"), &typed, 1);
+                assert_ne!(edited, text);
+                let stored = host.borrow_mut().stored();
+                assert!(stored == if saved { edited } else { text }.as_bytes());
+                host.borrow_mut().save(FILE, &content);
+            });
+            keys(&mut sheets, &[X, Enter]);
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+            assert_eq!(sheets.ask(), Some(Ask::Conflict));
+            draw(&sheets);
+            sheets.choose(Action::ReadNew);
+            assert_eq!(sheets.notice(), None);
+            draw(&sheets);
+            step("read again");
         });
     }
+}
+
+#[test]
+fn a_lack_of_memory_is_said_and_keeps_the_text() {
+    use PhysicalKey::*;
+    const OLD: &[u8] = b"Item,Sum\n2,=A2*3\n4,=A3*3\n";
+    const NEW: &[u8] = b"Item,Sum\n2,=A2*5\n4,=A3*3\n";
+    let grid = |sheets: &Sheets| {
+        let frame = Frame::new(sheets.cells(), 320, 484, 1);
+        (0..320 * 484)
+            .map(|at| frame.pixel(at % 320, at / 320))
+            .collect::<Vec<_>>()
+    };
+    // Each part gets one more allocation until it has enough of them.
+    let mut refused = [0; 4];
+    for allowed in 0.. {
+        let (host, mut sheets) = granted(OLD, true);
+        with(Heap::Limited(allowed), || sheets.open(FILE, 1, true));
+        assert_eq!(host.borrow_mut().stored(), OLD);
+        if sheets.is_open() {
+            break;
+        }
+        assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+        refused[0] += 1;
+    }
+    let reference = grid(&opened(OLD).1);
+    for allowed in 0.. {
+        let (_, mut sheets) = opened(OLD);
+        with(Heap::Limited(allowed), || {
+            drop(Frame::new(sheets.cells(), 320, 484, 1))
+        });
+        // The same for every later part of the frame, until something changes.
+        let drawn = grid(&sheets);
+        assert_eq!(drawn, grid(&sheets));
+        if drawn == reference {
+            break;
+        }
+        refused[1] += 1;
+        // The line above the grid, and one cell with the formula as text.
+        let said = grid(&opened(b"OUT OF MEMORY  Item").1);
+        assert_eq!(drawn[320 * 12..320 * 24], said[320 * 12..320 * 24]);
+        let ink = (0..12 * 72)
+            .filter(|at| drawn[(36 + at / 72) * 320 + 96 + at % 72] == render::TEXT)
+            .count();
+        assert!(ink > 40, "{ink}");
+        // A change of the table calculates again.
+        keys(&mut sheets, &[Down, Right, F2, Backspace, Digit4, Enter]);
+        keys(&mut sheets, &[F2, Backspace, Digit3, Enter, Home, Up]);
+        assert_eq!(grid(&sheets), reference);
+    }
+    for allowed in 0.. {
+        let (_, mut sheets) = opened(OLD);
+        with(Heap::Limited(allowed), || {
+            keys(&mut sheets, &[Down, Right, F2, Backspace, Digit5, Enter]);
+        });
+        if sheets.cells().refusal().is_none() {
+            assert_eq!(sheets.cells().table().cell(1, 1), Some("=A2*5"));
+            break;
+        }
+        // The draft is still open, or it never opened.
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("=A2*3"));
+        assert_eq!(
+            sheets.cells().refusal(),
+            Some(Refusal::Table(TableError::OutOfMemory))
+        );
+        refused[2] += 1;
+    }
+    for allowed in 0.. {
+        let (host, mut sheets) = opened(OLD);
+        keys(&mut sheets, &[Down, Right, F2, Backspace, Digit5]);
+        with(Heap::Limited(allowed), || {
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+        });
+        if sheets.notice() == Some(Notice::Saved) {
+            assert_eq!(host.borrow_mut().stored(), NEW);
+            break;
+        }
+        assert!(sheets.is_unsaved());
+        assert_eq!(host.borrow_mut().stored(), OLD);
+        refused[3] += 1;
+        // The text is still there when there is memory again.
+        start_save(&mut sheets);
+        finish_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::Saved));
+        assert_eq!(host.borrow_mut().stored(), NEW);
+    }
+    println!("refused: {refused:?}");
+    assert!(refused.iter().all(|refused| *refused > 0));
 }

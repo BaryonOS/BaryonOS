@@ -3,8 +3,10 @@
 TASK-PLATFORM-M7-CSV-TABLE, base `d10b5cda`. A small app-local
 `no_std + alloc` table with a **host-only** file consumer:
 import CSV, edit cells as text, export and reopen.
-This is not a formula engine or XLSX compatibility. The native shell below is
-a first FR-A14 step, not a finished table tool.
+This is not XLSX compatibility. The table and the host CLI do not calculate;
+the native shell below shows the results of formulas with the engine of
+[`spreadsheet`](../spreadsheet/README.md). It is a first FR-A14 step, not a
+finished table tool.
 No new registry dependency, kernel ABI, runtime or rights layer.
 
 ## Usage and format
@@ -76,8 +78,12 @@ cargo +1.100.0 build --offline --locked --release --lib --manifest-path sdk/exam
 Host tests cover real CLI processes, import/edit/export/reopen,
 Unicode/quotes/multiline/empty/BOM, exact budget limits, error transactions,
 literal formulas and deterministic malformed mutations.
+`tests/formulas.rs` reads the results of formulas back from the pixels.
+`tests/document.rs` opens, edits, saves and reads the largest files again with
+the allocator and the arena size of the native app, and makes every allocation
+of a small file fail once.
 The cross-build proves only target compilation; no volume storage,
-undo/formulas, XLSX/Office parity or release acceptance.
+undo, XLSX/Office parity or release acceptance.
 
 ## Native table editor (A-FMT-1, FR-A14 step 1)
 
@@ -85,12 +91,15 @@ undo/formulas, XLSX/Office parity or release acceptance.
 `Limits`; the last column of a non-empty table stays, because CSV cannot write
 a zero-cell record). `editor::Editor` adds a cursor, a draft cell and typed
 columns: row 0 is the literal header, `Kind::Number` cells accept only
-`-?digits(.d{1,2})?` and are stored canonically (`12` becomes `12.00`).
+`-?digits(.d{1,2})?`, stored canonically (`12` becomes `12.00`), or a formula,
+stored as typed.
 Column kinds are app state only; the CSV file does not store them yet.
 Refusals (not a number, number too large, row/column/cell/text limit,
 last column) change nothing and are shown as `REFUSED: ...`.
-`editor::NATIVE_LIMITS` (256 rows, 16 columns, 32-byte cells, 32 KiB text)
-bounds the table inside the app's private 1 MiB arena.
+`editor::NATIVE_LIMITS` (256 rows, 16 columns, 256-byte cells, 64 KiB text)
+bounds the table inside the app's private 1 MiB arena. A file holds at most
+64 KiB with its separators, so a table that is full of text can be too large
+to save; the title then says so and the cells stay.
 
 Arrow keys move one cell. Home and End select the first and last column
 of the current row. Ctrl+arrows move to a table edge. Ctrl+Home and
@@ -108,6 +117,27 @@ combinations are ignored.
 While the table scrolls, the header row and the first column stay in view, so
 a value keeps its heading. With room for only one row of cells the heading gives
 way to the row of the cursor; with room for only one column, the first column does.
+
+### Formulas
+
+A cell that starts with `=` shows its result; the line above the grid, the cell
+editor and the file have the formula as typed. `Editor::input` says which cells
+calculate: in an opened file all cells below the header row, in the built-in
+table those of the number columns. The header row is always text. Every cell
+that is not a formula is drawn as typed, so `0012` stays `0012`.
+
+- Numbers are right-aligned and use a decimal comma, texts are left-aligned.
+  `~` marks a rounded number, as in the calculator. A number that is too wide
+  for the cell loses decimals and gets `~`; if its whole part does not fit, the
+  cell is filled with `#`.
+- An error shows `#ERROR` (`#FOUT` in Dutch). For the selected cell the line
+  above the grid gives the reason, after the address of the cell where the
+  error arises if that is another cell, and then as much of the formula as fits.
+- If memory runs out, every cell shows its own text and the line says
+  `OUT OF MEMORY`, until the table or the view changes.
+- Results are calculated for the cells in view and kept until the table or the
+  view changes. Inserting or deleting rows and columns does not change the
+  references in formulas.
 
 `render::Frame` draws the table with the project's 5x7 font (read back from
 `ui_core::Canvas`); `document_view::View` puts the title of an open file

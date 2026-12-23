@@ -32,8 +32,11 @@ const ARENA_BYTES: usize = 1024 * 1024;
 #[global_allocator]
 static ALLOCATOR: UserAllocator = UserAllocator::new();
 // shortcut: fixed private BSS arena because this profile has no heap-growth
-// syscall; it holds three document buffers, two tables within NATIVE_LIMITS
-// and one export. Move to heap_grow when the profile has it.
+// syscall. The most is in use when a new version of the largest file is read:
+// three document buffers (192 KiB) and two tables with their results in view
+// (263 KiB each) make 718 KiB. Calculating (at most 248 KiB) or an export (at
+// most 384 KiB while it grows) comes on top of one table, never both at once.
+// tests/document.rs measures this. Move to heap_grow when the profile has it.
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 
 core::arch::global_asm!(
