@@ -537,6 +537,14 @@ fn run() -> ! {
         // expiry need fresh samples as IPC can yield to another process.
         let turn_now = tick();
         lock_if_idle!(turn_now);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut app_pointer_capture, &mut app_pointer_hover],
+                queues,
+                &mut clipboard,
+            )
+            .unwrap_or_else(|_| fail(23));
         scene.shell.set_time(turn_now);
         // Sign-in counts in milliseconds: its waits, and the end of a request
         // without an answer. A tick is 10 ms.

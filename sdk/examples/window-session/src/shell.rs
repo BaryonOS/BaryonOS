@@ -1811,7 +1811,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Leave an extra gap before Back when fewer than three profiles are present.
         (128 + 56 * (self.user_rows() as i32 + 1)).min(336)
     }
-    fn entry_page(&self) -> bool {
+    pub(crate) fn entry_page(&self) -> bool {
         matches!(self.page, Page::Lock | Page::Users | Page::Auth)
     }
     fn lock_font(width: u32, height: u32, scale: u32) -> Font {
