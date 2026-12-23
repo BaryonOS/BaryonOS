@@ -431,9 +431,9 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
         let from = host.borrow().requests.len();
         ui.begin_history().unwrap();
         assert_eq!(ui.view().screen, Screen::History);
-        assert_eq!(ui.view().workspace.preview(), Some("two secret"));
+        assert_eq!(ui.view().proposed, Some("two secret"));
         ui.select_history(2).unwrap();
-        assert_eq!(ui.view().workspace.preview(), Some("secret"));
+        assert_eq!(ui.view().proposed, Some("secret"));
 
         // Waiting paints nothing and changes nothing.
         act(ui, SemanticId::RestoreHistory);
@@ -486,6 +486,48 @@ fn an_older_version_comes_back_only_after_the_user_allowed_it() {
 }
 
 #[test]
+fn a_yes_for_a_file_that_changed_meanwhile_restores_nothing() {
+    shown(|ui, host| {
+        act(ui, SemanticId::Object(24));
+        ui.insert("two ").unwrap();
+        ui.save().unwrap();
+        finish(ui);
+        ui.begin_history().unwrap();
+        assert_eq!(ui.view().proposed, Some("secret"));
+        ui.restore_selected_history().unwrap();
+        assert_eq!(ui.view().status, Status::Asking);
+        // Another writer saves while the system asks, and then the user agrees.
+        {
+            let mut host = host.borrow_mut();
+            let stored = host.projects.stored.get_mut(&24).unwrap();
+            stored.older.insert(0, (2, b"two secret".to_vec()));
+            stored.text = b"newer".to_vec();
+            stored.revision = 3;
+        }
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "newer");
+        assert_eq!(ui.view().status, Status::ComparedAgain);
+        assert_eq!(ui.view().contents, Some("newer"));
+        assert_eq!(ui.view().proposed, Some("secret"));
+        // That yes counts for nothing now, and no notice makes a new question possible.
+        ui.clipboard_feedback(Status::ClipboardSelection).unwrap();
+        assert!(ui.restore_selected_history().is_err());
+        let asked = host.borrow().projects.question;
+        assert_ne!(asked.map(|q| q.1), Some(outcome::WAITING));
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "newer");
+        // Only a new choice leads to a new question.
+        ui.select_history(2).unwrap();
+        ui.restore_selected_history().unwrap();
+        assert_eq!(text(host, 24), "newer");
+        answer(host, outcome::ALLOWED);
+        ui.advance_question().unwrap();
+        assert_eq!(text(host, 24), "secret");
+    });
+}
+
+#[test]
 fn a_damaged_older_version_leaves_the_open_file_alone() {
     shown(|ui, host| {
         host.borrow_mut()
@@ -499,7 +541,7 @@ fn a_damaged_older_version_leaves_the_open_file_alone() {
         assert_eq!(ui.view().status, Status::PreviewUnavailable);
         assert!(ui.restore_selected_history().is_err());
         ui.select_history(2).unwrap();
-        assert_eq!(ui.view().workspace.preview(), Some("good"));
+        assert_eq!(ui.view().proposed, Some("good"));
         ui.restore_selected_history().unwrap();
         assert_eq!(ui.view().status, Status::Asking);
         // Leaving the screen gives the question up, and its message goes too.

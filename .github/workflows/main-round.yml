@@ -1,0 +1,41 @@
+name: Full test round on main
+
+# After a landing, main leaves out the tests the merge queue just passed on the same commit
+# (ADR-CI-MAIN-REPEATS-20261223). This round restarts them once a night on the newest main
+# commit, and by hand before a release on the release commit. A failure opens or updates one issue.
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full SHA of the main commit to test. Empty means the newest one.
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-round
+  cancel-in-progress: false
+
+jobs:
+  round:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Restart what was left out, wait for it and report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROUND_SHA: ${{ inputs.sha }}
+        run: python3 -B tools/main_repeat.py round
