@@ -1,0 +1,22 @@
+[package]
+name = "nieuw-os-installer-service"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.90"
+publish = false
+
+[workspace]
+members = ["."]
+resolver = "2"
+
+[dependencies]
+install-plan = { path = "../../../crates/install-plan" }
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+codegen-units = 1
+lto = false
