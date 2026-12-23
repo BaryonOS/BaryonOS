@@ -1657,7 +1657,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 move(width - 20, 50 * scale)
                 observe("default pointer outside the calculator", lambda raw: comp(raw).get("POINTER_ROLE") == 0)
                 grab = (calculator_body[0] + 128 * scale, calculator_body[1] - 22 * scale)
-                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale); button(False)
+                move(*grab); button(True); move(grab[0] - 160 * scale, grab[1] - 18 * scale)
+                observe("closed hand while the window moves", lambda raw: comp(raw).get("POINTER_ROLE") == 20)
+                button(False)
                 moved_body = (calculator_body[0] - 160 * scale, calculator_body[1] - 18 * scale,
                               calculator_body[2], calculator_body[3])
                 wait("moved", lambda raw, s: comp(raw).get("MOVES", 0) > 0,
