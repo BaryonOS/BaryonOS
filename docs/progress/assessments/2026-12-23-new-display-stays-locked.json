@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "bc2123a2c4a946e904bc773f75bedb36e89a0866",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/locked-display-fails",
+  "task": "The lock test also covers a display that replaces a failed one",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Host test only. With a sign-in service no order of a few steps, and no longer series, opens the new display without the password, also not the message of init that the session is open. Without a sign-in service nothing opens it before that message. A native trial with a sign-in service waits until the native display has one."
+}
