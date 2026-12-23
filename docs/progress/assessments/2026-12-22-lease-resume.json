@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "65cf0b94b888363d50c7163c7fb98235908e16b5",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/lease-resume",
+  "task": "Let a replacement of the network service ask for its previous address (#697)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A replacement of the network service asks for the address of the service before it, without a new search and without the random start delay. Five native recovery cases check the messages of the guest in a capture. The conflict probe stays, so the address is in use again after about five seconds. Physical devices and the five second target are open, so no criterion is met by this."
+}

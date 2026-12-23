@@ -49,6 +49,11 @@ starts again with exclusively app bits. Rebind requires all three current
 service notifications in that phase. ACK7 and ACK8 apply exclusively in their own phase;
 old READY notifications cannot open the rebind gate.
 
+An ended network service is replaced through the same call with phase `a2=2`,
+without the group. The kernel holds the fixed service table and the limits for
+services and group; see
+[ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md).
+
 The kernel contains only the bounded process/manifest mechanics, no rendering,
 input focus policy or font parser. Partial initialization, wrong caller,
 living old service, stale process capability, endpoint/frame shortage and wrong

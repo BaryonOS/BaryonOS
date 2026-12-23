@@ -77,6 +77,16 @@
       "source": "a4fe6526",
       "status": "ai-verified"
     },
+    "language.offer": {
+      "text": "Diese Seite auf Deutsch ansehen",
+      "source": "69c6d860",
+      "status": "ai-verified"
+    },
+    "language.close": {
+      "text": "Schließen",
+      "source": "7d9eb7ac",
+      "status": "ai-verified"
+    },
     "translation.method": {
       "text": "Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.",
       "source": "292d9670",
