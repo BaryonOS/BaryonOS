@@ -397,6 +397,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     query_len: usize,
     caret: usize,
     keyboard: Option<Layout>,
+    /// The button went down on the on-screen keyboard for an app.
+    on_board: bool,
     /// The app that the on-screen keyboard can type into.
     front: Option<usize>,
     upper: bool,
@@ -508,6 +510,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             query_len: 0,
             caret: 0,
             keyboard: None,
+            on_board: false,
             front: None,
             upper: false,
             pressed_key: None,
@@ -3055,13 +3058,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return self.wished(request);
         }
         if down {
+            self.on_board = false;
             // Without a board only `pointed` ends it.
             if let Some(board) = self.keyboard(width, height, scale) {
+                self.on_board = board.is_for_app() && board.bounds().contains(x as i32, y as i32);
                 self.on_letter = board
                     .keys()
                     .find(|(key, r)| {
-                        board.is_quiet()
-                            && matches!(key, Key::Text(_))
+                        (board.is_private() && matches!(key, Key::Text(_))
+                            || board.is_for_app() && key.physical().is_some())
                             && r.contains(x as i32, y as i32)
                     })
                     .map(|(_, letter)| (letter, board.bounds()));
@@ -3107,6 +3112,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 return Effect::take(false, Command::None);
             }
         }
+        if self.on_board && !down {
+            // What began on the board ends here, also when it is gone or left behind.
+            self.on_board = held;
+            return Effect::take(false, Command::None);
+        }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
                 // The status band and Orbit clock open the Alt+N panel
@@ -3134,6 +3144,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     if self.front.is_none() {
                         self.open(Page::Search);
                     }
+                    self.upper = false;
                     self.keyboard = Some(Layout::Abc);
                 } else if hit(orbit.desktop) {
                     self.toggle_desktop();
@@ -3294,7 +3305,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     /// Closes the board over the desktop. `false` when there is none.
     pub(crate) fn close_app_board(&mut self) -> bool {
-        self.page == Page::Desktop && self.keyboard.take().is_some()
+        let open = self.page == Page::Desktop && self.keyboard.take().is_some();
+        if open {
+            // A key that is still pressed goes too, so Backspace cannot repeat on.
+            self.cancel_pointer();
+        }
+        open
     }
 
     // The fields of the compositor consume these keys, or the app in front gets one

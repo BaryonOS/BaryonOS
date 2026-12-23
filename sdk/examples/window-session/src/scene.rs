@@ -994,7 +994,8 @@ impl Scene {
         self.overlay_is_open()
             || self.desktop_control_at(x, y)
             || self.switcher_owns_pointer()
-            || ((self.overlay_pointer || self.drag.is_some()) && !self.shell.blocks_apps())
+            || ((self.overlay_pointer || self.drag.is_some() || self.sizing_is_active())
+                && !self.shell.blocks_apps())
     }
 
     pub fn switcher_selected(&self) -> Option<usize> {
@@ -1345,6 +1346,7 @@ impl Scene {
         // shortcuts or the native shutdown/fault routes owned by the outer loop.
         if matches!(key.action, KeyAction::Press | KeyAction::Repeat) && trusted_shell_key(key) {
             self.close_overlays(damage);
+            self.shell.close_app_board();
             return Ok(false);
         }
         let index = key.key as usize;

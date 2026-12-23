@@ -4,12 +4,13 @@ use nieuw_os_input_core::{
     wire::{Operation, Request},
     CancelReason, Event,
 };
+use nieuw_os_surface_protocol::RESIZE_EPOCH;
 use nieuw_os_window_session::{
     apps::MAX_APPS,
     clipboard::Broker,
     input::Queue,
     keyboard::{Key, Keyboard},
-    scene::{sem1, AckDecision, Damage, Scene},
+    scene::{sem1, AckDecision, Damage, Scene, MAX_PIXELS},
     shell::{Command, Page},
 };
 use ui_core::{
@@ -35,6 +36,10 @@ struct Desk {
     clipboard: Broker,
     held: bool,
     ids: [u64; 2],
+    now: u64,
+    backing: Vec<u32>,
+    /// The apps that got a mouse event, in order.
+    heard: Vec<usize>,
 }
 impl Desk {
     fn new((width, height, scale): (u32, u32, u32)) -> Self {
@@ -49,13 +54,16 @@ impl Desk {
             clipboard: Broker::new(),
             held: false,
             ids: [0; 2],
+            now: 1,
+            backing: vec![0; MAX_PIXELS],
+            heard: Vec::new(),
         }
     }
     fn event(&mut self, event: Event) -> Command {
         let decision = self
             .scene
             .accept_acknowledged_input(
-                1,
+                self.now,
                 Some(event),
                 &mut self.damage,
                 [&mut self.capture, &mut self.hover],
@@ -66,19 +74,28 @@ impl Desk {
         let AckDecision::Forward(event) = decision else {
             return Command::None;
         };
+        if let Event::Mouse { x, y, .. } = event {
+            self.scene.update_pointer(x, y, &mut self.damage);
+        }
         let (w, h, s) = (self.scene.width, self.scene.height, self.scene.scale);
         let effect = match event {
             Event::Key(key) if self.scene.palette_key(key, &mut self.damage).unwrap() => {
                 return Command::None
             }
             Event::Key(key) => self.scene.shell.key(key, w, h, s),
-            Event::Mouse { x, y, .. } if self.scene.veld_owns_pointer(x, y) => {
-                return Command::None
+            Event::Mouse { input, x, y } if self.scene.veld_owns_pointer(x, y) => {
+                self.scene_mouse(input, x, y);
+                self.settle();
+                return Command::None;
             }
             Event::Mouse { input, x, y } => {
                 let left = input.buttons.left();
                 let down = left && input.changed.left();
-                self.scene.shell.mouse((x, y), down, left, w, h, s)
+                let effect = self.scene.shell.mouse((x, y), down, left, w, h, s);
+                if !effect.consumed {
+                    self.scene_mouse(input, x, y);
+                }
+                effect
             }
             _ => panic!(),
         };
@@ -87,6 +104,37 @@ impl Desk {
         }
         self.settle();
         effect.command
+    }
+    fn scene_mouse(&mut self, input: MouseEvent, x: u32, y: u32) {
+        let left = input.buttons.left();
+        let down = left && input.changed.left();
+        self.heard
+            .extend(self.scene.mouse(x, y, down, left).unwrap());
+    }
+    /// The app side of every change that is asked: it draws and finishes at once.
+    fn follow(&mut self) {
+        for _ in 0..4 {
+            if self.ask().is_some() {
+                self.bind();
+                self.scene.finish_size(self.scene.focused, &mut self.damage);
+            }
+            self.now += 1;
+            self.settle();
+        }
+    }
+    fn ask(&mut self) -> Option<[u8; 6]> {
+        self.scene.compact(&mut self.backing);
+        let asked = self.scene.take_size_request(|_| true);
+        asked.map(|message| message[..].try_into().unwrap())
+    }
+    fn bind(&mut self) {
+        let index = self.scene.focused;
+        let epoch = self.scene.windows[index].geometry.epoch + RESIZE_EPOCH;
+        self.scene.bind_size(index, epoch).unwrap();
+    }
+    fn click(&mut self, key: Key) {
+        let at = self.cap(key);
+        self.tap(at);
     }
     fn settle(&mut self) {
         let held = self.capture.is_some();
@@ -302,6 +350,8 @@ fn the_board_stays_out_of_the_log_and_the_app_under_it_hears_nothing() {
     desk.open();
     for key in [Key::Text('a'), Key::Text('p'), Key::Backspace] {
         let at = desk.cap(key);
+        desk.pointer(at, false);
+        assert_eq!(desk.scene.reported_pointer(0), [0; 3]);
         desk.pointer(at, true);
         assert_eq!(desk.scene.reported_pointer(1), [0; 3]);
         let bounds = desk.scene.shell.pressed_key_bounds(1280, 720, 1);
@@ -362,4 +412,186 @@ fn the_semantics_name_the_board_and_not_the_dock_under_it() {
         let enter = nodes[..count].iter().find(|n| n.id == sem1::KEY + 9);
         assert_eq!(enter.unwrap().label, "Enter");
     }
+}
+
+#[test]
+fn a_held_backspace_ends_with_the_board() {
+    // F3 is a key of the desktop itself and takes another path.
+    for key in [PhysicalKey::A, PhysicalKey::Escape, PhysicalKey::F3] {
+        let mut desk = Desk::new(SIZES[1]);
+        desk.open();
+        let at = desk.cap(Key::Backspace);
+        desk.pointer(at, true);
+        assert!(!desk.scene.shell.repeat_backspace(1));
+        desk.physical(key, Default::default());
+        assert!(desk.board().is_none());
+        let repeats = |desk: &mut Desk| (2..5000).any(|t| desk.scene.shell.repeat_backspace(t));
+        assert!(!repeats(&mut desk), "{key:?} with the button down");
+        desk.pointer(at, false);
+        assert!(!repeats(&mut desk), "{key:?} with the button up");
+    }
+}
+
+#[test]
+fn an_edge_dragged_over_the_board_ends_with_the_button() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.scene.select(1).unwrap();
+    desk.open();
+    let board = desk.board().unwrap().bounds();
+    let frame = desk.scene.frame(1);
+    let at = (frame.x as u32 + 1, frame.y as u32 + 60);
+    assert!((at.1 as i32) < board.y);
+    let before = desk.scene.coming_body(1);
+    desk.scene.mouse(at.0, at.1, true, true).unwrap();
+    let on = (at.0 - 40, board.y as u32 + 20);
+    assert!(desk.scene.veld_owns_pointer(on.0, on.1));
+    desk.scene.mouse(on.0, on.1, false, false).unwrap();
+    // The button is up; a plain move elsewhere sizes nothing.
+    assert!(!desk.scene.veld_owns_pointer(on.0, on.1));
+    desk.scene.mouse(700, 200, false, false).unwrap();
+    assert_eq!(desk.scene.coming_body(1).width, before.width + 40);
+}
+
+#[test]
+fn a_window_goes_back_at_whatever_moment_the_board_closes() {
+    for full in [false, true] {
+        for moment in 0..4 {
+            let mut desk = Desk::new(SIZES[1]);
+            desk.scene.select(0).unwrap();
+            let own = desk.scene.windows[0].body;
+            let maximize = |desk: &mut Desk| {
+                let at = desk.scene.maximize_button(0);
+                desk.tap(at);
+                desk.follow();
+            };
+            if full {
+                maximize(&mut desk);
+            }
+            let before = desk.scene.windows[0].body;
+            assert_eq!(before == own, !full);
+            desk.open();
+            // The app has heard nothing, was asked, draws, or is ready.
+            if moment > 0 {
+                desk.ask().unwrap();
+            }
+            if moment > 1 {
+                desk.bind();
+            }
+            if moment > 2 {
+                desk.scene.finish_size(0, &mut desk.damage);
+            }
+            desk.click(Key::Hide);
+            if moment == 1 {
+                desk.bind();
+            }
+            if matches!(moment, 1 | 2) {
+                desk.settle();
+                desk.scene.finish_size(0, &mut desk.damage);
+            }
+            desk.settle();
+            desk.follow();
+            assert_eq!(desk.scene.windows[0].body, before, "{full} {moment}");
+            maximize(&mut desk);
+            assert_eq!(desk.scene.windows[0].body == own, full, "{moment}");
+        }
+    }
+}
+
+#[test]
+fn a_refused_way_back_is_asked_again_after_the_next_input() {
+    let mut desk = Desk::new(SIZES[1]);
+    let front = desk.scene.focused;
+    let before = desk.scene.windows[front].body;
+    desk.open();
+    desk.follow();
+    assert_ne!(desk.scene.windows[front].body, before);
+    desk.click(Key::Hide);
+    desk.ask().unwrap();
+    desk.scene.refuse_size(front);
+    // Not every turn: init would refuse for as long as it stops the session.
+    desk.settle();
+    assert_eq!(desk.ask(), None);
+    desk.now += 1;
+    desk.physical(PhysicalKey::LeftShift, Default::default());
+    desk.follow();
+    assert_eq!(desk.scene.windows[front].body, before);
+}
+
+#[test]
+fn maximizing_above_the_board_remembers_the_own_size() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.scene.select(0).unwrap();
+    let before = desk.scene.windows[0].body;
+    desk.open();
+    desk.follow();
+    let at = desk.scene.maximize_button(0);
+    desk.tap(at);
+    desk.follow();
+    desk.click(Key::Hide);
+    desk.follow();
+    assert!(desk.scene.windows[0].body.width > before.width);
+    let at = desk.scene.maximize_button(0);
+    desk.tap(at);
+    desk.follow();
+    assert_eq!(desk.scene.windows[0].body, before);
+}
+
+#[test]
+fn a_press_that_began_on_the_board_never_reaches_an_app() {
+    for escape in [false, true] {
+        let mut desk = Desk::new(SIZES[1]);
+        desk.open();
+        desk.follow();
+        let front = desk.scene.windows[desk.scene.focused].body;
+        let inside = Rect::new(front.x + 40, front.y + 60, 2, 2);
+        let a = desk.cap(Key::Text('a'));
+        desk.pointer(a, true);
+        if escape {
+            desk.physical(PhysicalKey::Escape, Default::default());
+        }
+        for _ in 0..3 {
+            desk.pointer(inside, true);
+        }
+        assert_eq!(desk.pointer(inside, false), Command::None);
+        assert!(desk.heard.is_empty(), "{escape}");
+        // The next press is the app's own.
+        desk.tap(inside);
+        assert_eq!(desk.heard, [desk.scene.focused; 2]);
+    }
+}
+
+#[test]
+fn the_log_stays_quiet_after_any_key_when_the_board_closes() {
+    for key in [Key::Text('a'), Key::Search, Key::Backspace, Key::Left] {
+        let mut desk = Desk::new(SIZES[1]);
+        desk.open();
+        desk.click(key);
+        desk.physical(PhysicalKey::LeftShift, Default::default());
+        assert!(desk.board().is_none());
+        assert_eq!(desk.scene.reported_pointer(0), [0; 3], "{key:?}");
+    }
+}
+
+#[test]
+fn a_new_board_starts_with_small_letters() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    desk.click(Key::Shift);
+    desk.click(Key::Hide);
+    desk.open();
+    desk.cap(Key::Text('a'));
+}
+
+#[test]
+fn a_window_stays_put_while_its_close_button_is_pressed() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.scene.select(1).unwrap();
+    desk.open();
+    desk.follow();
+    let before = desk.scene.windows[0].body;
+    let close = desk.scene.close_button(0);
+    desk.pointer(close, true);
+    assert_eq!(desk.scene.focused, 0);
+    assert_eq!(desk.scene.coming_body(0), before);
+    assert_eq!(desk.scene.close_button(0), close);
 }

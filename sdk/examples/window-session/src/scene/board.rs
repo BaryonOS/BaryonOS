@@ -32,7 +32,8 @@ impl Scene {
             self.board = board;
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
-        if !held && self.drag.is_none() && !self.sizing_is_active() {
+        let pressed = self.drag.is_some() || self.sizing_is_active() || self.close_press.is_some();
+        if !held && !pressed {
             self.keep_above(front.zip(board), damage);
         }
     }

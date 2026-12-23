@@ -296,7 +296,7 @@ taskbar opens the board over the taskbar, for that app. Without one it opens Sea
 - The board has the 95 characters, Backspace, Left, Right and Enter. It has no Super,
   Alt, Control, Tab or Escape, so it cannot give a system key to an app.
 - A press on the board does not change which app is in front, and no app hears the
-  pointer over it. When another app comes to the front while a key is pressed, the
+  pointer over it, nor the rest of a press that began on it. When another app comes to the front while a key is pressed, the
   release types nothing. The board closes under a lock, a sign-in, a question, a menu
   or the window switcher, and when no app is in front.
 - When the queue of the app has no room for the press and the release together, the
@@ -308,7 +308,7 @@ taskbar opens the board over the taskbar, for that app. Without one it opens Sea
   person moved or sized it. An app with one size only moves up. On a screen of
   800 by 500 the board can cover the lower part of a window.
 - Any physical key closes the board. Escape does nothing else then; every other key
-  still reaches the app.
+  does what it does without the board.
 
 It does not open by itself in a text field yet. Host tests cover these rules, and the
 workspace check types into the calculator in QEMU by pointer alone.
