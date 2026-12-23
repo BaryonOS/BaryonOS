@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """B04 TEST policy ingress, native: the `policy-ingress-test` loader takes its
 signer table from a root-signed `\\policy.bin` on the ESP (synthetic TEST
-root) and decides it against the stored policy anchor `NieuwOsPolicyAnchor`
+root) and decides it against the stored policy anchor `BaryonOsPolicyAnchor`
 (version + body digest): without an anchor only the pinned bootstrap policy
 v1; an older version, a same-version different body, or a newer version that
 is not a `validate_successor` transition from the anchored predecessor
@@ -38,7 +38,7 @@ import update_disk as disk
 OUT = BUILD / "run" / "policy-ingress"
 TIMEOUT = 300
 LOADER = "policy-ingress-test"
-POLICY_ANCHOR_NAME = "NieuwOsPolicyAnchor\0".encode("utf-16-le")
+POLICY_ANCHOR_NAME = "BaryonOsPolicyAnchor\0".encode("utf-16-le")
 SIGNATURES = 64 + 3309  # Ed25519 + ML-DSA-65 envelope tail
 MAX_FILE_SIZE = 32 * 1024 * 1024  # elf_loader_core::MAX_FILE_SIZE, the loader's file buffer
 RUNTIME_ACCESS = 0x4  # EFI_VARIABLE_RUNTIME_ACCESS
