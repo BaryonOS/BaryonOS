@@ -891,6 +891,98 @@ fn tpm_error_is_exposed_without_success_normalization_or_retry() {
     assert_eq!(s.borrow().writes(Register::Start, 1), 1);
     assert_eq!(t.phase(), Phase::Ready);
 }
+/// The whole buffer once after Ready, then only what a command or an answer used.
+#[test]
+fn a_wipe_covers_what_was_used_and_no_more() {
+    let written = |s: &Rc<RefCell<State>>| -> usize {
+        let mut s = s.borrow_mut();
+        let trace = core::mem::take(&mut s.trace);
+        let sizes = trace.iter().map(|access| match access {
+            Access::WriteBuffer(_, size) => *size,
+            _ => 0,
+        });
+        sizes.sum()
+    };
+    let (mut t, s) = model();
+    ready(&mut t);
+    let mut b = [0; 128];
+    let mut whole = BUFFER_SIZE;
+    // An answer that is shorter than its command, and one that is longer.
+    let property = [&[0, 0, 0, 0, 6, 0, 0, 0, 1][..], &[0, 0, 1, 0, 0, 0, 0, 7]].concat();
+    let long = header(codec::NO_SESSIONS, 10 + property.len() as u32, 0);
+    for (now, request, answer) in [
+        (3, Request::Startup(Startup::Clear), empty()),
+        (
+            5,
+            Request::Properties {
+                first: 0x100,
+                count: 1,
+            },
+            [long, property].concat(),
+        ),
+    ] {
+        let command = codec::encode(request, &mut b).unwrap();
+        let (sent, used) = (
+            command.bytes().len(),
+            command.bytes().len().max(answer.len()),
+        );
+        s.borrow_mut().auto_response = Some(answer);
+        written(&s);
+        let id = t.execute(&command, now, 20, 5).unwrap();
+        assert_eq!(written(&s), whole + sent);
+        whole = 0;
+        assert!(matches!(t.poll(id, now + 1), Ok(Poll::Complete(_))));
+        assert_eq!(written(&s), used);
+        assert!(s.borrow().buffer.iter().all(|x| *x == 0));
+    }
+    // The length of an answer that came too late is not read.
+    let id = t.execute(&startup(&mut b), 7, 8, 5).unwrap();
+    s.borrow_mut().complete(&[0xee; 500]);
+    written(&s);
+    assert_eq!(t.poll(id, 8).unwrap_err().fault, Fault::Timeout);
+    assert_eq!(written(&s), BUFFER_SIZE);
+    assert!(s.borrow().buffer.iter().all(|x| *x == 0));
+    t.release(9, 30).unwrap();
+    assert_eq!(written(&s), 0);
+}
+#[test]
+fn quarantine_wipes_the_buffer_once_when_no_command_can_run() {
+    // A malformed answer: Start is clear.
+    let (mut t, s) = model();
+    ready(&mut t);
+    let mut b = [0; 128];
+    s.borrow_mut().auto_response =
+        Some([header(codec::NO_SESSIONS, 9, 0), vec![0xee; 90]].concat());
+    let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+    let writes = s.borrow().buffer_writes();
+    assert_eq!(t.poll(id, 4).unwrap_err().fault, Fault::Protocol);
+    assert!(t.is_quarantined());
+    assert!(s.borrow().buffer.iter().all(|x| *x == 0));
+    assert_eq!(
+        s.borrow().buffer_writes(),
+        writes + BUFFER_SIZE.div_ceil(128)
+    );
+    assert!(matches!(s.borrow().trace.last(), Some(Access::Quarantine)));
+
+    // A command still runs: the TPM can still read and write the buffer.
+    let (mut t, s) = model();
+    ready(&mut t);
+    let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+    let writes = s.borrow().buffer_writes();
+    assert_eq!(t.poll(id, 2).unwrap_err().fault, Fault::Clock);
+    assert_eq!(s.borrow().buffer_writes(), writes);
+
+    // Another locality took over: its buffer is not written.
+    let (mut t, s) = model();
+    ready(&mut t);
+    let id = t.execute(&startup(&mut b), 3, 20, 5).unwrap();
+    s.borrow_mut().set(Register::Start, 0);
+    s.borrow_mut().set(Register::LocalityState, 0x80);
+    s.borrow_mut().set(Register::LocalityStatus, 0);
+    let writes = s.borrow().buffer_writes();
+    assert_eq!(t.poll(id, 4).unwrap_err().fault, Fault::Locality);
+    assert_eq!(s.borrow().buffer_writes(), writes);
+}
 // B02 box 2 slice 1: the kernel anchor fixture keeps serving after a TPM RC
 // (an undefined anchor index answers NV_ReadPublic with one) and must still be
 // able to release the locality and detach afterwards.

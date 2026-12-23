@@ -56,6 +56,15 @@ compile_error!("test-window-session-net-settings-fault is a TEST profile, never 
     feature = "native-window-session-apps"
 ))]
 compile_error!("test-window-session-projects is a TEST profile, never a product image");
+// Same rule: it grants the enrolment right and enrols with public entropy.
+#[cfg(all(
+    feature = "test-window-session-auth-tpm",
+    any(
+        feature = "native-window-session-net",
+        feature = "native-window-session-apps"
+    )
+))]
+compile_error!("test-window-session-auth-tpm is a TEST profile, never a product image");
 // m2_legacy never compiles m2/m3.rs, so this guard must live at the crate root.
 #[cfg(all(feature = "native-smp-legacy", feature = "test-session-principal"))]
 compile_error!("test-session-principal exists only in the current m2 kernel");
