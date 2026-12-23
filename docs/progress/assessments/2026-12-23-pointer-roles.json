@@ -9,5 +9,5 @@
     "U04"
   ],
   "previous_score": 49,
-  "summary": "49/100 unchanged. The compositor drew the arrow over all of its own parts. It now shows an I-beam over the text fields of Search, Settings and the sign-in, a closed hand while a window is moved, and a wait while a sign-in is checked or the desktop is prepared. Host tests only so far. Windows have no resizable edges yet, so no resize pointer is shown."
+  "summary": "49/100 unchanged. The compositor drew the arrow over all of its own parts. It now shows an I-beam over the text fields of Search, Settings and the sign-in, a closed hand while a window is moved, and a wait while a sign-in is checked, while the desktop is prepared and over an app that takes no input. The native window route saw the closed hand; the rest has host tests only. Windows have no resizable edges yet, so no resize pointer is shown."
 }
