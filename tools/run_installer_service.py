@@ -2,8 +2,8 @@
 """The installer process on virtual disks (issue #1623), with the keys of a person.
 
 The machine starts from a signed installation medium beside one other disk. The keys choose
-that disk and agree. An empty disk must afterwards hold exactly the installed layout, and the
-machine must start from it alone. A disk that is in use, has content somewhere, or is too small
+that disk, agree and restart. An empty disk must afterwards hold exactly the installed layout,
+and the machine must start from it alone. A disk that is in use, has content somewhere, or is too small
 must keep every byte. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
 same keys must then complete the installation, or the disk must already be complete.
@@ -30,6 +30,8 @@ SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose a drive, the first drive, then Install, which needs a second on the screen.
 KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
+# The end of an installation offers a restart. The medium is still there, so it starts again.
+RESTART = ("tab", "ret")
 PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may end, in an installation or in the start after it.
@@ -40,7 +42,6 @@ DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3,
 LATER = {"step": DONE[3].encode(), "done": DONE[-1].encode()}
 # Every process of the session reported, and the new volume served the settings.
 DESKTOP = {b"WINDOW:INITMASK:%020d" % 31, b"WINDOW:SETTINGS:SERVED:%020d" % 1}
-CUTS = 8
 
 
 class Person(net.RelinkFault):
@@ -59,12 +60,15 @@ class Person(net.RelinkFault):
         if time.monotonic() < self.next or "end" in taken:
             return
         pressed = sum("key" in action for action in self.actions)
+        keys = KEYS + RESTART if "done" in taken else KEYS
         self.next = time.monotonic() + PAUSE_S
-        if pressed == len(KEYS):
-            self.picture("end")
+        if pressed == len(keys):
+            # An installation that still runs has more keys to come.
+            if DONE[0].encode() not in serial or b"INSTALLER:STOPPED:" in serial:
+                self.picture("end")
             return
-        self.picture(f"before-{pressed}", key=KEYS[pressed])
-        self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": KEYS[pressed]}], "hold-time": 50})
+        self.picture(f"before-{pressed}", key=keys[pressed])
+        self.qmp.command("send-key", {"keys": [{"type": "qcode", "data": keys[pressed]}], "hold-time": 50})
 
     def picture(self, name, **more):
         self.qmp.command("screendump", {"filename": f"{name}.ppm"})
@@ -91,7 +95,7 @@ def desktop(serial: bytes) -> bool:
 
 def installed(_case, serial, _evidence):
     found = steps(serial)
-    return found == [*START, *DONE], f"the installation reported {found}"
+    return found == [*START, *DONE, *START], f"the installation reported {found}"
 
 
 def refused(_case, serial, evidence):
@@ -101,10 +105,9 @@ def refused(_case, serial, evidence):
 
 
 def stopped(_case, serial, evidence):
-    """The installer may read the disk after the consent, but gets no further."""
+    """The reading of the whole disk before the first write found content of its own."""
     found = steps(serial)
-    passed = found in (START, [*START, *DONE[:1]], [*START, *DONE[:2]])
-    return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
+    return found == [*START, *DONE[:2], f"INSTALLER:STOPPED:{5:020d}"] and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
 def either(case, serial, evidence):
@@ -134,7 +137,7 @@ class Bench:
     def start(self, name: str, check, *, with_medium: bool = True, log: bool = False) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name."""
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
-                   "-serial", "file:serial.txt", "-no-reboot", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
+                   "-serial", "file:serial.txt", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
                    "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                    "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                    "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
@@ -199,7 +202,7 @@ def cut(log: Path, requests: list, upto: int, target: Path) -> None:
 
 
 def moments(requests: list) -> list[int]:
-    """In the middle of evenly spread groups of writes between two flushes, always with the first and the last."""
+    """In the middle of each group of writes between two flushes, and early and late in the longest group."""
     groups, begin = [], 0
     for i, request in enumerate(requests):
         if request[2]:
@@ -208,8 +211,9 @@ def moments(requests: list) -> list[int]:
             begin = i + 1
     if len(groups) < 2:
         raise ValueError("the installation did not flush between its steps")
-    chosen = sorted({round(n * (len(groups) - 1) / (CUTS - 1)) for n in range(CUTS)})
-    return [(groups[n][0] + groups[n][1] + 1) // 2 for n in chosen]
+    begin, end = max(groups, key=lambda group: group[1] - group[0])
+    return sorted({*((first + last + 1) // 2 for first, last in groups),
+                   begin + (end - begin) // 10, end - (end - begin) // 10})
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
