@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""The signed desktop from one partitioned disk, and beside disks that it must not take.
+
+Each case starts the machine with its own new disk files, saves a note, starts again and saves it
+once more. Only the volume of the right disk may change, and only inside its data partition; without
+a usable disk no byte may change. A refused layout must give its own reason. First run
+`tools/run_signed_desktop.py --case release` on the same source."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import shutil
+import struct
+import subprocess
+import sys
+import time
+import uuid
+import zlib
+from pathlib import Path
+
+import hw_inventory_image as esp_image
+import install_disk
+import run_materiaal_cold as cold
+import run_materiaal_preview as preview
+import run_product_boot as rpb
+import run_signed_desktop as desktop
+import volume_disk
+from common import environment, firmware, source_hash
+from evidence_paths import report_error
+from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
+from soak_check import soak_check
+
+OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
+SCOPE = volume_disk.scope_for(desktop.FEATURE)
+VOLUME_SLOT = 5  # the PCI device that the kernel uses for its volume
+KERNEL_LINES = ("DISK:", "BOOT:FAIL", "WINDOW:CASE", "WINDOW:FAIL", "POWER:S5:WRITE")
+
+
+def retable(path: Path, change) -> None:
+    """Rewrite both copies of the table with valid checksums after `change(rows)`."""
+    raw = bytearray(path.read_bytes())
+    total = len(raw) // SECTOR
+    entry = struct.Struct("<16s16sQQQ72s")
+    rows = [list(entry.unpack_from(raw, 2 * SECTOR + at * entry.size)) for at in range(4)]
+    change(rows)
+    entries = b"".join(entry.pack(*row) for row in rows).ljust(TABLE * SECTOR, b"\0")
+    for head, table in ((1, 2), (total - 1, total - 1 - TABLE)):
+        raw[table * SECTOR:(table + TABLE) * SECTOR] = entries
+        fields = list(struct.unpack_from(install_disk.HEADER, raw, head * SECTOR))
+        fields[3], fields[13] = 0, zlib.crc32(entries)
+        fields[3] = zlib.crc32(struct.pack(install_disk.HEADER, *fields))
+        struct.pack_into(install_disk.HEADER, raw, head * SECTOR, *fields)
+    path.write_bytes(raw)
+
+
+def retype(index: int):
+    def change(rows):
+        rows[index][0] = OTHER_TYPE.bytes_le
+    return change
+
+
+def two_data(rows):
+    """The data partition cut in half: two of the same type."""
+    first, last = rows[2][2:4]
+    middle = (first + last) // 2 // install_disk.MIB * install_disk.MIB
+    rows[3] = [DATA_TYPE.bytes_le, uuid.uuid4().bytes_le, middle, last, 0, rows[2][5]]
+    rows[2][3] = middle - 1
+
+
+def data_over_store(rows):
+    rows[2][2] = rows[1][3] + 1 - install_disk.MIB
+
+
+def other_over_data(rows):
+    rows[3] = [OTHER_TYPE.bytes_le, uuid.uuid4().bytes_le, rows[2][2], rows[2][2] + install_disk.MIB - 1, 0, rows[2][5]]
+
+
+def boot_image() -> bytes:
+    return esp_image.build_image(rpb.OUT / "esp-desktop")
+
+
+def store_image() -> bytes:
+    return (rpb.OUT / "desktop-release/store.img").read_bytes()
+
+
+def installed(change=None):
+    def make(path: Path) -> tuple[int, int]:
+        install_disk.write(path, store_image(), boot_image(), SIZE)
+        data = install_disk.check(path, store_image())["data"]
+        if change:
+            retable(path, change)
+        return data
+    return make
+
+
+def without_firmware(path: Path) -> None:
+    """A copy whose first partition is no file system: the firmware lists the disk and cannot start from it."""
+    installed()(path)
+    first = install_disk.check(path, store_image())["firmware"][0]
+    with path.open("r+b") as file:
+        file.seek(first * SECTOR)
+        file.write(bytes(64 * SECTOR))
+
+
+def empty(path: Path) -> None:
+    """Zeroes: a volume service that reached this disk would format it."""
+    with path.open("xb") as file:
+        file.truncate(SIZE)
+
+
+def firmware_only(path: Path) -> None:
+    path.write_bytes(boot_image())
+
+
+def raw_store(path: Path) -> None:
+    path.write_bytes(store_image())
+
+
+def store_with_table(path: Path) -> None:
+    """A raw store disk on which a partitioning tool wrote both copies of a table later."""
+    raw = bytearray(store_image())
+    total = (len(raw) // SECTOR + 16384) // install_disk.MIB * install_disk.MIB
+    raw += bytes(total * SECTOR - len(raw))
+    raw[446:512] = struct.pack("<B3sB3sII", 0, b"\0\x02\0", 0xEE, b"\xff" * 3, 1, total - 1) + bytes(48) + b"\x55\xaa"
+    raw[2 * SECTOR:(2 + TABLE) * SECTOR] = bytes(TABLE * SECTOR)
+    for at, other, table in ((1, total - 1, 2), (total - 1, 1, total - 1 - TABLE)):
+        raw[at * SECTOR:(at + 1) * SECTOR] = struct.pack(
+            install_disk.HEADER, b"EFI PART", 0x10000, 92, 0, 0, at, other, 2 + TABLE, total - 2 - TABLE,
+            uuid.UUID(int=7).bytes_le, table, 128, 128, 0).ljust(SECTOR, b"\0")
+    path.write_bytes(raw)
+
+    def later(rows):
+        rows[0] = [OTHER_TYPE.bytes_le, uuid.uuid4().bytes_le, install_disk.STORE, install_disk.STORE + 4095, 0,
+                   "Later".encode("utf-16-le").ljust(72, b"\0")]
+    retable(path, later)
+
+
+def volume(path: Path) -> tuple[int, int]:
+    volume_disk.create_image(path, scope=SCOPE)
+    return 0, path.stat().st_size // SECTOR
+
+
+# Each drive: name, PCI device on bus 0, place in the boot order, maker. Then the reason that the
+# loader gives, the lines before the desktop, and the drive that a save may change.
+DISK = ("disk", VOLUME_SLOT, 1, installed())
+SPLIT = [("esp", 8, 0, firmware_only), ("store", 9, None, raw_store)]
+CAPTURED, REJECTED, MISMATCH = "DISK:CAPTURED", "DISK:REJECTED", "DISK:REJECTED:MISMATCH"
+
+
+def data_deleted(rows) -> None:
+    rows[2] = [bytes(16), bytes(16), 0, 0, 0, bytes(72)]
+
+
+def refused(change, reason: str):
+    return [("disk", VOLUME_SLOT, 0, installed(change))], reason, [REJECTED], None
+
+
+CASES = {
+    "one": ([DISK], "", [CAPTURED], "disk"),
+    "other-first": ([("other", 3, 0, empty), DISK], "", [CAPTURED], "disk"),
+    "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
+    "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
+    "swapped-first": ([("disk", 3, 1, installed()), ("other", VOLUME_SLOT, 0, empty)], "", [MISMATCH], None),
+    "copy-first": ([("other", 3, 0, without_firmware), DISK], "BOOT_DISK", [REJECTED], None),
+    "copy-boots": ([("other", 3, 0, installed()), DISK], "", [MISMATCH], None),
+    "copy-last": ([DISK, ("other", 9, None, installed())], "", [CAPTURED], "disk"),
+    "no-data": refused(retype(2), "DATA_COUNT"),
+    # The space is still there: this is no installation medium.
+    "data-deleted": refused(data_deleted, "DATA_COUNT"),
+    "two-data": refused(two_data, "DATA_COUNT"),
+    "store-type": refused(retype(1), "STORE_TYPE"),
+    # The loader finds no store, so it starts no kernel.
+    "data-over-store": ([("disk", VOLUME_SLOT, 0, installed(data_over_store))], "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
+    "other-over-data": refused(other_over_data, "DATA_COUNT"),
+    "bridge": ([("disk", "bridge", 0, installed())], "SLOT", [REJECTED], None),
+    # The tool also overwrote the first update slot, so the recovery image starts.
+    "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
+                         "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
+    "no-volume": (SPLIT, "", [], None),
+    "separate": ([("volume", VOLUME_SLOT, None, volume), *SPLIT], "", [], "volume"),
+}
+
+
+def verdict(case: str, boot: dict, text: bytes) -> list[str]:
+    """What is wrong with one boot. `boot` holds the lines, the acknowledged saves, the drives whose bytes
+    changed and the drives that QEMU counted a write for."""
+    drives, reason, marks, target = CASES[case]
+    stopped = reason == "NO_STORE"
+    ends = [] if stopped or not any(slot == VOLUME_SLOT for _, slot, *_ in drives) else \
+        ["WINDOW:CASE:PASS", "POWER:S5:WRITE"]
+    writes = [target] if target else []
+    expected = dict(
+        refusals=[f"BOOT:DISK:REJECTED:{reason}"] if reason and not stopped else [], kernel=marks + ends,
+        acks=[dict(count=1, object=0, length=len(text))] if target else [], changed=writes, written=writes,
+        status="shutdown" if ends else None)
+    if not reason:
+        expected["loader"] = desktop.CASES["release"][1]
+    return [f"{key}: {boot.get(key)}, expected {value}" for key, value in expected.items() if boot.get(key) != value]
+
+
+def stored(raw: bytes, data: tuple[int, int], before: bytes, previous: dict | None, text: bytes) -> dict:
+    """The note in the volume at `data`; every byte outside the volume is as before."""
+    start, used = data[0] * SECTOR, (4 + SCOPE) * SECTOR
+    if data[0]:  # A data partition: its first four sectors stay zero, and so does the rest.
+        if raw[:start + 4 * SECTOR] != before[:start + 4 * SECTOR] or raw[start + used:] != before[start + used:]:
+            raise ValueError("a byte outside the volume changed")
+        blank = volume_disk.empty_image_bytes(SCOPE)
+        raw = blank[:4 * SECTOR] + raw[start + 4 * SECTOR:start + used] + blank[used:]
+    state = soak_check(raw, previous, [dict(object=0, length=len(text), content_sum=volume_disk.fnv(text))], SCOPE)
+    if bytes.fromhex(state["objects"][0]["versions"][0]["content_hex"]) != text:
+        raise ValueError("the stored text differs")
+    return state
+
+
+class Machine:
+    """One start of QEMU, driven by the keyboard until it powers off."""
+
+    def __init__(self, process, serial: Path, control, deadline: float):
+        self.process, self.serial, self.control, self.deadline = process, serial, control, deadline
+
+    def lines(self) -> bytes:
+        return self.serial.read_bytes() if self.serial.exists() else b""
+
+    def kernel(self) -> bytes:
+        return desktop.split(self.lines())[1]
+
+    def pause(self, seconds: float) -> None:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if self.process.poll() is not None or time.monotonic() > self.deadline:
+                raise TimeoutError("QEMU ended or the deadline passed")
+            time.sleep(0.05)
+
+    def until(self, ready) -> None:
+        while not ready():
+            self.pause(0.1)
+
+    def keys(self, *codes: str) -> None:
+        self.control.command("send-key", dict(keys=[dict(type="qcode", data=code) for code in codes],
+                                              **{"hold-time": 30}))
+        self.pause(0.25)
+
+    def save(self, number: int) -> list[dict]:
+        """The first start writes a note; the second finds it by name and adds a letter."""
+        if number == 1:
+            self.keys("ret")
+            self.pause(1)
+        else:
+            self.keys("ctrl", "f")
+        for char in "baryon":
+            self.keys(char)
+        if number > 1:
+            self.pause(1)
+            self.keys("ret")
+            self.pause(1)
+            self.keys("end")
+            self.keys("x")
+        self.keys("ctrl", "s")
+        self.until(lambda: cold.product_acks(self.kernel()))
+        self.pause(1)
+        return cold.product_acks(self.kernel())
+
+
+@contextlib.contextmanager
+def started(directory: Path, number: int, drives, qemu: str, timeout: int, images=None, options=""):
+    """QEMU with these drives, ended at the latest when the block ends. `images` replaces the image of a drive,
+    `options` belong to the last drive."""
+    log = directory / f"serial-{number}.txt"
+    command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
+               "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
+               "-qmp", "stdio", "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2",
+               "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
+               "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
+               "-object", "rng-random,id=rng0,filename=/dev/urandom",
+               "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
+    for name, slot, order, _ in drives:
+        if slot == "bridge":
+            command += ["-device", "pcie-root-port,id=bridge,addr=0x9,chassis=1"]
+        place = "bus=bridge" if slot == "bridge" else f"addr={slot:#x}"
+        image = (images or {}).get(name, f"if=none,id={name},format=raw,cache=writeback,file={name}.img")
+        command += ["-drive", image,
+                    "-device", f"virtio-blk-pci,drive={name},id={name}blk,{place},disable-legacy=on,num-queues=1,"
+                    "queue-size=8" + ("" if order is None else f",bootindex={order}")]
+    command[-1] += options
+    with (directory / f"stderr-{number}.txt").open("xb") as stderr:
+        process = subprocess.Popen(command, cwd=directory, env=environment(), stdin=subprocess.PIPE,
+                                   stdout=subprocess.PIPE, stderr=stderr, bufsize=0)
+        try:
+            deadline = time.monotonic() + timeout
+            yield Machine(process, log, preview.QmpPipe(process, deadline), deadline)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+
+def written(machine: Machine, drives) -> list[str]:
+    counters = {entry.get("device"): entry["stats"] for entry in machine.control.command("query-blockstats")}
+    # A drive without a counter raises here: absence is no evidence of zero writes.
+    return [name for name, *_ in drives if any(counters[name][key] for key in COUNTERS)]
+
+
+def quit_now(machine: Machine) -> None:
+    machine.control.command("quit")
+    machine.process.wait(timeout=20)
+
+
+def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
+    """One start and power-off. Every wait has the same deadline."""
+    drives, reason, _, target = CASES[case]
+    before = {name: digest(directory / f"{name}.img") for name, *_ in drives}
+    result = dict(acks=[], status=None)
+    with started(directory, number, drives, qemu, timeout) as machine:
+        if reason == "NO_STORE":
+            machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
+        else:
+            machine.until(lambda: cold.product_ready(machine.kernel()))
+        machine.pause(5)  # Time for a write that must not come.
+        if target:
+            result["acks"] = machine.save(number)
+        if reason != "NO_STORE" and any(slot == VOLUME_SLOT for _, slot, *_ in drives):
+            machine.keys("f10")
+            machine.until(lambda: b"POWER:S5:WRITE" in machine.kernel() or b":FAIL" in machine.kernel())
+            machine.pause(1)
+            result["status"] = machine.control.command("query-status")["status"]
+        result["written"] = written(machine, drives)
+        quit_now(machine)
+    raw = (directory / f"serial-{number}.txt").read_bytes()
+    result["loader"] = desktop.split(raw)[0]
+    result["refusals"] = [line for line in result["loader"] if line.startswith("BOOT:DISK")]
+    result["kernel"] = [line.decode("ascii", "replace") for line in raw.replace(b"\r", b"").splitlines()
+                        if line.startswith(tuple(prefix.encode() for prefix in KERNEL_LINES))]
+    result["changed"] = [name for name in before if digest(directory / f"{name}.img") != before[name]]
+    return result
+
+
+def prepare(directory: Path, roms: tuple[Path, Path]) -> None:
+    """The firmware files that every start uses."""
+    for source, name in zip((firmware()[0], *roms, rpb.OUT / "desktop-release/OVMF_VARS.fd"),
+                            ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom", "OVMF_VARS.fd")):
+        shutil.copyfile(source, directory / name)
+
+
+def run(case: str, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int, report: dict) -> None:
+    drives, _, _, target = CASES[case]
+    prepare(directory, roms)
+    data = {name: make(directory / f"{name}.img") for name, _, _, make in drives}
+    before = (directory / f"{target}.img").read_bytes() if target else b""
+    state = None
+    for number, text in enumerate((b"baryon", b"baryonx") if target else (b"",), 1):
+        result = report[f"boot{number}"] = boot(directory, number, case, qemu, timeout)
+        if problems := verdict(case, result, text):
+            raise ValueError(f"start {number}: {'; '.join(problems)}")
+        if target:
+            state = stored((directory / f"{target}.img").read_bytes(), data[target], before, state, text)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--case", action="append", choices=CASES, help="default: all")
+    parser.add_argument("--bios-rom", type=Path, required=True)
+    parser.add_argument("--vga-rom", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=240)
+    args = parser.parse_args()
+    frozen = source_hash()
+    qemu = shutil.which("qemu-system-x86_64", path=environment()["PATH"])
+    if not qemu:
+        raise RuntimeError("qemu-system-x86_64 not found")
+    release = json.loads((rpb.OUT / "desktop-release.json").read_text(encoding="utf-8"))
+    if release["passed"] is not True or release["source_sha256"] != frozen:
+        raise ValueError("no passed release case of this source")
+    failed = False
+    for case in args.case or CASES:
+        directory = rpb.OUT / f"layout-{case}-{uuid.uuid4().hex[:8]}"
+        directory.mkdir()
+        report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
+        try:
+            run(case, directory, (args.bios_rom, args.vga_rom), qemu, args.timeout, report)
+            if source_hash() != frozen:
+                raise ValueError("the source changed during the run")
+            report["passed"] = True
+        except Exception as error:
+            report["error"] = report_error(error)
+        failed |= not report["passed"]
+        (rpb.OUT / f"layout-{case}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(f"layout {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
