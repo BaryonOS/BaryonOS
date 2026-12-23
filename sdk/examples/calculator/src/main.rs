@@ -10,7 +10,9 @@ mod window_probe;
 use nieuw_os_calculator::{app::App, bootstrap::Bootstrap, idle};
 use nieuw_os_input_client::{Binding, NativeTransport, Session as Input};
 use nieuw_os_sdk_runtime::{native, Outgoing, Received, SendEndpoint};
-use nieuw_os_surface_protocol::client::Session as Surface;
+use nieuw_os_surface_protocol::{
+    client::Session as Surface, Geometry, RESIZE_CONTROL, RESIZE_EPOCH,
+};
 const TAG: u64 = 0x5359_5354_454d_0001;
 const POLLS: usize = 100_000;
 core::arch::global_asm!(
@@ -64,6 +66,55 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
+/// The grants of a replaced display. Everything else stays as it was.
+#[inline(never)]
+fn replacement(config: &Bootstrap) -> Bootstrap {
+    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(14));
+    if next.registry != config.registry
+        || next.control != config.control
+        || next.self_pid != config.self_pid
+        || next.init_pid != config.init_pid
+        || next.compositor_pid == config.compositor_pid
+    {
+        fail(15);
+    }
+    next
+}
+/// Failure code `code` when it does not open, `code + 1` without a geometry.
+#[inline(never)]
+fn open_surface(
+    config: &Bootstrap,
+    code: u64,
+) -> Result<(Surface<NativeTransport>, Geometry), u64> {
+    let mut surface = Surface::new(
+        NativeTransport,
+        config.compositor_pid,
+        config.surface_epoch,
+        config.surface_send,
+        config.surface_receive,
+        POLLS,
+    )
+    .map_err(|_| code)?;
+    let geometry = surface.geometry().map_err(|_| code + 1)?;
+    Ok((surface, geometry))
+}
+#[inline(never)]
+fn open_input(config: &Bootstrap, geometry: Geometry, code: u64) -> Input<NativeTransport> {
+    Input::new(
+        NativeTransport,
+        Binding {
+            epoch: config.input_epoch,
+            service_pid: config.policy_pid,
+            client_id: config.input_client,
+            width: geometry.width,
+            height: geometry.height,
+            send: config.input_send,
+            receive: config.input_receive,
+        },
+        POLLS,
+    )
+    .unwrap_or_else(|_| fail(code))
+}
 fn done(config: &Bootstrap, supervisor_stop: bool) -> ! {
     if supervisor_stop {
         send(config.registry, 3);
@@ -107,16 +158,7 @@ pub extern "C" fn calculator_main() -> ! {
     if !go {
         fail(4)
     }
-    let mut surface = Surface::new(
-        NativeTransport,
-        config.compositor_pid,
-        config.surface_epoch,
-        config.surface_send,
-        config.surface_receive,
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(5));
-    let geometry = surface.geometry().unwrap_or_else(|_| fail(6));
+    let (mut surface, geometry) = open_surface(&config, 5).unwrap_or_else(|code| fail(code));
     if support::word(664) == 1 {
         let count = window_probe::run(
             &mut surface,
@@ -130,20 +172,7 @@ pub extern "C" fn calculator_main() -> ! {
         support::put(672, count);
     }
     let window_session = support::word(656) == 1;
-    let input = Input::new(
-        NativeTransport,
-        Binding {
-            epoch: config.input_epoch,
-            service_pid: config.policy_pid,
-            client_id: config.input_client,
-            width: geometry.width,
-            height: geometry.height,
-            send: config.input_send,
-            receive: config.input_receive,
-        },
-        POLLS,
-    )
-    .unwrap_or_else(|_| fail(7));
+    let input = open_input(&config, geometry, 7);
     let input = if window_session {
         input.with_window_theme()
     } else {
@@ -215,41 +244,42 @@ pub extern "C" fn calculator_main() -> ! {
                 send(config.registry, 7);
                 continue;
             }
-            if window_session && message.payload() == [8] && paused {
-                let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(14));
-                if next.registry != config.registry
-                    || next.control != config.control
-                    || next.self_pid != config.self_pid
-                    || next.init_pid != config.init_pid
-                    || next.compositor_pid == config.compositor_pid
-                {
-                    fail(15);
+            // RESIZE_CONTROL is another window size: the same display and endpoints, a later
+            // epoch. A display that ends meanwhile is replaced through [7] and [8].
+            let resized = message.payload() == [RESIZE_CONTROL];
+            if window_session && (resized && !paused || message.payload() == [8] && paused) {
+                let old = config;
+                if resized {
+                    if !app.release_presentation() {
+                        continue;
+                    }
+                    config.surface_epoch += RESIZE_EPOCH;
+                    config.input_epoch += RESIZE_EPOCH;
+                } else {
+                    config = replacement(&config);
                 }
-                let mut surface = Surface::new(
-                    NativeTransport,
-                    next.compositor_pid,
-                    next.surface_epoch,
-                    next.surface_send,
-                    next.surface_receive,
-                    POLLS,
-                )
-                .unwrap_or_else(|_| fail(16));
-                let geometry = surface.geometry().unwrap_or_else(|_| fail(17));
-                if support::word(664) == 1 {
+                let (mut surface, geometry) = match open_surface(&config, 16) {
+                    Ok(opened) => opened,
+                    // shortcut: without a surface the app keeps its work but draws no
+                    // more until the display is replaced; ask init for a new one then.
+                    Err(_) if resized => continue,
+                    Err(code) => fail(code),
+                };
+                if !resized && support::word(664) == 1 {
                     let stale = window_probe::stale(&[
-                        config.input_send.handle(),
-                        config.input_receive.handle(),
-                        config.surface_send.handle(),
-                        config.surface_receive.handle(),
+                        old.input_send.handle(),
+                        old.input_receive.handle(),
+                        old.surface_send.handle(),
+                        old.surface_receive.handle(),
                     ])
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let refused = window_probe::run(
                         &mut surface,
-                        next.input_send,
-                        next.input_receive,
-                        next.compositor_pid,
-                        next.input_epoch,
-                        next.input_client,
+                        config.input_send,
+                        config.input_receive,
+                        config.compositor_pid,
+                        config.input_epoch,
+                        config.input_client,
                     )
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let count = support::word(672)
@@ -257,25 +287,13 @@ pub extern "C" fn calculator_main() -> ! {
                         .unwrap_or_else(|| fail(98));
                     support::put(672, count);
                 }
-                let input = Input::new(
-                    NativeTransport,
-                    Binding {
-                        epoch: next.input_epoch,
-                        service_pid: next.policy_pid,
-                        client_id: next.input_client,
-                        width: geometry.width,
-                        height: geometry.height,
-                        send: next.input_send,
-                        receive: next.input_receive,
-                    },
-                    POLLS,
-                )
-                .unwrap_or_else(|_| fail(18));
-                app.rebind_presentation(input.with_window_theme(), surface, geometry)
-                    .unwrap_or_else(|_| fail(19));
-                config = next;
+                let input = open_input(&config, geometry, 18);
+                let bound = app.rebind_presentation(input.with_window_theme(), surface, geometry);
+                if bound.is_err() && !resized {
+                    fail(19);
+                }
                 paused = false;
-                send(config.registry, 8);
+                send(config.registry, if resized { RESIZE_CONTROL } else { 8 });
                 continue;
             }
             if message.payload() == [12] {

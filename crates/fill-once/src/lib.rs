@@ -3,7 +3,7 @@
 //! A place in static memory that is filled at most once and then only read.
 //!
 //! `core` has no such type. It holds what a program finds when it starts, such as the
-//! letters of a language, for code that forbids `unsafe`. `from_array` helps to fill it.
+//! letters of a language, for code that forbids `unsafe`.
 use core::{
     cell::UnsafeCell,
     mem::{align_of, size_of, MaybeUninit},
@@ -33,18 +33,51 @@ impl<T: Copy> FillOnce<T> {
         }
     }
 
+    /// True for the one caller that may now write the value. Acquire: the writes of a
+    /// caller that gave the place back come before those of this one.
+    fn claim(&self) -> bool {
+        self.state
+            .compare_exchange(EMPTY, BUSY, Ordering::Acquire, Ordering::Relaxed)
+            .is_ok()
+    }
+
     /// Fill the place. False, without a change, when it is full or being filled.
     pub fn set(&self, value: T) -> bool {
-        let claim = self
-            .state
-            .compare_exchange(EMPTY, BUSY, Ordering::Relaxed, Ordering::Relaxed);
-        if claim.is_err() {
+        if !self.claim() {
             return false;
         }
         // SAFETY: only one caller ever passes the exchange, and `get` makes no
         // reference before FULL, so this is the only access; `get` returns the
         // memory of the cell, which is valid and aligned for `T`.
         unsafe { self.value.get().write(MaybeUninit::new(value)) };
+        self.state.store(FULL, Ordering::Release);
+        true
+    }
+
+    /// As `set`, one field at a time and in place: a large value never comes on the stack.
+    /// Without one of the fields it is false too, and the place stays empty.
+    pub fn set_fields<F: Copy + 'static, const N: usize>(
+        &self,
+        mut field: impl FnMut(usize) -> Option<F>,
+    ) -> bool
+    where
+        T: Fields<F, N>,
+    {
+        const { check::<T, F, N>() };
+        if !self.claim() {
+            return false;
+        }
+        let start = self.value.get().cast::<F>();
+        for index in 0..N {
+            let Some(value) = field(index) else {
+                self.state.store(EMPTY, Ordering::Release);
+                return false;
+            };
+            // SAFETY: as in `set`, this is the only access. `check` found an `F` at each of
+            // the `N` multiples of its size, so this one is inside the value and aligned.
+            unsafe { start.add(index).write(value) };
+        }
+        // `check` also found that these fields are the whole value.
         self.state.store(FULL, Ordering::Release);
         true
     }
@@ -65,15 +98,15 @@ impl<T: Copy> Default for FillOnce<T> {
     }
 }
 
-/// A type of `N` fields of type `T` and nothing else, so that `from_array` can fill it with
-/// one copy in place of one per field. `from_array` does not build when this is not so.
+/// A type of `N` fields of type `T` and nothing else, so that `set_fields` can fill it by
+/// their numbers. `set_fields` does not build when this is not so.
 pub trait Fields<T: Copy + 'static, const N: usize>: Copy + 'static {
     const EXAMPLE: &'static Self;
     /// References to all fields of `EXAMPLE`, in their order in memory.
     const FIELDS: [&'static T; N];
 }
 
-/// Runs only while building: `from_array` calls it in a `const` block.
+/// Runs only while building: `set_fields` calls it in a `const` block.
 const fn check<S: Fields<T, N>, T: Copy + 'static, const N: usize>() {
     assert!(size_of::<T>() != 0 && size_of::<S>() == N * size_of::<T>());
     assert!(align_of::<S>() == align_of::<T>());
@@ -88,20 +121,12 @@ const fn check<S: Fields<T, N>, T: Copy + 'static, const N: usize>() {
     }
 }
 
-pub fn from_array<S: Fields<T, N>, T: Copy + 'static, const N: usize>(values: [T; N]) -> S {
-    const { check::<S, T, N>() };
-    // SAFETY: `check` found a `T` at every multiple of its size that fits in `S`, so all
-    // bytes of `S` belong to one, and every array is a valid `S`. Size and alignment are
-    // equal, and both types are `Copy`.
-    unsafe { core::ptr::from_ref(&values).cast::<S>().read() }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn an_array_fills_the_fields_in_order() {
+    fn fields_are_filled_in_order_or_not_at_all() {
         #[derive(Clone, Copy)]
         #[repr(C)]
         struct Texts {
@@ -115,7 +140,12 @@ mod tests {
             };
             const FIELDS: [&'static &'static str; 2] = [&Self::EXAMPLE.first, &Self::EXAMPLE.last];
         }
-        let texts: Texts = from_array(["one", "two"]);
+        let place = FillOnce::<Texts>::new();
+        assert!(!place.set_fields(|index| ["one"].get(index).copied()));
+        assert!(place.get().is_none());
+        assert!(place.set_fields(|index| ["one", "two"].get(index).copied()));
+        assert!(!place.set_fields(|_| Some("three")));
+        let texts = place.get().unwrap();
         assert_eq!((texts.first, texts.last), ("one", "two"));
     }
 
