@@ -64,7 +64,7 @@
               <ul>
                 <li><a href="/docs/profiles/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
                 <li><a href="/nl/docs/profiles/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/profiles/" lang="de" hreflang="de" aria-current="true">✓ Deutsch</a></li>
+                <li><a href="/de/docs/profiles/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a></li>
                 <li><a href="/fr/docs/profiles/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
                 <li><a href="/es/docs/profiles/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
               </ul>
@@ -101,6 +101,14 @@
 
         <h2>Was ist implementiert?</h2>
         <p>Native Sitzungs- und UI-Komponenten sind vorhanden, aber der vollständige erste Start, die Authentifizierung, die Trennung der Schlüssel mehrerer Benutzer und die native Abnahme der Barrierefreiheit sind weiterhin offen. Browser-Prototypen können Interaktionsideen testen; sie belegen weder die Durchsetzung durch den Kernel noch das Verhalten assistiver Technologien im nativen Betriebssystem.</p>
+
+        <h2>Wie weit ist die Anmeldung?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Baryon OS kann noch keinen Benutzer anmelden. Teile der Grundlage sind vorhanden und wurden einzeln getestet:</p>
+        <ul>
+          <li><strong>Sicherheitschip.</strong> Dieser Code erzeugt einen Kontoschlüssel und entsperrt ihn über einen Sicherheitschip (TPM). Ein separater Wiederherstellungsschlüssel öffnet denselben Kontoschlüssel ohne den Chip. Das Erzeugen und Entsperren des Schlüssels wurde in einer Testversion in einer virtuellen Maschine getestet. Der Wiederherstellungsschlüssel wurde nur auf einem Entwicklungsrechner getestet. Alle Tests verwendeten eine Softwareversion des Chips, keinen physischen Chip.</li>
+          <li><strong>Speicherung von Anmeldedatensätzen.</strong> Dieser Code ersetzt einen Satz von Datensätzen in einem Schritt. Die Datensätze enthalten verschlüsselte Schlüssel, kein lesbares Geheimnis. Der Code wurde nur auf einem Entwicklungsrechner getestet.</li>
+        </ul>
+        <p>Das normale System verwendet diese Teile noch nicht. Der Anmeldebildschirm, die Verbindung zwischen den Teilen und Tests mit physischen Chips sind weiterhin offen.</p>
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/PROFILES-AND-USERS.md">Entwurf für Profile und Benutzer <span aria-hidden="true">↗</span></a>
@@ -145,7 +153,7 @@
         <h2>Sprache</h2>
         <a href="/docs/profiles/" lang="en" hreflang="en">English</a>
         <a href="/nl/docs/profiles/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/profiles/" lang="de" hreflang="de" aria-current="true">✓ Deutsch</a>
+        <a href="/de/docs/profiles/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a>
         <a href="/fr/docs/profiles/" lang="fr" hreflang="fr">Français</a>
         <a href="/es/docs/profiles/" lang="es" hreflang="es">Español</a>
         <p>Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>
