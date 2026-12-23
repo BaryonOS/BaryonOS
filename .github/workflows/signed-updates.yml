@@ -10,14 +10,24 @@ jobs:
     steps:
     - name: Build the emulators from checked sources
       shell: bash
-      run: "\nset -euo pipefail\nsudo apt-get -qq update\nsudo apt-get -qq install -y --no-install-recommends build-essential ninja-build meson pkg-config python3-venv flex bison bzip2 xz-utils \\\n  libglib2.0-dev libpixman-1-dev libslirp-dev libfdt-dev libseccomp-dev liburing-dev libaio-dev libcap-ng-dev libattr1-dev \\\n  libgnutls28-dev libpng-dev zlib1g-dev libzstd-dev autoconf automake libtool libtasn1-6-dev libjson-glib-dev libssl-dev \\\n  expect gawk socat iproute2 net-tools gnutls-bin >/dev/null\nout=/opt/baryon-qemu; sudo mkdir -p $out; sudo chown \"$(id -u)\" $out\nmkdir \"$RUNNER_TEMP/src\"; cd \"$RUNNER_TEMP/src\"\nget() { curl -fsSL --retry 5 --proto '=https' -o \"$2\" \"$1\"; printf '%s  %s\\n' \"$3\" \"$2\" | sha256sum --check --strict; tar xf \"$2\"; }\nget https://download.qemu.org/qemu-11.2.0.tar.xz qemu.tar.xz baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5\nget https://github.com/stefanberger/swtpm/archive/refs/tags/v0.10.2.tar.gz swtpm.tar.gz f61cf6f1e9bbcb4cefb30b70cafaf1c4df54c6961e65cfa63830e8ad0e220134\n\
-        get https://github.com/stefanberger/libtpms/archive/refs/tags/v0.10.3.tar.gz libtpms.tar.gz 624b1bb12f0c491c1bcad7ea5255997a3b2620a05daae3d6ad0f803891cb4723\n(cd libtpms-*; ./autogen.sh --prefix=$out --with-openssl --with-tpm2 >/dev/null; make -j4 >/dev/null; make install >/dev/null)\nexport PKG_CONFIG_PATH=$out/lib/pkgconfig LDFLAGS=\"-Wl,-rpath,$out/lib\"\n(cd swtpm-*; ./autogen.sh --prefix=$out --with-openssl --with-gnutls >/dev/null; make -j4 >/dev/null; make install >/dev/null)\nunset LDFLAGS PKG_CONFIG_PATH\n(cd qemu-*; ./configure --prefix=$out --target-list=x86_64-softmmu --disable-docs --disable-werror --enable-kvm --enable-slirp --enable-tpm \\\n  --enable-seccomp --enable-linux-io-uring --enable-linux-aio --enable-png --enable-gnutls --enable-tools --disable-gtk --disable-sdl --disable-opengl \\\n  >\"$RUNNER_TEMP/c.log\" || { tail -40 \"$RUNNER_TEMP/c.log\"; exit 1; }; make -j4 >\"$RUNNER_TEMP/m.log\" 2>&1 || { tail -40 \"$RUNNER_TEMP/m.log\"; exit 1; }; make install\
-        \ >/dev/null)\n$out/bin/qemu-system-x86_64 --version; $out/bin/swtpm --version; $out/bin/qemu-system-x86_64 -machine help | grep q35\ntar -C /opt -cJf \"$RUNNER_TEMP/baryon-qemu.tar.xz\" baryon-qemu; ls -l \"$RUNNER_TEMP/baryon-qemu.tar.xz\"\n"
+      run: "\nset -euo pipefail\nsudo apt-get -qq update\nsudo apt-get -qq install -y --no-install-recommends build-essential ninja-build meson pkg-config python3-venv flex bison bzip2 xz-utils \\\n  libglib2.0-dev libpixman-1-dev libslirp-dev libfdt-dev libseccomp-dev liburing-dev libaio-dev libcap-ng-dev libattr1-dev \\\n  libgnutls28-dev libpng-dev zlib1g-dev libzstd-dev autoconf automake libtool libtasn1-6-dev libjson-glib-dev libssl-dev \\\n  expect gawk socat iproute2 net-tools gnutls-bin >/dev/null\nout=/opt/baryon-qemu; sudo mkdir -p $out; sudo chown \"$(id -u)\" $out\nmkdir \"$RUNNER_TEMP/src\"; cd \"$RUNNER_TEMP/src\"\nget() { curl -fsSL --retry 5 --proto '=https' -o \"$2\" \"$1\"; printf '%s  %s\\n' \"$3\" \"$2\" | sha256sum --check --strict; tar xf \"$2\"; }\nget https://download.qemu.org/qemu-11.2.0.tar.xz qemu.tar.xz baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5\nget https://github.com/stefanberger/swtpm/archive/refs/tags/v0.10.2.tar.gz swtpm.tar.gz f61cf6f1e9bbcb4cefb30b70cafaf1c4df54c6961e65cfa63830e8ad0e220134\nget https://github.com/stefanberger/libtpms/archive/refs/tags/v0.10.3.tar.gz libtpms.tar.gz 624b1bb12f0c491c1bcad7ea5255997a3b2620a05daae3d6ad0f803891cb4723\n(cd libtpms-*; ./autogen.sh --prefix=$out --with-openssl --with-tpm2 >/dev/null; make -j4 >/dev/null; make install >/dev/null)\nexport PKG_CONFIG_PATH=$out/lib/pkgconfig LDFLAGS=\"-Wl,-rpath,$out/lib\"\n(cd swtpm-*; ./autogen.sh --prefix=$out --with-openssl --with-gnutls >/dev/null; make -j4 >/dev/null; make install >/dev/null)\nunset LDFLAGS PKG_CONFIG_PATH\n(cd qemu-*; ./configure --prefix=$out --target-list=x86_64-softmmu --disable-docs --disable-werror --enable-kvm --enable-slirp --enable-tpm \\\n  --enable-seccomp --enable-linux-io-uring --enable-linux-aio --enable-png --enable-gnutls --enable-tools --disable-gtk --disable-sdl --disable-opengl $FLAGS \\\n  >\"$RUNNER_TEMP/c.log\" || { tail -40 \"$RUNNER_TEMP/c.log\"; exit 1; }; make -j4 >\"$RUNNER_TEMP/m.log\" 2>&1 || { tail -40 \"$RUNNER_TEMP/m.log\"; exit 1; }; make install >/dev/null)\ngrep -oE \"(-O[0-9s]|-flto[^ ]*|-fzero-call[^ ]*|-ftrivial[^ ]*)\" qemu-*/build/compile_commands.json | sort | uniq -c\n$out/bin/qemu-system-x86_64 --version; $out/bin/swtpm --version; $out/bin/qemu-system-x86_64 -machine help | grep q35\ntar -C /opt -cJf \"$RUNNER_TEMP/baryon-qemu.tar.xz\" baryon-qemu; ls -l \"$RUNNER_TEMP/baryon-qemu.tar.xz\"\n"
+      env:
+        FLAGS: ${{ matrix.flags }}
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
-        name: baryon-qemu
+        name: baryon-qemu-${{ matrix.variant }}
         path: ${{ runner.temp }}/baryon-qemu.tar.xz
         retention-days: 7
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - variant: lto
+          flags: --enable-lto
+        - variant: plain
+          flags: --extra-cflags=-fzero-call-used-regs=skip --extra-cflags=-ftrivial-auto-var-init=uninitialized
+        - variant: both
+          flags: --enable-lto --extra-cflags=-fzero-call-used-regs=skip --extra-cflags=-ftrivial-auto-var-init=uninitialized
   window:
     name: pair ${{ matrix.n }}
     needs: build
@@ -34,15 +44,7 @@ jobs:
           proof: native-window-scale-2-proof
           timeout: 60
           order: old new old new
-          n: 0
-        - leg: native-scale2
-          mode: native
-          scale: 2
-          probe_feature: native-window-session-hidpi-probe
-          proof: native-window-scale-2-proof
-          timeout: 60
-          order: new old new old
-          n: 1
+          n: lto
         - leg: native-scale2
           mode: native
           scale: 2
@@ -50,8 +52,17 @@ jobs:
           proof: native-window-scale-2-proof
           timeout: 60
           order: old new old new
-          n: 2
+          n: plain
+        - leg: native-scale2
+          mode: native
+          scale: 2
+          probe_feature: native-window-session-hidpi-probe
+          proof: native-window-scale-2-proof
+          timeout: 60
+          order: old new old new
+          n: both
     env:
+      QEMU_VARIANT: ${{ matrix.n }}
       NOS_WINDOW_LEG: ${{ matrix.leg }}
       NOS_WINDOW_SCALE: ${{ matrix.scale }}
       NOS_WINDOW_PROBE_FEATURE: ${{ matrix.probe_feature }}
