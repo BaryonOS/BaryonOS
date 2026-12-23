@@ -90,7 +90,7 @@ impl Transport for StorageWait {
             WaitCondition::receive(from),
             WaitCondition::receive(self.control),
         ];
-        let ready = native::ipc_wait(&both, deadline)?;
+        let ready = native::ipc_wait_until(&both, deadline)?;
         if ready != 2 {
             return Ok(ready != 0);
         }

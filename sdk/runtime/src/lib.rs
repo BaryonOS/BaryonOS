@@ -132,7 +132,7 @@ impl Transport for NativeReplyWait {
         if !self.wait {
             return self.yield_now().map(|()| true);
         }
-        Ok(native::ipc_wait(&[WaitCondition::receive(endpoint)], deadline)? != 0)
+        Ok(native::ipc_wait_until(&[WaitCondition::receive(endpoint)], deadline)? != 0)
     }
 }
 
@@ -149,6 +149,18 @@ pub const fn supports_ipc_wait(version: u64) -> bool {
 /// ABI 1.10 bounded IPC queue wait. Representations do not grant authority.
 pub const IPC_WAIT_MAX: usize = 16;
 pub const IPC_WAIT_HORIZON_TICKS: u64 = 1000;
+
+/// The end of the next part of a wait until `deadline`. The kernel refuses a deadline
+/// beyond its horizon.
+#[cfg(any(test, all(target_arch = "x86_64", target_os = "none")))]
+const fn wait_part(now: u64, deadline: u64) -> u64 {
+    let horizon = now.saturating_add(IPC_WAIT_HORIZON_TICKS);
+    if deadline < horizon {
+        deadline
+    } else {
+        horizon
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WaitCondition {
@@ -368,6 +380,20 @@ pub(crate) fn zero_return(result: Result<u64, Error>) -> Result<(), Error> {
 #[cfg(test)]
 mod wait_tests {
     use super::*;
+    #[test]
+    fn no_part_of_a_wait_is_longer_than_the_kernel_accepts() {
+        let deadline = 50 + STORAGE_REPLY_TICKS;
+        let (mut now, mut parts) = (50, 0);
+        while now != deadline {
+            let part = wait_part(now, deadline);
+            assert!(part > now && part - now <= IPC_WAIT_HORIZON_TICKS);
+            now = part;
+            parts += 1;
+        }
+        assert_eq!(parts, 3);
+        assert_eq!(wait_part(80, 70), 70);
+    }
+
     #[test]
     fn wait_support_includes_known_minor_eleven_and_rejects_other_profiles() {
         const KNOWN: [bool; 2] = [
