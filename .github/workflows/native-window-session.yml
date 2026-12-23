@@ -1220,7 +1220,8 @@ jobs:
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery-host"
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery \
             2>&1 | tee "$CI_EVIDENCE_DIR/net-recovery-build.txt"
-          for case in service-fault service-exit service-device service-limit service-and-display; do
+          for case in service-fault service-exit service-device service-limit service-and-display \
+              service-hang display-app-hang start-app-hang; do
             python3 -B -u tools/run_window_session_net.py --case "$case" \
               --bios-rom /usr/share/seabios/bios-256k.bin \
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
@@ -1427,6 +1428,9 @@ jobs:
             ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-device-report.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-limit-report.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-and-display-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-hang-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-display-app-hang-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-start-app-hang-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
