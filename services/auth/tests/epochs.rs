@@ -2,8 +2,8 @@
 //! requests; `examples/sign_in_swtpm.rs` runs the same against a disposable swtpm.
 use auth_core::protector::{enrol, unlock, Account, Error, Fault, Set, Tpm};
 use auth_core::Name;
-use keyring_core::o2::records::{Branch, State, EPOCH_INDICES};
-use keyring_core::o2::{rk::RecoveryKey, O2Error};
+use keyring_core::o2::records::{Approval, Approvals, Branch, State, EPOCH_INDICES, RECORD_MAX};
+use keyring_core::o2::{policy, rk::RecoveryKey, O2Error};
 use keyring_core::Drbg;
 use nieuw_os_tpm_crb::codec::{EAO_PUBLIC, PAK_PUBLIC, SEALED_PUBLIC};
 use nieuw_os_tpm_crb::o2::{wrapped, Op};
@@ -12,7 +12,14 @@ const FIRST: u32 = *EPOCH_INDICES.start();
 const NAME: &[u8] = "Zoë".as_bytes();
 
 #[derive(Default)]
-struct Recorder(Vec<(Op, u8)>);
+struct Recorder {
+    asked: Vec<(Op, u8)>,
+    /// The values of the indices.
+    counters: [u64; 8],
+    /// Part of the name of every index.
+    made: u8,
+    sealed: [u8; 32],
+}
 impl Tpm for Recorder {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
         assert_eq!(
@@ -20,19 +27,21 @@ impl Tpm for Recorder {
             (op.request_len(), op.reply_len())
         );
         let number = request.last().copied().unwrap_or(0);
-        self.0.push((op, number));
+        self.asked.push((op, number));
         match op {
             // One private byte.
             Op::CreatePak => reply[PAK_PUBLIC] = 1,
             Op::CreateEao => reply[EAO_PUBLIC] = 1,
+            Op::EpochAdvance => self.counters[usize::from(number)] += 1,
+            Op::Unseal => reply.copy_from_slice(&self.sealed),
             Op::Seal => {
+                self.sealed.copy_from_slice(&request[64..]);
                 reply[SEALED_PUBLIC] = 1;
                 reply[wrapped(SEALED_PUBLIC) + 1] = 0x0b;
             }
             Op::EpochRead => {
-                reply[0] = 1;
-                reply[9] = 0x0b;
-                reply[10] = number;
+                reply[..8].copy_from_slice(&self.counters[usize::from(number)].to_le_bytes());
+                reply[9..12].copy_from_slice(&[0x0b, number, self.made]);
             }
             _ => {}
         }
@@ -43,7 +52,7 @@ impl Recorder {
     /// The numbers in the requests that name an epoch index.
     fn numbers(&mut self) -> Vec<u8> {
         let named = [Op::DefineEpoch, Op::EpochAdvance, Op::EpochRead, Op::Unseal];
-        let all = self.0.drain(..).filter(|(op, _)| named.contains(op));
+        let all = self.asked.drain(..).filter(|(op, _)| named.contains(op));
         all.map(|(_, number)| number).collect()
     }
 }
@@ -103,10 +112,33 @@ fn an_unlock_uses_the_index_of_its_record() {
     let taken = [FIRST, FIRST + 1, FIRST + 2];
     let set = add(&mut tpm, &taken).unwrap();
     tpm.numbers();
-    // The recorder returns no key, so the unlock stops after the unseal.
+    // An approval that is one ahead, so that the unlock also raises the counter.
+    let state_of = state(&set);
+    let approval = Approvals::decode(set.slots()[2].unwrap())
+        .unwrap()
+        .entries()[0];
+    let bound = approval.bound + 1;
+    let approved_policy = policy::approved(&approval.pcr7, &[0; 32], &state_of.epoch_name, bound);
+    let ahead = Approval {
+        bound,
+        approved_policy,
+        ..approval
+    };
+    let mut approvals = [0; RECORD_MAX];
+    let length = Approvals::new(&[ahead]).unwrap().encode(&mut approvals);
+    let mut slots = set.slots();
+    slots[2] = Some(&approvals[..length]);
+    assert!(unlock(&mut tpm, &slots, b"public TEST passphrase").is_ok());
+    // Read, unseal, read, advance, read.
+    assert_eq!(tpm.numbers(), [3; 5]);
+    assert_eq!(tpm.counters, [0, 0, 0, bound, 0, 0, 0, 0]);
+
+    // The index of another enrolment under the same number: nothing is unsealed.
+    tpm.made += 1;
     let refused = unlock(&mut tpm, &set.slots(), b"public TEST passphrase").err();
-    assert_eq!(refused, Some(Error::Records(O2Error::Auth)));
-    assert_eq!(tpm.numbers(), [3, 3]);
+    assert_eq!(refused, Some(Error::TpmChanged));
+    assert_eq!(tpm.numbers(), [3]);
+    tpm.made -= 1;
 
     // An index of B03, or one after the accounts, on a changed disk.
     let index = state(&set).epoch_index.to_le_bytes();
