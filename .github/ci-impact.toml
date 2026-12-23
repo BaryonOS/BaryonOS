@@ -1443,6 +1443,17 @@ input_sets = ["native"]
 evidence = ["native-window-session-native-scale2-kvm-evidence"]
 
 [[workflow.job]]
+# Protected files in Files (#1539), beside the packaging that it would delay.
+id = "window-files-projects"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 45
+input_sets = ["native"]
+evidence = ["native-window-session-projects-files-evidence"]
+
+[[workflow.job]]
 id = "readonly-compile"
 class = "rwa"
 activation = "automatic"
