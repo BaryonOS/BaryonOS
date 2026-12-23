@@ -6,6 +6,9 @@
 use super::*;
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
+// The project TEST profiles have no document apps yet (window_session.rs): both manifests
+// make the link of init to the volume service.
+
 /// The document apps in the order in which the volume service numbers them, as
 /// places in `APPS`: Sheets. The image viewer cannot open a document yet.
 #[cfg(not(feature = "test-window-session-documents"))]

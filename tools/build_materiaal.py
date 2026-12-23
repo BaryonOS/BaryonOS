@@ -15,7 +15,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
     if assist and (not window_session or auth or probe or fault_injection or session_preview or hid_probe
                    or image_viewer):
         raise ValueError("The ASSIST broker requires its separate window-session TEST profile")
-    if image_viewer and (not window_session or probe or fault_injection or session_preview or hid_probe):
+    if image_viewer and (not window_session or probe or session_preview or hid_probe):
         raise ValueError("Photos requires the interactive networked app profile")
     if hid_probe and (not window_session or probe or fault_injection or session_preview):
         raise ValueError("HID IPC probe requires its separate window-session build profile")
@@ -76,7 +76,7 @@ def build_users(*, probe=False, window_session=False, fault_injection=False, ses
             if package == "window-session" and auth_tpm_test: command.append("--auth-tpm-test")
             if package == "window-session" and assist: command.append("--assist-broker")
             if package == "window-session" and project_keys: command.append("--project-keys")
-            if package == "window-session" and image_viewer: command.append("--document-apps")
+            if package == "window-session" and image_viewer and not project_keys: command.append("--document-apps")
             if package == "window-session" and document_close: command.append("--test-document-close")
             if package=="window-session" and fault_injection: command.append("--fault-injection")
             if session_preview and package == ("window-session" if window_session else "materiaal"):
