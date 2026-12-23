@@ -116,9 +116,9 @@ DEFAULT_TIMEOUT = 240
 # #110 private handoff. Token bytes only ever exist in files inside a private
 # 0700 directory outside the checkout; reports, serial and CI artifacts carry
 # at most their SHA-256 (provenance binding, not a credential).
-REPLAY_MAGIC = b"NOSRPL01"
+REPLAY_MAGIC = b"BOSRPL01"
 REPLAY_PORT = "0x4f8"
-REPLAY_FW_CFG = "opt/nieuw-os/nas-replay"
+REPLAY_FW_CFG = "opt/baryon-os/nas-replay"
 CAPTURE_STAGE = "normal-after-stage"
 # Upper bound for reading a possibly malformed normal-guest capture.
 CAPTURE_LIMIT = 4096

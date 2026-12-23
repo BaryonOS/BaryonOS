@@ -72,7 +72,7 @@ path, loader to kernel to service, and the tests that must fail closed.
    schedule, the kernel writes a `NOSFLOR1` startup record (state, floor,
    booted version) from the kernel static into the destination service's own
    startup data page with `put` (`kernel/src/m2/m3/system.rs`; precedent: the
-   key service's `NOSRNG01` record). That page is the service's own writable
+   key service's `BOSRNG01` record). That page is the service's own writable
    data page, not a read-only mapping: it is written only by the kernel at
    start and by the service itself, and no other process can write it. A
    service restart rewrites the record from the same static; it is never

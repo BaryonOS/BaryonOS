@@ -289,7 +289,7 @@ fn recovery_rejects_revision_jump_and_invalid_utf8_with_new_checksum() {
 #[test]
 fn valid_legacy_v1_record_is_rejected_without_modifying_it() {
     let mut legacy = [0; SECTOR];
-    legacy[..8].copy_from_slice(b"NOSM6B01");
+    legacy[..8].copy_from_slice(b"BOSM6B01");
     legacy[8..12].copy_from_slice(&[1, 0, 64, 0]);
     for at in [16, 24, 40] {
         wire::put64(&mut legacy, at, 1);

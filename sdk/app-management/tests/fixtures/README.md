@@ -23,3 +23,9 @@ The initial scratch lock required pruning; its first offline generation selected
 ctutils 0.4.8. That diagnostic run is not the provenance accepted here. The scratch
 lock was corrected to 0.4.7 and all fixtures regenerated with the existing locked
 versions. Final raw command receipt remains in the lead's ignored Token Guard logs.
+
+When the manifest mark became `BOSAPP01`, the same helpers and seeds first reproduced
+the previous eight files byte for byte. The four packages were then regenerated with
+the new mark; the public anchors did not change. An independent recalculation from the
+public test seeds (Ed25519 with Python `cryptography`, deterministic ML-DSA-65 with
+OpenSSL) produced byte-identical signatures for every package.

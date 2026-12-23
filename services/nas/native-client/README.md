@@ -87,7 +87,7 @@ NASP is the local IPC frame format; no network transport is added.
 ## Checkpoint format v1
 
 `CHECKPOINT_BYTES` is 8,464 bytes: a 16-byte header followed by four fixed
-2,112-byte slot records. Header magic is `NOSNCP01`, followed by little-endian
+2,112-byte slot records. Header magic is `BOSNCP01`, followed by little-endian
 u16 version 1 and six zero reserved bytes. An absent slot is entirely zero;
 holes retain their slot positions. All integers below are little-endian.
 

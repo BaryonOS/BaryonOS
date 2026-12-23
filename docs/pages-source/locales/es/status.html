@@ -1,4 +1,4 @@
-<!-- source: a183cd04 status: ai-verified -->
+<!-- source: 9a3ada2f status: ai-verified -->
 <div class="wrap standalone-layout">
   <article class="guide-topic section-divider" aria-labelledby="guide-title">
     <h2>¿Está Baryon OS listo para instalarse?</h2>
@@ -18,6 +18,13 @@
     </ul>
     <p>Estas afirmaciones describen rutas aceptadas por separado, todas medidas en la máquina virtual de QEMU. No significan que todos los componentes formen una única imagen del sistema completa y con soporte.</p>
 
+    <h2>¿Qué se está probando?</h2>
+    <ul class="status-facts">
+      <li><strong>Recuperación tras un fallo</strong><span>Reemplazo de un servicio de red que ha fallado, reinicio automático con un límite y un registro de fallos que se conserva tras un reinicio. Probados con fallos provocados deliberadamente en una máquina virtual.</span></li>
+      <li><strong>Claves de inicio de sesión</strong><span>Código para un chip de seguridad y para almacenar los registros de datos de inicio de sesión. El código para el chip se ha ejecutado en una versión de prueba en una máquina virtual, con una versión de software del chip. El código de almacenamiento solo se ha probado en un ordenador de desarrollo. El sistema normal no utiliza ninguna de las dos partes, y Baryon OS todavía no puede iniciar la sesión de un usuario.</span></li>
+    </ul>
+    <p>Estas partes son experimentales y no cuentan como resultados aceptados de la hoja de ruta. <a href="/docs/recovery/">Recuperación y fiabilidad</a> y <a href="/docs/profiles/">Perfiles y accesibilidad</a> describen sus límites.</p>
+
     <h2>¿Qué está diseñado pero aún no se ha demostrado?</h2>
     <ul class="status-facts">
       <li><strong>Dirección del producto</strong><span>Un escritorio que resulte familiar, el modelo de datos Material, una autoridad explícita para las aplicaciones y una experiencia conectada que pone lo local primero; aún no se ha demostrado de extremo a extremo.</span></li>
@@ -25,7 +32,7 @@
     </ul>
 
     <h2>¿Qué queda pendiente antes del uso diario?</h2>
-    <p>El trabajo pendiente incluye la compatibilidad con hardware físico, tareas de escritorio accesibles de extremo a extremo, aplicaciones cotidianas, la instalación nativa de aplicaciones, el almacenamiento cifrado entre varios dispositivos, la aceptación de la IA local, la recuperación completa exigida para publicar una versión, la resistencia en uso prolongado, la evaluación con usuarios y una vía de distribución que se pueda mantener. La matriz de publicación vinculante conserva escenarios normales y de fallo para cada tarea del producto.</p>
+    <p>El trabajo pendiente incluye la compatibilidad con hardware físico, tareas de escritorio accesibles de extremo a extremo, aplicaciones cotidianas, el inicio de sesión, la instalación segura del sistema, la instalación nativa de aplicaciones, el almacenamiento cifrado entre varios dispositivos, la aceptación de la IA local, la recuperación completa exigida para publicar una versión, la resistencia en uso prolongado, la evaluación con usuarios y una vía de distribución que se pueda mantener. La matriz de publicación vinculante conserva escenarios normales y de fallo para cada tarea del producto.</p>
 
     <h2>¿Cómo se debería comprobar una afirmación sobre el estado?</h2>
     <p>Utiliza los criterios fijos para la aceptación formal, el registro del estado del proyecto para la integración actual y los registros de verificación para la evidencia vinculada al código fuente. Una compilación en verde, una captura de pantalla de un prototipo o una prueba en el anfitrión responden a una pregunta más limitada que una ejecución nativa en QEMU, un ensayo en hardware físico o una evaluación con personas.</p>
