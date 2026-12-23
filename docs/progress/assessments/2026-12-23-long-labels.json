@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "a20b05d4b06c45b957bf578b1c6102c563d5bb71",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/long-labels",
+  "task": "Fit long languages in Settings, the menu button and Files, and name the state on the theme button",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. In Settings the explanation of a page takes the lines it needs and the rows start below it, a value and the close button are never cut, and the Display page says whether its choices are kept after a restart. The menu button and the test environment badge follow their text, and Files shows the short name on the button for recently deleted files where the full name does not fit. The theme button names its state, such as \"Theme · Dark\", in English and 23 translations; no person reviewed them. One unused text is removed. Host tests pass in English and Dutch; no image was built or run natively, and no build draws the 22 other languages yet. No criterion or acceptance requirement changes."
+}

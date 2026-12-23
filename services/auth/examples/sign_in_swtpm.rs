@@ -5,7 +5,8 @@
 //! the kernel drives, and `orderly::Orderly` decides here as in the kernel when
 //! `TPM2_Shutdown` follows. No secret is printed. Output: `CHECK` lines, then
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
-use auth_core::protector::{enrol, unlock, Error, Fault, Tpm};
+use auth_core::protector::{enrol, unlock, Account, Error, Fault, Set, Tpm};
+use auth_core::Name;
 use keyring_core::o2::records::{Approval, Approvals, Blob, Branch, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side};
@@ -259,8 +260,17 @@ fn main() {
     let mut tpm = Swtpm::start(&binary, Path::new(&dir));
     let mut drbg = Drbg::from_entropy(b"public TEST entropy, never a product seed");
     let rk = RecoveryKey::generate(&mut drbg);
-    let mut enrolment =
-        |tpm: &mut Swtpm| enrol(tpm, &mut drbg, ACCOUNT, SECRET, (1, &rk), Branch::Closed);
+    let mut add = |tpm: &mut Swtpm, number: u64, secret: &[u8], taken: &[u32]| {
+        let name = Name::new(b"Ada").unwrap();
+        let account = Account {
+            number,
+            name,
+            taken,
+            branch: Branch::Closed,
+        };
+        enrol(tpm, &mut drbg, &account, secret, (1, &rk))
+    };
+    let mut enrolment = |tpm: &mut Swtpm| add(tpm, ACCOUNT, SECRET, &[]);
 
     // A power cut at every command of an enrolment: the next one still works.
     let start = tpm.commands;
@@ -316,7 +326,7 @@ fn main() {
 
     let epoch = |tpm: &mut Swtpm| {
         let mut reply = [0; Op::EpochRead.reply_len()];
-        tpm.run(Op::EpochRead, &[], &mut reply).expect("epoch");
+        tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
         u64::from_le_bytes(reply[..8].try_into().unwrap())
     };
     let mut record = [0; RECORD_MAX];
@@ -342,7 +352,7 @@ fn main() {
     // The same with the policy digest that fits the running state: the TPM
     // sees this approval and refuses its signature.
     let mut reply = [0; Op::EpochRead.reply_len()];
-    tpm.run(Op::EpochRead, &[], &mut reply).expect("epoch");
+    tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
     let mut pcrs = [0; Op::Pcrs.reply_len()];
     tpm.run(Op::Pcrs, &[], &mut pcrs).expect("pcrs");
     let (pcr7, pcr13) = (
@@ -426,6 +436,55 @@ fn main() {
     );
     unlock(&mut tpm, &second.slots(), SECRET).expect("unlock of the second set");
     println!("CHECK a replaced enrolment no longer opens");
+
+    // Issue 1741: every account has its own counter.
+    let index = |set: &Set| State::decode(set.slots()[0].unwrap()).unwrap().epoch_index;
+    let mut taken = vec![index(&second)];
+    let other = b"another TEST passphrase";
+    let start = tpm.commands;
+    let (guest, guest_u) = add(&mut tpm, 8, other, &taken).expect("another account");
+    let total = tpm.commands - start;
+    assert_ne!(index(&guest), taken[0]);
+    tpm.rest_and_cut();
+    tpm.forget_tries();
+    for cut in 0..total {
+        tpm.cut = Some(tpm.commands + cut);
+        let cut_off = add(&mut tpm, 8, other, &taken).err();
+        assert_eq!(cut_off, Some(Error::Tpm(Fault::Unavailable)), "cut {cut}");
+        tpm.power_cut(codec::Startup::Clear);
+        unlock(&mut tpm, &second.slots(), SECRET).expect("the first account");
+        tpm.rest_and_cut();
+    }
+    assert_eq!(tpm.limits()[0], 0);
+    println!("CHECK {total} power cuts while an account is added leave the first one able to open");
+    // The last of those enrolments replaced the index of `guest`, which no
+    // stored set named.
+    assert_eq!(
+        refused(unlock(&mut tpm, &guest.slots(), other)),
+        Error::TpmChanged
+    );
+    let (guest, new_u) = add(&mut tpm, 8, other, &taken).expect("another account");
+    assert!(*new_u != *guest_u);
+    taken.push(index(&guest));
+    assert!(*unlock(&mut tpm, &guest.slots(), other).expect("unlock") == *new_u);
+    for (set, secret) in [(&second, &other[..]), (&guest, SECRET)] {
+        assert_eq!(
+            refused(unlock(&mut tpm, &set.slots(), secret)),
+            Error::WrongSecret
+        );
+    }
+    println!("CHECK two accounts open with their own secret and not with the other one");
+    for number in 9..15 {
+        let (set, _) = add(&mut tpm, number, other, &taken).expect("up to eight accounts");
+        assert!(!taken.contains(&index(&set)));
+        taken.push(index(&set));
+    }
+    let before = tpm.commands;
+    assert_eq!(add(&mut tpm, 15, other, &taken).err(), Some(Error::Full));
+    assert_eq!(tpm.commands, before);
+    unlock(&mut tpm, &second.slots(), SECRET).expect("the first account");
+    unlock(&mut tpm, &guest.slots(), other).expect("the second account");
+    println!("CHECK eight accounts have their own counter, and a ninth is refused");
 
     // Issue 1675: more stops than the TPM allows failed attempts, each straight
     // after an unlock with the right secret.

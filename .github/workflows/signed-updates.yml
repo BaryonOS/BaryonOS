@@ -231,6 +231,18 @@ jobs:
           mkdir -p build
           python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
           df -h .
+      - name: Signed desktop from one partitioned disk (#1623)
+        shell: bash
+        timeout-minutes: 12
+        env:
+          # The cases with a refused disk or no volume join after #1734: without KVM they do not power off.
+          CASES: one other-first other-last copy-last data-over-store separate
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086
+          python3 -B -u tools/run_disk_layouts.py $(printf -- '--case %s ' $CASES) \
+            --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/disk-layouts.txt
+          df -h .
       - name: Preserve signed desktop reports
         if: ${{ always() }}
         uses: ./.github/actions/preserve-evidence
@@ -240,9 +252,11 @@ jobs:
           name: b03-signed-desktop-reports
           path: |
             build/signed-desktop.txt
+            build/disk-layouts.txt
             build/run/product-boot/*.json
             build/run/product-boot/run/*/serial.txt
             build/run/product-boot/desktop-*/serial.txt
+            build/run/product-boot/layout-*/serial-*.txt
 
   b04-secure-boot-test:
     # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
@@ -263,6 +277,8 @@ jobs:
           persist-credentials: false
       - name: Pinned QEMU 10.2.1 and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          emulators: '' # Built for Ubuntu 24.04 only.
       - name: Pinned Python
         uses: ./.github/actions/setup-python
         with:

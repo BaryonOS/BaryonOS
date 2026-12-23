@@ -1,7 +1,8 @@
 name: Emulators
 
 # Build the pinned QEMU, swtpm and libtpms on main and keep them in the Actions cache, which every
-# pull request and merge round can read (ADR-CI-EMULATORS-20261223). The schedule repairs an eviction.
+# pull request and merge round can read (ADR-CI-EMULATORS-20261223). The same run keeps the Python
+# download of setup-python there. The schedule repairs an eviction.
 
 on:
   workflow_dispatch:
@@ -11,6 +12,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/emulators.yml"
+      - ".github/actions/setup-python/action.yml"
       - "tools/ci/build_emulators.sh"
       - "tools/ci/emulators/**"
 
@@ -30,6 +32,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Keep the Python download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/python-download
+          key: python-download-v1-${{ hashFiles('.github/actions/setup-python/action.yml') }}
+      - name: Pinned Python
+        uses: ./.github/actions/setup-python
       - name: Make the directory of the emulators
         run: sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/baryon-emulators
       - name: Restore, and save after a build

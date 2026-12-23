@@ -15,6 +15,7 @@ import urllib.request
 BARYON, AUTOFERENCE = "BaryonOS/BaryonOS", "BaryonOS/Autoference"
 CI = ".github/workflows/ci.yml"
 QEMU = ".github/actions/setup-qemu/action.yml"
+EMULATORS = "tools/ci/emulators/qemu-11.2.0.env"
 VERIFY = ".github/workflows/verify.yml"
 # Tool, repository, file, pattern of the pinned version, where the newest stable version is listed.
 PINS = (
@@ -25,9 +26,9 @@ PINS = (
     ("cargo-deny", BARYON, CI, r"CARGO_DENY_VERSION: ([\d.]+)", "tags:EmbarkStudios/cargo-deny"),
     ("actionlint", BARYON, CI, r"ACTIONLINT_VERSION: '([\d.]+)'", "tags:rhysd/actionlint"),
     ("gitleaks", BARYON, ".github/workflows/private-publication-audit.yml", r"download/v([\d.]+)/", "tags:gitleaks/gitleaks"),
-    ("QEMU", BARYON, QEMU, r"qemu-system-x86=1:([\d.]+)", "tags:qemu/qemu"),
-    ("swtpm", BARYON, QEMU, r"swtpm=([\d.]+)-", "tags:stefanberger/swtpm"),
-    ("libtpms", BARYON, QEMU, r"libtpms0=([\d.]+)-", "tags:stefanberger/libtpms"),
+    ("QEMU", BARYON, EMULATORS, r"QEMU=([\d.]+)", "tags:qemu/qemu"),
+    ("swtpm", BARYON, EMULATORS, r"SWTPM=([\d.]+)", "tags:stefanberger/swtpm"),
+    ("libtpms", BARYON, EMULATORS, r"LIBTPMS=([\d.]+)", "tags:stefanberger/libtpms"),
     ("SeaBIOS", BARYON, QEMU, r"seabios=([\d.]+)-", "tags:coreboot/seabios"),
     ("Rust", AUTOFERENCE, ".github/workflows/essential-checkout-trial.yml", r"RUSTUP_TOOLCHAIN: '([\d.]+)'", "rust"),
     ("OSV-Scanner", AUTOFERENCE, VERIFY, r"osv-scanner/releases/download/v([\d.]+)/", "tags:google/osv-scanner"),
