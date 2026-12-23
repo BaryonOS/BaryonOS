@@ -25,7 +25,7 @@ import run_installer_kernel as medium
 import run_product_boot as rpb
 import run_window_session_net as net
 
-FEATURE = "native-window-session-installer"
+FEATURE = "native-window-session-net"
 SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose a drive, the first drive, then Install, which needs a second on the screen.
@@ -43,7 +43,7 @@ DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3,
 # Pictures of the work and of the end, when the installation comes that far.
 LATER = {"step": DONE[3].encode(), "done": DONE[-1].encode()}
 # Every process of the session reported, and the new volume served the settings.
-DESKTOP = {b"WINDOW:INITMASK:%020d" % 31, b"WINDOW:SETTINGS:SERVED:%020d" % 1}
+DESKTOP = {b"WINDOW:INITMASK:%020d" % 255, b"WINDOW:SETTINGS:SERVED:%020d" % 1}
 
 
 class Person(net.RelinkFault):
