@@ -383,9 +383,9 @@ catalog! {
     find_settings: "Search settings", "Zoek in Instellingen";
     about: "About Baryon OS", "Over Baryon OS";
     about_alias: "About BaryonOS", "Over BaryonOS";
-    dark: "Settings · Dark", "Instellingen · Donker";
-    light: "Settings · Light", "Instellingen · Licht";
-    contrast: "Settings · High contrast", "Instellingen · Hoog contrast";
+    dark: "Theme · Dark", "Thema · Donker";
+    light: "Theme · Light", "Thema · Licht";
+    contrast: "Theme · High contrast", "Thema · Hoog contrast";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
     pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";
@@ -426,7 +426,6 @@ catalog! {
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
-    unsaved: "Not saved after restart.", "Niet opgeslagen na opnieuw opstarten.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
     language: "Language · English", "Taal · Nederlands";
     input: "Keyboard and mouse", "Toetsenbord en muis";
@@ -516,6 +515,9 @@ catalog! {
     conflict_copy: " (copy)", " (kopie)";
     conflict_both_help: "Your text becomes a new file.", "Je tekst wordt een nieuw bestand.";
     conflict_mine_help: "The stored version moves to the history.", "De versie in het bestand gaat naar de geschiedenis.";
+    private_typing: "Private typing", "Privé typen";
+    app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
+    storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
     ins_plan: "Your plan", "Je plan";
     ins_nothing_written: "Nothing is written before you agree.", "Er wordt niets geschreven voordat je akkoord gaat.";
     ins_place: "Where", "Waar";
@@ -584,7 +586,8 @@ catalog! {
 /// The words of the current language. Read them again for every frame.
 pub struct Current;
 pub static UI: Current = Current;
-static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+/// Every language of this image.
+pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);

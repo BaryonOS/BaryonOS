@@ -166,6 +166,44 @@ fn lock_title_search_query_and_notice_follow_shell_state() {
     round_trip(&scene);
 }
 
+/// The painted text may be shortened or wrapped; the tree has all of it.
+#[test]
+fn settings_tell_the_whole_text_and_whether_the_choices_are_kept() {
+    use nieuw_os_graphics::text::labels::UI;
+    for (w, h, s) in SIZES {
+        let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+        scene.shell.open(Page::Settings);
+        let long = [PhysicalKey::D, PhysicalKey::I, PhysicalKey::S];
+        for key in long.iter().cycle().take(30) {
+            scene.shell.key(press(*key), w, h, s);
+        }
+        let tree = nodes(&scene);
+        assert!(tree.iter().any(|n| n.value == Some(&"dis".repeat(10))));
+        assert!(!tree.iter().any(|n| n.label == UI.temporary));
+        round_trip(&scene);
+
+        scene.shell.open(Page::Settings);
+        for key in long {
+            scene.shell.key(press(key), w, h, s);
+        }
+        for key in [PhysicalKey::P, PhysicalKey::Enter] {
+            scene.shell.key(press(key), w, h, s);
+        }
+        let tree = nodes(&scene);
+        let panel = find(&tree, sem1::PANEL).unwrap();
+        assert_eq!(panel.label, UI.display);
+        assert_eq!(panel.description, Some(UI.display_scope));
+        let note = tree.iter().find(|n| n.label == UI.temporary).unwrap();
+        assert_eq!((note.role, note.parent), (Role::Text, sem1::PANEL));
+        let row = tree
+            .iter()
+            .find(|n| n.label.starts_with(UI.blank_5.split(" · ").next().unwrap()))
+            .unwrap();
+        assert!(note.bounds.y + note.bounds.height + 12 * s <= row.bounds.y);
+        round_trip(&scene);
+    }
+}
+
 #[test]
 fn orbit_windows_counts_open_slots_including_minimized_and_has_no_hidden_targets() {
     let label = match nieuw_os_graphics::text::labels::UI.language_tag {
