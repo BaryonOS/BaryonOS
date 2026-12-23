@@ -163,3 +163,39 @@ replies FAILED, and report word 40 becomes 2. `tools/build.py` builds it only fo
 the TEST kernel feature `test-window-session-net-settings-fault`
 (`tools/run_window_session_net.py --case settings-write-fail`); the kernel refuses
 that feature together with `native-window-session-apps`.
+
+## Sign-in records (SIR1)
+
+`records` stores the O2 record sets of the sign-in service (AUTH) in the system
+domain: side A is object 19 (`sign-in-a`), side B object 20 (`sign-in-b`). A side
+is one object of at most 4096 bytes, so one COMMIT stores a whole set. The service
+does not interpret the bytes; `keyring_core::o2::side` packs them. Host-tested
+only: `settings-service` does not receive these messages yet, because the kernel
+does not give it an AUTH endpoint and PID.
+
+Messages are 256 bytes, tag `0x5349474e494e0001`. Bytes 0..32 are laid out as in
+SET1, with magic `SIR1`; then revision, total and offset (u64 each), side and data
+length (u8 each), zeros up to byte 64, and up to 192 bytes of data.
+
+| Op | Request | Reply |
+|---|---|---|
+| 3 read side | revision and total 0, then those of the first reply | revision, total and data; total 0 is an absent side |
+| 4 write side | expected revision, total and data | TAKEN, and after the last part the result |
+| 5 delete side | expected revision | the new revision |
+
+| Status | Meaning |
+|---|---|
+| 0 DONE | read, or stored durably |
+| 1 TAKEN | part of a write received; nothing stored yet |
+| 2 STALE | not at the expected revision; this request changed nothing |
+| 3 REJECTED | does not continue the running read or write, which has ended; this message changed nothing |
+| 4 FAILED | not readable now, longer than a side of this version, or certainly not stored |
+| 5 UNCERTAIN | may or may not be stored; read the side again |
+| 6 DAMAGED | read only: stored, but the bytes are damaged; `revision` is the one with which a write replaces the side |
+
+A repeated request can get STALE, and a repeated last part REJECTED, although the
+first one was stored. Reading the side shows which revision it has.
+
+A read or write that is not finished ends when AUTH sends any other valid request,
+when AUTH ends, or after 400,000 service turns. Messages from any other sender,
+and malformed ones, get no reply and change no state.

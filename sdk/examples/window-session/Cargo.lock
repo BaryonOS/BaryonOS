@@ -32,6 +32,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "byuf-client"
+version = "0.1.0"
+dependencies = [
+ "nieuw-os-sdk-runtime",
+]
+
+[[package]]
 name = "catalog-core"
 version = "0.1.0"
 
@@ -306,6 +313,7 @@ version = "0.1.0"
 name = "nieuw-os-window-session"
 version = "0.1.0"
 dependencies = [
+ "byuf-client",
  "keyring-core",
  "nieuw-os-display-client",
  "nieuw-os-graphics",

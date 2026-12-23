@@ -446,6 +446,80 @@ fn refused_last_column_delete_keeps_the_current_cell_editable() {
 }
 
 #[test]
+fn header_row_and_first_column_stay_in_view_while_the_rest_scrolls() {
+    let csv: String = (0..60)
+        .map(|row| {
+            let cells: Vec<_> = (0..10).map(|column| format!("{row}.{column}")).collect();
+            cells.join(",") + "\n"
+        })
+        .collect();
+    let at = |row: usize, column: usize| {
+        let table = Table::import(csv.as_bytes(), Limits::default()).unwrap();
+        let mut editor = Editor::new(table, vec![Kind::Text; 10]).unwrap();
+        for _ in 0..row {
+            keys(&mut editor, &[Down]);
+        }
+        for _ in 0..column {
+            keys(&mut editor, &[Right]);
+        }
+        editor
+    };
+    let (home, last_row, last_column, last_cell) = (at(1, 1), at(59, 1), at(1, 9), at(59, 9));
+    let row_before = at(58, 1);
+    // Three columns and nine rows fit: gutter 24, cells of 72 by 12, grid at 24.
+    let (width, height) = (24 + 3 * 72, 24 + 10 * 12);
+    for scale in [1, 2] {
+        let frame = |editor| Frame::new(editor, width * scale, height * scale, scale);
+        let (home, rows, columns, corner) = (
+            frame(&home),
+            frame(&last_row),
+            frame(&last_column),
+            frame(&last_cell),
+        );
+        let mut scrolled = [false; 2];
+        for y in 24 * scale..height * scale {
+            for x in 0..width * scale {
+                let (header, first) = (y < 48 * scale, x < 96 * scale);
+                if header {
+                    assert_eq!(rows.pixel(x, y), home.pixel(x, y), "{x},{y} {scale}x");
+                    assert_eq!(corner.pixel(x, y), columns.pixel(x, y));
+                } else {
+                    scrolled[0] |= rows.pixel(x, y) != home.pixel(x, y);
+                }
+                if first {
+                    assert_eq!(columns.pixel(x, y), home.pixel(x, y), "{x},{y} {scale}x");
+                    assert_eq!(corner.pixel(x, y), rows.pixel(x, y));
+                } else {
+                    scrolled[1] |= columns.pixel(x, y) != home.pixel(x, y);
+                }
+            }
+        }
+        assert_eq!(scrolled, [true; 2]);
+        // The cursor is in the last visible cell, not under the pinned ones.
+        let (x, y) = ((width - 2) * scale, (height - 2) * scale);
+        assert_eq!(corner.pixel(x, y), render::CURSOR);
+        // Between the pinned row and the cursor the rows follow each other.
+        let before = frame(&row_before);
+        for y in 48 * scale..120 * scale {
+            for x in 0..width * scale {
+                assert_eq!(rows.pixel(x, y), before.pixel(x, y + 12 * scale));
+            }
+        }
+        // Two rows and two columns: one pinned, one with the cursor.
+        let two = Frame::new(&last_cell, (24 + 2 * 72) * scale, 60 * scale, scale);
+        assert_eq!(two.pixel(166 * scale, 58 * scale), render::CURSOR);
+        for y in 36 * scale..48 * scale {
+            for x in 0..96 * scale {
+                assert_eq!(two.pixel(x, y), home.pixel(x, y));
+            }
+        }
+        // A window with one cell keeps showing the cursor.
+        let small = Frame::new(&last_cell, (24 + 72) * scale, 48 * scale, scale);
+        assert_eq!(small.pixel(88 * scale, 46 * scale), render::CURSOR);
+    }
+}
+
+#[test]
 fn last_row_number_is_legible_at_both_scales() {
     let table = Table::import(&b"x\n".repeat(4096), Limits::default()).unwrap();
     let mut editor = Editor::new(table, vec![Kind::Text]).unwrap();

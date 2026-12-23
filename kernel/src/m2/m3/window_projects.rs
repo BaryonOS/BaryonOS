@@ -27,8 +27,20 @@ const CLIENT_SERVICE: u64 = if cfg!(feature = "test-window-session-projects-file
 /// Init's report word: 1 making keys, 2 stored or restored, 3 unavailable.
 const KEY_STATE: u64 = 656;
 
-/// The last reported (key state, serving, answered, dropped) words.
-static mut REPORT: [u64; 4] = [u64::MAX; 4];
+/// Two handles of the service that are not on its startup page or change there:
+/// - `SEND | TRANSFER` on its own request endpoint, so that a new compositor can
+///   get a send handle. It reaches only the queue of the service itself, where
+///   the stamped sender PID decides who is heard.
+/// - the send handle to the compositor (word 80), closed before a new link.
+static mut LINK: [u64; 2] = [0; 2];
+fn linked() -> &'static mut [u64; 2] {
+    // SAFETY: KERNEL held, IF=0, nonreentrant manifest/restart/end callbacks;
+    // no borrow survives scheduling.
+    unsafe { &mut *ptr::addr_of_mut!(LINK) }
+}
+
+/// The last reported (key state, serving, answered, dropped, asking) words.
+static mut REPORT: [u64; 5] = [u64::MAX; 5];
 
 fn alive(s: &State) -> bool {
     s.processes[SLOT].status != Status::Dead
@@ -68,7 +80,14 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         e.close(owner, root).unwrap();
         links
     };
-    let (ingress, request) = channel(e, service, probe);
+    let root = e.create_endpoint(service).unwrap();
+    let ingress = e.derive(service, root, RECV).unwrap();
+    let request = e.bootstrap_delegate(service, root, probe, SEND).unwrap();
+    let grant = e
+        .derive(service, root, SEND | capability_core::TRANSFER)
+        .unwrap();
+    e.close(service, root).unwrap();
+    *linked() = [grant, 0];
     let [files, client] = answers(e, probe, [volume, service]);
     let client = [ingress, client[1], request, client[0]];
     let documents = pair(e, volume, service);
@@ -137,9 +156,59 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
     }
     let held = [56, 64, 88, 96, 104, 112, 120, 128, 136, 144].map(|at| word(s, SLOT, at));
     settings::least_privilege(e, service, &held);
+    settings::least_privilege(e, service, &[grant]);
     // The probe keeps the volume connection of Files, which it never uses.
     let held = [56, 64, 72, 80].map(|at| word(s, MATERIAL, at));
     settings::least_privilege(e, probe, &held);
+}
+
+/// A fresh compositor gets a fresh link for the questions to the user: a send
+/// handle to the service and the service's send handle to `answers`, the
+/// compositor's endpoint for service messages. The service reads words 80 and
+/// 160 again when word 200 (the group generation) changes, so that comes last.
+///
+/// The service may close its own handles or fill its table. That costs only the
+/// questions: neither side gets a link, and nothing can be allowed.
+pub(super) fn link(s: &State, comp: u64, answers: u64, generation: u64) {
+    // Ended: the fresh compositor page keeps 720..744 zero (no questions).
+    if !alive(s) {
+        return;
+    }
+    let service = s.processes[SLOT].pid;
+    let e = m4::engine();
+    let grant = linked()[0];
+    let transfer = capability_core::TRANSFER;
+    let others = [RECV, capability_core::DERIVE, capability_core::REVOKE];
+    let usable = e.check_endpoint(service, grant, SEND | transfer).is_ok()
+        && others.map(|right| e.check_endpoint(service, grant, right).is_err()) == [true; 3]
+        && e.available_slots(service) >= 1;
+    if !usable {
+        for (at, value) in [(80, 0), (160, 0), (200, generation)] {
+            put(s, SLOT, at, value);
+        }
+        linked()[1] = 0;
+        print_number(b"WINDOW:PROJECTS:NO_QUESTIONS:", generation);
+        return;
+    }
+    let request = e.bootstrap_delegate(service, grant, comp, SEND).unwrap();
+    let receive = e.derive(comp, answers, RECV).unwrap();
+    let to_shell = e.bootstrap_delegate(comp, answers, service, SEND).unwrap();
+    for (at, value) in [(720, request), (728, receive), (736, service)] {
+        put(s, COMP, at, value);
+    }
+    for (at, value) in [(80, to_shell), (160, comp), (200, generation)] {
+        put(s, SLOT, at, value);
+    }
+    linked()[1] = to_shell;
+    settings::least_privilege(e, service, linked());
+    settings::least_privilege(e, comp, &[request, receive]);
+}
+
+/// Restart commit: the service outlives the group; drop its old link.
+pub(super) fn unlink(s: &State) {
+    if alive(s) {
+        close_recorded(m4::engine(), s.processes[SLOT].pid, linked()[1]);
+    }
 }
 
 pub(super) fn poll(s: &State) {
@@ -151,7 +220,7 @@ pub(super) fn poll(s: &State) {
         now[0] = word(s, INIT, KEY_STATE);
     }
     if alive(s) {
-        for (value, at) in now[1..].iter_mut().zip([40, 480, 488]) {
+        for (value, at) in now[1..].iter_mut().zip([40, 480, 488, 496]) {
             *value = word(s, SLOT, at);
         }
     }
@@ -160,6 +229,7 @@ pub(super) fn poll(s: &State) {
         b"WINDOW:PROJECTS:SERVING:",
         b"WINDOW:PROJECTS:ANSWERED:",
         b"WINDOW:PROJECTS:DROPPED:",
+        b"WINDOW:PROJECTS:ASKING:",
     ]
     .into_iter()
     .enumerate()
@@ -200,6 +270,8 @@ pub(super) fn probe_exit(s: &State) {
 pub(super) fn ended(s: &State) {
     poll(s);
     print_number(b"WINDOW:PROJECTS:ENDED:", word(s, SLOT, 240));
+    // Cleanup closes these with every other handle the service owned.
+    *linked() = [0; 2];
 }
 
 pub(super) fn finish(s: &mut State) {
@@ -226,4 +298,83 @@ pub(super) fn fault(s: &mut State) {
     if s.processes[SLOT].status == Status::Waiting && word(s, SLOT, 480) >= answered {
         s.processes[SLOT].context[17] = 0;
     }
+}
+
+/// Disturb the questions to the user, each once it has waited two seconds, in the
+/// name of the process that could do the same:
+/// 1. the service withdraws it from the screen, and both endpoints of the link
+///    are full; the messages for the service allow a question of another number;
+/// 2. the compositor allows the first question once more, and ends;
+/// 3. nothing;
+/// 4. the service ends.
+///
+/// With `-closed` the service closes its handle for new links during the first
+/// one, and the compositor ends.
+#[cfg(feature = "test-window-session-projects-files-shell")]
+pub(super) fn disturb(s: &mut State) {
+    /// The question, and when it was first seen; no time once it was disturbed.
+    static mut SEEN: (u64, Option<u64>) = (0, None);
+    // SAFETY: KERNEL held, IF=0, nonreentrant poll callback; the borrow ends
+    // before any scheduling.
+    let seen = unsafe { &mut *ptr::addr_of_mut!(SEEN) };
+    if !alive(s) {
+        return;
+    }
+    let asking = word(s, SLOT, 496);
+    if asking != seen.0 {
+        *seen = (asking, Some(s.ticks));
+    }
+    if asking == 0 || seen.1.is_none_or(|since| s.ticks - since < 200) {
+        return;
+    }
+    // Only a waiting process can be ended by its saved registers.
+    if [SLOT, COMP].map(|slot| s.processes[slot].status) != [Status::Waiting; 2] {
+        return;
+    }
+    // `byuf_client::wire`: operation, kind or outcome, and the number.
+    let message = |operation: u8, part: u8, number: u8| {
+        let mut m = capability_core::Message::new();
+        (m.tag, m.len) = (u64::from_le_bytes(*b"BYUFSV01"), 48);
+        (m.data[0], m.data[1], m.data[32]) = (operation, part, number);
+        m
+    };
+    let [service, comp] = [SLOT, COMP].map(|slot| s.processes[slot].pid);
+    let to_shell = linked()[1];
+    let e = m4::engine();
+    let end = match asking {
+        1 if cfg!(feature = "test-window-session-projects-files-closed") => {
+            require(e.close(service, linked()[0]).is_ok(), b"PROJECT_CLOSE");
+            Some(COMP)
+        }
+        1 => {
+            let to_service = word(s, COMP, 720);
+            require(
+                e.send(service, to_shell, &message(21, 0, 1)).is_ok(),
+                b"PROJECT_WITHDRAW",
+            );
+            for (from, to) in [(service, to_shell), (comp, to_service)] {
+                let mut sent = 0;
+                while e.send(from, to, &message(22, 1, 0)).is_ok() {
+                    sent += 1;
+                }
+                print_number(b"WINDOW:PROJECTS:FILLED:", sent);
+            }
+            None
+        }
+        2 => {
+            let old = message(22, 1, 1);
+            require(
+                e.send(comp, word(s, COMP, 720), &old).is_ok(),
+                b"PROJECT_OLD",
+            );
+            Some(COMP)
+        }
+        4 => Some(SLOT),
+        _ => None,
+    };
+    if let Some(slot) = end {
+        s.processes[slot].context[17] = 0;
+    }
+    seen.1 = None;
+    print_number(b"WINDOW:PROJECTS:DISTURBED:", asking);
 }

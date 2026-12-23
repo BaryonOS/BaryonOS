@@ -20,6 +20,8 @@ pub mod report {
     pub const STEP: u64 = 240;
     pub const ANSWERED: u64 = 480;
     pub const DROPPED: u64 = 488;
+    /// The number of the question that waits for the user, or 0.
+    pub const ASKING: u64 = 496;
     /// Values of `STATE`.
     pub const SERVING: u64 = 1;
     pub const REFUSED: u64 = 2;
@@ -52,6 +54,14 @@ pub struct Config {
     /// A separate endpoint pair of the key service.
     pub random: Channel,
 }
+/// The kernel replaces these words together with the shell, and changes word
+/// `SHELL_LINK` after that.
+pub fn shell(word: impl Fn(u64) -> u64) -> Option<(SendEndpoint, u64)> {
+    let peer = word(160);
+    let send = Handle::from_raw(word(80)).ok().filter(|_| peer != 0)?;
+    Some((SendEndpoint::from_handle(send), peer))
+}
+pub const SHELL_LINK: u64 = 200;
 impl Config {
     /// `None` for a missing, partial or contradictory set of startup words.
     pub fn read(word: impl Fn(u64) -> u64) -> Option<Self> {
@@ -66,13 +76,9 @@ impl Config {
                 peer,
             })
         };
-        let shell = match (word(80), word(160)) {
-            (0, 0) => None,
-            (_, 0) => return None,
-            (send, peer) => Some((
-                SendEndpoint::from_handle(Handle::from_raw(send).ok()?),
-                peer,
-            )),
+        let shell = match shell(&word) {
+            None if (word(80), word(160)) != (0, 0) => return None,
+            shell => shell,
         };
         let handles = [56, 64, 80, 88, 96, 104, 112, 120, 128, 136, 144].map(&word);
         let peers = [152, 160, 168, 176, 184].map(&word);

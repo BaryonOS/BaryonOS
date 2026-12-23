@@ -198,6 +198,10 @@ impl<'a> Client<'a> {
         (self.handle, self.revision) = (r.handle, r.revision);
         Ok((r, body))
     }
+    fn search(&mut self, object: u64, query: &[u8]) -> Result<bool, u8> {
+        let (r, _) = self.exact(header(op::SEARCH, 0, object), query)?;
+        Ok(r.total == 1)
+    }
     /// The number of the new question. RECOVER names an object and a revision.
     fn ask(&mut self, kind: u8, object: u64, revision: u64, version: u64) -> Result<u32, u8> {
         let mut h = Header {
@@ -217,8 +221,13 @@ impl<'a> Client<'a> {
         };
         self.exact(h, b"").unwrap().0.part
     }
-    /// What the shell gets.
+    /// What the shell gets and confirms.
     fn question(&mut self) -> Option<Shown> {
+        let shown = self.unconfirmed()?;
+        self.answer(shown.1, outcome::WAITING);
+        Some(shown)
+    }
+    fn unconfirmed(&mut self) -> Option<Shown> {
         let out = self.service.question()?;
         self.service.told();
         assert!(self.service.question().is_none());
@@ -442,12 +451,10 @@ fn hostile_frames_change_nothing() {
         (put(1, 5, 0), b"", Status::Invalid),
         (put(0, 1, 0), b"x", Status::Invalid),
         (put(3, 1, 0), b"x", Status::Invalid),
-        (header(op::SEARCH, 0, 0), b"two words", Status::Invalid),
-        (header(op::SEARCH, 0, 0), b"-", Status::Invalid),
         (put(255, 1, 0), b"x", Status::Invalid),
         (header(op::SAVE, 1, 0), b"", Status::Invalid),
         (header(op::SAVE, 0, 0), b"/", Status::Invalid),
-        (header(op::SEARCH, 0, 0), b"\xff", Status::Invalid),
+        (header(op::SEARCH, 0, 0), b"x", Status::Invalid),
         (header(0, 0, 0), b"", Status::Invalid),
         (header(11, 0, 0), b"", Status::Invalid),
         (header(7, 1, 1), b"a.md", Status::Invalid),
@@ -833,7 +840,7 @@ fn a_restore_needs_the_users_permission() {
         (n + 1, outcome::ALLOWED),
         (0, outcome::ALLOWED),
         (n, 0),
-        (n, 4),
+        (n, 5),
     ] {
         c.answer(number, answer);
     }
@@ -1014,10 +1021,13 @@ fn an_export_is_allowed_once_and_a_question_can_come_again() {
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
     c.create(0, b"one");
-    for answer in [outcome::REFUSED, outcome::WITHDRAWN] {
+    for answer in [outcome::REFUSED, outcome::WITHDRAWN, outcome::LATER] {
         let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
         c.answer(n, answer);
         assert_eq!((c.asked(n), c.asked(n)), (answer, answer));
+        // Losing the shell afterwards does not change what it answered.
+        c.service.undelivered(SHELL);
+        assert_eq!(c.asked(n), answer);
     }
     // An allowed export is one export.
     let revision = c.revision;
@@ -1033,6 +1043,105 @@ fn an_export_is_allowed_once_and_a_question_can_come_again() {
     c.answer(n, outcome::REFUSED);
     c.service.remind();
     assert_eq!(c.question(), None);
+}
+
+#[test]
+fn the_shell_has_at_most_one_message_to_read() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    let revision = c.revision;
+    let ask = |c: &mut Client| c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    let first = ask(&mut c);
+    assert_eq!(c.unconfirmed().unwrap().1, first);
+    // The client goes on asking and closing, and nothing more is sent.
+    let mut last = first;
+    for _ in 0..3 {
+        c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+        c.open(0).unwrap();
+        last = ask(&mut c);
+        assert_eq!(c.unconfirmed(), None);
+    }
+    // A confirmation of something else, or of the client, does not count.
+    c.answer(last, outcome::WAITING);
+    let h = Header {
+        total: first,
+        ..header(op::ANSWER, outcome::WAITING, 0)
+    };
+    assert_eq!(c.exact(h, b"").map(|_| ()), Err(Status::Invalid as u8));
+    // Neither does an answer: only the confirmation says what was read.
+    c.answer(first, outcome::ALLOWED);
+    assert_eq!(c.unconfirmed(), None);
+    // Then only the present state comes, and confirming it answers nothing.
+    c.answer(first, outcome::WAITING);
+    let export = (ask::EXPORT, last, [0, revision, 0]);
+    let shown = c.question().unwrap();
+    assert_eq!((shown.0, shown.1, shown.2), export);
+    assert_eq!(c.asked(last), outcome::WAITING);
+    c.answer(last, outcome::ALLOWED);
+    assert_eq!(c.asked(last), outcome::ALLOWED);
+}
+
+#[test]
+fn a_silent_shell_does_not_keep_the_client_waiting() {
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    c.unconfirmed().unwrap();
+    assert_eq!(c.asked(n), outcome::WAITING);
+    c.service.remind();
+    assert_eq!(c.asked(n), outcome::WITHDRAWN);
+    assert_eq!(c.unconfirmed(), None);
+    // It was only slow: it hears that the question is gone.
+    c.answer(n, outcome::WAITING);
+    c.answer(n, outcome::ALLOWED);
+    assert_eq!(c.question(), Some((0, n, [0; 3], 0, vec![])));
+    assert_eq!(c.asked(n), outcome::WITHDRAWN);
+}
+
+#[test]
+fn a_new_shell_starts_without_questions_and_permissions() {
+    const NEXT: u64 = SHELL + 1;
+    let host = host();
+    let mut mem = buffers();
+    let mut c = Client::start(&host, &mut mem, 1, true);
+    c.create(0, b"one");
+    c.save(b"two").unwrap();
+    let answer = |c: &mut Client, sender, number, part| {
+        let h = Header {
+            total: number,
+            ..header(op::ANSWER, part, 0)
+        };
+        assert!(c.raw(sender, TAG, &h.encode()).is_none());
+    };
+    // Allowed and not used, then not answered and not even confirmed.
+    let restore = Header {
+        version: 1,
+        ..header(op::RESTORE, 0, 0)
+    };
+    let n = c.allow(ask::RESTORE, 0, 2, 1);
+    c.service.replace_shell(NEXT);
+    assert_eq!(c.asked(n), outcome::WITHDRAWN);
+    assert_eq!(c.call(restore, b""), no(Status::NotApproved));
+    let n = c.ask(ask::RESTORE, 0, 0, 1).unwrap();
+    assert_eq!(c.unconfirmed().unwrap().1, n);
+    c.service.replace_shell(SHELL);
+    assert_eq!((c.asked(n), c.unconfirmed()), (outcome::WITHDRAWN, None));
+    c.service.replace_shell(NEXT);
+    // Only the present shell can answer.
+    let n = c.ask(ask::RESTORE, 0, 0, 1).unwrap();
+    assert_eq!(c.unconfirmed().unwrap().1, n);
+    answer(&mut c, SHELL, n, outcome::ALLOWED);
+    assert_eq!(c.asked(n), outcome::WAITING);
+    answer(&mut c, NEXT, n, outcome::ALLOWED);
+    assert_eq!(c.call(restore, b"").map(|(h, _)| h.revision), Ok(3));
+    // And without one nobody can.
+    c.service.replace_shell(0);
+    let refused = Err(Status::NotApproved as u8);
+    assert_eq!(c.ask(ask::EXPORT, 0, 0, 0), refused);
 }
 
 #[test]
@@ -1618,6 +1727,7 @@ fn a_list_leaves_the_open_project_and_its_upload_alone() {
     assert_eq!(c.list(FIRST).4, b"Orchard.byuf");
     let damaged = c.list(FIRST + 1);
     assert_eq!((damaged.0, damaged.4), (state::STORED, vec![]));
+    assert_eq!(c.search(FIRST + 1, b"x"), Err(Status::Damaged as u8));
     assert_eq!(c.list(FIRST + 2).4, b"Orchard.byuf");
     c.call(header(op::SAVE, 0, 0), b"").unwrap();
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"edited");
@@ -1628,6 +1738,8 @@ fn a_list_leaves_the_open_project_and_its_upload_alone() {
     assert!(c.on(op::TRASH, FIRST + 1, revision, b"").is_ok());
     // A key service that does not answer is no damage: the list fails.
     host.borrow_mut().keys = Keys::new();
+    let silent = c.search(FIRST, b"x").unwrap_err();
+    assert_ne!(silent, Status::Damaged as u8);
     assert!(c.exact(header(op::LIST, 0, FIRST), b"").is_err());
 }
 
@@ -1783,14 +1895,10 @@ fn a_lost_reply_closes_only_what_that_peer_had_open() {
 }
 
 #[test]
-fn the_service_makes_the_index_from_the_text() {
+fn search_finds_a_piece_of_the_stored_text_in_any_case() {
     let host = host();
     let mut mem = buffers();
     let mut c = Client::start(&host, &mut mem, 1, true);
-    let search = |c: &mut Client, word: &str| {
-        let reply = c.call(header(op::SEARCH, 0, 0), word.as_bytes());
-        reply.map(|(r, _)| r.total == 1)
-    };
     let text = "# Größe\n\nThe apple\ttree, **apple**-pie; İstanbul 2026.\r\nend";
     c.create(0, text.as_bytes());
     for word in [
@@ -1804,22 +1912,51 @@ fn the_service_makes_the_index_from_the_text() {
         "2026",
         "end",
     ] {
-        assert_eq!(search(&mut c, word), Ok(true), "{word}");
+        assert_eq!(c.search(0, word.as_bytes()), Ok(true), "{word}");
     }
-    for word in ["app", "stanbul", "r", "0", "pear"] {
-        assert_eq!(search(&mut c, word), Ok(false), "{word}");
+    for word in ["PP", "**-p", "apple\tTREE", "# g", "end"] {
+        assert_eq!(c.search(0, word.as_bytes()), Ok(true), "{word}");
     }
-    for word in ["", "-", "apple pie", "apple\t2", "a\n"] {
-        assert_eq!(search(&mut c, word), Err(Status::Invalid as u8), "{word:?}");
+    // One character at a time: no other spelling of a word is found.
+    assert_eq!(c.search(0, "GRÖSSE".as_bytes()), Ok(false));
+    assert_eq!(c.search(0, b"istanbul"), Ok(false));
+    for word in ["pear", "apple tree", "endx", "-"] {
+        let found = text.contains(word);
+        assert_eq!(c.search(0, word.as_bytes()), Ok(found), "{word}");
     }
+    for word in [&b""[..], b"\xff"] {
+        assert_eq!(c.search(0, word), Err(Status::Invalid as u8), "{word:?}");
+    }
+    // Another project is searched while this one is open with unsaved text,
+    // and that text is not stored yet. A free place is not searched.
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    c.create(1, b"plum");
+    c.put(part::MARKDOWN, b"cherry");
+    assert_eq!(c.search(0, b"apple"), Ok(true));
+    assert_eq!(c.search(1, b"plum"), Ok(true));
+    assert_eq!(c.search(1, b"cherry"), Ok(false));
+    c.call(header(op::SAVE, 0, 0), b"").unwrap();
+    assert_eq!(c.search(1, b"cherry"), Ok(true));
+    assert_eq!(c.search(2, b"plum"), Err(Status::Missing as u8));
+    c.call(header(op::CLOSE, 0, 0), b"").unwrap();
+    // Neither is a project in the trash.
+    assert_eq!(c.on(op::TRASH, 1, 2, b""), Ok(3));
+    assert_eq!(c.search(1, b"cherry"), Err(Status::Missing as u8));
+    c.open(0).unwrap();
     // It follows every save, and a text without words is allowed.
     for text in ["pear", "", "---\n"] {
         c.save(text.as_bytes()).unwrap();
-        assert_eq!(search(&mut c, "apple"), Ok(false));
-        assert_eq!(search(&mut c, "pear"), Ok(text == "pear"));
+        assert_eq!(c.search(0, b"apple"), Ok(false));
+        assert_eq!(c.search(0, b"pear"), Ok(text == "pear"));
     }
     assert_eq!(c.save(b"\xff"), no(Status::Invalid));
     assert_eq!(c.read(part::MARKDOWN).unwrap(), b"---\n");
+    // A question to the user stays, and nothing answers after a lock.
+    let n = c.ask(ask::EXPORT, 0, 0, 0).unwrap();
+    assert_eq!(c.search(0, b"-"), Ok(true));
+    assert_eq!(c.asked(n), outcome::WAITING);
+    c.exact(header(op::LOCK, 0, 0), b"").unwrap();
+    assert_eq!(c.search(0, b"-"), Err(Status::Locked as u8));
 }
 
 /// Heap of the service for the largest project, without the three volume
@@ -1865,16 +2002,15 @@ fn the_largest_project_stays_within_the_memory_budget() {
     c.call(restore, b"").unwrap();
     assert!(c.read(part::MARKDOWN).unwrap() == text);
     // Text that cannot be compressed, with thousands of different words. Its
-    // index does not fit beside it, and the save and SEARCH work without it.
+    // index does not fit beside it, and the save and search do not need it.
     let text = noise(MAX_BYTES - PNG.len() - 10);
     c.save(&text).unwrap();
     assert!(c.read(part::MARKDOWN).unwrap() == text);
     let last = text
         .split(|b| !b.is_ascii_alphanumeric())
         .rfind(|w| w.len() > 4);
-    for (term, found) in [(last.unwrap(), 1), (b"absent", 0)] {
-        let (r, _) = c.call(header(op::SEARCH, 0, 0), term).unwrap();
-        assert_eq!(r.total, found);
+    for (term, found) in [(last.unwrap(), true), (b"absent", false)] {
+        assert_eq!(c.search(OBJECT + 1, term), Ok(found));
     }
     // The most words that fit, which costs the index the most memory.
     let words = b"a ".repeat(MAX_BYTES / 2);

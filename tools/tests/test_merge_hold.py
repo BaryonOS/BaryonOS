@@ -148,10 +148,11 @@ class MainTests(TestCase):
         self.assertEqual(self.run_main(ENV, odd)[0], 1)
 
 
-def entry(position, number, commit, head, state="OPEN", base="main"):
+def entry(position, number, commit, head, state="OPEN", base="main", threads=()):
     return {"position": position, "headCommit": {"oid": commit},
             "pullRequest": {"number": number, "state": state,
-                            "baseRefName": base, "headRefOid": head}}
+                            "baseRefName": base, "headRefOid": head,
+                            "reviewThreads": {"nodes": [{"isResolved": done} for done in threads]}}}
 
 
 def runs(*states):
@@ -309,6 +310,15 @@ class MergeGroupTests(TestCase):
 
     QUEUE = [entry(1, 7, "e" * 40, HEAD), entry(2, 8, GROUP, OTHER),
              entry(3, 9, "f" * 40, "9" * 40)]
+
+    def test_a_conversation_opened_after_queueing_blocks_only_its_own_group(self):
+        for ahead, own, code in (((True, True), (True,), 0), ((), (True, False), 1), ((False,), (), 0)):
+            with self.subTest(ahead=ahead, own=own):
+                result, out, _ = self.run_group([entry(1, 7, "e" * 40, HEAD, threads=ahead),
+                                                 entry(2, 8, GROUP, OTHER, threads=own),
+                                                 entry(3, 9, "f" * 40, "9" * 40, threads=(False,))])
+                self.assertEqual(result, code, out)
+                self.assertEqual("1 review conversation(s) not resolved" in out, bool(code), out)
 
     def test_unheld_group_passes_and_checks_every_contained_pr(self):
         code, out, _ = self.run_group(self.QUEUE)
@@ -768,6 +778,8 @@ class MergeGroupTests(TestCase):
         self.assertIn(f"#7: Already merged into main at {E}", out)
         self.assertIn("#8:", out)
         self.assertEqual(sum(c.endswith("/pulls/7") for c in calls), 1)
+        later = [entry(1, 8, GROUP, OTHER, threads=(True,))]  # a remark between the two queue reads
+        self.assertEqual(self.run_group(self.QUEUE, **dict(args, remaining=later))[0], 0)
         for change in ({"number": 6}, {"merged": False}, {"merged": 1}, {"merge_commit_sha": GROUP},
                        {"head": {"sha": OTHER}}, {"base": dict(landed["base"], ref="release")},
                        {"base": dict(landed["base"], repo={"full_name": "fork/r"})}):
@@ -967,6 +979,7 @@ class MergeGroupTests(TestCase):
         self.assertEqual(self.plans, [((BASE, GROUP, GROUP, "main"), {"event": "merge_group"})])
         self.assertIn("Passed: quality (viewer): success in run 2 attempt 1", out)
         self.assertIn(f"queue commit {GROUP} ({QUEUE_BRANCH})", out)
+        self.assertIn(f"Rule at base {BASE[:9]}, the job Analyze (rust) shows what it did: Rust scan runs: ", out)
         listings = [i for i, url in enumerate(calls) if f"/actions/runs?head_sha={GROUP}&event=merge_group&" in url]
         self.assertEqual(len(listings), 2)  # one wait poll, then the full report
         last_poll = max(i for i, url in enumerate(calls) if "/check-runs?" in url)
