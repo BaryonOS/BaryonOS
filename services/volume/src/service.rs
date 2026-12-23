@@ -423,6 +423,8 @@ impl Service {
         refuse_unclaimed: bool,
     ) -> Result<bool, Status> {
         if self.refused {
+            // A disk that does not answer has failed; it is not one of somebody else.
+            disk.read(0, &mut [0; SECTOR])?;
             self.admission_checked = true;
             return Ok(false);
         }

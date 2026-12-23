@@ -81,6 +81,19 @@ fn a_volume_under_a_later_partition_table_is_refused_and_never_empty() {
     }
 }
 
+/// Without a disk the head cannot be read either. That is a failed volume: a
+/// refusal would tell the user that the disk holds other data, and would count
+/// as a working volume in the trial of an update.
+#[test]
+fn a_disk_that_does_not_answer_is_an_error_and_not_a_refusal() {
+    let mut disk = SimDisk::new();
+    disk.fail_reads_from = Some(0);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    service.refuse();
+    assert_eq!(service.mount(&mut disk), Err(Status::Io));
+    assert_eq!(disk.mutating_ops, 0);
+}
+
 fn list(service: &mut Service, disk: &mut SimDisk) -> Result<usize, Status> {
     let transport = Local {
         service,
