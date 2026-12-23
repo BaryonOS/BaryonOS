@@ -32,6 +32,7 @@ from common import environment, firmware, source_hash
 from evidence_paths import report_error
 from install_disk import COUNTERS, DATA_TYPE, SECTOR, SIZE, TABLE, digest
 from soak_check import soak_check
+from update_disk import HEADER_COPY
 
 OTHER_TYPE = uuid.UUID("0fc63daf-8483-4772-8e79-3d69d8477de4")
 SCOPE = volume_disk.scope_for(desktop.FEATURE)
@@ -105,6 +106,16 @@ def without_firmware(path: Path) -> None:
         file.write(bytes(64 * SECTOR))
 
 
+def store_damaged(path: Path) -> None:
+    """The partition of the store is there, but both copies of its header are gone."""
+    installed()(path)
+    first = install_disk.check(path, store_image())["store"][0]
+    with path.open("r+b") as file:
+        for sector in (0, HEADER_COPY):
+            file.seek((first + sector) * SECTOR)
+            file.write(bytes(SECTOR))
+
+
 def empty(path: Path) -> None:
     """Zeroes: a volume service that reached this disk would format it."""
     with path.open("xb") as file:
@@ -164,7 +175,8 @@ CASES = {
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
     "swapped-first": ([("disk", 3, 1, installed()), ("other", VOLUME_SLOT, 0, empty)], "", [MISMATCH], None),
-    "copy-first": ([("other", 3, 0, without_firmware), DISK], "BOOT_DISK", [REJECTED], None),
+    # The loader takes the store of the disk that it was read from.
+    "copy-first": ([("other", 3, 0, without_firmware), DISK], "", [CAPTURED], "disk"),
     "copy-boots": ([("other", 3, 0, installed()), DISK], "", [MISMATCH], None),
     "copy-last": ([DISK, ("other", 9, None, installed())], "", [CAPTURED], "disk"),
     "no-data": refused(retype(2), "DATA_COUNT"),
@@ -179,6 +191,9 @@ CASES = {
     # The tool also overwrote the first update slot, so the recovery image starts.
     "store-with-table": ([("volume", VOLUME_SLOT, None, volume), SPLIT[0], ("store", 9, None, store_with_table)],
                          "PARTITIONED", ["BOOT:FAIL:NO_VALID_SLOT", REJECTED], None),
+    # The store of another disk never stands in for a damaged one on the start disk.
+    "store-damaged": ([("disk", VOLUME_SLOT, 0, store_damaged), ("other", 9, None, installed())],
+                      "NO_STORE", ["BOOT:FAIL:NO_STORE"], None),
     "no-volume": (SPLIT, "", [], None),
     "separate": ([("volume", VOLUME_SLOT, None, volume), *SPLIT], "", [], "volume"),
 }
