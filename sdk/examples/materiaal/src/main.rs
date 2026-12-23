@@ -11,7 +11,7 @@ use core::{
     arch::global_asm,
     cell::UnsafeCell,
     mem::MaybeUninit,
-    sync::atomic::{AtomicU64, AtomicU8, Ordering::Relaxed},
+    sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed},
 };
 use nieuw_os_catalog_client::NativeTransport;
 use nieuw_os_document_session::{
@@ -56,6 +56,8 @@ type FilesApp = App<'static, StorageWait, NativeTransport, NativeReplyWait>;
 static INIT_ASKED: AtomicU8 = AtomicU8::new(0);
 /// When the last request of init arrived.
 static INIT_ASKED_AT: AtomicU64 = AtomicU64::new(0);
+/// Another window size that a read found: it waits here, so a stop behind it is still seen.
+static RESIZE_ASKED: AtomicBool = AtomicBool::new(false);
 
 /// The storage connection of Files. Files answers init only between requests, so a silent
 /// service may not hold it. A change keeps its whole time: its result must become known.
@@ -93,7 +95,7 @@ impl Transport for StorageWait {
         self.wait.wait_receive(from, deadline)
     }
     fn wait_read(&mut self, from: ReceiveEndpoint, deadline: u64) -> Result<bool, RuntimeError> {
-        if INIT_ASKED.load(Relaxed) == 0 {
+        while INIT_ASKED.load(Relaxed) == 0 {
             let both = [
                 WaitCondition::receive(from),
                 WaitCondition::receive(self.control),
@@ -102,8 +104,10 @@ impl Transport for StorageWait {
             if ready != 2 {
                 return Ok(ready != 0);
             }
-            let asked = received(self.control, self.init_pid).unwrap_or(0);
-            INIT_ASKED.store(asked, Relaxed);
+            match received(self.control, self.init_pid) {
+                Some(RESIZE_CONTROL) => RESIZE_ASKED.store(true, Relaxed),
+                asked => INIT_ASKED.store(asked.unwrap_or(0), Relaxed),
+            }
         }
         let end = nieuw_os_materiaal_app::read_wait_end(
             deadline,
@@ -162,8 +166,15 @@ fn send(to: SendEndpoint, operation: u8) {
 /// The next request of init.
 fn control(config: &Bootstrap) -> Option<u8> {
     match INIT_ASKED.swap(0, Relaxed) {
+        0 if RESIZE_ASKED.swap(false, Relaxed) => Some(RESIZE_CONTROL),
         0 => received(config.control_receive, config.init_pid),
-        asked => Some(asked),
+        asked => {
+            // The display ends, and with it the size that it asked for.
+            if asked == 7 {
+                RESIZE_ASKED.store(false, Relaxed);
+            }
+            Some(asked)
+        }
     }
 }
 fn received(from: ReceiveEndpoint, init_pid: u64) -> Option<u8> {
