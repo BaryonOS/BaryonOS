@@ -71,8 +71,9 @@ impl<T: Target, M: Medium> Installer<T, M> {
         let mut look = false;
         while let Some(message) = host.receive() {
             match message {
-                Message::Look => (look, self.stop) = (true, false),
-                // It can overtake the right to write, which comes from the kernel.
+                Message::Look => look = true,
+                // It can overtake the right to write, which comes from the kernel and
+                // only once in a start. So it holds until the next start.
                 Message::Stop => self.stop = true,
                 _ => {}
             }
