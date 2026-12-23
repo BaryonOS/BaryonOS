@@ -94,9 +94,17 @@ pointer events in between.
 
 Pictures of apps share a store of 1,750,000 pixels, because a process has at most
 2,048 pages. The new and the old picture of one window are both in it for a
-moment. When there is no room, the window keeps its size. At 1280 by 720 one
+moment. The compositor keeps the store without gaps. A window grows only while
+every window can still go back to its own size afterwards; otherwise it keeps its
+size. A smaller size waits until another change is finished. At 1280 by 720 one
 window can fill the desktop while a second one keeps its size; at 1920 by 1080
 none can fill it.
+
+When a person asks for another size while the app still draws the last one, the last
+wish follows. A window that is moved during a change stays where it was put. An app that never
+answers keeps its old size and picture, and its part of the store. An app that
+cannot open its surface after a change keeps its work, but it draws no more until
+the display is replaced.
 
 ## Acceptance
 

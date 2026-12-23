@@ -255,6 +255,8 @@ pub extern "C" fn calculator_main() -> ! {
                 }
                 let (mut surface, geometry) = match open_surface(&config, 16) {
                     Ok(opened) => opened,
+                    // shortcut: without a surface the app keeps its work but draws no
+                    // more until the display is replaced; ask init for a new one then.
                     Err(_) if resized => continue,
                     Err(code) => fail(code),
                 };

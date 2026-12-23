@@ -580,7 +580,9 @@ fn run() -> ! {
         if scene.finish_unlock(
             damage.has_pending(),
             core::array::from_fn::<_, MAX_APPS, _>(|i| {
-                surfaces.get(i).and_then(Receiver::completed_frame)
+                // While an app draws another size its last whole picture still shows.
+                let shown = scene.size_is_bound(i).then_some(1);
+                shown.or_else(|| surfaces.get(i).and_then(Receiver::completed_frame))
             }),
         ) {
             damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
@@ -1457,7 +1459,12 @@ fn run() -> ! {
                 );
             }
         }
-        if let Some(request) = scene.take_size_request() {
+        scene.compact(backing);
+        if let Some(request) = scene.take_size_request(|i| {
+            surfaces
+                .get(i)
+                .is_some_and(|s| s.completed_frame().is_some_and(|n| n != 0))
+        }) {
             let request = Outgoing::new(CONTROL, &request).unwrap_or_else(|_| fail(18));
             send(boot.registry, &request);
         }

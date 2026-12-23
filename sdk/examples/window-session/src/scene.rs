@@ -925,13 +925,7 @@ impl Scene {
         self.cancel_pointer();
         self.mode = WorkspaceMode::Work;
         for index in 0..self.active_count {
-            let s = self.scale;
-            let (x, y, w, h) = window_definition(index, self.width / s, self.height / s);
-            let body = Rect::new((x * s) as i32, (y * s) as i32, w * s, h * s);
-            if !self.restore_body(index, body) {
-                self.windows[index].body.x = body.x;
-                self.windows[index].body.y = body.y;
-            }
+            self.restore_body(index);
         }
     }
     /// The header notice, Orbit clock and Windows control belong to Veld.
@@ -1477,7 +1471,9 @@ impl Scene {
             && !key.modifiers.alt()
             && !key.modifiers.control()
             && !key.modifiers.shift();
-        if (size_chord || place_chord) && !self.overlay_is_open() {
+        // An app that got the press before Super was held also gets the release.
+        let released = key.action == KeyAction::Release && !self.palette_keys[index];
+        if (size_chord || place_chord) && !released && !self.overlay_is_open() {
             if key.action == KeyAction::Press && !self.palette_keys[index] {
                 self.palette_keys[index] = true;
                 self.cancel_pointer();

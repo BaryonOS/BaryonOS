@@ -730,8 +730,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         // in order, exactly as one per-tile reply each would.
         for hash in &digests[..sent] {
             increment(&mut self.evidence.tiles)?;
-            if let Some(cache) = self.damage.as_deref_mut() {
-                cache[self.next_tile as usize] = *hash;
+            let cache = self.damage.as_deref_mut();
+            if let Some(kept) = cache.and_then(|c| c.get_mut(self.next_tile as usize)) {
+                *kept = *hash;
             }
             if self.blitted.0 == self.blitted.1 {
                 self.blitted.0 = self.next_tile;
@@ -746,7 +747,9 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         if self.next_tile == self.geometry.tiles() {
             // The cache now describes the complete frame the surface shows;
             // the receiver clears its changed-since-base state at this point.
-            self.damage_valid = self.damage.is_some();
+            // A window can be larger than the cache; then every tile is drawn.
+            let cache = self.damage.as_ref();
+            self.damage_valid = cache.is_some_and(|c| c.len() as u64 >= self.geometry.tiles());
             self.stale = (0, 0);
             self.blitted = (0, 0);
             if !self.controller.presented(self.frame, self.geometry.epoch) {
@@ -921,13 +924,6 @@ impl<'a, V: Transport, I: Transport, S: Transport> App<'a, V, I, S> {
         // A replacement compositor has no backing pixels from the old epoch.
         // Repaint it densely even if document and geometry are unchanged.
         self.damage_valid = false;
-        if self
-            .damage
-            .as_ref()
-            .is_some_and(|cache| (cache.len() as u64) < geometry.tiles())
-        {
-            self.damage = None;
-        }
         self.input_failed = false;
         self.surface_failed = false;
         self.input_responded = false;

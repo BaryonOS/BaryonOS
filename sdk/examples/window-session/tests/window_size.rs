@@ -117,8 +117,13 @@ impl Desk {
     }
     #[track_caller]
     fn asked(&mut self, index: usize) -> (u32, u32) {
-        let message = self.scene.take_size_request().expect("a request");
-        assert_eq!(self.scene.take_size_request(), None, "one at a time");
+        self.scene.compact(&mut self.backing);
+        let message = self.scene.take_size_request(|_| true).expect("a request");
+        assert_eq!(
+            self.scene.take_size_request(|_| true),
+            None,
+            "one at a time"
+        );
         let word = |at: usize| u32::from(u16::from_le_bytes([message[at], message[at + 1]]));
         assert_eq!((message.len(), usize::from(message[1])), (6, index));
         (word(2), word(4))
@@ -135,6 +140,14 @@ impl Desk {
         self.draw(index, Rect::new(0, 0, width, height), NEW);
         assert_eq!(self.scene.windows[index].body, before);
         self.scene.finish_size(index, &mut self.damage);
+    }
+    /// Every pixel of this window, in the store and nowhere else.
+    #[track_caller]
+    fn is_all(&self, index: usize, color: u32) {
+        let window = self.scene.windows[index];
+        let len = (window.body.width * window.body.height) as usize;
+        let kept = &self.backing[window.offset..window.offset + len];
+        assert!(kept.iter().all(|&p| p & 0xff_ffff == color), "{index}");
     }
     fn frame_is_on_the_desktop(&self, index: usize) {
         let frame = self.scene.frame(index);
@@ -189,7 +202,7 @@ fn super_and_the_arrows_give_halves_quarters_all_and_the_old_size() {
 #[test]
 fn super_with_an_arrow_does_not_open_search_and_does_nothing_when_locked() {
     let mut desk = Desk::new(1280, 720, 1);
-    let mut press = |desk: &mut Desk, key, action, left_super| {
+    let press = |desk: &mut Desk, key, action, left_super| {
         let key = KeyboardEvent {
             key,
             action,
@@ -203,7 +216,7 @@ fn super_with_an_arrow_does_not_open_search_and_does_nothing_when_locked() {
             desk.scene.shell.key(key, 1280, 720, 1);
         }
     };
-    let mut chord = |desk: &mut Desk, arrow: Option<PhysicalKey>| {
+    let chord = |desk: &mut Desk, arrow: Option<PhysicalKey>| {
         press(desk, PhysicalKey::LeftSuper, KeyAction::Press, true);
         if let Some(arrow) = arrow {
             press(desk, arrow, KeyAction::Press, true);
@@ -219,7 +232,7 @@ fn super_with_an_arrow_does_not_open_search_and_does_nothing_when_locked() {
     for page in [Page::Search, Page::Lock] {
         desk.scene.shell.open(page);
         chord(&mut desk, Some(PhysicalKey::Right));
-        assert_eq!(desk.scene.take_size_request(), None);
+        assert_eq!(desk.scene.take_size_request(|_| true), None);
         assert_eq!(desk.scene.shell.page(), page);
     }
 }
@@ -287,7 +300,7 @@ fn an_edge_is_dragged_with_an_outline_and_the_app_is_asked_once() {
         for (dx, dy) in [(0, 0), (-90, -40), (-120, -30), (-64, -16)] {
             let at = (left + dx * s, bottom + dy * s);
             assert_eq!(desk.pointer(at.0, at.1, false, true), None);
-            assert_eq!(desk.scene.take_size_request(), None);
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
             assert_eq!(desk.scene.own_pointer_role(), Role::ResizeNesw);
             desk.repaint();
         }
@@ -332,7 +345,7 @@ fn alt_f8_sizes_with_the_arrows_and_escape_keeps_the_old_size() {
         desk.repaint();
         assert_eq!(desk.scene.windows[0].body, body);
         if !keep {
-            assert_eq!(desk.scene.take_size_request(), None);
+            assert_eq!(desk.scene.take_size_request(|_| true), None);
         }
     }
     assert_eq!(desk.follow(0), (body.width + 16, body.height + 16));
@@ -379,14 +392,14 @@ fn a_double_press_on_a_title_and_its_button_fill_the_desktop_and_go_back() {
     let title = (normal.x + 200, normal.y - 20);
     press(&mut desk, title.0, title.1, 0);
     press(&mut desk, title.0, title.1, 60);
-    assert_eq!(desk.scene.take_size_request(), None, "too slow");
+    assert_eq!(desk.scene.take_size_request(|_| true), None, "too slow");
     press(&mut desk, title.0 + 1, title.1, 20);
     assert_eq!(desk.follow(0).0, 1272);
     let full = desk.scene.windows[0].body;
     // One press on the title moves nothing.
     press(&mut desk, 300, full.y - 20, 500);
     assert_eq!(desk.scene.windows[0].body, full);
-    assert_eq!(desk.scene.take_size_request(), None);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
     let button = desk.scene.maximize_button(0);
     press(&mut desk, button.x + 9, button.y + 9, 500);
     desk.follow(0);
@@ -407,7 +420,7 @@ fn a_title_dragged_to_an_edge_gets_that_half_and_leaves_it_again() {
     assert_eq!(desk.scene.frame(0).x, 0);
     desk.pointer(half.x + 300, half.y - 20, true, true);
     desk.pointer(half.x + 303, half.y - 20, false, true);
-    assert_eq!(desk.scene.take_size_request(), None);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
     desk.pointer(half.x + 600, half.y + 40, false, true);
     assert_eq!(desk.follow(0), (normal.width, normal.height));
     desk.repaint();
@@ -416,7 +429,7 @@ fn a_title_dragged_to_an_edge_gets_that_half_and_leaves_it_again() {
     assert!((body.x..body.x + body.width as i32).contains(&(half.x + 600)));
     assert_eq!(body.y - (half.y + 40), 20);
     desk.pointer(half.x + 600, half.y + 40, false, false);
-    assert_eq!(desk.scene.take_size_request(), None);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
 }
 
 #[test]
@@ -435,7 +448,7 @@ fn a_refusal_an_end_and_a_full_store_keep_the_window() {
     desk.arrow(PhysicalKey::Left);
     desk.asked(0);
     desk.arrow(PhysicalKey::Up);
-    assert_eq!(desk.scene.take_size_request(), None);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
     let geometry = desk.bind(0);
     assert!(u32::from(geometry.assigned.height) < 300);
     // A refusal that comes late changes nothing any more.
@@ -451,7 +464,7 @@ fn a_refusal_an_end_and_a_full_store_keep_the_window() {
     let body = desk.scene.windows[0].body;
     desk.scene.select(0).unwrap();
     desk.arrow(PhysicalKey::Up);
-    assert_eq!(desk.scene.take_size_request(), None);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
     assert_eq!(desk.scene.windows[0].body, body);
 }
 
@@ -531,4 +544,137 @@ fn what_belongs_to_the_old_epoch_is_dropped_on_the_same_channels() {
         Ok(Action::Info(_))
     ));
     assert_eq!(current.len(), sur::HEADER);
+}
+
+#[test]
+fn the_way_back_is_known_before_the_app_has_answered() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let normal = desk.scene.windows[0].body;
+    // Not asked yet: nothing to ask any more.
+    desk.arrow(PhysicalKey::Up);
+    desk.arrow(PhysicalKey::Down);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    assert_eq!(desk.scene.windows[0].body, normal);
+    // Asked: the app hears the last size.
+    desk.arrow(PhysicalKey::Up);
+    desk.asked(0);
+    desk.arrow(PhysicalKey::Down);
+    desk.bind(0);
+    desk.fill(0, normal.width, normal.height);
+    assert_eq!(desk.scene.windows[0].body, normal);
+    desk.repaint();
+    // Already drawing: the last wish follows, also from a place to the old size.
+    desk.arrow(PhysicalKey::Left);
+    let half = desk.asked(0);
+    desk.bind(0);
+    desk.arrow(PhysicalKey::Down);
+    desk.arrow(PhysicalKey::Down);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    desk.fill(0, half.0, half.1);
+    desk.repaint();
+    assert_eq!(desk.follow(0), (normal.width, normal.height));
+    assert_eq!(desk.scene.windows[0].body, normal);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    desk.repaint();
+    // Without a whole picture on screen the app is not asked.
+    desk.arrow(PhysicalKey::Up);
+    assert_eq!(desk.scene.take_size_request(|i| i != 0), None);
+    desk.follow(0);
+}
+
+#[test]
+fn a_full_window_goes_back_while_another_one_has_grown() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let normal = desk.scene.windows[0].body;
+    desk.arrow(PhysicalKey::Up);
+    desk.follow(0);
+    desk.scene.select(1).unwrap();
+    let alt = KeyboardModifiers {
+        left_alt: true,
+        ..Default::default()
+    };
+    desk.key(PhysicalKey::F8, alt);
+    desk.key(PhysicalKey::Down, KeyboardModifiers::default());
+    desk.key(PhysicalKey::Enter, KeyboardModifiers::default());
+    desk.follow(1);
+    // Two full windows would leave no way back.
+    desk.arrow(PhysicalKey::Up);
+    desk.scene.compact(&mut desk.backing);
+    assert_eq!(desk.scene.take_size_request(|_| true), None);
+    desk.scene.select(0).unwrap();
+    desk.arrow(PhysicalKey::Down);
+    assert_eq!(desk.follow(0), (normal.width, normal.height));
+    assert_eq!(desk.scene.windows[0].body, normal);
+    desk.is_all(0, NEW);
+    desk.is_all(1, NEW);
+    desk.repaint();
+}
+
+#[test]
+fn two_windows_change_at_once_and_keep_their_own_pixels() {
+    let mut desk = Desk::new(1280, 720, 1);
+    desk.arrow(PhysicalKey::Left);
+    let first = desk.asked(0);
+    desk.scene.select(1).unwrap();
+    // The dock and the frames show another window in front.
+    desk.damage.mark(Rect::new(0, 0, 1280, 720));
+    desk.arrow(PhysicalKey::Right);
+    let second = desk.asked(1);
+    desk.bind(0);
+    desk.bind(1);
+    // Half of the second is drawn when the first is finished and the store moves.
+    let half = Rect::new(0, 0, second.0, second.1 / 16 * 8);
+    desk.draw(1, half, NEW);
+    desk.fill(0, first.0, first.1);
+    desk.scene.compact(&mut desk.backing);
+    desk.is_all(0, NEW);
+    desk.is_all(1, OLD);
+    let rest = desk.scene.windows[1].offset;
+    desk.fill(1, second.0, second.1);
+    assert_ne!(desk.scene.windows[1].offset, rest);
+    desk.scene.compact(&mut desk.backing);
+    desk.is_all(0, NEW);
+    desk.is_all(1, NEW);
+    desk.repaint();
+}
+
+#[test]
+fn a_window_that_moves_during_a_change_stays_there() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let first = desk.scene.windows[0].body;
+    desk.arrow(PhysicalKey::Left);
+    desk.asked(0);
+    let geometry = desk.bind(0);
+    let title = (first.x + 300, first.y - 20);
+    desk.pointer(title.0, title.1, true, true);
+    desk.pointer(title.0 + 40, title.1 + 10, false, true);
+    desk.pointer(title.0 + 40, title.1 + 10, false, false);
+    let (w, h) = (geometry.assigned.width, geometry.assigned.height);
+    desk.fill(0, w.into(), h.into());
+    let body = desk.scene.windows[0].body;
+    assert_eq!((body.x, body.width), (first.x + 40, w.into()));
+    desk.repaint();
+    // An app that never answers keeps its size, but the window comes back.
+    desk.arrow(PhysicalKey::Up);
+    desk.asked(0);
+    desk.scene.arrange(&mut desk.damage);
+    let now = desk.scene.windows[0].body;
+    assert_eq!((now.x, now.y), (first.x, first.y));
+    assert_eq!((now.width, now.height), (body.width, body.height));
+}
+
+#[test]
+fn an_app_gets_the_release_of_a_key_it_saw_pressed() {
+    let mut desk = Desk::new(1280, 720, 1);
+    let release = KeyboardEvent {
+        key: PhysicalKey::Left,
+        action: KeyAction::Release,
+        modifiers: KeyboardModifiers {
+            left_super: true,
+            ..Default::default()
+        },
+    };
+    assert!(!desk.scene.palette_key(release, &mut desk.damage).unwrap());
+    desk.arrow(PhysicalKey::Left);
+    desk.follow(0);
 }

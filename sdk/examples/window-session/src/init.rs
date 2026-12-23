@@ -535,6 +535,8 @@ fn run() -> ! {
                 .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
+            // A request that the old display left behind gets no answer from the new one.
+            sizes.clear();
             opened = false;
             start = tick();
             if !again {
