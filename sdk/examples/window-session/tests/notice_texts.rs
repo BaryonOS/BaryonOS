@@ -21,6 +21,7 @@ fn notice_texts_fit_their_line_in_every_language() {
     std::fs::remove_file(&out).unwrap();
     open_languages(file.leak()).unwrap();
     let small = Font::new(Size::Small, Weight::Regular, false);
+    let body = Font::new(Size::Body, Weight::Regular, false);
     let mut seen = 0;
     for tag in languages() {
         set_language(Some(tag));
@@ -34,9 +35,20 @@ fn notice_texts_fit_their_line_in_every_language() {
             UI.sign_in_chip_removed,
             UI.password_length,
             UI.storage_unconfirmed,
+            UI.recovery_making,
+            UI.recovery_no_u,
+            UI.accounts_unread,
+            &format!("{}8{}", UI.recovery_wrong_prefix, UI.recovery_wrong_suffix),
         ] {
             let width = small.measure(text);
             assert!(text.len() <= NOTICE && width <= 544 - 56, "{tag}: {text}");
+        }
+        for text in [
+            UI.recovery_key_why,
+            UI.recovery_key_once,
+            UI.recovery_copy_why,
+        ] {
+            assert!(body.measure(text) <= 568 - 56, "{tag}: {text}");
         }
     }
     assert_eq!(seen, 24);

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "a7b1aa01bef1c59c6074fe432fc98424f11e3607",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/installer-medium",
+  "task": "Install the system from its medium with a program in the release image",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A separate process shows the drives, plans the partitions and copies the running release to the drive that the person confirmed. It writes only after the kernel gave it that drive, reads the whole drive first and refuses one that is not empty or holds no broken-off installation. The release image contains the program; only a start from an installation medium starts it. The trial installs in QEMU with KVM, starts the installed disk, refuses an occupied and a too small disk, and repeats the installation after a power cut at chosen writes. The medium does not start on a new computer yet, and no physical disk was tested. No criterion or acceptance requirement changes."
+}
