@@ -836,6 +836,30 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
 }
 
 #[test]
+fn a_start_installs_only_with_the_word_of_the_kernel_and_a_service() {
+    let h = |n: u64| (1 << 32) | n;
+    let with = |link: [u64; 3], installs| {
+        let mut words = startup([0; 4]);
+        words[720 / 8..744 / 8].copy_from_slice(&link);
+        words[744 / 8] = installs;
+        words
+    };
+    let link = [h(42), h(43), 56];
+    // Without the word of the kernel these words name no service at all.
+    assert!(Bootstrap::decode(&with(link, 0)).is_err());
+    let installs = Bootstrap::decode(&with(link, 1)).unwrap();
+    assert!(installs.projects.is_none());
+    assert_eq!(installs.installer.unwrap().pid, 56);
+    assert!(Bootstrap::decode(&with([0; 3], 1)).is_err());
+    assert!(Bootstrap::decode(&with(link, 2)).is_err());
+    assert!(Bootstrap::decode(&with([h(42), h(42), 56], 1)).is_err()); // one handle twice
+    assert!(Bootstrap::decode(&with([h(42), h(43), 2], 1)).is_err()); // PID of init
+    let mut both = with(link, 1); // a project service beside the installer
+    both[1000 / 8..].copy_from_slice(&[2, 57, h(44)]);
+    assert!(Bootstrap::decode(&both).is_err());
+}
+
+#[test]
 fn the_place_of_the_project_service_is_complete_or_empty() {
     let h = |n: u64| (1 << 32) | n;
     let with = |settings, [send, reply, pid]: [u64; 3]| {

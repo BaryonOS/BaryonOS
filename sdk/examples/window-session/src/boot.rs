@@ -57,7 +57,19 @@ pub struct ProjectsLink {
     pub reply: ReceiveEndpoint,
     pub service: Peer,
 }
-const PROJECTS_AT: usize = ASSIST_AT + 24;
+/// Link with the service that writes in a start that installs, from words 720..744.
+#[derive(Clone, Copy)]
+pub struct InstallerLink {
+    pub send: SendEndpoint,
+    pub reply: ReceiveEndpoint,
+    pub pid: u64,
+}
+const INSTALLER_AT: usize = ASSIST_AT + 16;
+const PROJECTS_AT: usize = INSTALLER_AT + 8;
+/// Boot-page word 744, written only by the kernel. 0: word 728 belongs to the
+/// project service. 1: this start installs, there is no project service, and words
+/// 720..744 are send, receive and PID of the service that writes (`install`).
+const INSTALLS_AT: usize = INSTALLER_AT + 24;
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
@@ -84,6 +96,7 @@ pub struct Bootstrap {
     pub settings: Option<SettingsLink>,
     pub assist: Option<AssistLink>,
     pub projects: Option<ProjectsLink>,
+    pub installer: Option<InstallerLink>,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -126,9 +139,9 @@ impl Bootstrap {
             || words[(160 + app_count * 64) / 8..SETTINGS_AT / 8]
                 .iter()
                 .any(|v| *v != 0)
-            || words[TAIL..PROJECTS_AT / 8].iter().any(|v| *v != 0)
-            || words[PROJECTS_AT / 8 + 1..PEER].iter().any(|v| *v != 0)
-            || w(PROJECTS_AT) == 0 && words[PEER..].iter().any(|v| *v != 0)
+            || words[TAIL..INSTALLER_AT / 8].iter().any(|v| *v != 0)
+            || words[INSTALLS_AT / 8 + 1..PEER].iter().any(|v| *v != 0)
+            || (w(PROJECTS_AT) == 0 || w(INSTALLS_AT) != 0) && words[PEER..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -191,12 +204,25 @@ impl Bootstrap {
         };
         #[cfg(not(feature = "assist-link"))]
         let assist = None;
-        let projects = match w(PROJECTS_AT) {
-            0 => None,
-            reply => Some(ProjectsLink {
-                reply: ReceiveEndpoint::from_handle(handle(reply)?),
-                service: Peer::read(|at| w(at as usize)),
-            }),
+        let words = [INSTALLER_AT, PROJECTS_AT, INSTALLER_AT + 16].map(w);
+        let (projects, installer) = match (w(INSTALLS_AT), words) {
+            (0, [0, 0, 0]) => (None, None),
+            (0, [0, reply, 0]) => {
+                let link = ProjectsLink {
+                    reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                    service: Peer::read(|at| w(at as usize)),
+                };
+                (Some(link), None)
+            }
+            (1, [send, reply, pid]) if pid != 0 => {
+                let link = InstallerLink {
+                    send: SendEndpoint::from_handle(handle(send)?),
+                    reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                    pid,
+                };
+                (None, Some(link))
+            }
+            _ => return Err(Invalid),
         };
         let b = Self {
             generation: w(40),
@@ -217,6 +243,7 @@ impl Bootstrap {
             settings,
             assist,
             projects,
+            installer,
         };
         let mut pids = [0; 6 + MAX_APPS];
         pids[..3].copy_from_slice(&[b.policy_pid, b.init_pid, b.self_pid]);
@@ -228,6 +255,7 @@ impl Bootstrap {
             b.settings.map(|link| link.pid),
             b.assist.map(|link| link.broker),
             (b.projects.map(|link| link.service.pid())).filter(|pid| *pid != 0),
+            b.installer.map(|link| link.pid),
         ]
         .into_iter()
         .flatten()
@@ -261,7 +289,9 @@ impl Bootstrap {
             w(SETTINGS_AT),
             w(SETTINGS_AT + 8),
             w(ASSIST_AT),
-            (b.projects.and_then(|link| link.service.send())).map_or(0, |to| to.handle().raw()),
+            (b.projects.and_then(|link| link.service.send()))
+                .or(b.installer.map(|link| link.send))
+                .map_or(0, |to| to.handle().raw()),
             w(PROJECTS_AT),
         ]);
         for index in 0..app_count {

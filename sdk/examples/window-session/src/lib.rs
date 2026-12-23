@@ -11,6 +11,7 @@ pub mod clipboard;
 pub mod documents;
 pub mod idle;
 pub mod input;
+pub mod install;
 pub mod keyboard;
 pub mod network;
 pub mod orbit;
