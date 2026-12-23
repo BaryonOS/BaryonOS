@@ -65,6 +65,8 @@ pub fn id(id: SemanticId) -> u32 {
         S::FormConfirm => tag(27, 0),
         S::FormCancel => tag(28, 0),
         S::RestoreHistory => tag(29, 0),
+        S::KeepMine => tag(43, 0),
+        S::UseStored => tag(44, 0),
         S::HistoryPreview => tag(30, 0),
         S::Status => tag(31, 0),
         #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
@@ -82,6 +84,7 @@ pub fn id(id: SemanticId) -> u32 {
         S::DeleteDocument => tag(39, 0),
         S::RestoreDeleted => tag(40, 0),
         S::OpenDocument => tag(41, 0),
+        S::Comparison(part) => tag(42, part as u32),
     }
 }
 
@@ -115,6 +118,7 @@ fn convert<'a>(node: &SemanticNode<'a>) -> Result<sem::Node<'a>, sem::Error> {
         Role::List => sem::Role::List,
         Role::Button => sem::Role::Button,
         Role::ListItem => sem::Role::ListItem,
+        Role::Text => sem::Role::Text,
         Role::TextEditor if secure => sem::Role::SecureTextField,
         Role::TextEditor => sem::Role::TextEditor,
         Role::Status => sem::Role::Status,

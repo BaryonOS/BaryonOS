@@ -64,6 +64,13 @@ impl Font {
             ..Self::display(false)
         }
     }
+    /// The display face for the name of a person, in physical pixels.
+    pub fn name(pixels: u32) -> Self {
+        Self {
+            clock_em: pixels.clamp(28, 96) as u16,
+            ..Self::display(false)
+        }
+    }
     const fn factor(self) -> u32 {
         if self.magnify {
             2
@@ -253,12 +260,13 @@ fn clock_glyph(
         return;
     }
 
-    // Pixel centres in 16.16 source coordinates. Each output row advances
-    // by at most one source row, so the two row buffers are reused in turn.
+    // Pixel centres in 16.16 source coordinates. An enlarged face advances
+    // by at most one source row, so the two row buffers are reused in turn; a
+    // reduced one can skip a row and then decodes both.
     let step = (base << 16) / em;
     // At a straight edge the filter halves the slope. Restore most of it
     // while leaving a narrow blend on curved and diagonal strokes.
-    let gain = (em * 384 / base) as i32;
+    let gain = (em * 384 / base).max(256) as i32;
     let sample = |d: i64| ((d * step + step / 2 + 32768).max(0)) as usize;
     let first = sample(left - gx);
     let mut rows = [[0; 98]; 2];
@@ -267,7 +275,7 @@ fn clock_glyph(
         let fy = sample(py - gy);
         let sy = fy >> 16;
         if previous != Some(sy) {
-            if previous.is_none() {
+            if previous.is_none_or(|row| row + 1 != sy) {
                 clock_row(glyph, sy, &mut rows[sy & 1]);
             }
             clock_row(glyph, sy + 1, &mut rows[(sy + 1) & 1]);
@@ -470,6 +478,24 @@ mod tests {
         }
         assert_eq!(tile, [0; 256]);
     }
+    #[test]
+    fn a_name_smaller_than_its_face_has_no_gaps_in_its_letters() {
+        const BG: u32 = crate::theme::ORBITAAL_DARK.background;
+        const FG: u32 = crate::theme::ORBITAAL_DARK.text;
+        for em in 28..=96 {
+            let font = Font::name(em);
+            let (w, h) = (font.measure("o"), font.height());
+            let mut pixels = std::vec![BG; (w * h) as usize];
+            let mut canvas = Canvas::new(Rect::new(0, 0, w, h), &mut pixels).unwrap();
+            canvas.text(0, 0, "o", font, FG);
+            // The middle of an "o" crosses its top and its bottom, nothing else.
+            let ink = |y: u32| pixels[(y * w + w / 2) as usize] & 255 > 128;
+            let strokes = (1..h).filter(|&y| ink(y) && !ink(y - 1)).count();
+            assert_eq!(strokes, 2, "{em} px");
+            assert!(pixels.iter().filter(|&&p| p != BG).count() < (w * h / 2) as usize);
+        }
+    }
+
     #[test]
     fn clock_digit_ink_fits_its_measured_box() {
         let ink = crate::theme::rgb(crate::tokens::contrast::HORIZON_INK);
