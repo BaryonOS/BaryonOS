@@ -1439,11 +1439,17 @@ fn run() -> ! {
             }
         }
         // ADR-CURSOR-APP-ROLE-20261217 item 7: the pointer recipient's own role,
-        // otherwise the compositor's; damage only on change.
-        let role = scene
-            .pointer_recipient()
-            .and_then(|index| surfaces.get(index))
-            .map_or(cursor::Role::Default, Receiver::cursor);
+        // otherwise the compositor's; damage only on change. Over an app that takes
+        // no input the pointer waits, whatever the app asked for before.
+        let mut unanswered = [false; MAX_APPS];
+        for (queue, unanswered) in queues.iter_mut().zip(&mut unanswered) {
+            *unanswered = queue.unanswered(now);
+        }
+        let role = match scene.pointer_recipient() {
+            Some(index) if unanswered[index] => cursor::Role::Busy,
+            Some(index) => surfaces[index].cursor(),
+            None => scene.own_pointer_role(),
+        };
         scene.set_pointer_role(role, &mut damage);
         if scene.set_clipboard_notice(clipboard.notice()) {
             damage.mark(scene.clipboard_notice_bounds());
