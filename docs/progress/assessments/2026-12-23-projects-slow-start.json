@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "292d91036d2dbae4d2bbc72470cc7b0e0b4ecc21",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/projects-slow-start",
+  "task": "Keep protected projects available when the first start is slow",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Init waits up to 60 seconds instead of 30 for one answer of the volume or the key service, because a slow emulated machine needs 30 to 40 seconds to check a blank disk."
+}

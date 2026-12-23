@@ -3,7 +3,7 @@
 
 Uses the run-length encoding of ui/graphics/scripts/generate_font.py (rows of
 (run length - 1) << 4 | 4-bit coverage, runs up to 16) for three record sets and
-three character sets. Glyph and row tables are not included. Glyphs larger than
+three character sets. The glyph table is not included. Glyphs larger than
 the generator's 96 px bound are skipped and counted.
 
 Usage: python3 -I ui/design/typography/atlas_estimate.py FONT.ttf [feature,feature] [weight:px,...]
