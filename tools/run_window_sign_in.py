@@ -85,7 +85,7 @@ class Person(net.RelinkFault):
         keys = [{"type": "qcode", "data": name} for name in names]
         if self.qmp.command("send-key", {"keys": keys, "hold-time": 1}) != {}:
             raise RuntimeError("QEMU refused a key")
-        time.sleep(0.04)
+        time.sleep(0.12)  # a guest without KVM lost keys at 0.04 s
 
     def type(self, text):
         for char in text:
@@ -124,7 +124,8 @@ class First(Person):
             raise RuntimeError(f"{len(found)} texts look like a recovery key")
         return found.pop().decode() if found else None
 
-    def steps(self):
+    def ask(self):
+        """First use up to the request for the account."""
         yield self.at(LOCK)
         self.press("ret")
         # The empty list of the service opens first use by itself, maybe before Users is drawn.
@@ -141,9 +142,14 @@ class First(Person):
         self.type(SECRET)
         self.press("tab")
         self.type(SECRET)
-        for page in (STORAGE, SUMMARY, RECOVERY_KEY):
+        for page in (STORAGE, SUMMARY):
             self.press("ret")
             yield self.at(page)
+        self.press("ret")
+
+    def steps(self):
+        yield from self.ask()
+        yield self.at(RECOVERY_KEY)
         self.note("asked for an account")
         while (key := self.key()) is None:
             yield lambda: self.waited(1)
@@ -183,6 +189,10 @@ class Second(First):
             raise RuntimeError(f"page {self.page} after a wrong password")
         self.note("wrong password refused")
         yield from self.enter()
+        yield from self.again()
+
+    def again(self):
+        """Lock and sign in once more. Every start does this one time: the kernel locks in the second opening."""
         yield lambda: self.waited(2)
         self.press("meta_l", "l")
         yield self.at(LOCK)
