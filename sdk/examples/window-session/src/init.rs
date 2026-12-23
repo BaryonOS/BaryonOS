@@ -220,6 +220,12 @@ fn run() -> ! {
         None
     };
     loop {
+        // TEST only: the kernel sets this word while AUTH has a key in the
+        // TPM. A busy broker refuses; the next pass asks again.
+        #[cfg(feature = "auth-tpm-test")]
+        if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
+            support::put(704, 0);
+        }
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {

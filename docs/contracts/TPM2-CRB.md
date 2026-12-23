@@ -87,8 +87,12 @@ device is Ready/START0 can the command buffer be written. Buffers,
 locality and status are re-checked before use. Already active
 work or a foreign/seized locality is not taken over.
 
-Before START the entire shared buffer is actually cleared via Io,
-with no I/O outside the fixed aperture in between. Then the exactly
+Before START the shared buffer holds only zeros, cleared via Io with no I/O
+outside the fixed aperture in between. The first command after Ready clears the
+entire buffer. After each response the bytes that the command or the response
+used are cleared; this relies on a TPM that writes no more than the response size
+it announces. A response of unknown length, dropped after a timeout or a
+cancellation, clears the entire buffer again. Then the exactly
 encoded command is written. This prevents an old success header from being used as a
 new result. The new command may be ready immediately;
 a previously observed Busy1 is therefore not required. A vanished
@@ -113,8 +117,10 @@ On timeout/cancellation, CANCEL1 is written once. Only real START0,
 a CANCEL0 write and observed CANCEL0 permit buffer clearing/Ready. The caller
 then still receives Timeout/Cancelled with Unknown effect, never a positive
 NV mutation confirmation. If the bounded completion/clear ACK is missing,
-permanent quarantine follows. No buffer writes, detach, regrant, replay or fabricated
-reset confirmation. There is deliberately no reset() API. The same applies on
+permanent quarantine follows. No detach, regrant, replay or fabricated
+reset confirmation. Quarantine clears the buffer once, before I/O is blocked, but
+only when START, CANCEL and Idle all read 0 on an unchanged device in the
+transport's own locality; otherwise, and after a failed access, it writes nothing. There is deliberately no reset() API. The same applies on
 unexpected device reset, changed descriptors, corrupt response or
 partial START I/O. Drop calls the quarantine hook once unless never
 used or fully released; it performs no hidden device reset.
@@ -293,10 +299,17 @@ codes, order, handles, templates, the PCR selection and the epoch index
 left in the TPM, also after a refusal, and wipes its buffers when dropped. After
 a protocol error or `abort` it has no reply and yields only the flush commands
 for what is loaded, which the caller still sends. A command that cannot be
-encoded is an error from `command`: the caller then calls `abort`. A handle in an answer that could not be
-read is unknown: that object or session stays loaded until a TPM reset. The
+encoded is an error from `command`: the caller then calls `abort`. The
 caller's command and response buffers hold authValues and `U` in clear; the
 caller erases them.
+
+An object or session that nothing can flush would stay loaded until a TPM reset,
+and three of them end the service. The caller therefore gives the TPM up when a
+command gets no answer while `loading` holds, and when `leaked` holds: after an
+unusable answer to such a command or to a flush, or a flush that the TPM refuses
+for good with a code that is not about the handle. A refused flush does not
+change the result of a finished program. `discard` wipes request and reply at
+once, also while a command is under way, and keeps only the handles.
 
 `DefineEpoch` first removes an index that an interrupted enrolment left. It
 removes the index of a complete enrolment as well, so the caller must have
@@ -313,7 +326,8 @@ both with the fixed length of the operation. The result is 0, the positive
 response code of a TPM that refused, or a negative kernel error: -5 not AUTH or
 no enrolment right, -7 busy, -8 not finished, -9 TPM unavailable or 10 s over
 (the operation can have taken effect), -11 length. The end of the AUTH process
-or a LOCK discards the operation. The kernel grants the enrolment right
+or a LOCK discards the operation and wipes its data at once; the kernel looks at
+the TPM once per tick until its objects are flushed. The kernel grants the enrolment right
 (`CreatePak`, `CreateEao`, `DefineEpoch`, `Seal`) at launch, and does so only in
 the TEST profile `test-window-session-auth-tpm`.
 
@@ -326,7 +340,39 @@ fits the running state, so a record with an altered or added approval can make
 an unlock fail, as any altered record can, but cannot open the account, move
 the counter or use up an attempt: the TPM refuses its signature.
 
-Three limits must be resolved before a release uses these operations:
+A product profile with `native-auth-tpm` needs the following first:
+
+- **Encrypted and salted sessions.** Today every authValue, `U` and the unsealed
+  `U` cross the TPM interface in clear, in password sessions. That is allowed for
+  a virtual TPM under TEST only (item 8 of the O2 decision). The codec has
+  neither parameter encryption nor the salted command variants.
+- **Condition C2.** The operations have no `MARK_VERIFY`.
+- **Condition C7.** The kernel pins the AUTH slot only. There is no recovery
+  principal that is the one holder, with the enrolment right, in a boot that the
+  loader marked with `P_RECOVERY`, and nothing gives AUTH that right in the first
+  setup of a device.
+- **Amendment of condition C6** for `NV_UndefineSpace` (above).
+- **Cancel limit.** The kernel gives a cancelled command 100 ms to end and then
+  gives the TPM up until a restart. No physical TPM was measured. One that needs
+  longer, for example while it creates a key, would lose its service after a
+  single timeout.
+- **Suspend and power off** only while no operation is active. Neither checks
+  this today. Objects and sessions do not survive the reset of the TPM, and the
+  kernel would still wait for the answer.
+
+No build profile has `native-auth-tpm` and the network product together yet. This
+command only checks that the two compile, including the rule that the update
+trial goes before AUTH:
+
+```sh
+for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do
+  export "$name=/dev/null"
+done
+cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
+  --features native-window-session-net,native-auth-tpm
+```
+
+Three more limits must be resolved before a release uses these operations:
 
 - **One account.** The device has one epoch index, and its write policy belongs
   to the key of one account. Enrolling a second account replaces the index, and

@@ -1,7 +1,7 @@
 //! Syscall 0x94 AUTH_TPM: runs the fixed operations of `nieuw_os_tpm_crb::o2`
 //! for the kernel-pinned AUTH process. Every decision is in
-//! `kernel_core::auth_tpm`; this file copies memory and moves one command per
-//! poll. It writes no log line of its own.
+//! `kernel_core::auth_tpm`; this file copies memory and moves at most one
+//! command per tick. It writes no log line of its own.
 use super::{fault, refuse, Runtime, State, Step};
 use crate::m2::m3::{m4, Status};
 use core::ptr;
@@ -14,7 +14,7 @@ use nieuw_os_tpm_crb::{
     codec::{MAX_COMMAND, MAX_RESPONSE},
     o2::{Answer, Exchange, Op, REPLY_MAX, REQUEST_MAX},
     transport::{Failure, Fault, Poll, RawPoll, Ticket},
-    zeroize::{Zeroize, Zeroizing},
+    zeroize::Zeroizing,
 };
 
 const _: () = assert!(
@@ -49,11 +49,15 @@ struct Service {
     exchange: Option<Exchange>,
     /// A command of this operation got no answer.
     unanswered: bool,
+    #[cfg(feature = "test-window-session-auth-tpm")]
+    probe: probe::Probe,
 }
 static mut SERVICE: Service = Service {
     core: AuthTpm::new(),
     exchange: None,
     unanswered: false,
+    #[cfg(feature = "test-window-session-auth-tpm")]
+    probe: probe::Probe::new(),
 };
 
 fn service() -> &'static mut Service {
@@ -74,6 +78,8 @@ impl Service {
     fn finish(&mut self, outcome: Outcome) {
         self.core.finish(outcome);
         self.settle();
+        #[cfg(feature = "test-window-session-auth-tpm")]
+        self.probe.finished();
     }
 
     fn lost(&mut self, error: Failure) -> Step {
@@ -91,6 +97,13 @@ pub(in crate::m2::m3) fn supervise(holder: Option<Holder>, now: u64) {
     let service = service();
     service.core.supervise(holder, now);
     service.settle();
+    if let Some(exchange) = service.exchange.as_mut().filter(|_| service.core.stop()) {
+        exchange.discard();
+        #[cfg(feature = "test-window-session-auth-tpm")]
+        if now < service.core.deadline() {
+            service.probe.discarded(holder.is_some());
+        }
+    }
 }
 
 /// Checks the whole range before the first byte is copied.
@@ -133,9 +146,7 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                 let exchange = exchange.insert(Exchange::new(op));
                 let blocks = exchange.request_mut().chunks_mut(BLOCK);
                 for (bytes, plan) in blocks.zip(plans.iter().flatten()) {
-                    let mut block = m4::read_plan(plan);
-                    bytes.copy_from_slice(&block[..bytes.len()]);
-                    block.zeroize();
+                    m4::read_plan_into(plan, bytes);
                 }
                 exchange.start().map_err(|_| Denied::Invalid)
             }
@@ -155,37 +166,8 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
         });
     service.settle();
     #[cfg(feature = "test-window-session-auth-tpm")]
-    report(state, slot, result);
+    service.probe.report(state, slot, result);
     result
-}
-
-/// TEST only: one line for each case that the AUTH test process marked as
-/// passed in its startup page, and for the refusal of another process.
-#[cfg(feature = "test-window-session-auth-tpm")]
-fn report(state: &State, slot: usize, result: i64) {
-    use crate::m2::m3::{read_word, AUTH_SLOT, DATA};
-    use core::sync::atomic::{AtomicU64, Ordering};
-    const CASES: [&[u8]; 7] = [
-        b"WINDOW:AUTHTPM:ENROL:PASS\n",
-        b"WINDOW:AUTHTPM:UNLOCK:PASS\n",
-        b"WINDOW:AUTHTPM:WRONG_SECRET:PASS\n",
-        b"WINDOW:AUTHTPM:WRONG_LENGTH:PASS\n",
-        b"WINDOW:AUTHTPM:UNKNOWN_OPERATION:PASS\n",
-        b"WINDOW:AUTHTPM:BUSY:PASS\n",
-        b"WINDOW:AUTHTPM:FOREIGN_CALLER:PASS\n",
-    ];
-    static SEEN: AtomicU64 = AtomicU64::new(0);
-    let passed = if slot == AUTH_SLOT {
-        read_word(state.processes[slot].physical(DATA + 704)) & 63
-    } else {
-        u64::from(result == Denied::Access as i64) << 6
-    };
-    let new = passed & !SEEN.fetch_or(passed, Ordering::Relaxed);
-    for (number, line) in CASES.iter().enumerate() {
-        if new >> number & 1 != 0 {
-            crate::serial::write(line);
-        }
-    }
 }
 
 pub(super) fn queued() -> bool {
@@ -215,9 +197,16 @@ pub(super) fn advance(
     deadline: u64,
 ) -> Step {
     let service = service();
+    if !service.core.due(now) {
+        return Step::Auth(ticket, stage);
+    }
     if matches!(stage, Stage::Release) {
         return match r.transport.poll_released(ticket, now) {
-            Ok(true) => Step::Ready,
+            Ok(true) => {
+                #[cfg(feature = "test-window-session-auth-tpm")]
+                service.probe.released();
+                Step::Ready
+            }
             Ok(false) => Step::Auth(ticket, stage),
             Err(error) => fault(error),
         };
@@ -247,11 +236,13 @@ pub(super) fn advance(
             fault: Fault::Tpm(code),
             ..
         }) => Some(Answer::Refused(code)),
-        // Without an answer to a second command, a flush, the TPM is given up.
+        // The TPM is given up without the answer that names a new handle, which
+        // nothing could flush then, or to a second command, a flush.
         Err(error)
             if error.fault == Fault::Timeout
                 && !r.transport.is_quarantined()
-                && !service.unanswered =>
+                && !service.unanswered
+                && !service.exchange.as_ref().is_some_and(Exchange::loading) =>
         {
             service.unanswered = true;
             None
@@ -264,6 +255,12 @@ pub(super) fn advance(
     if let Some(answer) = answer {
         // An error aborts the exchange by itself.
         let _ = exchange.accept(answer);
+        #[cfg(feature = "test-window-session-auth-tpm")]
+        service.probe.answered();
+        if exchange.leaked() {
+            service.finish(Outcome::Unavailable);
+            return refuse(b"FLUSH");
+        }
     }
     let stop = service.core.stop() || service.unanswered;
     // The trial confirmation goes first.
@@ -307,10 +304,108 @@ pub(super) fn advance(
             Stage::Decoded
         };
         return match r.transport.execute(&command, now, limit, 10) {
-            Ok(ticket) => Step::Auth(ticket, stage),
+            Ok(ticket) => {
+                #[cfg(feature = "test-window-session-auth-tpm")]
+                service.probe.sent();
+                Step::Auth(ticket, stage)
+            }
             Err(error) => service.lost(error),
         };
     }
     service.finish(Outcome::Unavailable);
     refuse(b"ENCODE")
+}
+
+/// TEST only: one line for each case, printed by the kernel. It judges itself
+/// what it does with an operation whose owner is gone.
+#[cfg(feature = "test-window-session-auth-tpm")]
+mod probe {
+    use super::{Denied, State};
+    use crate::{
+        m2::m3::{read_word, write_word, AUTH_SLOT, DATA},
+        serial,
+    };
+
+    /// The first eight are bits that the AUTH test process sets in its startup
+    /// page when a case passed; the last one is the refusal of another process.
+    const CASES: [&[u8]; 9] = [
+        b"WINDOW:AUTHTPM:ENROL:PASS\n",
+        b"WINDOW:AUTHTPM:UNLOCK:PASS\n",
+        b"WINDOW:AUTHTPM:WRONG_SECRET:PASS\n",
+        b"WINDOW:AUTHTPM:WRONG_LENGTH:PASS\n",
+        b"WINDOW:AUTHTPM:UNKNOWN_OPERATION:PASS\n",
+        b"WINDOW:AUTHTPM:BUSY:PASS\n",
+        b"WINDOW:AUTHTPM:BAD_POINTER:PASS\n",
+        b"WINDOW:AUTHTPM:AFTER_LOCK:PASS\n",
+        b"WINDOW:AUTHTPM:FOREIGN_CALLER:PASS\n",
+    ];
+    /// AUTH asks for a LOCK during the operation that it submitted.
+    const LOCK_NOW: u64 = 1 << 9;
+    const WORD: u64 = DATA + 704;
+    const INIT: usize = 0;
+
+    pub struct Probe {
+        seen: u64,
+        /// To the operation that runs.
+        answers: u32,
+        gone: Option<&'static [u8]>,
+        /// Commands after the owner was gone.
+        flushes: u32,
+    }
+    impl Probe {
+        pub const fn new() -> Self {
+            Self {
+                seen: 0,
+                answers: 0,
+                gone: None,
+                flushes: 0,
+            }
+        }
+        pub fn answered(&mut self) {
+            self.answers += 1;
+        }
+        pub fn finished(&mut self) {
+            self.answers = 0;
+        }
+        pub fn discarded(&mut self, lock: bool) {
+            self.gone.get_or_insert(if lock {
+                b"WINDOW:AUTHTPM:LOCK:PASS\n"
+            } else {
+                b"WINDOW:AUTHTPM:AUTH_ENDED:PASS\n"
+            });
+        }
+        pub fn sent(&mut self) {
+            self.flushes += u32::from(self.gone.is_some());
+        }
+        /// The TPM answered everything. Without a flush the owner did not go
+        /// while something was loaded, and the case proves nothing.
+        pub fn released(&mut self) {
+            if let Some(line) = self.gone.take().filter(|_| self.flushes > 0) {
+                serial::write(line);
+            }
+            self.flushes = 0;
+        }
+        pub fn report(&mut self, state: &State, slot: usize, result: i64) {
+            let word = |slot: usize| state.processes[slot].physical(WORD);
+            let passed = if slot == AUTH_SLOT {
+                let asked = read_word(word(AUTH_SLOT));
+                // Init then makes the real call, at a tick at which AUTH has a
+                // key in the TPM.
+                if asked & LOCK_NOW != 0 && self.answers > 0 && self.seen & LOCK_NOW == 0 {
+                    self.seen |= LOCK_NOW;
+                    write_word(word(INIT), 1);
+                }
+                asked & 0xff
+            } else {
+                u64::from(result == Denied::Access as i64) << 8
+            };
+            let new = passed & !self.seen;
+            self.seen |= passed;
+            for (number, line) in CASES.iter().enumerate() {
+                if new >> number & 1 != 0 {
+                    serial::write(line);
+                }
+            }
+        }
+    }
 }

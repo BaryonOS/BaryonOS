@@ -5,8 +5,10 @@
 //! Phase 0 submits the request, phase 1 collects the reply. The result is 0,
 //! the positive response code of a TPM that refused, or a [`Denied`] code.
 //! Lengths are fixed per operation. There is one operation at a time; it
-//! belongs to one AUTH instance in one lock epoch and is over at its deadline,
-//! collected or not.
+//! belongs to one AUTH instance in one lock epoch. From its deadline on its
+//! result is `Unavailable`, which AUTH still has to collect before it can
+//! submit again. If it still runs then, it first removes its objects from the
+//! TPM, which takes a few ticks more.
 use crate::auth_signal::Holder;
 
 /// 10 s at 100 Hz, from the submit to the collected reply.
@@ -82,6 +84,7 @@ pub const fn enrols(number: u64) -> bool {
 pub struct AuthTpm {
     enroller: Option<u64>,
     operation: Option<Operation>,
+    polled: Option<u64>,
 }
 
 impl AuthTpm {
@@ -89,6 +92,7 @@ impl AuthTpm {
         Self {
             enroller: None,
             operation: None,
+            polled: None,
         }
     }
 
@@ -195,6 +199,12 @@ impl AuthTpm {
         if let Some(operation) = &mut self.operation {
             operation.stage = Stage::Running;
         }
+    }
+
+    /// Whether to look at the TPM now: once per tick, not at every selection
+    /// of a process, because one look takes many slow device accesses.
+    pub fn due(&mut self, now: u64) -> bool {
+        self.polled.replace(now) != Some(now)
     }
 
     /// The running operation must send nothing more than its flushes.
@@ -502,6 +512,7 @@ mod tests {
         for stage in 0..4 {
             let mut m = Machine::new(false);
             assert_eq!(m.submit(5), 0);
+            assert_eq!(m.tpm.deadline(), 1_005, "10 s after the submit");
             if stage > 0 {
                 m.tpm.begin();
             }
@@ -522,10 +533,27 @@ mod tests {
                 m.tpm.finish(Outcome::Reply);
             }
             assert!(!m.tpm.needs_data());
+            assert_eq!(m.submit(5 + TOTAL_TICKS), Denied::Busy as i64);
             assert_eq!(m.collect(AUTH, 5 + TOTAL_TICKS), Denied::Unavailable as i64);
             assert_eq!(m.copies, [Copy::Request]);
             assert_eq!(m.submit(5 + TOTAL_TICKS), 0);
         }
+    }
+
+    #[test]
+    fn a_reply_can_be_collected_until_the_deadline() {
+        let mut m = Machine::running();
+        m.tpm.finish(Outcome::Reply);
+        m.supervise(TOTAL_TICKS - 1);
+        assert_eq!(m.collect(AUTH, TOTAL_TICKS - 1), 0);
+        assert_eq!(TOTAL_TICKS, 1_000);
+    }
+
+    #[test]
+    fn the_tpm_is_looked_at_once_per_tick() {
+        let mut tpm = AuthTpm::new();
+        let looks = [0, 0, 0, 1, 1, 3].map(|now| tpm.due(now));
+        assert_eq!(looks, [true, false, false, true, false, true]);
     }
 
     #[test]

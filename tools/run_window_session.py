@@ -38,7 +38,8 @@ AUTH_QUERY = b"WINDOW:AUTH:EPOCH_QUERY:PASS"
 AUTH_TPM_FEATURE = "test-window-session-auth-tpm"
 AUTH_TPM_CASES = tuple(f"WINDOW:AUTHTPM:{case}:PASS".encode()
                        for case in ("ENROL", "UNLOCK", "WRONG_SECRET", "WRONG_LENGTH", "UNKNOWN_OPERATION",
-                                    "BUSY", "FOREIGN_CALLER"))
+                                    "BUSY", "BAD_POINTER", "AFTER_LOCK", "FOREIGN_CALLER", "LOCK",
+                                    "AUTH_ENDED"))
 # U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
 ASSIST_FEATURE = "test-window-session-assist"
 ASSIST_CASES = tuple(f"WINDOW:ASSIST:{case}:PASS".encode()
@@ -595,7 +596,7 @@ def check_auth_shutdown(raw: bytes, status: int) -> None:
 def check_auth_tpm(raw: bytes) -> None:
     """Every case once, over a TPM that the kernel found usable and never gave up."""
     lines = raw.split(b"\n")[:-1]
-    for line in (b"TPMCRB:READY", *AUTH_TPM_CASES):
+    for line in (b"TPMCRB:READY", b"SYSTEM:LOCK:LOCKED", *AUTH_TPM_CASES):
         if lines.count(line) != 1:
             raise ValueError(f"Missing or repeated AUTH_TPM case {line.decode()}")
     if b"TPMCRB:UNAVAILABLE:" in raw:
