@@ -955,6 +955,17 @@ impl Service {
         detached
     }
 
+    /// Trusted adapter only, never a wire operation: the one client of `domain`
+    /// has ended (5.3). Its unfinished save did not happen, also one without an
+    /// upload token. Rights of document apps and restore bindings have ends of
+    /// their own. Idempotent; `true` when a save was discarded.
+    pub fn end_client(&mut self, domain: usize) -> bool {
+        let staged = self.sessions.get_mut(domain);
+        let ended = staged.and_then(|s| s.take_if(|s| s.binding() == 0));
+        self.counters.aborted_sessions += u64::from(ended.is_some());
+        ended.is_some()
+    }
+
     fn handle_inner(
         &mut self,
         domain: usize,
