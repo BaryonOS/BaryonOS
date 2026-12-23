@@ -467,7 +467,6 @@ catalog! {
     another_user: "Another user", "Another user";
     show_password: "Show password", "Show password";
     caps_lock_on: "Caps Lock is on.", "Caps Lock is on.";
-    pin_after_lock: "Your PIN works after Lock", "Your PIN works after Lock";
     device_started: "This device has started", "This device has started";
     signed_out: "Signed out", "Signed out";
     not_signed_in: "Not signed in yet", "Not signed in yet";

@@ -4634,8 +4634,10 @@ mod profile_input_tests {
         scene.shell.open(Page::Auth);
         scene.shell.revealed = true;
         let mut damage = Damage::new(1280, 720).unwrap();
-        let minutes = scene.shell.settings().timers.blank_minutes();
-        let blank = u64::from(minutes) * 60 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        let timers = scene.shell.settings.timers.next_blank();
+        scene.shell.settings.timers = timers;
+        let seconds = u64::from(timers.blank_minutes()) * 60;
+        let blank = seconds * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
         for (now, shown) in [(0, true), (blank - 1, true), (blank, false)] {
             scene
                 .lock_if_idle(
