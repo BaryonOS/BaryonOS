@@ -1124,7 +1124,7 @@ class MergeGroupGateTests(FixtureTestCase):
         jobs = self.net(tomllib.loads(GATED_NET))
         for event in ("pull_request", "push", "merge_group", "workflow_dispatch"):
             with self.subTest(event=event):
-                self.assertIs(ci_impact.job_runs(jobs, ci_impact.GATE_JOB, event), event == "merge_group")
+                self.assertIs(ci_impact.job_runs(jobs, ci_impact.GATE_JOB, event), event in ("merge_group", "push"))
                 # The gate is skipped off merge_group; the wiring still runs every job below it.
                 self.assertIs(ci_impact.job_runs(jobs, "broker", event), True)
                 self.assertIs(ci_impact.job_runs(jobs, "native", event), True)
