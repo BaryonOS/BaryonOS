@@ -329,8 +329,17 @@ pub extern "C" fn _start() -> ! {
     };
     // With a head check, data in a scope that was never ours is refused
     // like a foreign head instead of stopping the service as Corrupt.
-    let unclaimed = recover(&mut service, &mut disk, sectors, probe != 0)
-        .unwrap_or_else(|error| startup_error(error));
+    let mut failed = None;
+    let unclaimed = recover(&mut service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
+        // The TEST portal ends its case on a silent service.
+        #[cfg(feature = "r5-portal")]
+        startup_error(error);
+        #[cfg(not(feature = "r5-portal"))]
+        {
+            failed = Some(error);
+            false
+        }
+    });
     let scope = if unclaimed {
         device_scope(&mut disk).code()
     } else {
@@ -343,6 +352,7 @@ pub extern "C" fn _start() -> ! {
     // classification (`foreign::Content::code`) when a probe grant exists.
     // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
     let outcome = match (probe, service.format_refused()) {
+        _ if failed.is_some() => 0,
         (0, _) => 0,
         (_, true) => 1 | head.code() << 8 | scope << 24,
         (_, false) => 2 | head.code() << 8,
@@ -368,6 +378,7 @@ pub extern "C" fn _start() -> ! {
         &mut disk,
         ServeContext {
             first,
+            failed,
             epoch,
             idle_wait,
             ingresses,
@@ -385,6 +396,9 @@ pub extern "C" fn _start() -> ! {
 
 struct ServeContext {
     first: Binding,
+    /// Why there is no volume. Every request then gets this answer at once: a client that
+    /// waits for a silent service looks frozen, and it keeps the session from ending.
+    failed: Option<Status>,
     epoch: u64,
     idle_wait: bool,
     ingresses: usize,
@@ -404,6 +418,7 @@ struct ServeContext {
 fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) -> ! {
     let ServeContext {
         first,
+        failed,
         epoch,
         idle_wait,
         ingresses,
@@ -418,8 +433,8 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
     } = context;
     let waits = ingresses + usize::from(app_ingress.is_some());
     evidence(service);
-    support::put(232, 0);
-    support::put(192, 1);
+    support::put(232, failed.map_or(0, |code| code as i32 as i64 as u64));
+    support::put(192, if failed.is_some() { 9 } else { 1 });
     loop {
         let mut received_any = false;
         // One message of each ingress per turn, so none can hold up another.
@@ -465,7 +480,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 // serves profiles where the other ingress is an ordinary app.
                 Some(Status::Access)
             } else {
-                None
+                failed
             };
             let mut reply = if let Some(refusal) = refused {
                 service.counters.rejected += 1;
