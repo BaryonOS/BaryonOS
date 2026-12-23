@@ -15,6 +15,7 @@ use update_core::{
     registration::{medium, Found, Pending, Refusal, Registered, Variable},
     sha256,
     test_policy::{verify_installer, verify_manifest},
+    trial_tpm::{EVENT_INSTALL, P_INSTALL},
     INBOX_IMAGE, INBOX_MANIFEST,
 };
 
@@ -56,26 +57,27 @@ pub fn start(
         Ok(tpm) => tpm,
         Err(_) => fail(b"INSTALLER_TPM"),
     };
-    let token = match &tpm {
+    let found = match &tpm {
         None => Err(Refusal::NoTpm),
         Some(tpm) => match tpm.pristine().and_then(|()| tpm.indices()) {
-            Ok(indices) => prepare(
-                fw,
-                &Found {
-                    pending: read(fw, PENDING_NAME, Pending::decode),
-                    registered: read(fw, REGISTERED_NAME, Registered::decode),
-                    indices,
-                    uefi_floor,
-                    release,
-                },
-            ),
+            Ok(indices) => Ok(Found {
+                pending: read(fw, PENDING_NAME, Pending::decode),
+                registered: read(fw, REGISTERED_NAME, Registered::decode),
+                indices,
+                uefi_floor,
+                release,
+                installer: installer.version,
+            }),
             Err(_) => fail(b"INSTALLER_TPM"),
         },
     };
     // Also without a token, so that no seal of an account opens for an installer.
-    if tpm.is_some_and(|tpm| tpm.enter_installer().is_err()) {
+    // Before the first write: a TPM that fails here leaves the token of an earlier
+    // copy as it was.
+    if tpm.is_some_and(|tpm| tpm.enter(EVENT_INSTALL, P_INSTALL).is_err()) {
         fail(b"INSTALLER_PCR");
     }
+    let token = found.and_then(|found| prepare(fw, &found));
     serial::write(b"BOOT:INSTALLER:");
     match token {
         Ok(_) => serial::write(b"TOKEN\n"),

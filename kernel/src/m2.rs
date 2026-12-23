@@ -96,7 +96,8 @@ fn disk() -> Disk {
     // SAFETY: Copies a value that nothing writes after the start of `run`.
     unsafe { DISK }
 }
-/// Leaves no copy of the token behind in the kernel.
+/// Erases the static with the token; `run` erased the record of the loader.
+/// The copies on the kernel stack and in registers are not erased.
 #[cfg(feature = "native-window-session")]
 fn take_install() -> Install {
     // SAFETY: Only the start of the installer calls this, on the boot processor

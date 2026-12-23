@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "Netværkstjenesten starter.",
+   "source": "ef97bd79",
+   "status": "ai-verified"
+  },
+  "network_stopped": {
+   "text": "Netværkstjenesten er stoppet. Genstart computeren for at bruge netværket.",
+   "source": "ceccae36",
+   "status": "ai-verified"
+  },
+  "network_no_adapter": {
+   "text": "Ingen fungerende netværksadapter fundet.",
+   "source": "0ce166e7",
+   "status": "ai-verified"
+  },
+  "network_no_cable": {
+   "text": "Netværkskablet er ikke tilsluttet.",
+   "source": "3b8b3094",
+   "status": "ai-verified"
+  },
+  "network_name_server": {
+   "text": "Navneserver",
+   "source": "94995e4e",
+   "status": "ai-verified"
+  },
+  "network_time_left": {
+   "text": "Adressen gælder i",
+   "source": "5b762ad5",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Notifikationer · Alt+N",
    "source": "048f0339",
@@ -2278,6 +2308,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "En app lukkede ikke. Log ind for at se hvorfor.",
+   "source": "2d3f5e64",
+   "status": "ai-verified"
+  },
+  "storage_busy": {
+   "text": "Disken er stadig optaget. Prøv igen.",
+   "source": "f8624f28",
+   "status": "ai-verified"
+  },
   "close": {
    "text": "Luk",
    "source": "7d9eb7ac",
@@ -2371,6 +2411,11 @@
   "system_keyboard": {
    "text": "Systemtastatur",
    "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "private_typing": {
+   "text": "Privat skrivning",
+   "source": "e6f5a41f",
    "status": "ai-verified"
   },
   "space": {
@@ -2521,6 +2566,126 @@
   "ask_allow_export": {
    "text": "Eksporter uden beskyttelse",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "sheets_empty": {
+   "text": "Åbn en .csv-fil fra Filer.",
+   "source": "a63127b6",
+   "status": "ai-verified"
+  },
+  "sheets_no_table": {
+   "text": "Ikke en CSV-tabel. Ikke åbnet.",
+   "source": "4438bc4a",
+   "status": "ai-verified"
+  },
+  "sheets_reopen": {
+   "text": "Åbn den igen fra Filer.",
+   "source": "b91e1dc0",
+   "status": "ai-verified"
+  },
+  "sheets_keep": {
+   "text": "Hold min tekst åben",
+   "source": "12ffdc75",
+   "status": "ai-verified"
+  },
+  "sheets_error": {
+   "text": "#FEJL",
+   "source": "a48afaeb",
+   "status": "ai-verified"
+  },
+  "sheets_refused": {
+   "text": "Afvist",
+   "source": "66b87354",
+   "status": "ai-verified"
+  },
+  "sheets_header_in_use": {
+   "text": "slet datarækkerne først",
+   "source": "719a8e5c",
+   "status": "ai-verified"
+  },
+  "sheets_not_a_number": {
+   "text": "ikke et tal",
+   "source": "1eb0cafb",
+   "status": "ai-verified"
+  },
+  "sheets_number_too_large": {
+   "text": "tallet er for stort",
+   "source": "c867032f",
+   "status": "ai-verified"
+  },
+  "sheets_row_limit": {
+   "text": "grænsen for rækker er nået",
+   "source": "13a74732",
+   "status": "ai-verified"
+  },
+  "sheets_column_limit": {
+   "text": "grænsen for kolonner er nået",
+   "source": "87b0fe12",
+   "status": "ai-verified"
+  },
+  "sheets_cell_too_long": {
+   "text": "teksten i cellen er for lang",
+   "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheets_text_limit": {
+   "text": "grænsen for tekst i tabellen er nået",
+   "source": "7519be56",
+   "status": "ai-verified"
+  },
+  "sheets_last_column": {
+   "text": "én kolonne skal være tilbage",
+   "source": "3675bfc8",
+   "status": "ai-verified"
+  },
+  "sheets_too_wide": {
+   "text": "tallet er for bredt til cellen",
+   "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_out_of_memory": {
+   "text": "ikke nok hukommelse",
+   "source": "01f16625",
+   "status": "ai-verified"
+  },
+  "sheets_no_undo": {
+   "text": "Denne ændring kan ikke fortrydes.",
+   "source": "5e4f2af2",
+   "status": "ai-verified"
+  },
+  "sheets_not_allowed": {
+   "text": "ikke tilladt",
+   "source": "a26075ed",
+   "status": "ai-verified"
+  },
+  "sheets_insert_row": {
+   "text": "Indsæt række",
+   "source": "c8cecf03",
+   "status": "ai-verified"
+  },
+  "sheets_insert_column": {
+   "text": "Indsæt kolonne",
+   "source": "e557c20c",
+   "status": "ai-verified"
+  },
+  "sheets_delete_row": {
+   "text": "Slet række",
+   "source": "5260f6b2",
+   "status": "ai-verified"
+  },
+  "sheets_delete_column": {
+   "text": "Slet kolonne",
+   "source": "837dbb2c",
+   "status": "ai-verified"
+  },
+  "sheets_read_new": {
+   "text": "Kassér, og læs ny version",
+   "source": "d9210bb3",
+   "status": "ai-verified"
+  },
+  "sheets_add_row": {
+   "text": "Tom tabel. Insert-tasten tilføjer en række.",
+   "source": "8003ed7b",
    "status": "ai-verified"
   },
   "ins_plan": {

@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "El servicio de red se está iniciando.",
+   "source": "ef97bd79",
+   "status": "ai-verified"
+  },
+  "network_stopped": {
+   "text": "El servicio de red se ha detenido. Reinicia el ordenador para usar la red.",
+   "source": "ceccae36",
+   "status": "ai-verified"
+  },
+  "network_no_adapter": {
+   "text": "No se ha encontrado ningún adaptador de red que funcione.",
+   "source": "0ce166e7",
+   "status": "ai-verified"
+  },
+  "network_no_cable": {
+   "text": "El cable de red no está conectado.",
+   "source": "3b8b3094",
+   "status": "ai-verified"
+  },
+  "network_name_server": {
+   "text": "Servidor de nombres",
+   "source": "94995e4e",
+   "status": "ai-verified"
+  },
+  "network_time_left": {
+   "text": "Dirección válida durante",
+   "source": "5b762ad5",
+   "status": "ai-verified"
+  },
   "notifications": {
    "text": "Notificaciones · Alt+N",
    "source": "048f0339",
@@ -2278,6 +2308,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "Una app no se ha cerrado. Inicia sesión para ver por qué.",
+   "source": "2d3f5e64",
+   "status": "ai-verified"
+  },
+  "storage_busy": {
+   "text": "El disco sigue ocupado. Inténtalo de nuevo.",
+   "source": "f8624f28",
+   "status": "ai-verified"
+  },
   "close": {
    "text": "Cerrar",
    "source": "7d9eb7ac",
@@ -2371,6 +2411,11 @@
   "system_keyboard": {
    "text": "Teclado del sistema",
    "source": "8e706c4b",
+   "status": "ai-verified"
+  },
+  "private_typing": {
+   "text": "Escritura privada",
+   "source": "e6f5a41f",
    "status": "ai-verified"
   },
   "space": {
@@ -2521,6 +2566,126 @@
   "ask_allow_export": {
    "text": "Exportar sin protección",
    "source": "61386ea2",
+   "status": "ai-verified"
+  },
+  "sheets_empty": {
+   "text": "Abre un archivo .csv desde Archivos.",
+   "source": "a63127b6",
+   "status": "ai-verified"
+  },
+  "sheets_no_table": {
+   "text": "No es una tabla CSV. No se ha abierto.",
+   "source": "4438bc4a",
+   "status": "ai-verified"
+  },
+  "sheets_reopen": {
+   "text": "Ábrelo de nuevo desde Archivos.",
+   "source": "b91e1dc0",
+   "status": "ai-verified"
+  },
+  "sheets_keep": {
+   "text": "Mantener mi texto abierto",
+   "source": "12ffdc75",
+   "status": "ai-verified"
+  },
+  "sheets_error": {
+   "text": "#ERROR",
+   "source": "a48afaeb",
+   "status": "ai-verified"
+  },
+  "sheets_refused": {
+   "text": "Rechazado",
+   "source": "66b87354",
+   "status": "ai-verified"
+  },
+  "sheets_header_in_use": {
+   "text": "elimina antes las filas de datos",
+   "source": "719a8e5c",
+   "status": "ai-verified"
+  },
+  "sheets_not_a_number": {
+   "text": "no es un número",
+   "source": "1eb0cafb",
+   "status": "ai-verified"
+  },
+  "sheets_number_too_large": {
+   "text": "número demasiado grande",
+   "source": "c867032f",
+   "status": "ai-verified"
+  },
+  "sheets_row_limit": {
+   "text": "límite de filas alcanzado",
+   "source": "13a74732",
+   "status": "ai-verified"
+  },
+  "sheets_column_limit": {
+   "text": "límite de columnas alcanzado",
+   "source": "87b0fe12",
+   "status": "ai-verified"
+  },
+  "sheets_cell_too_long": {
+   "text": "texto de celda demasiado largo",
+   "source": "2077d47c",
+   "status": "ai-verified"
+  },
+  "sheets_text_limit": {
+   "text": "demasiado texto en la tabla",
+   "source": "7519be56",
+   "status": "ai-verified"
+  },
+  "sheets_last_column": {
+   "text": "debe quedar una columna",
+   "source": "3675bfc8",
+   "status": "ai-verified"
+  },
+  "sheets_too_wide": {
+   "text": "número demasiado ancho para la celda",
+   "source": "51a10660",
+   "status": "ai-verified"
+  },
+  "sheets_out_of_memory": {
+   "text": "memoria insuficiente",
+   "source": "01f16625",
+   "status": "ai-verified"
+  },
+  "sheets_no_undo": {
+   "text": "Este cambio no se puede deshacer.",
+   "source": "5e4f2af2",
+   "status": "ai-verified"
+  },
+  "sheets_not_allowed": {
+   "text": "no permitido",
+   "source": "a26075ed",
+   "status": "ai-verified"
+  },
+  "sheets_insert_row": {
+   "text": "Insertar fila",
+   "source": "c8cecf03",
+   "status": "ai-verified"
+  },
+  "sheets_insert_column": {
+   "text": "Insertar columna",
+   "source": "e557c20c",
+   "status": "ai-verified"
+  },
+  "sheets_delete_row": {
+   "text": "Eliminar fila",
+   "source": "5260f6b2",
+   "status": "ai-verified"
+  },
+  "sheets_delete_column": {
+   "text": "Eliminar columna",
+   "source": "837dbb2c",
+   "status": "ai-verified"
+  },
+  "sheets_read_new": {
+   "text": "Descartar, leer versión nueva",
+   "source": "d9210bb3",
+   "status": "ai-verified"
+  },
+  "sheets_add_row": {
+   "text": "Tabla vacía. La tecla Insert añade una fila.",
+   "source": "8003ed7b",
    "status": "ai-verified"
   },
   "ins_plan": {

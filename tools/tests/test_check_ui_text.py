@@ -219,8 +219,8 @@ class UiTextTests(unittest.TestCase):
         On a screen of 320 points that warning has 184 points and ends in "..." in every language.
 
         The button for recently deleted files has 88 points for text on a narrow screen. A longer text ends
-        in "...", which can hide what a button erases. The widths are those of the letter sets, at
-        100 % and 200 %, as Font::measure rounds them.
+        in "...", which can hide what a button erases. A key of two names is one line, "first: second".
+        The widths are those of the letter sets, at 100 % and 200 %, as Font::measure rounds them.
         """
         source = (checker.ROOT / "ui/native/src/render.rs").read_text(encoding="utf-8")
         body = source[source.index("fn status_labels("):source.index("pub fn status_label(")]
@@ -230,17 +230,24 @@ class UiTextTests(unittest.TestCase):
         # Letter-set records: Body regular at 100 % and 200 %, then Body semibold.
         room = {pair[-1]: (272, 1, 6) for pair in pairs} | {"conflict_compact": (264, 2, 7),
                                                                 "fs_recent_short": (88, 2, 7)}
+        # Sheets in a window of 320 points: two buttons, one with a symbol, and the line below the table.
+        room |= {"sheets_keep": (202, 2, 7), "sheets_read_new": (228, 2, 7)}
+        lines = ["sheets_no_undo", "sheets_add_row", "sheets_too_wide", "sheets_out_of_memory"]
+        lines += [f"sheets_refused sheets_{reason}" for reason in (
+            "header_in_use", "not_a_number", "number_too_large", "row_limit", "column_limit", "cell_too_long",
+            "text_limit", "last_column", "out_of_memory", "not_allowed")]
+        room |= dict.fromkeys(lines, (270, 0, 5))
         english = json.loads((checker.LOCALES / "en.json").read_text(encoding="utf-8"))["messages"]
-        self.assertLessEqual(room.keys(), english.keys())
+        self.assertLessEqual(set(" ".join(room).split()), english.keys())
         advances = {name: self.advances(name) for name in ("latin", *set(checker.LETTER_SETS.values()))}
         wide = []
         for path in sorted(checker.LOCALES.glob("*.json")):
             sizes = advances[checker.LETTER_SETS.get(path.stem, "latin")]
             messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
             for key, (limit, single, double) in room.items():
-                if key not in messages:
+                if not messages.keys() >= set(key.split()):
                     continue
-                text = messages[key]["text"]
+                text = ": ".join(messages[part]["text"] for part in key.split())
                 width = max(-(-sum(sizes[size][letter] for letter in text) // (64 * scale))
                             for scale, size in ((1, single), (2, double)))
                 if width > limit:

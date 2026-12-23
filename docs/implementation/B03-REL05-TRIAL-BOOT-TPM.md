@@ -333,7 +333,8 @@ it (owner decision C665). Otherwise, if `FLOOR.floor > UEFI` → heal: SetVariab
    `IDLE_SELECT`: boot `K`; if `K` is absent (for example corrupted on disk),
    stop with `BOOT:FAIL:NO_VALID_SLOT`. Never an unsigned kernel; a slot
    `≤ max_rejected` above the floor is never selected as a substitute.
-9. Before EBS: extend PCR 13 with `OPEN` (trial) or `CLOSED` (otherwise). If
+9. Before EBS: extend PCR 13 with `OPEN` (trial), `RECOVERY` (a recovery image)
+   or `CLOSED` (otherwise). If
    TCG2 is present but the extend fails → `BOOT:FAIL:TPM_EXTEND` (controlled
    halt), because handing over with PCR 13 at zero would grant loader-phase
    authority to the kernel. Without TCG2 the loader has already halted in

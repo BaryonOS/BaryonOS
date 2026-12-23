@@ -18,7 +18,7 @@ import zlib
 
 import hw_inventory_image as esp
 import volume_disk
-from update_disk import REGIONS, SECTOR, STORE_SECTORS
+from update_disk import INBOX_MANIFEST, REGIONS, SECTOR, STORE_SECTORS
 
 # Issue #1623. The type of the data volume is the permission to format it.
 STORE_TYPE = uuid.UUID("631a289b-50fb-4104-9a79-1d4ccc867fd9")
@@ -31,7 +31,7 @@ STORE = -(-STORE_SECTORS // MIB) * MIB
 TABLE = 32  # sectors of 128 entries
 HEADER = "<8sIIIIQQQQ16sQIII"
 NIL = bytes(16)
-TOKEN_MAGIC = b"BARYON-INSTALL-1"
+TOKEN_MAGIC = b"BARYON-INSTALL-1"  # `install_plan::TOKEN_MAGIC`
 
 
 # A test disk. Holds the update store, which needs 96 MiB. The files are sparse.
@@ -101,7 +101,8 @@ def token_of(store: bytes) -> bytes:
 
 
 def check(path: Path, store: bytes) -> dict:
-    """The disk has exactly the installed layout, the expected store and an unused data volume."""
+    """The disk has exactly the installed layout, the expected store and an unused data volume.
+    `token` says whether it still holds the token of its installation."""
     total, rest = divmod(path.stat().st_size, SECTOR)
     if rest:
         raise ValueError("the disk is no whole number of sectors")
@@ -132,13 +133,20 @@ def check(path: Path, store: bytes) -> dict:
         volume = _read(file, firmware[0])
         if volume[82:90] != b"FAT32   " or volume[510:] != b"\x55\xaa":
             raise ValueError("no FAT32 firmware volume")
-        if _read(file, held[0], STORE_SECTORS) != store:
+        # The installer writes its token where the medium has the release.
+        found = bytearray(_read(file, held[0], STORE_SECTORS))
+        at = INBOX_MANIFEST * SECTOR
+        sector = bytes(found[at:at + SECTOR])
+        token = sector.startswith(TOKEN_MAGIC) and any(sector[16:48]) and not any(sector[48:])
+        if token and found != store:
+            found[at:at + SECTOR] = bytes(SECTOR)
+        if found != store:
             raise ValueError("the store is not the one of the medium")
         # The first four sectors stay zero in a used volume, so they prove nothing. The volume service
         # opens what it finds behind them: without a cleared area an old volume returns.
         if any(_read(file, data[0], 4 + volume_disk.VOLUME_SECTORS_V5)):
             raise ValueError("the data volume is in use")
-    return dict(firmware=firmware, store=held, data=data)
+    return dict(firmware=firmware, store=held, data=data, token=token)
 
 
 def write(path: Path, store: bytes, image: bytes, size: int, medium: bool = False) -> None:

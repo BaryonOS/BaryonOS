@@ -455,14 +455,13 @@ impl Tpm {
         }
     }
 
-    /// `INSTALL`, and only when PCR 13 then reads exactly that.
-    pub(super) fn enter_installer(&self) -> Result<(), Fail> {
-        use update_core::trial_tpm::{EVENT_INSTALL, P_INSTALL};
-        extend(self.protocol, EVENT_INSTALL)?;
-        if self.phase()? == P_INSTALL {
+    /// Extends PCR 13, which must then read exactly `value`.
+    pub(super) fn enter(&self, event: &'static [u8], value: [u8; 32]) -> Result<(), Fail> {
+        extend(self.protocol, event)?;
+        if self.phase()? == value {
             Ok(())
         } else {
-            Err((b"PCR_INSTALL", 0))
+            Err((b"PCR_VALUE", 0))
         }
     }
 

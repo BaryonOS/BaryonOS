@@ -1,0 +1,937 @@
+#![no_std]
+#![deny(unsafe_op_in_unsafe_fn)]
+#![deny(missing_docs)]
+//! NVMe disk: one controller, one namespace, one I/O queue pair and one request at
+//! a time, by polling. The specifications and section numbers are in `wire`.
+//!
+//! The caller owns PCI, the mappings, the DMA pages and the clock. No call waits:
+//! every step is polled with the time in milliseconds and has a limit. Each value
+//! from the controller is checked; a value that cannot be right closes the disk, and
+//! only a reset and a new [`Device::start`] open it again.
+//!
+//! The controller itself can write to any memory that its bus-master right reaches.
+//! These checks do not replace an IOMMU.
+mod access;
+#[cfg(target_arch = "x86_64")]
+mod mapped;
+mod wire;
+
+pub use access::{Access, Page, DMA_PAGES, PAGE_BYTES};
+#[cfg(target_arch = "x86_64")]
+pub use mapped::Mapped;
+pub use virtio_core::{Completion, Error, Operation, IDENTITY_BYTES, MAX_SECTORS};
+
+use wire::{controller, namespace, Capabilities, Command};
+
+/// Entries of a queue. One request is outstanding, so the smaller queue of a
+/// controller that supports fewer entries is enough too.
+const QUEUE_ENTRIES: u32 = 8;
+/// CAP.TO has 8 bits and CRTO.CRWMT 16 bits; both count units of 500 ms.
+const READY_UNIT_MS: u64 = 500;
+/// Longest wait for one command. The specification gives no limit.
+pub const COMMAND_LIMIT_MS: u64 = 30_000;
+/// Bounds of the wait for an orderly shutdown; the controller reports a typical time.
+const SHUTDOWN_MS: core::ops::RangeInclusive<u64> = 5_000..=60_000;
+/// Bytes of a sector at the interface, whatever the disk uses.
+const SECTOR_BYTES: usize = 512;
+
+/// The volatile write cache of the controller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WriteCache {
+    /// No volatile cache: a completed write is stored, and a flush sends no command.
+    Absent,
+    /// A volatile cache that is off. A flush still sends its command.
+    Off,
+    /// A volatile cache that is on, or whose state the controller did not tell.
+    On,
+}
+
+/// What the disk reported and the driver accepted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Disk {
+    /// Size in sectors of 512 bytes.
+    pub capacity: u64,
+    /// Bytes of a sector of the disk itself: 512 or 4,096. A request that is not
+    /// aligned to it, or not a multiple of it, is refused.
+    pub sector_bytes: u32,
+    /// Whether a completed write can still be lost with the power.
+    pub write_cache: WriteCache,
+    /// The disk refuses all writes; the driver sends none.
+    pub write_protected: bool,
+}
+
+/// Names of the disk, for a person who chooses one. Untrusted bytes: ASCII with
+/// spaces at the end if the controller follows the specification. They identify a
+/// computer, so there is no `Debug` and they do not belong in a log.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Identity {
+    /// Model number.
+    pub model: [u8; 40],
+    /// Serial number.
+    pub serial: [u8; 20],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Controller,
+    Namespaces,
+    Namespace,
+    Cache,
+    QueueCount,
+    CreateCompletion,
+    CreateSubmission,
+    DeleteSubmission,
+    DeleteCompletion,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    Disabling,
+    Enabling,
+    Admin(Step),
+    Ready,
+    Halting,
+    Halted,
+    Resetting,
+    Reset,
+    Closed,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Request {
+    None,
+    Prepared(Operation),
+    Published(Operation),
+}
+
+/// Queue pair 0 (admin) or 1 (I/O). The pair has one command outstanding at most.
+#[derive(Clone, Copy)]
+struct Queue {
+    id: u16,
+    entries: u32,
+    tail: u32,
+    head: u32,
+    /// Phase bit of the next new completion (Base 4.2.4).
+    phase: bool,
+    /// Identifier of the outstanding command.
+    waiting: Option<u16>,
+}
+impl Queue {
+    const fn new(id: u16, entries: u32) -> Self {
+        Self {
+            id,
+            entries,
+            tail: 0,
+            head: 0,
+            phase: true,
+            waiting: None,
+        }
+    }
+    const fn submission(&self) -> Page {
+        if self.id == 0 {
+            Page::AdminSubmission
+        } else {
+            Page::Submission
+        }
+    }
+    const fn completion(&self) -> Page {
+        if self.id == 0 {
+            Page::AdminCompletion
+        } else {
+            Page::Completion
+        }
+    }
+}
+const ADMIN: usize = 0;
+const IO: usize = 1;
+
+/// One disk.
+pub struct Device<A: Access> {
+    access: A,
+    state: State,
+    /// Start of the current wait.
+    since: u64,
+    /// This stop has cleared CC.EN.
+    stop_sent: bool,
+    /// CC.EN was cleared while CSTS.RDY was 0, so RDY = 0 confirms nothing by itself.
+    blind_stop: bool,
+    ready_ms: u64,
+    shutdown_ms: u64,
+    stride: u64,
+    queues: [Queue; 2],
+    next_identifier: u16,
+    /// What an identity request waits for.
+    asked: Step,
+    last_namespace: u32,
+    namespace: u32,
+    started: bool,
+    request: Request,
+    disk: Disk,
+    identity: Identity,
+    fault: Option<Error>,
+}
+
+impl<A: Access> Device<A> {
+    /// Reads the capabilities and begins to start the controller. The caller has
+    /// turned on memory decoding and turned off all interrupts, and turns on bus
+    /// mastering before [`Self::poll_start`]. An error means that nothing was written.
+    pub fn start(access: A, now_ms: u64) -> Result<Self, Error> {
+        if access.register_bytes() < wire::DOORBELLS {
+            return Err(Error::Range);
+        }
+        let low = access.read32(wire::CAP_LOW);
+        let high = access.read32(wire::CAP_HIGH);
+        if low == u32::MAX && high == u32::MAX {
+            return Err(Error::Offline);
+        }
+        let caps = Capabilities::decode(low, high);
+        if !caps.nvm || !caps.small_pages {
+            return Err(Error::Unsupported);
+        }
+        if caps.queue_entries < 2 {
+            return Err(Error::Protocol);
+        }
+        // The last doorbell in use is the completion doorbell of queue 1.
+        if wire::DOORBELLS + 3 * caps.stride + 4 > access.register_bytes() {
+            return Err(Error::Range);
+        }
+        // Base 3.5.4: CRTO.CRWMT replaces CAP.TO where the controller has it.
+        let property = if caps.ready_property {
+            access.read32(wire::CRTO) & 0xffff
+        } else {
+            0
+        };
+        let units = caps.ready_units.max(property).max(1);
+        Ok(Self {
+            access,
+            state: State::Disabling,
+            since: now_ms,
+            stop_sent: false,
+            blind_stop: false,
+            ready_ms: u64::from(units) * READY_UNIT_MS,
+            shutdown_ms: *SHUTDOWN_MS.start(),
+            stride: caps.stride,
+            queues: [
+                Queue::new(0, QUEUE_ENTRIES),
+                Queue::new(1, QUEUE_ENTRIES.min(caps.queue_entries)),
+            ],
+            next_identifier: 0,
+            asked: Step::Controller,
+            last_namespace: 0,
+            namespace: 0,
+            started: false,
+            request: Request::None,
+            disk: Disk {
+                capacity: 0,
+                sector_bytes: 0,
+                write_cache: WriteCache::On,
+                write_protected: true,
+            },
+            identity: Identity {
+                model: [0; 40],
+                serial: [0; 20],
+            },
+            fault: None,
+        })
+    }
+
+    /// One step of the start. `true`: the disk takes requests. An error is final.
+    pub fn poll_start(&mut self, now_ms: u64) -> Result<bool, Error> {
+        match self.state {
+            State::Ready => return Ok(true),
+            State::Disabling | State::Enabling | State::Admin(_) => {}
+            _ => return Err(Error::Offline),
+        }
+        self.guarded(|device| device.advance(now_ms))?;
+        Ok(self.state == State::Ready)
+    }
+
+    /// The accepted properties, once the disk has started.
+    pub fn disk(&self) -> Option<Disk> {
+        self.started.then_some(self.disk)
+    }
+    /// The names of the disk, once it has started.
+    pub fn identity(&self) -> Option<&Identity> {
+        self.disk().map(|_| &self.identity)
+    }
+    /// Why the disk closed itself.
+    pub fn fault(&self) -> Option<Error> {
+        self.fault
+    }
+    /// The disk still takes requests and has not been reset or removed since it
+    /// started. A changed size is not seen: [`Operation::Identity`] asks for that.
+    pub fn unchanged(&self) -> bool {
+        self.state == State::Ready && self.healthy().is_ok()
+    }
+    /// A request is with the controller.
+    pub fn pending(&self) -> bool {
+        matches!(self.request, Request::Published(_))
+    }
+
+    /// Checks a request and copies its data, without showing it to the controller.
+    /// `input` has exactly the bytes of a write and is absent for the other requests.
+    pub fn prepare_operation(
+        &mut self,
+        operation: Operation,
+        input: Option<&[u8]>,
+    ) -> Result<(), Error> {
+        if self.state != State::Ready {
+            return Err(Error::Offline);
+        }
+        if self.request != Request::None {
+            return Err(Error::Busy);
+        }
+        self.check(operation)?;
+        let expected = match operation {
+            Operation::Write { count, .. } => Some(count as usize * SECTOR_BYTES),
+            _ => None,
+        };
+        if input.map(<[u8]>::len) != expected {
+            return Err(Error::Invalid);
+        }
+        // A controller that transfers too little must not reveal an earlier request.
+        self.access.clear(Page::Data);
+        if let Some(bytes) = input {
+            self.access.store(Page::Data, 0, bytes);
+        }
+        self.request = Request::Prepared(operation);
+        Ok(())
+    }
+
+    /// Hands the prepared request to the controller. After an error the controller
+    /// did not get it and the disk is closed.
+    pub fn publish_prepared(&mut self, now_ms: u64) -> Result<(), Error> {
+        if self.state != State::Ready {
+            return Err(Error::Offline);
+        }
+        let Request::Prepared(operation) = self.request else {
+            return Err(Error::Invalid);
+        };
+        self.request = Request::None;
+        self.guarded(|device| {
+            device.healthy()?;
+            device.no_stray_completion()
+        })?;
+        self.request = Request::Published(operation);
+        self.since = now_ms;
+        let blocks = u64::from(self.disk.sector_bytes) / SECTOR_BYTES as u64;
+        let command = match operation {
+            Operation::Identity => {
+                self.ask_again(Step::Controller, now_ms);
+                return Ok(());
+            }
+            // Without a cache every completed write is stored; `poll_into` answers.
+            Operation::Flush if self.disk.write_cache == WriteCache::Absent => return Ok(()),
+            Operation::Flush => Command::flush(self.namespace),
+            Operation::Read { .. } | Operation::Write { .. } => Command::transfer(
+                operation.is_mutating(),
+                self.namespace,
+                operation.sector() / blocks,
+                (operation.sectors() / blocks) as u32,
+                self.access.physical(Page::Data),
+            ),
+        };
+        self.issue(IO, command);
+        Ok(())
+    }
+
+    /// [`Self::prepare_operation`] and [`Self::publish_prepared`] together.
+    pub fn submit(
+        &mut self,
+        operation: Operation,
+        input: Option<&[u8]>,
+        now_ms: u64,
+    ) -> Result<(), Error> {
+        self.prepare_operation(operation, input)?;
+        self.publish_prepared(now_ms)
+    }
+
+    /// The result of the request, once. The whole sectors of a successful read, or the
+    /// [`IDENTITY_BYTES`] of the serial number, are copied to the start of `data`.
+    /// For the serial number the disk is asked again; if it, the model or the properties
+    /// in [`Self::disk`] differ from the start, the disk closes.
+    ///
+    /// - `Success`: done. For a flush: every write that completed before it is stored.
+    /// - `Io` or `Unsupported`: the controller refused or failed the request. After a
+    ///   failed write the sectors can hold old data, new data or a mixture.
+    /// - `Unknown`: a write or flush that may or may not have happened. The disk is
+    ///   closed and [`Self::fault`] tells why. A failed flush is `Unknown` as well: a
+    ///   later one could succeed after the data was lost, so none is sent. A flush after
+    ///   a new start does not show that writes from before it survived.
+    ///
+    /// A read never ends as `Unknown`; its error is returned and the disk is closed.
+    pub fn poll_into(&mut self, now_ms: u64, data: &mut [u8]) -> Result<Option<Completion>, Error> {
+        let Request::Published(operation) = self.request else {
+            return match self.state {
+                State::Ready => Ok(None),
+                _ => Err(Error::Offline),
+            };
+        };
+        let length = match operation {
+            Operation::Read { .. } | Operation::Identity => operation.transfer() as usize,
+            _ => 0,
+        };
+        let data = data.get_mut(..length).ok_or(Error::Invalid)?;
+        let outcome = self.guarded(|device| {
+            let outcome = device.outcome(operation, now_ms)?;
+            if operation == Operation::Flush && !matches!(outcome, None | Some(Completion::Success))
+            {
+                return Err(Error::Io);
+            }
+            Ok(outcome)
+        });
+        match outcome {
+            Ok(None) => return Ok(None),
+            Ok(Some(Completion::Success)) if operation == Operation::Identity => {
+                // The contract has zeros behind the serial number, NVMe has spaces.
+                let reported = &self.identity.serial;
+                let end = reported.iter().rposition(|byte| *byte != b' ');
+                let used = end.map_or(0, |last| last + 1);
+                data.fill(0);
+                data[..used].copy_from_slice(&reported[..used]);
+            }
+            Ok(Some(Completion::Success)) => self.access.load(Page::Data, 0, data),
+            _ => {}
+        }
+        self.request = Request::None;
+        match outcome {
+            Err(_) if operation.is_mutating() => Ok(Some(Completion::Unknown)),
+            result => result,
+        }
+    }
+
+    /// Begins an orderly shutdown of an idle disk, before the power goes off. This is
+    /// no replacement for a flush. Keep the controller as it is afterwards: a reset
+    /// may start it again.
+    pub fn begin_shutdown(&mut self, now_ms: u64) -> Result<(), Error> {
+        if self.state != State::Ready {
+            return Err(Error::Offline);
+        }
+        if self.request != Request::None {
+            return Err(Error::Busy);
+        }
+        self.guarded(|device| {
+            device.healthy()?;
+            device.no_stray_completion()
+        })?;
+        self.step(Step::DeleteSubmission, now_ms);
+        Ok(())
+    }
+    /// One step of the shutdown. `true`: the power can go off. An error is final.
+    pub fn poll_shutdown(&mut self, now_ms: u64) -> Result<bool, Error> {
+        match self.state {
+            State::Halted => return Ok(true),
+            State::Halting | State::Admin(Step::DeleteSubmission | Step::DeleteCompletion) => {}
+            _ => return Err(Error::Offline),
+        }
+        self.guarded(|device| device.advance(now_ms))?;
+        Ok(self.state == State::Halted)
+    }
+
+    /// Begins to stop the controller, in any state. A write or flush that was with the
+    /// controller becomes `Unknown` at the next [`Self::poll_into`].
+    pub fn begin_reset(&mut self, now_ms: u64) {
+        self.state = State::Resetting;
+        self.since = now_ms;
+        self.stop_sent = false;
+        if let Request::Prepared(_) = self.request {
+            self.request = Request::None;
+        }
+        // The first step now: a controller that is ready, or reports a fatal error, is
+        // asked to stop also when the kernel never polls. One that is still starting is
+        // asked at a later poll, and never if it never becomes ready.
+        let _ = self.disabled(now_ms);
+    }
+    /// One step of the reset. `true`: the controller has stopped. After an error the
+    /// DMA pages stay out of use; polling again is allowed. A controller that never
+    /// became ready may still be on then, so bus mastering has to go off.
+    pub fn poll_reset(&mut self, now_ms: u64) -> Result<bool, Error> {
+        match self.state {
+            State::Reset => return Ok(true),
+            State::Resetting => {}
+            _ => return Err(Error::Invalid),
+        }
+        if self.disabled(now_ms)? {
+            self.state = State::Reset;
+            return Ok(true);
+        }
+        self.within(now_ms, self.ready_ms)?;
+        Ok(false)
+    }
+    /// The controller has confirmed that it stopped (CC.EN = 0 and CSTS.RDY = 0). Only
+    /// then, and with bus mastering off, may the DMA pages be used for something else.
+    /// After a fatal error before it was ready this takes the whole time limit, because
+    /// RDY was 0 already.
+    pub fn reset_acknowledged(&self) -> bool {
+        self.state == State::Reset
+    }
+
+    /// Runs one step; an error closes the disk for good.
+    fn guarded<T>(&mut self, step: impl FnOnce(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
+        let result = step(self);
+        if let Err(error) = result {
+            // A reset that runs already stays the state.
+            if self.state != State::Resetting && self.state != State::Reset {
+                self.state = State::Closed;
+            }
+            self.fault.get_or_insert(error);
+        }
+        result
+    }
+
+    fn within(&self, now_ms: u64, limit: u64) -> Result<(), Error> {
+        if now_ms.saturating_sub(self.since) >= limit {
+            return Err(Error::Timeout);
+        }
+        Ok(())
+    }
+
+    /// CSTS. A removed disk answers every read with ones, which CSTS never holds.
+    fn status(&self) -> Result<u32, Error> {
+        match self.access.read32(wire::CSTS) {
+            u32::MAX => Err(Error::Offline),
+            status => Ok(status),
+        }
+    }
+    /// The controller still runs as it was started.
+    fn healthy(&self) -> Result<(), Error> {
+        let status = self.status()?;
+        if status & wire::CSTS_FATAL != 0 {
+            return Err(Error::Io);
+        }
+        if status & (wire::CSTS_READY | wire::CSTS_SHUTDOWN) != wire::CSTS_READY {
+            return Err(Error::Offline);
+        }
+        Ok(())
+    }
+
+    /// One step to CC.EN = 0 and CSTS.RDY = 0. Base figure 41: EN may change only when
+    /// RDY equals it, so a controller that is still starting is awaited first, unless
+    /// it reports a fatal error. CAP.TO applies to each change of RDY, so the wait
+    /// begins again, once, when EN is cleared.
+    fn disabled(&mut self, now_ms: u64) -> Result<bool, Error> {
+        let status = self.status()?;
+        let settings = self.access.read32(wire::CC);
+        if settings == u32::MAX {
+            return Err(Error::Offline);
+        }
+        if settings & wire::CC_ENABLE == 0 {
+            let waited = !self.blind_stop || self.within(now_ms, self.ready_ms).is_err();
+            return Ok(waited && status & wire::CSTS_READY == 0);
+        }
+        if !self.stop_sent && status & (wire::CSTS_READY | wire::CSTS_FATAL) != 0 {
+            self.stop_sent = true;
+            self.blind_stop = status & wire::CSTS_READY == 0;
+            self.since = now_ms;
+            self.access.barrier();
+            self.access.write32(wire::CC, settings & !wire::CC_ENABLE);
+        }
+        Ok(false)
+    }
+
+    /// Base 3.5.1, steps 2 to 5.
+    fn enable(&mut self) {
+        for page in Page::ALL {
+            self.access.clear(page);
+        }
+        let submission = self.access.physical(Page::AdminSubmission);
+        let completion = self.access.physical(Page::AdminCompletion);
+        let last = QUEUE_ENTRIES - 1;
+        for (offset, value) in [
+            (wire::AQA, last << 16 | last),
+            (wire::ASQ_LOW, submission as u32),
+            (wire::ASQ_HIGH, (submission >> 32) as u32),
+            (wire::ACQ_LOW, completion as u32),
+            (wire::ACQ_HIGH, (completion >> 32) as u32),
+            (wire::CC, wire::CC_SETTINGS),
+        ] {
+            self.access.write32(offset, value);
+        }
+        self.access.barrier();
+        self.access
+            .write32(wire::CC, wire::CC_SETTINGS | wire::CC_ENABLE);
+    }
+
+    fn advance(&mut self, now_ms: u64) -> Result<(), Error> {
+        match self.state {
+            State::Disabling => {
+                if !self.disabled(now_ms)? {
+                    return self.within(now_ms, self.ready_ms);
+                }
+                self.enable();
+                self.state = State::Enabling;
+                self.since = now_ms;
+            }
+            State::Enabling => {
+                let status = self.status()?;
+                if status & wire::CSTS_FATAL != 0 {
+                    return Err(Error::Io);
+                }
+                if status & wire::CSTS_READY == 0 {
+                    return self.within(now_ms, self.ready_ms);
+                }
+                self.step(Step::Controller, now_ms);
+            }
+            State::Admin(step) => {
+                let Some((status, value)) = self.completion(ADMIN)? else {
+                    self.healthy()?;
+                    return self.within(now_ms, COMMAND_LIMIT_MS);
+                };
+                match self.finish(step, status, value)? {
+                    Some(next) => self.step(next, now_ms),
+                    None if step == Step::DeleteCompletion => {
+                        self.access.write32(
+                            wire::CC,
+                            wire::CC_SETTINGS | wire::CC_ENABLE | wire::CC_SHUTDOWN,
+                        );
+                        self.state = State::Halting;
+                        self.since = now_ms;
+                    }
+                    None => {
+                        self.started = true;
+                        self.state = State::Ready;
+                    }
+                }
+            }
+            State::Halting => {
+                let status = self.status()?;
+                if status & wire::CSTS_FATAL != 0 {
+                    return Err(Error::Io);
+                }
+                if status & (wire::CSTS_SHUTDOWN | wire::CSTS_SUBSYSTEM) != wire::CSTS_SHUTDOWN_DONE
+                {
+                    return self.within(now_ms, self.shutdown_ms);
+                }
+                self.state = State::Halted;
+            }
+            _ => return Err(Error::Offline),
+        }
+        Ok(())
+    }
+
+    /// Sends the command of one admin step.
+    fn step(&mut self, step: Step, now_ms: u64) {
+        let data = self.access.physical(Page::Data);
+        let entries = self.queues[IO].entries;
+        let command = match step {
+            Step::Controller => Command::identify(wire::IDENTIFY_CONTROLLER, 0, data),
+            Step::Namespaces => Command::identify(wire::ACTIVE_NAMESPACES, 0, data),
+            Step::Namespace => Command::identify(wire::IDENTIFY_NAMESPACE, self.namespace, data),
+            Step::Cache => Command::cache_state(),
+            Step::QueueCount => Command::one_queue_pair(),
+            Step::CreateCompletion => {
+                Command::create_completion(entries, self.access.physical(Page::Completion))
+            }
+            Step::CreateSubmission => {
+                Command::create_submission(entries, self.access.physical(Page::Submission))
+            }
+            Step::DeleteSubmission => Command::delete_submission(),
+            Step::DeleteCompletion => Command::delete_completion(),
+        };
+        self.access.clear(Page::Data);
+        self.issue(ADMIN, command);
+        self.state = State::Admin(step);
+        self.since = now_ms;
+    }
+
+    /// Checks the answer of one admin step and names the next.
+    fn finish(&mut self, step: Step, status: u32, value: u32) -> Result<Option<Step>, Error> {
+        match refusal(status) {
+            None => {}
+            // A cache is present but its state is unknown: treat it as on.
+            Some(_) if step == Step::Cache => return Ok(Some(Step::QueueCount)),
+            // The shutdown itself matters more than the orderly end of the queues.
+            Some(_) if step == Step::DeleteSubmission => return Ok(Some(Step::DeleteCompletion)),
+            Some(_) if step == Step::DeleteCompletion => return Ok(None),
+            Some(Completion::Unsupported) => return Err(Error::Unsupported),
+            Some(_) => return Err(Error::Io),
+        }
+        Ok(Some(match step {
+            Step::Controller => {
+                self.accept_controller()?;
+                Step::Namespaces
+            }
+            Step::Namespaces => {
+                let first = u32::from_le_bytes(self.field(0));
+                if first == 0 || u32::from_le_bytes(self.field(4)) != 0 {
+                    // No namespace, or several: which one to use is not decided here.
+                    return Err(Error::Unsupported);
+                }
+                // Base 3.2.1.2: the two highest values name no single namespace.
+                if first > self.last_namespace || first >= 0xffff_fffe {
+                    return Err(Error::Protocol);
+                }
+                self.namespace = first;
+                Step::Namespace
+            }
+            Step::Namespace => {
+                self.accept_namespace()?;
+                match self.disk.write_cache {
+                    WriteCache::Absent => Step::QueueCount,
+                    _ => Step::Cache,
+                }
+            }
+            Step::Cache => {
+                if value & 1 == 0 {
+                    self.disk.write_cache = WriteCache::Off;
+                }
+                Step::QueueCount
+            }
+            Step::QueueCount => Step::CreateCompletion,
+            Step::CreateCompletion => Step::CreateSubmission,
+            Step::DeleteSubmission => Step::DeleteCompletion,
+            Step::CreateSubmission | Step::DeleteCompletion => return Ok(None),
+        }))
+    }
+
+    fn field<const N: usize>(&self, offset: usize) -> [u8; N] {
+        let mut bytes = [0; N];
+        self.access.load(Page::Data, offset, &mut bytes);
+        bytes
+    }
+
+    fn accept_controller(&mut self) -> Result<(), Error> {
+        // 0 is a controller from before revision 1.4, 1 an I/O controller.
+        let [kind] = self.field(controller::KIND);
+        if kind > 1 {
+            return Err(Error::Unsupported);
+        }
+        // The low half is the required size, the high half the largest.
+        let [submission, completion] = self.field(controller::ENTRY_SIZES);
+        if submission & 0xf > 6
+            || submission >> 4 < 6
+            || completion & 0xf > 4
+            || completion >> 4 < 4
+        {
+            return Err(Error::Unsupported);
+        }
+        // MDTS needs no check: its smallest limit is 8 KiB and a request has 4 KiB.
+        self.last_namespace = u32::from_le_bytes(self.field(controller::LAST_NAMESPACE));
+        let typical = u32::from_le_bytes(self.field(controller::SHUTDOWN_LATENCY));
+        self.shutdown_ms =
+            (u64::from(typical) / 1000 * 2).clamp(*SHUTDOWN_MS.start(), *SHUTDOWN_MS.end());
+        let [cache] = self.field(controller::WRITE_CACHE);
+        if cache & 1 == 0 {
+            self.disk.write_cache = WriteCache::Absent;
+        } else if self.disk.write_cache == WriteCache::Absent {
+            // Only when asked again: `same_disk` sees the difference.
+            self.disk.write_cache = WriteCache::On;
+        }
+        self.identity = Identity {
+            model: self.field(controller::MODEL),
+            serial: self.field(controller::SERIAL),
+        };
+        Ok(())
+    }
+
+    fn accept_namespace(&mut self) -> Result<(), Error> {
+        let blocks = u64::from_le_bytes(self.field(namespace::SIZE));
+        // NVM 5.6: without LBAFEE, which the driver leaves off, at most 16 formats.
+        let [format] = self.field(namespace::FORMAT);
+        let [last_common] = self.field(namespace::LAST_COMMON_FORMAT);
+        let [unique] = self.field(namespace::UNIQUE_FORMATS);
+        let last = u32::from(last_common) + u32::from(unique);
+        if u32::from(format & 0xf) > last {
+            return Err(Error::Protocol);
+        }
+        // NVM figure 123: with more formats, bits 6:5 are a part of the index.
+        if last > 15 && format & 0x60 != 0 {
+            return Err(Error::Unsupported);
+        }
+        let entry = namespace::FORMAT_LIST + 4 * usize::from(format & 0xf);
+        let entry = u32::from_le_bytes(self.field(entry));
+        let [protection] = self.field(namespace::PROTECTION);
+        let [attributes] = self.field(namespace::ATTRIBUTES);
+        // NVM figure 125: no metadata, and sectors of 512 or 4,096 bytes.
+        let sector_bytes = match entry >> 16 & 0xff {
+            9 => 512,
+            12 => 4096,
+            _ => return Err(Error::Unsupported),
+        };
+        if entry & 0xffff != 0 || protection & 7 != 0 {
+            return Err(Error::Unsupported);
+        }
+        let capacity = blocks
+            .checked_mul(u64::from(sector_bytes) / SECTOR_BYTES as u64)
+            .ok_or(Error::Range)?;
+        // Every byte of the disk has a 64-bit address.
+        if capacity == 0 || capacity > u64::MAX / SECTOR_BYTES as u64 {
+            return Err(Error::Range);
+        }
+        self.disk.capacity = capacity;
+        self.disk.sector_bytes = sector_bytes;
+        self.disk.write_protected = attributes & 1 != 0;
+        Ok(())
+    }
+
+    /// The bounds of a request, before anything is written.
+    fn check(&self, operation: Operation) -> Result<(), Error> {
+        if matches!(operation, Operation::Flush | Operation::Identity) {
+            return Ok(());
+        }
+        if operation.is_mutating() && self.disk.write_protected {
+            return Err(Error::Unsupported);
+        }
+        if let Operation::Read { offset, length, .. } = operation {
+            let slice = length != 0 && offset.checked_add(length).is_some_and(|end| end <= 512);
+            if !slice && !(offset == 0 && virtio_core::whole_sectors(length)) {
+                return Err(Error::Range);
+            }
+        }
+        let (sector, sectors) = (operation.sector(), operation.sectors());
+        let blocks = u64::from(self.disk.sector_bytes) / SECTOR_BYTES as u64;
+        if !(1..=MAX_SECTORS).contains(&sectors)
+            || !sector.is_multiple_of(blocks)
+            || !sectors.is_multiple_of(blocks)
+            || sector
+                .checked_add(sectors)
+                .is_none_or(|end| end > self.disk.capacity)
+        {
+            return Err(Error::Range);
+        }
+        Ok(())
+    }
+
+    /// Writes one command and rings its doorbell. The queue has no other command.
+    fn issue(&mut self, queue: usize, command: Command) {
+        // Base figure 92: FFFFh names no command.
+        self.next_identifier = match self.next_identifier.wrapping_add(1) {
+            u16::MAX => 0,
+            next => next,
+        };
+        let identifier = self.next_identifier;
+        let entry = &mut self.queues[queue];
+        let offset = entry.tail as usize * wire::COMMAND_BYTES;
+        self.access
+            .store(entry.submission(), offset, &command.encode(identifier));
+        self.access.barrier();
+        entry.tail = (entry.tail + 1) % entry.entries;
+        entry.waiting = Some(identifier);
+        let doorbell = wire::DOORBELLS + 2 * u64::from(entry.id) * self.stride;
+        self.access.write32(doorbell, entry.tail);
+    }
+
+    /// The last word of the next completion, if its phase bit shows that it is new.
+    fn next_completion(&self, queue: &Queue) -> Option<u32> {
+        let offset = queue.head as usize * wire::COMPLETION_BYTES;
+        let last = self.access.load32(queue.completion(), offset + 12);
+        (last >> 16 & 1 == u32::from(queue.phase)).then_some(last)
+    }
+
+    /// Takes the completion of the outstanding command: status and dword 0. Each word
+    /// is read once, the phase bit first, because the controller can change them.
+    fn completion(&mut self, queue: usize) -> Result<Option<(u32, u32)>, Error> {
+        let entry = self.queues[queue];
+        if self.next_completion(&self.queues[1 - queue]).is_some() {
+            return Err(Error::Protocol);
+        }
+        let Some(last) = self.next_completion(&entry) else {
+            return Ok(None);
+        };
+        self.access.barrier();
+        let offset = entry.head as usize * wire::COMPLETION_BYTES;
+        let value = self.access.load32(entry.completion(), offset);
+        let source = self.access.load32(entry.completion(), offset + 8);
+        // Only this command was outstanding, so the controller has read up to the tail.
+        if entry.waiting != Some(last as u16)
+            || source >> 16 != u32::from(entry.id)
+            || source & 0xffff != entry.tail
+        {
+            return Err(Error::Protocol);
+        }
+        let entry = &mut self.queues[queue];
+        entry.waiting = None;
+        entry.head = (entry.head + 1) % entry.entries;
+        if entry.head == 0 {
+            entry.phase = !entry.phase;
+        }
+        let doorbell = wire::DOORBELLS + (2 * u64::from(entry.id) + 1) * self.stride;
+        let head = entry.head;
+        // The entry is read before its slot is free again.
+        self.access.barrier();
+        self.access.write32(doorbell, head);
+        Ok(Some((last >> 17, value)))
+    }
+
+    /// With no command outstanding, a new completion answers nothing that was asked.
+    fn no_stray_completion(&self) -> Result<(), Error> {
+        if self
+            .queues
+            .iter()
+            .any(|queue| self.next_completion(queue).is_some())
+        {
+            return Err(Error::Protocol);
+        }
+        Ok(())
+    }
+
+    /// Asks a running disk again for what it reported at the start.
+    fn ask_again(&mut self, step: Step, now_ms: u64) {
+        let (kind, namespace) = match step {
+            Step::Controller => (wire::IDENTIFY_CONTROLLER, 0),
+            _ => (wire::IDENTIFY_NAMESPACE, self.namespace),
+        };
+        self.access.clear(Page::Data);
+        let data = self.access.physical(Page::Data);
+        self.issue(ADMIN, Command::identify(kind, namespace, data));
+        self.asked = step;
+        self.since = now_ms;
+    }
+
+    /// The controller and then the namespace must still report the accepted disk.
+    fn same_disk(&mut self, now_ms: u64) -> Result<Option<Completion>, Error> {
+        let answer = self.completion(ADMIN)?;
+        // Also after an answer: the disk that gave it must still be there.
+        self.healthy()?;
+        let Some((status, _)) = answer else {
+            self.within(now_ms, COMMAND_LIMIT_MS)?;
+            return Ok(None);
+        };
+        if let Some(refused) = refusal(status) {
+            return Ok(Some(refused));
+        }
+        let accepted = (self.disk, self.identity);
+        let result = match self.asked {
+            Step::Controller => self.accept_controller(),
+            _ => self.accept_namespace(),
+        };
+        let reported = (self.disk, self.identity);
+        (self.disk, self.identity) = accepted;
+        result?;
+        if reported != accepted {
+            return Err(Error::Protocol);
+        }
+        if self.asked == Step::Controller {
+            self.ask_again(Step::Namespace, now_ms);
+            return Ok(None);
+        }
+        Ok(Some(Completion::Success))
+    }
+
+    fn outcome(&mut self, operation: Operation, now_ms: u64) -> Result<Option<Completion>, Error> {
+        if self.state != State::Ready {
+            return Err(Error::Offline);
+        }
+        if operation == Operation::Identity {
+            return self.same_disk(now_ms);
+        }
+        if operation == Operation::Flush && self.disk.write_cache == WriteCache::Absent {
+            self.healthy()?;
+            return Ok(Some(Completion::Success));
+        }
+        if let Some((status, _)) = self.completion(IO)? {
+            return Ok(Some(refusal(status).unwrap_or(Completion::Success)));
+        }
+        self.healthy()?;
+        self.within(now_ms, COMMAND_LIMIT_MS)?;
+        Ok(None)
+    }
+}
+
+/// `None` for success. Base 4.2.3: bits 7:0 are the status code and 10:8 its type; an
+/// unknown command or field is unsupported and all else is a failure.
+fn refusal(status: u32) -> Option<Completion> {
+    match status & 0x7ff {
+        0 => None,
+        1 | 2 => Some(Completion::Unsupported),
+        _ => Some(Completion::Io),
+    }
+}
