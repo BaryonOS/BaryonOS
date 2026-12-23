@@ -258,6 +258,12 @@ fn save_failure_conflict_and_read_only_leave_the_app_and_draft_open() {
             let result = activate(ui, SemanticId::SaveAndBack).and_then(|()| finish_save(ui));
             assert!(result.is_err());
             assert!(!ui.app_close_ready());
+            if fault == 0 {
+                // The conflict asks for a choice. Making it does not close the app.
+                assert_eq!(ui.view().screen, Screen::Conflict);
+                activate(ui, SemanticId::FormCancel).unwrap();
+                assert!(!ui.app_close_ready());
+            }
             assert_eq!(ui.view().screen, Screen::Editor);
             assert_eq!(ui.view().contents, Some("Mine Original"));
             assert!(ui.document().is_dirty());

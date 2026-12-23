@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "90063de173d5f2bf4fe9a303a57a2fb8e606be07",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/site-status-december",
+  "task": "Describe recovery after failures, the failure log, sign-in keys and the calculator on the visitor site, and repair two findings of the browser and screen reader checks.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Text and style of the visitor site. No product behaviour changed and no criterion accepted."
+}

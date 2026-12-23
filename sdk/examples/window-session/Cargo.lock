@@ -343,6 +343,7 @@ dependencies = [
  "nieuw-os-settings-core",
  "nieuw-os-settings-volume-example",
  "nieuw-os-surface-protocol",
+ "nieuw-os-tpm-crb",
  "ui-core",
  "volume-core",
  "zeroize",

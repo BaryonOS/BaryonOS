@@ -19,7 +19,34 @@ from test_display_probe import user_elf
 ACPI_DIAGNOSTICS = ("ACPI:UNAVAILABLE:NO_DMAR", "DEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT")
 
 
+def version_snapshots():
+    """Screen, unsaved changes, saves and whether the changed text is current."""
+    values=[]
+    for i,(name,(screen,dirty,saves,other)) in enumerate(zip(d.PHASES["versions"],(
+            (1,0,0,False),(2,0,0,False),(2,1,0,True),(2,0,1,True),(2,1,1,False),(2,0,2,False),(6,0,2,False),
+            (2,0,2,True),(6,0,2,True),(2,0,2,False),(1,0,2,False),(2,0,2,False)),strict=True),1):
+        ready=name == "ready";text=(len(d.OTHER),d.OTHER_SUM) if other else (len(d.TEXT),d.TEXT_SUM)
+        saved=((0,0,0),(2,len(d.OTHER),d.OTHER_SUM),(3,len(d.TEXT),d.TEXT_SUM))[saves]
+        values.append(dict(READY=1,PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=i*8,MOUSE=0,INPUT_ACKS=i*8,SAVE_ACKS=saves,
+            SAVED_REVISION=saved[0],SAVED_BYTES=saved[1],SAVED_SUM=saved[2],SCREEN=screen,DRAFT_DIRTY=dirty,
+            DRAFT_BYTES=0 if ready else text[0],DRAFT_SUM=0 if ready else text[1],OBJECT=d.U64_MAX if ready else 0,SCALE=1,ERRORS=0))
+    return values
+
+
+def conflict_snapshots():
+    values=snapshots("keyboard")
+    for i,(screen,dirty,saves,errors) in enumerate(((2,1,1,0),(10,1,1,1),(2,0,2,1),(2,0,3,1)),7):
+        values.append(dict(values[5],PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=i*8,INPUT_ACKS=i*8,SCREEN=screen,
+            DRAFT_DIRTY=dirty,SAVE_ACKS=saves,ERRORS=errors))
+        if saves < 3:values[-1].update(DRAFT_BYTES=len(d.OTHER),DRAFT_SUM=d.OTHER_SUM)
+        if saves == 2:values[-1].update(SAVED_REVISION=3,SAVED_BYTES=len(d.OTHER),SAVED_SUM=d.OTHER_SUM)
+        if saves == 3:values[-1].update(SAVED_REVISION=4)
+    return values
+
+
 def snapshots(case="normal"):
+    if case == "versions":return version_snapshots()
+    if case == "conflict":return conflict_snapshots()
     values=[]
     for i,name in enumerate(d.PHASES[case],1):
         ready=name in ("ready","deleted","confirm","purged","restored");editor=name == "editor";saved=case in d.WRITABLE_CASES and name in ("saved","list","reopened")
@@ -140,6 +167,26 @@ def text_disk(path, title=b"New document"):
         at=(v.FIRST+v.TABLE_SECTORS+i)*v.SECTOR;raw[at:at+v.SECTOR]=sector
     at=(v.FIRST+v.DATA_START)*v.SECTOR;raw[at:at+len(d.TEXT)]=d.TEXT
     path.write_bytes(raw);return bytes(raw)
+
+
+class ConflictOracleTests(unittest.TestCase):
+    def disk(self, kept):
+        v=d.volume;texts=[text for _,text in kept]
+        versions=[dict(v.empty_version(),revision=r,length=len(t),name=b"New document",content_sum=v.fnv(t),chunks=[i],
+                       sums=[v.fnv(t)]) for i,(r,t) in enumerate(kept)]
+        entries=[v.empty_entry() for _ in range(v.OBJECTS)]
+        entries[0]=dict(v.empty_entry(),revision=kept[0][0],request_id=9,created=1,modified=1,present=True,
+                        current=versions[0],history=versions[1:])
+        def content(_, version):return texts[version["chunks"][0]]
+        with patch.object(d,"granted_volume",return_value=b""),patch.object(v,"choose",return_value={"entries":entries}), \
+             patch.object(v,"content",side_effect=content):
+            return d.conflict_oracle(b"")
+
+    def test_only_a_disk_with_all_three_texts_passes(self):
+        good=[(4,d.TEXT),(3,d.OTHER),(2,d.ELSEWHERE)]
+        self.assertEqual(self.disk(good)["revisions"],[4,3,2])
+        for bad in (good[:1]+good[2:],good[:2],[(3,d.OTHER),(2,d.ELSEWHERE)],[(4,d.TEXT),(3,d.ELSEWHERE),(2,d.OTHER)]):
+            with self.subTest(bad=bad),self.assertRaisesRegex(ValueError,"lost a version"):self.disk(bad)
 
 
 class GrammarTests(unittest.TestCase):
@@ -575,6 +622,30 @@ class FrO03Chain(unittest.TestCase):
         self.assertEqual(purge["confirm"] + purge["purged"], (("shift", "delete"), ("tab",), ("ret",)))
         self.assertEqual([name for name, _ in d.qmp_groups(Path("/x"), "undelete")], ["ready", "deleted", "restored", "close"])
         self.assertEqual(d.FR_O03_PARENTS["undelete"], "delete")
+
+    def test_versions_compare_restore_and_undo_that_restore(self):
+        raw, _ = serial("versions")
+        self.assertEqual(list(d.phases(d.transcript(raw, "versions", final=True), "versions", complete=True)),
+                         list(d.PHASES["versions"]))
+        self.assertEqual([name for name, _ in d.fr_o03_keys("versions")], list(d.PHASES["versions"][1:]))
+        frames = snapshots("versions")
+        for changed in (dict(SAVED_REVISION=4), dict(SAVED_SUM=d.OTHER_SUM), dict(SCREEN=9), dict(SAVE_ACKS=3)):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                d.snapshot_checks(dict(frames[-1], **changed), frames[-2], "versions")
+        # The changed text on the compared screen is a different phase.
+        self.assertFalse(d.phase_matches("compared", frames[8], "versions"))
+        stored = {(7,): d.TEXT, (8,): d.OTHER}
+        read = lambda v: stored[tuple(v["chunks"])]
+        before = self.table(self.entry(True, self.version(1, [7])))
+        good = self.entry(True, self.version(5, [7]), [self.version(4, [8]), self.version(1, [7])])
+        self.assertEqual(d.fr_o03_check("versions", before, self.table(good), read, read)["revisions"], [5, 4, 1])
+        for bad in (self.entry(True, self.version(3, [7]), [self.version(2, [8]), self.version(1, [7])]),  # nothing restored
+                    self.entry(True, self.version(5, [7]), [self.version(4, [8])]),  # first version lost
+                    self.entry(True, self.version(5, [8]), [self.version(4, [8]), self.version(1, [7])])):  # wrong text
+            with self.assertRaisesRegex(ValueError, "did not keep"):
+                d.fr_o03_check("versions", before, self.table(bad), read, read)
+        with self.assertRaisesRegex(ValueError, "Another object"):
+            d.fr_o03_check("versions", before, self.table(good, self.entry(True, self.version(1, [7]))), read, read)
 
 
 if __name__ == "__main__":unittest.main()
