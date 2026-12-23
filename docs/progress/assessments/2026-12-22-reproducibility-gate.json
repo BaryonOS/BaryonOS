@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "04c8d333c4c074bcc1325de344e8cfc63959b248",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/reproducibility-gate",
+  "task": "Make the reproducibility comparison required when a build input changes (#1262)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. merge-hold now waits for both builds and the comparison when a pull request or merge group changes a build input. Basis: 199 of the last 200 completed push runs on main (18 to 22 December 2026) succeeded on the first attempt; the one failure, run 50377844830, was a GitHub network error during checkout. No criterion or acceptance requirement changes."
+}

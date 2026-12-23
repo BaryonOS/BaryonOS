@@ -1,8 +1,8 @@
 //! One request at a time from init to another service, over the endpoints on
 //! init's startup page. No exchange waits longer than the bound of its link.
 //! The document fixture of sdk/examples/volume-docs uses this file too.
-use super::{handle, support, tick};
-use nieuw_os_sdk_runtime::{native, Outgoing, ReceiveEndpoint, SendEndpoint};
+use super::{handle, native, support, tick};
+use nieuw_os_sdk_runtime::{Outgoing, ReceiveEndpoint, SendEndpoint};
 use volume_core::{client::Transport, wire as vw, Status};
 
 pub struct Link {
@@ -25,10 +25,15 @@ impl Link {
         }
     }
     /// `Unknown` once the request was queued: it may have been processed.
-    pub fn exchange<const N: usize>(&self, request: &[u8; N]) -> Result<[u8; N], Status> {
+    /// `number` reads the request number, which an answer repeats.
+    pub fn exchange<const N: usize, K: PartialEq>(
+        &self,
+        request: &[u8; N],
+        number: impl Fn(&[u8; N]) -> K,
+    ) -> Result<[u8; N], Status> {
         let out = Outgoing::new(self.tag, request).map_err(|_| Status::Protocol)?;
         let start = tick();
-        // An answer that came too late belongs to an earlier request.
+        // Answers to earlier requests that came too late. More can follow below.
         while let Ok(late) = native::receive(self.receive) {
             let _ = native::close_received_caps(&late);
             if tick() - start > self.ticks {
@@ -46,15 +51,23 @@ impl Link {
                 Ok(reply) => {
                     if reply.cap_count() != 0 {
                         let _ = native::close_received_caps(&reply);
-                    } else if reply.sender() == self.peer && reply.tag() == self.tag {
-                        return reply.payload().try_into().map_err(|_| Status::Unknown);
+                        return Err(Status::Unknown);
                     }
-                    return Err(Status::Unknown);
+                    if reply.sender() != self.peer || reply.tag() != self.tag {
+                        return Err(Status::Unknown);
+                    }
+                    let body = reply.payload().try_into().map_err(|_| Status::Unknown)?;
+                    if number(&body) == number(request) {
+                        return Ok(body);
+                    }
                 }
-                Err(error) if error.is_again() && tick() - start <= self.ticks => {
+                Err(error) if error.is_again() => {
                     let _ = native::yield_now();
                 }
                 Err(_) => return Err(Status::Unknown),
+            }
+            if tick() - start > self.ticks {
+                return Err(Status::Unknown);
             }
         }
     }
@@ -63,6 +76,6 @@ impl Link {
 pub struct Volume(pub Link);
 impl Transport for Volume {
     fn call(&mut self, request: &[u8; vw::SIZE]) -> Result<[u8; vw::SIZE], Status> {
-        self.0.exchange(request)
+        self.0.exchange(request, |body| vw::header(body).request_id)
     }
 }

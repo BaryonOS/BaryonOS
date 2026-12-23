@@ -4,8 +4,8 @@
 //! Native M6e volume service. It owns exactly one scoped block capability
 //! and two kernel-bound ingress endpoints (three with the system domain, four
 //! with protected projects); the endpoint a request arrives on is its only
-//! domain authority. Document apps share one ingress, apart from the one of init,
-//! and are told apart by the sender that the kernel stamps. All volume policy lives in
+//! domain authority. Document apps share the second ingress with init and are
+//! told apart by the sender that the kernel stamps. All volume policy lives in
 //! `volume-core`.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
@@ -95,7 +95,7 @@ use nieuw_os_sdk_runtime::{
 };
 use volume_core::{
     foreign,
-    service::{identify, Binding, Service, APP_INGRESS},
+    service::{identify, Binding, Service},
     table::Table,
     upload, wire, Disk, Status, DOCUMENT_APPS, PROJECT_DOMAIN, SECTOR, VOLUME_SECTORS,
     VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
@@ -240,20 +240,14 @@ pub extern "C" fn _start() -> ! {
     let at = |domain: usize, word: u64, second: u64| {
         support::word(if domain < ingresses { word } else { second })
     };
-    // Zero = an image without document apps.
-    let app_ingress = support::word(432);
-    let second_if_zero = |word: u64| if word == 0 { support::word(80) } else { word };
     let roots = [
         support::word(56),
         support::word(80),
         at(2, 144, 80),
         at(3, 264, 80),
-        second_if_zero(app_ingress),
     ]
     .map(|word| ReceiveEndpoint::from_handle(handle(word)));
-    // The served ingresses side by side: those of the domains, then the apps'.
-    let mut conditions = roots.map(WaitCondition::receive);
-    conditions[ingresses] = conditions[APP_INGRESS];
+    let conditions = roots.map(WaitCondition::receive);
     let projects = project_service();
     let replies = [
         SendEndpoint::from_handle(handle(support::word(88))),
@@ -282,9 +276,6 @@ pub extern "C" fn _start() -> ! {
     // Optional document apps, each as reply send and PID; all zero = absent.
     let apps = [[400, 408], [416, 424]].map(|words| words.map(support::word));
     let app_pids = apps.map(|[_, pid]| pid);
-    if (app_ingress == 0) != (app_pids == [0; DOCUMENT_APPS]) {
-        startup_error(Status::Invalid);
-    }
     for (index, [reply, pid]) in apps.into_iter().enumerate() {
         if (reply == 0) != (pid == 0)
             || pid != 0 && (clients.contains(&pid) || app_pids[..index].contains(&pid))
@@ -316,8 +307,11 @@ pub extern "C" fn _start() -> ! {
     let mut head = foreign::Content::Blank;
     if probe != 0 {
         head = device_head(probe);
-        if head != foreign::Content::Blank {
-            service.refuse_format();
+        match head {
+            foreign::Content::Blank => {}
+            // The disk did not answer: that says nothing about whose data it holds.
+            foreign::Content::Unreadable => service.refuse(Status::Io),
+            _ => service.refuse(Status::Foreign),
         }
         // The probe grant is needed only here; the volume scope stays the
         // sole block handle while serving.
@@ -348,13 +342,12 @@ pub extern "C" fn _start() -> ! {
     } else {
         0
     };
-    // Word 224 reports the outcome after a successful mount, so a marked
-    // Baryon volume on a device that also shows a signature counts as ours.
-    // Bits 0..8: 0 no probe grant or failed mount, 1 refused (unmarked and
-    // not blank, never formatted), 2 serving normally. Bits 8..24: the head
+    // Word 224 reports the outcome after a successful mount. Bits 0..8: 0 no
+    // probe grant or failed mount, 1 refused (the head is not blank, or the
+    // unmarked scope is not), 2 serving normally. Bits 8..24: the head
     // classification (`foreign::Content::code`) when a probe grant exists.
     // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
-    let outcome = match (probe, service.format_refused()) {
+    let outcome = match (probe, service.refused()) {
         _ if failed.is_some() => 0,
         (0, _) => 0,
         (_, true) => 1 | head.code() << 8 | scope << 24,
@@ -389,7 +382,6 @@ pub extern "C" fn _start() -> ! {
             conditions,
             replies,
             clients,
-            app_ingress: (app_ingress != 0).then_some(APP_INGRESS),
             app_replies,
             app_pids,
             projects,
@@ -412,11 +404,10 @@ struct ServeContext {
     epoch: u64,
     idle_wait: bool,
     ingresses: usize,
-    roots: [ReceiveEndpoint; APP_INGRESS + 1],
-    conditions: [WaitCondition; APP_INGRESS + 1],
+    roots: [ReceiveEndpoint; 4],
+    conditions: [WaitCondition; 4],
     replies: [SendEndpoint; 4],
     clients: [u64; 4],
-    app_ingress: Option<usize>,
     app_replies: [SendEndpoint; DOCUMENT_APPS],
     app_pids: [u64; DOCUMENT_APPS],
     projects: Peer,
@@ -437,20 +428,18 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
         conditions,
         mut replies,
         mut clients,
-        app_ingress,
         app_replies,
         app_pids,
         mut projects,
         mut fault,
     } = context;
-    let waits = ingresses + usize::from(app_ingress.is_some());
     evidence(service);
     support::put(232, failed.map_or(0, |code| code as i32 as i64 as u64));
     support::put(192, if failed.is_some() { 9 } else { 1 });
     loop {
         let mut received_any = false;
         // One message of each ingress per turn, so none can hold up another.
-        for ingress in (0..ingresses).chain(app_ingress) {
+        for ingress in 0..ingresses {
             tick();
             let message = match native::receive(roots[ingress]) {
                 Ok(message) => {
@@ -496,11 +485,14 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 || payload.len() != wire::SIZE
             {
                 Some(Status::Invalid)
-            } else if wire::header(&body).operation == wire::SHUTDOWN
-                && support::word(104) != domain as u64 + 1
+            } else if matches!(
+                (domain, wire::header(&body).operation),
+                (_, wire::SHUTDOWN) | (1, wire::END_GRANT)
+            ) && support::word(104) != domain as u64 + 1
             {
-                // Only the kernel-named domain may close storage: this ELF also
-                // serves profiles where the other ingress is an ordinary app.
+                // Only the kernel-named domain may close storage or report an
+                // ended process: this ELF also serves profiles where the other
+                // ingress is an ordinary app.
                 Some(Status::Access)
             } else {
                 failed
@@ -550,7 +542,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 .ok()
                 .and_then(|now| now.checked_add(IPC_WAIT_HORIZON_TICKS))
                 .unwrap_or_else(|| startup_error(Status::Protocol));
-            if let Err(error) = native::ipc_wait(&conditions[..waits], deadline) {
+            if let Err(error) = native::ipc_wait(&conditions[..ingresses], deadline) {
                 startup_error(status(error));
             }
         } else {

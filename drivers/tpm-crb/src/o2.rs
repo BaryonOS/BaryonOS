@@ -234,6 +234,9 @@ impl Exchange {
             flush_retries: RETRIES,
         }
     }
+    pub const fn op(&self) -> Op {
+        self.op
+    }
 
     /// The request, exactly [`Op::request_len`] bytes.
     pub fn request_mut(&mut self) -> &mut [u8] {
