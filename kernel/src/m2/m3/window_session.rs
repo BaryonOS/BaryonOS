@@ -1599,6 +1599,8 @@ pub(super) fn poll(s: &mut State) {
     silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "test-window-session-sign-in")]
+    sign_in::poll(s);
     #[cfg(all(
         feature = "native-window-session-net",
         not(feature = "test-window-session-net-resolve")

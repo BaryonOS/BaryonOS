@@ -52,6 +52,8 @@ struct Link {
     to_screen: u64,
     /// The lock epoch in which the last session was opened.
     opened: u64,
+    /// The last printed page of the screen.
+    page: u64,
 }
 static mut LINK: Link = Link {
     init: 0,
@@ -60,6 +62,7 @@ static mut LINK: Link = Link {
     held: [(0, 0); 4],
     to_screen: 0,
     opened: 0,
+    page: u64::MAX,
 };
 fn linked() -> &'static mut Link {
     // SAFETY: KERNEL held, IF=0, nonreentrant manifest, restart and syscall paths; no
@@ -92,6 +95,17 @@ pub(super) fn manifest(s: &mut State) {
 pub(in crate::m2::m3) fn epoch(s: &State) {
     if alive(s, INIT) {
         put(s, INIT, INIT_EPOCH, s.auth.epoch());
+    }
+}
+
+/// The page numbers of `shell::Page`, for the runner.
+pub(super) fn poll(s: &State) {
+    if alive(s, COMP) && word(s, COMP, 528) == 1 {
+        let page = word(s, COMP, 520);
+        if page != linked().page {
+            linked().page = page;
+            super::print_number(b"WINDOW:SIGN_IN:PAGE:", page);
+        }
     }
 }
 

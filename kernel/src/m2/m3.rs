@@ -2838,7 +2838,12 @@ fn event(source: *const u64) -> *const u64 {
                 ),
             };
             let code = state.auth.signal(caller, args, state.ticks);
-            if current == AUTH_SLOT && args == [0; 6] && code > 0 {
+            // The sign-in service asks in every turn.
+            if !cfg!(feature = "test-window-session-sign-in")
+                && current == AUTH_SLOT
+                && args == [0; 6]
+                && code > 0
+            {
                 serial::write(b"WINDOW:AUTH:EPOCH_QUERY:PASS\n");
             }
             state.processes[current].context[14] = code as u64;
