@@ -332,7 +332,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         if reason == "NO_STORE":
             machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
         else:
-            machine.until(lambda: cold.product_ready(machine.kernel()))
+            machine.until(lambda: cold.product_ready(machine.kernel(), viewer=True))
         machine.pause(5)  # Time for a write that must not come.
         if reason != "NO_STORE":
             result["acks"] = machine.save(number, bool(target))
