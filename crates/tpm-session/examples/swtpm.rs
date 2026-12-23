@@ -137,8 +137,8 @@ impl Live {
             Ok(size)
         };
         let (ek, public) = create_ek(&mut exchange).map_err(|e| format!("{e:?}"))?;
-        let (salt, ephemeral) =
-            salt::<()>(&[0x42; 32], &public, &ek_name(&public)).map_err(|e| format!("{e:?}"))?;
+        let (salt, ephemeral) = salt::<()>([0x42; 32].into(), &public, &ek_name(&public))
+            .map_err(|e| format!("{e:?}"))?;
         let nonce_caller = [0x10; 32];
         let request = Request::StartSaltedSession {
             key: ek,
@@ -160,7 +160,7 @@ impl Live {
         tpm.ok(Request::FlushObject { handle: ek })?;
         let nonce_tpm = answer[16..48].try_into().unwrap();
         Ok(Self {
-            key: SessionKey::new(&salt, &nonce_tpm, &nonce_caller),
+            key: SessionKey::new(salt, &nonce_tpm, &nonce_caller),
             handle: answer[10..14].try_into().unwrap(),
         })
     }
@@ -175,7 +175,9 @@ impl Live {
         let turn = self.key.turn(call.role, secret);
         let caller = turn.nonce();
         let hash = cp_hash(call.code, call.names, &parameters);
-        let (hmac, sent) = turn.sign(&hash, call.attributes);
+        let (hmac, sent) = turn
+            .sign(&hash, call.attributes)
+            .ok_or("a secret in clear")?;
         let mut command = vec![0x80, 2, 0, 0, 0, 0];
         command.extend(call.code.to_be_bytes());
         command.extend(call.handles.iter().flat_map(|h| h.to_be_bytes()));

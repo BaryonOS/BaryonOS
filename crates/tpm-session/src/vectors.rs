@@ -22,7 +22,7 @@ fn ek() -> [u8; 122] {
 }
 
 fn key() -> Key {
-    let salt = salt::<()>(&SECRET, &ek(), &ek_name(&ek())).unwrap().0;
+    let salt = salt::<()>(SECRET.into(), &ek(), &ek_name(&ek())).unwrap().0;
     Key::new(&salt, &NONCE_TPM, &[0x62; 32])
 }
 
@@ -39,7 +39,7 @@ fn parameters() -> [u8; 40] {
 
 #[test]
 fn the_salt_and_the_ephemeral_point() {
-    let (salt, (x, y)) = salt::<()>(&SECRET, &ek(), &ek_name(&ek())).unwrap();
+    let (salt, (x, y)) = salt::<()>(SECRET.into(), &ek(), &ek_name(&ek())).unwrap();
     assert_eq!(
         *salt,
         hex("72a81827dfe9b86153efcf44122d67c5528ceffd07eab7d140ec1e40e287bec6")
@@ -58,15 +58,18 @@ fn a_salt_goes_only_to_the_enrolled_key() {
     for at in 0..34 {
         let mut other = ek_name(&ek());
         other[at] ^= 1;
-        assert_eq!(salt::<()>(&SECRET, &ek(), &other), Err(Error::OtherKey));
+        assert_eq!(
+            salt::<()>(SECRET.into(), &ek(), &other),
+            Err(Error::OtherKey)
+        );
     }
     // No point of the curve, and no scalar of it.
     let mut bad = ek();
     bad[121] ^= 1;
-    let result = salt::<()>(&SECRET, &bad, &ek_name(&bad));
+    let result = salt::<()>(SECRET.into(), &bad, &ek_name(&bad));
     assert_eq!(result, Err(Error::Curve));
     for secret in [[0; 32], [0xff; 32]] {
-        let result = salt::<()>(&secret, &ek(), &ek_name(&ek()));
+        let result = salt::<()>(secret.into(), &ek(), &ek_name(&ek()));
         assert_eq!(result, Err(Error::Entropy));
     }
 }
@@ -157,7 +160,7 @@ fn the_mask_of_a_parameter() {
 /// A turn that is dropped, and an answer that is refused, use up their nonce.
 #[test]
 fn a_nonce_never_comes_back() {
-    let mut session = crate::SessionKey::new(&SECRET, &NONCE_TPM, &[0xff; 32]);
+    let mut session = crate::SessionKey::new(SECRET.into(), &NONCE_TPM, &[0xff; 32]);
     let mut masks = std::collections::BTreeSet::new();
     let mut nonces = std::collections::BTreeSet::new();
     let auth = auth();
@@ -166,7 +169,7 @@ fn a_nonce_never_comes_back() {
         let turn = session.turn(Role::Value(&auth), Some(&mut secret));
         assert!(nonces.insert(turn.nonce()) && masks.insert(secret));
         if round % 2 == 0 {
-            let (hmac, sent) = turn.sign(&[0; 32], 0x21);
+            let (hmac, sent) = turn.sign(&[0; 32], 0x21).unwrap();
             let answer = Trailer {
                 command_code: CODE,
                 parameters: &[],
@@ -176,6 +179,18 @@ fn a_nonce_never_comes_back() {
             };
             assert!(sent.accept(&answer).is_err());
         }
+    }
+}
+
+/// A secret that was not encrypted is not signed as encrypted, nor the other way round.
+#[test]
+fn a_forgotten_secret_is_not_signed() {
+    let mut session = crate::SessionKey::new(SECRET.into(), &NONCE_TPM, &[0x62; 32]);
+    for (attributes, encrypted) in [(0x01, false), (0x21, true), (0x41, false), (0x61, true)] {
+        let plain = session.turn(Role::Audit, None);
+        assert_eq!(plain.sign(&[0; 32], attributes).is_some(), !encrypted);
+        let secret = session.turn(Role::Audit, Some(&mut [0; 32]));
+        assert_eq!(secret.sign(&[0; 32], attributes).is_some(), encrypted);
     }
 }
 
@@ -198,11 +213,11 @@ fn only_an_accepted_answer_is_opened() {
     let nonce_tpm = [0x52; 32];
     // The TPM's side of one answer, with the attributes and the size it states.
     let open = |attributes: u8, asked: u8, size: u8, extra: usize, flip: bool| {
-        let mut session = crate::SessionKey::new(&SECRET, &NONCE_TPM, &[0x62; 32]);
+        let mut session = crate::SessionKey::new(SECRET.into(), &NONCE_TPM, &[0x62; 32]);
         let auth = auth();
         let turn = session.turn(Role::Value(&auth), None);
         let caller = turn.nonce();
-        let (_, sent) = turn.sign(&[0; 32], asked);
+        let (_, sent) = turn.sign(&[0; 32], asked)?;
         let mut parameters = vec![0x33; 34 + extra];
         parameters[..2].copy_from_slice(&[0, size]);
         let tpm = Key::new(&SECRET, &NONCE_TPM, &[0x62; 32]);

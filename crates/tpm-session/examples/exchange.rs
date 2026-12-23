@@ -132,18 +132,18 @@ impl Principal<'_> {
         let first_nonce = [0x10; 32];
         turn(tpm, exchange)?;
         // The endorsement key: only its enrolled Name makes it one.
-        let (heard, _) = exchange
+        let (number, heard, _) = exchange
             .question(&mut buffer)
             .ok_or("no first question")?
             .map_err(|e| format!("{e:?}"))?;
         let public: &[u8; EK_PUBLIC] = sized(heard, 18)?.try_into().map_err(|_| "EK size")?;
         let (salt, (x, y)) =
-            salt::<()>(&[0x42; 32], public, &self.ek).map_err(|e| format!("{e:?}"))?;
+            salt::<()>([0x42; 32].into(), public, &self.ek).map_err(|e| format!("{e:?}"))?;
         if stop == 0 {
             return Err("stopped".into());
         }
         exchange
-            .answer(&[x, y, first_nonce].concat())
+            .answer(number, &[x, y, first_nonce].concat())
             .map_err(|e| format!("{e:?}"))?;
         turn(tpm, exchange)?;
 
@@ -151,10 +151,10 @@ impl Principal<'_> {
         let empty = AuthValue::EMPTY;
         let nonce = {
             let shown = exchange.question(&mut buffer).ok_or("no session")?;
-            let (heard, _) = shown.map_err(|e| format!("{e:?}"))?;
+            let (_, heard, _) = shown.map_err(|e| format!("{e:?}"))?;
             heard.get(16..48).ok_or("start size")?.try_into().unwrap()
         };
-        let mut key = SessionKey::new(&salt, &nonce, &first_nonce);
+        let mut key = SessionKey::new(salt, &nonce, &first_nonce);
         let mut srk = Vec::new();
         let mut index = self.name;
         let mut sent: Option<(Sent<'_>, Vec<u8>)> = None;
@@ -163,8 +163,8 @@ impl Principal<'_> {
             let shown = exchange.question(&mut buffer);
             let (mut heard, command) = match shown {
                 Some(shown) => {
-                    let (heard, command) = shown.map_err(|e| format!("{e:?}"))?;
-                    (heard, Some(command))
+                    let (number, heard, command) = shown.map_err(|e| format!("{e:?}"))?;
+                    (heard, Some((number, command)))
                 }
                 None => (exchange.outcome().map_err(|rc| format!("{rc:x?}"))?, None),
             };
@@ -190,7 +190,7 @@ impl Principal<'_> {
                 // when the Name in its cpHash is another one.
                 index = name(sized(split(&mut heard)?, 10)?);
             }
-            let Some(command) = command else {
+            let Some((number, command)) = command else {
                 return Ok(result);
             };
             if question == stop {
@@ -227,14 +227,18 @@ impl Principal<'_> {
             let turn_key = key.turn(role, secret);
             let nonce = turn_key.nonce();
             let hash = cp_hash(shown.code, &names, &parameters);
-            let (hmac, waits) = turn_key.sign(&hash, shown.attributes);
+            let (hmac, waits) = turn_key
+                .sign(&hash, shown.attributes)
+                .ok_or("a secret in clear")?;
             let secret = parameters.get(2..2 + size).unwrap_or(&[]);
             let answer = [&nonce[..], &hmac, secret].concat();
             // The parts that the answer covers do not depend on these fields.
             let tail = bytes.len() - parameters.len();
             bytes[tail..].copy_from_slice(&parameters);
             sent = Some((waits, bytes));
-            exchange.answer(&answer).map_err(|e| format!("{e:?}"))?;
+            exchange
+                .answer(number, &answer)
+                .map_err(|e| format!("{e:?}"))?;
             turn(tpm, exchange)?;
         }
         unreachable!()

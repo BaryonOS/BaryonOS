@@ -32,7 +32,7 @@ fn the_tpm_and_this_crate_agree() {
     let mut index = Vec::new();
     for (policy, calls) in CALLS.into_iter().enumerate() {
         let public: [u8; 122] = array(&exchanges.next().unwrap().1[20..]);
-        let (salt, point) = salt::<()>(&[0x42; 32], &public, &ek_name(&public)).unwrap();
+        let (salt, point) = salt::<()>([0x42; 32].into(), &public, &ek_name(&public)).unwrap();
         let (command, answer) = exchanges.next().unwrap();
         let at = command.len() - 7 - 68; // type, XOR, two hashes
         assert_eq!(command[at + 2..at + 34], point.0);

@@ -17,6 +17,7 @@ use crate::codec::{
     DIGEST, EAO_PUBLIC, ENCRYPT, MAX_PRIVATE, MAX_RESPONSE, MAX_SEALED, PAK_PUBLIC, SEALED_PUBLIC,
 };
 use core::ops::Range;
+use core::sync::atomic::{AtomicU64, Ordering};
 use zeroize::{Zeroize, Zeroizing};
 
 /// The one epoch counter of the device (condition C5): owner range, directly
@@ -319,6 +320,14 @@ const ITEM: usize = 2;
 /// The endorsement key is flushed before the first of them is loaded.
 const EK: usize = 0;
 
+/// The number of the next question. Unique over all exchanges, so an answer that
+/// was made for one question fits no other. It is no secret.
+static NUMBER: AtomicU64 = AtomicU64::new(1);
+
+fn number() -> u64 {
+    NUMBER.fetch_add(1, Ordering::Relaxed)
+}
+
 /// Holds authValues and `U`; dropping it wipes them. Fill [`Self::request_mut`]
 /// in place, then call [`Self::start`]: moving a filled value leaves a copy.
 pub struct Exchange {
@@ -331,6 +340,8 @@ pub struct Exchange {
     session: Option<PolicySession>,
     salted: Option<HmacSession>,
     keyed: bool,
+    /// Of the current question, or else of the next one; 0 without questions.
+    number: u64,
     /// The answer to the last question, as long as its command may be sent
     /// again. All zero in a command that is only shown.
     given: Option<Zeroizing<[u8; ANSWER_MAX]>>,
@@ -365,6 +376,7 @@ impl Exchange {
             session: None,
             salted: None,
             keyed: false,
+            number: 0,
             given: None,
             point: ([0; DIGEST], [0; DIGEST]),
             heard: Zeroizing::new([0; MAX_RESPONSE]),
@@ -383,6 +395,7 @@ impl Exchange {
     pub fn keyed(op: Op) -> Self {
         Self {
             keyed: true,
+            number: number(),
             ..Self::new(op)
         }
     }
@@ -415,20 +428,25 @@ impl Exchange {
     /// Whether the exchange waits for the principal. No command is under way
     /// then, so whoever ends it calls [`Self::abort`] at once.
     pub fn waiting(&self) -> bool {
-        self.given.is_none()
+        !self.discarded
+            && self.given.is_none()
             && self.pending().is_some_and(|step| {
                 self.keyed && (matches!(step, Do::Start) || self.attributes(step).is_some())
             })
     }
 
-    /// What the principal must see while [`Self::waiting`]: the answers since
+    /// What the principal must see while [`Self::waiting`]: the number that its
+    /// answer has to name, the answers since
     /// its last question, one after the other, and the next command with zeros
     /// in the fields that it fills.
     #[allow(clippy::type_complexity)]
-    pub fn question<'b>(&self, out: &'b mut [u8]) -> Option<Result<(&[u8], Command<'b>), Error>> {
+    pub fn question<'b>(
+        &self,
+        out: &'b mut [u8],
+    ) -> Option<Result<(u64, &[u8], Command<'b>), Error>> {
         let step = self.pending().filter(|_| self.waiting())?;
         let command = self.encode(step, out);
-        Some(command.map(|command| (&self.heard[..self.heard_len], command)))
+        Some(command.map(|command| (self.number, &self.heard[..self.heard_len], command)))
     }
 
     /// The only size that [`Self::answer`] takes now; 0 without a question.
@@ -444,10 +462,14 @@ impl Exchange {
         self.given.as_deref().unwrap_or(&[0; ANSWER_MAX])
     }
 
-    /// Takes the principal's answer. Any other length, or an answer to no
-    /// question, aborts the exchange.
-    pub fn answer(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        if !self.waiting() || bytes.len() != self.answer_len() {
+    /// Takes the principal's answer to question `number`. An answer to any other
+    /// question than the open one is refused and changes nothing. Any other
+    /// length aborts the exchange.
+    pub fn answer(&mut self, number: u64, bytes: &[u8]) -> Result<(), Error> {
+        if !self.waiting() || number != self.number {
+            return Err(Error::Input);
+        }
+        if bytes.len() != self.answer_len() {
             self.abort();
             return Err(Error::Input);
         }
@@ -458,6 +480,7 @@ impl Exchange {
             rest = &bytes[2 * DIGEST..];
         }
         self.given.insert(Zeroizing::new([0; ANSWER_MAX]))[..rest.len()].copy_from_slice(rest);
+        self.number = self::number();
         self.heard.zeroize();
         self.heard_len = 0;
         Ok(())
@@ -569,8 +592,11 @@ impl Exchange {
 
     /// Nobody waits for the reply any more: wipes request and reply at once,
     /// also while a command is under way. Its answer is still due, but only a
-    /// handle in it is kept.
+    /// handle in it is kept. A question has no command under way, so it aborts.
     pub fn discard(&mut self) {
+        if self.waiting() {
+            self.abort();
+        }
         if !self.discarded {
             self.discarded = true;
             self.wipe();

@@ -17,8 +17,8 @@
 use hmac::{Hmac, KeyInit, Mac};
 use nieuw_os_tpm_crb::codec::{
     self, ek_point, encode, encode_audited, AuditedRead, Error as Codec, HmacSession, NvIndex,
-    NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_EXCLUSIVE, AUDIT_SESSION, DIGEST,
-    EK_PUBLIC, ENCRYPT, MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
+    NvPublicArea, ObjectHandle, Request, Response, Trailer, AUDIT_EXCLUSIVE, AUDIT_SESSION,
+    DECRYPT, DIGEST, EK_PUBLIC, ENCRYPT, MAX_COMMAND, MAX_NV_DATA, MAX_RESPONSE,
 };
 use p256::elliptic_curve::{point::AffineCoordinates, sec1::ToSec1Point};
 use p256::{PublicKey, SecretKey};
@@ -241,10 +241,22 @@ pub struct SessionKey {
 }
 
 impl SessionKey {
-    /// With the nonces of `StartAuthSession`.
-    pub fn new(salt: &[u8; DIGEST], nonce_tpm: &[u8; DIGEST], nonce_caller: &[u8; DIGEST]) -> Self {
+    /// With the nonces of `StartAuthSession`. Takes the salt, which is for one
+    /// session:
+    ///
+    /// ```compile_fail,E0382
+    /// fn twice(salt: zeroize::Zeroizing<[u8; 32]>) {
+    ///     tpm_session::SessionKey::new(salt, &[0; 32], &[0; 32]);
+    ///     tpm_session::SessionKey::new(salt, &[0; 32], &[0; 32]);
+    /// }
+    /// ```
+    pub fn new(
+        salt: Zeroizing<[u8; DIGEST]>,
+        nonce_tpm: &[u8; DIGEST],
+        nonce_caller: &[u8; DIGEST],
+    ) -> Self {
         Self {
-            key: Key::new(salt, nonce_tpm, nonce_caller),
+            key: Key::new(&salt, nonce_tpm, nonce_caller),
             nonce_caller: *nonce_caller,
             nonce_tpm: *nonce_tpm,
         }
@@ -261,6 +273,7 @@ impl SessionKey {
                 break;
             }
         }
+        let encrypted = secret.is_some();
         if let Some(secret) = secret {
             self.key
                 .obfuscate(role.mask(), &self.nonce_caller, &self.nonce_tpm, secret);
@@ -268,6 +281,7 @@ impl SessionKey {
         Turn {
             session: self,
             role,
+            encrypted,
         }
     }
 }
@@ -276,6 +290,7 @@ impl SessionKey {
 pub struct Turn<'a> {
     session: &'a mut SessionKey,
     role: Role<'a>,
+    encrypted: bool,
 }
 
 impl<'a> Turn<'a> {
@@ -283,9 +298,18 @@ impl<'a> Turn<'a> {
         self.session.nonce_caller
     }
 
-    /// The HMAC of the command, over its parameters as they are sent.
-    pub fn sign(self, cp_hash: &[u8; DIGEST], attributes: u8) -> ([u8; DIGEST], Sent<'a>) {
-        let Self { session, role } = self;
+    /// The HMAC of the command, over its parameters as they are sent. `None` when
+    /// `DECRYPT` in `attributes` does not say whether [`SessionKey::turn`] encrypted
+    /// a secret: the command would hold it in clear.
+    pub fn sign(self, cp_hash: &[u8; DIGEST], attributes: u8) -> Option<([u8; DIGEST], Sent<'a>)> {
+        let Self {
+            session,
+            role,
+            encrypted,
+        } = self;
+        if encrypted != (attributes & DECRYPT != 0) {
+            return None;
+        }
         let hmac = session.key.command(
             role.hmac(),
             cp_hash,
@@ -298,7 +322,7 @@ impl<'a> Turn<'a> {
             role,
             attributes,
         };
-        (hmac, sent)
+        Some((hmac, sent))
     }
 }
 
@@ -401,10 +425,10 @@ fn nv_name(area: &NvPublicArea) -> Name {
 
 /// ECDH with the EK and KDFe (Part 1, "KDFe for ECDH"): the salt, and the
 /// ephemeral public point to send. `None`: `secret` is no scalar of the curve, or
-/// the EK is no point of it. The strength of the session is that of `secret`.
+/// the EK is no point of it. Takes `secret`, which is for one session. The strength of the session is that of `secret`.
 #[allow(clippy::type_complexity)]
 pub fn salt<E>(
-    secret: &[u8; DIGEST],
+    secret: Zeroizing<[u8; DIGEST]>,
     ek: &[u8; EK_PUBLIC],
     enrolled: &Name,
 ) -> Result<(Zeroizing<[u8; DIGEST]>, ([u8; DIGEST], [u8; DIGEST])), Error<E>> {
@@ -417,7 +441,7 @@ pub fn salt<E>(
     point[1 + DIGEST..].copy_from_slice(&ek_y);
     // Refuses a point that is not on the curve.
     let ek = PublicKey::from_sec1_bytes(&point).map_err(|_| Error::Curve)?;
-    let secret = SecretKey::from_slice(secret).map_err(|_| Error::Entropy)?;
+    let secret = SecretKey::from_slice(&secret[..]).map_err(|_| Error::Entropy)?;
     let public = secret.public_key().to_sec1_point(false);
     let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
     x.copy_from_slice(&public.as_bytes()[1..=DIGEST]);
@@ -456,9 +480,12 @@ where
             &turn.nonce(),
             |code, handles, parameters| {
                 let hash = cp_hash(code, &[&name[..]; 2][..handles], parameters);
-                let (hmac, waiting) = turn.sign(&hash, AUDIT_SESSION);
-                sent = Some(waiting);
-                hmac
+                // Without a signature the TPM refuses the zeros.
+                turn.sign(&hash, AUDIT_SESSION)
+                    .map_or([0; DIGEST], |(hmac, waiting)| {
+                        sent = Some(waiting);
+                        hmac
+                    })
             },
             &mut buffer,
         )?;
@@ -564,7 +591,7 @@ where
 {
     let (secret, nonce) = entropy.split_first_chunk().expect("half of ENTROPY");
     let nonce_caller: [u8; DIGEST] = nonce.try_into().expect("half of ENTROPY");
-    let (salt, ephemeral) = salt(secret, public, enrolled)?;
+    let (salt, ephemeral) = salt(Zeroizing::new(*secret), public, enrolled)?;
     let request = Request::StartSaltedSession {
         key: ek,
         nonce_caller: &nonce_caller,
@@ -576,7 +603,7 @@ where
     let mut session = Session {
         submit,
         handle,
-        key: SessionKey::new(&salt, &nonce_tpm, &nonce_caller),
+        key: SessionKey::new(salt, &nonce_tpm, &nonce_caller),
     };
     let result = session
         .read(AuditedRead::Pcr { pcr }, &[0; 34])

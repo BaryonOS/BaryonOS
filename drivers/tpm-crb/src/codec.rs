@@ -2288,7 +2288,8 @@ pub enum AuditedRead {
     Nv { index: NvIndex, size: u16 },
 }
 /// What the response HMAC covers, plus the HMAC itself. This codec has no
-/// crypto primitive, so the caller checks it.
+/// crypto primitive, so the caller checks it. **Until then `parameters` are the
+/// words of anyone on the bus**: take them from what the check returns, not from here.
 pub struct Trailer<'a> {
     pub command_code: u32,
     pub parameters: &'a [u8],

@@ -27,15 +27,16 @@ const ASK_AGAIN: [Op; 5] = [
     Op::Seal,
 ];
 
-/// The answers to `CreatePrimary` of the endorsement key and `StartAuthSession`.
+/// The answers to `CreatePrimary` of the endorsement key and `StartAuthSession`,
+/// from `crates/tpm-session/tests/sessions.txt`.
 fn recorded() -> [Vec<u8>; 2] {
-    let text = include_str!("../../../crates/tpm-session/tests/sessions.txt");
+    let text = include_str!("keyed.txt");
     let line = |at: usize| {
         let digits = text.lines().nth(at).unwrap().as_bytes();
         let byte = |pair: &[u8]| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16);
         digits.chunks(2).map(|pair| byte(pair).unwrap()).collect()
     };
-    [line(1), line(3)]
+    [line(0), line(1)]
 }
 fn sent(exchange: &Exchange) -> Vec<u8> {
     let mut out = [0; MAX_COMMAND];
@@ -44,8 +45,15 @@ fn sent(exchange: &Exchange) -> Vec<u8> {
 }
 fn asked(exchange: &Exchange) -> (Vec<u8>, Vec<u8>) {
     let mut out = [0; MAX_COMMAND];
-    let (heard, command) = exchange.question(&mut out).unwrap().unwrap();
+    let (_, heard, command) = exchange.question(&mut out).unwrap().unwrap();
     (heard.to_vec(), command.bytes().to_vec())
+}
+fn number(exchange: &Exchange) -> u64 {
+    let mut out = [0; MAX_COMMAND];
+    exchange.question(&mut out).unwrap().unwrap().0
+}
+fn answer(exchange: &mut Exchange, bytes: &[u8]) -> Result<(), Error> {
+    exchange.answer(number(exchange), bytes)
 }
 /// Waits for the answer to its first question.
 fn first(op: Op) -> Exchange {
@@ -58,7 +66,7 @@ fn first(op: Op) -> Exchange {
 /// Waits for the answer to its second question; only the session is loaded.
 fn second(op: Op) -> Exchange {
     let mut exchange = first(op);
-    exchange.answer(&[0x33; 3 * DIGEST]).unwrap();
+    answer(&mut exchange, &[0x33; 3 * DIGEST]).unwrap();
     exchange.accept(Answer::Raw(&recorded()[1])).unwrap();
     assert_eq!(code(&sent(&exchange)), 0x165);
     exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
@@ -103,7 +111,7 @@ fn a_question_shows_what_the_tpm_said_and_the_answer_fills_the_command() {
     let mut exchange = first(Op::Pcrs);
     let (heard, question) = asked(&exchange);
     assert!(heard == key && code(&question) == 0x176);
-    exchange.answer(&[0x33; 3 * DIGEST]).unwrap();
+    answer(&mut exchange, &[0x33; 3 * DIGEST]).unwrap();
     let command = sent(&exchange);
     assert_eq!(command.len(), question.len());
     assert_eq!(command.iter().filter(|b| **b == 0x33).count(), 3 * DIGEST);
@@ -112,24 +120,24 @@ fn a_question_shows_what_the_tpm_said_and_the_answer_fills_the_command() {
     let (heard, question) = asked(&exchange_after);
     assert!(heard == start && code(&question) == 0x17e);
     let mut exchange = exchange_after;
-    let answer: Vec<u8> = (1..=2 * DIGEST as u8).collect();
-    exchange.answer(&answer).unwrap();
+    let bytes: Vec<u8> = (1..=2 * DIGEST as u8).collect();
+    answer(&mut exchange, &bytes).unwrap();
     // Nothing else than the nonce and the HMAC changes.
     let command = sent(&exchange);
     let filled = question.iter().zip(&command).filter(|(q, c)| q != c);
     let filled: Vec<_> = filled.map(|(q, c)| (*q, *c)).collect();
     assert!(filled.iter().all(|(q, _)| *q == 0));
-    assert!(filled.iter().map(|(_, c)| *c).eq(answer));
+    assert!(filled.iter().map(|(_, c)| *c).eq(bytes));
 }
 
 #[test]
-fn a_wrong_length_or_an_answer_without_a_question_ends_the_exchange() {
+fn a_wrong_length_ends_the_exchange_and_an_answer_to_nothing_does_not() {
     // One handle is loaded at each question: the key, and then the session.
     for (op, at) in waiting() {
         let right = at(op).answer_len();
         for size in [0, right - 1, right + 1, 4 * right] {
             let mut exchange = at(op);
-            assert_eq!(exchange.answer(&vec![1; size]), Err(Error::Input));
+            assert_eq!(answer(&mut exchange, &vec![1; size]), Err(Error::Input));
             assert_eq!(flushes(&mut exchange), 1, "{op:?} {size}");
             assert_eq!(exchange.outcome(), Err(None));
         }
@@ -137,14 +145,38 @@ fn a_wrong_length_or_an_answer_without_a_question_ends_the_exchange() {
     for op in OPS {
         let mut exchange = Exchange::keyed(op);
         assert_eq!(exchange.answer_len(), 0);
-        assert_eq!(exchange.answer(&[]), Err(Error::Input));
-        assert_eq!(flushes(&mut exchange), 0);
-
-        // A second answer to the same question.
-        let mut exchange = first(op);
-        exchange.answer(&[1; 3 * DIGEST]).unwrap();
-        assert_eq!(exchange.answer(&[2; 3 * DIGEST]), Err(Error::Input));
+        assert_eq!(exchange.answer(0, &[]), Err(Error::Input));
+        exchange.accept(Answer::Raw(&recorded()[0])).unwrap();
+        exchange.abort();
         assert_eq!(flushes(&mut exchange), 1);
+    }
+}
+
+/// Each question of the same kind takes the same size, so only the number tells
+/// them apart.
+#[test]
+fn an_answer_to_another_question_changes_nothing() {
+    for (op, at) in waiting() {
+        let old = at(op);
+        let bytes = vec![0x55; old.answer_len()];
+        let mut exchange = at(op);
+        assert_ne!(number(&old), number(&exchange));
+        let question = asked(&exchange);
+        for number in [0, number(&old), u64::MAX] {
+            assert_eq!(exchange.answer(number, &bytes), Err(Error::Input));
+            let mut out = [0; MAX_COMMAND];
+            assert!(exchange.waiting() && exchange.command(&mut out).unwrap().is_err());
+            assert!(asked(&exchange) == question);
+        }
+        let used = number(&exchange);
+        answer(&mut exchange, &bytes).unwrap();
+        // Again, while the command is under way.
+        let command = sent(&exchange);
+        assert_eq!(
+            exchange.answer(used, &[0x66; 3 * DIGEST]),
+            Err(Error::Input)
+        );
+        assert_eq!(sent(&exchange), command);
     }
 }
 
@@ -155,10 +187,19 @@ fn a_stop_or_a_lock_at_a_question_leaves_only_the_flushes() {
         exchange.abort();
         assert_eq!(flushes(&mut exchange), 1, "{op:?}");
         let mut exchange = at(op);
+        let open = number(&exchange);
         exchange.discard();
-        exchange.abort();
+        assert!(!exchange.waiting());
+        assert_eq!(exchange.answer(open, &[1; 3 * DIGEST]), Err(Error::Input));
         assert_eq!(flushes(&mut exchange), 1, "{op:?}");
         assert_eq!(exchange.outcome(), Err(None));
+
+        // With the command under way there is no question either.
+        let mut exchange = at(op);
+        let bytes = vec![1; exchange.answer_len()];
+        answer(&mut exchange, &bytes).unwrap();
+        exchange.discard();
+        assert!(!exchange.waiting());
     }
 }
 
@@ -167,8 +208,8 @@ fn a_stop_or_a_lock_at_a_question_leaves_only_the_flushes() {
 fn a_retry_sends_the_same_bytes_without_another_question() {
     for (op, at) in waiting() {
         let mut exchange = at(op);
-        let answer = vec![0x44; exchange.answer_len()];
-        exchange.answer(&answer).unwrap();
+        let bytes = vec![0x44; exchange.answer_len()];
+        answer(&mut exchange, &bytes).unwrap();
         let command = sent(&exchange);
         exchange.accept(Answer::Refused(RETRY)).unwrap();
         assert!(!exchange.waiting());
@@ -183,7 +224,7 @@ fn an_answer_that_is_no_answer_of_the_tpm_ends_the_exchange() {
             let mut exchange = Exchange::keyed(Op::Pcrs);
             if at == 1 {
                 exchange = first(Op::Pcrs);
-                exchange.answer(&[1; 3 * DIGEST]).unwrap();
+                answer(&mut exchange, &[1; 3 * DIGEST]).unwrap();
             }
             assert!(exchange.accept(Answer::Raw(&recorded[..size])).is_err());
             assert_eq!(flushes(&mut exchange), at);
