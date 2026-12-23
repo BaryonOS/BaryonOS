@@ -60,18 +60,18 @@ pub struct Authority<const N: usize = 2> {
     pub process: u64,
     pub compositor: u64,
     /// Four recorded presentation handles for a live app; all zero only after
-    /// the adapter observed its process end and completed kernel teardown.
+    /// the adapter observed its process end and completed kernel teardown, or,
+    /// with PID 0, for an app that this start left out.
     pub apps: [(u64, [u64; 4]); N],
 }
 
 fn apps_match_lifecycle<const N: usize>(engine: &Engine, authority: &Authority<N>) -> bool {
     authority.apps.iter().all(|(pid, handles)| {
-        *pid != 0
-            && if handles.iter().all(|handle| *handle == 0) {
-                !engine.is_registered(*pid)
-            } else {
-                engine.is_registered(*pid) && handles.iter().all(|handle| *handle != 0)
-            }
+        if handles.iter().all(|handle| *handle == 0) {
+            !engine.is_registered(*pid)
+        } else {
+            engine.is_registered(*pid) && handles.iter().all(|handle| *handle != 0)
+        }
     })
 }
 
