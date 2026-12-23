@@ -274,9 +274,9 @@ def moments(requests: list) -> list[tuple[int, int]]:
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
     def bench(name: str) -> Bench:
         return Bench(directory / name, env, qemu, roms, timeout)
-    # The same store as `prepare` puts on the medium.
+    # The release from the inbox of the medium, in the first slot.
     store = bytearray((rpb.OUT / "store.img").read_bytes())
-    rpb.place(store, "A", "i1")
+    rpb.place(store, "A", "i2")
     store = bytes(store)
 
     first = bench("empty")
