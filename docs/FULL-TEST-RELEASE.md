@@ -203,7 +203,8 @@ point or weight.
 
 - The first complete PC version also requires
   [cases 404 to 408](implementation/PRODUCT-TASKS.md#network-games-and-remote-control):
-  a VPN, third-party games and remote control of an own PC. All are open. None has an implementation or evidence.
+  a VPN, third-party games and remote control of an own PC. The functions are
+  required; the checks of these cases can still be refined. All are open. None has an implementation or evidence.
 - Coordinator reading: the first installable image waits for none of them.
 - The NAS functions of FR-P01 to FR-P04 come after the first complete PC
   version. Rows FR-P01 to FR-P06 stay in this matrix and stay open; key recovery

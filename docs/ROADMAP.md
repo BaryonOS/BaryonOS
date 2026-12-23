@@ -94,10 +94,11 @@ so 100% on it does not claim them. The first installable image comes first.
 2. Third-party games: play from another PC, then a graphics driver, then a closed compatibility environment.
 3. Remote control of an own PC.
 
-The NAS functions and network shares follow in a later version. Criteria P01 to
+The NAS functions follow in a later version. As the coordinator reads that
+decision, network shares move with them. Criteria P01 to
 P04 keep their points and stay open. As the coordinator reads the decision, the
-mobile version follows the first
-installable PC version and gets its own scope record.
+mobile version follows the first installable PC version and gets its own scope
+record.
 
 ## Deferred beyond the current 100-point roadmap
 
@@ -105,11 +106,11 @@ Recorded by ADR-RELEASE-SCOPE-20261203. Deferred means postponed, not rejected; 
 
 | Function | Later direction |
 |---|---|
-| Network shares | Client for an existing share, with high priority after the first complete PC version. See [case 403](implementation/PRODUCT-TASKS.md#network-games-and-remote-control). |
+| Network shares | SMB3 client for an existing share, with high priority after the first complete PC version. See [case 403](implementation/PRODUCT-TASKS.md#network-games-and-remote-control). |
 | 802.1X | Education and business networks, including eduroam. |
 | Proxy | A separate proxy function. The VPN is in scope as case 404. |
 | Wider screen sharing | Extend UC03 window sharing to multiple windows and full screen. Remote control of an own PC is in scope as case 408. |
-| Wider gaming | Titles, hardware, 4K/8K, gaming APIs, DRM and anti-cheat beyond the named combinations of cases 405 to 407, where technically and legally feasible. |
+| Wider gaming | Titles, hardware, 4K/8K, high refresh rates, gaming APIs, DRM and anti-cheat beyond the named combinations of cases 405 to 407, where technically and legally feasible. |
 | Bluetooth beyond the FR-H03 devices | Keyboards, mice, controllers, headphones and headsets first. |
 | Managed deployment, developer profile, other architectures | Separate profiles and tracks (support boundaries C1–C4). |
 

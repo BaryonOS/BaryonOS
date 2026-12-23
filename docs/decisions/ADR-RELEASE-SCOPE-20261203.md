@@ -146,7 +146,7 @@ it here:
   titles and hardware;
 - the PC version comes before the mobile version.
 
-*Order.* Installation, sign-in and start stay first. The first installable
+*Order (also a reading, not an owner decision).* Installation, sign-in and start stay first. The first installable
 image waits for none of these functions. The mobile version follows the first
 installable PC version and gets its own scope record. This amendment sets no
 mobile requirements; the phone and tablet cases stay in Later until then.
