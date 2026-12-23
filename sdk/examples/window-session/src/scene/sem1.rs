@@ -124,7 +124,9 @@ impl<'a> Out<'_, 'a> {
                 } else {
                     Role::Button
                 },
-                states: if key == Key::Shift && upper {
+                states: if !board.works(key) {
+                    States::default()
+                } else if key == Key::Shift && upper {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED

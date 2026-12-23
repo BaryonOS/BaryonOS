@@ -384,6 +384,11 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     upper: bool,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
+    /// The held Backspace has erased already, so its release erases nothing.
+    repeated: bool,
+    /// The last press was on a letter of the private board. Until the next press
+    /// the position of the pointer would tell which one.
+    on_letter: bool,
     notice: TextBuf<NOTICE>,
     /// When the warning about lost changes became visible.
     warned: Option<u64>,
@@ -476,6 +481,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             upper: false,
             pressed_key: None,
             repeat_at: None,
+            repeated: false,
+            on_letter: false,
             notice: TextBuf::new(),
             warned: None,
             quantum: None,
@@ -2370,6 +2377,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             33 if self.enabled(1) => self.revealed ^= true,
             34 if self.sign_in_form() => {
                 self.keyboard = Some(Layout::Abc);
+                self.upper = false;
                 self.focus = 0;
             }
             30..=32 => {
@@ -2784,6 +2792,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         scale: u32,
     ) -> Effect {
         let (x, y) = position;
+        if down {
+            self.on_letter = self
+                .keyboard(width, height, scale)
+                .filter(Keyboard::is_private)
+                .and_then(|board| board.key_at(x as i32, y as i32))
+                .is_some_and(|key| matches!(key, Key::Text(_)));
+        }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
                 // The status band and Orbit clock open the Alt+N panel
@@ -2842,8 +2857,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if held && at == Some(key) {
                     return Effect::take(false, Command::None);
                 }
+                let repeated = self.repeated;
                 self.cancel_pointer();
-                let command = if !held && at == Some(key) {
+                let command = if !held && !repeated && at == Some(key) {
                     self.type_key(key)
                 } else {
                     Command::None
@@ -2896,6 +2912,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.pressed = None;
         self.pressed_key = None;
         self.repeat_at = None;
+        self.repeated = false;
+    }
+
+    /// Whether the position of the pointer may tell a character of the password.
+    pub(crate) fn tells_a_letter(&self) -> bool {
+        self.on_letter
     }
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
@@ -2915,6 +2937,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return false;
         }
         *next = now.saturating_add((88 * MONOTONIC_HZ).div_ceil(1000));
+        self.repeated = true;
         self.type_key(Key::Backspace);
         true
     }
@@ -2936,6 +2959,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .map(|layout| {
                 Keyboard::new(width, height, scale, layout, self.upper)
                     .private(self.page != Page::Search)
+                    .accepts(self.enabled(0), self.enabled(self.submit_index()))
             })
     }
 
@@ -5188,6 +5212,25 @@ mod profile_input_tests {
             assert_eq!(shell.flow.password_len(), left);
         }
         assert!(!shell.repeat_backspace(9 * MONOTONIC_HZ));
+
+        // The release after a repeat erases nothing more.
+        shell.cancel_pointer();
+        for _ in 0..3 {
+            press_key(&mut shell, Key::Text('a'), (1280, 720, 1));
+        }
+        let at = (b.x as u32 + 5, b.y as u32 + 5);
+        shell.mouse(at, true, true, 1280, 720, 1);
+        shell.repeat_backspace(0);
+        assert!(shell.repeat_backspace(MONOTONIC_HZ));
+        shell.mouse(at, false, false, 1280, 720, 1);
+        assert_eq!(shell.flow.password_len(), 2);
+
+        // Shift does not survive the board.
+        press_key(&mut shell, Key::Shift, (1280, 720, 1));
+        press_key(&mut shell, Key::Hide, (1280, 720, 1));
+        shell.activate(34);
+        press_key(&mut shell, Key::Text('a'), (1280, 720, 1));
+        assert_eq!(shell.flow.password_to_show(), "aaa");
     }
 
     #[test]
@@ -5220,6 +5263,29 @@ mod profile_input_tests {
             assert_eq!(scene.reported_pointer(1), [300, 400, 1]);
             scene.shell.activate(34);
             assert_eq!(scene.reported_pointer(1), [0; 3]);
+            // A physical key closes the board; the pointer still stands on the letter.
+            let board = scene.shell.keyboard(w, h, 1).unwrap();
+            let (_, b) = (board.keys())
+                .find(|(key, _)| *key == Key::Text('a'))
+                .unwrap();
+            let at = (b.x as u32 + 5, b.y as u32 + 5);
+            scene.shell.mouse(at, true, true, w, h, 1);
+            scene.shell.mouse(at, false, false, w, h, 1);
+            scene.pointer = at;
+            scene.shell.keyboard = None;
+            scene.shell.open(Page::Lock);
+            assert_eq!(scene.reported_pointer(0), [0; 3]);
+            // Neither does an app behind it hear where the pointer is.
+            scene.shell.open(Page::Desktop);
+            scene.windows[scene.focused].body = Rect::new(0, 0, w, h);
+            assert_eq!(scene.pointer_recipient(), None);
+            assert_eq!(scene.mouse(at.0, at.1, false, false).unwrap(), None);
+            scene.shell.mouse((w / 2, h / 2), true, true, w, h, 1);
+            assert_eq!(scene.reported_pointer(0), [at.0.into(), at.1.into(), 0]);
+            assert!(scene.pointer_recipient().is_some());
+            scene.shell.flow = entry().flow;
+            scene.shell.open(Page::Auth);
+            scene.shell.activate(34);
             let tree = |scene: &Scene| {
                 let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
                 let count = scene.sem1_nodes(&mut nodes).unwrap();

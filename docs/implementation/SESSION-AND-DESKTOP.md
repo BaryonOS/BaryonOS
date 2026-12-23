@@ -244,17 +244,19 @@ a forgotten password, a choice of keyboard layout, a PIN, and Restart and Shut
 down on the lock page, the list of users and the form itself.
 
 **The password without a physical keyboard.** The keyboard symbol with the name
-of the layout, under the form, opens the board that Search uses. Only a press on
-that symbol opens it: the pointer path does not yet say whether a press came from
-a finger, so a press in the field cannot decide it.
+of the layout, under the form, opens the board that Search uses, by pointer or by
+key. A press in the field does not open it: the pointer path does not yet say
+whether a press came from a finger.
 
 - The board offers the 95 characters that a physical US keyboard types and no
   other, so a password typed here can always be typed there.
 - It types through the same call as the physical keys, into the password field
   of the compositor only. Nothing is synthesised to an app or to a service.
 - A pressed letter does not light up. The semantics name the keys, never which
-  one was pressed. While the board is open, the serial log gets no pointer
-  position and no buttons, because those would tell the password.
+  one was pressed. While the board is open, and after a press on a letter until
+  the next press, the serial log gets no pointer position and no buttons, and no
+  app hears where the pointer is, because that would tell the password. The log
+  still counts input events.
 - The field, the notice and the button stay above the board from 800 by 500. The
   key Unlock does the same as the button. Any physical key closes the board.
 

@@ -62,6 +62,8 @@ pub struct Keyboard {
     layout: Layout,
     upper: bool,
     private: bool,
+    types: bool,
+    sends: bool,
     wide: bool,
     compact: bool,
     rows_height: u32,
@@ -98,6 +100,8 @@ impl Keyboard {
             layout,
             upper,
             private: false,
+            types: true,
+            sends: true,
             wide,
             compact,
             rows_height,
@@ -108,6 +112,23 @@ impl Keyboard {
     /// picture of which character was pressed.
     pub fn private(self, private: bool) -> Self {
         Self { private, ..self }
+    }
+
+    /// Whether the field takes characters now, and whether the last key does something.
+    pub fn accepts(self, types: bool, sends: bool) -> Self {
+        Self {
+            types,
+            sends,
+            ..self
+        }
+    }
+
+    pub fn works(&self, key: Key) -> bool {
+        match key {
+            Key::Search => self.sends,
+            Key::Text(_) | Key::Backspace => self.types,
+            _ => true,
+        }
     }
 
     pub fn is_private(&self) -> bool {
@@ -316,7 +337,7 @@ impl Keyboard {
                 self.wide && self.layout == Layout::Abc && matches!(key, Key::Text('0'..='9'));
             let shown = !(self.private && matches!(key, Key::Text(_) | Key::Device));
             let active = shown && Some(key) == pressed
-                || key == Key::Search
+                || (key == Key::Search && self.sends)
                 || (key == Key::Shift && self.upper);
             let label = if active { p.on_focus } else { p.label };
             let (dx, top, bottom) = if digit {

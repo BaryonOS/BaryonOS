@@ -1802,7 +1802,7 @@ impl Scene {
     /// password they would tell which keys were pressed, so there are none.
     pub fn reported_pointer(&self, buttons: u64) -> [u64; 3] {
         let board = self.shell.keyboard(self.width, self.height, self.scale);
-        if board.is_some_and(|board| board.is_private()) {
+        if self.shell.tells_a_letter() || board.is_some_and(|board| board.is_private()) {
             [0; 3]
         } else {
             [self.pointer.0.into(), self.pointer.1.into(), buttons]
@@ -2337,7 +2337,8 @@ impl Scene {
     /// pointer movement to, recomputed so that focus, cover and overlay
     /// changes apply without a pointer move.
     pub fn pointer_recipient(&self) -> Option<usize> {
-        let blocked = self.close_press.is_some()
+        let blocked = self.shell.tells_a_letter()
+            || self.close_press.is_some()
             || self.drag.is_some()
             || self.overlay_pointer
             || self.switcher_mouse_capture
@@ -2589,8 +2590,11 @@ impl Scene {
             }
             return Ok(None);
         }
+        // After a password the app would learn which letter was typed last.
         let b = self.windows[self.focused].body;
-        let hit = self.focused_visible() && b.contains(x as i32, y as i32);
+        let hit = !self.shell.tells_a_letter()
+            && self.focused_visible()
+            && b.contains(x as i32, y as i32);
         Ok(hit.then_some(self.focused))
     }
 
