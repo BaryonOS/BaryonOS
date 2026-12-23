@@ -4,6 +4,8 @@
 use crate::{Error, Handle, MESSAGE_SIZE};
 
 pub const SECTOR_SIZE: usize = 512;
+/// What the kernel says about a disk (`native::block_describe`).
+pub const DRIVE_SIZE: usize = 128;
 /// The broker returns at most this many bytes per READ completion envelope.
 pub const READ_MAX: usize = 128;
 /// Most bytes of a request for whole sectors (native-volume broker only).
