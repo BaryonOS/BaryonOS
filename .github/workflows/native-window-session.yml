@@ -1096,8 +1096,8 @@ jobs:
         # SHA-256 to its cargo dep-info, must not compile a legacy record or the competing shell beyond
         # the shrinking "release-input" baseline. Fail-closed in every event.
         run: python3 -B -I tools/check_orbital_integrity.py --release-manifest "$NOS_BUILD_DIR/manifest.json" --target-dir "$NOS_TARGET_DIR" | tee "$CI_EVIDENCE_DIR/orbital-release-input.txt"
-      - name: Allow unprivileged user namespaces for the network boot smoke
-        if: ${{ success() && matrix.scale == 1 }}
+      - name: Allow unprivileged user namespaces for the network boots
+        if: ${{ success() }}
         # Same setup as the N02 libslirp job in net-broker-quality.yml: Ubuntu 24.04
         # restricts unprivileged user namespaces through AppArmor by default.
         run: |
@@ -1185,10 +1185,17 @@ jobs:
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/settings-full.txt" || full_status=$?
+          # The product image must also shut down without a data disk and after a refused write.
+          stop_status=0
+          python3 -B -u tools/run_session_stop.py \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/session-stop.txt" || stop_status=$?
           fault_status=0
           wait "$fault_pid" || fault_status=$?
-          echo "settings-full=$full_status settings-write-fail=$fault_status"
+          echo "settings-full=$full_status settings-write-fail=$fault_status session-stop=$stop_status"
           if [ "$full_status" -ne 0 ]; then exit "$full_status"; fi
+          if [ "$stop_status" -ne 0 ]; then exit "$stop_status"; fi
           exit "$fault_status"
       - name: Project keys through power cuts and the Projects service end (TEST profiles)
         if: ${{ success() && matrix.scale == 2 }}
@@ -1208,6 +1215,33 @@ jobs:
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
               2>&1 | tee "$CI_EVIDENCE_DIR/$case.txt"
           done
+      - name: Replace failed session services without a restart (#1586 TEST profile)
+        id: net-recovery
+        if: ${{ success() && matrix.scale == 2 }}
+        timeout-minutes: 12
+        # The runner's own list without its unsteady cases (issue 1692), on one image; each report is required below.
+        run: |
+          set -eo pipefail
+          python3 -B -c 'import sys; sys.path.insert(0, "tools"); import run_window_session_net as net; print(*(case for case in net.RECOVERY if case not in net.UNSTEADY), sep="\n")' \
+            > "$RUNNER_TEMP/net-recovery-cases"
+          { echo 'reports<<END'
+            sed 's|.*|build/window-session-ci/net-recovery/window-session-net-&-report.json|' "$RUNNER_TEMP/net-recovery-cases"
+            echo END; } >> "$GITHUB_OUTPUT"
+          export CARGO_NET_OFFLINE=true
+          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-recovery"
+          export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery"
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery-host"
+          python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery \
+            2>&1 | tee "$CI_EVIDENCE_DIR/net-recovery-build.txt"
+          # Three virtual machines of one processor each; a failed case does not stop the others.
+          xargs -P 3 -I{} bash -c '
+            rc=0
+            python3 -B -u tools/run_window_session_net.py --case "$1" \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              > "$CI_EVIDENCE_DIR/net-$1.txt" 2>&1 || rc=1
+            printf "%s: exit %s\n%s\n" "$1" "$rc" "$(tail -n 2 "$CI_EVIDENCE_DIR/net-$1.txt")"
+            exit "$rc"' _ {} < "$RUNNER_TEMP/net-recovery-cases"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1403,6 +1437,8 @@ jobs:
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects/test-window-session-projects-report.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/manifest.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/test-window-session-projects-end-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/manifest.json' || '' }}
+            ${{ steps.net-recovery.outputs.reports }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
@@ -1411,6 +1447,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vgamem2-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-unavailable-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-full-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/session-stop-no-disk.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/session-stop-write-fail.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
@@ -1431,6 +1469,7 @@ jobs:
             build/window-session-ci/normal/window-session-net-vgamem2-report.json
             build/window-session-ci/normal/window-session-net-settings-unavailable-report.json
             build/window-session-ci/normal/window-session-net-settings-full-report.json
+            build/window-session-ci/normal/session-stop-*.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
             build/window-session-ci/normal/run/*/serial.txt
@@ -1462,3 +1501,7 @@ jobs:
             build/window-session-ci/projects-end/test-window-session-projects-end-report.json
             build/window-session-ci/projects-end/run/*/*/serial.txt
             build/window-session-ci/projects-end/run/*/*/stderr.txt
+            build/window-session-ci/net-recovery/manifest.json
+            build/window-session-ci/net-recovery/window-session-net-*-report.json
+            build/window-session-ci/net-recovery/run/*/serial.txt
+            build/window-session-ci/net-recovery/run/*/stderr.txt

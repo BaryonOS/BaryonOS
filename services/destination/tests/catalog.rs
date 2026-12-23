@@ -52,7 +52,7 @@ impl Raw {
     }
     fn bytes(&self) -> [u8; 2048] {
         let mut b = [0u8; 2048];
-        b[0..8].copy_from_slice(b"NOSDST\x00\x01");
+        b[0..8].copy_from_slice(b"BOSDST\x00\x01");
         b[8..10].copy_from_slice(&1u16.to_le_bytes());
         b[10] = self.count;
         b[16..32].copy_from_slice(&self.id);

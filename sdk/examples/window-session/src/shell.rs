@@ -19,6 +19,7 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
 use nieuw_os_graphics::tokens::{contrast, dark, light};
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 use nieuw_os_settings_core::Settings as Record;
 use nieuw_os_settings_volume_example::proto;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
@@ -236,6 +237,10 @@ fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
 
+const NOTICE: usize = 96;
+// A warning that was cut off would not be recognised, and the user could not shut down.
+const _: () = assert!(UI.storage_unconfirmed.len() <= NOTICE);
+
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
 struct TextBuf<const N: usize> {
     bytes: [u8; N],
@@ -377,7 +382,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     upper: bool,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
-    notice: TextBuf<96>,
+    notice: TextBuf<NOTICE>,
+    /// When the warning about lost changes became visible.
+    warned: Option<u64>,
     quantum: Option<TextBuf<96>>,
     quantum_pending: bool,
     quantum_retired: bool,
@@ -467,6 +474,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pressed_key: None,
             repeat_at: None,
             notice: TextBuf::new(),
+            warned: None,
             quantum: None,
             quantum_pending: false,
             quantum_retired: false,
@@ -806,8 +814,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         true
     }
     fn set_settings_notice(&mut self, text: &str) {
-        // The lockout countdown owns the notice while it runs.
-        if !self.countdown {
+        // The lockout countdown owns the notice while it runs, and the user must be able
+        // to read that a change may be lost before the session stops.
+        if !self.countdown && self.notice.as_str() != UI.storage_unconfirmed {
             self.notice.set(text);
         }
     }
@@ -1493,16 +1502,46 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         self.notice.set(UI.app_stop_timeout);
     }
-    pub(crate) fn storage_allows_stop(&mut self, ready: u64) -> bool {
-        if ready != 1 {
-            if !self.ended() {
+    fn warns(&self) -> bool {
+        (self.page == Page::Session || self.ended())
+            && self.notice.as_str() == UI.storage_unconfirmed
+    }
+    /// Everything that was drawn is on the screen. On a black screen the time to read the
+    /// warning starts again.
+    pub(crate) fn warning_painted(&mut self, now: u64, visible: bool) {
+        self.warned = (visible && self.warns()).then(|| self.warned.unwrap_or(now));
+    }
+    /// `state` is the kernel's: 1 every write was confirmed, 2 one was not and will not
+    /// be, anything else a request still runs. After 2 a second request goes on, once the
+    /// warning was visible for a second, so that a double click does not skip it.
+    pub(crate) fn storage_allows_stop(&mut self, state: u64) -> bool {
+        if !self.warns() {
+            self.warned = None;
+        }
+        let known = self
+            .warned
+            .is_some_and(|since| self.service_now.saturating_sub(since) >= MONOTONIC_HZ);
+        let refusal = match state {
+            1 => None,
+            2 if known => None,
+            2 => Some(UI.storage_unconfirmed),
+            _ => Some(UI.storage_not_ready),
+        };
+        if let Some(text) = refusal {
+            // On these pages the focus stays on the action that the user chose.
+            if self.page != Page::Session && !self.ended() {
                 self.open(Page::Session);
             }
-            self.notice.set(UI.storage_not_ready);
+            self.notice.set(text);
             return false;
         }
         if self.page == Page::Session
-            && [UI.storage_not_ready, UI.app_stop_timeout].contains(&self.notice.as_str())
+            && [
+                UI.storage_not_ready,
+                UI.storage_unconfirmed,
+                UI.app_stop_timeout,
+            ]
+            .contains(&self.notice.as_str())
         {
             self.notice.clear();
         }
@@ -1748,7 +1787,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // Leave an extra gap before Back when fewer than three profiles are present.
         (128 + 56 * (self.user_rows() as i32 + 1)).min(336)
     }
-    fn entry_page(&self) -> bool {
+    pub(crate) fn entry_page(&self) -> bool {
         matches!(self.page, Page::Lock | Page::Users | Page::Auth)
     }
     fn lock_font(width: u32, height: u32, scale: u32) -> Font {
@@ -2527,6 +2566,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             return Effect::pass();
         }
+        // The page can ask for the same request again.
+        if self.page == Page::Session
+            && key.key == PhysicalKey::F10
+            && !key.modifiers.shift()
+            && key.action == KeyAction::Press
+        {
+            return Effect::take(false, Command::Shutdown);
+        }
         if self.page == Page::Search {
             // Physical input takes over even when Close was pressed without a tray.
             self.cancel_pointer();
@@ -2799,7 +2846,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
         if self.pressed_key != Some(Key::Backspace) || self.caret == 0 {
             return false;
         }
@@ -4599,6 +4645,14 @@ mod profile_input_tests {
         assert_eq!(scene.shell.notice(), UI.storage_not_ready);
         assert!(scene.prepare_session_stop(1).unwrap());
         assert_eq!(scene.shell.page(), Page::Auth);
+        // The disk refused a write: the warning comes here too, and a second request goes on.
+        assert!(!scene.prepare_session_stop(2).unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
+        assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
+        scene.question_painted(1_000);
+        scene.shell.set_time(1_100);
+        assert!(scene.prepare_session_stop(2).unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
         let (mut capture, mut hover) = (None, None);
         let mut clipboard = Broker::new();
         assert!(scene
@@ -5162,6 +5216,7 @@ mod profile_input_tests {
                 l.sign_in_no_chip,
                 l.sign_in_chip_removed,
                 l.password_length,
+                l.storage_unconfirmed,
             ] {
                 assert!(
                     text.len() <= 96 && small.measure(text) <= 544 - 56,

@@ -160,9 +160,8 @@ fn only_the_user_allows_and_only_after_a_second() {
     );
 }
 
-#[test]
-fn a_permission_needs_a_second_after_a_black_screen() {
-    let mut d = Desk::new();
+/// The screen turns black after a minute without input. Returns when `start` has drawn.
+fn return_from_black(d: &mut Desk, start: impl FnOnce(&mut Desk)) {
     d.scene.shell.open(Page::Settings);
     for label in [UI.display, UI.blank_never] {
         let topic = |l: &str| l.split(" · ").next().unwrap().to_owned();
@@ -182,10 +181,10 @@ fn a_permission_needs_a_second_after_a_black_screen() {
             )
             .unwrap()
     };
-    assert!(!idle(&mut d));
-    d.ask(ask::RESTORE, 1);
+    assert!(!idle(d));
+    start(d);
     d.now += 60 * MONOTONIC_HZ;
-    assert!(!idle(&mut d));
+    assert!(!idle(d));
     // The user returns before the black frame is complete: no `wait` here.
     // The waking press goes nowhere, and the next one comes too early.
     let event = Event::Key(KeyboardEvent {
@@ -204,6 +203,12 @@ fn a_permission_needs_a_second_after_a_black_screen() {
     );
     assert!(matches!(result, Ok(AckDecision::Ignored)));
     d.wait(0);
+}
+
+#[test]
+fn a_permission_needs_a_second_after_a_black_screen() {
+    let mut d = Desk::new();
+    return_from_black(&mut d, |d| d.ask(ask::RESTORE, 1));
     d.click(1);
     d.wait(MONOTONIC_HZ - 1);
     d.click(1);
@@ -212,6 +217,23 @@ fn a_permission_needs_a_second_after_a_black_screen() {
     d.wait(1);
     d.click(1);
     assert_eq!(d.sent(), [(1, outcome::ALLOWED)]);
+}
+
+#[test]
+fn a_warning_before_shutdown_needs_a_second_after_a_black_screen() {
+    let mut d = Desk::new();
+    let stops = |d: &mut Desk| {
+        d.scene.shell.set_time(d.now);
+        d.scene.prepare_session_stop(2).unwrap()
+    };
+    return_from_black(&mut d, |d| {
+        assert!(!stops(d));
+        d.wait(0);
+    });
+    d.wait(MONOTONIC_HZ - 1);
+    assert!(!stops(&mut d));
+    d.wait(1);
+    assert!(stops(&mut d));
 }
 
 #[test]

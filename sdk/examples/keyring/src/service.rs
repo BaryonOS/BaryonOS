@@ -63,7 +63,7 @@ const EV_ADMIN_EXPORTS: u64 = 392;
 const EV_ADMIN_RESTORES: u64 = 400;
 const EV_ADMIN_DENIED: u64 = 408;
 const EV_ADMIN_BAD_CALLER: u64 = 416;
-const RANDOM_DESCRIPTOR: u64 = u64::from_le_bytes(*b"NOSRNG01");
+const RANDOM_DESCRIPTOR: u64 = u64::from_le_bytes(*b"BOSRNG01");
 const RANDOM_REPLY_POLLS: usize = 4096;
 const RANDOM_REPLY_TICKS: u64 = 100;
 /// How often an instance that waits for its clients looks at word 160.

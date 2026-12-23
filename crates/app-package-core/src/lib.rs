@@ -17,7 +17,7 @@ use ml_dsa::{
 };
 use sha2::{Digest, Sha256};
 
-pub const MANIFEST_MAGIC: [u8; 8] = *b"NOSAPP01";
+pub const MANIFEST_MAGIC: [u8; 8] = *b"BOSAPP01";
 pub const FORMAT_VERSION: u32 = 1;
 pub const MANIFEST_LEN: usize = 3584;
 pub const SIGNED_LEN: usize = 144;

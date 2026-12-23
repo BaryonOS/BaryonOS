@@ -18,7 +18,7 @@ from common import BUILD, save_json, sha256
 from m6_observer import LIVE_CASES, OBSERVER_CASES
 
 SIZE, SECTOR, FIRST, SLOTS, OBJECTS, VALUE = 65536, 512, 4, 32, 4, 128
-MAGIC = b"NOSM6B01"
+MAGIC = b"BOSM6B01"
 
 
 def digest(data: bytes) -> str:
