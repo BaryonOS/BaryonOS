@@ -367,9 +367,8 @@ A product profile with `native-auth-tpm` needs the following first:
   longer, for example while it creates a key, would lose its service after a
   single timeout. When AUTH loses the TPM before an update trial has decided, a
   healthy update ends as unconfirmed.
-- **Suspend and power off** only while no operation is active. Neither checks
-  this today. Objects and sessions do not survive the reset of the TPM, and the
-  kernel would still wait for the answer.
+- **Suspend** only while no operation is active, with the steps of "Orderly
+  stop" below. No profile has both a TPM and suspend yet.
 
 No build profile has `native-auth-tpm` and the network product together yet. This
 command only checks that the two compile, including the rule that the update
@@ -397,6 +396,53 @@ Three more limits must be resolved before a release uses these operations:
   M1-HAUTH provisioning they are the TPM's defaults. With an empty lockout
   authorization, anyone who can send raw TPM commands can reset the failure
   count. Provisioning must set that authorization (open).
+
+### Orderly stop (`src/orderly.rs`)
+
+A TPM may count a stop without `TPM2_Shutdown` as a failed authorization, always
+or only when a key with dictionary attack protection was used since the start
+(TPM 2.0 Part 1, 19.8.6). libtpms does the second. An unlock uses such a key, so
+without the command a few power cuts after a sign-in lock the right password out
+(issue 1675). The codec has `Shutdown` with `CLEAR` and `STATE` (Part 3, 9.4).
+
+**Rest.** The kernel sends `CLEAR` when no operation is under way, none waits,
+no update trial is decided and the last command is 200 ms old. The operations of
+one unlock follow each other faster than that and share one command. Every other
+command makes the state not orderly again, so each use ends in a new `CLEAR`;
+the first one of a boot covers the loader. `TPMCRB:CLEAR` reports it. A power
+cut during a use or in those 200 ms still counts as one failed attempt. On a
+TPM that counts always, so does one during the start, until the first `CLEAR`.
+
+**Refusal.** An error code or a timeout of this command does not cost AUTH the
+TPM: the kernel tries again after 1 s, three times in all, and then waits for the
+next use or the stop. `TPMCRB:CLEAR_REFUSED` reports it. The command has 2 s,
+because it writes non-volatile memory and the PC Client profile gives it no
+time. A TPM that does not cancel it either is given up, like for any other
+command.
+
+**Power-off and restart.** After the apps have stopped the session waits for that
+`CLEAR`, without the 200 ms, and ends in the same tick, so nothing uses the TPM
+after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
+`ORDERLY`, `LATE`, or `ABSENT` and `UNAVAILABLE`, which wait for nothing.
+
+**A fatal error, a panic and the automatic reset** never touch the TPM. They are
+orderly when the TPM was at rest, and otherwise count like a power cut.
+
+**Update trial.** Its commands go first and are followed by the usual `CLEAR`. An
+unhealthy trial ends in a reset, so it sends `CLEAR` itself, after `SEAL`. A
+failure of that command changes neither the verdict nor the reset.
+
+**Suspend** is not built. It needs `STATE` instead of `CLEAR` as the last command
+with no `CLEAR` after it, a wait like that of the power-off, and after the resume
+a new request of the locality and a state that is not orderly. The firmware sends
+`Startup(STATE)`; EDK II falls back to `Startup(CLEAR)` when the TPM refuses, SeaBIOS
+does not. Without `STATE` before the suspend the TPM refuses `Startup(STATE)`.
+
+**Test programs.** swtpm 0.10.1 sends `Shutdown` itself before a reset, which hid
+this defect. `tools/run_tpm.py` and `sign_in_swtpm` pass `disable-auto-shutdown`
+when `--print-capabilities` lists it; `tools/tpm_seed.py` sends the command itself,
+because its stop is not that of a guest. The TEST fixtures with `native-tpm-crb`
+send none: they give the TPM back after one query and use no such key.
 
 ### O2 recovery codecs (B, #1060 c7583190128)
 

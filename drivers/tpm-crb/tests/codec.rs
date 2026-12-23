@@ -673,6 +673,20 @@ fn pcr_read_bank_decodes_each_bank_and_refuses_other_algorithms() {
     assert_eq!(enc_err(Request::PcrReadBank { pcr: 24, alg }), Error::Input);
 }
 
+/// Part 3, 9.4, with `TPM_CC_Shutdown` and `TPM_SU` of Part 2.
+#[test]
+fn shutdown_golden_bytes() {
+    for (kind, value) in [(codec::Startup::Clear, 0), (codec::Startup::State, 1)] {
+        let req = || Request::Shutdown(kind);
+        let sent = [0x80, 1, 0, 0, 0, 12, 0, 0, 1, 0x45, 0, value];
+        assert_eq!(enc(req()), sent);
+        let good = [0x80, 1, 0, 0, 0, 10, 0, 0, 0, 0];
+        assert_eq!(decode(req(), &good), Ok(Response::Empty));
+        let refused = [0x80, 1, 0, 0, 0, 10, 0, 0, 9, 0x20];
+        assert_eq!(decode(req(), &refused), Err(Error::Tpm(0x920)));
+    }
+}
+
 #[test]
 fn pcr_extend_golden_bytes_and_size() {
     let req = || Request::PcrExtend {

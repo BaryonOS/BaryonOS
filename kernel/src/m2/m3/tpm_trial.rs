@@ -44,6 +44,8 @@ pub enum Stage {
     /// A refused step left the session loaded.
     Flush,
     Seal,
+    /// Only before the reset of an unhealthy trial: the power goes next.
+    Clear,
     Read,
     /// The result is known; the locality is on its way back.
     Release,
@@ -223,7 +225,9 @@ pub(super) fn advance(
             },
             Stage::Read,
         ),
-        (Stage::Seal | Stage::Read | Stage::Release, response) => {
+        // Sealed or not, the reset follows, and also when this command fails.
+        (Stage::Seal, _) if !healthy => (Request::Shutdown(codec::Startup::Clear), Stage::Clear),
+        (Stage::Seal | Stage::Clear | Stage::Read | Stage::Release, response) => {
             let confirmed = matches!(
                 (stage, response),
                 (Stage::Read, Some(Response::Data { len: 64, bytes })) if bytes[..64] == record

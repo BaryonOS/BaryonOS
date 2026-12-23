@@ -2,6 +2,7 @@
 //! window session's TPM presence path (tpm-crb-core without native-tpm-crb).
 //! Not a product TPM grant or key policy: no process holds a TPM capability.
 //! The only TPM change of the product is the trial confirmation (`trial`).
+//! `clear` tells the TPM that the power may go, each time it has nothing to do.
 //! `auth` serves the AUTH process in profiles with `native-auth-tpm`.
 //!
 //! Product faults degrade safely (ADR-OWNER-BUILDER-20261216 item 6): a fault
@@ -22,6 +23,7 @@ use core::{
 };
 use nieuw_os_tpm_crb::{
     codec::{self, Request, Response},
+    orderly::{self, Orderly},
     transport::{self, Effect, Failure, Fault, Io, IoError, Poll, Register, Ticket, Transport},
 };
 #[cfg(feature = "test-tpm-s7-anchor-extend")]
@@ -185,6 +187,8 @@ enum Step {
     Ready,
     /// Product only: quarantined after a fault; all access fails closed.
     Unavailable,
+    /// Product only: `Shutdown(CLEAR)`, after the last use.
+    Clear(Ticket, Clear),
     /// The decided trial: locality requested, then one command at a time.
     #[cfg(feature = "native-window-session-net")]
     TrialAcquire(Ticket),
@@ -206,9 +210,17 @@ enum Step {
     AnchorReadback(Ticket, Work),
 }
 
+#[derive(Clone, Copy)]
+enum Clear {
+    Acquire,
+    Command,
+    Release,
+}
+
 struct Runtime {
     transport: Transport<NativeIo>,
     step: Step,
+    orderly: Orderly,
     #[cfg(feature = "native-tpm-s7-anchor")]
     mailboxes: Mailboxes,
     #[cfg(feature = "native-tpm-s7-anchor")]
@@ -315,6 +327,7 @@ pub fn prepare(frames: &mut Frames<FRAME_COUNT>, kernel: &mut Paging) {
         ptr::addr_of_mut!(RUNTIME).write(Some(Runtime {
             transport: Transport::new(io),
             step: Step::Fresh,
+            orderly: Orderly::new(),
             #[cfg(feature = "native-tpm-s7-anchor")]
             mailboxes: Mailboxes::new(),
             #[cfg(feature = "native-tpm-s7-anchor")]
@@ -424,6 +437,12 @@ pub fn poll(now: u64) {
         }
         #[cfg(feature = "native-auth-tpm")]
         Step::Auth(ticket, stage) => Ok(auth::advance(r, ticket, stage, now, deadline)),
+        // After every other user of the TPM: they go first.
+        Step::Ready if r.orderly.due(now) => r
+            .transport
+            .acquire(now, deadline)
+            .map(|ticket| Step::Clear(ticket, Clear::Acquire)),
+        Step::Clear(ticket, stage) => Ok(clear(r, ticket, stage, now, deadline)),
         Step::Complete | Step::Absent | Step::Ready | Step::Unavailable => return,
         #[cfg(feature = "native-tpm-s7-anchor")]
         Step::Serve => Ok(serve(r, now, deadline)),
@@ -437,6 +456,77 @@ pub fn poll(now: u64) {
         Step::AnchorReadback(ticket, work) => Ok(anchor_readback(r, ticket, work, now)),
     };
     r.step = outcome.unwrap_or_else(fault);
+    if !matches!(
+        r.step,
+        Step::Clear(..) | Step::Complete | Step::Absent | Step::Ready | Step::Unavailable
+    ) {
+        r.orderly.used(now);
+    }
+}
+
+fn clear(r: &mut Runtime, ticket: Ticket, stage: Clear, now: u64, deadline: u64) -> Step {
+    let step = match stage {
+        Clear::Acquire => r.transport.poll_ready(ticket, now).and_then(|ready| {
+            if !ready {
+                return Ok(Step::Clear(ticket, stage));
+            }
+            let mut bytes = [0u8; codec::MAX_COMMAND];
+            let command = codec::encode(Request::Shutdown(codec::Startup::Clear), &mut bytes)
+                .unwrap_or_else(|_| fail(b"ENCODE"));
+            let limit = now.saturating_add(orderly::COMMAND);
+            let ticket = r.transport.execute(&command, now, limit, 10)?;
+            Ok(Step::Clear(ticket, Clear::Command))
+        }),
+        Clear::Command => match r.transport.poll(ticket, now) {
+            Ok(Poll::Pending) => Ok(Step::Clear(ticket, stage)),
+            answer => {
+                match answer {
+                    Ok(_) => {
+                        r.orderly.accepted();
+                        serial::write(b"TPMCRB:CLEAR\n");
+                    }
+                    // The TPM still works: a sign-in must not end over this.
+                    Err(Failure {
+                        fault: Fault::Tpm(_) | Fault::Timeout,
+                        ..
+                    }) if !r.transport.is_quarantined() => {
+                        r.orderly.refused(now);
+                        serial::write(b"TPMCRB:CLEAR_REFUSED\n");
+                    }
+                    Err(error) => return fault(error),
+                }
+                r.transport
+                    .release(now, deadline)
+                    .map(|ticket| Step::Clear(ticket, Clear::Release))
+            }
+        },
+        Clear::Release => r.transport.poll_released(ticket, now).map(|released| {
+            if released {
+                Step::Ready
+            } else {
+                Step::Clear(ticket, stage)
+            }
+        }),
+    };
+    step.unwrap_or_else(fault)
+}
+
+/// Whether the power may go. Every tick until then, with interrupts on; the
+/// caller ends the machine in the same tick, so nothing uses the TPM after it.
+/// A fatal path does not ask: it never touches the TPM.
+#[cfg(feature = "native-window-session")]
+pub fn stopped(now: u64) -> bool {
+    use orderly::Stop;
+    let r = runtime();
+    let reason: &[u8] = match (r.step, r.orderly.stop(now)) {
+        (Step::Absent, _) => b"TPMCRB:STOP:ABSENT\n",
+        (Step::Unavailable, _) => b"TPMCRB:STOP:UNAVAILABLE\n",
+        (_, Stop::Orderly) => b"TPMCRB:STOP:ORDERLY\n",
+        (_, Stop::Late) => b"TPMCRB:STOP:LATE\n",
+        _ => return false,
+    };
+    serial::write(reason);
+    true
 }
 
 #[cfg(feature = "native-tpm-s7-anchor")]

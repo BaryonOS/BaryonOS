@@ -370,11 +370,15 @@ def backend(report, directory=None, tpm2=True):
         raise ValueError("Reused TPM state must be an existing state under the build directory")
     control = directory / "ctrl.sock"
     relative = directory.relative_to(ROOT).as_posix()
+    # A swtpm that sends TPM2_Shutdown itself at every reset hides a guest that does
+    # not send it: the end of QEMU must stay the power cut that it is on a computer.
+    hides_cuts = tpm2 and "flags-opt-disable-auto-shutdown" in subprocess.check_output(
+        [str(binary), "socket", "--tpm2", "--print-capabilities"], env=env, text=True)
     # Each child owns a new private state directory; do not require the optional
     # `lock` flag that the CI-distributed swtpm 0.7.3 does not support.
     command = [str(binary), "socket", *(["--tpm2"] if tpm2 else []), "--tpmstate", f"dir={relative}/state",
                "--ctrl", f"type=unixio,path={relative}/ctrl.sock,mode=0600",
-               "--flags", "startup-clear"]
+               "--flags", "startup-clear" + (",disable-auto-shutdown" if hides_cuts else "")]
     if len(os.fsencode(f"{relative}/ctrl.sock")) > 107:
         raise ValueError("Use a shorter NOS_BUILD_DIR for the bounded Unix socket name")
     report["backend"] = {
