@@ -366,6 +366,7 @@ document apps (`native-window-session-net` and the profiles on top of it):
 | Volume service | 400, 408; 416, 424 | reply and number of each app |
 | Init | 608, 616, 624, 664 | request, answer, number of the service, epoch |
 | Init | 704, 712 | the place of each document app in init's list of apps, plus one; 0: none |
+| Init | 752 | the handle of the installer on an installation medium, which starts without this link; 0: none |
 | Document app | 720, 728, 736, 744, 752 | request, answer, number of the service, epoch, its number as a document app |
 | Files | 720 | one bit for each document app of this image |
 

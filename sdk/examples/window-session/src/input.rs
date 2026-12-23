@@ -5,6 +5,7 @@ use nieuw_os_input_core::{
     wire::{self, Operation, Request},
     CancelReason, Error, Event,
 };
+use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
 
 use crate::settings::Theme;
 use ui_core::MouseButtons;
@@ -59,6 +60,8 @@ pub struct Queue {
     id: u64,
     epoch: u64,
     last_request: u64,
+    /// The last request of the app when input began to wait, and since when.
+    waits: Option<(u64, u64)>,
     next: u64,
     generation: u64,
     offered: Option<u64>,
@@ -101,6 +104,16 @@ impl Queue {
     pub fn has_pending(&self) -> bool {
         self.length != 0 || self.offered.is_some()
     }
+    /// Whether the app took none of its waiting input for a second.
+    pub fn unanswered(&mut self, now: u64) -> bool {
+        self.waits = self.has_pending().then(|| {
+            self.waits
+                .filter(|(request, _)| *request == self.last_request)
+                .unwrap_or((self.last_request, now))
+        });
+        self.waits
+            .is_some_and(|(_, since)| now.saturating_sub(since) >= MONOTONIC_HZ)
+    }
     pub fn new(pid: u64, id: u64, epoch: u64) -> Result<Self, Error> {
         if pid == 0 || id == 0 || epoch == 0 {
             return Err(Error::Configuration);
@@ -111,6 +124,7 @@ impl Queue {
             id,
             epoch,
             last_request: 0,
+            waits: None,
             next: 1,
             generation: 1,
             offered: None,
@@ -377,6 +391,28 @@ mod tests {
             .handle(42, &req(Operation::Ack, 2, word(&reply, 48)))
             .unwrap();
         assert_eq!(word(&stale_ack, 24), Error::StaleAck as u64);
+    }
+
+    #[test]
+    fn an_app_that_takes_no_input_for_a_second_is_seen_until_it_asks_again() {
+        let mut q = Queue::new(42, 1, 7).unwrap();
+        // Nothing waits, however long it takes.
+        assert!(!q.unanswered(0) && !q.unanswered(9_000));
+        q.push(Event::PointerLeave).unwrap();
+        assert!(!q.unanswered(9_000) && !q.unanswered(9_099));
+        assert!(q.unanswered(9_100));
+        // Dropped input is no answer.
+        q.cancel(CancelReason::FocusLost).unwrap();
+        assert!(q.unanswered(9_101));
+        let offer = q.handle(42, &req(Operation::Peek, 1, 0)).unwrap();
+        assert!(!q.unanswered(9_102) && q.unanswered(9_202));
+        q.handle(42, &req(Operation::Ack, 2, word(&offer, 48)))
+            .unwrap();
+        assert!(!q.unanswered(9_203) && !q.unanswered(20_000));
+        q.push(Event::PointerLeave).unwrap();
+        assert!(!q.unanswered(20_001));
+        q.retire();
+        assert!(!q.unanswered(30_000));
     }
 
     #[test]

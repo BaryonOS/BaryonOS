@@ -270,7 +270,7 @@ def expected_markers(case: str) -> tuple[str, ...]:
 
 
 def s3_machine() -> str:
-    """power-s3's evidence boundary: the measured QEMU 8.2 q35/OVMF profile
+    """power-s3's evidence boundary: the measured QEMU pc-q35-8.2/OVMF profile
     under single-thread TCG. An unset machine selects it; any other explicit
     machine or KVM is refused before anything is built or launched."""
     from run_sleep import MACHINE  # lazy, see run_system
@@ -883,7 +883,7 @@ def run_system(case: str, volume_dir: Path | None = None, *, timeout: int = MAX_
         raise ValueError("QMP link control and a STATUS-less NIC belong to the link profile only")
     wake, machine = None, None
     if case in (*S3_LOCK_CASES, S3_NOSCRUB):
-        # The S3 evidence boundary: the measured QEMU 8.2 q35/OVMF profile under TCG only.
+        # The S3 evidence boundary: the measured QEMU pc-q35-8.2/OVMF profile under TCG only.
         machine = s3_machine()
     if case in S3_CASES:
         from run_sleep import SystemWake  # lazy: run_sleep's wake hook reuses run_net_link, which imports this module

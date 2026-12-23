@@ -963,7 +963,7 @@ class PostWakeLatchStructure(unittest.TestCase):
     # H05-T5d C1: `kernel_request` (TEST only) is the 0x60 body for the kernel's
     # own post-wake request, latched and counted like `call`.
     REACHABLE = {"keyring.rs": {"call", "advance", "quarantine_pending", "kernel_request"},
-                 "volume.rs": {"device_call", "reset", "advance_lane"}}
+                 "volume.rs": {"submit", "reset", "advance_lane"}}
     LATCH = {"keyring.rs": "device_lost()", "volume.rs": "device_lost()"}
     # The validated re-init paths (test-system-s3-reinit, and for volume.rs
     # test-system-s3-blk-reinit, H05-T5c): accounted.
@@ -972,7 +972,7 @@ class PostWakeLatchStructure(unittest.TestCase):
     # Boot-time setup, and standalone-profile fixtures whose `poll` is compiled
     # only without native-system (checked below).
     OTHER = {"keyring.rs": {"prepare", "restart_fixture", "finish"},
-             "volume.rs": {"prepare", "prepare_archive_device", "finish"}}
+             "volume.rs": {"prepare", "prepare_second_device", "finish"}}
 
     def counted(self, name, fn, body, counter):
         previous = body[0][0]
@@ -1019,7 +1019,7 @@ class PostWakeLatchStructure(unittest.TestCase):
                       lost)
         lines = (KERNEL / "m3/volume.rs").read_text().splitlines()
         latches = [index for index, line in enumerate(lines) if "if device_lost()" in line]
-        self.assertEqual(len(latches), 3)
+        self.assertEqual(len(latches), 4)
         for index in latches:
             self.assertEqual(lines[index - 1].strip(), '#[cfg(feature = "test-system-s3")]')
         # H05-T5c: no raw wake flag latches a volume path any more; the volume

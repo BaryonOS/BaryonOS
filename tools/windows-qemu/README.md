@@ -8,7 +8,8 @@ processes for the two applications and their system services.
 `native-window-session-net` adds the network service, and Photos, Spreadsheets
 and Diagnostics in separate processes, for a total of twelve. Photos has no way
 to open a file yet and says that no image is open.
-Spreadsheets edits an in-memory sample and cannot save changes. Diagnostics
+Spreadsheets starts empty: Files
+cannot hand it a document yet, so nothing can be opened or saved. Diagnostics
 provides offline Dutch help and reports that it lacks a diagnostic source.
 No account,
 password, biometric or FIDO2 authentication is connected: the workspace opens

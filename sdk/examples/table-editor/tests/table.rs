@@ -365,3 +365,69 @@ fn first_record_counts_every_empty_column() {
     t.insert_row(0).unwrap();
     assert_eq!(t.export().unwrap(), b"\"\"\r\n");
 }
+
+#[test]
+fn every_accepted_small_file_comes_back_byte_for_byte() {
+    let alphabet: [&[u8]; 6] = [b"a", b",", b"\"", b"\n", b"\r\n", b"\xef\xbb\xbf"];
+    let mut accepted = 0;
+    for length in 0..=6 {
+        for mut code in 0..alphabet.len().pow(length) {
+            let mut input = Vec::new();
+            for _ in 0..length {
+                input.extend_from_slice(alphabet[code % alphabet.len()]);
+                code /= alphabet.len();
+            }
+            if let Ok(document) = Table::import(&input, Limits::default()) {
+                accepted += 1;
+                assert_eq!(document.export_kept().unwrap(), input, "{input:?}");
+            }
+        }
+    }
+    assert!(accepted > 1000);
+}
+
+#[test]
+fn an_edit_changes_only_its_own_bytes() {
+    let mut document = table("\u{feff}\"a\",b\n c ,\"\"\r\n1,2".as_bytes());
+    document.set_cell(1, 1, "x,\"y\"").unwrap();
+    document.set_cell(0, 1, "z").unwrap();
+    document.insert_row(1).unwrap();
+    document.insert_column(2).unwrap();
+    let expected = "\u{feff}\"a\",z,\n,,\n c ,\"x,\"\"y\"\"\",\r\n1,2,";
+    let kept = document.export_kept().unwrap();
+    assert_eq!(kept, expected.as_bytes());
+    let reopened = table(&kept);
+    assert_eq!((reopened.rows(), reopened.columns()), (4, 3));
+    for row in 0..4 {
+        for column in 0..3 {
+            assert_eq!(reopened.cell(row, column), document.cell(row, column));
+        }
+    }
+    document.delete_row(1).unwrap();
+    document.delete_column(2).unwrap();
+    document.set_cell(1, 1, "").unwrap();
+    document.set_cell(0, 1, "b").unwrap();
+    assert_eq!(
+        document.export_kept().unwrap(),
+        "\u{feff}\"a\",b\n c ,\"\"\r\n1,2".as_bytes()
+    );
+}
+
+#[test]
+fn cells_that_would_read_back_differently_get_quotes() {
+    let mut last = table(b"a\nb");
+    last.set_cell(1, 0, "").unwrap();
+    assert_eq!(last.export_kept().unwrap(), b"a\n\"\"");
+    let mut first = table(b"a\n");
+    first.set_cell(0, 0, "\u{feff}x").unwrap();
+    assert_eq!(first.export_kept().unwrap(), "\"\u{feff}x\"\n".as_bytes());
+    let limits = Limits {
+        output_bytes: 3,
+        ..Limits::default()
+    };
+    let mut full = Table::import(b"a\n", limits).unwrap();
+    full.set_cell(0, 0, "ab").unwrap();
+    assert_eq!(full.export_kept().unwrap(), b"ab\n");
+    full.set_cell(0, 0, "abc").unwrap();
+    assert_eq!(full.export_kept(), Err(Error::OutputLimit));
+}

@@ -1855,7 +1855,15 @@ python3() {
         save, = [step for step in job["steps"] if step.get("id") == "cache"]
         self.assertTrue(save["uses"].startswith("actions/cache@"))
         action = yaml.safe_load((ROOT / ".github/actions/setup-qemu/action.yml").read_text(encoding="utf-8"))
-        self.assertEqual(action["inputs"]["emulators"]["default"], "")
+        self.assertEqual(f"tools/ci/emulators/{action['inputs']['emulators']['default']}.env", job["env"]["PINS"])
+        # The weekly version check reads the same pins.
+        self.assertIn(f'EMULATORS = "{job["env"]["PINS"]}"', (ROOT / "tools/tool_versions.py").read_text(encoding="utf-8"))
+        for path, name, gate in self.jobs():
+            for step in gate.get("steps", ()):
+                if step.get("uses") == "./.github/actions/setup-qemu":
+                    with self.subTest(workflow=path, job=name):
+                        packages = step.get("with", {}).get("emulators") == ""
+                        self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
         restore, = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
         self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
         self.assertEqual(save["with"]["path"], restore["with"]["path"])
