@@ -19,6 +19,7 @@ import sys
 import time
 import uuid
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import hw_inventory_image as esp_image
@@ -363,6 +364,7 @@ def main() -> int:
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
     parser.add_argument("--timeout", type=int, default=240)
+    parser.add_argument("--jobs", type=int, default=1, help="cases side by side; each has its own machine and files")
     args = parser.parse_args()
     frozen = source_hash()
     qemu = shutil.which("qemu-system-x86_64", path=environment()["PATH"])
@@ -371,8 +373,8 @@ def main() -> int:
     release = json.loads((rpb.OUT / "desktop-release.json").read_text(encoding="utf-8"))
     if release["passed"] is not True or release["source_sha256"] != frozen:
         raise ValueError("no passed release case of this source")
-    failed = False
-    for case in args.case or CASES:
+
+    def attempt(case: str) -> bool:
         directory = rpb.OUT / f"layout-{case}-{uuid.uuid4().hex[:8]}"
         directory.mkdir()
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
@@ -383,10 +385,12 @@ def main() -> int:
             report["passed"] = True
         except Exception as error:
             report["error"] = report_error(error)
-        failed |= not report["passed"]
         (rpb.OUT / f"layout-{case}.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"layout {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
-    return int(failed)
+        return report["passed"]
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        return int(not all(list(pool.map(attempt, args.case or CASES))))
 
 
 if __name__ == "__main__":
