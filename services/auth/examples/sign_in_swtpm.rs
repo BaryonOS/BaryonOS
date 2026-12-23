@@ -2,7 +2,8 @@
 //!
 //! Usage: `cargo run --example sign_in_swtpm -- <swtpm binary> <empty state dir>`.
 //! Every TPM command comes from `nieuw_os_tpm_crb::o2::Exchange`, the code that
-//! the kernel drives. No secret is printed. Output: `CHECK` lines, then
+//! the kernel drives, and `orderly::Orderly` decides here as in the kernel when
+//! `TPM2_Shutdown` follows. No secret is printed. Output: `CHECK` lines, then
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{enrol, unlock, Error, Fault, Tpm};
 use keyring_core::o2::records::{Approval, Approvals, Blob, Branch, Seal, State, RECORD_MAX};
@@ -12,6 +13,7 @@ use keyring_core::o2::{policy, recovery, O2Error};
 use keyring_core::Drbg;
 use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
 use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
+use nieuw_os_tpm_crb::orderly::{Orderly, Stop, IDLE};
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -29,6 +31,9 @@ struct Swtpm {
     commands: usize,
     /// Answers this command number as if the power had failed.
     cut: Option<usize>,
+    orderly: Orderly,
+    /// The ticks of the kernel. They pass only where the harness says so.
+    now: u64,
 }
 fn connect(path: &Path) -> UnixStream {
     for _ in 0..200 {
@@ -42,6 +47,15 @@ fn connect(path: &Path) -> UnixStream {
     }
     panic!("no swtpm socket");
 }
+/// Whether this swtpm sends `TPM2_Shutdown` itself before a reset unless a flag
+/// forbids it. That would hide a power cut. Older versions never send it.
+fn hides_power_cuts(binary: &str) -> bool {
+    let output = Command::new(binary)
+        .args(["socket", "--tpm2", "--print-capabilities"])
+        .output()
+        .expect("swtpm capabilities");
+    String::from_utf8_lossy(&output.stdout).contains("flags-opt-disable-auto-shutdown")
+}
 impl Swtpm {
     fn start(binary: &str, dir: &Path) -> Self {
         let socket = |name: &str| format!("type=unixio,path={}", dir.join(name).display());
@@ -51,7 +65,11 @@ impl Swtpm {
                 "--tpm2",
                 "--terminate",
                 "--flags",
-                "not-need-init,startup-clear",
+                if hides_power_cuts(binary) {
+                    "not-need-init,startup-clear,disable-auto-shutdown"
+                } else {
+                    "not-need-init,startup-clear"
+                },
             ])
             .args(["--tpmstate", &format!("dir={}", dir.display())])
             .args(["--server", &socket("data"), "--ctrl", &socket("ctrl")])
@@ -64,6 +82,8 @@ impl Swtpm {
             data,
             commands: 0,
             cut: None,
+            orderly: Orderly::new(),
+            now: 0,
         }
     }
     fn control(&self, message: &[u8]) {
@@ -91,12 +111,67 @@ impl Swtpm {
         let command = codec::encode(request, &mut bytes).unwrap();
         let response = self.submit(command.bytes());
         command.decode(&response).expect("accepted");
+        self.orderly.used(self.now);
     }
-    /// CMD_INIT without deleting volatile state, then TPM2_Startup(Clear).
-    fn power_cycle(&mut self) {
+    /// The power fails now: CMD_INIT without deleting volatile state, then the
+    /// `TPM2_Startup` of the firmware.
+    fn power_cut(&mut self, startup: codec::Startup) {
         self.control(&[0, 0, 0, 2, 0, 0, 0, 0]);
-        self.plain(Request::Startup(codec::Startup::Clear));
+        self.plain(Request::Startup(startup));
         self.cut = None;
+        self.orderly = Orderly::new();
+    }
+    /// What the kernel does in each tick without another operation.
+    fn idle(&mut self) {
+        if self.orderly.due(self.now) {
+            self.plain(Request::Shutdown(codec::Startup::Clear));
+            self.orderly.accepted();
+        }
+    }
+    /// The system rests, then the power fails or a fatal error resets it.
+    fn rest_and_cut(&mut self) {
+        self.now += IDLE;
+        self.idle();
+        self.power_cut(codec::Startup::Clear);
+    }
+    /// A power-off or a restart straight after the last operation.
+    fn power_off(&mut self) {
+        if self.orderly.stop(self.now, true) == Stop::Wait {
+            self.idle();
+            assert_eq!(self.orderly.stop(self.now, true), Stop::Orderly);
+        }
+        self.power_cut(codec::Startup::Clear);
+    }
+    /// No profile of the kernel suspends with a TPM yet: only the commands.
+    fn suspend(&mut self) {
+        self.plain(Request::Shutdown(codec::Startup::State));
+        self.power_cut(codec::Startup::State);
+    }
+    /// TEST only: `TPM2_DictionaryAttackLockReset` with the empty lockoutAuth.
+    fn forget_tries(&mut self) {
+        let response = self.submit(&[
+            0x80, 2, 0, 0, 0, 27, 0, 0, 1, 0x39, 0x40, 0, 0, 0x0A, 0, 0, 0, 9, 0x40, 0, 0, 9, 0, 0,
+            0, 0, 0,
+        ]);
+        assert_eq!(response[6..10], [0; 4], "lock reset");
+        assert_eq!(self.limits()[0], 0);
+    }
+    /// failedTries, maxTries, and the seconds of the interval and the recovery.
+    fn limits(&mut self) -> [u32; 4] {
+        let mut bytes = [0; MAX_COMMAND];
+        let request = Request::Properties {
+            first: 0x20E,
+            count: 4,
+        };
+        let command = codec::encode(request, &mut bytes).unwrap();
+        let response = self.submit(command.bytes());
+        self.orderly.used(self.now);
+        match command.decode(&response) {
+            Ok(codec::Response::Properties {
+                count: 4, values, ..
+            }) => core::array::from_fn(|i| values[i].value),
+            other => panic!("properties: {other:?}"),
+        }
     }
     fn extend_phase(&mut self) {
         let auth = Password::new(&[]).unwrap();
@@ -131,8 +206,10 @@ impl Tpm for Swtpm {
                 continue;
             };
             let mut response = self.submit(command.bytes());
+            self.orderly.used(self.now);
             let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
             let answer = if rc != 0 {
+                self.orderly.failed(Some(op), Some(rc));
                 Answer::Refused(rc)
             } else if exchange.raw() {
                 Answer::Raw(&response)
@@ -151,12 +228,14 @@ impl Tpm for Swtpm {
         let out = exchange
             .outcome()
             .map_err(|rc| rc.map_or(Fault::Unavailable, Fault::Refused))?;
+        self.orderly.succeeded(op);
         reply.copy_from_slice(out);
         Ok(())
     }
 }
 
-/// Hides the last increment and reports others that it does not make.
+/// Reports success for every increment without making it, and reads the counter
+/// one too low.
 struct Stuck<'a>(&'a mut Swtpm);
 impl Tpm for Stuck<'_> {
     fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
@@ -191,15 +270,17 @@ fn main() {
         tpm.cut = Some(tpm.commands + cut);
         let cut_off = enrolment(&mut tpm).err();
         assert_eq!(cut_off, Some(Error::Tpm(Fault::Unavailable)), "cut {cut}");
-        tpm.power_cycle();
+        tpm.power_cut(codec::Startup::Clear);
     }
-    println!("CHECK an enrolment after each of {total} power cuts");
+    // An enrolment uses no key with dictionary attack protection.
+    assert_eq!(tpm.limits()[0], 0);
+    println!("CHECK an enrolment after each of {total} power cuts, none of them counted");
 
     let (set, u) = enrolment(&mut tpm).expect("enrolment");
     let selected = select(&set.slots(), &[None; 4], ACCOUNT, 0).expect("a complete set");
     assert_eq!((selected.side, selected.pending), (Side::A, Pending::None));
     assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("unlock") == *u);
-    tpm.power_cycle();
+    tpm.rest_and_cut();
     assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("unlock") == *u);
     println!("CHECK the same key before and after a restart");
     let rcv = set.slots()[3].unwrap();
@@ -231,7 +312,7 @@ fn main() {
         Error::NotApproved
     );
     println!("CHECK another system state is refused with the right secret");
-    tpm.power_cycle();
+    tpm.rest_and_cut();
 
     let epoch = |tpm: &mut Swtpm| {
         let mut reply = [0; Op::EpochRead.reply_len()];
@@ -345,6 +426,68 @@ fn main() {
     );
     unlock(&mut tpm, &second.slots(), SECRET).expect("unlock of the second set");
     println!("CHECK a replaced enrolment no longer opens");
+
+    // Issue 1675: more stops than the TPM allows failed attempts, each straight
+    // after an unlock with the right secret.
+    let allowed = tpm.limits()[1];
+    type StopKind = fn(&mut Swtpm);
+    let stops: [(&str, StopKind); 3] = [
+        ("power cuts or automatic resets", Swtpm::rest_and_cut),
+        ("power-offs or restarts", Swtpm::power_off),
+        ("suspends", Swtpm::suspend),
+    ];
+    for (name, stop) in stops {
+        tpm.forget_tries();
+        for round in 0..=allowed {
+            unlock(&mut tpm, &second.slots(), SECRET).expect(name);
+            stop(&mut tpm);
+            assert_eq!(tpm.limits()[0], 0, "{name}, round {round}");
+        }
+        unlock(&mut tpm, &second.slots(), SECRET).expect(name);
+        println!(
+            "CHECK the right secret opens after {} {name}, {allowed} attempts allowed",
+            allowed + 1
+        );
+    }
+
+    // No command after a wrong secret, so the stop counts as well. After the
+    // right one it is sent again.
+    let cut: StopKind = |tpm| tpm.power_cut(codec::Startup::Clear);
+    for (name, stop) in [
+        ("rest", Swtpm::rest_and_cut as StopKind),
+        ("cut", cut),
+        stops[1],
+    ] {
+        for (right_after, tries) in [(false, 2), (true, if name == "cut" { 2 } else { 1 })] {
+            tpm.forget_tries();
+            assert_eq!(
+                refused(unlock(&mut tpm, &second.slots(), b"wrong")),
+                Error::WrongSecret
+            );
+            if right_after {
+                unlock(&mut tpm, &second.slots(), SECRET).expect(name);
+            }
+            stop(&mut tpm);
+            assert_eq!(tpm.limits()[0], tries, "{name}, then right: {right_after}");
+        }
+    }
+    println!(
+        "CHECK a wrong secret and the stop after it count, and after the right one only the wrong"
+    );
+
+    // Control: the same cuts without the command lock the right secret out.
+    tpm.forget_tries();
+    let mut cuts = 0;
+    let lockout = loop {
+        match unlock(&mut tpm, &second.slots(), SECRET) {
+            Ok(_) if cuts <= allowed => cuts += 1,
+            other => break refused(other),
+        }
+        tpm.power_cut(codec::Startup::Clear);
+    };
+    assert_eq!((lockout, cuts), (Error::Lockout, allowed));
+    println!("CHECK control: without the command {cuts} power cuts lock the right secret out");
+    tpm.forget_tries();
 
     let mut tries = 0;
     let lockout = loop {

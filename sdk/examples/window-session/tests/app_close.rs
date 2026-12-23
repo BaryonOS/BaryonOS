@@ -450,6 +450,67 @@ fn storage_refusal_keeps_the_session_and_does_not_switch_apps() {
     }
 }
 
+/// A display that replaces another one does not know whether the session was locked.
+#[test]
+fn a_new_display_stays_locked_until_init_opens_the_session() {
+    let covers = |page| {
+        matches!(
+            page,
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking
+        )
+    };
+    let (mut scene, _) = fresh();
+    let shell = &mut scene.shell;
+    shell.hold();
+    for key in [
+        PhysicalKey::Enter,
+        PhysicalKey::Escape,
+        PhysicalKey::Menu,
+        PhysicalKey::Tab,
+        PhysicalKey::Enter,
+        PhysicalKey::F10,
+    ] {
+        let event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: Default::default(),
+        };
+        shell.key(event, 1280, 720, 1);
+        assert!(!shell.finish_unlock());
+        assert!(covers(shell.page()));
+        assert!(shell.blocks_apps());
+    }
+    // A window, a question or a refused stop cannot open it either.
+    for page in [Page::Desktop, Page::Settings, Page::Session] {
+        shell.open(page);
+        assert_eq!(shell.page(), Page::Lock);
+    }
+    // The person can sign in meanwhile. The desktop still waits for init.
+    for page in [Page::Users, Page::Auth, Page::Unlocking] {
+        shell.open(page);
+        assert_eq!(shell.page(), page);
+        assert!(!shell.finish_unlock());
+    }
+    assert!(shell.release());
+    assert_eq!(shell.page(), Page::Desktop);
+    // The user locks. A message that comes twice does not undo that.
+    shell.lock();
+    assert!(!shell.release());
+    assert_eq!(shell.page(), Page::Lock);
+
+    // An app that ended before leaves Search and not an empty desktop.
+    let (mut scene, mut damage) = fresh();
+    scene.shell.hold();
+    for index in 0..2 {
+        scene.close_leaf(index, &mut damage).unwrap();
+    }
+    assert_eq!(scene.shell.page(), Page::Lock);
+    assert!(scene.release());
+    assert_eq!(scene.shell.page(), Page::Search);
+    scene.shell.open(Page::Desktop);
+    assert!(!scene.release());
+}
+
 /// After a write that the disk did not confirm, the user reads so and can still stop.
 #[test]
 fn an_unconfirmed_write_asks_once_and_then_lets_the_session_stop() {

@@ -237,7 +237,12 @@ pub(super) fn advance(
         Err(Failure {
             fault: Fault::Tpm(code),
             ..
-        }) => Some(Answer::Refused(code)),
+        }) => {
+            // Here and not at the outcome, which a LOCK hides.
+            let op = service.exchange.as_ref().map(Exchange::op);
+            r.orderly.failed(op, Some(code));
+            Some(Answer::Refused(code))
+        }
         // The TPM is given up without the answer that names a new handle, which
         // nothing could flush then, or to a second command, a flush.
         Err(error)
@@ -247,6 +252,8 @@ pub(super) fn advance(
                 && !service.exchange.as_ref().is_some_and(Exchange::loading) =>
         {
             service.unanswered = true;
+            let op = service.exchange.as_ref().map(Exchange::op);
+            r.orderly.failed(op, None);
             None
         }
         Err(error) => return service.lost(error),
@@ -256,7 +263,9 @@ pub(super) fn advance(
     };
     if let Some(answer) = answer {
         // An error aborts the exchange by itself.
-        let _ = exchange.accept(answer);
+        if exchange.accept(answer).is_err() {
+            r.orderly.failed(Some(exchange.op()), None);
+        }
         #[cfg(feature = "test-window-session-auth-tpm")]
         service.probe.answered();
         if exchange.leaked() {
@@ -289,7 +298,10 @@ pub(super) fn advance(
             }
             None => {
                 let outcome = match exchange.outcome() {
-                    Ok(_) => Outcome::Reply,
+                    Ok(_) => {
+                        r.orderly.succeeded(exchange.op());
+                        Outcome::Reply
+                    }
                     Err(Some(code)) => Outcome::Refused(code),
                     Err(None) => Outcome::Unavailable,
                 };

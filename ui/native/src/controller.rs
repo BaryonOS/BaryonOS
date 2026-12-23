@@ -288,6 +288,27 @@ impl TabStops {
         }
     }
 }
+/// The disk holds data that is not ours (#1209); the service refuses everything.
+const FOREIGN: Error = Error::Storage(StorageError::Service(volume_core::Status::Foreign));
+/// A list refused for these reasons means that there is no usable volume.
+fn unusable(error: StorageError) -> bool {
+    use volume_core::Status as V;
+    matches!(
+        error,
+        StorageError::Service(
+            V::Foreign | V::NoDevice | V::Io | V::Corrupt | V::RemountRefused | V::Quarantined
+        )
+    )
+}
+/// The volume service gave no answer that a list can be read from.
+fn silent(error: StorageError) -> bool {
+    matches!(
+        error,
+        StorageError::Closed
+            | StorageError::Interrupted { .. }
+            | StorageError::Service(volume_core::Status::Unknown)
+    )
+}
 const MENU_ORDER: [usize; 5] = [0, 1, 2, 4, 3];
 /// The controls that need no index or state to find the one from the other.
 const CONTROLS: &[(SemanticId, Focus)] = &[
@@ -356,12 +377,15 @@ pub struct Controller<'a, T> {
     desktop: Option<crate::desktop::Desktop>,
     document: DocumentSession<'a, T>,
     editable: bool,
+    /// The window may never write, whatever the disk says.
+    read_only: bool,
     viewport: Viewport,
     screen: Screen,
     tool: DocumentTool,
     focus: Focus,
     status: Status,
-    /// Ready or ReadOnly: what a cleared search notice returns to.
+    /// Ready, ReadOnly or why the disk cannot be used: what a cleared notice
+    /// returns to.
     idle_status: Status,
     objects: [ListEntry; PER_DOMAIN],
     unfiltered: [ListEntry; PER_DOMAIN],
@@ -424,6 +448,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             desktop: None,
             document,
             editable: mode == EditMode::ReadWrite,
+            read_only: mode != EditMode::ReadWrite,
             viewport,
             screen: Screen::Material,
             tool: DocumentTool::Write,
@@ -554,11 +579,27 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.focus = Focus::Save;
             }
         }
-        self.status = Status::Failed(if self.document.is_uncertain() {
-            Error::Storage(StorageError::Uncertain)
-        } else {
-            error
-        });
+        let restart = matches!(
+            error,
+            Error::Storage(StorageError::Service(
+                volume_core::Status::RemountRefused | volume_core::Status::Quarantined
+            ))
+        );
+        if restart {
+            // The session closes with this answer, so no later one says it.
+            self.idle_status = Status::Failed(error);
+        }
+        let closed = Error::Storage(StorageError::Closed);
+        self.status = match self.idle_status {
+            _ if self.document.is_uncertain() => {
+                Status::Failed(Error::Storage(StorageError::Uncertain))
+            }
+            // A restart would lose this text.
+            _ if self.document.is_dirty() && (restart || error == closed) => Status::Failed(closed),
+            // The session closes after some of these answers: keep the reason.
+            Status::Failed(_) if error == closed => self.idle_status,
+            _ => Status::Failed(error),
+        };
         // A repaint or a local name filter must not revive pre-error metadata.
         self.workspace.detail_needs_refresh = true;
         // Counter exhaustion must never clear outstanding repaint work.
@@ -855,6 +896,20 @@ impl<'a, T: Transport> Controller<'a, T> {
             .list_filtered(self.workspace.filter, &mut objects)
         {
             Ok(count) => {
+                if matches!(self.idle_status, Status::Failed(_)) {
+                    // The volume opened after all.
+                    self.editable = !self.read_only;
+                    self.idle_status = if self.read_only {
+                        Status::ReadOnly
+                    } else {
+                        Status::Ready
+                    };
+                    self.status = self.idle_status;
+                } else if !self.document.is_dirty()
+                    && matches!(self.status, Status::Failed(Error::Storage(e)) if unusable(e))
+                {
+                    self.status = self.idle_status;
+                }
                 self.unfiltered = objects;
                 self.unfiltered_count = count;
                 self.filter_query()?;
@@ -868,8 +923,27 @@ impl<'a, T: Transport> Controller<'a, T> {
                     // The rows may be those of the filter before this one.
                     self.forget_library();
                 }
-                self.list_loaded = false;
-                Err(self.failed(Error::Storage(error)))
+                // What is not shown can also not be opened or deleted.
+                self.forget_rows();
+                let silent = silent(error);
+                let unusable = !self.document.is_dirty() && (silent || unusable(error));
+                let error = self.failed(Error::Storage(error));
+                if unusable {
+                    // Offer nothing that writes, and keep saying why.
+                    self.editable = false;
+                    if !silent {
+                        self.idle_status = Status::Failed(error);
+                    } else if !matches!(self.idle_status, Status::Failed(_)) {
+                        self.idle_status = Status::Failed(Error::Storage(StorageError::Closed));
+                    }
+                    self.status = self.idle_status;
+                }
+                if matches!(self.focus, Focus::Object(_) | Focus::Previous | Focus::Next)
+                    || (self.focus == Focus::New && !self.editable)
+                {
+                    self.focus = Focus::Refresh;
+                }
+                Err(error)
             }
         }
     }
@@ -1016,6 +1090,9 @@ impl<'a, T: Transport> Controller<'a, T> {
             self.focus = Focus::Refresh;
             self.end_press();
         }
+        self.forget_rows();
+    }
+    fn forget_rows(&mut self) {
         self.objects.fill(ListEntry::EMPTY);
         self.object_count = 0;
         self.unfiltered.fill(ListEntry::EMPTY);
@@ -2856,9 +2933,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         } else if self.document.is_dirty() {
             // Further typing cannot make a foreign device writable.
             match self.status {
-                Status::Failed(Error::Storage(StorageError::Service(
-                    volume_core::Status::Foreign,
-                ))) => self.status,
+                Status::Failed(FOREIGN) => self.status,
                 _ => Status::Dirty,
             }
         } else {
@@ -3464,12 +3539,10 @@ impl<'a, T: Transport> Controller<'a, T> {
             if self.sound() {
                 self.status = if self.document.is_dirty() {
                     Status::Dirty
-                } else if self.document.draft().is_some() {
+                } else if self.document.draft().is_some() && self.screen != Screen::Material {
                     Status::Opened
-                } else if self.editable {
-                    Status::Ready
                 } else {
-                    Status::ReadOnly
+                    self.idle_status
                 };
             }
             self.invalidate()?;
