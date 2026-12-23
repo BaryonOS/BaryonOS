@@ -222,11 +222,7 @@ fn accessibility_actions_are_searchable_in_both_languages() {
             d,
             expected("Pointer size · Standard", "Aanwijzergrootte · Standaard"),
         );
-        focus(
-            &mut shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        );
+        focus(&mut shell, d, expected("Theme · Dark", "Thema · Donker"));
         key(&mut shell, d, Enter);
         assert_eq!(shell.settings().theme(), Theme::Light);
         shell.key(event(Enter, KeyAction::Repeat, false), d.0, d.1, d.2);
@@ -262,11 +258,7 @@ fn settings_search_reaches_actual_theme_changes_and_keeps_stable_semantic_ids() 
         assert_eq!(shell.heading(), expected("Display", "Weergave"));
         assert_eq!(shell.query(), "");
         assert_eq!(shell.control_id(shell.focus()), before);
-        focus(
-            &mut shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        );
+        focus(&mut shell, d, expected("Theme · Dark", "Thema · Donker"));
         let dark = render(&shell, d);
         key(&mut shell, d, PhysicalKey::Enter);
         assert_eq!(shell.settings().theme(), Theme::Light);
@@ -310,12 +302,7 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
     for d in DISPLAYS {
         let mut shell = enter(d);
         click(&mut shell, d, expected("Display", "Weergave"));
-        let b = by_label(
-            &shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        )
-        .bounds;
+        let b = by_label(&shell, d, expected("Theme · Dark", "Thema · Donker")).bounds;
         let p = ((b.x + 10) as u32, (b.y + 10) as u32);
         shell.mouse(p, true, true, d.0, d.1, d.2);
         assert_eq!(shell.settings().theme(), Theme::Dark);
@@ -326,11 +313,7 @@ fn pointer_activation_requires_matching_release_and_keyboard_focus_is_visible() 
         shell.cancel_pointer();
         shell.mouse(p, false, false, d.0, d.1, d.2);
         assert_eq!(shell.settings().theme(), Theme::Dark);
-        click(
-            &mut shell,
-            d,
-            expected("Settings · Dark", "Instellingen · Donker"),
-        );
+        click(&mut shell, d, expected("Theme · Dark", "Thema · Donker"));
         assert_eq!(shell.settings().theme(), Theme::Light);
         assert!(!shell.settings().focus_visible());
         let pointer = render(&shell, d);
