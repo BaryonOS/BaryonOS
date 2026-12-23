@@ -236,7 +236,7 @@ jobs:
         timeout-minutes: 12
         env:
           # The cases with a refused disk or no volume join after #1734: without KVM they do not power off.
-          CASES: one copy-last data-over-store ${{ !contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && 'other-first other-last separate' || '' }}
+          CASES: one other-first other-last copy-last data-over-store separate
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
