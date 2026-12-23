@@ -137,9 +137,15 @@ release acceptance retain their separate evidence requirements.
   project that is not open are not. A damaged project has an empty name.
 - The service makes the search index from the text at every save: each word
   once, in lower case. The two therefore always belong together. If the project
-  only fits without the index, the service stores a marker in its place and a
-  search reads the text. The index therefore never makes a save fail. A search
-  takes one whole word in any case.
+  only fits without the index, the service stores a marker in its place. The
+  index therefore never makes a save fail.
+- A search from Files names one project and finds any piece of its stored text
+  in upper or lower case. It compares one character at a time in lower case, so
+  “GRÖSSE” does not find “Größe”. The search in ordinary documents and in names
+  ignores case only for A to Z. The service reads the text for it
+  and answers only yes or no. It does not use the index, which holds whole
+  words only. Another project can stay open, and its unsaved text is not
+  searched. The index remains for a reader that may search but not read.
 - [`byuf-client`](../../sdk/byuf-client/src/lib.rs) is the side of Files. It has
   no cryptography, keys or allocation. When the service has ended or was never
   there, every call returns `Gone` and Files keeps its own list. A change
@@ -154,16 +160,18 @@ release acceptance retain their separate evidence requirements.
   save runs in steps, so the window stays responsive. Until the text is with
   the service it can be cancelled. When the service has ended, the list says
   that protected files are unavailable, unsaved text stays open, and documents
-  keep working. Groups and search in the text are not available for
-  protected files yet. The name keeps its suffix and has at most 27 bytes
+  keep working. A search shows the protected files whose name or text matches.
+  When a damaged file could not be searched, Files says so. Groups are not
+  available for protected files yet. The name keeps its suffix and has at most 27 bytes
   before it.
   The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
   drives the real app by keyboard: make, save, cold start, reopen and change,
   a damaged file beside a healthy one, a damaged key state, and a service
   that ends during a save.
   It also renames a file, checks the message for a name that is too long, and
-  finds no typed name on the disk. It shows an older version and checks that a
-  restore without the shell is refused and leaves the disk unchanged.
+  finds no typed name on the disk. It answers the questions of the shell: a
+  refusal leaves the disk unchanged, and an allowance restores an older version,
+  recovers a damaged file or exports a copy.
 - The [name of a project](../decisions/ADR-BYUF-PROJECT-NAMES-20261222.md) is
   an encrypted record of the project itself, kind `0x1004`. The volume only has
   `protected-<object>.byuf`. The number of projects, their sizes and their times
@@ -172,9 +180,16 @@ release acceptance retain their separate evidence requirements.
   the user. It tells the shell what it knows itself and never waits for it. Files
   reads the outcome with its own request. The rules are in the
   [project service decision](../decisions/ADR-BYUF-PROJECT-SERVICE-20261222.md)
-  under Confirmation, and host tests cover those that the service enforces. No
-  profile connects the shell yet, so all three are refused in every image, and
-  Files says so.
+  under Confirmation. Host tests cover the rules of the service and of the
+  [page in the shell](../../sdk/examples/window-session/src/question.rs). Only
+  the test profiles have the service and this link. In another image Files shows no protected files.
+  A native test disturbs the questions: full endpoints, an answer to another
+  question, a setting that changes meanwhile, and the end of the shell or the
+  service. None of these gave a permission. The shell removes the question of a
+  service that is silent for 25 seconds. After three questions in a row without a
+  yes it refuses for five minutes without asking, and Files says that the user
+  can try again in a few minutes. When the service has closed its
+  handle for a new shell, the shell still starts, and every question is refused.
 - Files offers a recovery when the user opens a damaged file. The question names
   the newest older version. If that one is damaged too, a new question names the
   one before it. Without a yes the file stays closed and unchanged. The service
