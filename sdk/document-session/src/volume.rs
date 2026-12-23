@@ -901,6 +901,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
     fn stage(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         self.available()?;
         self.idle()?;
+        self.read_stored(object, expected)
+    }
+
+    fn read_stored(&mut self, object: u64, expected: Option<u64>) -> Result<Stat, Error> {
         let stat = self.session.stat(object)?;
         if expected.is_some_and(|revision| stat.revision != revision) {
             return Err(Error::Conflict);
@@ -942,6 +946,81 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         self.buffers.draft[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.buffers.original[..stat.length].copy_from_slice(&self.buffers.staging[..stat.length]);
         self.place(object, stat, stat.length);
+    }
+
+    /// Replace the draft with the stored version of the same document, but only
+    /// when `accept` takes its bytes. Otherwise, and after an error, the draft
+    /// stays with its old revision and its conflict.
+    pub fn read_new<A, R>(
+        &mut self,
+        accept: impl FnOnce(&[u8]) -> Result<A, R>,
+    ) -> Result<Result<A, R>, Error> {
+        let object = self.loaded.ok_or(Error::NotLoaded)?.object;
+        #[cfg(feature = "projects")]
+        if self.routes(object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stat = self.stage(object, None)?;
+        let accepted = accept(&self.buffers.staging[..stat.length]);
+        if accepted.is_ok() {
+            self.place_staged(object, &stat);
+        }
+        Ok(accepted)
+    }
+
+    /// Go on over a new endpoint pair. The draft stays, and so does the unknown
+    /// result of its last save, until `settle`.
+    pub fn reconnect(&mut self, session: VolumeSession<T>) {
+        let _ = self.close();
+        self.session = session;
+        self.forget_history();
+        self.uncertain &= self.loaded.is_some();
+    }
+
+    /// Read the stored document again and compare it with the draft. After
+    /// `Ok` the draft is clean when these bytes are stored, under the name that
+    /// the draft gave them if it changed the name, and dirty when the
+    /// loaded revision is still the stored one. Any other content is a
+    /// Conflict. Writes nothing and never changes the draft. Only for the lost
+    /// result of a save: it says nothing about a lost delete or restore.
+    pub fn settle(&mut self) -> Result<(), Error> {
+        self.idle()?;
+        let loaded = self.loaded.ok_or(Error::NotLoaded)?;
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Err(Error::InvalidRequest);
+        }
+        let stored = match self.read_stored(loaded.object, None) {
+            // The draft fits, so this is not the draft.
+            Err(Error::ContentTooLarge) => None,
+            stat => Some(stat?),
+        };
+        self.uncertain = false;
+        match stored {
+            Some(stat)
+                if self.buffers.staging[..stat.length] == self.buffers.draft[..loaded.length]
+                    && (!self.renamed()
+                        || stat.name[..stat.name_length] == loaded.name[..loaded.name_length]) =>
+            {
+                self.buffers.original.copy_from_slice(self.buffers.draft);
+                self.place(loaded.object, &stat, stat.length);
+                Ok(())
+            }
+            // The volume can issue a revision twice: after a restart from its
+            // older table copy, or on a new volume. The bytes decide.
+            Some(stat)
+                if stat.revision == loaded.revision
+                    && self.buffers.staging[..stat.length]
+                        == self.buffers.original[..loaded.original_length] =>
+            {
+                self.conflict = false;
+                Ok(())
+            }
+            _ => {
+                self.conflict = true;
+                Err(Error::Conflict)
+            }
+        }
     }
 
     /// Read the version that another writer stored while the draft stays as it
