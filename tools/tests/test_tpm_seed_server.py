@@ -24,6 +24,7 @@ control.listen()
 client, _ = command.accept()
 peer, _ = control.accept()
 assert struct.unpack(">I", peer.recv(4)) == (3,)
+time.sleep(float(os.environ.get("SILENT", 0)))
 peer.sendall(bytes(4))
 """
 
@@ -78,6 +79,17 @@ class SeedServerTests(TestCase):
             with self.server(0):
                 raise ValueError("from the caller")
 
+
+    def test_a_missing_reply_names_the_command_or_the_shutdown(self):
+        with mock.patch.object(tpm_seed, "REPLY_SECONDS", 0.3):
+            with self.assertRaisesRegex(TimeoutError, "no reply to NV_Read in 0.3 s"):
+                with self.server(0) as tpm:
+                    tpm.cmd("NV_Read")
+            self.started.clear()
+            with mock.patch.dict(os.environ, {"SILENT": "60"}), \
+                    self.assertRaisesRegex(TimeoutError, "did not accept its shutdown in 0.3 s"):
+                with self.server(0):
+                    pass
 
 if __name__ == "__main__":
     main()
