@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "24503a62924f8157f15dfbb343cfaf8841c7c2d3",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/restart-limit-model",
+  "task": "Check the restart limit together with the update decision in one bounded state space",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A host test now runs the restart count and the update decision of the loader together over every reachable state of a bounded model, with power cuts between writes and a ready or faulty TPM. The skip and restore loop of the loader is a model in the test; a native QEMU case with an enrolled software TPM covers the path of four failed starts to the recovery slot. A physical reset and the watchdog need their own evidence. No criterion or acceptance requirement changes."
+}

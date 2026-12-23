@@ -434,8 +434,7 @@ mod tests {
             let r = target(Key::Device);
             assert!(
                 r.width
-                    >= Font::new(Size::Small, Weight::Regular, s == 2)
-                        .measure(UI.system_keyboard)
+                    >= Font::new(Size::Small, Weight::Regular, s == 2).measure(UI.system_keyboard)
                         + 10 * s
             );
             if UI.language_tag == "en" {
