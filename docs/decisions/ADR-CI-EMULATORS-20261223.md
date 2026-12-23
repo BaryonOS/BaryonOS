@@ -56,8 +56,11 @@ that is thrown away after the job.
 - The build is for Ubuntu 24.04 and the action refuses another system. `b04-secure-boot-test` runs on
   26.04 with QEMU 10.2.1 and needs its own build before it can change over.
 - The machine type stays `pc-q35-8.2`. QEMU 11.2 calls that type deprecated, so it changes separately.
-- The chosen build has run only the scale-2 window gate; the twelve jobs above used the default build.
-  Each gate is tried again with the chosen build when it changes over.
+- The twelve jobs above used the default build. The chosen build has run the scale-2 window gate,
+  `native-rtc`, `b03-signed-desktop`, `b03-product-boot` and `b03-native-update`
+  ([51372499964](https://github.com/BaryonOS/BaryonOS/actions/runs/51372499964),
+  [51372506623](https://github.com/BaryonOS/BaryonOS/actions/runs/51372506623)). Every other gate is
+  tried again with it when it changes over.
 - A result with one emulator is no evidence for the other. A real difference is a finding to solve.
 
 **Rollback:** leaving out the input `emulators` brings the packages back, for each gate on its own.
