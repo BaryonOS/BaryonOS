@@ -118,7 +118,12 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     if s.processes[slot].status != Status::Dead {
         return Err(-9);
     }
-    if let Err(code) = life.attempts.permit(record().all, s.ticks) {
+    // The start of the next Key Service ends that wait, so its slot never waits.
+    #[cfg(feature = "keyring-lock-core")]
+    let locked = system::lock_asked() && !system::lock_reserved(slot);
+    #[cfg(not(feature = "keyring-lock-core"))]
+    let locked = false;
+    if let Err(code) = life.attempts.permit_service(record().all, s.ticks, locked) {
         if code == -7 {
             print_number(b"SERVICE:LIMIT:", slot as u64);
         }

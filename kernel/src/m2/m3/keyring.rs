@@ -594,8 +594,9 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             // and tears down the Key Service atomically. NET must not publish
             // a new ticket between that teardown and init's subsequent exit,
             // and nobody may keep the broker busy while LOCK waits for it.
-            // shortcut: NET gets no bytes while the session stays locked either;
-            // give the final LOCK its own mark before a locked session needs NET.
+            // shortcut: NET gets no bytes while the session stays locked either,
+            // and its replacement waits (window_services.rs); give the final LOCK
+            // its own mark before a locked session needs NET.
             #[cfg(feature = "keyring-lock-core")]
             if super::system::lock_asked() {
                 return Err(-8);

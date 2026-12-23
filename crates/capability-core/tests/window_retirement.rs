@@ -267,6 +267,24 @@ fn a_failing_service_gets_three_delayed_replacements_until_it_was_quiet() {
 }
 
 #[test]
+fn a_lock_costs_a_service_no_attempt() {
+    let (mut service, mut all) = (Attempts::NEW, Attempts::NEW);
+    // Init asks all the time during a long lock; nothing is recorded.
+    for now in 0..1_000 {
+        assert_eq!(service.permit_service(all, now, true), Err(-8));
+    }
+    // All attempts are still there after it.
+    for now in [1_000, 1_100, 1_300] {
+        assert_eq!(service.permit_service(all, now, false), Ok(()));
+        service.record(now);
+        all.record(now);
+    }
+    // Past the limit init must hear -8 during a lock too: -7 would be final.
+    assert_eq!(service.permit_service(all, 1_301, true), Err(-8));
+    assert_eq!(service.permit_service(all, 1_301, false), Err(-7));
+}
+
+#[test]
 fn all_services_together_get_seven_replacements() {
     let mut all = Attempts::NEW;
     for now in 0..u64::from(Attempts::MAX_TOTAL) {

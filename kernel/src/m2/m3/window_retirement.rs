@@ -47,6 +47,15 @@ impl Attempts {
         }
         Ok(())
     }
+    /// `permit` for a service of the table. -8 while `locked`: the kernel then
+    /// gives nobody random data, so a new process would only end and use up an
+    /// attempt, and after three of those the service would stay off.
+    pub fn permit_service(self, all: Self, now: u64, locked: bool) -> Result<(), i64> {
+        if locked {
+            return Err(-8);
+        }
+        self.permit(all, now)
+    }
 }
 #[derive(Clone, Copy)]
 pub struct Authority<const N: usize = 2> {

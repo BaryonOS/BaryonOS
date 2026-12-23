@@ -206,6 +206,10 @@ and the ADR text exists.
   request of a process with -8. The wait for an idle broker is therefore
   bounded by the deadline and the lease of one request, and no client can
   prolong it. A caller that gives up leaves entropy refused, which fails closed.
+  The network service ends when it gets no random data. During that time the
+  kernel refuses its replacement with -8 and counts no attempt; init asks again,
+  and the replacement starts after the next Key Service. That replacement counts,
+  so a lock can use one of the three attempts within ten minutes.
 - **Repeatable** (23 December 2026; before that, a second LOCK returned -14).
   LOCK also succeeds while LOCKED, and after an instance that ended on its own
   in a profile that survives such an end. There is no instance to end then, but
