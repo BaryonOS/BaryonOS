@@ -161,7 +161,7 @@ pub(in crate::m2::m3) fn call(state: &State, slot: usize, args: [u64; 6]) -> i64
                 for (bytes, plan) in reply.chunks(BLOCK).zip(plans.iter().flatten()) {
                     let mut block = Zeroizing::new([0; BLOCK]);
                     block[..bytes.len()].copy_from_slice(bytes);
-                    m4::write_plan(plan, &block);
+                    m4::write_plan(plan, &block[..]);
                 }
                 Ok(())
             }

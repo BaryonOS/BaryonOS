@@ -175,7 +175,9 @@ fn documents() -> Documents<link::Volume> {
         EXCHANGE_TICKS,
     ));
     Documents::new(
-        volume_core::client::Client::new(volume, support::word(664), 1),
+        // Protected projects number their requests on this link from 1. A late answer
+        // to one of those can never pass for an answer to one of these.
+        volume_core::client::Client::new(volume, support::word(664), 1 << 32),
         core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
             0 => 0,
             place @ 1..=8 => 1 << (place - 1),

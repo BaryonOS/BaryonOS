@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "68e98590f20424c063d568091847d26b33a7ca15",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/storage-answer",
+  "task": "Storage service (#1734): without a right to a disk the service answers every request at once instead of falling silent, so Files names the reason and the desktop powers off on a slow computer",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. When the disk was refused, the storage service answered nothing. Files stayed empty for about a minute on a slow computer and the first request to power off was cancelled. The evidence is from QEMU with disposable disks; no criterion is complete because of it."
+}
