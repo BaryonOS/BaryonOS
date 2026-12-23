@@ -512,3 +512,103 @@ fn aborted_exchange_yields_the_remaining_flushes_and_no_reply() {
     assert_eq!(flushed(&mut exchange), [SRK + 1, SRK + 2]);
     assert_eq!(exchange.outcome(), Err(None));
 }
+
+/// Only these answers name a handle; a lock in the meantime changes nothing.
+#[test]
+fn a_command_that_loads_is_known_until_its_answer() {
+    let mut exchange = Exchange::new(Op::Unseal);
+    for handle in SRK..SRK + 3 {
+        assert!(exchange.loading());
+        let name = name(1)[2..].try_into().unwrap();
+        let handle = obj(handle);
+        exchange
+            .accept(Answer::Decoded(Response::Object { handle, name }))
+            .unwrap();
+    }
+    assert!(exchange.loading());
+    exchange.discard();
+    assert!(exchange.loading());
+    let mut exchange = loaded_exchange();
+    assert!(!exchange.loading());
+    exchange.abort();
+    assert!(!exchange.loading() && !exchange.leaked());
+}
+
+#[test]
+fn a_program_that_used_its_repetitions_leaves_those_of_the_flushes() {
+    let mut exchange = loaded_exchange();
+    // A hundred repetitions, and then the outcome of the program.
+    for _ in 0..101 {
+        exchange.accept(Answer::Refused(0x922)).unwrap();
+    }
+    // The first flush.
+    exchange.accept(Answer::Refused(0x922)).unwrap();
+    assert!(!exchange.leaked());
+    assert_eq!(flushed(&mut exchange).len(), 4);
+    assert!(!exchange.leaked());
+}
+
+#[test]
+fn what_cannot_be_flushed_is_a_leak() {
+    let wrong = || Answer::Decoded(Response::Counter(0));
+    // The answer to CreatePrimary, unusable: its handle is unknown.
+    let mut exchange = Exchange::new(Op::Seal);
+    assert_eq!(exchange.accept(wrong()), Err(Error::Protocol));
+    assert!(exchange.leaked());
+    // The answer to a policy command names no handle.
+    let mut exchange = loaded_exchange();
+    assert_eq!(exchange.accept(wrong()), Err(Error::Protocol));
+    assert!(!exchange.leaked());
+    // The answer to a flush, unusable.
+    assert_eq!(exchange.accept(wrong()), Err(Error::Protocol));
+    assert!(exchange.leaked());
+    // A refused CreatePrimary loaded nothing.
+    let mut exchange = Exchange::new(Op::Seal);
+    exchange.accept(Answer::Refused(0x902)).unwrap();
+    assert!(!exchange.leaked());
+
+    // A flush that the TPM refuses: at once, or after every repetition.
+    for (rc, answers, leaked) in [
+        (0x18b, 1, false),
+        (0x1cb, 1, false),
+        (0x101, 1, true),
+        (0x920, 101, true),
+        (0x922, 101, true),
+    ] {
+        let mut exchange = loaded_exchange();
+        exchange.abort();
+        for _ in 0..answers {
+            assert!(!exchange.leaked());
+            exchange.accept(Answer::Refused(rc)).unwrap();
+        }
+        assert_eq!(exchange.leaked(), leaked, "{rc:#x}");
+        assert_eq!(flushed(&mut exchange), [SRK, SRK + 1, SRK + 2], "{rc:#x}");
+    }
+}
+
+#[test]
+fn a_refused_flush_leaves_the_result_of_the_program() {
+    let mut exchange = Exchange::new(Op::EpochAdvance);
+    for handle in [SRK, SRK + 1] {
+        let name = name(1)[2..].try_into().unwrap();
+        let handle = obj(handle);
+        exchange
+            .accept(Answer::Decoded(Response::Object { handle, name }))
+            .unwrap();
+    }
+    let session = Response::Session {
+        handle: session(),
+        nonce_tpm: [0; DIGEST],
+    };
+    for response in [session, Response::Empty, Response::Empty, Response::Empty] {
+        exchange.accept(Answer::Decoded(response)).unwrap();
+    }
+    assert_eq!(
+        exchange.outcome(),
+        Err(None),
+        "the objects are still loaded"
+    );
+    exchange.accept(Answer::Refused(0x1cb)).unwrap();
+    assert_eq!(flushed(&mut exchange), [SRK + 1]);
+    assert_eq!(exchange.outcome(), Ok(&[][..]));
+}
