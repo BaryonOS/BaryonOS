@@ -8,8 +8,8 @@ use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
 use crate::session::{
-    Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthRequest, BrokerReply,
-    Error as FlowError, Phase, SessionFlow, UnavailableBroker, MAX_PASSWORD_BYTES,
+    Account, AccountId, AuthBroker, AuthFailure, AuthMethod, AuthPurpose, AuthRequest, BrokerReply,
+    Error as FlowError, Phase, SessionFlow, SessionIdentity, UnavailableBroker, MAX_PASSWORD_BYTES,
 };
 use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
@@ -989,11 +989,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// False for the password field and Sign in while the service makes the
-    /// user wait and after the flow ended.
+    /// user wait, while a request runs and after the flow ended.
     pub fn enabled(&self, index: usize) -> bool {
         self.page != Page::Auth
             || index > 1
-            || (self.flow.retry_policy().is_none() && self.flow.phase() != Phase::Unavailable)
+            || (self.flow.retry_policy().is_none()
+                && !matches!(
+                    self.flow.phase(),
+                    Phase::Authenticating | Phase::SessionStarting | Phase::Unavailable
+                ))
     }
     /// Whether the notice is the lockout time, which changes every second.
     pub(crate) fn counting_down(&self) -> bool {
@@ -1266,48 +1270,60 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         true
     }
     pub fn lock(&mut self) {
+        self.broker.lock();
         let _ = self.flow.lock();
         self.open(Page::Lock);
     }
-    /// Opens the session once the compositor has complete app frames: the
-    /// guest fixture directly, a local account only through the broker.
+    /// Leaves the account. A request that still runs, or an open session, is
+    /// also closed at the service.
+    fn withdraw(&mut self) {
+        if self.flow.pending_request().is_some()
+            || matches!(
+                self.flow.identity(),
+                Some(SessionIdentity::Authenticated(_))
+            )
+        {
+            self.broker.lock();
+        }
+        let _ = self.flow.cancel();
+    }
+    /// Uncovers the desktop once the compositor has complete app frames: the
+    /// guest fixture directly, a local account only when its session is open.
     pub fn finish_unlock(&mut self) -> bool {
         if self.page != Page::Unlocking {
             return false;
         }
-        let local = self.local_account().is_some();
-        let result = if local {
-            self.flow.activate_at(&mut self.broker, self.now_ms)
-        } else {
-            self.flow.activate_guest()
-        };
-        match result {
-            Ok(()) => {
-                self.open(Page::Desktop);
-                true
+        if self.local_account().is_some() {
+            if self.flow.phase() != Phase::Desktop {
+                return false;
             }
-            Err(error) if local => {
-                self.open(Page::Auth);
-                self.show_failure(error);
-                false
-            }
-            Err(_) => {
-                self.open(Page::Lock);
-                false
-            }
+        } else if self.flow.activate_guest().is_err() {
+            self.open(Page::Lock);
+            return false;
         }
+        self.open(Page::Desktop);
+        true
     }
     /// Delivers the trusted adapter's reply to the pending sign-in. Returns
     /// whether the shell changed; a stale reply is ignored.
     pub fn broker_reply(&mut self, reply: BrokerReply) -> bool {
-        match self.flow.apply_reply_at(reply, self.now_ms) {
+        let mut result = self.flow.apply_reply_at(reply, self.now_ms);
+        if result.is_ok() && self.flow.phase() == Phase::SessionStarting {
+            // A ticket runs out, so it is used in the turn it arrives.
+            result = self.flow.activate_at(&mut self.broker, self.now_ms);
+        }
+        match result {
             Ok(()) => {
-                // The ticket is used by finish_unlock once frames are complete.
-                self.open(Page::Unlocking);
+                if self.page != Page::Unlocking {
+                    self.open(Page::Unlocking);
+                }
                 true
             }
             Err(FlowError::StaleReply) => false,
             Err(error) => {
+                if self.page == Page::Unlocking {
+                    self.open(Page::Auth);
+                }
                 self.show_failure(error);
                 true
             }
@@ -1322,7 +1338,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.now_ms = now_ms;
         }
         if let Err(error) = result {
-            if self.page == Page::Unlocking && self.local_account().is_some() {
+            if self.page == Page::Unlocking {
                 self.open(Page::Auth);
             }
             self.show_failure(error);
@@ -1913,8 +1929,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         match action {
             0 => self.open(Page::Desktop),
             1 => {
-                let _ = self.flow.cancel();
-                self.open(Page::Users);
+                // A lock leads back to the account that was chosen.
+                if self.page == Page::Lock
+                    && self.local_account().is_some()
+                    && self.flow.unlock().is_ok()
+                {
+                    self.open(Page::Auth);
+                } else {
+                    self.withdraw();
+                    self.open(Page::Users);
+                }
             }
             2 | 3 => {
                 let account = if action == 2 {
@@ -1961,7 +1985,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             17 => self.back(),
             18 => self.open(Page::Users),
             19 => self.create(),
-            22 if self.flow.retry_policy().is_none() => self.submit(),
+            22 if self.enabled(1) => self.submit(),
             30..=32 => {
                 let profile = self.accounts.get(usize::from(action - 30)).copied();
                 if let Some(profile) = profile {
@@ -2210,7 +2234,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         if key.key == PhysicalKey::Escape {
             match self.page {
                 Page::Users | Page::Auth => {
-                    let _ = self.flow.cancel();
+                    // The person of a locked session stays chosen.
+                    if self.flow.context().purpose() == AuthPurpose::Login {
+                        self.withdraw();
+                    }
                     self.lock();
                 }
                 // Apps may never deliver a complete frame; Escape must cancel.
@@ -3526,6 +3553,10 @@ mod profile_input_tests {
         refuse: Option<AuthFailure>,
         /// Refuses a granted ticket; without it no test may reach activation.
         refuse_ticket: Option<AuthFailure>,
+        /// Activation only sends, so a ticket is never refused at once.
+        waits: bool,
+        activations: usize,
+        locks: usize,
     }
 
     impl AuthBroker for PendingBroker {
@@ -3540,9 +3571,21 @@ mod profile_input_tests {
         }
 
         fn activate(&mut self, _: AuthRequest, _: &BrokerTicket) -> Result<(), AuthFailure> {
+            self.activations += 1;
+            if self.waits {
+                return Ok(());
+            }
             Err(self
                 .refuse_ticket
                 .expect("a pending request cannot grant access"))
+        }
+
+        fn activate_waits(&self) -> bool {
+            self.waits
+        }
+
+        fn lock(&mut self) {
+            self.locks += 1;
         }
     }
 
@@ -3749,7 +3792,15 @@ mod profile_input_tests {
                 assert_eq!(shell.page(), Page::Auth, "{failure:?}");
                 assert_eq!(shell.notice(), text, "{failure:?}");
                 assert_eq!(shell.focus(), focus, "{failure:?}");
-                assert!(shell.enabled(0) && shell.enabled(1), "{failure:?}");
+                let ends = !at_once
+                    && matches!(
+                        failure,
+                        AuthFailure::Unavailable
+                            | AuthFailure::HardwareUnavailable
+                            | AuthFailure::HardwareRemoved
+                    );
+                assert_eq!(shell.flow.phase() == Phase::Unavailable, ends);
+                assert_eq!(shell.enabled(0) && shell.enabled(1), !ends, "{failure:?}");
                 assert_eq!(shell.flow.password_len(), 0, "{failure:?}");
                 assert!(shell.auth_request().is_none() && shell.flow.identity().is_none());
             }
@@ -3834,30 +3885,151 @@ mod profile_input_tests {
         }
     }
 
+    fn ticket() -> BrokerTicket {
+        BrokerTicket::from_broker([1; 32]).unwrap()
+    }
+
+    /// A shell whose activation was sent and waits for its outcome.
+    fn opening() -> (Shell<PendingBroker>, AuthRequest) {
+        let mut shell = entry();
+        shell.broker.waits = true;
+        let request = submit_with_button(&mut shell);
+        assert!(!shell.enabled(0) && !shell.enabled(1));
+        assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+        // The ticket is used in the turn it arrives, before any frame.
+        assert_eq!(shell.broker.activations, 1);
+        assert_eq!(shell.page(), Page::Unlocking);
+        (shell, request)
+    }
+
     #[test]
     fn a_granted_ticket_that_fails_returns_to_entry() {
-        for expired in [false, true] {
-            let mut shell = entry();
-            shell.broker.refuse_ticket = Some(AuthFailure::ServiceFailure);
-            let request = submit_with_button(&mut shell);
-            assert!(shell.broker_reply(BrokerReply::granted(
-                request,
-                BrokerTicket::from_broker([1; 32]).unwrap(),
-            )));
-            assert_eq!(shell.page(), Page::Unlocking);
-            let text = if expired {
-                assert!(shell.advance_time(request.deadline_ms()));
-                UI.sign_in_timeout
+        for scenario in 0..3 {
+            let (mut shell, text) = if scenario == 0 {
+                let mut shell = entry();
+                shell.broker.refuse_ticket = Some(AuthFailure::ServiceFailure);
+                let request = submit_with_button(&mut shell);
+                assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+                (shell, UI.sign_in_failed)
             } else {
+                let (mut shell, request) = opening();
                 assert!(!shell.finish_unlock());
-                UI.sign_in_failed
+                if scenario == 1 {
+                    let reply = BrokerReply::denied(request, AuthFailure::ServiceFailure);
+                    assert!(shell.broker_reply(reply));
+                    (shell, UI.sign_in_failed)
+                } else {
+                    assert!(!shell.advance_time(AUTH_TIMEOUT_MS - 1));
+                    assert!(shell.advance_time(AUTH_TIMEOUT_MS));
+                    assert!(!shell.broker_reply(BrokerReply::opened(request)));
+                    (shell, UI.sign_in_timeout)
+                }
             };
             assert_eq!((shell.page(), shell.notice()), (Page::Auth, text));
-            assert_eq!((shell.focus(), shell.flow.password_len()), (0, 0));
+            // An immediate refusal never left the page, so Sign in keeps focus.
+            assert_eq!(shell.focus(), usize::from(scenario == 0));
+            assert_eq!(shell.flow.password_len(), 0);
             assert!(shell.enabled(0) && shell.enabled(1));
-            assert!(shell.flow.identity().is_none());
+            assert!(shell.flow.identity().is_none() && !shell.finish_unlock());
             assert_eq!(shell.broker.attempts, 1);
         }
+    }
+
+    #[test]
+    fn the_desktop_waits_for_the_opened_reply_and_for_the_frames() {
+        let (mut shell, request) = opening();
+        for _ in 0..3 {
+            assert!(!shell.finish_unlock());
+            assert_eq!(shell.page(), Page::Unlocking);
+        }
+        assert!(shell.flow.identity().is_none());
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert_eq!(shell.page(), Page::Unlocking);
+        assert!(shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Desktop);
+        assert!(!shell.broker_reply(BrokerReply::opened(request)));
+
+        // A second ticket, and a session that opens without one, stay locked.
+        let (mut shell, request) = opening();
+        assert!(shell.broker_reply(BrokerReply::granted(request, ticket())));
+        assert_eq!(
+            (shell.page(), shell.notice()),
+            (Page::Auth, UI.sign_in_failed)
+        );
+        let mut shell = entry();
+        let request = submit_with_button(&mut shell);
+        assert!(shell.broker_reply(BrokerReply::opened(request)));
+        assert_eq!(
+            (shell.page(), shell.notice()),
+            (Page::Auth, UI.sign_in_failed)
+        );
+        assert!(!shell.finish_unlock());
+    }
+
+    #[test]
+    fn leaving_a_running_request_locks_the_service_and_ignores_its_reply() {
+        let escape = |shell: &mut Shell<PendingBroker>| {
+            type_key(shell, PhysicalKey::Escape, KeyboardModifiers::default())
+        };
+        for activating in [false, true] {
+            for action in 0..3 {
+                let (mut shell, request) = if activating {
+                    opening()
+                } else {
+                    let mut shell = entry();
+                    let request = submit_with_button(&mut shell);
+                    (shell, request)
+                };
+                assert_eq!(shell.broker.locks, 0);
+                match action {
+                    0 => shell.lock(),
+                    1 => escape(&mut shell),
+                    _ => {
+                        shell.activate(1);
+                    }
+                }
+                assert!(shell.broker.locks > 0, "{activating} {action}");
+                let page = shell.page();
+                assert!(matches!(page, Page::Lock | Page::Users));
+                for reply in [
+                    BrokerReply::opened(request),
+                    BrokerReply::granted(request, ticket()),
+                ] {
+                    assert!(!shell.broker_reply(reply));
+                }
+                assert_eq!(shell.page(), page);
+                assert!(shell.flow.identity().is_none() && !shell.finish_unlock());
+            }
+        }
+        // Nothing runs, so there is nothing to withdraw.
+        let mut shell = entry();
+        shell.activate(1);
+        assert_eq!(shell.broker.locks, 0);
+    }
+
+    #[test]
+    fn a_locked_session_returns_to_its_own_entry() {
+        let (mut shell, request) = opening();
+        shell.broker_reply(BrokerReply::opened(request));
+        assert!(shell.finish_unlock());
+        shell.lock();
+        assert_eq!(shell.broker.locks, 1);
+        let none = KeyboardModifiers::default();
+        for _ in 0..2 {
+            type_key(&mut shell, PhysicalKey::Enter, none);
+            assert_eq!(shell.page(), Page::Auth);
+            assert_eq!(shell.held_secret_bytes(), 0);
+            assert_eq!(shell.flow.context().purpose(), AuthPurpose::Unlock);
+            type_key(&mut shell, PhysicalKey::Escape, none);
+            assert_eq!(shell.page(), Page::Lock);
+        }
+        // An open session that is left for another account is locked too.
+        let (mut shell, request) = opening();
+        shell.broker_reply(BrokerReply::opened(request));
+        assert!(shell.finish_unlock());
+        shell.activate(1);
+        assert_eq!((shell.page(), shell.broker.locks), (Page::Users, 1));
+        assert_eq!(shell.flow.context().purpose(), AuthPurpose::Login);
     }
 
     #[test]

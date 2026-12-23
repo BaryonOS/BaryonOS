@@ -119,7 +119,7 @@ pub enum Phase {
     SessionStarting,
     Desktop,
     Locked,
-    /// Terminal fail-closed state if a generation or request counter is spent.
+    /// Terminal fail-closed state; `last_failure` keeps the reason if there is one.
     Unavailable,
 }
 
@@ -215,20 +215,33 @@ impl Drop for BrokerTicket {
 /// Never decode an untrusted application's claim into this type.
 pub struct BrokerReply {
     request: AuthRequest,
-    outcome: Result<BrokerTicket, AuthFailure>,
+    outcome: Outcome,
+}
+enum Outcome {
+    Granted(BrokerTicket),
+    Opened,
+    Failed(AuthFailure),
 }
 impl BrokerReply {
     pub fn granted(request: AuthRequest, ticket: BrokerTicket) -> Self {
         Self {
             request,
-            outcome: Ok(ticket),
+            outcome: Outcome::Granted(ticket),
+        }
+    }
+
+    /// The session of `request` is open; only for a broker whose activation waits.
+    pub fn opened(request: AuthRequest) -> Self {
+        Self {
+            request,
+            outcome: Outcome::Opened,
         }
     }
 
     pub fn denied(request: AuthRequest, failure: AuthFailure) -> Self {
         Self {
             request,
-            outcome: Err(failure),
+            outcome: Outcome::Failed(failure),
         }
     }
 }
@@ -245,6 +258,20 @@ pub trait AuthBroker {
     fn method_available(&self, account: AccountId, method: AuthMethod) -> bool;
     fn begin(&mut self, request: AuthRequest, password: &[u8]) -> Result<(), AuthFailure>;
     fn activate(&mut self, request: AuthRequest, ticket: &BrokerTicket) -> Result<(), AuthFailure>;
+    /// True when `activate` only sends and the outcome arrives as a reply to
+    /// the same request: [`BrokerReply::opened`] or a failure.
+    fn activate_waits(&self) -> bool {
+        false
+    }
+    /// Sends a request for the accounts; the answer goes to the shell.
+    /// `Unavailable` means that this broker has no list at all. Report a
+    /// service that does not answer now as any other failure.
+    fn list_accounts(&mut self) -> Result<(), AuthFailure> {
+        Err(AuthFailure::Unavailable)
+    }
+    /// The person locked, or left a request or an activation that still runs.
+    /// Send the lock and return; the screen does not wait for it.
+    fn lock(&mut self) {}
 }
 
 /// Safe native default until a real authenticated service adapter exists.
@@ -302,6 +329,8 @@ pub struct SessionFlow {
     epoch: u64,
     next_request: u64,
     pending: Option<AuthRequest>,
+    /// Limit of an activation that was sent; replaces the one of `pending`.
+    opening_until_ms: Option<u64>,
     ticket: Option<BrokerTicket>,
     identity: Option<SessionIdentity>,
     last_failure: Option<AuthFailure>,
@@ -335,6 +364,7 @@ impl SessionFlow {
             epoch: 1,
             next_request: 1,
             pending: None,
+            opening_until_ms: None,
             ticket: None,
             identity: None,
             last_failure: None,
@@ -364,6 +394,9 @@ impl SessionFlow {
     }
     pub const fn last_failure(&self) -> Option<AuthFailure> {
         self.last_failure
+    }
+    pub const fn context(&self) -> AuthContext {
+        self.context
     }
 
     pub fn select_account(&mut self, account: Account) -> Result<(), Error> {
@@ -492,6 +525,7 @@ impl SessionFlow {
         match result {
             Ok(()) => {
                 self.pending = Some(request);
+                self.opening_until_ms = None;
                 self.last_failure = None;
                 self.phase = Phase::Authenticating;
                 Ok(request)
@@ -510,20 +544,24 @@ impl SessionFlow {
 
     pub fn apply_reply_at(&mut self, reply: BrokerReply, now_ms: u64) -> Result<(), Error> {
         self.advance_time(now_ms)?;
-        if self.phase != Phase::Authenticating || self.pending != Some(reply.request) {
+        // Only a request that still runs is pending.
+        if self.pending != Some(reply.request) {
             return Err(Error::StaleReply);
         }
-        match reply.outcome {
-            Ok(ticket) => {
+        let failure = match reply.outcome {
+            Outcome::Granted(ticket) if self.phase == Phase::Authenticating => {
                 self.ticket = Some(ticket);
                 self.phase = Phase::SessionStarting;
-                Ok(())
+                return Ok(());
             }
-            Err(failure) => {
-                self.record_failure(reply.request.account, failure)?;
-                Err(Error::Auth(failure))
+            Outcome::Opened if self.opening_until_ms.is_some() => {
+                self.open_session(reply.request);
+                return Ok(());
             }
-        }
+            Outcome::Failed(failure) => failure,
+            _ => AuthFailure::InvalidReply,
+        };
+        Err(self.refuse(reply.request.account, failure))
     }
 
     /// Compatibility for the local preview. Real adapters pass current time.
@@ -538,18 +576,21 @@ impl SessionFlow {
         }
         let request = self.pending.ok_or(Error::WrongPhase)?;
         let ticket = self.ticket.take().ok_or(Error::InvalidTicket)?;
-        self.pending = None;
+        let Some(until) = now_ms.checked_add(AUTH_TIMEOUT_MS) else {
+            return Err(self.fail_closed(Error::InvalidTime));
+        };
         match broker.activate(request, &ticket) {
-            Ok(()) => {
-                self.identity = Some(SessionIdentity::Authenticated(request.account));
-                self.phase = Phase::Desktop;
-                Ok(())
-            }
-            Err(failure) => {
-                self.record_failure(request.account, failure)?;
-                Err(Error::Auth(failure))
-            }
+            Ok(()) if broker.activate_waits() => self.opening_until_ms = Some(until),
+            Ok(()) => self.open_session(request),
+            Err(failure) => return Err(self.refuse(request.account, failure)),
         }
+        Ok(())
+    }
+
+    fn open_session(&mut self, request: AuthRequest) {
+        self.pending = None;
+        self.identity = Some(SessionIdentity::Authenticated(request.account));
+        self.phase = Phase::Desktop;
     }
 
     /// Explicit opt-in to a VM fixture. Does not call an authentication broker.
@@ -575,6 +616,7 @@ impl SessionFlow {
     pub fn cancel(&mut self) -> Result<(), Error> {
         self.invalidate()?;
         self.account = None;
+        self.context.purpose = AuthPurpose::Login;
         self.phase = Phase::AccountSelection;
         Ok(())
     }
@@ -582,7 +624,11 @@ impl SessionFlow {
     /// The native adapter must revoke/cover the real session before returning
     /// input to an untrusted surface. This model cannot revoke kernel grants.
     pub fn lock(&mut self) -> Result<(), Error> {
+        let open = matches!(self.identity, Some(SessionIdentity::Authenticated(_)));
         self.invalidate()?;
+        if open {
+            self.context.purpose = AuthPurpose::Unlock;
+        }
         self.phase = Phase::Locked;
         Ok(())
     }
@@ -618,7 +664,7 @@ impl SessionFlow {
             }
         }
         if let Some(request) = self.pending {
-            if now_ms >= request.deadline_ms {
+            if now_ms >= self.opening_until_ms.unwrap_or(request.deadline_ms) {
                 self.record_failure(request.account, AuthFailure::TimedOut)?;
                 return Err(Error::Auth(AuthFailure::TimedOut));
             }
@@ -644,27 +690,51 @@ impl SessionFlow {
         self.last_failure = Some(failure);
         self.phase = Phase::CredentialEntry;
         if let AuthFailure::TemporarilyLocked(policy) = failure {
-            if policy.retry_at_ms <= self.now_ms {
-                return Err(self.fail_closed(Error::Auth(AuthFailure::InvalidReply)));
+            if let Err(error) = self.remember_retry(account, policy) {
+                return Err(self.fail_closed(error));
             }
-            // No active policy is evicted. The authoritative limiter is at
-            // the service and survives even a terminated/restarted UI.
-            let slot = self
-                .retry
-                .iter()
-                .position(|entry| entry.is_some_and(|entry| entry.account == account))
-                .or_else(|| self.retry.iter().position(Option::is_none));
-            let Some(slot) = slot else {
-                return Err(self.fail_closed(Error::RetryCapacity));
-            };
-            let retry_at_ms = self.retry[slot].map_or(policy.retry_at_ms, |old| {
-                old.policy.retry_at_ms.max(policy.retry_at_ms)
-            });
-            self.retry[slot] = Some(AccountRetry {
-                account,
-                policy: RetryPolicy::new(retry_at_ms),
-            });
         }
+        Ok(())
+    }
+
+    /// A refusal by the service. One that stopped, or that lost its chip,
+    /// ends sign-in until a restart.
+    fn refuse(&mut self, account: AccountId, failure: AuthFailure) -> Error {
+        if let Err(error) = self.record_failure(account, failure) {
+            return error;
+        }
+        if matches!(
+            failure,
+            AuthFailure::Unavailable
+                | AuthFailure::HardwareUnavailable
+                | AuthFailure::HardwareRemoved
+        ) {
+            self.account = None;
+            self.phase = Phase::Unavailable;
+        }
+        Error::Auth(failure)
+    }
+
+    /// Keeps a wait that the service reports, also without an attempt here.
+    pub fn remember_retry(&mut self, account: AccountId, policy: RetryPolicy) -> Result<(), Error> {
+        if policy.retry_at_ms <= self.now_ms {
+            return Err(Error::Auth(AuthFailure::InvalidReply));
+        }
+        // No active policy is evicted. The authoritative limiter is at
+        // the service and survives even a terminated/restarted UI.
+        let slot = self
+            .retry
+            .iter()
+            .position(|entry| entry.is_some_and(|entry| entry.account == account))
+            .or_else(|| self.retry.iter().position(Option::is_none))
+            .ok_or(Error::RetryCapacity)?;
+        let retry_at_ms = self.retry[slot].map_or(policy.retry_at_ms, |old| {
+            old.policy.retry_at_ms.max(policy.retry_at_ms)
+        });
+        self.retry[slot] = Some(AccountRetry {
+            account,
+            policy: RetryPolicy::new(retry_at_ms),
+        });
         Ok(())
     }
 
@@ -674,7 +744,9 @@ impl SessionFlow {
         self.ticket = None;
         self.identity = None;
         self.account = None;
-        self.last_failure = Some(AuthFailure::ServiceFailure);
+        if self.phase != Phase::Unavailable {
+            self.last_failure = Some(AuthFailure::ServiceFailure);
+        }
         self.phase = Phase::Unavailable;
         error
     }
@@ -706,10 +778,10 @@ impl SessionFlow {
         self.pending = None;
         self.ticket = None;
         self.identity = None;
-        self.last_failure = None;
         if self.phase == Phase::Unavailable {
             return Err(Error::CounterExhausted);
         }
+        self.last_failure = None;
         let Some(epoch) = self.epoch.checked_add(1) else {
             return self.exhausted();
         };

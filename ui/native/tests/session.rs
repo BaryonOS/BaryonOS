@@ -11,6 +11,8 @@ struct ServiceFixture {
     calls: usize,
     activations: usize,
     received_password_len: usize,
+    /// `activate` only sends; the outcome arrives as a reply.
+    waits: bool,
 }
 impl AuthBroker for ServiceFixture {
     fn method_available(&self, _: AccountId, _: AuthMethod) -> bool {
@@ -25,6 +27,9 @@ impl AuthBroker for ServiceFixture {
         assert_eq!(ticket.as_bytes(), &[7; 32]);
         self.activations += 1;
         self.activation_failure.map_or(Ok(()), Err)
+    }
+    fn activate_waits(&self) -> bool {
+        self.waits
     }
 }
 
@@ -578,7 +583,6 @@ fn consumed_assertion_cannot_activate_twice_or_survive_logout_or_lock() {
         enter(&mut flow);
         let req = flow.submit_at(&mut broker, 0).unwrap();
         flow.apply_reply_at(grant(req), 1).unwrap();
-        assert_eq!(flow.apply_reply_at(grant(req), 1), Err(Error::StaleReply));
         flow.activate_at(&mut broker, 2).unwrap();
         assert_eq!(flow.activate_at(&mut broker, 2), Err(Error::WrongPhase));
         if logout {
@@ -616,7 +620,19 @@ fn service_failure_or_removed_hardware_during_begin_or_activation_is_closed() {
                 broker.begin_failure = Some(failure);
                 assert_eq!(flow.submit_at(&mut broker, 0), Err(Error::Auth(failure)));
             }
-            assert_eq!(flow.phase(), Phase::CredentialEntry);
+            let ends = matches!(
+                failure,
+                AuthFailure::HardwareRemoved | AuthFailure::HardwareUnavailable
+            );
+            assert_eq!(
+                flow.phase(),
+                if at_activation && ends {
+                    Phase::Unavailable
+                } else {
+                    Phase::CredentialEntry
+                }
+            );
+            assert_eq!(flow.last_failure(), Some(failure));
             assert_eq!(flow.identity(), None);
             assert_eq!(flow.pending_request(), None);
             assert_eq!(flow.password_len(), 0);
@@ -641,4 +657,233 @@ fn malformed_retry_deadline_does_not_enable_immediate_retry() {
     assert_eq!(flow.phase(), Phase::Unavailable);
     assert_eq!(flow.identity(), None);
     assert_eq!(flow.pending_request(), None);
+}
+
+/// A flow whose activation was sent at 100 ms and is still running.
+fn opening() -> (SessionFlow, ServiceFixture, AuthRequest) {
+    let mut flow = SessionFlow::new();
+    let mut broker = ServiceFixture {
+        waits: true,
+        ..Default::default()
+    };
+    flow.select_account(user(1)).unwrap();
+    enter(&mut flow);
+    let req = flow.submit_at(&mut broker, 0).unwrap();
+    flow.apply_reply_at(grant(req), 100).unwrap();
+    flow.activate_at(&mut broker, 100).unwrap();
+    assert_eq!(flow.phase(), Phase::SessionStarting);
+    assert_eq!(flow.identity(), None);
+    (flow, broker, req)
+}
+
+#[test]
+fn a_waiting_activation_opens_only_on_its_own_opened_reply() {
+    let (mut flow, mut broker, req) = opening();
+    // Sent once: the ticket is spent, and the guest path stays closed.
+    assert_eq!(
+        flow.activate_at(&mut broker, 101),
+        Err(Error::InvalidTicket)
+    );
+    assert_eq!(flow.activate_guest(), Err(Error::WrongPhase));
+    let mut other = SessionFlow::new();
+    other.select_account(user(2)).unwrap();
+    enter(&mut other);
+    let foreign = other.submit_at(&mut broker, 0).unwrap();
+    assert_eq!(
+        flow.apply_reply_at(BrokerReply::opened(foreign), 101),
+        Err(Error::StaleReply)
+    );
+    assert_eq!(flow.phase(), Phase::SessionStarting);
+    flow.apply_reply_at(BrokerReply::opened(req), 102).unwrap();
+    assert_eq!(flow.phase(), Phase::Desktop);
+    assert_eq!(
+        flow.identity(),
+        Some(SessionIdentity::Authenticated(req.account()))
+    );
+    // A second reply changes nothing.
+    for late in [
+        BrokerReply::opened(req),
+        grant(req),
+        BrokerReply::denied(req, AuthFailure::Unavailable),
+    ] {
+        assert_eq!(flow.apply_reply_at(late, 103), Err(Error::StaleReply));
+        assert_eq!(flow.phase(), Phase::Desktop);
+    }
+    assert_eq!(broker.activations, 1);
+}
+
+#[test]
+fn a_reply_that_does_not_fit_the_phase_leaves_the_screen_locked() {
+    let invalid = Err(Error::Auth(AuthFailure::InvalidReply));
+    // A second ticket while the activation runs.
+    let (mut flow, _, req) = opening();
+    assert_eq!(flow.apply_reply_at(grant(req), 101), invalid);
+    assert_eq!(
+        (flow.phase(), flow.identity()),
+        (Phase::CredentialEntry, None)
+    );
+    assert_eq!(
+        flow.apply_reply_at(BrokerReply::opened(req), 102),
+        Err(Error::StaleReply)
+    );
+    // `opened` before a ticket, and `opened` before `activate` was called.
+    for granted in [false, true] {
+        let mut flow = SessionFlow::new();
+        let mut broker = ServiceFixture::default();
+        flow.select_account(user(1)).unwrap();
+        let req = request(&mut flow, &mut broker);
+        if granted {
+            flow.apply_reply(grant(req)).unwrap();
+        }
+        assert_eq!(flow.apply_reply(BrokerReply::opened(req)), invalid);
+        assert_eq!(
+            (flow.phase(), flow.identity()),
+            (Phase::CredentialEntry, None)
+        );
+        assert_eq!(flow.activate(&mut broker), Err(Error::WrongPhase));
+        assert_eq!(broker.activations, 0);
+    }
+}
+
+#[test]
+fn a_waiting_activation_has_its_own_thirty_seconds() {
+    let (mut flow, _, req) = opening();
+    // The limit of the password check passes without effect.
+    assert!(req.deadline_ms() < 100 + AUTH_TIMEOUT_MS);
+    flow.advance_time(req.deadline_ms()).unwrap();
+    flow.advance_time(100 + AUTH_TIMEOUT_MS - 1).unwrap();
+    assert_eq!(flow.phase(), Phase::SessionStarting);
+    assert_eq!(
+        flow.apply_reply_at(BrokerReply::opened(req), 100 + AUTH_TIMEOUT_MS),
+        Err(Error::Auth(AuthFailure::TimedOut))
+    );
+    assert_eq!(
+        (flow.phase(), flow.identity()),
+        (Phase::CredentialEntry, None)
+    );
+    assert_eq!(
+        flow.apply_reply_at(BrokerReply::opened(req), 100 + AUTH_TIMEOUT_MS),
+        Err(Error::StaleReply)
+    );
+    // The next request has the ordinary limit again.
+    let mut broker = ServiceFixture::default();
+    enter(&mut flow);
+    let next = flow.submit_at(&mut broker, 100 + AUTH_TIMEOUT_MS).unwrap();
+    assert_eq!(
+        flow.advance_time(next.deadline_ms()),
+        Err(Error::Auth(AuthFailure::TimedOut))
+    );
+}
+
+#[test]
+fn leaving_or_a_clock_that_runs_back_ends_a_waiting_activation() {
+    for action in 0..4 {
+        let (mut flow, _, req) = opening();
+        match action {
+            0 => flow.lock().unwrap(),
+            1 => flow.cancel().unwrap(),
+            2 => flow.select_account(user(2)).unwrap(),
+            _ => assert_eq!(flow.advance_time(99), Err(Error::InvalidTime)),
+        }
+        let phase = flow.phase();
+        assert_eq!(
+            flow.apply_reply_at(BrokerReply::opened(req), 200),
+            Err(Error::StaleReply)
+        );
+        assert_eq!((flow.phase(), flow.identity()), (phase, None));
+    }
+}
+
+#[test]
+fn a_stopped_service_ends_sign_in_and_keeps_its_reason() {
+    for failure in [
+        AuthFailure::Unavailable,
+        AuthFailure::HardwareUnavailable,
+        AuthFailure::HardwareRemoved,
+    ] {
+        for at in 0..3 {
+            let (mut flow, mut broker, req) = opening();
+            if at < 2 {
+                flow.cancel().unwrap();
+                flow.select_account(user(1)).unwrap();
+                enter(&mut flow);
+                let req = flow.submit_at(&mut broker, 101).unwrap();
+                if at == 0 {
+                    assert_eq!(
+                        flow.apply_reply_at(BrokerReply::denied(req, failure), 101),
+                        Err(Error::Auth(failure))
+                    );
+                } else {
+                    flow.apply_reply_at(grant(req), 101).unwrap();
+                    broker.activation_failure = Some(failure);
+                    assert_eq!(
+                        flow.activate_at(&mut broker, 101),
+                        Err(Error::Auth(failure))
+                    );
+                }
+            } else {
+                assert_eq!(
+                    flow.apply_reply_at(BrokerReply::denied(req, failure), 101),
+                    Err(Error::Auth(failure))
+                );
+            }
+            let calls = broker.calls;
+            assert!(flow.lock().is_err() && flow.unlock().is_err());
+            assert!(flow.cancel().is_err() && flow.select_account(user(1)).is_err());
+            assert!(flow.submit_at(&mut broker, 102).is_err());
+            assert!(flow.begin_guest().is_err() && flow.activate_guest().is_err());
+            assert!(flow.advance_time(1).is_err());
+            assert_eq!(broker.calls, calls);
+            assert_eq!(flow.phase(), Phase::Unavailable);
+            assert_eq!(flow.last_failure(), Some(failure));
+            assert_eq!(flow.identity(), None);
+        }
+    }
+}
+
+#[test]
+fn the_purpose_is_unlock_only_after_a_persons_session_was_locked() {
+    let (mut flow, mut broker, req) = opening();
+    assert_eq!(req.context().purpose(), AuthPurpose::Login);
+    // A lock before the session opened is still a sign-in.
+    flow.lock().unwrap();
+    flow.unlock().unwrap();
+    enter(&mut flow);
+    let req = flow.submit_at(&mut broker, 101).unwrap();
+    assert_eq!(req.context().purpose(), AuthPurpose::Login);
+    flow.apply_reply_at(grant(req), 101).unwrap();
+    flow.activate_at(&mut broker, 101).unwrap();
+    flow.apply_reply_at(BrokerReply::opened(req), 101).unwrap();
+    for _ in 0..2 {
+        flow.lock().unwrap();
+    }
+    flow.unlock().unwrap();
+    enter(&mut flow);
+    let req = flow.submit_at(&mut broker, 102).unwrap();
+    assert_eq!(req.context().purpose(), AuthPurpose::Unlock);
+    flow.cancel().unwrap();
+    flow.select_account(user(2)).unwrap();
+    enter(&mut flow);
+    let req = flow.submit_at(&mut broker, 103).unwrap();
+    assert_eq!(req.context().purpose(), AuthPurpose::Login);
+}
+
+#[test]
+fn a_wait_from_the_service_is_kept_without_an_attempt() {
+    let account = AccountId::new(1).unwrap();
+    let mut flow = SessionFlow::new();
+    let mut broker = ServiceFixture::default();
+    flow.advance_time(50).unwrap();
+    assert!(flow.remember_retry(account, RetryPolicy::new(50)).is_err());
+    flow.remember_retry(account, RetryPolicy::new(1_000))
+        .unwrap();
+    // A shorter wait does not replace a longer one.
+    flow.remember_retry(account, RetryPolicy::new(60)).unwrap();
+    flow.select_account(user(1)).unwrap();
+    assert_eq!(flow.retry_policy(), Some(RetryPolicy::new(1_000)));
+    enter(&mut flow);
+    assert!(flow.submit_at(&mut broker, 999).is_err());
+    assert_eq!(broker.calls, 0);
+    enter(&mut flow);
+    flow.submit_at(&mut broker, 1_000).unwrap();
 }
