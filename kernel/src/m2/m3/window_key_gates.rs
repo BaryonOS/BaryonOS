@@ -2,9 +2,13 @@
 //! without a TPM. The kernel calls the real handlers in the place of init and of the
 //! sign-in service, and talks to the real Key Service and the real project service.
 //!
-//! - Run 0 is the first use: the Key Service stores an empty state and never opens.
+//! - Run 0 is the first use: a LOCK before init has stored the empty state, and then
+//!   the same start again, which stores it and never opens.
 //! - Runs 1 to 20 unlock and lock. Run 1 makes the three project keys, run 2 locks
 //!   while random bytes are under way, run 3 locks between the gates.
+//! - In runs 4 to 20 the new project service answers Files, the shell answers a
+//!   question of the service, and the volume service gets a save of it (`save`), which a LOCK meets at another moment
+//!   in every run. Every second LOCK comes twice.
 //! - Runs 21 to 24 end the Key Service on its own, at each step of an unlock.
 //! - Run 25 meets the limit of such ends, and then the sign-in service ends between
 //!   the gates.
@@ -13,6 +17,18 @@ use capability_core::Message;
 
 const LAST_CYCLE: u64 = 20;
 const LIMIT_RUN: u64 = 25;
+const FIRST_SAVE: u64 = 4;
+/// An object of the project service, in two parts. Each of its bytes is its revision.
+const OBJECT: u64 = 5;
+const PART: usize = 160;
+const VOLUME_TAG: u64 = 0x4d36_454c_4b00_0007;
+const STAT: u16 = 1;
+const BEGIN: u16 = 2;
+const APPEND: u16 = 3;
+const COMMIT: u16 = 4;
+const READ: u16 = 6;
+/// Time in which the project service has nothing to do.
+const QUIET: u64 = 20;
 const TAG: u64 = 0x4b45_5931;
 const CONTROL: u64 = 0x5359_5354_454d_0001;
 const VOLUME_ID: [u8; 16] = *b"NOS-SYSTEM-VOL01";
@@ -36,6 +52,7 @@ enum Step {
     Open,
     Keys,
     Serving,
+    Save,
     Lock,
     Ended,
     SignIn,
@@ -56,6 +73,22 @@ struct Test {
     /// The limit of counted starts was met.
     limited: bool,
     held: [usize; 7],
+    /// Run 0 met its LOCK before the state was stored.
+    early: bool,
+    /// The volume service, Files and the compositor, which no LOCK ends.
+    others: [u64; 3],
+    save: Save,
+}
+#[derive(Clone, Copy)]
+struct Save {
+    stage: u8,
+    request: u64,
+    token: u32,
+    /// The revision that was found last, and whether the next one was asked for.
+    revision: u64,
+    asked: bool,
+    since: u64,
+    entries: u64,
 }
 static mut TEST: Test = Test {
     step: Step::Boot,
@@ -69,6 +102,17 @@ static mut TEST: Test = Test {
     entropy: (0, 0),
     limited: false,
     held: [0; 7],
+    early: false,
+    others: [0; 3],
+    save: Save {
+        stage: 0,
+        request: 0,
+        token: 0,
+        revision: 0,
+        asked: false,
+        since: 0,
+        entries: 0,
+    },
 };
 
 fn message(op: u8, request: u64, body: &[u8]) -> Message {
@@ -104,7 +148,7 @@ fn signal(s: &mut State, slot: usize, kind: u64, epoch: u64) -> i64 {
 }
 /// System call 0x92 as init.
 fn lock(s: &mut State) -> i64 {
-    let power = word(s, INIT, 48);
+    let power = word(s, INIT, 160);
     s.lock_keys(INIT, [power, 0, 0, 0, 0, 0])
 }
 fn dead(s: &State, slot: usize) -> bool {
@@ -188,6 +232,7 @@ fn advance(s: &mut State, t: &mut Test) {
             if word(s, INIT, 440) == 1 && word(s, VOLUME, 192) == 1 {
                 let auth = s.processes[AUTH_SLOT].pid;
                 t.entropy.0 = m4::engine().create_entropy(auth).unwrap();
+                t.others = [VOLUME, MATERIAL, COMP].map(|slot| s.processes[slot].pid);
                 t.step = Step::Locked;
             }
         }
@@ -222,6 +267,12 @@ fn advance(s: &mut State, t: &mut Test) {
             t.step = Step::Answer;
         }
         Step::Answer => {
+            if !t.early {
+                if m4::engine().queued_from(s.processes[KEY].pid) != 0 {
+                    t.step = Step::Lock;
+                }
+                return;
+            }
             store(s, t);
             let auth = s.processes[AUTH_SLOT].pid;
             let Ok(m) = m4::engine().receive(auth, word(s, AUTH_SLOT, 264)) else {
@@ -259,6 +310,9 @@ fn advance(s: &mut State, t: &mut Test) {
                     return;
                 }
                 Step::Ended
+            } else if (FIRST_SAVE..=LAST_CYCLE).contains(&t.run) {
+                (t.save.stage, t.save.since) = (0, s.ticks);
+                Step::Save
             } else {
                 Step::Lock
             };
@@ -272,6 +326,7 @@ fn advance(s: &mut State, t: &mut Test) {
                 require(gate(s, 3, t.epoch) == -9, b"GATES_OPEN_WHILE_LOCKING");
             }
         }
+        Step::Save => save(s, t),
         Step::Ended => {
             if !dead(s, KEY) {
                 return;
@@ -291,9 +346,18 @@ fn advance(s: &mut State, t: &mut Test) {
                     b"GATES_LOCK_LEFT",
                 );
                 require(gate(s, 3, t.epoch) < 0, b"GATES_OPEN_LOCKED");
+                let others = [VOLUME, MATERIAL, COMP].map(|slot| s.processes[slot].pid);
+                require(others == t.others, b"GATES_OTHERS");
+                if t.run % 2 == 0 {
+                    require(lock(s) == 0 && vacant(s), b"GATES_LOCK_TWICE");
+                }
+                t.step = Step::Locked;
+                if !t.early {
+                    t.early = true;
+                    return;
+                }
                 print_number(b"WINDOW:GATES:RUN:", t.run);
                 t.run += 1;
-                t.step = Step::Locked;
             }
             // Random bytes are still under way to the Key Service.
             code => require(code == -8, b"GATES_LOCK"),
@@ -314,6 +378,191 @@ fn advance(s: &mut State, t: &mut Test) {
             }
         }
         Step::Done => {}
+    }
+}
+
+/// A request of the project service to the volume service
+/// (services/volume/src/upload.rs).
+fn ask(s: &State, t: &mut Test, operation: u16, revision: u64, at: usize) {
+    let save = &mut t.save;
+    save.request += 1;
+    let [mut length, mut name, mut count, mut token] = [0; 4];
+    let mut m = Message::new();
+    (m.tag, m.len) = (VOLUME_TAG, 224);
+    match operation {
+        BEGIN => {
+            (length, name) = (5, 5);
+            m.data[64..69].copy_from_slice(b"Gates");
+        }
+        APPEND => {
+            (length, token) = (PART as u32, save.token);
+            m.data[64..64 + PART].fill(revision as u8 + 1);
+        }
+        COMMIT => token = save.token,
+        READ => count = PART as u32,
+        _ => {}
+    }
+    m.data[..2].copy_from_slice(&7u16.to_le_bytes());
+    m.data[2..4].copy_from_slice(&operation.to_le_bytes());
+    for (at, value) in [(4, token), (40, length), (48, name), (52, count)] {
+        m.data[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    let epoch = word(s, VOLUME, 32);
+    for (at, value) in [
+        (8, save.request),
+        (16, epoch),
+        (24, OBJECT),
+        (32, revision),
+        (56, at as u64),
+    ] {
+        m.data[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+    let service = s.processes[PROJECTS].pid;
+    let sent = m4::engine().send(service, word(s, PROJECTS, 88), &m);
+    require(sent.is_ok(), b"GATES_SAVE_SEND");
+}
+
+/// A message of the project service or to it (sdk/byuf-client/src/wire.rs).
+fn project_message(op: u8, part: u8, question: u8) -> Message {
+    let mut m = Message::new();
+    (m.tag, m.len) = (u64::from_le_bytes(*b"BYUFSV01"), 48);
+    (m.data[0], m.data[1], m.data[32]) = (op, part, question);
+    m.data[4] = u8::from(op == 14);
+    m
+}
+
+/// The project service saves one revision after another, and a LOCK ends it: after the
+/// first part, with COMMIT still unread, ever later while the volume service works, and
+/// with the answer unread. The next service finds the old or the new revision, whole,
+/// and can save at once.
+fn save(s: &mut State, t: &mut Test) {
+    let e = m4::engine();
+    let [service, volume, comp, files] =
+        [PROJECTS, VOLUME, COMP, MATERIAL].map(|slot| s.processes[slot].pid);
+    let revision = t.save.revision;
+    match t.save.stage {
+        // Files is not on the screen, so this asks the new service for its list.
+        0 => {
+            if s.processes[PROJECTS].status != Status::Waiting {
+                t.save.since = s.ticks;
+            }
+            if s.ticks - t.save.since < QUIET {
+                return;
+            }
+            let sent = e.send(
+                files,
+                word(s, MATERIAL, PLACE + 16),
+                &project_message(14, 0, 0),
+            );
+            require(sent.is_ok(), b"GATES_LIST");
+            t.save.stage = 1;
+            return;
+        }
+        1 => {
+            let Ok(m) = e.receive(files, word(s, MATERIAL, 56)) else {
+                return;
+            };
+            let answer = (m.sender_pid, m.data[0], m.data[2], m.data[4]);
+            require(answer == (service, 14, 0, 1), b"GATES_LIST");
+            let sent = e.send(service, word(s, PROJECTS, 80), &project_message(21, 3, 1));
+            require(sent.is_ok(), b"GATES_QUESTION");
+            t.save.stage = 9;
+            return;
+        }
+        // Question 1 of every service gets one answer, from the shell to this service.
+        9 => {
+            let Ok(m) = e.receive(service, word(s, PROJECTS, 56)) else {
+                return;
+            };
+            let answer = (m.sender_pid, m.data[0], m.data[32]);
+            require(answer == (comp, 22, 1), b"GATES_QUESTION");
+            ask(s, t, STAT, 0, 0);
+            t.save.stage = 2;
+            return;
+        }
+        // COMMIT is under way.
+        7 => {
+            t.save.entries += 1;
+            if match t.run {
+                19 => e.queued_from(volume) != 0,
+                run => t.save.entries >= 1 << (run - FIRST_SAVE - 2),
+            } {
+                t.step = Step::Lock;
+            }
+            return;
+        }
+        _ => {}
+    }
+    let Ok(m) = e.receive(service, word(s, PROJECTS, 96)) else {
+        return;
+    };
+    require(
+        m.sender_pid == volume && number(&m, 8) == t.save.request,
+        b"GATES_SAVE_ANSWER",
+    );
+    let status = i32::from_le_bytes(m.data[44..48].try_into().unwrap());
+    let missing = t.save.stage == 2 && revision == 0 && status == -19;
+    require(status == 0 || missing, b"GATES_SAVE");
+    match t.save.stage {
+        2 => {
+            let found = number(&m, 32);
+            let new = found != revision;
+            let expected = match t.run {
+                // The volume service never read the COMMIT of run 5, and had answered
+                // that of run 19.
+                6 => !new,
+                20 => new,
+                _ => true,
+            };
+            require(
+                expected && (!new || t.save.asked && found == revision + 1),
+                b"GATES_SAVE_REVISION",
+            );
+            (t.save.revision, t.save.asked) = (found, false);
+            ask(
+                s,
+                t,
+                if found == 0 { BEGIN } else { READ },
+                found,
+                2 * PART * usize::from(found == 0),
+            );
+            t.save.stage = if found == 0 { 4 } else { 3 };
+        }
+        3 | 8 => {
+            let whole = m.data[64..64 + PART].iter().all(|b| *b == revision as u8);
+            require(whole, b"GATES_SAVE_MIXED");
+            if t.save.stage == 3 {
+                ask(s, t, READ, revision, PART);
+                t.save.stage = 8;
+            } else if t.run == LAST_CYCLE {
+                t.step = Step::Lock;
+            } else {
+                ask(s, t, BEGIN, revision, 2 * PART);
+                t.save.stage = 4;
+            }
+        }
+        4 => {
+            t.save.token = u32::from_le_bytes(m.data[4..8].try_into().unwrap());
+            ask(s, t, APPEND, revision, 0);
+            t.save.stage = 5;
+        }
+        5 => {
+            if t.run == FIRST_SAVE {
+                t.step = Step::Lock;
+                return;
+            }
+            ask(s, t, APPEND, revision, PART);
+            t.save.stage = 6;
+        }
+        _ => {
+            ask(s, t, COMMIT, revision, 2 * PART);
+            (t.save.stage, t.save.asked, t.save.entries) = (7, true, 0);
+            if t.run == FIRST_SAVE + 1 {
+                // In this kernel entry, so the volume service has not seen it.
+                t.step = Step::Lock;
+                advance(s, t);
+            }
+        }
     }
 }
 
@@ -352,6 +601,27 @@ fn locked(s: &mut State, t: &mut Test) {
         require(gate(s, 2, t.epoch) == -28, b"GATES_START_UNSIGNED");
     }
     require(signal(s, AUTH_SLOT, 1, t.epoch) == 0, b"GATES_SIGNAL");
+    if t.run == 1 {
+        let [launch, process] = [runtime().group_launch, word(s, INIT, 680)];
+        for bad in [
+            [launch, process, 0, t.epoch, 0, 0],
+            [launch, process, 1, t.epoch, 0, 0],
+            [launch, process, 4, t.epoch, 0, 0],
+            [launch, process, u64::MAX, t.epoch, 0, 0],
+            [launch, process, 2, t.epoch, 1, 0],
+            [launch, process, 3, t.epoch, 0, 1],
+            // Another service has no gates.
+            [launch, word(s, INIT, 672), 3, t.epoch, 0, 0],
+        ] {
+            require(restart(s, INIT, bad).0 == -1, b"GATES_ARGUMENT");
+        }
+        for bad in [[process, process], [launch, launch], [launch, 0]] {
+            let bad = [bad[0], bad[1], 2, t.epoch, 0, 0];
+            require(restart(s, INIT, bad).0 == -5, b"GATES_ARGUMENT");
+        }
+        let args = [launch, process, 2, t.epoch, 0, 0];
+        require(restart(s, AUTH_SLOT, args).0 < 0, b"GATES_ARGUMENT");
+    }
     if t.run <= 1 {
         // The caller must name the epoch of the signal, which survives the refusals.
         for (epoch, code) in [
