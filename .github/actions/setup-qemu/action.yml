@@ -194,7 +194,7 @@ runs:
       run: |
         set -euo pipefail
         if [ "$CACHED" != true ]; then
-          echo '::warning::The cache has no emulators for these pins; building them takes about seven minutes.'
+          echo '::warning::The cache has no emulators for these pins; building them takes about eleven minutes.'
           tools/ci/build_emulators.sh "$PINS"
         fi
         bin=/opt/baryon-emulators/bin
