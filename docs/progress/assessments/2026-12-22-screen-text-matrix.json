@@ -5,5 +5,5 @@
   "branch": "claude/screen-matrix",
   "task": "Check on the host that every text of the shell and of Files is drawn whole and can be read",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Two host tests draw every page of the shell and every state of Files in the dark, light and contrast themes and in five sizes, and measure each text: ink outside its area and the contrast with the ground. Two places in Files are named as known, with their issues. Nobody judged the design, and there is no native evidence. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. Two host tests draw every page of the shell and every screen of Files in the dark, light and contrast themes and in five sizes, and measure each text: ink outside the picture or its drawing area and the contrast with the ground. Three faults in Files are named as known, with their exact places and issues. Nobody judged the design, and there is no native evidence. No criterion or acceptance requirement changes."
 }

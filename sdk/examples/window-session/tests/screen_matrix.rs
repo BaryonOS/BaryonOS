@@ -1,5 +1,6 @@
 //! Every page of the shell in every theme and size: each text is drawn whole and
 //! can be read. Host evidence: no image is built and nobody judges the design.
+use byuf_client::wire::{ask, op, Header, TAG};
 use nieuw_os_graphics::{probe, text::labels::UI, Rect};
 use nieuw_os_window_session::{
     scene::{Scene, MAX_PIXELS},
@@ -94,6 +95,22 @@ fn every_text_is_whole_and_readable() {
                 scene.shell.open(page);
                 assert_eq!(scene.shell.page(), page);
                 look(&scene, &format!("{page:?}"));
+            }
+            // Only a message of the project service opens the question.
+            scene.shell.connect_projects(77);
+            for kind in [ask::RESTORE, ask::RECOVER, ask::EXPORT] {
+                let question = Header {
+                    op: op::QUESTION,
+                    part: kind,
+                    total: u32::from(kind) + 1,
+                    offset: 1,
+                    ..Header::default()
+                };
+                let message = [&question.encode()[..], &[b'W'; 32]].concat();
+                scene.shell.open(Page::Desktop);
+                assert!(scene.shell.project_message(77, 0, TAG, &message, true));
+                assert_eq!(scene.shell.page(), Page::Question);
+                look(&scene, &format!("Question {kind}"));
             }
         }
     }

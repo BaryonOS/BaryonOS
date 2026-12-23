@@ -1424,19 +1424,47 @@ fn a_replayed_older_appearance_envelope_cannot_revert_the_contrast() {
     });
 }
 
-/// Every state above in every theme: each text is drawn whole and can be read.
+/// The screens of Files that the states above leave out, with one document selected.
+fn exercise_other_screens(viewport: Viewport, mut visit: impl FnMut(&str, View<'_>)) {
+    let mut object = ListEntry::EMPTY;
+    object.object = 17;
+    object.name[..8].copy_from_slice(b"Dagboek.");
+    object.name_length = 8;
+    let objects = [object];
+    for screen in [
+        Screen::Rename,
+        Screen::Organize,
+        Screen::History,
+        Screen::Filter,
+        Screen::Deleted,
+        Screen::ConfirmPurge,
+    ] {
+        let mut state = view(viewport, &objects);
+        state.screen = screen;
+        visit(&format!("{screen:?}"), state);
+    }
+}
+
+/// Every screen of Files in every theme: each text is drawn whole and can be read.
 /// The shell has the same test in `window-session/tests/screen_matrix.rs`.
 #[test]
 fn every_text_is_whole_and_readable() {
-    // Remove an entry with the repair of its issue: #1634 and #1635.
-    let known = [UI.fs_item, UI.resume_desktop];
+    // Remove an entry with the repair of its issue: #1634, #1635 and #1678.
+    let known = [
+        ("faint list dark 320x240", UI.fs_item),
+        ("faint list light 320x240", UI.fs_item),
+        ("faint list contrast 320x240", UI.fs_item),
+        ("faint home dark 880x510", UI.resume_desktop),
+        ("faint home light 880x510", UI.resume_desktop),
+        ("faint History contrast 320x240", UI.editor_no_preview),
+    ];
     with_theme_controller(move |ui| {
         ui.system_theme(false, true).unwrap();
         let light = ui.view().workspace;
-        let mut wrong = std::collections::BTreeMap::<String, String>::new();
+        let mut wrong = std::collections::BTreeSet::<String>::new();
         // The last size is the one before it at twice the scale.
         for viewport in viewports().take(5) {
-            exercise_states(viewport, |name, dark| {
+            let mut look = |name: &str, dark: View<'_>| {
                 for theme in ["dark", "light", "contrast"] {
                     let mut state = dark;
                     state.high_contrast = theme == "contrast";
@@ -1447,17 +1475,34 @@ fn every_text_is_whole_and_readable() {
                     assert!(!texts.is_empty(), "{name} draws no text");
                     for t in texts {
                         if t.lost > 0 || t.contrast < 450 {
-                            let place = format!("{name} {theme} {viewport:?}: {t:?}");
-                            wrong.insert(t.text, place);
+                            let fault = if t.lost > 0 { "cut" } else { "faint" };
+                            wrong.insert(format!(
+                                "{fault} {name} {theme} {}x{} {}",
+                                viewport.logical_width(),
+                                viewport.logical_height(),
+                                t.text
+                            ));
                         }
                     }
                 }
-            });
+            };
+            exercise_states(viewport, &mut look);
+            exercise_other_screens(viewport, &mut look);
         }
-        for text in known {
+        for (place, text) in known {
+            // A long text is drawn in lines, so a line is a part of it.
+            let before = wrong.len();
+            wrong.retain(|found| {
+                !found
+                    .strip_prefix(place)
+                    .is_some_and(|line| text.contains(line.trim()))
+            });
             // Another language has other widths and need not reach the bright spot.
-            let found = wrong.remove(text).is_some();
-            assert!(found || cfg!(feature = "locale-nl"), "repaired: {text}");
+            let repaired = wrong.len() == before;
+            assert!(
+                !repaired || cfg!(feature = "locale-nl"),
+                "repaired: {place}"
+            );
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
     });
