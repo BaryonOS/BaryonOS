@@ -24,7 +24,7 @@ use nieuw_os_window_session::{
         CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SESSION_OPEN, STOP_REFUSED,
     },
     apps::MAX_APPS,
-    boot::{AppEnd, Bootstrap, CONTROL},
+    boot::{AppEnd, Bootstrap, CONTROL, STARTED_AT},
     clipboard::{
         copy_gesture, Broker as Clipboard, ClearAction, ClearChord, Pending as ClipboardPending,
     },
@@ -384,8 +384,8 @@ pub extern "C" fn _start() -> ! {
 fn run() -> ! {
     let mut idle =
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(1))).unwrap_or_else(|_| fail(1));
-    let words = core::array::from_fn(|i| support::word(i as u64 * 8));
-    let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
+    let mut words = core::array::from_fn(|i| support::word(i as u64 * 8));
+    let mut boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
     #[cfg(feature = "assist-broker")]
     if let Some(link) = boot.assist {
         check_assist(link, &boot);
@@ -1247,8 +1247,33 @@ fn run() -> ! {
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     continue;
                 }
-                if let &[OPEN_ANSWER, slot, outcome @ (1 | 2)] = message.payload() {
-                    scene.open_refused(usize::from(slot), outcome, &mut damage);
+                if let &[OPEN_ANSWER, slot, outcome] = message.payload() {
+                    let index = usize::from(slot);
+                    let at = STARTED_AT as u64;
+                    let started = core::array::from_fn(|i| support::word(at + i as u64 * 8));
+                    if outcome == 0 {
+                        support::put(at + 56, 0);
+                    }
+                    if !scene.is_starting(index) {
+                        continue;
+                    }
+                    let geometry = (outcome == 0
+                        && boot.take_started(&mut words, index, started).is_ok())
+                    .then(|| boot.apps[index].surface_epoch)
+                    .and_then(|epoch| scene.reopen(index, epoch, backing, &mut damage).ok());
+                    if let Some(geometry) = geometry {
+                        let app = boot.apps[index];
+                        surfaces[index] =
+                            Receiver::new(app.pid, geometry, 200).unwrap_or_else(|_| fail(10));
+                        queues[index] = Queue::new(app.pid, app.client, app.input_epoch)
+                            .unwrap_or_else(|_| fail(11));
+                        pending[index] = None;
+                        clipboard.restart(index);
+                        // Every app hears the colours again, so the new one does too.
+                        appearance = None;
+                    } else {
+                        scene.open_refused(index, outcome, &mut damage);
+                    }
                     continue;
                 }
                 if let &[window_size::REFUSED, slot] = message.payload() {
