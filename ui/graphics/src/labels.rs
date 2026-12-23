@@ -576,6 +576,9 @@ catalog! {
     ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.";
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
+    ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
+    ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
+    ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
 }
 
 /// The words of the current language. Read them again for every frame.

@@ -2793,6 +2793,21 @@
    "source": "ce25ae76",
    "status": "ai-verified"
   },
+  "ins_gone": {
+   "text": "Instalarea nu poate continua",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Partea sistemului care face instalarea s-a oprit.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Nu s-a scris nimic pe niciun disc.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
   "ins_silent": {
    "text": "Nu există niciun răspuns",
    "source": "1c84f1cb",

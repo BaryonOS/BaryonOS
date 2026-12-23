@@ -2793,6 +2793,21 @@
    "source": "ce25ae76",
    "status": "ai-verified"
   },
+  "ins_gone": {
+   "text": "Inštalácia nemôže pokračovať",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Časť systému, ktorá inštaluje, sa zastavila.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Na žiadny disk sa nič nezapísalo.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
   "ins_silent": {
    "text": "Žiadna odpoveď",
    "source": "1c84f1cb",

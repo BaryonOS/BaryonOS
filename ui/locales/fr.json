@@ -2793,6 +2793,21 @@
    "source": "ce25ae76",
    "status": "ai-verified"
   },
+  "ins_gone": {
+   "text": "L'installation ne peut pas continuer",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "La partie du système qui effectue l'installation s'est arrêtée.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Rien n'a été écrit sur aucun disque.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
   "ins_silent": {
    "text": "Il n'y a pas de réponse",
    "source": "1c84f1cb",

@@ -1,9 +1,9 @@
 {
   "date": "2026-12-23",
-  "source_commit": "PARENT",
+  "source_commit": "5fff55a4978e39843d6dd1701e75bb96013a39d4",
   "assessment_basis": "parent_commit",
   "branch": "claude/installer-texts",
   "task": "Translate the installer texts into every official language of the European Union",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The 60 texts of the installer now have a translation in the 22 other official languages of the European Union, and the Dutch texts were checked and one of them corrected. Each text was assessed by a language model other than the author of its final wording, and the 29 critical ones went through a back-translation and a comparison, so the Dutch installer no longer falls back to English. No text was reviewed by a person. The number of lines was calculated from letter widths; no installer screen was drawn in the 22 other languages, and no build reads them yet. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. The 63 texts of the installer now have a translation in the 22 other official languages of the European Union, and the Dutch texts were checked and two of them corrected. Each text was assessed by a language model other than the author of its final wording, and the 32 critical ones went through a back-translation and a comparison, so the Dutch installer no longer falls back to English. No text was reviewed by a person. The number of lines was calculated from letter widths; no installer screen was drawn in the 22 other languages, and no build reads them yet. No criterion or acceptance requirement changes."
 }
