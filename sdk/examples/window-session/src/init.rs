@@ -20,6 +20,7 @@ use nieuw_os_window_session::{
     app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
     apps::MAX_APPS,
     boot::CONTROL,
+    consent::Consent,
     idle::{Idle, InitState, NativeIdle},
     install,
     quantum::{self, Jobs},
@@ -253,8 +254,7 @@ fn run() -> ! {
     let installer = Handle::from_raw(support::word(712))
         .ok()
         .map(ChildProcess::from_handle);
-    let mut consent = None;
-    let (mut granted, mut refused) = (false, false);
+    let mut consent = Consent::default();
     // The network service, or none in a build without one (window_services.rs).
     let mut network = Handle::from_raw(support::word(672))
         .ok()
@@ -318,10 +318,7 @@ fn run() -> ! {
                 // Only the current screen speaks for the person, and for one disk at a time.
                 match install::Message::decode(m.payload()) {
                     Some(install::Message::Install(disk))
-                        if index == Some(boot.app_count) && consent.is_none() =>
-                    {
-                        consent = Some(disk);
-                    }
+                        if index == Some(boot.app_count) && consent.ask(disk) => {}
                     _ => rejected += 1,
                 }
                 continue;
@@ -414,22 +411,17 @@ fn run() -> ! {
             };
             mask |= bit;
         }
-        if let (Some(installer), Some(disk)) = (installer, consent) {
+        if let (Some(installer), Some(disk)) = (installer, &consent.asked) {
             match native::grant_install(installer, disk.as_bytes()) {
                 // The kernel still asks the disk.
                 Err(e) if e.is_again() => {}
-                // After a success the installer reports for itself, also to a new screen
-                // that does not know of the consent and sends it again.
-                result => {
-                    granted |= result.is_ok();
-                    (consent, refused) = (None, !granted);
-                }
+                result => consent.answered(result.is_ok()),
             }
         }
-        if refused {
+        if consent.refused {
             let answer = install::Message::Refused.encode();
             let answer = Outgoing::new(install::TAG, &answer).unwrap_or_else(|_| fail(5));
-            refused = native::send(boot.comp, &answer).is_err();
+            consent.refused = native::send(boot.comp, &answer).is_err();
         }
         for i in 0..boot.app_count {
             if gone & 1 << i == 0 && ended(&boot, i).is_some() {
