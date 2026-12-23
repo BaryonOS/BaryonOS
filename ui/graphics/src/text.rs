@@ -152,32 +152,41 @@ fn index(ch: char) -> usize {
         .binary_search(&(ch as u32))
         .unwrap_or(atlas::GLYPH_COUNT - 1)
 }
-/// The encoded rows of a glyph from top to bottom. A row ends where its runs
-/// fill the glyph width, so the atlas stores no row offsets.
-fn encoded_rows(glyph: crate::Glyph) -> impl Iterator<Item = &'static [u8]> {
-    let mut rest = atlas::DATA.get(glyph.offset as usize..).unwrap_or(&[]);
-    (0..glyph.height).map_while(move |_| {
-        let (mut column, mut runs) = (0, 0);
-        while column < usize::from(glyph.width) {
-            column += usize::from(rest.get(runs)? >> 4) + 1;
-            runs += 1;
-        }
-        let (row, tail) = rest.split_at(runs);
-        rest = tail;
-        Some(row)
-    })
+/// The encoded data of a glyph and everything after it.
+fn encoded(glyph: crate::Glyph) -> &'static [u8] {
+    atlas::DATA.get(glyph.offset as usize..).unwrap_or(&[])
+}
+
+/// Splits the next row off the data of a glyph. A row ends where its runs fill
+/// the glyph width, so the atlas stores no row offsets.
+#[inline(never)] // Shared: the Files app has little code space left.
+fn next_row(rest: &mut &'static [u8], width: u8) -> &'static [u8] {
+    let (mut column, mut runs) = (0, 0);
+    while column < usize::from(width) {
+        let Some(run) = rest.get(runs) else { break };
+        column += usize::from(run >> 4) + 1;
+        runs += 1;
+    }
+    let (row, tail) = rest.split_at_checked(runs).unwrap_or((&[], &[]));
+    *rest = tail;
+    row
 }
 
 // Two adjacent rows, each padded by one transparent sample at both edges.
 // The atlas bounds test below checks the 96-pixel maximum for both faces.
 type ClockRow = [u8; 98];
-fn clock_row(encoded: &[&[u8]], width: usize, row: usize, out: &mut ClockRow) {
+fn clock_row(glyph: crate::Glyph, row: usize, out: &mut ClockRow) {
     out.fill(0);
+    let width = usize::from(glyph.width);
+    let mut rest = encoded(glyph);
     // Smooth quantized source edges before enlarging their coverage. The
     // separable [1,2,1] filter sums at most 16 * 15, fitting in one byte.
-    for (r, weight) in [(row.wrapping_sub(2), 1), (row.wrapping_sub(1), 2), (row, 1)] {
-        let Some(&encoded) = encoded.get(r) else {
-            continue;
+    for r in 0..usize::from(glyph.height).min(row + 1) {
+        let encoded = next_row(&mut rest, glyph.width);
+        let weight = match row - r {
+            0 | 2 => 1,
+            1 => 2,
+            _ => continue,
         };
         let mut at = 1;
         for &byte in encoded {
@@ -245,12 +254,6 @@ fn clock_glyph(
         return;
     }
 
-    let mut encoded: [&[u8]; 96] = [&[]; 96];
-    for (slot, row) in encoded.iter_mut().zip(encoded_rows(glyph)) {
-        *slot = row;
-    }
-    let encoded = encoded.get(..usize::from(glyph.height)).unwrap_or(&[]);
-    let width = usize::from(glyph.width);
     // Pixel centres in 16.16 source coordinates. Each output row advances
     // by at most one source row, so the two row buffers are reused in turn.
     let step = (base << 16) / em;
@@ -266,9 +269,9 @@ fn clock_glyph(
         let sy = fy >> 16;
         if previous != Some(sy) {
             if previous.is_none() {
-                clock_row(encoded, width, sy, &mut rows[sy & 1]);
+                clock_row(glyph, sy, &mut rows[sy & 1]);
             }
-            clock_row(encoded, width, sy + 1, &mut rows[(sy + 1) & 1]);
+            clock_row(glyph, sy + 1, &mut rows[(sy + 1) & 1]);
             previous = Some(sy);
         }
         let (a, b) = (&rows[sy & 1], &rows[(sy + 1) & 1]);
@@ -339,8 +342,10 @@ pub(crate) fn draw(
                 u32::from(glyph.height) * factor,
             );
             if r.intersects(canvas.bounds()) {
-                for (row, encoded) in encoded_rows(glyph).enumerate() {
-                    let py = gy.saturating_add(row as i32 * factor as i32);
+                let mut rest = encoded(glyph);
+                for row in 0..i32::from(glyph.height) {
+                    let encoded = next_row(&mut rest, glyph.width);
+                    let py = gy.saturating_add(row * factor as i32);
                     if i64::from(py) + i64::from(factor) <= i64::from(canvas.bounds().y)
                         || i64::from(py)
                             >= i64::from(canvas.bounds().y) + i64::from(canvas.bounds().height)
@@ -495,14 +500,13 @@ mod tests {
                 glyph.offset as usize, end,
                 "glyphs follow each other without gaps"
             );
-            let mut rows = 0;
-            for row in encoded_rows(*glyph) {
+            let mut rest = encoded(*glyph);
+            for _ in 0..glyph.height {
+                let row = next_row(&mut rest, glyph.width);
                 let width: usize = row.iter().map(|b| usize::from(b >> 4) + 1).sum();
                 assert_eq!(width, usize::from(glyph.width));
-                rows += 1;
                 end += row.len();
             }
-            assert_eq!(rows, glyph.height);
         }
         assert_eq!(end, atlas::DATA.len());
     }
