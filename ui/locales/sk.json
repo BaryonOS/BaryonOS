@@ -2574,7 +2574,7 @@
    "status": "ai-verified"
   },
   "ins_too_many": {
-   "text": "Diskov je príliš veľa na zobrazenie. Niekoľko ich vyberte zo zariadenia a pozrite znova.",
+   "text": "Diskov je príliš veľa na zobrazenie. Niekoľko ich vytiahnite a pozrite znova.",
    "source": "ff64cd55",
    "status": "ai-verified"
   },
@@ -2674,7 +2674,7 @@
    "status": "ai-verified"
   },
   "ins_may_start": {
-   "text": "Nie je isté, či je Baryon OS na tomto disku úplný. Vyberte inštalačný disk a reštartujte, aby ste to zistili.",
+   "text": "Nie je isté, či je Baryon OS na tomto disku úplný. Vytiahnite inštalačný disk a reštartujte, aby ste to zistili.",
    "source": "d98b5938",
    "status": "ai-verified"
   },
@@ -2684,7 +2684,7 @@
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Vyberte inštalačný disk. Potom reštartujte.",
+   "text": "Vytiahnite inštalačný disk. Potom reštartujte.",
    "source": "1b3fde9b",
    "status": "ai-verified"
   },
@@ -2759,7 +2759,7 @@
    "status": "ai-verified"
   },
   "ins_medium_what": {
-   "text": "Jeho časť je poškodená alebo bol disk vybratý.",
+   "text": "Jeho časť je poškodená alebo bol disk vytiahnutý.",
    "source": "25ec911c",
    "status": "ai-verified"
   },

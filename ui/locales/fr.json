@@ -2694,12 +2694,12 @@
    "status": "ai-verified"
   },
   "ins_why_not_empty": {
-   "text": "Ce disque n'est pas vide, ou une partie est illisible. Rien n'y est écrit.",
+   "text": "Ce disque n'est pas vide, ou une partie est illisible. Rien n'y sera écrit.",
    "source": "670eb1f9",
    "status": "ai-verified"
   },
   "ins_why_unreadable": {
-   "text": "Ce disque ne répond pas. Rien n'y est écrit.",
+   "text": "Ce disque ne répond pas. Rien n'y sera écrit.",
    "source": "0dee58a2",
    "status": "ai-verified"
   },
