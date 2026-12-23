@@ -2,9 +2,9 @@
 mod model;
 
 use model::{Controller, Fault, Host};
-use nvme_driver::{
-    Access, Completion, Device, Error, Mapped, Operation, Page, WriteCache, COMMAND_LIMIT_MS,
-};
+#[cfg(target_arch = "x86_64")]
+use nvme_driver::{Access, Mapped};
+use nvme_driver::{Completion, Device, Error, Operation, Page, WriteCache, COMMAND_LIMIT_MS};
 
 type Outcome = Result<Option<Completion>, Error>;
 
@@ -680,7 +680,9 @@ fn the_time_to_become_ready_comes_from_the_controller_and_is_bounded() {
         (10, false, 0xffff, 5_000),
         (0, false, 0, 500),
         (10, true, 40, 20_000),
-        (255, true, 0xffff, 127_500),
+        // CAP.TO ends at 255 units; CRTO.CRWMT may be larger.
+        (255, true, 256, 128_000),
+        (255, true, 0xffff, 32_767_500),
     ] {
         let mut controller = Controller::new(9, 100);
         controller.cap = controller.cap & !(0xff << 24) | cap_to << 24 | u64::from(crms) << 59;
@@ -878,6 +880,7 @@ fn a_shutdown_ends_the_queues_and_is_confirmed() {
     }
 }
 
+#[cfg(target_arch = "x86_64")]
 #[test]
 fn pages_and_registers_outside_the_contract_are_refused() {
     #[repr(align(4096))]

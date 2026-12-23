@@ -26,9 +26,8 @@ use wire::{controller, namespace, Capabilities, Command};
 /// Entries of a queue. One request is outstanding, so the smaller queue of a
 /// controller that supports fewer entries is enough too.
 const QUEUE_ENTRIES: u32 = 8;
-/// CAP.TO and CRTO count units of 500 ms, and neither should exceed 255.
+/// CAP.TO has 8 bits and CRTO.CRWMT 16 bits; both count units of 500 ms.
 const READY_UNIT_MS: u64 = 500;
-const READY_UNITS_MAX: u32 = 255;
 /// Longest wait for one command. The specification gives no limit.
 pub const COMMAND_LIMIT_MS: u64 = 30_000;
 /// Bounds of the wait for an orderly shutdown; the controller reports a typical time.
@@ -200,7 +199,7 @@ impl<A: Access> Device<A> {
         } else {
             0
         };
-        let units = caps.ready_units.max(property).clamp(1, READY_UNITS_MAX);
+        let units = caps.ready_units.max(property).max(1);
         Ok(Self {
             access,
             state: State::Disabling,
@@ -355,7 +354,8 @@ impl<A: Access> Device<A> {
     ///   failed write the sectors can hold old data, new data or a mixture.
     /// - `Unknown`: a write or flush that may or may not have happened. The disk is
     ///   closed and [`Self::fault`] tells why. A failed flush is `Unknown` as well: a
-    ///   later one could succeed after the data was lost, so none is sent.
+    ///   later one could succeed after the data was lost, so none is sent. A flush after
+    ///   a new start does not show that writes from before it survived.
     ///
     /// A read never ends as `Unknown`; its error is returned and the disk is closed.
     pub fn poll_into(&mut self, now_ms: u64, data: &mut [u8]) -> Result<Option<Completion>, Error> {

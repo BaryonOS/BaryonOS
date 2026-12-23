@@ -180,7 +180,8 @@ impl Access for Machine {
 struct Image(PathBuf);
 impl Image {
     fn new(name: &str) -> Self {
-        let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("nvme-{name}.img"));
+        let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("nvme-{name}-{}.img", std::process::id()));
         fs::File::create(&path)
             .unwrap()
             .set_len(DISK_BYTES)

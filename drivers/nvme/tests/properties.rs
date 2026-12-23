@@ -133,11 +133,9 @@ fn a_successful_flush_survives_every_power_cut() {
                     for (i, sector) in expected[range].iter().enumerate() {
                         let data = &bytes[i * 512..(i + 1) * 512];
                         assert!(data.iter().all(|byte| *byte == data[0]));
-                        let last = sector.later.last().or(sector.stored.last());
-                        let right = if sector.doubt || sector.stored.len() > 1 {
-                            sector.allows(data[0])
-                        } else {
-                            last == Some(&data[0])
+                        let right = match sector.later.last() {
+                            Some(last) if !sector.doubt => *last == data[0],
+                            _ => sector.allows(data[0]),
                         };
                         assert!(right, "seed {seed} step {step}");
                     }

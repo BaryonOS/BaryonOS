@@ -21,9 +21,12 @@ No function waits. Each step gets the time in milliseconds and has a limit:
 
 | Wait | Limit |
 |---|---|
-| Controller becomes ready, or stops | reported by the controller, 0.5 to 127.5 s for each |
+| Controller becomes ready, or stops | reported by the controller, from 0.5 s for each |
 | One command | 30 s |
 | Shutdown | twice the reported typical time, 5 to 60 s |
+
+The older field for the first limit ends at 127.5 s; the newer one allows about 9 hours.
+The kernel may give up earlier: it can begin a reset at any time.
 
 Sectors at the interface always have 512 bytes. A disk with sectors of 4,096 bytes
 reports `sector_bytes`, and a request that is not aligned to it is refused. A request
@@ -42,6 +45,8 @@ has at most 4,096 bytes and passes through the data page of the driver.
   write the sectors can hold old data, new data or a mixture.
 - `Unknown`: a write or flush that may or may not have happened. The disk is closed.
   A failed flush is `Unknown` too: a later flush could succeed after data was lost.
+  A flush after a new start does not show that earlier writes survived. The storage
+  layer must remember those as uncertain, read them back or write them again, and flush.
 
 A closed disk accepts nothing. Only a reset and a new `Device::start` open it again.
 
@@ -55,14 +60,15 @@ A closed disk accepts nothing. Only a reset and a new `Device::start` open it ag
 3. Reserve `DMA_PAGES` pages of 4,096 bytes for the driver only. Before other use of
    the pages, `reset_acknowledged` must be `true` and bus mastering off. Without the
    acknowledgement, turn off bus mastering and keep the pages reserved until the
-   computer restarts. When `Device::start` itself fails, it has written no register and
-   no page.
+   computer restarts. A controller that failed before it was ready gives no sign that it
+   stopped: `reset_acknowledged` then means only that the whole time limit has passed.
+   When `Device::start` itself fails, it has written no register and no page.
 4. Pass a monotonic clock in milliseconds.
 5. Do not log `Identity`. The model and serial number are untrusted bytes, and the
    serial number identifies a computer.
 6. After a fault, `begin_shutdown` refuses. Before the power goes off, reset and start
    the disk again, flush it and shut it down; otherwise data that is only in its cache
-   can be lost.
+   can be lost. This does not make writes from before the fault certain.
 
 ## Untrusted controller
 
