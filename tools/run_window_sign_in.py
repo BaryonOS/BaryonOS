@@ -103,7 +103,7 @@ class Person(net.RelinkFault):
         yield self.at(LOCK)
         self.press("ret")
         yield self.at(USERS)
-        yield lambda: self.waited(1)
+        yield lambda: self.waited(5)  # until the list of the service is there
         self.press("ret")
         yield self.at(AUTH)
 
@@ -128,8 +128,12 @@ class First(Person):
         yield self.at(LOCK)
         self.press("ret")
         yield self.at(USERS)
-        yield lambda: self.waited(1)  # the list of the service
-        for page in (WELCOME, LANGUAGE, NAME):
+        # The empty list of the service opens first use by itself.
+        yield lambda: self.page == WELCOME or self.waited(60)
+        if self.page != WELCOME:
+            self.qmp.command("screendump", {"filename": str(self.run_dir.resolve() / "no-first-use.ppm")})
+            raise RuntimeError(f"page {self.page} instead of first use")
+        for page in (LANGUAGE, NAME):
             self.press("ret")
             yield self.at(page)
         self.type("test person")
