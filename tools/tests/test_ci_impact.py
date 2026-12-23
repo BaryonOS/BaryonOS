@@ -936,6 +936,100 @@ trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
         self.assertEqual(rows["net#native"]["filter_hidden_inputs"], [])
 
 
+class UnrelatedPartPlanTests(FixtureTestCase):
+    """The plan that merge-hold reads: skipped on the pull request, awaited in the merge queue."""
+
+    catalogue = CATALOGUE.replace('merge_group = "full"', 'merge_group = "select"', 1).replace(
+        '[policy.events]', '[policy.unrelated]\ndesktop = ["kernel/ui/**.rs"]\n\n[policy.events]', 1).replace(
+        NET_HEADER, NET_HEADER.replace('["pull_request", "push"]', '["pull_request", "merge_group", "push"]') + """\
+trigger.pull_request = { paths_ignore = "@nonnative", unrelated = ["desktop"] }
+trigger.push = { branches = ["main"], paths_ignore = "@metadata" }
+""")
+
+    def row(self, files, event):
+        plan = self.plan(self.branch(files), event=event)
+        self.assertEqual(plan["mode"], "select", plan["fallback"])
+        return next(row for row in plan["selected"] if row["id"] == "net#native")
+
+    def test_rows(self):
+        part, other = {"kernel/ui/a.rs": "// a\n"}, {"kernel/ui/a.rs": "// a\n", "kernel/main.rs": "// k\n"}
+        for files, event, blocked in ((part, "pull_request", True), (part, "merge_group", False),
+                                      (other, "pull_request", False), (other, "merge_group", False)):
+            with self.subTest(files=sorted(files), event=event):
+                row = self.row(files, event)
+                self.assertIs(row["blocked_by_filter"], blocked)
+                self.assertEqual(row["filter_hidden_inputs"], [])
+
+
+class UnrelatedPartTests(TestCase):
+    """ADR-CI-PR-SELECTION-20261223: a pull request may skip the tests of a part it does not change;
+    the merge queue runs them, and any other path still starts them."""
+
+    SPEC = {"paths_ignore": "@nonnative", "unrelated": ["desktop"]}
+    POLICY = {"inert": ["docs/**"], "core_only": ["LICENSE"], "always_full": ["Cargo.lock"],
+              "unrelated": {"desktop": ["ui/**"]}}
+
+    def plan(self, event, *changed):
+        workflow = {"path": ".github/workflows/smp.yml", "events": ["pull_request", "merge_group"],
+                    "trigger": {"pull_request": self.SPEC}}
+        planner = ci_impact.Planner.__new__(ci_impact.Planner)
+        planner.event, planner.filter_uncertain = event, False
+        return (planner.blocked({"workflow": workflow}, list(changed), self.POLICY),
+                ci_impact.pull_request_filter_blocked({"workflow": [workflow]}, list(changed), self.POLICY))
+
+    def test_only_the_pull_request_skips(self):
+        self.assertEqual(self.plan("pull_request", "ui/a.rs", "docs/a.md"), (True, []))
+        self.assertEqual(self.plan("merge_group", "ui/a.rs", "docs/a.md"), (False, []))
+        for other in ("kernel/a.rs", "Cargo.lock", "new-part/a.rs", ".github/workflows/smp.yml"):
+            with self.subTest(path=other):
+                self.assertEqual(self.plan("pull_request", "ui/a.rs", other), (False, []))
+        # Control: documentation alone is still skipped in both places.
+        self.assertEqual(self.plan("pull_request", "docs/a.md"), (True, [".github/workflows/smp.yml"]))
+
+
+class SkippedPartFilesTests(TestCase):
+    """A job fails on its own build output when it compiled a part its pull request filter skips."""
+
+    CATALOGUE = {"policy": UnrelatedPartTests.POLICY | {"unrelated": {"desktop": ["ui/**.rs"]}},
+                 "workflow": [{"path": "smp.yml", "trigger": {"pull_request": UnrelatedPartTests.SPEC}},
+                              {"path": "window.yml", "trigger": {}}]}
+
+    def found(self, name, text, workflow="smp.yml"):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for manifest, body in (("ui/draw/Cargo.toml", '[package]\nname = "draw-core"\n[lib]\nname = "shared"\n'),
+                                   ("svc/net/Cargo.toml", '[package]\nname = "net"\n[lib]\nname = "shared"\n')):
+                (root / manifest).parent.mkdir(parents=True)
+                (root / manifest).write_text(body)
+            for source in ("ui/draw/src/lib.rs", "ui/draw/src/a.rs", "svc/net/src/lib.rs"):
+                (root / source).parent.mkdir(exist_ok=True)
+                (root / source).write_text("")
+            subprocess.run(["git", "init", "-q", root], check=True)
+            subprocess.run(["git", "-C", root, "add", "-A"], check=True)
+            (root / "target/deps").mkdir(parents=True)
+            (root / "target/deps" / name).write_text(text.replace("ROOT", str(root)))
+            return ci_impact.skipped_part_files(self.CATALOGUE, workflow, [root / "target"], root)
+
+    def test_cases(self):
+        plain = "ROOT/target/net: ROOT/svc/net/src/lib.rs\n"
+        self.assertEqual(self.found("net-0123456789abcdef.d", plain), ([], 1))
+        self.assertEqual(self.found("notes.txt", "ROOT/ui/draw/src/a.rs"), ([], 0))  # --require refuses no output
+        for why, name, text, expected in (
+                ("a dependency", "net.d", "x: ROOT/svc/net/src/lib.rs ROOT/ui/draw/src/a.rs", "ui/draw/src/a.rs"),
+                ("an include", "net-0123456789abcdef.d", "x: src/lib.rs src/../../../ui/draw/src/a.rs:", "ui/draw/src/a.rs"),
+                ("a module by path in another workspace", "net-0123456789abcdef.d",
+                 "x: tests/t.rs tests/../../draw/src/a.rs", "ui/draw/src/a.rs"),
+                ("a test build", "draw_core-0123456789abcdef.d", "x: src/lib.rs", "draw_core"),
+                ("a library", "libdraw_core.d", "x: src/lib.rs", "draw_core")):
+            with self.subTest(why):
+                self.assertEqual(self.found(name, text), ([expected], 1))
+        # A name that a crate outside the part also has says nothing by itself.
+        self.assertEqual(self.found("shared-0123456789abcdef.d", "x: src/lib.rs"), ([], 1))
+        self.assertEqual(self.found("net-0123456789abcdef.d", "x: tests/../src/lib.rs"), ([], 1))
+        # A workflow that skips nothing is not checked.
+        self.assertEqual(self.found("net.d", "x: ROOT/ui/draw/src/a.rs", "window.yml"), ([], None))
+
+
 # A catalogue that narrows merge_group, with rwa workflows that run on the queue commit.
 MERGE_GROUP_SELECT = CATALOGUE.replace('merge_group = "full"', 'merge_group = "select"', 1).replace(
     'path = ".github/workflows/net.yml"\nowner = "ci-owner"\ngranularity = "job"\n'
@@ -1292,6 +1386,55 @@ class CatalogueValidationTests(TestCase):
                      .get("paths_ignore") == "@nonnative"]
         self.assertTrue(nonnative)
         self.assertTrue(all(planner.blocked(x, changed, catalogue["policy"]) for x in nonnative))
+
+    def test_desktop_part_holds_only_sources_and_starts_the_workflows_that_build_it(self):
+        with REAL_CATALOGUE.open("rb") as handle:
+            catalogue = tomllib.load(handle)
+        policy, desktop = catalogue["policy"], catalogue["policy"]["unrelated"]["desktop"]
+        tracked = subprocess.run(["git", "-C", REAL_CATALOGUE.parents[1], "ls-files", "-z"], capture_output=True, text=True,
+                                 check=True).stdout.split("\0")
+        for pattern in desktop:
+            self.assertTrue(any(ci_impact.first_match([pattern], path) for path in tracked), pattern)
+        self.assertEqual([path for path in tracked if ci_impact.first_match(desktop, path) and (
+            path.endswith((".toml", ".lock", ".ld")) or ci_impact.first_match(policy["always_full"], path))], [])
+
+        def started(*changed):
+            planner = ci_impact.Planner.__new__(ci_impact.Planner)
+            planner.event, planner.filter_uncertain = "pull_request", False
+            return {Path(entry["path"]).stem for entry in catalogue["workflow"]
+                    if not planner.blocked({"workflow": entry}, list(changed), policy)}
+
+        skipping = {Path(entry["path"]).stem for entry in catalogue["workflow"]
+                    if "unrelated" in entry.get("trigger", {}).get("pull_request", {})}
+        # Run 51201058214: a font change broke the link of an app in native-hid-input.
+        found = started("ui/graphics/scripts/generate_font.py", "ui/graphics/src/font.rs")
+        self.assertLessEqual({"ci", "native-window-session", "native-hid-input", "native-display-input",
+                              "signed-updates", "reproducibility"}, found)
+        self.assertEqual(found & skipping, set())
+        # Runs 50068249394, 48515676386 and 47149668829: one file elsewhere starts them all.
+        for path in ("tools/tests/test_cursor_geometry.py", "tools/run_image_viewer.py", "tools/ci_evidence.py",
+                     "ui/graphics/Cargo.toml", "ui/new-tool/build.sh", "crates/ui-core/src/lib.rs"):
+            with self.subTest(path=path):
+                self.assertLessEqual(skipping, started("ui/graphics/src/font.rs", path))
+
+    def test_unrelated_sets_are_named_and_only_on_a_pull_request_that_the_queue_repeats(self):
+        def leaves(sets=None, events=("pull_request", "merge_group", "push"), event="pull_request", **spec):
+            catalogue = valid_catalogue()
+            catalogue["policy"]["unrelated"] = {"desktop": ["ui/**"]} if sets is None else sets
+            workflow = catalogue["workflow"][1]
+            workflow["events"] = list(events)
+            workflow["trigger"] = {event: {"paths_ignore": "@metadata", "unrelated": ["desktop"]} | spec}
+            return catalogue
+
+        self.assertEqual(ci_impact.validate(leaves()), [])
+        only = "unrelated only on pull_request with @metadata or @nonnative"
+        self.assertProblem(leaves(events=("pull_request", "push")), only)
+        self.assertProblem(leaves(event="push"), only)
+        self.assertProblem(leaves(paths_ignore=["docs/**"]), only)
+        self.assertProblem(leaves(unrelated=["other"]), "unrelated must list sets of policy.unrelated")
+        self.assertProblem(leaves(sets={"desktop": ["!ui/**"]}), "policy.unrelated.desktop: ")
+        for central in ("tools/**", ".github/**", "Cargo.lock"):
+            self.assertProblem(leaves(sets={"desktop": [central]}), "policy.unrelated.desktop overlaps always_full")
 
     def test_nonnative_needs_a_pull_request_trigger_with_a_main_metadata_backstop(self):
         # #494 phase 5 C2 (N6).
