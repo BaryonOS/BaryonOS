@@ -1,9 +1,9 @@
 {
   "date": "2026-12-23",
-  "source_commit": "096dd4a9e357c852a8135e1df9df15bc4a93b36f",
+  "source_commit": "33c3fb8d745982e30931ee43a57e9dd22e1d8ba0",
   "assessment_basis": "parent_commit",
   "branch": "builder/key-gates",
   "task": "Key and project services only between a sign-in and the next lock",
   "previous_score": 49,
-  "summary": "49/100 unchanged. In a test profile the kernel starts the Key Service and the protected project service only after signals for the current lock epoch, and a lock ends both, discards their unread messages and closes the handles on them. A native run of 25 rounds passes, with locks during random bytes, saves, a question, a list and the first start. It was made before the last merge of main and again on the merged tree. The kernel plays the sign-in service and init in that run, so there is no password, no TPM and no sign-in on the screen. Not proven: a real network service while locked, power cuts and hardware. No criterion changes."
+  "summary": "49/100 unchanged. In a test profile the kernel starts the Key Service and the protected project service only after signals for the current lock epoch, and a lock ends both, discards their unread messages and closes the handles on them. A native run of 25 rounds passes, with locks during random bytes, saves, a question, a list and the first start. The projects also open after Files ended, and a Key Service that filled its own handle table is refused. The kernel plays the sign-in service and init in that run, so there is no password, no TPM and no sign-in on the screen. Not proven: a real network service while locked, power cuts and hardware. No criterion changes."
 }
