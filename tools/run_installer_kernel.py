@@ -81,6 +81,12 @@ CASES = {
                                           f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),
     # The loader wants the recovery image in the inbox for a trial, and may not install it on the medium.
     "inbox": (KNOWN, "", "MEDIUM", GIVEN),
+    # A medium with an enrolment and a newer release: its start changes neither the TPM nor the floor.
+    "enrolled": (KNOWN, "", "MEDIUM", GIVEN),
+    # A TPM without an enrolment, as in a computer without this system.
+    "new-tpm": (KNOWN, "", "MEDIUM", GIVEN),
+    # A computer whose firmware has never seen this system.
+    "new-firmware": (KNOWN, "", "MEDIUM", GIVEN),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
 }
 
@@ -146,14 +152,14 @@ def digest(path: Path, skip: int | None = None) -> str:
     return result.hexdigest()
 
 
-def inbox_medium(directory: Path, env: dict) -> Path:
-    """Version 3 waits in slot B and its recovery image in the inbox, for an enrolled TPM. Returns its state."""
+def enrolled_medium(directory: Path, env: dict, recovery: str) -> Path:
+    """Version 3 waits in slot B and its recovery image in `recovery`, for an enrolled TPM. Returns its state."""
     swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
     shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i3.elf")
     rpb.sign(env, "i3", 3)
     store = bytearray((rpb.OUT / "store.img").read_bytes())
-    for region, name in (("A", "i1"), ("B", "i3"), ("recovery-0", "r2"), ("recovery-inbox", "r3")):
+    for region, name in (("A", "i1"), ("B", "i3"), ("recovery-0", "r2"), (recovery, "r3")):
         rpb.place(store, region, name)
     shutil.copytree(rpb.OUT / "esp-installer", directory / "esp")
     (directory / "esp/ENROLL").write_bytes(rpb.enroll(env, directory, "own", tpm))
@@ -212,7 +218,13 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         shutil.copyfile(source, directory / target)
     for image in ("medium.img", "OVMF_VARS.fd"):
         shutil.copyfile(OUT / (f"raised-{image}" if name == "raised-floor" else image), directory / image)
-    tpm = inbox_medium(directory, env) if name == "inbox" else None
+    if name == "new-firmware":
+        shutil.copyfile(firmware()[1], directory / "OVMF_VARS.fd")
+    tpm = None
+    if name in ("inbox", "enrolled"):
+        tpm = enrolled_medium(directory, env, "recovery-inbox" if name == "inbox" else "recovery-1")
+    elif name == "new-tpm":
+        tpm = run_tpm.fresh_state()
     target = directory / "target.img"
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
