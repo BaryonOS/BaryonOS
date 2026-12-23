@@ -144,6 +144,16 @@ fn the_start_asks_for_the_drives_and_the_consent_names_the_drive() {
 }
 
 #[test]
+fn a_consent_that_could_not_be_sent_in_time_is_void() {
+    let mut start = Start::agreed();
+    let now = start.now;
+    start.scene.shell.tick_installer(now + 4 * SECOND);
+    assert!(start.scene.shell.wish().is_some());
+    start.scene.shell.tick_installer(now + 5 * SECOND);
+    assert!(start.scene.shell.wish().is_none());
+}
+
+#[test]
 fn nothing_leaves_the_page() {
     let mut start = Start::agreed();
     for page in [Page::Desktop, Page::Lock, Page::Settings, Page::Auth] {

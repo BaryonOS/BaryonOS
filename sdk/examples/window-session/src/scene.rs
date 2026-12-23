@@ -2198,7 +2198,7 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<bool, Invalid> {
-        if !self.session_stop_visible() {
+        if !self.session_stop_visible() && self.shell.page() != crate::shell::Page::Installer {
             return Ok(false);
         }
         let was_blocked = self.shell.blocks_apps();
@@ -2240,8 +2240,8 @@ impl Scene {
     /// decision must be reachable even when requested from another window.
     pub fn prepare_session_stop(&mut self, storage_ready: u64) -> Result<bool, Invalid> {
         use crate::shell::Page;
-        // No app and no volume service runs, and the page offers a restart only
-        // when the work is over.
+        // No volume service runs and no app has anything to lose. The page offers
+        // a restart only when the work is over or its service is silent.
         if self.shell.page() == Page::Installer {
             return Ok(true);
         }

@@ -2634,8 +2634,13 @@
    "status": "machine-translated"
   },
   "ins_unclear": {
-   "text": "Het is niet zeker wat er nu op deze schijf staat. Bekijk de schijven opnieuw.",
-   "source": "d9c39308",
+   "text": "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.",
+   "source": "8d91b857",
+   "status": "machine-translated"
+  },
+  "ins_no_restart": {
+   "text": "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.",
+   "source": "072a4891",
    "status": "machine-translated"
   },
   "ins_may_start": {

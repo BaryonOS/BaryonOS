@@ -221,6 +221,7 @@ fn the_whole_path_works_with_the_keyboard_only() {
         panic!("no consent");
     };
     assert_eq!(consent.plan().target(), &blank().entry.unwrap());
+    work(&mut installer, Stage::Scan, 0, 1);
     tab_to(&mut installer, Control::Stop);
     assert!(matches!(
         key(&mut installer, PhysicalKey::Enter),
@@ -316,6 +317,7 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
             // The next installation can be stopped again.
             act(&mut installer, Control::Drive(0));
             act(&mut installer, Control::Install);
+            work(&mut installer, Stage::Scan, 0, 1);
             assert!(installer.has(Control::Stop));
         }
     }
@@ -324,11 +326,14 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
 #[test]
 fn stop_is_asked_once_and_not_during_the_last_writes() {
     let mut installer = working();
+    // Before the first report the request would come before the consent.
+    assert!(!installer.has(Control::Stop));
     for part in STAGES {
         work(&mut installer, part, 0, 1);
         assert_eq!(installer.has(Control::Stop), part != Stage::Finish);
     }
     let mut installer = working();
+    work(&mut installer, Stage::Scan, 0, 1);
     assert!(matches!(
         act(&mut installer, Control::Stop),
         Some(Request::Stop)
@@ -342,6 +347,7 @@ fn stop_is_asked_once_and_not_during_the_last_writes() {
 #[test]
 fn progress_does_not_take_the_stop_button_away_under_the_pointer() {
     let mut installer = working();
+    work(&mut installer, Stage::Write, 0, 9);
     let now = seen(&mut installer);
     let stop = Some(Control::Stop);
     installer.pointer(stop, true, false, now);
@@ -568,7 +574,12 @@ fn every_screen() -> Vec<Installer> {
     all.push(many);
     let mut complete = working();
     hear(&mut complete, Message::Complete);
+    complete.restart_refused();
     all.push(complete);
+    let mut stuck = working();
+    stop(&mut stuck, Failure::Disk, Left::Unclear);
+    stuck.restart_refused();
+    all.push(stuck);
     all
 }
 
@@ -832,8 +843,9 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
         assert!(all.contains(UI.ins_unclear) && !all.contains(UI.ins_unchanged));
         installer
     };
+    // No answer names a drive, so there is no way to other work before the end.
     let mut installer = silent();
-    act(&mut installer, Control::ToPlan);
+    assert_eq!(controls(&installer), [Control::Restart]);
     work(&mut installer, Stage::Write, 1, 9);
     assert!(matches!(installer.screen(), Screen::Working(_)));
     assert!(installer.has(Control::Stop));
@@ -844,23 +856,83 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
     stop(&mut installer, Failure::NotBlank, Left::Unchanged);
     assert!(texts(&installer).join(" ").contains(UI.ins_unchanged));
 
-    // With an answer, silence ends nothing: a part may take long.
+    let mut installer = silent();
+    installer.refused();
+    assert!(texts(&installer).join(" ").contains(UI.ins_unchanged));
+    assert_eq!(controls(&installer), [Control::ToPlan]);
+
+    // During the work a part may take long. Every report starts the time again.
     let mut installer = working();
-    work(&mut installer, Stage::Scan, 0, 9);
-    installer.tick(9999 * SECOND);
-    assert!(matches!(installer.screen(), Screen::Working(_)));
+    for turn in 0..5 {
+        work(&mut installer, Stage::Scan, 1, 9);
+        for second in [0, 119] {
+            installer.tick((10 + turn * 200 + second) * SECOND);
+            assert!(matches!(installer.screen(), Screen::Working(_)));
+        }
+    }
+    installer.tick((10 + 4 * 200 + 120) * SECOND);
+    assert_eq!(controls(&installer), [Control::Restart]);
+    // The right was given, so nobody can say any more that it was not.
+    installer.refused();
+    assert!(texts(&installer).join(" ").contains(UI.ins_unclear));
 }
 
 #[test]
-fn nothing_is_reported_of_work_that_nobody_agreed_to() {
-    let mut installer = planned();
-    work(&mut installer, Stage::Write, 1, 9);
+fn after_the_end_of_the_work_no_report_counts() {
+    let mut installer = working();
     stop(&mut installer, Failure::Disk, Left::Incomplete);
+    act(&mut installer, Control::ToPlan);
+    list(&mut installer, &[blank()]);
+    act(&mut installer, Control::ChooseDrive);
+    act(&mut installer, Control::Drive(0));
+    work(&mut installer, Stage::Write, 1, 9);
+    stop(&mut installer, Failure::Disk, Left::Unclear);
     hear(&mut installer, Message::Complete);
     installer.refused();
     installer.tick(9999 * SECOND);
     assert_eq!(installer.screen(), Screen::Plan);
     assert!(installer.has(Control::Install));
+}
+
+/// Init starts a compositor that broke off again. The service works on.
+#[test]
+fn a_page_that_replaces_another_shows_the_work_that_goes_on() {
+    let mut installer = planned();
+    installer.refused();
+    assert_eq!(installer.screen(), Screen::Plan);
+    work(&mut installer, Stage::Write, 1, 9);
+    assert_eq!(controls(&installer), [Control::Stop]);
+    hear(&mut installer, Message::Complete);
+    assert_eq!(installer.screen(), Screen::Complete);
+}
+
+#[test]
+fn a_press_does_not_outlast_a_black_screen() {
+    let mut installer = planned();
+    let install = Some(Control::Install);
+    let now = seen(&mut installer);
+    installer.pointer(install, true, false, now + SECOND);
+    installer.painted(now + 2 * SECOND, false);
+    installer.pointer(install, false, true, now + 3 * SECOND);
+    installer.painted(now + 4 * SECOND, true);
+    // The screen is back, and the pointer moves without a button.
+    for up in [false, true] {
+        assert!(installer
+            .pointer(install, false, up, now + 9 * SECOND)
+            .is_none());
+    }
+}
+
+#[test]
+fn progress_alone_does_not_ask_for_a_new_frame_at_once() {
+    let mut installer = working();
+    work(&mut installer, Stage::Write, 1, 9);
+    let first = installer.generation();
+    work(&mut installer, Stage::Write, 2, 9);
+    let second = installer.generation();
+    assert!(first.0 != second.0 && first.1 == second.1);
+    hear(&mut installer, Message::Complete);
+    assert_ne!(installer.generation().1, second.1);
 }
 
 #[test]
@@ -894,10 +966,14 @@ fn a_restart_is_offered_only_when_the_work_has_ended() {
         act(&mut ended, Control::Restart),
         Some(Request::Restart)
     ));
+    ended.restart_refused();
+    assert!(texts(&ended).contains(&UI.ins_no_restart.to_string()));
+    act(&mut ended, Control::Restart);
+    assert!(!texts(&ended).contains(&UI.ins_no_restart.to_string()));
     let mut silent = working();
     silent.tick(99 * SECOND);
     assert!(texts(&silent).join(" ").contains(UI.ins_unclear));
-    assert_eq!(controls(&silent), [Control::ToPlan]);
+    assert_eq!(controls(&silent), [Control::Restart]);
     let mut incomplete = working();
     stop(&mut incomplete, Failure::Disk, Left::Incomplete);
     assert_eq!(controls(&incomplete), [Control::ToPlan]);

@@ -23,6 +23,8 @@ pub const TAG: u64 = 0x494e_5354_414c_0001;
 const MAX_DRIVES: usize = MAX_DISKS as usize;
 /// Without an answer for this long, the screen says that it does not know.
 const ANSWER: u64 = 5 * MONOTONIC_HZ;
+/// The same during the work, where one flush of a slow drive takes long.
+const REPORT: u64 = 120 * MONOTONIC_HZ;
 
 /// Why a drive cannot be chosen. Such a drive has no control at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,8 +64,7 @@ pub enum Reason {
     NoAnswer,
 }
 
-/// The drive may already start Baryon OS. Without an answer the work can still
-/// be going on, and a restart would break it off.
+/// The drive may already start Baryon OS. Without an answer nobody knows that.
 pub(crate) fn may_start(reason: Reason, left: Left) -> bool {
     left == Left::Unclear && reason != Reason::NoAnswer
 }
@@ -119,15 +120,22 @@ pub struct Installer {
     screen: Screen,
     /// The person asked to stop; the writer has not answered yet.
     stopping: bool,
+    /// Init could not restart.
+    unrestarted: bool,
     /// There are more drives than the list can hold.
     too_many: bool,
-    /// The drive the person agreed to, until an end of that work was reported.
+    /// The drive the person agreed to last.
     agreed: Option<DiskIdentity>,
+    /// Work was agreed to or reported, and its end was not. No answer names a
+    /// drive, so until then nobody can agree to other work.
+    at_work: bool,
+    /// The service reported this work: the right was given.
+    began: bool,
     /// Drives where the full read found something. The short look for the list
     /// does not see that, and would offer them again.
     found: [Option<DiskIdentity>; MAX_DRIVES],
-    /// When the person agreed, until the first answer.
-    waiting: Option<u64>,
+    /// Since when the service says nothing about the work.
+    silent: Option<u64>,
     /// First drive on the screen, and how many fit. The drawing sets the last.
     first: usize,
     fits: usize,
@@ -136,6 +144,8 @@ pub struct Installer {
     /// When the first whole frame of this screen was visible.
     seen: Option<u64>,
     generation: u64,
+    /// Changes when what the person saw is no longer what is there.
+    view: u64,
 }
 impl Default for Installer {
     fn default() -> Self {
@@ -152,16 +162,20 @@ impl Installer {
             lost: false,
             screen: Screen::Plan,
             stopping: false,
+            unrestarted: false,
             too_many: false,
             agreed: None,
+            at_work: false,
+            began: false,
             found: [None; MAX_DRIVES],
-            waiting: None,
+            silent: None,
             first: 0,
             fits: 1,
             focus: Some(Control::ChooseDrive),
             pressed: None,
             seen: None,
             generation: 1,
+            view: 0,
         }
     }
     pub fn screen(&self) -> Screen {
@@ -179,15 +193,23 @@ impl Installer {
     pub fn stopping(&self) -> bool {
         self.stopping
     }
+    pub fn unrestarted(&self) -> bool {
+        self.unrestarted && self.has(Control::Restart)
+    }
+    pub fn restart_refused(&mut self) {
+        self.unrestarted = true;
+        self.changed();
+    }
     pub fn focus(&self) -> Option<Control> {
         self.focus
     }
     pub fn pressed(&self) -> Option<Control> {
         self.pressed
     }
-    /// Changes with everything that is visible.
-    pub fn generation(&self) -> u64 {
-        self.generation
+    /// The first changes with everything that is visible. The second only when
+    /// nothing counts before the new screen was visible: draw that at once.
+    pub fn generation(&self) -> (u64, u64) {
+        (self.generation, self.view)
     }
     pub fn drives(&self) -> impl Iterator<Item = &Drive> {
         self.drives.iter().flatten().filter(|_| self.looked)
@@ -293,10 +315,10 @@ impl Installer {
                 self.forget();
                 self.too_many = true;
             }
-            // Also when the person already looked at something else: this is now
-            // happening to the drive.
-            Message::Working(progress) if self.agreed.is_some() => {
-                self.waiting = None;
+            // Also after silence, and on a page that replaces one that broke off:
+            // this is now happening to the drive.
+            Message::Working(progress) if self.reported() => {
+                (self.at_work, self.began, self.silent) = (true, true, None);
                 let next = Screen::Working(progress);
                 if !matches!(self.screen, Screen::Working(_)) {
                     self.open(next, None);
@@ -305,7 +327,7 @@ impl Installer {
                     self.changed();
                 }
             }
-            Message::Stopped(Stopped { why, left }) if self.agreed.is_some() => {
+            Message::Stopped(Stopped { why, left }) if self.reported() => {
                 if why == Failure::NotBlank && !self.found.contains(&self.agreed) {
                     if let Some(free) = self.found.iter_mut().find(|found| found.is_none()) {
                         *free = self.agreed;
@@ -313,9 +335,13 @@ impl Installer {
                 }
                 self.end(Reason::Writer(why), left);
             }
-            Message::Complete if self.agreed.is_some() => self.close(Screen::Complete),
+            Message::Complete if self.reported() => self.close(Screen::Complete),
             _ => {}
         }
+    }
+    /// What the service says of the work is of this work. After its end nothing is.
+    fn reported(&self) -> bool {
+        self.at_work || self.agreed.is_none()
     }
     /// One message as it arrived. Only init can say that the right was never given.
     pub fn receive(&mut self, from_init: bool, tag: u64, payload: &[u8]) {
@@ -327,28 +353,29 @@ impl Installer {
     }
     /// Init is certain that the right to write was never given.
     pub fn refused(&mut self) {
-        if self.waiting.is_some() {
+        if self.at_work && !self.began {
             self.end(Reason::Refused, Left::Unchanged);
         }
     }
     /// Silence does not tell what is on the drive.
     pub fn tick(&mut self, now: u64) {
-        if self
-            .waiting
-            .is_some_and(|since| now.saturating_sub(since) >= ANSWER)
-        {
-            let agreed = self.agreed;
+        if !matches!(self.screen, Screen::Working(_)) {
+            return;
+        }
+        let since = *self.silent.get_or_insert(now);
+        let limit = if self.began { REPORT } else { ANSWER };
+        if now.saturating_sub(since) >= limit {
+            let began = self.began;
             self.end(Reason::NoAnswer, Left::Unclear);
-            // The work may still turn out to have begun.
-            self.agreed = agreed;
+            // The work may still be going on, or turn out to have begun.
+            (self.at_work, self.began) = (true, began);
         }
     }
     fn end(&mut self, reason: Reason, left: Left) {
         self.close(Screen::Stopped { reason, left });
     }
     fn close(&mut self, screen: Screen) {
-        self.agreed = None;
-        self.waiting = None;
+        (self.at_work, self.began, self.silent) = (false, false, None);
         self.chosen = None;
         self.stopping = false;
         self.open(screen, None);
@@ -383,11 +410,18 @@ impl Installer {
                 each(Control::Back);
             }
             Screen::Working(progress) => {
-                if !self.stopping && progress.stage != Stage::Finish {
+                // Before the first report there is nothing to stop yet, and the
+                // request would come before the consent.
+                if self.began && !self.stopping && progress.stage != Stage::Finish {
                     each(Control::Stop);
                 }
             }
             Screen::Stopped { reason, left } => {
+                // The writer withstands a power cut at every write.
+                if reason == Reason::NoAnswer {
+                    each(Control::Restart);
+                    return;
+                }
                 if may_start(reason, left) {
                     each(Control::Restart);
                 }
@@ -411,10 +445,14 @@ impl Installer {
     fn unseen(&mut self) {
         self.pressed = None;
         self.seen = None;
+        self.view = self.view.wrapping_add(1);
     }
     /// Everything that was drawn is on the screen. On a black screen the time to
     /// read starts again.
     pub fn painted(&mut self, now: u64, visible: bool) {
+        if !visible {
+            self.pressed = None;
+        }
         self.seen = visible.then(|| self.seen.unwrap_or(now));
     }
     fn open(&mut self, screen: Screen, focus: Option<Control>) {
@@ -551,7 +589,7 @@ impl Installer {
                     None,
                 );
                 self.agreed = Some(identity);
-                self.waiting = Some(now);
+                (self.at_work, self.silent) = (true, Some(now));
                 Some(Request::Install(consent))
             }
             Control::Look => {
@@ -583,7 +621,11 @@ impl Installer {
                 self.open(Screen::Plan, Some(Control::ChooseDrive));
                 Some(Request::Look)
             }
-            Control::Restart => Some(Request::Restart),
+            Control::Restart => {
+                self.unrestarted = false;
+                self.changed();
+                Some(Request::Restart)
+            }
         }
     }
 }

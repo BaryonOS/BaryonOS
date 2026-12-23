@@ -419,10 +419,12 @@ fn run() -> ! {
     if boot.installer.is_some() {
         scene.shell.connect_installer(geometry.height, boot.scale);
     }
-    let mut installer_drawn = (0, Rect::new(0, 0, geometry.width, geometry.height));
+    let mut installer_drawn = ((0, 0), Rect::new(0, 0, geometry.width, geometry.height));
     // Both services write to the same endpoint; the sender tells them apart.
-    let services = (boot.settings.map(|link| link.reply))
-        .or(boot.projects.or(boot.installer).map(|link| link.reply));
+    // A start that installs reads those of its own service.
+    let services = (boot.installer.map(|link| link.reply))
+        .or(boot.settings.map(|link| link.reply))
+        .or(boot.projects.map(|link| link.reply));
     // Inactive capacity uses an inert copy of the first constructor input;
     // only the validated active prefix is ever polled, matched or presented.
     // SAFETY: The only call for this static.
@@ -1081,6 +1083,7 @@ fn run() -> ! {
                 }
             }
         }
+        scene.shell.tick_installer(tick());
         if let Some(link) = boot.installer {
             let (to, message) = match scene.shell.wish() {
                 Some(Wish::Look) => (link.send, Some(Message::Look)),
@@ -1101,14 +1104,14 @@ fn run() -> ! {
                 }
             }
         }
-        if let Some(installer) = scene.shell.installer() {
-            installer.tick(tick());
-            let generation = installer.generation();
-            if generation != installer_drawn.0 {
+        if let Some(now) = scene.shell.installer().map(|i| i.generation()) {
+            // Progress waits for the frame that is being drawn: reports that come
+            // faster would keep every frame, and so every control, from counting.
+            if now.1 != installer_drawn.0 .1 || now != installer_drawn.0 && !damage.has_pending() {
                 let panel = (scene.shell).panel(geometry.width, geometry.height, scene.scale);
                 damage.mark(installer_drawn.1);
                 damage.mark(panel);
-                installer_drawn = (generation, panel);
+                installer_drawn = (now, panel);
             }
         }
         // Only a confirmed, shown setting can reach app presentation.

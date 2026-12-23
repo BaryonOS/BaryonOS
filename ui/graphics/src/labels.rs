@@ -536,7 +536,7 @@ catalog! {
     ins_unchanged: "Nothing was written to this drive.", "Nothing was written to this drive.";
     ins_incomplete: "Baryon OS is not complete on this drive.", "Baryon OS is not complete on this drive.";
     ins_no_files: "No files of yours were on it.", "No files of yours were on it.";
-    ins_unclear: "It is not certain what is on this drive now. Look at the drives again.", "It is not certain what is on this drive now. Look at the drives again.";
+    ins_unclear: "It is not certain what is on this drive now. Restart to look again.", "It is not certain what is on this drive now. Restart to look again.";
     ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
     ins_take_out: "Take the installation drive out. Then restart.", "Haal de installatieschijf eruit. Start daarna opnieuw op.";
     ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
@@ -569,6 +569,7 @@ catalog! {
     ins_to_come: "Still to come", "Komt nog";
     ins_too_many: "There are too many drives to show. Take some out and look again.", "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.";
     ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.";
+    ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
 }
 
 #[cfg(feature = "locale-nl")]

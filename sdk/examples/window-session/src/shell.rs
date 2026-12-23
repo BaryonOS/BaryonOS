@@ -663,6 +663,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn installer(&mut self) -> Option<&mut Installer> {
         self.installer.as_mut()
     }
+    /// A consent that could not be sent in time is void: the screen says already
+    /// that no answer came.
+    pub fn tick_installer(&mut self, now: u64) {
+        if let Some(installer) = &mut self.installer {
+            installer.tick(now);
+            if !matches!(installer.screen(), install::Screen::Working(_)) {
+                self.wish
+                    .take_if(|wish| matches!(wish, install::Request::Install(_)));
+            }
+        }
+    }
     /// What the person asked for and nobody carried out yet.
     pub fn wish(&mut self) -> &mut Option<install::Request> {
         &mut self.wish
@@ -1531,6 +1542,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.caret = 0;
     }
     pub(crate) fn app_stop_refused(&mut self) {
+        if let Some(installer) = &mut self.installer {
+            return installer.restart_refused();
+        }
         // Escape on the session page uncovers the desktop.
         if !self.ended() {
             self.open(Page::Session);

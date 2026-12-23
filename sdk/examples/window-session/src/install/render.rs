@@ -244,25 +244,33 @@ impl View<'_> {
                 if left == Left::Incomplete && reason != Reason::Writer(Failure::Changed) {
                     c.text(false, true, UI.ins_no_files);
                 }
+                self.unrestarted(&mut c);
                 c.gap(SPACE_6);
-                let to_plan = (Control::ToPlan, true, UI.ins_to_plan);
-                if may_start(reason, left) {
-                    c.buttons(&[
-                        (Control::Restart, true, UI.restart),
-                        (to_plan.0, false, to_plan.2),
-                    ]);
-                } else {
-                    c.buttons(&[to_plan]);
+                let restart = (Control::Restart, true, UI.restart);
+                let to_plan = |main| (Control::ToPlan, main, UI.ins_to_plan);
+                match self.installer.has(Control::Restart) {
+                    true if self.installer.has(Control::ToPlan) => {
+                        c.buttons(&[restart, to_plan(false)]);
+                    }
+                    true => c.buttons(&[restart]),
+                    false => c.buttons(&[to_plan(true)]),
                 }
             }
             Screen::Complete => {
                 c.title(UI.ins_complete);
                 c.text(false, true, UI.ins_take_out);
+                self.unrestarted(&mut c);
                 c.gap(SPACE_6);
                 c.buttons(&[(Control::Restart, true, UI.restart)]);
             }
         }
         c.y
+    }
+    fn unrestarted(&self, c: &mut Column<'_>) {
+        if self.installer.unrestarted() {
+            c.gap(SPACE_2);
+            c.text(false, true, UI.ins_no_restart);
+        }
     }
     fn plan(&self, c: &mut Column<'_>) {
         c.title(UI.ins_plan);
