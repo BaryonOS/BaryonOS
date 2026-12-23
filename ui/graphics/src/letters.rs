@@ -254,7 +254,7 @@ mod tests {
             include_bytes!("../assets/letters-cyrillic.bnls"),
         ),
     ];
-    const COUNT: usize = 305;
+    const COUNT: usize = 306;
     const FIRST_SIZE: usize = HEAD + COUNT * 4;
     const FIRST_GLYPH: usize = FIRST_SIZE + SIZES * 4;
 

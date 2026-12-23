@@ -186,9 +186,9 @@
   "letter_sets": {
     "latin": {
       "version": 1,
-      "characters": 305,
-      "bytes": 386512,
-      "sha256": "0ad3900bcadee94fd17d8354bd41497b227230f25e1bb468071404702ac377c8"
+      "characters": 306,
+      "bytes": 388134,
+      "sha256": "9d4e2fac917bbf77b517729e338f5bf3c75d6c08781066a0ba7237276a8e752b"
     },
     "greek": {
       "version": 1,
