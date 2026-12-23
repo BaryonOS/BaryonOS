@@ -505,19 +505,25 @@ class ProductCases(unittest.TestCase):
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as guest:
                 guest.connect(f"/proc/self/fd/{handle}/rng.sock")
                 guest.settimeout(5)
+                def receive(count: int) -> bytes:
+                    # A socket with a timeout ignores MSG_WAITALL, and the parts of an answer can arrive apart.
+                    data = b""
+                    while len(data) < count and (part := guest.recv(count - len(data))):
+                        data += part
+                    return data
                 def ask() -> bytes:
                     guest.sendall(b"\x02\x08")
-                    return guest.recv(64)
+                    return receive(8)
                 self.assertEqual((len(ask()), source.outlived), (8, 0))  # the firmware: no serial output yet
                 serial.write_bytes(plan)
                 with patch.object(runner, "RANDOM_HOLD_S", 0.05):
                     self.assertEqual((len(ask()), source.outlived), (8, 0))  # no fault came
-                with patch.object(runner, "RANDOM_HOLD_S", 0.3):
+                with patch.object(runner, "RANDOM_HOLD_S", 1):
                     # Both parts of one guest request share one hold.
                     started = time.monotonic()
                     guest.sendall(b"\x02\xff\x02\x01")
-                    self.assertEqual(len(guest.recv(256, socket.MSG_WAITALL)), 256)
-                    self.assertTrue(0.3 <= time.monotonic() - started < 0.6)
+                    self.assertEqual(len(receive(256)), 256)
+                    self.assertTrue(1 <= time.monotonic() - started < 2)
                 with patch.object(runner, "RANDOM_HOLD_S", 60):
                     guest.sendall(b"\x02\x08")
                     guest.settimeout(0.1)
@@ -525,7 +531,7 @@ class ProductCases(unittest.TestCase):
                         guest.recv(1)
                     serial.write_bytes(plan + fault)
                     guest.settimeout(5)
-                    self.assertEqual(len(guest.recv(8, socket.MSG_WAITALL)), 8)
+                    self.assertEqual(len(receive(8)), 8)
                 self.assertEqual((len(ask()), source.outlived), (8, 1))  # the replacement does not wait
             source.close()
 
