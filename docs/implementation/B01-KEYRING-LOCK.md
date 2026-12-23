@@ -207,10 +207,11 @@ and the ADR text exists.
   and no client can prolong it. A caller that gives up leaves entropy refused for
   them, which fails closed.
   Every other process keeps its random bytes, also while the session is LOCKED,
-  and its request holds off neither a LOCK nor the proof of erasure. The sign-in
-  service depends on this: an unlock will need random bytes for its encrypted TPM
-  session, and only the unlock starts the next Key Service. SUSPEND keeps its own
-  condition that the whole broker is idle.
+  and its request holds off neither a LOCK nor the proof of erasure. So no lock
+  ends the network service or uses one of its attempts. The sign-in service depends
+  on this: an unlock will need random bytes for its encrypted TPM session, and only
+  the unlock starts the next Key Service. SUSPEND keeps its own condition that the
+  whole broker is idle.
   A process can also end on its own, or through the end of the sign-in service,
   while its request is pending. The broker then drops the answer. If the device
   stays silent until the deadline, the broker stops the device and answers -14 to
@@ -234,16 +235,21 @@ and the ADR text exists.
   build, key state is durable only through init's export and commit. A key
   allocation or revocation between that export and LOCK is lost. A lost
   revocation would make a revoked key usable again after UNLOCK, which
-  falsifies ADR-043. Init must therefore export and commit immediately before
-  LOCK, and the window between the two is open question O5. The kernel cannot
-  observe that window, so the guarantee belongs to init's sequence (H, C4
-  step 2): until O5 is decided and its mechanism (a freeze from before the
-  export through LOCK, or write-ahead) exists, no non-TEST profile with durable
-  key state issues LOCK, and a TEST profile that does claims no durability for a
-  key-state change after the export. The window session does issue LOCK outside
-  TEST profiles: at shutdown its init calls 0x92 as its last act, after the apps
-  and the compositor have stopped. The Key Service of that profile has no KEY1
-  client and stores no key state, so that LOCK can lose none.
+  falsifies ADR-043. O5 therefore requires a freeze of key mutations from before
+  the export until the commit and LOCK are complete. The kernel cannot observe
+  that window, and it does not protect it either: LOCK discards an unread request
+  to store instead of refusing. The guarantee belongs to the sequence before the
+  call (H, C4 step 2).
+  No init completes such a freeze today, and no profile that locks relies on one:
+  - The window session issues LOCK at shutdown, also outside TEST profiles, as the
+    last act of init, after the apps and the compositor have stopped. Its Key
+    Service has no KEY1 client and stores no key state, so that LOCK can lose none.
+  - The S3 TEST profiles store key state. Their init exports and commits it once,
+    while the test app waits. Nothing freezes the keys after that, so these
+    profiles claim no durability for a change after the export.
+
+  A profile that stores keys and is not a TEST profile must not issue LOCK before
+  its sequence completes the freeze.
 - **LOCKED-AWAKE.** If SUSPEND refuses after a successful LOCK (-8 or -16),
   or the system does not sleep, the system runs without a Key Service:
   - every KEY1 and RANDOM request fails;
@@ -311,9 +317,13 @@ requirements and leaves the mechanism to a later decision:
   An instance whose admin caller is not init but the sign-in service starts in
   the opening mode. It accepts one message, from that caller only: `RESTORE_PERSISTENT`
   with the secret, or `SUPPLY_SECRET` for the first use, which commits an empty
-  state and never serves. Every other message of the caller spends the opening too,
-  and an instance that did not open stays not READY until the next one replaces
-  it. No profile starts one in this mode yet; the host tests cover the mode.
+  state and never serves. Every other request of that caller spends the opening
+  too, and an instance that did not open stays not READY until the next one
+  replaces it. A message with a capability, with a wrong tag or with a header that
+  does not decode is dropped without an answer and does not spend the opening.
+  Startup word 528 selects the mode: 0 for init as the caller, 1 for the opening
+  mode. Another value, or a caller that does not fit the mode, stops the service.
+  No profile starts one in this mode yet; the host tests cover the mode.
 - U4: handles to the old instance fail. Clients receive fresh-generation
   handles only after U2 and U3, in the manner of Q1.
 - U5: ordering (KL8, O4 answered by S on 26 November 2026).
