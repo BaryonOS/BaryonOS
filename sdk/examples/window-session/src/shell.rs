@@ -368,6 +368,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     accounts: &'static [LocalProfile],
     now_ms: u64,
     page: Page,
+    /// Init did not open the session for this display yet: only the lock page.
+    held: bool,
     focus: usize,
     query: [u8; 64],
     query_len: usize,
@@ -450,6 +452,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             accounts,
             now_ms: 0,
             page: if preview { Page::Lock } else { Page::Desktop },
+            held: false,
             focus: 0,
             query: [0; 64],
             query_len: 0,
@@ -1298,7 +1301,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub fn open(&mut self, page: Page) {
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
-        let page = if refused { Page::Users } else { page };
+        let page = match page {
+            _ if self.held => Page::Lock,
+            _ if refused => Page::Users,
+            page => page,
+        };
         // Onboarding secrets survive only the forward steps that need them;
         // any other page change zeroizes them, and leaving onboarding also
         // drops the name, so nothing partial remains.
@@ -1401,6 +1408,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.notice.clear();
         }
         true
+    }
+    /// A new display does not know whether the session is open. It stays on the lock page,
+    /// whatever the user does, until init says so.
+    pub fn hold(&mut self) {
+        self.held = true;
+        self.open(Page::Lock);
+    }
+    /// Init opens the session. Later messages change nothing: a lock of the user stays.
+    pub fn release(&mut self) -> bool {
+        let held = core::mem::take(&mut self.held);
+        if held {
+            self.open(Page::Desktop);
+        }
+        held
     }
     pub fn lock(&mut self) {
         let _ = self.flow.lock();

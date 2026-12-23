@@ -496,6 +496,43 @@ fn an_unconfirmed_write_asks_once_and_then_lets_the_session_stop() {
     assert_eq!(scene.shell.page(), Page::Desktop);
 }
 
+/// A display that replaces another one does not know whether the session was locked.
+#[test]
+fn a_new_display_stays_locked_until_init_opens_the_session() {
+    let (mut scene, _) = fresh();
+    let shell = &mut scene.shell;
+    shell.hold();
+    for key in [
+        PhysicalKey::Enter,
+        PhysicalKey::Escape,
+        PhysicalKey::Menu,
+        PhysicalKey::Tab,
+        PhysicalKey::Enter,
+        PhysicalKey::F10,
+    ] {
+        let event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: Default::default(),
+        };
+        shell.key(event, 1280, 720, 1);
+        assert!(!shell.finish_unlock());
+        assert_eq!(shell.page(), Page::Lock);
+        assert!(shell.blocks_apps());
+    }
+    // A window, a question or a refused stop cannot open it either.
+    for page in [Page::Desktop, Page::Users, Page::Unlocking, Page::Session] {
+        shell.open(page);
+        assert_eq!(shell.page(), Page::Lock);
+    }
+    assert!(shell.release());
+    assert_eq!(shell.page(), Page::Desktop);
+    // The user locks. A message that comes twice does not undo that.
+    shell.lock();
+    assert!(!shell.release());
+    assert_eq!(shell.page(), Page::Lock);
+}
+
 #[test]
 fn session_entry_orders_keyboard_and_pointer_input_but_never_delays_lock() {
     use nieuw_os_input_core::Event;
