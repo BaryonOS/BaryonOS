@@ -12,7 +12,7 @@ use crate::codec::{
     Request, Response, VerifiedTicket, DIGEST, EAO_PUBLIC, MAX_PRIVATE, MAX_SEALED, PAK_PUBLIC,
     SEALED_PUBLIC,
 };
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 /// The one epoch counter of the device (condition C5): owner range, directly
 /// after the indices of B03 REL-05 (0x0100_B300 to 0x0100_B31F).
@@ -35,6 +35,8 @@ const NONCE: [u8; 16] = [0; 16];
 /// Warnings after which the same command is sent again: NV_RATE, RETRY.
 const AGAIN: [u32; 2] = [0x920, 0x922];
 const RETRIES: u8 = 100;
+/// The bit of a response code that names a parameter, a handle or a session.
+const FORMAT_ONE: u32 = 1 << 7;
 
 /// Request and reply are concatenations in the order given. Digests,
 /// authValues, `U` and signature halves have 32 bytes; integers are LE.
@@ -164,6 +166,15 @@ enum Do {
     FlushSession,
     FlushObject(usize),
 }
+impl Do {
+    /// The answer is the only place where the new handle is named.
+    const fn loads(self) -> bool {
+        matches!(
+            self,
+            Self::Srk | Self::LoadPak | Self::LoadEao | Self::LoadSealed | Self::Session
+        )
+    }
+}
 
 pub enum Answer<'a> {
     Decoded(Response),
@@ -193,7 +204,11 @@ pub struct Exchange {
     ticket: Option<VerifiedTicket>,
     refused: Option<u32>,
     aborted: bool,
+    discarded: bool,
+    leaked: bool,
     retries: u8,
+    /// Of the flushes, so that a program that used all its own costs no TPM.
+    flush_retries: u8,
 }
 
 impl Exchange {
@@ -213,7 +228,10 @@ impl Exchange {
             ticket: None,
             refused: None,
             aborted: false,
+            discarded: false,
+            leaked: false,
             retries: RETRIES,
+            flush_retries: RETRIES,
         }
     }
 
@@ -222,16 +240,17 @@ impl Exchange {
         &mut self.input[..self.op.request_len()]
     }
 
-    /// Refuses an impossible private area before any TPM traffic.
+    /// Refuses a wrapped area with an impossible private length or with
+    /// another public area than its template, before any TPM traffic.
     pub fn start(&mut self) -> Result<(), Error> {
         match self.op {
-            Op::EpochAdvance => self.area::<EAO_PUBLIC>(DIGEST).map(drop),
-            Op::Approve => self.area::<PAK_PUBLIC>(2 * DIGEST).map(drop),
+            Op::EpochAdvance => codec::check_eao_public(self.area::<EAO_PUBLIC>(DIGEST)?.0),
+            Op::Approve => codec::check_pak_public(self.area::<PAK_PUBLIC>(2 * DIGEST)?.0),
             Op::Unseal => {
                 self.signature.r = *self.array(3 * DIGEST);
                 self.signature.s = *self.array(4 * DIGEST);
-                self.area::<PAK_PUBLIC>(UNSEAL_PAK)
-                    .and(self.area::<SEALED_PUBLIC>(UNSEAL_ITEM).map(drop))
+                codec::check_pak_public(self.area::<PAK_PUBLIC>(UNSEAL_PAK)?.0)?;
+                codec::check_sealed_public(self.area::<SEALED_PUBLIC>(UNSEAL_ITEM)?.0)
             }
             _ => Ok(()),
         }
@@ -243,6 +262,10 @@ impl Exchange {
     /// error the caller calls [`Self::abort`] and goes on, or objects stay loaded.
     pub fn command<'b>(&self, out: &'b mut [u8]) -> Option<Result<Command<'b>, Error>> {
         let step = self.pending()?;
+        if self.discarded && !self.aborted {
+            // The request is gone: only the flushes after an abort are left.
+            return Some(Err(Error::Input));
+        }
         Some(
             self.request(step)
                 .and_then(|request| codec::encode(request, out)),
@@ -257,17 +280,33 @@ impl Exchange {
         )
     }
 
+    /// Whether the answer to the current command names a new handle. Without
+    /// that answer nothing can flush it: the caller gives the TPM up.
+    pub fn loading(&self) -> bool {
+        self.pending().is_some_and(Do::loads)
+    }
+
+    /// Whether an object or session can stay loaded that this exchange cannot
+    /// flush. The caller then gives the TPM up, so that it cannot fill up.
+    pub const fn leaked(&self) -> bool {
+        self.leaked
+    }
+
     /// Takes the answer to the current command. An error is a protocol fault
     /// of the TPM or the driver, never a refusal. It aborts the exchange.
     pub fn accept(&mut self, answer: Answer) -> Result<(), Error> {
         let step = self.pending();
         let accepted = self.advance(answer);
         if accepted.is_err() {
+            self.leaked |= step.is_some_and(Do::loads);
             // A flush with an unusable answer is not sent again, so the exchange always ends.
             if let Some(step @ (Do::FlushSession | Do::FlushObject(_))) = step {
                 self.forget(step);
+                self.leaked = true;
             }
-            self.aborted = true;
+        }
+        if accepted.is_err() || self.discarded {
+            self.abort();
         }
         accepted
     }
@@ -277,21 +316,46 @@ impl Exchange {
     /// the flushes of what is loaded; a flush that the TPM already carried
     /// out is refused and dropped.
     pub fn abort(&mut self) {
-        // shortcut: a handle in an unreadable answer is unknown and stays loaded until a TPM reset, list the TPM's handles when a TPM shows this
         self.aborted = true;
+        self.wipe();
+    }
+
+    /// Nobody waits for the reply any more: wipes request and reply at once,
+    /// also while a command is under way. Its answer is still due, but only a
+    /// handle in it is kept.
+    pub fn discard(&mut self) {
+        if !self.discarded {
+            self.discarded = true;
+            self.wipe();
+        }
+    }
+
+    fn wipe(&mut self) {
+        self.input.zeroize();
+        self.reply.zeroize();
+        self.signature.r.zeroize();
+        self.signature.s.zeroize();
+        self.key = None;
+        self.ticket = None;
     }
 
     fn advance(&mut self, answer: Answer) -> Result<(), Error> {
         let step = self.pending().ok_or(Error::Input)?;
+        let retries = match step {
+            Do::FlushSession | Do::FlushObject(_) => &mut self.flush_retries,
+            _ => &mut self.retries,
+        };
         match answer {
-            Answer::Refused(rc) if AGAIN.contains(&rc) && self.retries > 0 => self.retries -= 1,
+            Answer::Refused(rc) if AGAIN.contains(&rc) && *retries > 0 => *retries -= 1,
             Answer::Refused(rc) => match step {
                 // No index to replace is the normal case. If the TPM refused
                 // for another reason, the definition that follows fails.
                 Do::Undefine => self.at += 1,
+                // The result of the program stands. Only a format-one code is
+                // about the handle and says that nothing is loaded there.
                 Do::FlushSession | Do::FlushObject(_) => {
                     self.forget(step);
-                    self.refused.get_or_insert(rc);
+                    self.leaked |= rc & FORMAT_ONE == 0;
                 }
                 _ => self.refused = Some(rc),
             },
@@ -474,6 +538,7 @@ impl Exchange {
 
     fn take(&mut self, step: Do, answer: Answer) -> Result<(), Error> {
         let response = match answer {
+            Answer::Raw(_) if self.discarded => return Ok(()),
             Answer::Raw(bytes) => return self.take_raw(step, bytes),
             Answer::Decoded(response) => response,
             Answer::Refused(_) => return Err(Error::Input),
@@ -581,4 +646,78 @@ fn decode(
         _ => return Err(Error::Protocol),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wiped(exchange: &Exchange) -> bool {
+        let EcdsaP256 { r, s } = &exchange.signature;
+        exchange
+            .input
+            .iter()
+            .chain(&exchange.reply[..])
+            .chain(r)
+            .chain(s)
+            .all(|byte| *byte == 0)
+            && exchange.key.is_none()
+    }
+    /// An exchange at `step`, with something in every buffer.
+    fn filled(op: Op, step: usize) -> Exchange {
+        let mut exchange = Exchange::new(op);
+        exchange.input.fill(0x5a);
+        exchange.reply.fill(0x5a);
+        exchange.signature.r.fill(0x5a);
+        exchange.signature.s.fill(0x5a);
+        let mut name = [0x5a; NAME];
+        name[..2].copy_from_slice(&[0, 0x0b]);
+        exchange.key = Some(Name::new(name).unwrap());
+        exchange.at = step;
+        exchange
+    }
+
+    /// The owner goes while the TPM unseals.
+    #[test]
+    fn a_discard_wipes_at_once_and_the_late_answer_is_not_decoded() {
+        let mut exchange = filled(Op::Unseal, 9);
+        exchange.objects[SRK] = Some(ObjectHandle::new(0x8000_0000).unwrap());
+        exchange.session = Some(PolicySession::new(0x0300_0000, 32).unwrap());
+        exchange.discard();
+        assert!(wiped(&exchange));
+        assert!(exchange.raw(), "the answer is still due");
+        let mut out = [0; codec::MAX_COMMAND];
+        assert!(matches!(exchange.command(&mut out), Some(Err(_))));
+        assert_eq!(exchange.accept(Answer::Raw(&[0x5a; 70])), Ok(()));
+        assert!(wiped(&exchange) && !exchange.leaked());
+        assert_eq!(exchange.outcome(), Err(None));
+        assert!(matches!(exchange.pending(), Some(Do::FlushSession)));
+        assert_eq!(exchange.accept(Answer::Refused(0x1cb)), Ok(()));
+        assert!(matches!(exchange.pending(), Some(Do::FlushObject(SRK))));
+        assert!(!exchange.leaked());
+    }
+
+    /// The owner goes while the TPM creates the storage root key.
+    #[test]
+    fn a_discard_keeps_the_handle_of_the_late_answer_only() {
+        let mut exchange = filled(Op::Seal, 0);
+        exchange.discard();
+        let mut out = [0; codec::MAX_COMMAND];
+        assert!(matches!(exchange.command(&mut out), Some(Err(_))));
+        let handle = ObjectHandle::new(0x8000_0000).unwrap();
+        let name = [0x5a; NAME];
+        assert_eq!(
+            exchange.accept(Answer::Decoded(Response::Object { handle, name })),
+            Ok(())
+        );
+        assert!(wiped(&exchange), "the name was part of the reply");
+        assert!(matches!(exchange.pending(), Some(Do::FlushObject(SRK))));
+    }
+
+    #[test]
+    fn an_abort_wipes() {
+        let mut exchange = filled(Op::Approve, 0);
+        exchange.abort();
+        assert!(wiped(&exchange));
+    }
 }
