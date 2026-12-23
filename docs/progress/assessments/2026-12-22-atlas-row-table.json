@@ -1,6 +1,6 @@
 {
   "date": "2026-12-22",
-  "source_commit": "4de72a51436dda8a134ddb4744fb4f9edc279718",
+  "source_commit": "d78725731376dc9d8f186faae16eb6f2215ca007",
   "assessment_basis": "parent_commit",
   "branch": "perf/atlas-row-table",
   "task": "Remove the row table from the glyph atlas",
