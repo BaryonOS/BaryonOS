@@ -1941,6 +1941,60 @@ fn an_uncertain_service_gives_no_right() {
     assert_eq!(status, Status::Unknown);
 }
 
+#[test]
+fn the_save_of_an_ended_client_did_not_happen_and_its_successor_can_save() {
+    for tokened in [false, true] {
+        let mut d = SimDisk::v5();
+        let mut s = Service::recover(EPOCH, false, &mut d).unwrap();
+        let object = (3 * PER_DOMAIN) as u64;
+        let send = |s: &mut Service, d: &mut SimDisk, (h, data): &(Header, Vec<u8>), token| {
+            let reply = if tokened {
+                s.handle_for(3, 70, &upload::encode(h, data, token), d)
+            } else {
+                s.handle(3, &wire::encode(h, data), d)
+            };
+            let token = if tokened { upload::token(&reply) } else { 0 };
+            (status(&wire::header(&reply)), token)
+        };
+        let (_, token) = send(&mut s, &mut d, &begin(1, object, 0, 3), 0);
+        send(&mut s, &mut d, &append(1, object, 0, 0, b"old"), token);
+        assert!(s.staged(3).is_some());
+        // Another client's save goes on.
+        let files = stage_full(&mut s, &mut d, tokened);
+
+        let (table, writes) = (*s.table(), d.mutating_ops);
+        assert!(s.end_client(3));
+        assert!(!s.end_client(3), "a second notice changes nothing");
+        assert!(!s.end_client(4));
+        assert_eq!((*s.table(), d.mutating_ops), (table, writes));
+        assert_ne!(
+            send(&mut s, &mut d, &commit(1, object, 0, 3), token).0,
+            Status::Ok
+        );
+
+        let (begun, token) = send(&mut s, &mut d, &begin(2, object, 0, 3), 0);
+        assert_eq!(begun, Status::Ok);
+        for request in [append(2, object, 0, 0, b"new"), commit(2, object, 0, 3)] {
+            assert_eq!(send(&mut s, &mut d, &request, token).0, Status::Ok);
+        }
+        assert_eq!(s.table().entries[object as usize].revision, 1);
+        finish_full(&mut s, &mut d, files);
+    }
+}
+
+#[test]
+fn an_ended_client_takes_no_right_of_an_app_or_a_restore_along() {
+    let (mut s, mut d) = opened();
+    let id = s.open_create_only(0).unwrap();
+    let (h, data) = begin(60, FULL_SLOT, 0, 3);
+    assert_eq!(
+        call(&mut s, &mut d, Binding::CreateOnly(id), &h, &data),
+        Status::Ok
+    );
+    assert!(!s.end_client(0));
+    assert_eq!(s.staged(0).unwrap().binding(), id);
+}
+
 fn service_table(s: &Service) -> Table {
     *s.table()
 }
