@@ -24,6 +24,13 @@ class InstallerStartGateTests(unittest.TestCase):
         self.assertLess(product.index("return installer::start("), product.index("verified(&store"))
         self.assertLess(product.index("return installer::start("), product.index("super::tpm_probe::classify("))
 
+    def test_every_epoch_counter_of_an_account_makes_a_computer_known(self):
+        o2 = (LOADER.parents[2] / "drivers/tpm-crb/src/o2.rs").read_text()
+        first, count = (int(re.search(rf"const {name}: u\d+ = (\w+);", o2)[1].replace("_", ""), 0)
+                        for name in ("EPOCH_FIRST", "EPOCHS"))
+        last = int(re.search(r"NV_GEN\.handle \+ 1\.\.=(\w+)", (LOADER / "tpm_probe.rs").read_text())[1].replace("_", ""), 0)
+        self.assertEqual(last, first + count - 1)
+
     def test_the_token_is_never_printed(self):
         source = (LOADER / "installer.rs").read_text()
         for call in re.findall(r"serial::\w+\((.*)\)", source):
