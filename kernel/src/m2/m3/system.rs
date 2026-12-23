@@ -617,7 +617,7 @@ pub(super) fn manifest(s: &mut State) {
             put(s, 4, offset, value);
         }
         for (offset, value) in [
-            (120, u64::from_le_bytes(*b"NOSRNG01")),
+            (120, u64::from_le_bytes(*b"BOSRNG01")),
             (128, receive),
             (136, reply_send),
             (144, if case == 3 { app } else { probe }),

@@ -101,7 +101,7 @@ pub const RAW_DIAGNOSTICS: [(&[u8], u64); 9] = [
 ];
 pub const SERVICE_WORDS: [u64; 12] = [272, 280, 288, 296, 304, 312, 320, 328, 336, 344, 352, 360];
 pub const APP_MAGIC_AT: u64 = 624;
-pub const APP_MAGIC: u64 = u64::from_le_bytes(*b"NOSRNGT1");
+pub const APP_MAGIC: u64 = u64::from_le_bytes(*b"BOSRNGT1");
 pub const APP_RELEASE: u64 = 632;
 pub const APP_STATUS_ACK: u64 = 640;
 pub const APP_STATUS_BEGIN: u64 = 648;
