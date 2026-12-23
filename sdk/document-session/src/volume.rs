@@ -8,7 +8,10 @@ mod projects;
 
 use crate::{EditMode, SaveOutcome};
 use nieuw_os_catalog_client::{Delivery, Transport, MAX_POLL_BUDGET};
-use nieuw_os_sdk_runtime::{Error as RuntimeError, Outgoing, ReceiveEndpoint, SendEndpoint};
+use nieuw_os_sdk_runtime::{
+    wait_storage, Error as RuntimeError, Outgoing, ReceiveEndpoint, SendEndpoint,
+    STORAGE_REPLY_TICKS,
+};
 use volume_core::{client, upload, wire, NAME, PER_DOMAIN};
 pub use volume_core::{
     client::{CollectionInfo, HistoryInfo, Stat},
@@ -89,6 +92,20 @@ pub enum Error {
     Protocol {
         cleanup: Option<RuntimeError>,
     },
+}
+
+fn reads(operation: u16) -> bool {
+    matches!(
+        operation,
+        wire::STAT
+            | wire::READ
+            | wire::LIST
+            | wire::COLLECTION_STAT
+            | wire::DOMAIN_STAT
+            | wire::VERSION_STAT
+            | wire::PROVENANCE_STAT
+            | wire::SEARCH
+    )
 }
 
 /// Owns a previously granted endpoint pair. A published request is never
@@ -225,7 +242,14 @@ impl<T: Transport> VolumeSession<T> {
             return Err(Error::InvalidRequest);
         }
         let request = upload::encode(h, data, token);
-        upload::validate_request(&request, self.epoch, self.domain).map_err(Error::Service)?;
+        // An object of another domain never leaves the app. The service checks the rest of
+        // the request and names the same error.
+        if h.object >= volume_core::OBJECTS as u64 {
+            return Err(Error::Service(Status::Range));
+        }
+        if volume_core::domain_of(h.object as usize) != self.domain {
+            return Err(Error::Service(Status::Access));
+        }
         let message = Outgoing::new(upload::TAG, &request).map_err(|_| Error::InvalidRequest)?;
         let mut queued = false;
         for _ in 0..self.budget {
@@ -252,6 +276,10 @@ impl<T: Transport> VolumeSession<T> {
         if !queued {
             return Err(self.interrupted(Delivery::NotEnqueued, None));
         }
+        let deadline = match self.transport.reply_deadline(STORAGE_REPLY_TICKS) {
+            Ok(deadline) => deadline,
+            Err(e) => return Err(self.interrupted(Delivery::Enqueued, Some(e))),
+        };
         for _ in 0..self.budget {
             match self.transport.receive(self.receive) {
                 Ok(message) => {
@@ -313,8 +341,12 @@ impl<T: Transport> VolumeSession<T> {
                     return Ok((reply, body));
                 }
                 Err(e) if e.is_again() => {
-                    if let Err(e) = self.transport.yield_now() {
-                        return Err(self.interrupted(Delivery::Enqueued, Some(e)));
+                    let changes = !reads(h.operation);
+                    let waited = wait_storage(&mut self.transport, self.receive, deadline, changes);
+                    match waited {
+                        Ok(true) => {}
+                        Ok(false) => break,
+                        Err(e) => return Err(self.interrupted(Delivery::Enqueued, Some(e))),
                     }
                 }
                 Err(e) => return Err(self.interrupted(Delivery::Enqueued, Some(e))),
