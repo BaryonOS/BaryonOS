@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "e20883f5c8c87d87d940c6371199890442be6c6a",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/key-lock",
+  "task": "Let a session lock the Key Service more than once per boot",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. LOCK (system call 0x92) now succeeds again in the same boot and without a running Key Service, discards unread messages of the ended instance, and proves its own erasure each time. From the first LOCK call until the next Key Service starts, the kernel refuses random bytes only to the processes that the lock ends; every other process keeps them, so a lock uses none of the attempts of the network service. The Key Service has an opening mode, chosen by an explicit start-up word, that accepts one message from one sender; no profile starts it yet, so only host tests cover it. QEMU runs of the lock, suspend, supervisor and key-state relay profiles passed, and the three controls without a scrub or with an early exit failed as they must. A lock without a running Key Service keeps no evidence of an earlier one. Four more controls failed at their own check: random bytes refused to every process, a lock or its proof held off by the request of another process, a lock that ignores a pending request of the Key Service, and a lock that keeps the old evidence. No run has the real network service while the session is locked. The shutdown runs of the window session passed only with the key press of the runner delayed by five seconds. No init freezes key changes before a lock yet, and no product profile that stores keys issues one. No run on hardware and no criterion change."
+}

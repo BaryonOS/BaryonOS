@@ -489,12 +489,11 @@ def keyboard_only_inputs(trace: list) -> bool:
     return bool(inputs) and all(keys_only(r) for r in inputs)
 
 
-def foreign_save_refused(before: dict, after: dict) -> bool:
-    """A fresh editor error with the same unsaved byte and no save acknowledgement."""
+def foreign_new_refused(before: dict, after: dict) -> bool:
+    """One fresh error (the counter starts at the first input) without an editor, draft or save acknowledgement."""
     return (before["ERRORS"] == 0 and after["ERRORS"] == 1 and after["GEN"] > before["GEN"]
-            and all(before[k] == after[k] for k in ("PID", "SERVICE_GENERATION", "OBJECT", "REVISION"))
-            and all(s["SCREEN"] == 2 and s["DIRTY"] == 1 and s["SAVE_ACKS"] == 0
-                    and s["DRAFT_BYTES"] == 1 and s["DRAFT_SUM"] == volume_disk.fnv(b"a")
+            and all(before[k] == after[k] for k in ("PID", "SERVICE_GENERATION", "SCREEN"))
+            and all(s["SCREEN"] != 2 and s["DIRTY"] == s["DRAFT_BYTES"] == s["SAVE_ACKS"] == 0
                     for s in (before, after)))
 
 
@@ -766,7 +765,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
     if parent is None:
         volume_disk.create_image(directory / "volume.img", foreign_disk or "empty")
         if foreign_marked:
-            # A Baryon volume that a foreign tool later stamped: ours, so it must serve.
+            # A Baryon volume that a foreign tool later stamped: refused like any other (#1623).
             with (directory / "volume.img").open("r+b") as image:
                 image.seek(volume_disk.FIRST * volume_disk.SECTOR)
                 image.write(volume_disk.format_marker())
@@ -1078,14 +1077,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     raise ValueError("Key erasure or S5 preceded the shutdown request")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "f10"}], "hold-time": 1})
             elif smoke:
-                if foreign_disk and foreign_marked:
-                    # The volume serves the marked scope as ours (probe outcome 0).
-                    raw = observe("marked volume served", lambda raw: numbers(raw, "WINDOW:VOLUME:FOREIGN") == [0])
-                    if numbers(raw, "WINDOW:VOLUME:HEAD") != [volume_disk.HEAD_CODES[foreign_disk]]:
-                        raise ValueError("Marked volume head was not classified as its fixture")
-                    report["foreign_disk"] = {"variant": foreign_disk, "marked": True,
-                                              "head": volume_disk.HEAD_CODES[foreign_disk]}
-                elif foreign_disk:
+                if foreign_disk:
                     # #1209: the volume serves, saw the signature, and its mount
                     # submitted no write or flush. The kernel keeps requiring that
                     # on every poll, so three more polls must pass before quit;
@@ -1109,18 +1101,12 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                         raw = observe("foreign refusal held",
                                       lambda raw, n=before + 1: comp(raw).get("INPUT", 0) >= n,
                                       timeout_s=30)
+                    before_new = snapshots(raw, "MATERIAL")[-1]
                     key("ret")
-                    observe("foreign editor", lambda raw: snapshots(raw, "MATERIAL")[-1]["SCREEN"] == 2,
+                    observe("foreign new document refused",
+                            lambda raw: snapshots(raw, "MATERIAL")[-1]["ERRORS"] > before_new["ERRORS"],
                             timeout_s=30)
-                    key("a")
-                    # An empty new document is already dirty. Wait for the typed byte.
-                    raw = observe("foreign draft", lambda raw: snapshots(raw, "MATERIAL")[-1]["DRAFT_BYTES"] == 1,
-                                  timeout_s=30)
-                    before_save = snapshots(raw, "MATERIAL")[-1]
-                    key("ctrl", "s")
-                    observe("foreign save refused", lambda raw: snapshots(raw, "MATERIAL")[-1]["ERRORS"] > 0,
-                            timeout_s=30)
-                    report["foreign_disk"] = {"variant": foreign_disk, "writes": 0, "flushes": 0,
+                    report["foreign_disk"] = {"variant": foreign_disk, "marked": foreign_marked, "writes": 0, "flushes": 0,
                                               "head": volume_disk.HEAD_CODES[foreign_disk], "scope": scope_codes}
                 if xhci_session:
                     # With --av both interrupt-IN pipes must be armed and live; without the
@@ -1941,23 +1927,18 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                     if numbers(raw, "WINDOW:FAULT_SLOT") != [4] or numbers(raw, "WINDOW:FAULT_VECTOR") != [6] or numbers(raw, "WINDOW:RESTARTS") != [1]:
                         raise ValueError("Wrong actual fault/restart")
                     report["disk_oracle"] = disk_oracle(private_path(directory / "volume.img", regular=True).read_bytes())
-            if foreign_disk and foreign_marked:
-                image = private_path(directory / "volume.img", regular=True).read_bytes()
-                if any(image[s * volume_disk.SECTOR + o:s * volume_disk.SECTOR + o + len(m)] != m
-                       for s, o, m in volume_disk.FOREIGN_SIGNATURES[foreign_disk]):
-                    raise ValueError("Foreign signature changed on the marked volume")
-                if numbers(serial(directory / "serial.txt"), "WINDOW:VOLUME:FOREIGN") != [0]:
-                    raise ValueError("Marked volume was refused as foreign")
-                report["foreign_disk"]["signature_kept"] = True
-            elif foreign_disk:
+            if foreign_disk:
                 expected = bytearray(volume_disk.empty_image_bytes())
+                if foreign_marked:
+                    marker, at = volume_disk.format_marker(), volume_disk.FIRST * volume_disk.SECTOR
+                    expected[at:at + len(marker)] = marker
                 for sector, offset, magic in volume_disk.FOREIGN_SIGNATURES[foreign_disk]:
                     expected[sector * volume_disk.SECTOR + offset:sector * volume_disk.SECTOR + offset + len(magic)] = magic
                 if private_path(directory / "volume.img", regular=True).read_bytes() != bytes(expected):
                     raise ValueError("Foreign disk image changed")
-                if not foreign_save_refused(before_save, snapshots(raw, "MATERIAL")[-1]):
-                    raise ValueError("Missing foreign save refusal with an intact draft")
-                report["foreign_disk"]["save_refused"] = True
+                if not foreign_new_refused(before_new, snapshots(raw, "MATERIAL")[-1]):
+                    raise ValueError("Missing refusal of a new document on a foreign disk")
+                report["foreign_disk"]["new_refused"] = True
                 report["foreign_disk"]["image_unchanged"] = True
             else:
                 # The zero head of the disposable image must read as blank; a leg
@@ -2060,7 +2041,7 @@ if __name__ == "__main__":
     parser.add_argument("--foreign-disk", choices=sorted(volume_disk.FOREIGN_SIGNATURES),
                         help="With --smoke-only: a disk with this signature in sectors 0-2; the volume must not write it (#1209)")
     parser.add_argument("--foreign-marked", action="store_true",
-                        help="With --foreign-disk: the scope also carries the Baryon format marker; the volume must serve")
+                        help="With --foreign-disk: the scope also has our format marker, which must not help (#1623)")
     parser.add_argument("--auth-shutdown", action="store_true",
                         help="With --smoke-only, require a native AUTH epoch query and LOCK before S5")
     parser.add_argument("--auth-tpm", action="store_true",

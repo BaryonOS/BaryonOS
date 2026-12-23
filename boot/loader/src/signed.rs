@@ -21,10 +21,15 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{session::image_name, trial::TrialHandoff};
+use boot_protocol::{disk::Disk, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
-use core::{arch::asm, ffi::c_void, ptr};
+use core::{
+    arch::asm,
+    ffi::c_void,
+    mem::{offset_of, MaybeUninit},
+    ptr,
+};
 use r_efi::{efi, protocols::block_io};
 #[cfg(not(feature = "product-boot-test"))]
 use update_core::{choose, Choice};
@@ -82,6 +87,11 @@ const fn utf16<const N: usize>(ascii: &[u8; N]) -> [u16; N] {
 struct Store {
     protocol: *mut block_io::Protocol,
     media_id: u32,
+    #[cfg(feature = "product-boot-test")]
+    handle: efi::Handle,
+    /// Only after the disk layout was accepted.
+    #[cfg(feature = "product-boot-test")]
+    writable: bool,
 }
 
 impl Store {
@@ -108,8 +118,12 @@ impl Store {
 
 #[cfg(feature = "product-boot-test")]
 impl Store {
-    /// Write `count` whole sectors from our own allocation and flush them.
+    /// Write `count` whole sectors from our own allocation and flush them. Every
+    /// write of this loader to a disk is here.
     fn write(&self, lba: u32, count: u32, buffer: u64) -> bool {
+        if !self.writable {
+            return false;
+        }
         // SAFETY: Live Block I/O protocol from the firmware handle; the caller's
         // buffer is a dedicated page allocation of at least count * 512 bytes.
         let status = unsafe {
@@ -129,10 +143,16 @@ impl Store {
 
 /// A firmware that starts quickly connects only the disk that it boots from, so
 /// the search is repeated once after every driver was offered every device.
-fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
-    if let Some(store) = search(fw, scratch)? {
+fn locate(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
+    if let Some(store) = search(fw, boot, scratch)? {
         return Ok(Some(store));
     }
+    connect_all(fw)?;
+    search(fw, boot, scratch)
+}
+
+/// Offers every device to every driver.
+pub fn connect_all(fw: &Firmware) -> Result<()> {
     let mut count = 0usize;
     let mut handles: *mut efi::Handle = ptr::null_mut();
     // SAFETY: Live boot services; outputs are valid locals, all handles need no search key.
@@ -151,7 +171,7 @@ fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     }
     for index in 0..count {
         // SAFETY: The firmware filled `count` handles; it refuses a handle that is gone or no
-        // controller, and the second search decides.
+        // controller, and the caller looks at what is there afterwards.
         let _ = unsafe {
             (fw.services().connect_controller)(
                 *handles.add(index),
@@ -163,10 +183,44 @@ fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     }
     // SAFETY: Pool buffer came from LocateHandleBuffer; freed exactly once.
     let _ = unsafe { (fw.services().free_pool)(handles.cast()) };
-    search(fw, scratch)
+    Ok(())
 }
 
-fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
+/// The media description of a block device. The firmware fills its `bool` fields,
+/// and Rust allows only 0 and 1 there, so any other value becomes 1 first.
+pub fn media(fw: &Firmware, handle: efi::Handle) -> Result<block_io::Media> {
+    type Media = block_io::Media;
+    const FLAGS: [usize; 5] = [
+        offset_of!(Media, removable_media),
+        offset_of!(Media, media_present),
+        offset_of!(Media, logical_partition),
+        offset_of!(Media, read_only),
+        offset_of!(Media, write_caching),
+    ];
+    let protocol = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)?;
+    // SAFETY: GUID-bound protocol instance; the media pointer is checked before its use.
+    let source = unsafe { (*protocol).media };
+    if !aligned(source) {
+        return Err(b"MEDIA");
+    }
+    let mut media = MaybeUninit::<Media>::uninit();
+    // SAFETY: The source is a non-null aligned description owned by the live driver, and the
+    // target our own of the same type. Bytes are copied, so no `bool` is read before the five
+    // flags, one byte each, are 0 or 1. Every bit pattern is valid for the other fields.
+    unsafe {
+        let bytes = media.as_mut_ptr().cast::<u8>();
+        ptr::copy_nonoverlapping(source.cast::<u8>(), bytes, size_of::<Media>());
+        for flag in FLAGS {
+            let flag = bytes.add(flag);
+            flag.write(u8::from(flag.read() != 0));
+        }
+        Ok(media.assume_init())
+    }
+}
+
+/// The first store on the disk that this loader was read from, or else on any disk:
+/// an installation medium never starts what is on the disk to install on.
+fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
     let mut handles: *mut efi::Handle = ptr::null_mut();
@@ -191,29 +245,40 @@ fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     // Every device is tried for the first header before any for the copy.
     let headers = [HEADER_SECTOR, HEADER_COPY_SECTOR];
     let count = count.min(MAX_HANDLES);
-    for (sector, index) in headers.into_iter().flat_map(|s| (0..count).map(move |i| (s, i))) {
+    let order = headers
+        .into_iter()
+        .flat_map(|s| (0..count).map(move |i| (s, i)));
+    for (own, (sector, index)) in [true, false]
+        .into_iter()
+        .flat_map(|own| order.clone().map(move |at| (own, at)))
+    {
         // SAFETY: The firmware filled `count` handles into the pool buffer.
         let handle = unsafe { *handles.add(index) };
+        if own != on_disk(fw, handle, boot) {
+            continue;
+        }
         let Ok(protocol) = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)
         else {
             continue;
         };
-        // SAFETY: GUID-bound protocol instance; media pointer validated before the read.
-        let media = unsafe { (*protocol).media };
-        if !aligned(media) {
+        let Ok(media) = media(fw, handle) else {
             continue;
-        }
-        // SAFETY: Non-null aligned media description owned by the live driver.
-        let media = unsafe { *media };
+        };
         if !media.media_present
             || media.block_size != SECTOR as u32
             || media.last_block < u64::from(STORE_SECTORS) - 1
+            // Only the product loader tells the kernel about partitions.
+            || (cfg!(not(feature = "product-boot-test")) && media.logical_partition)
         {
             continue;
         }
         let store = Store {
             protocol,
             media_id: media.media_id,
+            #[cfg(feature = "product-boot-test")]
+            handle,
+            #[cfg(feature = "product-boot-test")]
+            writable: false,
         };
         if store.read(sector, 1, scratch).is_err() {
             continue;
@@ -228,6 +293,14 @@ fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     // SAFETY: Pool buffer came from LocateHandleBuffer; freed exactly once.
     let _ = unsafe { (fw.services().free_pool)(handles.cast()) };
     Ok(found)
+}
+
+/// This partition is on the disk of `boot`.
+#[cfg(feature = "product-boot-test")]
+use crate::disk::together as on_disk;
+#[cfg(not(feature = "product-boot-test"))]
+fn on_disk(_: &Firmware, _: efi::Handle, _: efi::Handle) -> bool {
+    false
 }
 
 /// Read one floor variable; absent reads as 0. A floor with any attributes
@@ -384,9 +457,9 @@ struct Context {
     result: Result<Loaded>,
 }
 
-/// Bytes of the verified image in the file buffer, the trial it starts, and its
-/// name in the session record.
-type Loaded = (usize, Option<TrialHandoff>, u64);
+/// Bytes of the verified image in the file buffer, the trial it starts, its name
+/// in the session record, and the disk record of the product path.
+type Loaded = (usize, Option<TrialHandoff>, u64, Option<Disk>);
 
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
@@ -396,7 +469,7 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     let fw = unsafe { &*context.fw };
     #[cfg(not(feature = "product-boot-test"))]
     let selected = select(fw, context.device, context.scratch, context.file_address)
-        .map(|(length, image)| (length, None, image));
+        .map(|(length, image)| (length, None, image, None));
     #[cfg(feature = "product-boot-test")]
     // SAFETY: Like the firmware handle, it outlives `load` and is not written.
     let session = unsafe { &*context.session }.as_ref();
@@ -488,7 +561,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
         let _ = device;
         update_core::test_policy::verify_manifest
     };
-    let Some(store) = locate(fw, scratch)? else {
+    let Some(store) = locate(fw, device, scratch)? else {
         // An unsigned ESP kernel is never an alternative for this loader.
         fail(b"NO_STORE");
     };
@@ -599,9 +672,11 @@ fn product(
     }
 
     serial::init();
-    let Some(store) = locate(fw, scratch)? else {
+    let Some(mut store) = locate(fw, device, scratch)? else {
         fail(b"NO_STORE");
     };
+    let disk = super::disk::find(fw, store.handle, device);
+    store.writable = disk != Disk::Rejected;
     let header = header(&store, scratch);
     let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     if cfg!(feature = "product-cut-test") {
@@ -798,7 +873,7 @@ fn product(
             serial::exit(0x11);
         }
         serial::write(b"BOOT:SIGNED:OK\n");
-        return Ok((length, trial, id));
+        return Ok((length, trial, id, Some(disk)));
     }
 }
 

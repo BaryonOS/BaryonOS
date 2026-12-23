@@ -4,7 +4,9 @@
 //! Native M6e volume service. It owns exactly one scoped block capability
 //! and two kernel-bound ingress endpoints (three with the system domain, four
 //! with protected projects); the endpoint a request arrives on is its only
-//! domain authority. All volume policy lives in `volume-core`.
+//! domain authority. Document apps share one ingress, apart from the one of init,
+//! and are told apart by the sender that the kernel stamps. All volume policy lives in
+//! `volume-core`.
 
 #[cfg(not(all(target_arch = "x86_64", target_os = "none")))]
 compile_error!("volume-service is only for the Baryon OS x86_64-unknown-none target");
@@ -93,9 +95,10 @@ use nieuw_os_sdk_runtime::{
 };
 use volume_core::{
     foreign,
-    service::{Binding, Service},
+    service::{identify, Binding, Service, APP_INGRESS},
     table::Table,
-    upload, wire, Disk, Status, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
+    upload, wire, Disk, Status, DOCUMENT_APPS, SECTOR, VOLUME_SECTORS, VOLUME_SECTORS_V4,
+    VOLUME_SECTORS_V5,
 };
 
 fn evidence(service: &Service) {
@@ -188,11 +191,11 @@ fn handle(raw: u64) -> Handle {
     Handle::from_raw(raw).unwrap_or_else(|_| startup_error(Status::Invalid))
 }
 
-fn send(endpoint: SendEndpoint, tag: u64, body: &[u8; wire::SIZE]) {
+fn send(endpoint: SendEndpoint, tag: u64, body: &[u8; wire::SIZE], attempts: usize) {
     let Ok(message) = Outgoing::new(tag, body) else {
         startup_error(Status::Protocol);
     };
-    for _ in 0..POLL_LIMIT {
+    for _ in 0..attempts {
         tick();
         match native::send(endpoint, &message) {
             Ok(()) => return,
@@ -241,13 +244,20 @@ pub extern "C" fn _start() -> ! {
             support::word(second)
         }
     };
+    // Zero = an image without document apps.
+    let app_ingress = support::word(432);
+    let second_if_zero = |word: u64| if word == 0 { support::word(80) } else { word };
     let roots = [
-        ReceiveEndpoint::from_handle(handle(support::word(56))),
-        ReceiveEndpoint::from_handle(handle(support::word(80))),
-        ReceiveEndpoint::from_handle(handle(at(2, 0, 80))),
-        ReceiveEndpoint::from_handle(handle(at(3, 0, 80))),
-    ];
-    let conditions = roots.map(WaitCondition::receive);
+        support::word(56),
+        support::word(80),
+        at(2, 0, 80),
+        at(3, 0, 80),
+        second_if_zero(app_ingress),
+    ]
+    .map(|word| ReceiveEndpoint::from_handle(handle(word)));
+    // The served ingresses side by side: those of the domains, then the apps'.
+    let mut conditions = roots.map(WaitCondition::receive);
+    conditions[ingresses] = conditions[APP_INGRESS];
     let replies = [
         SendEndpoint::from_handle(handle(support::word(88))),
         SendEndpoint::from_handle(handle(support::word(72))),
@@ -266,6 +276,23 @@ pub extern "C" fn _start() -> ! {
     {
         startup_error(Status::Invalid);
     }
+    // Optional document apps, each as reply send and PID; all zero = absent.
+    let apps = [[400, 408], [416, 424]].map(|words| words.map(support::word));
+    let app_pids = apps.map(|[_, pid]| pid);
+    if (app_ingress == 0) != (app_pids == [0; DOCUMENT_APPS]) {
+        startup_error(Status::Invalid);
+    }
+    for (index, [reply, pid]) in apps.into_iter().enumerate() {
+        if (reply == 0) != (pid == 0)
+            || pid != 0 && (clients.contains(&pid) || app_pids[..index].contains(&pid))
+        {
+            startup_error(Status::Invalid);
+        }
+    }
+    // Absent, init's reply handle fills the unused entry.
+    let app_replies = apps.map(|[reply, _]| {
+        SendEndpoint::from_handle(handle(if reply == 0 { support::word(72) } else { reply }))
+    });
     // Only the R5 TEST manifest assigns ingress 0 solely to a portal. Check
     // the kernel's flow and mount mode before even a blank volume can change.
     #[cfg(feature = "r5-portal")]
@@ -286,8 +313,11 @@ pub extern "C" fn _start() -> ! {
     let mut head = foreign::Content::Blank;
     if probe != 0 {
         head = device_head(probe);
-        if head != foreign::Content::Blank {
-            service.refuse_format();
+        match head {
+            foreign::Content::Blank => {}
+            // The disk did not answer: that says nothing about whose data it holds.
+            foreign::Content::Unreadable => service.refuse(Status::Io),
+            _ => service.refuse(Status::Foreign),
         }
         // The probe grant is needed only here; the volume scope stays the
         // sole block handle while serving.
@@ -302,20 +332,29 @@ pub extern "C" fn _start() -> ! {
     };
     // With a head check, data in a scope that was never ours is refused
     // like a foreign head instead of stopping the service as Corrupt.
-    let unclaimed = recover(&mut service, &mut disk, sectors, probe != 0)
-        .unwrap_or_else(|error| startup_error(error));
+    let mut failed = None;
+    let unclaimed = recover(&mut service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
+        // The TEST portal ends its case on a silent service.
+        #[cfg(feature = "r5-portal")]
+        startup_error(error);
+        #[cfg(not(feature = "r5-portal"))]
+        {
+            failed = Some(error);
+            false
+        }
+    });
     let scope = if unclaimed {
         device_scope(&mut disk).code()
     } else {
         0
     };
-    // Word 224 reports the outcome after a successful mount, so a marked
-    // Baryon volume on a device that also shows a signature counts as ours.
-    // Bits 0..8: 0 no probe grant or failed mount, 1 refused (unmarked and
-    // not blank, never formatted), 2 serving normally. Bits 8..24: the head
+    // Word 224 reports the outcome after a successful mount. Bits 0..8: 0 no
+    // probe grant or failed mount, 1 refused (the head is not blank, or the
+    // unmarked scope is not), 2 serving normally. Bits 8..24: the head
     // classification (`foreign::Content::code`) when a probe grant exists.
     // Bits 24..40: the unclaimed scope's classification, 0 when not unclaimed.
-    let outcome = match (probe, service.format_refused()) {
+    let outcome = match (probe, service.refused()) {
+        _ if failed.is_some() => 0,
         (0, _) => 0,
         (_, true) => 1 | head.code() << 8 | scope << 24,
         (_, false) => 2 | head.code() << 8,
@@ -341,6 +380,7 @@ pub extern "C" fn _start() -> ! {
         &mut disk,
         ServeContext {
             first,
+            failed,
             epoch,
             idle_wait,
             ingresses,
@@ -348,6 +388,9 @@ pub extern "C" fn _start() -> ! {
             conditions,
             replies,
             clients,
+            app_ingress: (app_ingress != 0).then_some(APP_INGRESS),
+            app_replies,
+            app_pids,
             fault,
         },
     )
@@ -355,13 +398,19 @@ pub extern "C" fn _start() -> ! {
 
 struct ServeContext {
     first: Binding,
+    /// Why there is no volume. Every request then gets this answer at once: a client that
+    /// waits for a silent service looks frozen, and it keeps the session from ending.
+    failed: Option<Status>,
     epoch: u64,
     idle_wait: bool,
     ingresses: usize,
-    roots: [ReceiveEndpoint; 4],
-    conditions: [WaitCondition; 4],
+    roots: [ReceiveEndpoint; APP_INGRESS + 1],
+    conditions: [WaitCondition; APP_INGRESS + 1],
     replies: [SendEndpoint; 4],
     clients: [u64; 4],
+    app_ingress: Option<usize>,
+    app_replies: [SendEndpoint; DOCUMENT_APPS],
+    app_pids: [u64; DOCUMENT_APPS],
     fault: fault::Arm,
 }
 
@@ -371,6 +420,7 @@ struct ServeContext {
 fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) -> ! {
     let ServeContext {
         first,
+        failed,
         epoch,
         idle_wait,
         ingresses,
@@ -378,16 +428,21 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
         conditions,
         replies,
         clients,
+        app_ingress,
+        app_replies,
+        app_pids,
         mut fault,
     } = context;
+    let waits = ingresses + usize::from(app_ingress.is_some());
     evidence(service);
-    support::put(232, 0);
-    support::put(192, 1);
+    support::put(232, failed.map_or(0, |code| code as i32 as i64 as u64));
+    support::put(192, if failed.is_some() { 9 } else { 1 });
     loop {
         let mut received_any = false;
-        for domain in 0..ingresses {
+        // One message of each ingress per turn, so none can hold up another.
+        for ingress in (0..ingresses).chain(app_ingress) {
             tick();
-            let message = match native::receive(roots[domain]) {
+            let message = match native::receive(roots[ingress]) {
                 Ok(message) => {
                     received_any = true;
                     message
@@ -399,9 +454,17 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
             if had_caps {
                 let _ = native::close_received_caps(&message);
             }
-            if message.sender() != clients[domain] {
+            let Some((domain, binding)) = identify(ingress, message.sender(), &clients, &app_pids)
+            else {
                 continue;
-            }
+            };
+            let (binding, reply_to, attempts) = match binding {
+                // An app waits for each reply, so its queue has room. One that
+                // does not read loses replies; it must not hold up Files.
+                Binding::Object(app) => (binding, app_replies[app], 1),
+                _ if ingress == 0 => (first, replies[ingress], POLL_LIMIT),
+                _ => (binding, replies[ingress], POLL_LIMIT),
+            };
             let mut body = [0; wire::SIZE];
             let payload = message.payload();
             let token_bound = message.tag() == upload::TAG;
@@ -419,9 +482,8 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 // serves profiles where the other ingress is an ordinary app.
                 Some(Status::Access)
             } else {
-                None
+                failed
             };
-            let binding = if domain == 0 { first } else { Binding::Full };
             let mut reply = if let Some(refusal) = refused {
                 service.counters.rejected += 1;
                 let error = wire::error_reply(&wire::header(&body), epoch, refusal, 0);
@@ -434,7 +496,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 injected
             } else if token_bound {
                 // Sender is kernel-delivered envelope metadata, already
-                // matched to this ingress's authorized client above.
+                // matched to an authorized client of this ingress above.
                 service.handle_for_bound(domain, message.sender(), binding, &body, disk)
             } else {
                 service.handle_bound(domain, binding, &body, disk)
@@ -455,9 +517,10 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 }
             }
             send(
-                replies[domain],
+                reply_to,
                 if token_bound { upload::TAG } else { wire::TAG },
                 &reply,
+                attempts,
             );
         }
         if idle_wait && !received_any {
@@ -466,7 +529,7 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 .ok()
                 .and_then(|now| now.checked_add(IPC_WAIT_HORIZON_TICKS))
                 .unwrap_or_else(|| startup_error(Status::Protocol));
-            if let Err(error) = native::ipc_wait(&conditions[..ingresses], deadline) {
+            if let Err(error) = native::ipc_wait(&conditions[..waits], deadline) {
                 startup_error(status(error));
             }
         } else {

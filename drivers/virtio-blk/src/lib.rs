@@ -12,6 +12,8 @@ use core::{
 };
 use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors, QUEUE_SIZE};
 pub use virtio_core::{Bar, Completion, DmaPool, Error, Regions};
+/// VIRTIO_BLK_F_BLK_SIZE
+const BLOCK_SIZE: u64 = 1 << 6;
 const RAM_END: u64 = 256 * 1024 * 1024;
 /// Closed set of fixed PCI functions this driver may touch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -20,13 +22,20 @@ pub enum Function {
     Primary,
     /// QEMU 00:06.0, the test-only second (archive) disk of the volume fixture.
     Archive,
+    /// The disk that the system started from, by the slot in the loader's record.
+    Boot(u8),
 }
 impl Function {
     const fn bdf(self) -> u32 {
         match self {
             Function::Primary => 5 << 11,
             Function::Archive => 6 << 11,
+            Function::Boot(slot) => (slot as u32) << 8,
         }
+    }
+    /// PCI device << 3 | function on bus 0, as the loader records a disk.
+    pub const fn slot(self) -> u8 {
+        (self.bdf() >> 8) as u8
     }
 }
 #[derive(Clone, Copy)]
@@ -40,8 +49,8 @@ fn cfg_read(function: Function, offset: u16) -> u32 {
     let value: u32;
     let bdf = function.bdf();
     // SAFETY: CPL0 single-CPU initialization/transport, one of two closed fixed
-    // PCI functions. No userspace-supplied config address and no access to the
-    // boot ESP's BDF (the harness proves the ESP is on neither fixed slot).
+    // PCI functions. No userspace-supplied config address. The firmware, which
+    // may have started from this disk, no longer drives it after boot services.
     unsafe {
         asm!("out dx,eax",in("dx") 0xcf8u16,in("eax") 0x80000000|bdf|u32::from(offset&0xfc),options(nomem,nostack));
         asm!("in eax,dx",in("dx") 0xcfcu16,out("eax") value,options(nomem,nostack));
@@ -296,6 +305,8 @@ pub struct Negotiated {
     pub queue_max: u16,
     /// queue_notify_off of queue 0.
     pub notify_offset: u16,
+    /// Logical block size, 512 when the device does not name one.
+    pub block_size: u32,
     /// Capacity in 512-byte sectors.
     pub capacity: u64,
 }
@@ -318,6 +329,7 @@ pub struct Device {
     function: Function,
     common: u64,
     notify: u64,
+    config: u64,
     pub pool: DmaPool,
     pub capacity: u64,
     available: u16,
@@ -376,6 +388,7 @@ impl Device {
             function: info.function,
             common,
             notify: 0,
+            config: device,
             pool,
             capacity: 0,
             available: 0,
@@ -394,6 +407,7 @@ impl Device {
                 queue_max: 0,
                 notify_offset: 0,
                 capacity: 0,
+                block_size: 512,
             },
         };
         // SAFETY: All addresses come from validated supervisor UC BAR mappings.
@@ -410,6 +424,10 @@ impl Device {
             let high = read32(common + 4);
             let mut offered = u64::from(low) | (u64::from(high) << 32);
             result.negotiated.offered = offered;
+            // A driver may read this field before it accepts the features.
+            if offered & BLOCK_SIZE != 0 && info.regions.device.length >= 24 {
+                result.negotiated.block_size = read32(device + 20);
+            }
             if no_flush {
                 offered &= !(1 << 9);
             }
@@ -550,11 +568,11 @@ impl Device {
         Ok(())
     }
     /// Prepare a validated fixed chain without exposing it to the device.
-    /// Input is a kernel-owned exact sector snapshot, never a user address.
+    /// Input is a kernel-owned exact snapshot of the sectors, never a user address.
     pub fn prepare_operation(
         &mut self,
         operation: virtio_core::Operation,
-        input: Option<&[u8; 512]>,
+        input: Option<&[u8]>,
         bad_descriptor: bool,
     ) -> Result<(), Error> {
         if !self.ready {
@@ -563,15 +581,18 @@ impl Device {
         if self.pending || self.prepared {
             return Err(Error::Busy);
         }
-        let sector = match operation {
-            virtio_core::Operation::Read { sector, .. }
-            | virtio_core::Operation::Write { sector } => Some(sector),
-            _ => None,
-        };
-        if sector.is_some_and(|n| n >= self.capacity) {
+        if operation
+            .sector()
+            .checked_add(operation.sectors())
+            .is_none_or(|end| end > self.capacity)
+        {
             return Err(Error::Range);
         }
-        if matches!(operation, virtio_core::Operation::Write { .. }) != input.is_some() {
+        let expected = match operation {
+            virtio_core::Operation::Write { count, .. } => Some(count * 512),
+            _ => None,
+        };
+        if input.map(|bytes| bytes.len() as u64) != expected {
             return Err(Error::Invalid);
         }
         let mut chain = virtio_core::descriptor_plan_for(operation, self.pool, RAM_END)?;
@@ -632,6 +653,16 @@ impl Device {
     /// Injection changes only a local snapshot after an actual device used-index
     /// advance. It never gives QEMU an unsafe descriptor or DMA target.
     pub fn poll(&mut self, injection: u8) -> Result<Option<([u8; 512], Completion)>, Error> {
+        let mut data = [0; 512];
+        let outcome = self.poll_into(injection, &mut data)?;
+        Ok(outcome.map(|outcome| (data, outcome)))
+    }
+    /// `poll` that copies the sectors of a successful READ to the start of `data`.
+    pub fn poll_into(
+        &mut self,
+        injection: u8,
+        data: &mut [u8],
+    ) -> Result<Option<Completion>, Error> {
         if !self.pending {
             return Ok(None);
         }
@@ -669,17 +700,16 @@ impl Device {
                 length,
                 status,
             )?;
-            let mut data = [0u8; 512];
-            if outcome == Completion::Success
-                && matches!(self.operation, virtio_core::Operation::Read { .. })
-            {
+            if outcome == Completion::Success && !self.operation.is_mutating() {
+                let length = self.operation.transfer() as usize;
+                let data = data.get_mut(..length).ok_or(Error::Range)?;
                 for (i, byte) in data.iter_mut().enumerate() {
                     *byte = read8(self.pool.bounce + i as u64);
                 }
             }
             self.used = next;
             self.pending = false;
-            Ok(Some((data, outcome)))
+            Ok(Some(outcome))
         }
     }
     pub fn begin_reset(&mut self) {
@@ -703,6 +733,13 @@ impl Device {
     /// The transport state recorded by `initialize_profile`; no device access.
     pub fn negotiated(&self) -> Negotiated {
         self.negotiated
+    }
+    /// The device still works and still has the capacity it had at
+    /// initialisation. A device that is gone reads as all ones.
+    pub fn unchanged(&self) -> bool {
+        // SAFETY: Validated own status and capacity registers, reads only.
+        let (status, capacity) = unsafe { (read8(self.common + 20), read64(self.config)) };
+        self.ready && status == 15 && capacity == self.capacity
     }
     pub fn kick(&mut self) {
         if self.pending && self.ready {
@@ -845,6 +882,7 @@ mod tests {
         features: (1 << 32) | (1 << 9),
         queue_max: 256,
         notify_offset: 0,
+        block_size: 512,
         capacity: 4096,
     };
 
@@ -852,6 +890,10 @@ mod tests {
     fn negotiated_state_compare_refuses_any_difference() {
         assert_eq!(negotiated_matches(SAVED, SAVED), Ok(()));
         let changes = [
+            Negotiated {
+                block_size: 4096,
+                ..SAVED
+            },
             Negotiated {
                 capacity: 4097,
                 ..SAVED
@@ -878,6 +920,7 @@ mod tests {
             },
         ];
         let expected = [
+            Error::Protocol,
             Error::Range,
             Error::Range,
             Error::Protocol,
@@ -946,12 +989,14 @@ mod tests {
     #[test]
     fn only_two_fixed_functions_are_reachable() {
         // Exhaustive match: adding a variant fails to compile here.
-        for f in [Function::Primary, Function::Archive] {
+        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
             match f {
                 Function::Primary => assert_eq!(f.bdf(), 5 << 11),
                 Function::Archive => assert_eq!(f.bdf(), 6 << 11),
+                Function::Boot(slot) => assert_eq!(f.bdf(), u32::from(slot) << 8),
             }
             assert_eq!(f.bdf() & !(0x1f << 11), 0, "bus 0, function 0 only");
+            assert_eq!(u32::from(f.slot()) << 8, f.bdf());
         }
     }
 }

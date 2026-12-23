@@ -67,6 +67,8 @@ pub const VOLUME_SECTORS_V5: u64 = PROJECT_EXTENSION_START + 2 * EXTENSION_SECTO
 const _: () = assert!(DATA_START + PROJECT_FIRST as u64 * CHUNK_SECTORS == VOLUME_SECTORS_V4);
 pub const DOMAINS: usize = 4;
 pub const PER_DOMAIN: usize = 8;
+/// Document apps; each holds at most one grant on one document.
+pub const DOCUMENT_APPS: usize = 2;
 pub const OBJECTS: usize = DOMAINS * PER_DOMAIN;
 pub const MAX_CHUNKS: usize = 16;
 pub const MAX_LENGTH: usize = MAX_CHUNKS * CHUNK;
@@ -109,9 +111,9 @@ pub enum Status {
     /// The volume service could not confirm the pre-sleep volume state
     /// during remount. Terminal until a cold reboot.
     RemountRefused = -26,
-    /// #1209: the device already carries a partition table or file system
-    /// and this unmarked scope is not ours; every change is refused and
-    /// nothing is written. Distinct from Access (no permission).
+    /// #1209: the device already carries a partition table, a file system or
+    /// other data that is not ours; every request is refused and nothing is
+    /// written. Distinct from Access (no permission).
     Foreign = -29,
 }
 
@@ -146,6 +148,18 @@ impl Status {
 /// that the device completed it; durability requires a later `flush`.
 pub trait Disk {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status>;
+    /// Read whole sectors from `first` on. A disk that can read more than one
+    /// per request does so here.
+    fn read_run(&mut self, first: u64, buffer: &mut [u8]) -> Result<(), Status> {
+        let (sectors, rest) = buffer.as_chunks_mut::<SECTOR>();
+        if !rest.is_empty() {
+            return Err(Status::Invalid);
+        }
+        for (sector, bytes) in (first..).zip(sectors) {
+            self.read(sector, bytes)?;
+        }
+        Ok(())
+    }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status>;
     fn flush(&mut self) -> Result<(), Status>;
 }
@@ -155,6 +169,9 @@ pub trait Disk {
 impl<D: Disk> Disk for &mut D {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
         (**self).read(sector, buffer)
+    }
+    fn read_run(&mut self, first: u64, buffer: &mut [u8]) -> Result<(), Status> {
+        (**self).read_run(first, buffer)
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
         (**self).write(sector, buffer)

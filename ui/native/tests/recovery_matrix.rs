@@ -387,14 +387,6 @@ fn editing_after_foreign_disk_refusal_keeps_the_reason_and_draft() {
 
 fn edit_after_refusal() {
     let host = Host::new();
-    let before = {
-        let mut h = host.borrow_mut();
-        let Host { disk, service, .. } = &mut *h;
-        disk.write(0, &[0; SECTOR]).unwrap();
-        service.refuse_format();
-        service.mount(disk).unwrap();
-        sectors(disk)
-    };
     let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
     let mut ui = controller(
         &host,
@@ -408,6 +400,11 @@ fn edit_after_refusal() {
     ui.create().unwrap();
     ui.insert("a").unwrap();
     assert_eq!(ui.view().status, Status::Dirty);
+    let before = {
+        let mut h = host.borrow_mut();
+        h.service.refuse(VolumeStatus::Foreign);
+        sectors(&mut h.disk)
+    };
     let refused = Error::Storage(StorageError::Service(VolumeStatus::Foreign));
     assert_eq!(ui.save(), Err(refused));
     ui.insert("b").unwrap();
@@ -417,6 +414,9 @@ fn edit_after_refusal() {
     ui.undo().unwrap();
     assert_eq!(ui.view().contents, Some(""));
     assert_eq!(ui.view().status, Status::Failed(refused));
+    // The list says so too: it is never an empty one.
+    assert_eq!(ui.refresh(), Err(refused));
+    assert!(!ui.view().list_loaded);
     assert_eq!(sectors(&mut host.borrow_mut().disk), before);
 }
 

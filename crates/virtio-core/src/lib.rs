@@ -40,6 +40,14 @@ pub enum Completion {
     Unknown,
 }
 
+/// Most sectors of one request: they fill the one bounce page.
+pub const MAX_SECTORS: u64 = 8;
+/// The byte length of 1 to `MAX_SECTORS` whole sectors.
+pub const fn whole_sectors(length: u64) -> bool {
+    length != 0 && length.is_multiple_of(512) && length <= MAX_SECTORS * 512
+}
+
+/// A `Read` is a slice of one sector, or whole sectors from offset 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
     Read {
@@ -49,17 +57,38 @@ pub enum Operation {
     },
     Write {
         sector: u64,
+        count: u64,
     },
     Flush,
+    /// VIRTIO_BLK_T_GET_ID: the serial number that the device reports.
+    Identity,
 }
+/// Bytes of the answer to `Operation::Identity`, zero behind the serial number.
+pub const IDENTITY_BYTES: usize = 20;
 impl Operation {
     pub const fn is_mutating(self) -> bool {
-        !matches!(self, Self::Read { .. })
+        !matches!(self, Self::Read { .. } | Self::Identity)
     }
     pub const fn sector(self) -> u64 {
         match self {
-            Self::Read { sector, .. } | Self::Write { sector } => sector,
-            Self::Flush => 0,
+            Self::Read { sector, .. } | Self::Write { sector, .. } => sector,
+            Self::Flush | Self::Identity => 0,
+        }
+    }
+    /// Sectors the device transfers.
+    pub const fn sectors(self) -> u64 {
+        match self {
+            Self::Read { length, .. } => length.div_ceil(512),
+            Self::Write { count, .. } => count,
+            Self::Flush | Self::Identity => 0,
+        }
+    }
+    /// Bytes of the data descriptor. Zero: no data, or a request that is refused.
+    pub const fn transfer(self) -> u64 {
+        match self {
+            Self::Identity => IDENTITY_BYTES as u64,
+            _ if self.sectors() <= MAX_SECTORS => self.sectors() * 512,
+            _ => 0,
         }
     }
 }
@@ -399,8 +428,15 @@ pub fn descriptor_plan_for(
     ram_end: u64,
 ) -> Result<DescriptorChain, Error> {
     let mut entries = descriptor_plan(pool, ram_end)?;
+    if operation != Operation::Flush {
+        // Never more than the one bounce page.
+        entries[1].length = operation.transfer() as u32;
+        if entries[1].length == 0 {
+            return Err(Error::Range);
+        }
+    }
     match operation {
-        Operation::Read { .. } => {}
+        Operation::Read { .. } | Operation::Identity => {}
         Operation::Write { .. } => entries[1].flags = NEXT,
         Operation::Flush => {
             entries[1] = entries[2];
@@ -434,6 +470,7 @@ pub fn header_for(operation: Operation) -> [u8; 16] {
         Operation::Read { .. } => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 4,
+        Operation::Identity => 8,
     };
     b[..4].copy_from_slice(&kind.to_le_bytes());
     b[8..].copy_from_slice(&operation.sector().to_le_bytes());
@@ -473,6 +510,11 @@ pub fn validate_used_for(
     used_len: u32,
     status: u8,
 ) -> Result<Completion, Error> {
+    let written = if operation.is_mutating() {
+        1
+    } else {
+        operation.transfer() + 1
+    };
     let delta = new_idx.wrapping_sub(old_idx);
     if delta == 0 {
         return Err(Error::Pending);
@@ -480,12 +522,12 @@ pub fn validate_used_for(
     if delta != 1
         || expected_head >= QUEUE_SIZE
         || used_id != u32::from(expected_head)
-        || used_len > if operation.is_mutating() { 1 } else { 513 }
+        || u64::from(used_len) > written
     {
         return Err(Error::Protocol);
     }
     match status {
-        0 if used_len == if operation.is_mutating() { 1 } else { 513 } => Ok(Completion::Success),
+        0 if u64::from(used_len) == written => Ok(Completion::Success),
         1 if used_len >= 1 => Ok(Completion::Io),
         2 if used_len >= 1 => Ok(Completion::Unsupported),
         _ => Err(Error::Protocol),
@@ -599,13 +641,17 @@ impl Policy {
             .flatten()
             .any(|e| e.latched && e.contains(sector))
     }
-    /// L1/L1b rule: a WRITE latches the entries its sector lies in; a FLUSH
+    /// L1/L1b rule: a WRITE latches the entries its sectors lie in; a FLUSH
     /// latches every entry of this device, as it carries no sector. A READ
     /// never latches. Decided on the operation, never on `sector()`.
     pub fn latch_operation(&mut self, operation: Operation) {
         for e in self.latches.iter_mut().flatten() {
             match operation {
-                Operation::Write { sector } if e.contains(sector) => e.latched = true,
+                Operation::Write { sector, count }
+                    if (0..count).any(|i| e.contains(sector.saturating_add(i))) =>
+                {
+                    e.latched = true
+                }
                 Operation::Flush => e.latched = true,
                 _ => {}
             }
@@ -707,21 +753,29 @@ impl Policy {
                 offset,
                 length,
             } => {
-                if length == 0
-                    || length > MAX_SLICE
-                    || offset.checked_add(length).ok_or(Error::Range)? > 512
-                {
+                let slice = length != 0
+                    && length <= MAX_SLICE
+                    && offset.checked_add(length).ok_or(Error::Range)? <= 512;
+                if !slice && !(offset == 0 && whole_sectors(length)) {
                     return Err(Error::Range);
                 }
                 (sector, offset, length)
             }
-            Operation::Write { sector } => (sector, 0, 512),
+            Operation::Write { sector, count } => {
+                if !(1..=MAX_SECTORS).contains(&count) {
+                    return Err(Error::Range);
+                }
+                (sector, 0, count * 512)
+            }
             Operation::Flush => (0, 0, 0),
+            Operation::Identity => (0, 0, IDENTITY_BYTES as u64),
         };
         if binding.pid == 0
             || binding.object_key >> 32 == 0
             || capacity == 0
-            || sector >= capacity
+            || sector
+                .checked_add(operation.sectors())
+                .is_none_or(|end| end > capacity)
             || timeout == 0
         {
             return Err(Error::Range);

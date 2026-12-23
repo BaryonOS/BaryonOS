@@ -66,7 +66,7 @@
                 <li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
                 <li><a href="/de/docs/recovery/" lang="de" hreflang="de" data-offer="Diese Seite auf Deutsch ansehen" data-close="Schließen" data-label="Sprache">Deutsch</a></li>
                 <li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
-                <li><a href="/es/docs/recovery/" lang="es" hreflang="es" aria-current="true">✓ Español</a></li>
+                <li><a href="/es/docs/recovery/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a></li>
               </ul>
             </details>
           </li>
@@ -92,7 +92,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>¿Qué debería ocurrir cuando falla un servicio del sistema?</h2>
         <p>En el diseño, un servicio del sistema que ha fallado se reemplaza por separado mientras el resto del sistema sigue funcionando. Un reinicio completo es el último recurso. El propietario del proyecto aceptó esto como propiedad básica de la arquitectura el 22 de diciembre de 2026.</p>
-        <p><strong class="status-mark" data-status="planned">Estado: previsto.</strong> Las reglas siguientes son vinculantes para el diseño. El mecanismo de recuperación compartido que describen aún no está construido.</p>
+        <p><strong class="status-mark" data-status="planned">Estado: previsto en su conjunto.</strong> Las reglas siguientes son vinculantes para el diseño. Existe una primera parte del mecanismo compartido. Abarca el servicio de red, y el servicio de pantalla junto con los dos servicios que gestionan la entrada. Los demás servicios del sistema aún no lo tienen.</p>
 
         <h2>¿Qué reglas están fijadas?</h2>
         <ul>
@@ -107,6 +107,17 @@
         <h2>¿Qué pasa si el escritorio no se inicia?</h2>
         <p>El entorno de recuperación previsto está separado del escritorio, de sus servicios, de sus ajustes y del volumen de almacenamiento del usuario. Está diseñado para abrir ese volumen en modo de solo lectura y para pedir confirmación antes de escribir, restaurar o borrar nada. La instalación y una recuperación accesible en hardware compatible siguen pendientes.</p>
 
+        <h2>¿Qué se está probando?</h2>
+        <p><strong class="status-mark" data-status="experimental">Estado: experimental.</strong> Estas partes han superado pruebas con fallos provocados deliberadamente en una máquina virtual. Todavía no cuentan como resultados aceptados de la hoja de ruta.</p>
+        <ul>
+          <li><strong>Servicio de red.</strong> Un servicio de red que terminó a causa de un fallo se reemplazó mientras la sesión de escritorio continuaba. Cuando se alcanzó el límite de intentos, la red permaneció desactivada y la sesión continuó sin conexión.</li>
+          <li><strong>Pantalla y entrada.</strong> Cuando uno de los dos servicios de entrada terminó, se reemplazó junto con el servicio de pantalla. Las aplicaciones en ejecución continuaron.</li>
+          <li><strong>Reinicio automático.</strong> Tras un fallo fatal o cuando el sistema dejó de responder, la máquina se reinició por sí sola. Cuando la misma imagen del sistema siguió fallando, el cargador inició una segunda imagen de prueba, firmada por separado, desde la ranura de recuperación. Sin una imagen así, la máquina permaneció detenida tras el siguiente fallo. La imagen de prueba era un escritorio corriente, no el entorno de recuperación previsto.</li>
+          <li><strong>Registro de fallos.</strong> El sistema mantiene un registro de los fallos de servicios y sesiones que se conserva tras un reinicio. El registro tiene como máximo 40 entradas. Una entrada anota marcas de tiempo y la duración de la sesión. No contiene ningún contenido, nombre de archivo, dirección ni identidad del dispositivo o del usuario, y no se envía nada desde el dispositivo.</li>
+          <li><strong>Aplicaciones que no responden.</strong> Una aplicación así ya no retrasa el reemplazo del servicio de pantalla ni el inicio de una sesión.</li>
+        </ul>
+        <p>Hay límites conocidos. Todavía no se reemplaza un servicio del sistema que sigue en ejecución pero ya no responde. Ninguna pantalla muestra, exporta ni borra todavía el registro. Los fallos de aplicaciones y de actualizaciones no se registran. Si falla el propio servicio de ajustes, los fallos posteriores de esa sesión no se registran. Un fallo que detiene la máquina puede faltar en el registro si después se corta la alimentación. El sistema todavía no avisa al usuario de que una aplicación ha dejado de responder. El límite de reinicios y la detección de un sistema que ha dejado de responder no se han probado en hardware físico, donde es posible que no funcionen.</p>
+
         <h2>¿Qué se ha demostrado?</h2>
         <p>Partes separadas han superado sus comprobaciones de aceptación en una máquina virtual:</p>
         <ul>
@@ -119,6 +130,8 @@
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Decisión sobre la recuperación de servicios <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Decisión sobre el reinicio automático <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Decisión sobre el registro de fallos (propuesta) <span aria-hidden="true">↗</span></a>
           <a href="/es/docs/storage/">Almacenamiento, sincronización y NAS <span aria-hidden="true">→</span></a>
           <a href="/es/docs/packages/">Paquetes y actualizaciones <span aria-hidden="true">→</span></a>
           <a href="/es/docs/progress/">Hoja de ruta y evidencia <span aria-hidden="true">→</span></a>
@@ -161,7 +174,7 @@
         <a href="/nl/docs/recovery/" lang="nl" hreflang="nl">Nederlands</a>
         <a href="/de/docs/recovery/" lang="de" hreflang="de">Deutsch</a>
         <a href="/fr/docs/recovery/" lang="fr" hreflang="fr">Français</a>
-        <a href="/es/docs/recovery/" lang="es" hreflang="es" aria-current="true">✓ Español</a>
+        <a href="/es/docs/recovery/" lang="es" hreflang="es" aria-current="true"><span aria-hidden="true">✓ </span>Español</a>
         <p>Las traducciones las hacen y las comprueban modelos de IA distintos. Salvo indicación contraria, ninguna persona las ha revisado.</p>
       </div>
     </div>

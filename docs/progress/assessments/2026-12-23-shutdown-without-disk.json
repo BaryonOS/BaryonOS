@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "b417ded014b2cb82e089c5c60eada9785eba3167",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/shutdown-without-disk",
+  "task": "Shutdown (#530): an absent or failed data disk no longer keeps the session open; when changes may be lost the user reads so first and decides (NATIVE-MATERIAAL, storage refusal before session teardown)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Without a data disk, or after one refused write, the product could not shut down for the rest of that boot. It now powers off at the first request without a disk, and at the second one after a warning when changes may be lost. The evidence is from QEMU with a disposable disk; no criterion is complete because of it."
+}

@@ -1,6 +1,9 @@
 #![no_std]
 #![no_main]
 #![deny(unsafe_op_in_unsafe_fn)]
+#[cfg(any(feature = "project-keys", feature = "document-apps"))]
+#[path = "init_link.rs"]
+mod link;
 #[cfg(feature = "project-keys")]
 #[path = "init_projects.rs"]
 mod projects;
@@ -11,6 +14,8 @@ use nieuw_os_sdk_runtime::{
     process::{ChildProcess, LaunchImage, ProcessStatus},
     Handle, Outgoing, ReceiveEndpoint, SendEndpoint,
 };
+#[cfg(feature = "document-apps")]
+use nieuw_os_window_session::documents::{Documents, EXCHANGE_TICKS};
 use nieuw_os_window_session::{
     app_exit::{self, Stop, APP_CLOSE_REQUEST, APP_ENDED},
     apps::MAX_APPS,
@@ -52,6 +57,9 @@ impl Boot {
         }
     }
 }
+#[cfg(feature = "installer-test")]
+#[path = "installer_test.rs"]
+mod installer_test;
 fn fail(code: u64) -> ! {
     support::put(488, code);
     native::exit(code)
@@ -159,6 +167,25 @@ fn lock_before_exit() {
     .unwrap_or_else(|_| fail(20));
 }
 
+/// Startup words 608 to 624 and 664: the link to the volume service. 704 and
+/// 712: the place of each document app in the list of apps, plus one.
+#[cfg(feature = "document-apps")]
+fn documents() -> Documents<link::Volume> {
+    let volume = link::Volume(link::Link::read(
+        608,
+        volume_core::wire::TAG,
+        EXCHANGE_TICKS,
+    ));
+    Documents::new(
+        volume_core::client::Client::new(volume, support::word(664), 1),
+        core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
+            0 => 0,
+            place @ 1..=8 => 1 << (place - 1),
+            _ => fail(3),
+        }),
+    )
+}
+
 fn send_once(to: SendEndpoint, payload: &[u8]) -> bool {
     let message = Outgoing::new(CONTROL, payload).unwrap_or_else(|_| fail(5));
     native::send(to, &message).is_ok()
@@ -189,6 +216,10 @@ fn run() -> ! {
     let mut boot = read();
     #[cfg(feature = "project-keys")]
     let mut projects = projects::Projects::start();
+    #[cfg(feature = "installer-test")]
+    let mut install = installer_test::Test::default();
+    #[cfg(feature = "document-apps")]
+    let mut documents = documents();
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -219,6 +250,8 @@ fn run() -> ! {
         None
     };
     loop {
+        #[cfg(feature = "installer-test")]
+        install.step(tick().wrapping_sub(start));
         // TEST only: the kernel sets this word while AUTH has a key in the
         // TPM. A busy broker refuses; the next pass asks again.
         #[cfg(feature = "auth-tpm-test")]
@@ -355,12 +388,29 @@ fn run() -> ! {
                 gone |= 1 << i;
             }
         }
+        #[cfg(feature = "test-document-close")]
+        let before = tick();
+        // Also for an app that never reported ready. A display replacement waits for
+        // no other service (recovery contract), so the right ends after it.
+        #[cfg(feature = "document-apps")]
+        if !recovering {
+            documents.end_rights(gone, tick());
+        }
+        #[cfg(feature = "test-document-close")]
+        if documents.ended() != 0 && support::word(728) == 0 {
+            // For the kernel's report: the ended rights, how closing went and
+            // how long both together took.
+            support::put(720, u64::from(documents.ended()));
+            let closed = documents.close();
+            support::put(736, tick() - before);
+            support::put(728, if closed { 1 } else { 2 });
+        }
         // The start waits for the display group only. An app that is not ready yet
         // finds [2] in its queue when it is.
         let group = boot.ready_mask() & !u16::from(boot.app_mask());
         if !running && !recovering && mask & group == group {
-            for i in 0..boot.app_count {
-                let _ = send_once(boot.apps[i], &[2]);
+            for app in &boot.apps[..boot.app_count] {
+                let _ = send_once(*app, &[2]);
             }
             running = true;
             support::put(440, 1);
@@ -537,6 +587,8 @@ fn run() -> ! {
                     {
                         fail(6)
                     }
+                    #[cfg(feature = "document-apps")]
+                    documents.close();
                     lock_before_exit();
                     support::put(504, 1);
                     native::exit(0);

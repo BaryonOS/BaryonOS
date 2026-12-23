@@ -3,11 +3,15 @@
 //! construction and teardown; it never renders, authenticates or restarts from
 //! an observer. All callbacks run on one CPU with IF=0.
 use super::*;
+use boot_protocol::disk::Disk;
 use capability_core::{
     BlockScope, Engine, Error, BLOCK_FLUSH, BLOCK_READ, BLOCK_WRITE, KILL, OBSERVE, PROCESS_EXITED,
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 use system_journal::ServiceIdentity;
+#[cfg(feature = "native-window-session-apps")]
+#[path = "window_documents.rs"]
+mod documents;
 #[cfg(feature = "test-window-session-net-recovery")]
 #[path = "window_faults.rs"]
 mod faults;
@@ -31,11 +35,13 @@ compile_error!("the settings service runs only in the product window session");
 #[cfg(feature = "test-window-session-assist")]
 #[path = "window_assist.rs"]
 mod assist;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_installer.rs"]
+pub(super) mod installer;
 #[path = "window_retirement.rs"]
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
-#[cfg(feature = "native-window-session-net")]
 #[path = "window_silence.rs"]
 pub(super) mod silence;
 
@@ -369,6 +375,9 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         ASSIST_SLOT => assist::ELF,
         INIT => include_bytes!(env!("NOS_WINDOW_INIT_ELF")),
         KEY => KEYRING_SERVICE_ELF,
+        VOLUME if installer::installing() => installer::ELF,
+        // Files needs the volume service.
+        MATERIAL if installer::installing() => include_bytes!(env!("NOS_CALCULATOR_ELF")),
         VOLUME => VOLUME_SERVICE_ELF,
         #[cfg(all(
             feature = "test-window-session-projects",
@@ -377,6 +386,8 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         MATERIAL => projects::PROBE_ELF,
         #[cfg(feature = "test-window-session-projects")]
         projects::SLOT => projects::ELF,
+        #[cfg(feature = "test-window-session-documents")]
+        n if documents::probe::ROLES.contains(&n) => documents::probe::ELF,
         #[cfg(any(
             not(feature = "test-window-session-projects"),
             feature = "test-window-session-projects-files"
@@ -437,54 +448,10 @@ fn close_recorded(e: &mut Engine, pid: u64, handle: u64) {
     }
 }
 
-pub(super) fn manifest(s: &mut State) {
-    require(
-        s.amount == MAX
-            && s.processes[..SLOTS]
-                .iter()
-                .all(|p| p.status != Status::Dead),
-        b"BOOT_PROCESSES",
-    );
-    let [init, key, volume, app, _, _, _, calc] = core::array::from_fn(|i| s.processes[i].pid);
+/// The volume service with its disk ranges, the key service, and Files as their client.
+fn storage(s: &State) {
+    let [init, key, volume, app] = [INIT, KEY, VOLUME, MATERIAL].map(|i| s.processes[i].pid);
     let e = m4::engine();
-    // Engine identities are monotonic. Register the whole boot manifest in
-    // slot/PID order before any role-specific grants, including NET before
-    // additional apps and the optional C4 clients. The ASSIST broker (last,
-    // highest PID) registers into its FIXTURE session instead.
-    for p in &s.processes[..SLOTS - usize::from(ASSIST_SLOT < SLOTS)] {
-        e.register(p.pid).unwrap();
-    }
-    #[cfg(feature = "test-window-session-assist")]
-    assist::manifest(s, e);
-    let pids = APPS.map(|slot| s.processes[slot].pid);
-    runtime().app_pids = pids;
-    let registry_root = e.create_endpoint(init).unwrap();
-    let registry = e.derive(init, registry_root, RECV).unwrap();
-    // Retain the manifest root only in init for replacement group delegations.
-    let app_registry = pids.map(|pid| {
-        e.bootstrap_delegate(init, registry_root, pid, SEND)
-            .unwrap()
-    });
-    let (material_control, init_material) = channel(e, app, init);
-    let (calc_control, init_calc) = channel(e, calc, init);
-    let extra_controls: [(u64, u64); EXTRA_APPS] =
-        core::array::from_fn(|i| channel(e, pids[2 + i], init));
-    let app_controls: [u64; APP_COUNT] = core::array::from_fn(|i| match i {
-        0 => material_control,
-        1 => calc_control,
-        _ => extra_controls[i - 2].0,
-    });
-    // One OBSERVE-only leaf per app, never KILL: init may learn that an app
-    // ended, not end it.
-    let app_processes = pids.map(|pid| {
-        let observe = e.create_process_with(init, pid, OBSERVE).unwrap();
-        require(
-            e.check_process(init, observe, OBSERVE).is_ok()
-                && e.check_process(init, observe, KILL).is_err(),
-            b"APP_PROCESS_RIGHTS",
-        );
-        observe
-    });
     let (doc_reply, volume_reply) = channel(e, app, volume);
     let (doc_ingress, app_document) = channel(e, volume, app);
     let root = e.create_endpoint(volume).unwrap();
@@ -499,29 +466,53 @@ pub(super) fn manifest(s: &mut State) {
         feature = "test-window-session-readonly",
         feature = "test-window-session-readonly-mode"
     ));
-    let block = e
-        .create_block_device_with_rights(
-            volume,
-            BlockScope {
+    // Volume table v4 adds the system-domain extension (#1198), v5 the project
+    // domain.
+    let sectors = if cfg!(feature = "test-window-session-projects") {
+        3908
+    } else if SETTINGS_LINK == 1 {
+        676
+    } else {
+        580
+    };
+    // Issue 1623: on a disk that also holds the update store, both grants lie in
+    // the data partition. Without a range that can be trusted there is no grant,
+    // so the service reports no storage and no process can reach the disk.
+    let disk = crate::m2::disk();
+    let start = disk.volume_start(m5::device(), 4 + sectors);
+    if disk != Disk::Unavailable {
+        serial::write(match (disk, start) {
+            (_, Some(_)) => b"DISK:CAPTURED\n",
+            // The loader has written its reason.
+            (Disk::Rejected, None) => b"DISK:REJECTED\n",
+            // Another device than the recorded disk, or too few sectors.
+            _ => b"DISK:REJECTED:MISMATCH\n",
+        });
+    }
+    let mut grant = |first, sector_count, rights| {
+        start.map_or(0, |start| {
+            let scope = BlockScope {
                 device: 0,
-                first_sector: 4,
-                // Volume table v4 adds the system-domain extension (#1198),
-                // v5 the project domain.
-                sector_count: if cfg!(feature = "test-window-session-projects") {
-                    3908
-                } else if SETTINGS_LINK == 1 {
-                    676
-                } else {
-                    580
-                },
-            },
-            if readonly {
-                BLOCK_READ
-            } else {
-                BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
-            },
-        )
-        .unwrap();
+                first_sector: start + first,
+                sector_count,
+            };
+            e.create_block_device_with_rights(volume, scope, rights)
+                .unwrap()
+        })
+    };
+    let block = grant(
+        4,
+        sectors,
+        if readonly {
+            BLOCK_READ
+        } else {
+            BLOCK_READ | BLOCK_WRITE | BLOCK_FLUSH
+        },
+    );
+    // #1209: sectors 0 to 3 of the device or partition lie outside the volume
+    // scope. A separate read-only grant lets the service see a partition table
+    // or file system there and refuse to format; it can never write them.
+    let probe = grant(0, 4, BLOCK_READ);
     #[cfg(any(
         feature = "test-window-session-readonly",
         feature = "test-window-session-readonly-mode"
@@ -532,24 +523,11 @@ pub(super) fn manifest(s: &mut State) {
             && e.check_block(volume, block, BLOCK_FLUSH).is_err(),
         b"READONLY_GRANT",
     );
-    // #1209: device sectors 0 to 3 lie outside the volume scope. A separate
-    // read-only grant lets the service see a partition table or file system
-    // there and refuse to format the device; it can never write them.
-    let probe = e
-        .create_block_device_with_rights(
-            volume,
-            BlockScope {
-                device: 0,
-                first_sector: 0,
-                sector_count: 4,
-            },
-            BLOCK_READ,
-        )
-        .unwrap();
     require(
-        e.check_block(volume, probe, BLOCK_READ).is_ok()
-            && e.check_block(volume, probe, BLOCK_WRITE).is_err()
-            && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
+        start.is_none()
+            || e.check_block(volume, probe, BLOCK_READ).is_ok()
+                && e.check_block(volume, probe, BLOCK_WRITE).is_err()
+                && e.check_block(volume, probe, BLOCK_FLUSH).is_err(),
         b"FOREIGN_PROBE_GRANT",
     );
     let entropy = e.create_entropy(key).unwrap();
@@ -615,23 +593,6 @@ pub(super) fn manifest(s: &mut State) {
     ] {
         put(s, VOLUME, at, value);
     }
-    for (index, slot) in APPS.into_iter().enumerate() {
-        for (at, value) in [
-            (32, 1),
-            (88, app_registry[index]),
-            (96, app_controls[index]),
-            (176, s.processes[slot].pid),
-            (184, init),
-            (648, 0),
-            (656, 1),
-            (
-                664,
-                u64::from(cfg!(feature = "native-window-session-probe")),
-            ),
-        ] {
-            put(s, slot, at, value);
-        }
-    }
     for (at, value) in [
         (72, doc_reply),
         (80, app_document),
@@ -657,6 +618,100 @@ pub(super) fn manifest(s: &mut State) {
         require(client == 1 && service == 1, b"READONLY_MODE_BOOTSTRAP");
         serial::write(b"WINDOW:CLIENT_MODE:BOOTSTRAP:PASS\n");
     }
+}
+
+pub(super) fn manifest(s: &mut State) {
+    require(
+        s.amount == MAX
+            && s.processes[..SLOTS]
+                .iter()
+                .enumerate()
+                .all(|(slot, p)| (p.status != Status::Dead) == installer::starts(slot)),
+        b"BOOT_PROCESSES",
+    );
+    let [init, app, calc] = [INIT, MATERIAL, CALC].map(|i| s.processes[i].pid);
+    let e = m4::engine();
+    // Engine identities are monotonic. Register the whole boot manifest in
+    // slot/PID order before any role-specific grants, including NET before
+    // additional apps and the optional C4 clients. The ASSIST broker (last,
+    // highest PID) registers into its FIXTURE session instead.
+    for (slot, p) in s.processes[..SLOTS - usize::from(ASSIST_SLOT < SLOTS)]
+        .iter()
+        .enumerate()
+    {
+        if installer::starts(slot) {
+            e.register(p.pid).unwrap();
+        }
+    }
+    #[cfg(feature = "test-window-session-assist")]
+    assist::manifest(s, e);
+    let pids = APPS.map(|slot| s.processes[slot].pid);
+    runtime().app_pids = pids;
+    // An app that this start leaves out is an app that has ended.
+    let count = installer::app_count();
+    for ended in &mut runtime().app_ends[count..] {
+        *ended = 1;
+    }
+    let registry_root = e.create_endpoint(init).unwrap();
+    let registry = e.derive(init, registry_root, RECV).unwrap();
+    // Retain the manifest root only in init for replacement group delegations.
+    let app_registry: [u64; APP_COUNT] = core::array::from_fn(|i| {
+        if i >= count {
+            return 0;
+        }
+        e.bootstrap_delegate(init, registry_root, pids[i], SEND)
+            .unwrap()
+    });
+    let (material_control, init_material) = channel(e, app, init);
+    let (calc_control, init_calc) = channel(e, calc, init);
+    let extra_controls: [(u64, u64); EXTRA_APPS] = core::array::from_fn(|i| {
+        if 2 + i >= count {
+            return (0, 0);
+        }
+        channel(e, pids[2 + i], init)
+    });
+    let app_controls: [u64; APP_COUNT] = core::array::from_fn(|i| match i {
+        0 => material_control,
+        1 => calc_control,
+        _ => extra_controls[i - 2].0,
+    });
+    // One OBSERVE-only leaf per app, never KILL: init may learn that an app
+    // ended, not end it.
+    let app_processes: [u64; APP_COUNT] = core::array::from_fn(|i| {
+        if i >= count {
+            return 0;
+        }
+        let pid = pids[i];
+        let observe = e.create_process_with(init, pid, OBSERVE).unwrap();
+        require(
+            e.check_process(init, observe, OBSERVE).is_ok()
+                && e.check_process(init, observe, KILL).is_err(),
+            b"APP_PROCESS_RIGHTS",
+        );
+        observe
+    });
+    if installer::installing() {
+        installer::manifest(s);
+    } else {
+        storage(s);
+    }
+    for (index, slot) in APPS.into_iter().enumerate().take(count) {
+        for (at, value) in [
+            (32, 1),
+            (88, app_registry[index]),
+            (96, app_controls[index]),
+            (176, s.processes[slot].pid),
+            (184, init),
+            (648, 0),
+            (656, 1),
+            (
+                664,
+                u64::from(cfg!(feature = "native-window-session-probe")),
+            ),
+        ] {
+            put(s, slot, at, value);
+        }
+    }
     let launch = e.create_launch(init, GROUP_IMAGE).unwrap();
     let process = e.create_process(init, s.processes[COMP].pid).unwrap();
     runtime().registry_root = registry_root;
@@ -673,14 +728,14 @@ pub(super) fn manifest(s: &mut State) {
         (136, launch),
         (144, process),
         (152, registry_root),
-        (176, APP_COUNT as u64),
+        (176, count as u64),
     ] {
         put(s, INIT, at, value);
     }
-    for (index, handle) in app_processes.into_iter().enumerate() {
+    for (index, handle) in app_processes.into_iter().enumerate().take(count) {
         put(s, INIT, INIT_APP_PROCESS + index as u64 * 8, handle);
     }
-    for (index, (_, send)) in extra_controls.into_iter().enumerate() {
+    for (index, (_, send)) in extra_controls.into_iter().enumerate().take(count - 2) {
         put(s, INIT, INIT_EXTRA_CONTROL + index as u64 * 8, send);
         put(s, INIT, INIT_EXTRA_PID + index as u64 * 8, pids[2 + index]);
     }
@@ -702,7 +757,11 @@ pub(super) fn manifest(s: &mut State) {
     #[cfg(feature = "native-window-session-qsim")]
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
-    settings::manifest(s);
+    if !installer::installing() {
+        settings::manifest(s);
+        #[cfg(feature = "native-window-session-apps")]
+        documents::manifest(s);
+    }
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s, registry_root);
     // The product gate asserts the loader's selected mode, so a fallback to
@@ -716,9 +775,11 @@ pub(super) fn manifest(s: &mut State) {
         print_number(b"WINDOW:DISPLAY:HEIGHT:", u64::from(geometry.height));
     }
     construct_group(s);
-    #[cfg(feature = "native-window-session-net")]
-    net::start(s, net::EPOCH).unwrap();
-    services::manifest(s);
+    if !installer::installing() {
+        #[cfg(feature = "native-window-session-net")]
+        net::start(s, net::EPOCH).unwrap();
+        services::manifest(s);
+    }
     require(m4::engine().check_invariants(), b"MANIFEST_ENGINE");
     if EXTRA_APPS + SETTINGS_LINK > 0 {
         // Measured capacity after the full manifest (#614 c7582210881): the
@@ -742,6 +803,7 @@ pub(super) fn manifest(s: &mut State) {
     runtime().baseline = s.free_count()
         + s.processes[..SLOTS]
             .iter()
+            .filter(|p| p.status != Status::Dead)
             .map(|p| {
                 p.count + p.kernel_frames.len() + p.paging.as_ref().unwrap().owned_table_count()
             })
@@ -814,7 +876,7 @@ fn construct_group(s: &State) {
     };
     let scale = kernel_core::display::display_scale(geometry.width, geometry.height, preferred);
     print_number(b"WINDOW:SCALE:", scale);
-    for (index, slot) in APPS.into_iter().enumerate() {
+    for (index, slot) in APPS.into_iter().enumerate().take(installer::app_count()) {
         let handles = [
             app_sends[index][0],
             app_replies[index][0].0,
@@ -893,7 +955,7 @@ fn construct_group(s: &State) {
     // their count (today's compositor requires 144 and the words after the
     // second record to be zero, so only the app-slot profile writes them).
     if EXTRA_APPS > 0 {
-        put(s, COMP, 144, APP_COUNT as u64);
+        put(s, COMP, 144, installer::app_count() as u64);
     }
     #[cfg(feature = "native-window-session-settings")]
     {
@@ -904,6 +966,7 @@ fn construct_group(s: &State) {
         projects::link(s, comp, answers, r.generation);
         e.close(comp, answers).unwrap();
     }
+    installer::link(s, comp, r.generation);
     #[cfg(feature = "test-window-session-assist")]
     assist::link(s, e, comp);
     for (at, value) in [
@@ -1079,6 +1142,7 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     }
     #[cfg(feature = "native-window-session-settings")]
     settings::unlink(s);
+    installer::unlink(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::unlink(s);
     close_recorded(e, init, r.compositor_control);
@@ -1128,6 +1192,9 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
 }
 
 fn record_app_end(_s: &State, slot: usize, kind: u8) {
+    if slot == VOLUME && installer::installing() {
+        return installer::ended(_s);
+    }
     #[cfg(feature = "test-window-session-projects")]
     if slot == projects::SLOT {
         return projects::ended(_s);
@@ -1208,6 +1275,7 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
             require(s.last_event.code == 0 || APP_ENDS_SURVIVABLE, b"APP_EXIT");
             record_app_end(s, slot, if s.last_event.code == 0 { 1 } else { 2 });
         }
+        VOLUME if installer::installing() => record_app_end(s, slot, 0),
         COMP => {} // Only init may decide whether/when to replace this group.
         SOURCE | POLICY if APP_ENDS_SURVIVABLE => {
             runtime().group_end = Some((slot, PROCESS_EXITED, s.last_event.code));
@@ -1258,6 +1326,9 @@ fn end_group(s: &mut State) {
     }
 }
 fn survivable_fault(slot: usize) -> bool {
+    if slot == VOLUME && installer::installing() {
+        return true;
+    }
     #[cfg(feature = "test-window-session-projects")]
     if slot == projects::SLOT {
         return APP_ENDS_SURVIVABLE;
@@ -1276,6 +1347,9 @@ fn survivable_fault(slot: usize) -> bool {
 }
 #[inline(always)]
 fn relink_ready(_s: &State, _exiting: &[u64]) -> bool {
+    if installer::installing() {
+        return installer::can_relink(_s, _exiting);
+    }
     #[cfg(feature = "native-window-session-settings")]
     return settings::can_relink(_s, _exiting);
     #[cfg(not(feature = "native-window-session-settings"))]
@@ -1497,12 +1571,17 @@ pub(super) fn poll(s: &mut State) {
     end_group(s);
     keyring::broker_tick(s);
     m5::broker_tick(s);
+    installer::poll(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
     #[cfg(feature = "native-window-session-net")]
     silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "native-window-session-apps")]
+    if !installer::installing() {
+        documents::poll(s);
+    }
     #[cfg(feature = "test-window-session-projects")]
     projects::poll(s);
     #[cfg(feature = "test-window-session-projects-end")]
@@ -1528,13 +1607,12 @@ pub(super) fn poll(s: &mut State) {
         if !matches!(s.processes[COMP].status, Status::Dead | Status::Dying)
             && word(s, COMP, 472) == 1
         {
-            let (submitted, completed, idle) = m5::broker_summary();
-            put(s, COMP, 936, u64::from(idle && submitted == completed));
+            put(s, COMP, 936, m5::storage_state());
         }
         // REL-05 section 9.1, HEALTH-LIST-2: every service has reported ready and
         // none is being recovered, the first frame is drawn, the volume serves.
         #[cfg(feature = "native-window-session-net")]
-        {
+        if !installer::installing() {
             let up =
                 |slot: usize| !matches!(s.processes[slot].status, Status::Dead | Status::Dying);
             let healthy = [INIT, COMP, VOLUME, net::NET].into_iter().all(up)
@@ -1542,13 +1620,15 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, INIT, 424) == 0
                 && word(s, COMP, 472) == 1
                 && word(s, net::NET, net::STARTED) == 1
-                && word(s, VOLUME, 192) == 1;
+                && word(s, VOLUME, 192) == 1
+                // `foreign::Content::Unreadable`: the disk did not answer, so no trial passes.
+                && word(s, VOLUME, 224) >> 8 & 0xff != 5;
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }
         // #1209: once the volume serves, report the probe outcome once and
         // keep a refused device free of writes and flushes on every poll.
         // Serving without a probe result would mean an unprobed mount.
-        if word(s, VOLUME, 192) == 1 {
+        if !installer::installing() && word(s, VOLUME, 192) == 1 {
             let report = word(s, VOLUME, 224);
             let foreign = report & 0xff;
             require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
@@ -1622,7 +1702,7 @@ pub(super) fn poll(s: &mut State) {
     }
     #[cfg(feature = "native-window-session-keylock")]
     require(
-        system::erased() && s.processes[KEY].status == Status::Dead,
+        (installer::installing() || system::erased()) && s.processes[KEY].status == Status::Dead,
         b"KEY_NOT_ERASED",
     );
     if APPS
@@ -1644,12 +1724,29 @@ pub(super) fn poll(s: &mut State) {
         runtime().compositor_sample_tick = u64::MAX;
         snapshots(s);
     }
-    let (_, _, entropy_idle) = keyring::broker_summary();
+    // After a LOCK `erased` was required above: no bytes for an ended process. A
+    // request of a process that lives until the end does not hold the end up.
+    let entropy_idle =
+        cfg!(feature = "native-window-session-keylock") || keyring::broker_summary().2;
     let (submitted, completed, block_idle) = m5::broker_summary();
-    require(
-        entropy_idle && block_idle && submitted == completed,
-        b"BROKERS_NOT_IDLE",
-    );
+    if APP_ENDS_SURVIVABLE {
+        // A failed disk does not keep the machine on: the compositor told the user (word
+        // 936), unless it failed after that. Every runner takes this record for a failure.
+        let storage = m5::storage_state();
+        if storage == 0 {
+            // A service wrote when the last app ended. The driver limits every request.
+            return;
+        }
+        require(entropy_idle, b"BROKERS_NOT_IDLE");
+        if storage != 1 || submitted != completed {
+            serial::write(b"WINDOW:FAIL:DISK_REQUEST\n");
+        }
+    } else {
+        require(
+            entropy_idle && block_idle && submitted == completed,
+            b"BROKERS_NOT_IDLE",
+        );
+    }
     // #1209: the probe must have run. 2 = not foreign; 1 = foreign, and then
     // the final counts show the unmarked volume was never flushed or written.
     // A mount that failed at startup (word 192 = 9) reports no outcome, and
@@ -1658,13 +1755,15 @@ pub(super) fn poll(s: &mut State) {
     // failure.
     // Bits 8..24 carry the head and bits 24..40 the unclaimed-scope
     // classification, reported as given.
-    let report = word(s, VOLUME, 224);
-    let foreign = report & 0xff;
-    if word(s, VOLUME, 192) != 9 || foreign != 0 {
-        require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
-        foreign_evidence(foreign, report, submitted);
-    } else {
-        require(submitted[1] == 0, b"UNMOUNTED_DEVICE_WRITTEN");
+    if !installer::installing() {
+        let report = word(s, VOLUME, 224);
+        let foreign = report & 0xff;
+        if word(s, VOLUME, 192) != 9 || foreign != 0 {
+            require(foreign == 1 || foreign == 2, b"FOREIGN_PROBE_MISSING");
+            foreign_evidence(foreign, report, submitted);
+        } else {
+            require(submitted[1] == 0, b"UNMOUNTED_DEVICE_WRITTEN");
+        }
     }
     // Read the volume evidence words before the service is torn down.
     #[cfg(any(
@@ -1708,7 +1807,9 @@ pub(super) fn poll(s: &mut State) {
         }
     }
     #[cfg(feature = "native-window-session-net")]
-    net::finish(s);
+    if !installer::installing() {
+        net::finish(s);
+    }
     #[cfg(feature = "native-window-session-qsim")]
     qsim::finish(s);
     #[cfg(feature = "native-window-session-settings")]

@@ -25,6 +25,13 @@ assist-broker = ["native", "assist-link"]
 test-window-session-issue = []
 # TEST only: init stores and restores the key state of protected projects.
 project-keys = ["native", "dep:keyring-core", "dep:volume-core"]
+# TEST only: init asks for the right to write a known test disk, and `installer-probe`
+# takes the place of the installer.
+installer-test = ["native"]
+# Init ends the rights of document apps that ended, and closes the volume.
+document-apps = ["native", "dep:volume-core"]
+# TEST only: init closes the volume while a document app still runs.
+test-document-close = ["document-apps"]
 
 [dependencies]
 # Fixtures and native windows must use the same Orbital type metrics.
@@ -47,6 +54,7 @@ volume-core = { path = "../../../services/volume", optional = true }
 zeroize = { version = "=1.9.2", default-features = false }
 
 [dev-dependencies]
+nieuw-os-graphics = { path = "../../../ui/graphics", features = ["inter-atlas", "text-probe"] }
 keyring-core = { path = "../../../services/keyring" }
 volume-core = { path = "../../../services/volume" }
 
@@ -79,6 +87,13 @@ test = false
 bench = false
 
 [[bin]]
+name = "installer-probe"
+path = "src/installer_probe.rs"
+required-features = ["installer-test"]
+test = false
+bench = false
+
+[[bin]]
 name = "window-assist"
 path = "src/assist.rs"
 required-features = ["assist-broker"]
@@ -93,3 +108,7 @@ panic = "abort"
 opt-level = "s"
 codegen-units = 1
 lto = false
+
+# Host tests draw many frames; only the painter needs to be fast.
+[profile.dev.package.nieuw-os-graphics]
+opt-level = 2
