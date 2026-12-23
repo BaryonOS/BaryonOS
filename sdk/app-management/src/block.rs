@@ -27,8 +27,8 @@ use crate::store::{
 use sha2::{Digest, Sha256};
 
 pub const SECTOR: usize = 512;
-const MAGIC: [u8; 8] = *b"NOSAPPS1";
-const HEADER_MAGIC: [u8; 8] = *b"NOSAPPH1";
+const MAGIC: [u8; 8] = *b"BOSAPPS1";
+const HEADER_MAGIC: [u8; 8] = *b"BOSAPPH1";
 const VERSION: u32 = 1;
 
 /// A block device scoped to the installer's sector range. `flush` returning

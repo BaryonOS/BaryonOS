@@ -173,7 +173,7 @@ fn explicit_initialization_requires_entirely_blank_storage() {
 fn canonical_slots_use_write_flush_readback_and_preserve_the_active_copy() {
     let (mut media, mut store) = initialized();
     let slot = media.slots[0];
-    assert_eq!(&slot[..8], b"NOSSET01");
+    assert_eq!(&slot[..8], b"BOSSET01");
     assert_eq!(&slot[8..12], &3u32.to_le_bytes());
     assert_eq!(&slot[12..16], &[0; 4]);
     assert_eq!(&slot[16..24], &1u64.to_le_bytes());

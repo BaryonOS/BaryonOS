@@ -11,7 +11,7 @@ impl Checkpoint {
     /// The caller must securely persist the complete buffer before reporting save.
     pub fn encode(&self, out: &mut [u8; CHECKPOINT_BYTES]) {
         out.fill(0);
-        out[..8].copy_from_slice(b"NOSNCP01");
+        out[..8].copy_from_slice(b"BOSNCP01");
         out[8..10].copy_from_slice(&1u16.to_le_bytes());
         for (i, edit) in self.edits.iter().enumerate() {
             let Some(edit) = edit else { continue };
@@ -35,7 +35,7 @@ impl Checkpoint {
     /// Strict all-or-error decode; nothing in these bytes grants a live ticket.
     pub fn decode(bytes: &[u8]) -> Result<Self, Error> {
         if bytes.len() != CHECKPOINT_BYTES
-            || &bytes[..8] != b"NOSNCP01"
+            || &bytes[..8] != b"BOSNCP01"
             || bytes[8..10] != 1u16.to_le_bytes()
             || bytes[10..HEADER] != [0; 6]
         {
