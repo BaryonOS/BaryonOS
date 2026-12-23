@@ -230,7 +230,7 @@ mod start {
     /// 0x54, only for init: let the installer write the target, when that disk
     /// itself still says to be `identity`. -8: asked, call again. `GIVEN`: the right
     /// was given, but not to this question. Every other error means that no right
-    /// was given; after the first question it also means that none will be.
+    /// was given; once the disk was asked it also means that none will be.
     pub fn grant(s: &State, slot: usize, a: [u64; 6]) -> Result<(), i64> {
         if !installing() {
             return Err(-2);
@@ -417,7 +417,7 @@ mod start {
         install().links = [0; 2];
     }
 }
-pub(super) use start::{ELF, can_relink, ended, installing, link, manifest, poll, unlink};
+pub(super) use start::{can_relink, ended, installing, link, manifest, poll, unlink, ELF};
 #[cfg(feature = "native-window-session-installer")]
 pub(in super::super) use start::{grant, looked};
 
@@ -431,5 +431,9 @@ pub(in super::super) fn starts(slot: usize) -> bool {
 }
 /// The screen and init want at least two.
 pub(super) fn app_count() -> usize {
-    if installing() { 2 } else { APP_COUNT }
+    if installing() {
+        2
+    } else {
+        APP_COUNT
+    }
 }

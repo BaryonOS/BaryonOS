@@ -8,10 +8,12 @@ never change, and the target only where the probe wrote its one sector."""
 from __future__ import annotations
 import argparse
 import hashlib
+import os
 import re
 import shutil
 import sys
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 
 from common import BUILD, TARGET, environment, firmware, save_json, source_hash
@@ -19,7 +21,9 @@ from evidence_paths import build_reference, qemu_report_command, report_error
 import hw_inventory_image as esp_image
 import install_disk
 import run_product_boot as rpb
+import run_tpm
 import run_window_session_net as net
+import tpm_seed
 
 FEATURE = "test-window-session-installer"
 OUT = BUILD / "run/installer-kernel"
@@ -73,6 +77,10 @@ CASES = {
                                            f"TEST:INSTALLER_EXIT:{100:020d}"]),
     # The loader finds a recovery image below the floor on the medium, and leaves it there.
     "raised-floor": (KNOWN, "", "MEDIUM", GIVEN),
+    "write-error": (KNOWN, "", "MEDIUM", [*START, SEEN, "INSTALLER:WRITE_RIGHT", *GIVEN[5:7],
+                                          f"TEST:INSTALLER_EXIT:{41:020d}", f"INSTALLER:STOPPED:{0:020d}"]),
+    # The loader wants the recovery image in the inbox for a trial, and may not install it on the medium.
+    "inbox": (KNOWN, "", "MEDIUM", GIVEN),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
 }
 
@@ -129,6 +137,23 @@ def digest(path: Path, skip: int | None = None) -> str:
     return result.hexdigest()
 
 
+def inbox_medium(directory: Path, env: dict) -> Path:
+    """Version 3 waits in slot B and its recovery image in the inbox, for an enrolled TPM. Returns its state."""
+    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
+    tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i3.elf")
+    rpb.sign(env, "i3", 3)
+    store = bytearray((rpb.OUT / "store.img").read_bytes())
+    for region, name in (("A", "i1"), ("B", "i3"), ("recovery-0", "r2"), ("recovery-inbox", "r3")):
+        rpb.place(store, region, name)
+    shutil.copytree(rpb.OUT / "esp-installer", directory / "esp")
+    (directory / "esp/ENROLL").write_bytes(rpb.enroll(env, directory, "own", tpm))
+    (directory / "medium.img").unlink()
+    install_disk.write(directory / "medium.img", bytes(store), esp_image.build_image(directory / "esp"), MEDIUM,
+                       medium=True)
+    return tpm
+
+
 def raised(variables: bytes) -> bytes:
     """The same variables with floor 2 in place of the live floor 1."""
     (state, attributes, data), = [r for r in rpb.floor_records(variables) if r[0] == rpb.VAR_ADDED]
@@ -178,6 +203,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         shutil.copyfile(source, directory / target)
     for image in ("medium.img", "OVMF_VARS.fd"):
         shutil.copyfile(OUT / (f"raised-{image}" if name == "raised-floor" else image), directory / image)
+    tpm = inbox_medium(directory, env) if name == "inbox" else None
     target = directory / "target.img"
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
@@ -197,9 +223,18 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={serial_number},"
                           "bootindex=0"]
     if identity is not None:
-        command += ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", "-device",
+        drive = "if=none,id=target,format=raw,cache=writeback,file=target.img"
+        if name == "write-error":
+            drive = ("driver=blkdebug,if=none,id=target,werror=report,cache.writeback=on,image.driver=raw,"
+                     "image.file.driver=file,image.file.filename=target.img,inject-error.0.event=pwritev,"
+                     f"inject-error.0.sector={SECTOR},inject-error.0.errno=5")
+        command += ["-drive", drive, "-device",
                     "virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8"
                     + (f",serial={identity}" if identity else "") + options]
+    if tpm:
+        socket = os.path.relpath(tpm / "ctrl.sock", directory)
+        command += ["-chardev", f"socket,id=tpmsock,path={socket}", "-tpmdev", "emulator,id=tpm0,chardev=tpmsock",
+                    "-device", "tpm-crb,tpmdev=tpm0"]
     if name == "changed":
         # The probe reads its refusals; the kernel must not follow the new size.
         report["fault"] = "block_resize over QMP between the first look and the request for the right"
@@ -211,9 +246,12 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         good = found == expected and answers >= (expected is ENDED)
         if name == "raised-floor":
             good = good and b"BOOT:RECOVERY:0:RETIRE_FAILED" in serial and b":RETIRED" not in serial
+        if name == "inbox":
+            good = good and b"BOOT:RECOVERY:INBOX:REJECTED:WRITE" in serial and b":INSTALLED" not in serial
         return good, f"lines {found}, {answers} answers"
-    result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
-                              hook=HOOKS.get(name))
+    with run_tpm.backend(report, tpm) if tpm else nullcontext():
+        result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
+                                  hook=HOOKS.get(name))
     passed, error = check(name, result["serial"], None)
     report.update(lines=lines(result["serial"]), duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
     if not passed or result["control_error"]:

@@ -218,6 +218,22 @@ fn path(fw: &Firmware, handle: efi::Handle) -> Option<(&[u8], usize)> {
     None
 }
 
+/// By its type this partition holds an update store, whatever its sectors say.
+pub fn is_store(fw: &Firmware, handle: efi::Handle) -> bool {
+    let Ok(info) = fw.protocol::<partition_info::Protocol>(handle, partition_info::PROTOCOL_GUID)
+    else {
+        return false;
+    };
+    // SAFETY: GUID-bound protocol data of the live driver; packed, without invalid values.
+    let info = unsafe { *info };
+    if info.r#type != partition_info::TYPE_GPT {
+        return false;
+    }
+    // SAFETY: The type says that the union holds an entry of a GUID partition table.
+    let kind = unsafe { info.info.gpt }.partition_type_guid;
+    kind == STORE_TYPE || kind == MEDIUM_STORE_TYPE
+}
+
 /// Both are partitions of the same disk.
 pub fn together(fw: &Firmware, one: efi::Handle, other: efi::Handle) -> bool {
     let disk = |handle| Some(hard_drive(path(fw, handle)?)?.0);
