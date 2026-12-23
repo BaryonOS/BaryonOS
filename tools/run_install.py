@@ -51,11 +51,14 @@ def digest(path: Path) -> str:
 
 
 class Disks:
-    """The disks of one run. Only `target` may be written; None: no disk may."""
+    """The disks of one run. Only `target` may be written; None: no disk may.
 
-    def __init__(self, target: str | None = None):
+    `fail` is what the target refuses, as for `install_order.drive`."""
+
+    def __init__(self, target: str | None = None, fail: int | str | None = None):
         if target is not None and target not in FIXTURES:
             raise ValueError("unknown target disk")
+        self.fail = fail
         self.guarded = [name for name in FIXTURES if name != target]
         self.before: dict[str, str] = {}
         self.monitor = None
@@ -74,7 +77,7 @@ class Disks:
             drive = f"if=none,id={name},format=raw,cache=writeback,file={name}.img"
             if name not in self.guarded:
                 (directory / f"{name}.log").open("xb").close()
-                drive = install_order.drive(name)
+                drive = install_order.drive(name, self.fail)
             arguments += ["-drive", drive,
                           "-device", f"virtio-blk-pci,drive={name},id={name}blk,serial={name},addr={slot:#x}"]
         return arguments

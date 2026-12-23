@@ -218,7 +218,8 @@ and a save beside an unprepared blank disk, are not tested yet.
 
 `tools/install_order.py` reads the write log of QEMU after one installer run. A disk that
 lost power at any moment of that run is either complete or has no partition table, because
-everything else is flushed before the first write to the table and nothing follows it. No
+everything else is flushed before the first write to the table and nothing follows it. The
+target disk can also refuse one sector or every flush; then no table may be written. No
 installer writes a disk yet, so only the check itself is tested.
 
 ## 7. What B03 does not prove

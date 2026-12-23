@@ -14,7 +14,7 @@ FILES, STORE, BACKUP, HEADER = (34, 8, 0), (100, 867, 0), (967, 33, 0), (0, 34, 
 
 
 class InstallOrderTests(unittest.TestCase):
-    def check(self, *entries, magic=order.MAGIC):
+    def check(self, *entries, magic=order.MAGIC, fail=None):
         """The data of each write looks like entries itself, so a wrong step is found."""
         log = struct.pack("<QQQI", magic, 1, len(entries), 512).ljust(512, b"\0")
         for first, length, flags in entries:
@@ -23,7 +23,7 @@ class InstallOrderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "target.log"
             path.write_bytes(log)
-            return order.check(path, TOTAL)
+            return order.check(path, TOTAL, fail)
 
     def test_a_safe_order_is_accepted(self):
         self.assertEqual(self.check((34, 933, order.DISCARD), FILES, SYNC, STORE, SYNC, BACKUP, HEADER, SYNC),
@@ -44,6 +44,19 @@ class InstallOrderTests(unittest.TestCase):
                 self.check(*entries)
         with self.assertRaisesRegex(ValueError, "no write log"):
             self.check(HEADER, SYNC, magic=1)
+
+    def test_a_refusal_leaves_no_table(self):
+        for fail, *entries in ((100, FILES, SYNC), ("flush", FILES, SYNC), (1, FILES, SYNC, BACKUP)):
+            with self.subTest(fail=fail):
+                self.check(*entries, fail=fail)
+        for fail in (100, 966, "flush"):
+            with self.subTest(fail=fail), self.assertRaisesRegex(ValueError, "although the disk refused"):
+                self.check(FILES, SYNC, HEADER, SYNC, fail=fail)
+
+    def test_the_drive_refuses_what_is_asked(self):
+        self.assertNotIn("blkdebug", order.drive("target"))
+        self.assertIn("iotype=write,inject-error.0.sector=100,image.driver=blklogwrites", order.drive("target", 100))
+        self.assertIn("iotype=flush,image.driver=blklogwrites", order.drive("target", "flush"))
 
 
 if __name__ == "__main__":

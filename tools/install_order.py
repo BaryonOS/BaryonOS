@@ -21,14 +21,27 @@ MAGIC = 0x6A736677736872
 FLUSH, DISCARD = 1, 4
 
 
-def drive(name: str) -> str:
-    """The options of a raw disk `<name>.img` that records its writes in `<name>.log`; both files exist."""
-    return (f"if=none,id={name},cache=writeback,driver=blklogwrites,file.driver=file,file.filename={name}.img,"
-            f"log.driver=file,log.filename={name}.log,log-super-update-interval=1")
+def drive(name: str, fail: int | str | None = None) -> str:
+    """The options of a raw disk `<name>.img` that records its writes in `<name>.log`; both files exist.
+
+    `fail` is a sector that can never be written, or "flush": then each flush fails."""
+    options = ["driver=blklogwrites", "file.driver=file", f"file.filename={name}.img", "log.driver=file",
+               f"log.filename={name}.log", "log-super-update-interval=1"]
+    if fail is not None:
+        kind = ["iotype=flush"] if fail == "flush" else ["iotype=write", f"sector={int(fail)}"]
+        # Above the log, which then holds no refused write. Without `report` QEMU can stop the machine.
+        options = ["werror=report", "driver=blkdebug",
+                   *(f"inject-error.0.{option}" for option in ("event=none", "errno=5", *kind)),
+                   *(f"image.{option}" for option in options)]
+    return ",".join([f"if=none,id={name},cache=writeback", *options])
 
 
-def check(log: Path, total: int) -> dict:
-    """`total` is the size of the disk in sectors."""
+def _in_table(sector: int, total: int) -> bool:
+    return sector < 2 + TABLE or sector >= total - 1 - TABLE
+
+
+def check(log: Path, total: int, fail: int | str | None = None) -> dict:
+    """`total` is the size of the disk in sectors, `fail` what the disk refused, as for `drive`."""
     content = table = flushes = 0
     pending = False  # a write that no flush followed
     with log.open("rb") as file:
@@ -49,17 +62,21 @@ def check(log: Path, total: int) -> dict:
             end = first + length
             if end > total:
                 raise ValueError(f"a write at sector {first} goes past the disk")
-            if first >= 2 + TABLE and end <= total - 1 - TABLE:
+            if first < 2 + TABLE < end or first < total - 1 - TABLE < end:
+                raise ValueError(f"one write at sector {first} covers the partition table and more")
+            if not _in_table(first, total):
                 if table:
                     raise ValueError(f"sector {first} is written after the partition table")
                 content += 1
             else:
-                if first < 2 + TABLE < end or first < total - 1 - TABLE < end:
-                    raise ValueError(f"one write at sector {first} covers the partition table and more")
                 if pending and not table:
                     raise ValueError("the partition table is written before the rest is flushed")
                 table += 1
             pending = True
-    if pending or not table:
+    if fail is not None:
+        # The log also holds a flush that failed for the writer, so only the table can tell.
+        if table and (fail == "flush" or not _in_table(int(fail), total)):
+            raise ValueError("the partition table is written although the disk refused something before it")
+    elif pending or not table:
         raise ValueError("the run ends without a partition table that is flushed")
     return dict(content_writes=content, table_writes=table, flushes=flushes)
