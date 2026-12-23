@@ -15,6 +15,7 @@ on:
       - ".github/actions/setup-python/action.yml"
       - "tools/ci/build_emulators.sh"
       - "tools/ci/emulators/**"
+      - "tools/ci/fetch_firmware.sh"
 
 permissions:
   contents: read
@@ -50,3 +51,10 @@ jobs:
       - name: Build from the pinned sources
         if: ${{ steps.cache.outputs.cache-hit != 'true' }}
         run: tools/ci/build_emulators.sh "$PINS"
+      - name: Keep the firmware packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/firmware
+          key: firmware-v1-${{ hashFiles('tools/ci/emulators/firmware.sha256') }}
+      - name: Fetch the pinned firmware packages
+        run: tools/ci/fetch_firmware.sh "$RUNNER_TEMP/firmware"

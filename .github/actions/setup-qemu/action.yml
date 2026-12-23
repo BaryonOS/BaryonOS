@@ -10,7 +10,7 @@ inputs:
   emulators:
     description: >-
       Name of a file in tools/ci/emulators: that QEMU and swtpm replace those of the packages
-      (ADR-CI-EMULATORS-20261223). The firmware stays that of the packages. Empty keeps the packages.
+      (ADR-CI-EMULATORS-20261223), together with the firmware of firmware.sha256 there. Empty keeps the packages.
     default: qemu-11.2.0
 runs:
   using: composite
@@ -203,16 +203,29 @@ runs:
         "$bin/qemu-system-x86_64" --version | grep -Fw "version $QEMU"
         "$bin/swtpm" --version | grep -Fw "version $SWTPM"
         echo "$bin" >> "$GITHUB_PATH"
-        # The firmware that this QEMU release brings, in the places where the gates look for it. It has no
-        # variable store any more; the packaged one is empty and has the same layout, so it stays.
-        share=/opt/baryon-emulators/share/qemu
-        sudo install -m 644 "$share/edk2-x86_64-code.fd" /usr/share/OVMF/OVMF_CODE_4M.fd
-        sudo install -m 644 "$share/bios-256k.bin" "$share/vgabios-stdvga.bin" /usr/share/seabios/
         {
-          echo "Emulators first in PATH and their firmware, from the pinned sources; cache: ${CACHED:-false}"
+          echo "Emulators first in PATH, built from the pinned sources; cache: ${CACHED:-false}"
           cat "$PINS"
-          sha256sum "$bin/qemu-system-x86_64" "$bin/swtpm" /usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd \
-            /usr/share/seabios/{bios-256k,vgabios-stdvga}.bin
+          sha256sum "$bin/qemu-system-x86_64" "$bin/swtpm"
+        } | tee -a "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
+    - name: Restore the newest firmware
+      if: ${{ inputs.emulators != '' }}
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.temp }}/firmware
+        key: firmware-v1-${{ hashFiles('tools/ci/emulators/firmware.sha256') }}
+    - name: Install the newest firmware
+      if: ${{ inputs.emulators != '' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        tools/ci/fetch_firmware.sh "$RUNNER_TEMP/firmware"
+        (cd "$RUNNER_TEMP/firmware" && grep -v '^#' "$GITHUB_WORKSPACE/tools/ci/emulators/firmware.sha256" |
+          awk '{print $2}' | xargs sudo dpkg --install)
+        {
+          echo 'Firmware from the pinned Debian packages, in place of that of Ubuntu:'
+          dpkg-query -W ovmf ovmf-generic seabios
+          sha256sum /usr/share/OVMF/OVMF_{CODE,VARS}_4M.fd /usr/share/seabios/{bios-256k,vgabios-stdvga}.bin
         } | tee -a "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
     - name: Keep disposable test images in memory
       if: ${{ inputs.run-in-memory == 'true' }}
