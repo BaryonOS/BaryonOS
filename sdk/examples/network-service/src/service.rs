@@ -66,9 +66,8 @@ struct Pending {
 }
 /// DHCP XIDs, retry jitter and DNS IDs/ports come only from the entropy grant
 /// this service already holds; a failed read is an error, never a constant
-/// fallback. Wait up to BUSY_TICKS or 100,000 yields. One draw then
-/// waits for at most 100,000 yielding polls or until the
-/// keyring's 64-tick device timeout, whichever ends first. After that timeout
+/// fallback. Wait up to BUSY_TICKS. One draw then waits for at most the
+/// keyring's 64-tick device timeout. After that timeout
 /// the keyring broker stays offline for every grant for the rest of the boot.
 struct Entropy {
     source: EntropySource,
@@ -76,8 +75,7 @@ struct Entropy {
 }
 /// The broker serves one request at a time. Another holder keeps it busy
 /// (EAGAIN) for at most its 64-tick device deadline plus the 64-tick completed
-/// lease. Allow two cycles, with a second bound if the clock stalls
-/// (a yield takes far longer on hosted TCG than locally).
+/// lease. Allow two cycles.
 const BUSY_TICKS: u64 = 256;
 fn entropy_request(source: EntropySource, length: usize) -> Result<u64, ()> {
     let deadline = native::monotonic_ticks()
@@ -509,7 +507,7 @@ fn resident() -> ! {
             last_frame = tick;
         }
         // The device holds one frame at a time, so more may follow the last one.
-        // A frame has no wake-up of its own, and no lease needs one sooner.
+        // A frame and a completed send have no wake-up of their own, and no lease needs one sooner.
         if tick > last_frame.saturating_add(1) {
             native::ipc_wait(&[], now().saturating_add(1)).unwrap_or_else(|_| fail(43));
         } else {

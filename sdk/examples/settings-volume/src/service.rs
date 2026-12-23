@@ -35,7 +35,8 @@ use volume_core::{
     wire, Status,
 };
 
-/// In 100 Hz ticks. A number of passes would end sooner the less the other processes do.
+/// In 100 Hz ticks: longer than one disk request, which the kernel ends after 500. The
+/// desktop itself waits for a shorter time and then shows that the settings do not answer.
 const LIMIT: u64 = 1000;
 /// Passes of a wait that ends after `LIMIT`.
 fn passes() -> impl Iterator<Item = ()> {
