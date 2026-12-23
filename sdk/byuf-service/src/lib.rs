@@ -38,7 +38,7 @@ struct Open {
     stored: bool,
     staged: [Option<Staged>; 2],
     /// The authenticated part that READ is returning in chunks.
-    reading: Option<(u8, Bytes)>,
+    reading: Option<(u8, u64, Bytes)>,
 }
 /// What the user is asked in the shell. The facts are from the volume and from
 /// the project itself, never from the client.
@@ -67,6 +67,9 @@ pub struct Service<'a, K: Keys, V: Volume> {
     question: Option<Question>,
     /// The shell has not heard yet how the question stands.
     tell: bool,
+    /// Number of the message that the shell has not confirmed yet. One at most,
+    /// so that the client cannot fill the endpoint of the shell.
+    unread: Option<u32>,
     asked: u32,
 }
 
@@ -77,9 +80,6 @@ fn readable(p: u8) -> Result<Part> {
         _ => Err(Status::Invalid),
     }
 }
-/// Stored instead of the index when that does not fit or has no words. SEARCH
-/// then reads the text. It cannot be mistaken for a word.
-const NO_INDEX: &str = "-";
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
@@ -118,11 +118,6 @@ fn room(length: usize) -> Result<Bytes> {
     b.try_reserve_exact(length)
         .map_err(|_| Status::Unavailable)?;
     Ok(b)
-}
-fn word(data: &[u8]) -> Result<String> {
-    let word = text(data)?;
-    let whole = word.chars().all(char::is_alphanumeric);
-    whole.then(|| lower(word).collect()).ok_or(Status::Invalid)
 }
 fn text(data: &[u8]) -> Result<&str> {
     core::str::from_utf8(data)
@@ -207,6 +202,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             open: None,
             question: None,
             tell: false,
+            unread: None,
             asked: 0,
         }
     }
@@ -334,8 +330,7 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                 (reply.total, n) = self.read(h, out)?;
             }
             op::SEARCH => {
-                self.stored(h)?;
-                reply.total = self.search(&word(data)?)?.into();
+                reply.total = self.search(h.object, text(data)?)?.into();
             }
             op::RESTORE => {
                 let allowed = self.allowed(ask::RESTORE);
@@ -358,13 +353,13 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
                     .filter(|a| *a == grant(h.object, h))
                     .ok_or(Status::NotApproved)?;
                 self.broker.select(h.object);
-                match self.broker.open(&mut self.doc, h.object) {
-                    Err(e) if unreadable(&e) => {}
-                    opened => {
-                        self.done(opened)?;
-                        self.end();
-                        return Err(Status::Invalid);
-                    }
+                // The directory can be good while the name or the text is not.
+                let opened = self.broker.open(&mut self.doc, h.object);
+                let whole = opened.and_then(|()| self.broker.verify(&mut self.doc));
+                self.end();
+                if !matches!(&whole, Err(e) if unreadable(e)) {
+                    self.done(whole)?;
+                    return Err(Status::Invalid);
                 }
                 // Damage in the current version must not stop its replacement.
                 let restored = match self.doc.open_unread(h.object, h.revision) {
@@ -480,13 +475,20 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             self.end();
         } else {
             self.withdraw();
-            self.tell = false;
+            (self.tell, self.unread) = (false, None);
         }
+    }
+    /// Another process is the shell from now on. It knows no question, and what
+    /// the old one allowed ends with it.
+    pub fn replace_shell(&mut self, shell: u64) {
+        self.undelivered(self.shell);
+        self.shell = shell;
     }
     /// The next message for the shell, if there is one. Look after `handle`, and
     /// again until it was sent and `told` was called. Never wait for the shell.
     pub fn question(&self) -> Option<Outgoing> {
-        let q = self.question.as_ref().filter(|_| self.tell)?;
+        let news = self.tell && self.unread.is_none();
+        let q = self.question.as_ref().filter(|_| news)?;
         let mut h = Header {
             op: op::QUESTION,
             total: q.number,
@@ -506,10 +508,21 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     }
     pub fn told(&mut self) {
         self.tell = false;
+        self.unread = self.question.as_ref().map(|q| q.number);
+    }
+    /// The number of the question that waits for the user, or 0.
+    pub fn asking(&self) -> u32 {
+        (self.question.as_ref())
+            .filter(|q| q.outcome == outcome::WAITING)
+            .map_or(0, |q| q.number)
     }
     /// Send the state of a question that still counts once more. A shell that
-    /// has ended is only found by sending something. Call this now and then.
+    /// has ended is only found by sending something. Call this some time after
+    /// `told`: a shell that has confirmed nothing by then cannot answer either.
     pub fn remind(&mut self) {
+        if self.unread.is_some() {
+            return self.withdraw();
+        }
         self.tell |= matches!(&self.question,
             Some(q) if matches!(q.outcome, outcome::WAITING | outcome::ALLOWED));
     }
@@ -517,17 +530,20 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
     fn withdraw(&mut self) {
         if let Some(q) = &mut self.question {
             self.tell |= q.outcome == outcome::WAITING;
-            if q.outcome != outcome::REFUSED {
+            if !matches!(q.outcome, outcome::REFUSED | outcome::LATER) {
                 q.outcome = outcome::WITHDRAWN;
             }
         }
     }
     fn answered(&mut self, h: &Header) {
+        if h.part == outcome::WAITING {
+            self.unread.take_if(|number| *number == h.total);
+        }
         let Some(q) = &mut self.question else { return };
         if q.outcome != outcome::WAITING || q.number != h.total {
             return;
         }
-        if let outcome::ALLOWED | outcome::REFUSED | outcome::WITHDRAWN = h.part {
+        if (outcome::ALLOWED..=outcome::LATER).contains(&h.part) {
             q.outcome = h.part;
             self.tell = false;
         }
@@ -771,25 +787,34 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             saved = store(&full);
         }
         if matches!(saved, Err(Error::Format(Format::TooLarge))) {
+            // This cannot be mistaken for a word.
             saved = store(b"-\t0\n");
         }
         let revision = revision(self.done(saved)?);
         self.follow(object, revision, name)
     }
 
-    fn search(&mut self, word: &str) -> Result<bool> {
-        for term in [word, NO_INDEX] {
-            let found = self.broker.search(&mut self.doc, term);
-            if self.done(found)? {
-                if term == word {
-                    return Ok(true);
-                }
-                let markdown = self.load(Part::Markdown)?;
-                let text = core::str::from_utf8(&markdown).map_err(|_| Status::Damaged)?;
-                return Ok(words(text).any(|w| lower(w).eq(word.chars())));
+    /// Whether the stored text contains `query`, with every character in lower
+    /// case. No project need be open, and an open one stays open.
+    fn search(&mut self, object: u64, query: &str) -> Result<bool> {
+        let slot = self.doc.slot(object);
+        let Slot::Stored(stat) = self.apart(slot)? else {
+            return Err(Status::Missing);
+        };
+        let text = self.broker.stored_text(&mut self.doc, object, &stat);
+        // One damaged project says nothing about the others.
+        let text = text.map_err(|e| {
+            if unreadable(&e) {
+                Status::Damaged
+            } else {
+                status(e)
             }
-        }
-        Ok(false)
+        })?;
+        let text = core::str::from_utf8(&text).map_err(|_| Status::Damaged)?;
+        Ok(text.char_indices().any(|(at, _)| {
+            let mut rest = lower(&text[at..]);
+            lower(query).all(|c| rest.next() == Some(c))
+        }))
     }
     fn load(&mut self, part: Part) -> Result<Bytes> {
         let bytes = self
@@ -804,11 +829,24 @@ impl<'a, K: Keys, V: Volume> Service<'a, K, V> {
             return Err(Status::Invalid);
         }
         if h.offset == 0 {
-            let bytes = self.load(part)?;
-            self.open.as_mut().ok_or(Status::Stale)?.reading = Some((h.part, bytes));
+            let bytes = match h.version {
+                0 => self.load(part)?,
+                version => {
+                    let doc = &mut self.doc;
+                    let older = self.broker.older_part(doc, h.revision, version, part);
+                    // A damaged older version says nothing about the open one.
+                    if self.is_spent() {
+                        self.done(older)?
+                    } else {
+                        older.map_err(status)?
+                    }
+                }
+            };
+            self.open.as_mut().ok_or(Status::Stale)?.reading = Some((h.part, h.version, bytes));
         }
         let reading = &mut self.open.as_mut().ok_or(Status::Stale)?.reading;
-        let Some((_, bytes)) = reading.as_ref().filter(|(p, _)| *p == h.part) else {
+        let same = |r: &&(u8, u64, Bytes)| (r.0, r.1) == (h.part, h.version);
+        let Some((_, _, bytes)) = reading.as_ref().filter(same) else {
             return Err(Status::Invalid);
         };
         let rest = bytes.get(h.offset as usize..).ok_or(Status::Invalid)?;

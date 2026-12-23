@@ -45,8 +45,21 @@ pub struct AssistLink {
     pub broker: u64,
 }
 const ASSIST_AT: usize = SETTINGS_AT + 32;
-/// First word that must be zero: without `assist-link` (every product
-/// compositor) the page ends at the settings link, as before #1309.
+/// Link with the project service, boot-page bytes 720..744. Either all three
+/// words are zero (no service, so no questions) or all are set.
+///  - 720: send handle to the service (`byuf_client::wire`, only ANSWER)
+///  - 728: receive handle of this compositor's one endpoint for service
+///    messages. With a settings service that is the endpoint of word 680.
+///  - 736: project-service PID; only its questions are accepted
+#[derive(Clone, Copy)]
+pub struct ProjectsLink {
+    pub send: SendEndpoint,
+    pub reply: ReceiveEndpoint,
+    pub pid: u64,
+}
+const PROJECTS_AT: usize = ASSIST_AT + 16;
+/// First word after the settings link that must be zero: without `assist-link`
+/// (every product compositor) that is also the first word of the assist link.
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
 #[derive(Clone, Copy)]
 pub struct Bootstrap {
@@ -68,6 +81,7 @@ pub struct Bootstrap {
     pub app_count: usize,
     pub settings: Option<SettingsLink>,
     pub assist: Option<AssistLink>,
+    pub projects: Option<ProjectsLink>,
 }
 pub const READY: u64 = u64::from_le_bytes(*b"IPDREAD1");
 pub const CONTROL: u64 = 0x5359_5354_454d_0001;
@@ -110,7 +124,8 @@ impl Bootstrap {
             || words[(160 + app_count * 64) / 8..SETTINGS_AT / 8]
                 .iter()
                 .any(|v| *v != 0)
-            || words[TAIL..].iter().any(|v| *v != 0)
+            || words[TAIL..PROJECTS_AT / 8].iter().any(|v| *v != 0)
+            || words[PROJECTS_AT / 8 + 3..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);
         }
@@ -173,6 +188,15 @@ impl Bootstrap {
         };
         #[cfg(not(feature = "assist-link"))]
         let assist = None;
+        let projects = match [PROJECTS_AT, PROJECTS_AT + 8, PROJECTS_AT + 16].map(w) {
+            [0, 0, 0] => None,
+            [send, reply, pid] if pid != 0 => Some(ProjectsLink {
+                send: SendEndpoint::from_handle(handle(send)?),
+                reply: ReceiveEndpoint::from_handle(handle(reply)?),
+                pid,
+            }),
+            _ => return Err(Invalid),
+        };
         let b = Self {
             generation: w(40),
             display: DisplaySource::from_handle(handle(w(48))?),
@@ -191,8 +215,9 @@ impl Bootstrap {
             app_count,
             settings,
             assist,
+            projects,
         };
-        let mut pids = [0; 5 + MAX_APPS];
+        let mut pids = [0; 6 + MAX_APPS];
         pids[..3].copy_from_slice(&[b.policy_pid, b.init_pid, b.self_pid]);
         for (index, app) in b.active_apps().iter().enumerate() {
             pids[index + 3] = app.pid;
@@ -201,6 +226,7 @@ impl Bootstrap {
         for pid in [
             b.settings.map(|link| link.pid),
             b.assist.map(|link| link.broker),
+            b.projects.map(|link| link.pid),
         ]
         .into_iter()
         .flatten()
@@ -222,8 +248,8 @@ impl Bootstrap {
         {
             return Err(Invalid);
         }
-        let mut handles = [0; 10 + 2 * MAX_APPS];
-        handles[..10].copy_from_slice(&[
+        let mut handles = [0; 12 + 2 * MAX_APPS];
+        handles[..12].copy_from_slice(&[
             w(48),
             w(56),
             w(64),
@@ -234,12 +260,14 @@ impl Bootstrap {
             w(SETTINGS_AT),
             w(SETTINGS_AT + 8),
             w(ASSIST_AT),
+            w(PROJECTS_AT),
+            w(PROJECTS_AT + 8),
         ]);
         for index in 0..app_count {
-            handles[10 + 2 * index] = w(168 + index * 64);
-            handles[11 + 2 * index] = w(176 + index * 64);
+            handles[12 + 2 * index] = w(168 + index * 64);
+            handles[13 + 2 * index] = w(176 + index * 64);
         }
-        let handles = &handles[..10 + 2 * app_count];
+        let handles = &handles[..12 + 2 * app_count];
         if handles
             .iter()
             .enumerate()

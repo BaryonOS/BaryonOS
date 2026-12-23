@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "aaf942beaed4e60ec7c59568646efca6fe33fa5f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-rescue",
+  "task": "Recover a damaged protected file and export a copy in Files",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. Files can ask the system to recover a damaged protected file from an older version and to export an unprotected copy. A native run under KVM shows that both are refused without the trusted shell, with the disk unchanged. An allowed recovery and an allowed export ran in host tests only, because no profile connects the shell yet."
+}

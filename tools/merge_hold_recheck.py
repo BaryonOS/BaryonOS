@@ -94,8 +94,6 @@ QUEUE_SECONDS = 120  # Leave room for an in-flight read/retry and checkout in th
 # Actions has no job priority: queued, never-started pull_request runs are deferred
 # (cancelled) while a merge-group job waits for a runner, and re-run afterwards.
 PRIORITY_WAIT = timedelta(minutes=5)
-# Its max-parallel holds jobs back, so their wait does not show a shortage of runners.
-SELF_LIMITED = {".github/workflows/component-leaves.yml"}
 RESUME_AFTER = timedelta(minutes=30)  # anti-starvation: resume even while the queue waits
 MARKER_PREFIX = "merge-queue-deferred-"  # actions/cache keys saved on main by the cleanup workflow
 MARKER_KEY = re.compile(r"merge-queue-deferred-([1-9][0-9]{0,19}(?:-[1-9][0-9]{0,19}){0,19})")
@@ -612,8 +610,6 @@ def queue_wait(get, repo, runs, now):
     for run in sorted(runs, key=lambda run: (when(run["created_at"]), run["id"])):
         if now - when(run["created_at"]) <= PRIORITY_WAIT:
             break  # oldest first: no later run can hold a job that waited longer
-        if run["path"] in SELF_LIMITED:
-            continue
         for job in run_jobs(get, repo, run["id"])[0]:
             if job.get("status") == "queued" and never_started(job):
                 longest = max(longest, now - when(job.get("created_at")))
@@ -715,6 +711,10 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             exc.close()
             return settled("deferred run deleted")
         identity = pull_run_identity(run, repo)
+        if run.get("id") == run_id and identity is not None and run.get("status") in ACTIVE_RUN_STATUS:
+            # A job that started just before the cancel can take minutes to stop: keep the record.
+            stats["skipped"]["cancellation not finished"] += 1
+            return False
         if (run.get("id") != run_id or identity is None
                 or (run.get("status"), run.get("conclusion")) != ("completed", "cancelled")):
             return settled("deferred run re-run or no longer cancelled")
@@ -794,7 +794,7 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
                    f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
         except OSError as exc:  # HTTPError included
             # A timeout, reset or 5xx may hide an applied cancellation: record it anyway (a
-            # record of a run that was not cancelled settles on resume). A 4xx was refused.
+            # record of a run that was not cancelled settles once it ends). A 4xx was refused.
             if apply and record and not (isinstance(exc, error.HTTPError) and exc.code < 500):
                 record(run["id"])
             raise

@@ -31,11 +31,47 @@ class SignedDesktop(TestCase):
                 for wrong in (kernel + b"UPDATE:TRIAL:CONFIRMED\n", b"" if trial else b"UPDATE:TRIAL:UNHEALTHY\n"):
                     self.assertFalse(rsd.verdict(head + wrong, lines, trial, "swtpm-crb", runs)[0])
 
+    def test_a_failure_with_a_tpm_needs_a_verified_tpm_at_every_start(self):
+        lines, sessions, _ = rsd.FAILURE_CASES["failure-tpm"]
+        said = [b"SESSION:%s\n" % line for line in rsd.FAILURES + sessions]
+        decisions = [rsd.rpb.CASES["enrolled"]["lines"]] * 4 + [lines]
+        ends = [said[0] + said[1], said[2] + said[3], said[4] + said[5], said[6], said[7]]
+
+        def serial(classed=None):
+            return b"".join(b"BOOT:TPM:FAULT\n" * (start == classed) + "".join(f"{line}\n" for line in decision).encode()
+                            + rsd.SIGNED + b"BOOT:EBS_OK\n" + end
+                            for start, (decision, end) in enumerate(zip(decisions, ends)))
+        with mock.patch.object(rsd.net, "evaluate_product", return_value=(True, None)) as desktop:
+            self.assertEqual(rsd.failure_verdict("failure-tpm", serial(), "swtpm-crb"), (True, None))
+            self.assertEqual(desktop.call_args.kwargs["tpm_option"], "swtpm-crb")
+            for start in range(5):
+                self.assertFalse(rsd.failure_verdict("failure-tpm", serial(start), "swtpm-crb")[0], start)
+
     def test_only_a_product_desktop_takes_the_signed_loader(self):
         for kernel in (None, "native-window-session", "framebuffer"):
             with self.subTest(kernel), self.assertRaises(ValueError), \
                     mock.patch.object(build, "ensure_lockfile"), mock.patch.object(build, "source_hash", return_value="a"):
                 build.build(build.SIGNED_DESKTOP_LOADER, kernel)
+
+    def test_a_display_fault_waits_until_the_new_compositor_took_over(self):
+        faults = rsd.DisplayFaults(Path("."), 0, connect=lambda *_: (mock.Mock(), None))
+        shown = b"WINDOW:SETTINGS:SHOWN:%d\n" % rsd.net.RELINK_SHOWN
+        restart, recovered = b"WINDOW:RESTART_GENERATION:0002\n", b"WINDOW:RECOVERIES:0001\n"
+        for serial, sent in ((b"", 0), (shown, 1), (shown + restart, 1), (shown + restart + shown, 1),
+                             (shown + restart + shown + recovered, 2), (shown + restart + shown + recovered, 2)):
+            faults(serial, None)
+            self.assertEqual(len(faults.actions), sent)
+
+    def test_the_display_case_needs_all_restarts_and_the_reason(self):
+        fault, restart = b"WINDOW:FAULT_SLOT:0004\n", b"WINDOW:RESTART_GENERATION:2\n"
+        first = b"SESSION:RESTARTS=0:TOTAL=0:PREVIOUS=NONE\n" + (fault + restart) * 3 + fault + b"SESSION:RESTART\n"
+        second = b"SESSION:RESTARTS=1:TOTAL=1:PREVIOUS=FAILED:CODE=INIT_EXIT:SECONDS=7\n"
+        serial = rsd.SIGNED + first + rsd.SIGNED + second
+        with mock.patch.object(rsd.net, "evaluate_product", return_value=(True, None)):
+            self.assertTrue(rsd.display_verdict(serial)[0])
+            for wrong in (serial.replace(fault, b"", 1), serial.replace(restart, b"", 1), serial.replace(b"INIT_EXIT", b""),
+                          serial + rsd.SIGNED, serial.replace(b"SESSION:RESTART\n", b"")):
+                self.assertFalse(rsd.display_verdict(wrong)[0])
 
 
 if __name__ == "__main__":

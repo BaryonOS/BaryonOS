@@ -167,11 +167,16 @@ impl<T: Transport> Client<T> {
     }
     /// Read `part` of the open project into `out` and return its length.
     pub fn read(&mut self, part: u8, out: &mut [u8]) -> Result<usize> {
+        self.read_version(0, part, out)
+    }
+    /// The same for an older `version` of the open project. 0 is the current one.
+    pub fn read_version(&mut self, version: u64, part: u8, out: &mut [u8]) -> Result<usize> {
         let (_, h) = self.current(op::READ)?;
         let mut length = 0;
         loop {
             let h = Header {
                 part,
+                version,
                 offset: length as u32,
                 ..h
             };
@@ -257,10 +262,11 @@ impl<T: Transport> Client<T> {
             }
         }
     }
-    /// `true` when the open, stored project contains this one word.
-    pub fn search(&mut self, word: &str) -> Result<bool> {
-        let (_, h) = self.current(op::SEARCH)?;
-        Ok(self.exchange(h, word.as_bytes(), &mut [])?.0.total == 1)
+    /// `true` when the stored text of this project contains `query`, compared in
+    /// lower case.
+    pub fn search(&mut self, object: u64, query: &[u8]) -> Result<bool> {
+        let h = at(op::SEARCH, object, 0);
+        Ok(self.exchange(h, query, &mut [])?.0.total == 1)
     }
     /// Close without saving. Closed for the caller, whatever the service says.
     pub fn close(&mut self) {

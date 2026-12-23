@@ -255,7 +255,10 @@ impl Write for Serial {
 
 pub(super) fn in16(port: u16) -> u16 {
     let value: u16;
-    // SAFETY: Callers pass only PM1 ports of a validated S5/S3 plan; IF=0 single CPU.
+    // SAFETY: Callers pass only PM1 ports of a validated S5/S3 plan, the watchdog
+    // of `session`, or in the fault injection TEST profile the selector of the
+    // virtual machine's configuration device, which has no effect outside that
+    // device; IF=0 single CPU.
     unsafe {
         asm!("in ax, dx", in("dx") port, out("ax") value, options(nomem, nostack, preserves_flags));
     }
@@ -263,7 +266,7 @@ pub(super) fn in16(port: u16) -> u16 {
 }
 
 pub(super) fn out16(port: u16, value: u16) {
-    // SAFETY: Same validated PM1 control/event ports; IF=0 single CPU.
+    // SAFETY: Same validated ports as `in16`; IF=0 single CPU.
     unsafe {
         asm!("out dx, ax", in("dx") port, in("ax") value, options(nomem, nostack, preserves_flags));
     }

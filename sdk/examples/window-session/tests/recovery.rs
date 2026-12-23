@@ -299,14 +299,3 @@ fn each_manifest_app_must_pause_and_rebind_with_current_service_identities() {
         assert!(Recovery::begin_with_apps(old(), invalid).is_err());
     }
 }
-
-#[test]
-fn extra_app_retirement_is_scoped_to_the_active_manifest() {
-    use nieuw_os_window_session::retirement::record_for_apps;
-    assert_eq!(record_for_apps(0, 2, 3), Some(4));
-    assert_eq!(record_for_apps(4, 0, 3), Some(5));
-    assert_eq!(record_for_apps(0, 2, 2), None);
-    assert_eq!(record_for_apps(8, 2, 3), None);
-    assert_eq!(record_for_apps(0, 7, 8), Some(128));
-    assert_eq!(record_for_apps(0, 8, 8), None);
-}

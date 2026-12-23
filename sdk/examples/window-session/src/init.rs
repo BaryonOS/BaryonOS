@@ -211,6 +211,10 @@ fn run() -> ! {
     let mut reported = 0u8;
     let mut start = tick();
     let mut restarts = 0u64;
+    // The network service, or none in a build without one (window_services.rs).
+    let mut network = Handle::from_raw(support::word(672))
+        .ok()
+        .map(ChildProcess::from_handle);
     let mut rejected = 0u64;
     let caller = support::word(568);
     let mut jobs = Jobs::default();
@@ -410,12 +414,17 @@ fn run() -> ! {
                 ProcessStatus::Killed => fail(10),
             }
         }
-        if recovery
+        // The kernel counts and delays the attempts (recovery contract, rule 7).
+        // Past the limit init ends, and the machine restarts.
+        let replaced = recovery
             .as_ref()
             .is_some_and(|state| state.can_restart(pause | gone))
-        {
-            let process = native::restart_service_group(boot.launch, boot.process)
-                .unwrap_or_else(|_| fail(11));
+            .then(|| native::restart_service_group(boot.launch, boot.process));
+        if let Some(process) = match replaced {
+            Some(Ok(process)) => Some(process),
+            Some(Err(error)) if !error.is_again() => fail(11),
+            _ => None,
+        } {
             let updated = read();
             if updated.process != process
                 || updated.generation <= boot.generation
@@ -465,8 +474,27 @@ fn run() -> ! {
             recovery = None;
             support::put(480, restarts);
         }
+        // A replacement that ends before it took over would hold the screen
+        // until the deadline.
+        if recovery
+            .as_ref()
+            .is_some_and(|state| !state.awaiting_pause())
+            && !matches!(native::status(boot.process), Ok(ProcessStatus::Running))
+        {
+            fail(22);
+        }
         if recovering && tick().saturating_sub(start) > 6000 {
             fail(15);
+        }
+        // Past the limit the session stays offline, with everything else working.
+        if let Some(old) = network
+            .filter(|old| !stopping && !matches!(native::status(*old), Ok(ProcessStatus::Running)))
+        {
+            match native::restart_service(boot.launch, old) {
+                Ok(process) => network = Some(process),
+                Err(error) if error.is_again() => {}
+                Err(_) => network = None,
+            }
         }
         if running && !recovering && !stopping {
             for i in 0..boot.app_count {

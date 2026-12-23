@@ -8,14 +8,36 @@ Files is driven over QMP with the keyboard only. One disk goes through these sta
 * it gets a new name: one that is too long is refused with a message, the next one is saved as
   revision 3 and is in the list after a cold start. The volume only has a neutral name for each
   protected file, and no name that was typed occurs on the disk;
-* with that file damaged, it is listed under its neutral name, only that file reports the damage
-  and the other one still opens;
+* a search for a piece of the text of the second file finds and opens it, one for other words finds
+  nothing, and with the first file damaged the same search finds the second and names the damage;
+* its older version is shown. The shell asks the user before it comes back: after a refusal nothing
+  has changed, after an allowance the older text is saved as revision 4;
+* with that file damaged, it is listed under its neutral name and only that file reports the damage.
+  Three refusals to bring its older version back end the questions: the fourth request and an export
+  of the other file are refused without one, that file still opens, and the disk stays the same;
+* on the same damaged disk an allowance brings the older version back, the damaged one stays in the
+  history, and an export that is allowed saves an ordinary document with the text of the other file;
 * with a damaged key state Files says that protected files are unavailable, leaves them unchanged
   and still saves an ordinary document.
 
 With kernel feature test-window-session-projects-files-end the service faults after it has the text
 of a first save and before it stores it. The text must stay on screen, no protected file may exist,
 and after that an ordinary document must still be saved.
+
+With kernel feature test-window-session-projects-files-shell the kernel disturbs four questions, in
+the name of the process that could do the same:
+
+* the first leaves the screen while the service still waits, both endpoints between the shell and
+  the service are full, and the shell seems to allow another question. A setting still changes, and
+  opening Settings withdraws the question;
+* the shell allows the first once more while the second is on the screen, and ends: the second is
+  refused, and nothing changed;
+* the new shell asks the third, and the older text comes back;
+* the service ends while the fourth is on the screen: it disappears by itself and exports nothing.
+
+With kernel feature test-window-session-projects-files-closed the service closes, during a question,
+the handle that gives a new shell its link, and the shell ends. The desktop comes back, that question
+and an export are refused without a dialog, and the file and a setting can still be saved.
 
 What the screen says is compared with stored fingerprints of the status line (English, 1280x720).
 A shown text is compared with the screen on which it was typed. Power cuts are in
@@ -34,16 +56,26 @@ import uuid
 from common import BUILD, environment, sha256, source_hash
 from run_fpu import private_path, publish, publish_json
 import run_materiaal_preview as preview
+import run_settings
 import run_window_projects as projects
 import run_window_session_net as net
 import volume_disk as v
 
 FEATURE = "test-window-session-projects-files"
 FAULT = FEATURE + "-end"
+SHELL = FEATURE + "-shell"
+CLOSED = FEATURE + "-closed"
 FIRST, SECOND = 24, 25
 STATUS = (50, 574, 880, 602)  # x0, y0, x1, y1 of the status line
 TEXT = (60, 344, 880, 372)  # the first line of the editor
+PREVIEW = (110, 296, 830, 324)  # the first line of an older version
 # Fingerprints of the light pixels in STATUS.
+ASKS = (380, 204, 760, 236)  # the heading of a question
+QUESTIONS = {
+    "restore": "ddc4087fbb553a68",  # Restore an older version?
+    "recover": "a957a33ce860584d",  # Recover a damaged file?
+    "export": "3fa7e08657a6bf61",  # Export without protection?
+}
 SAYS = {
     "unsaved": "bca558e5d96a7b87",  # Unsaved changes.
     "saved": "2d2b28417c444f01",  # Saved to this device.
@@ -52,12 +84,19 @@ SAYS = {
     "opened": "4198b367fd78741d",  # Document opened.
     "damaged": "4e486fbd5307b07c",  # This protected file is damaged. It was not opened.
     "unavailable": "9b4ae300f87bafce",  # Protected files are unavailable. Other files still work.
+    "not allowed": "9304c9b7d97e7511",  # Not allowed. Nothing changed.
+    "no export": "1f750d0f38763353",  # The same, under the editor.
+    "ask later": "7e08614027c2f310",  # Asked too often. Try again in a few minutes.
+    "no export now": "8dac61647e4c9b71",  # The same, under the editor.
+    "restored": "877245240813114a",  # Earlier content saved as a new revision.
+    "not searched": "0755d1a90a06d6da",  # A damaged file was not searched.
     "lost": "23da9ad43668f2f2",  # The unavailable message, under the editor.
 }
 HEADING = (54, 172, 284, 204)
 ROWS = (110, 226, 440, 250)  # the first name in the list
 DOCUMENTS = "0e34a68286132fea"  # Files, the heading of ordinary documents.
 PROTECTED = "f9cb419c1da2ce53"  # Protected, the heading of protected files.
+OLDER = "cde53aceb4c2550f"  # orchard notes
 
 
 def lit(frame: bytes, box: tuple[int, int, int, int]) -> bytes:
@@ -137,10 +176,31 @@ class Desktop:
             return self.last if fingerprint(self.last, STATUS) == SAYS[name] else None
         return self.until(name, look)
 
-    def opens(self, text: bytes) -> None:
+    def asks(self, name: str) -> None:
+        def look():
+            self.last = self.frame()
+            return fingerprint(self.last, ASKS) == QUESTIONS[name]
+        self.until(f"question: {name}", look)
+        time.sleep(1.5)  # an allowance counts only a second after the question was visible
+
+    def allow(self) -> None:
+        self.keys("tab", "ret")
+
+    def reports(self, name: str, *values: int) -> None:
+        """Wait until `values` are the last ones that the kernel printed for `name`."""
+        def look():
+            seen = [int(value) for label, value in projects.LINE.findall(projects.normalise_serial(self.serial()))
+                    if label.decode() == name]
+            return seen[-len(values):] == list(values)
+        self.until(f"{name} {values}", look)
+
+    def opens(self, text: bytes, says: str = "opened") -> None:
         """Open the focused file; its first line must be `text`."""
         self.keys("ret")
-        self.says("opened")
+        self.shows(text, says)
+
+    def shows(self, text: bytes, says: str) -> None:
+        self.says(says)
         self.keys("end")  # the caret hides part of a letter elsewhere
         self.until("the same text", lambda: line(self.frame()) == text)
 
@@ -161,6 +221,10 @@ class Desktop:
 
     def rows(self) -> bytes:
         return lit(self.frame(), ROWS)
+
+    def search(self, text: str) -> None:
+        self.keys("ctrl+f")
+        self.type(text)
 
     def new(self, text: str) -> None:
         self.keys("ret")
@@ -273,22 +337,85 @@ def works(start, report: dict) -> None:
     expect("older versions", [x["revision"] for x in entries(saved)[1][FIRST]["history"]], [1])
     absent(saved, "orchard notes", "winter plan", "moved", "meadow")
     neutral(saved)
+    with start("search", saved) as files:
+        files.ready(1)
+        files.protected()
+        files.search("zebra")
+        files.until("no file", lambda: not any(files.rows()))
+        files.keys(*("backspace",) * 5)
+        files.search("nter pl")
+        files.opens(second)  # Enter opens the first file that was found.
+        expect("disk after the search", files.stop() == saved, True)
     with start("renamed", saved) as files:
         files.ready(1)
         files.protected()
         renamed = files.rows()
-        expect("disk after a look", files.stop() == saved, True)
+        files.keys("tab")
+        files.opens(changed)
+        files.keys("alt+h")
+        files.until("the older version", lambda: fingerprint(files.frame(), PREVIEW) == OLDER)
+        files.keys("tab", "tab", "ret")
+        files.asks("restore")
+        files.keys("ret")  # Cancel has the focus.
+        files.says("not allowed")
+        refused = private_path(files.directory / "volume.img", regular=True).read_bytes()
+        expect("disk after a refusal", refused == saved, True)
+        files.keys("ret")
+        files.asks("restore")
+        files.allow()
+        files.shows(first, "restored")
+        restored = files.stop()
+    expect("revisions after the restore", projects.objects(restored, SECOND), (1, 4, 1))
+    expect("older versions after it", [x["revision"] for x in entries(restored)[1][FIRST]["history"]], [3, 1])
+    absent(restored, "orchard notes", "winter plan", "moved", "meadow")
+    neutral(restored)
     damaged = projects.edit(saved, FIRST)
     with start("damaged-file", damaged) as files:
         files.ready(1)
         files.protected()
         if len({before, renamed, files.rows()}) != 3:
             raise ValueError("the list does not show the new name or the neutral one")
-        files.keys("tab", "ret")
-        files.says("damaged")
+        files.keys("tab")
+        for number in range(1, 5):
+            files.keys("ret")
+            if number < 4:
+                files.asks("recover")
+                files.keys("esc")
+            files.reports("PROJECTS:ASKING", number, 0)
+            files.says("damaged" if number < 4 else "ask later")
         files.keys("tab")
         files.opens(second)
+        files.keys("ctrl+g")  # export
+        files.says("no export now")
         expect("disk with a damaged file", files.stop() == damaged, True)
+    with start("recovered", damaged) as files:
+        files.ready(1)
+        files.protected()
+        files.keys("tab", "ret")
+        files.asks("recover")
+        files.allow()
+        files.shows(first, "restored")
+        files.keys("esc", *("tab",) * 5)
+        files.opens(second)
+        files.keys("ctrl+g")
+        files.asks("export")
+        files.allow()
+        files.shows(second, "saved")
+        recovered = files.stop()
+    expect("revisions after the recovery", projects.objects(recovered, SECOND, 0), (1, 4, 1, 1))
+    volume, found = entries(recovered)
+    was, before_it = entries(damaged)
+    expect("the damaged version in the history", v.content(volume, found[FIRST]["history"][0]),
+           v.content(was, before_it[FIRST]["current"]))
+    expect("the exported text", bytes(v.content(volume, found[0]["current"])).strip(), b"winter plan")
+    absent(recovered, "orchard notes", "moved", "meadow")
+    with start("damaged-search", damaged) as files:
+        files.ready(1)
+        files.protected()
+        files.search("nter pl")
+        files.says("not searched")
+        files.opens(second)
+        expect("disk after a search with a damaged file", files.stop() == damaged, True)
     refused = projects.damaged_disks(saved)["keys-damaged"]
     with start("damaged-keys", refused) as files:
         files.ready(2)
@@ -320,6 +447,87 @@ def faults(start, report: dict) -> None:
     absent(image, "orchard notes")
 
 
+def revisions(image: bytes) -> list[int]:
+    """Of the key state, the first protected file and the first document, beside a changed setting."""
+    return [entries(image)[1][index]["revision"] for index in (projects.KEYS, FIRST, 0)]
+
+
+def asked(files) -> bytes:
+    """Save a file twice and ask for its older version; returns the older text."""
+    files.ready(1)
+    files.protected()
+    files.keys("shift+tab", "shift+tab", "shift+tab")
+    files.new("orchard notes")
+    files.keys("ctrl+s")
+    first = line(files.says("saved"))
+    files.type(" moved")
+    files.says("unsaved")
+    files.keys("ctrl+s")
+    files.says("saved")
+    files.keys("alt+h", "tab", "tab", "ret")
+    files.asks("restore")
+    files.reports("PROJECTS:DISTURBED", 1)
+    return first
+
+
+def closed(start, report: dict) -> None:
+    with start("closed", None) as files:
+        asked(files)
+        files.reports("PROJECTS:NO_QUESTIONS", 2)
+        files.reports("RESTART_GENERATION", 2)
+        files.says("not allowed")
+        files.reports("PROJECTS:ASKING", 1, 0)
+        shown = projects.desktop(files.serial())
+        files.keys("esc", "ctrl+g")
+        files.says("no export")
+        files.reports("PROJECTS:ASKING", 1, 0)
+        expect("revisions after both", revisions(private_path(files.directory / "volume.img",
+                                                              regular=True).read_bytes()), [1, 2, 0])
+        files.type(" again")
+        files.says("unsaved")
+        files.keys("ctrl+s")
+        files.says("saved")
+        files.keys(*run_settings.MOTION_KEYS)
+        files.until("the setting", lambda: projects.desktop(files.serial())[-1] != shown[-1])
+        image = files.stop()
+    expect("revisions after another save", revisions(image), [1, 3, 0])
+    absent(image, "orchard notes", "moved", "again")
+
+
+def disturbed(start, report: dict) -> None:
+    with start("disturbed", None) as files:
+        first = asked(files)
+        shown = projects.desktop(files.serial())
+        files.keys(*run_settings.MOTION_KEYS)
+        files.until("the setting", lambda: projects.desktop(files.serial())[-1] != shown[-1])
+        files.reports("PROJECTS:ASKING", 0, 1)  # The question was still there.
+        files.reports("PROJECTS:ASKING", 1, 0)
+        files.keys("esc")
+        files.says("not allowed")
+        files.keys("ret")
+        files.asks("restore")
+        # Both endpoints were really full; that of the shell held one message.
+        files.reports("PROJECTS:FILLED", 15, 16)
+        files.reports("PROJECTS:DISTURBED", 1, 2)
+        files.reports("RESTART_GENERATION", 2)
+        files.says("not allowed")
+        files.reports("PROJECTS:ASKING", 2, 0)
+        refused = private_path(files.directory / "volume.img", regular=True).read_bytes()
+        expect("revisions after both", revisions(refused), [1, 2, 0])
+        files.keys("ret")
+        files.asks("restore")
+        files.allow()
+        files.shows(first, "restored")
+        files.keys("ctrl+g")
+        files.asks("export")
+        files.until("the service ended", lambda: projects.ENDED in files.serial())
+        frame = files.says("lost")
+        expect("text after the fault", line(frame), first)
+        image = files.stop()
+    expect("revisions after the restore", revisions(image), [1, 3, 0])
+    absent(image, "orchard notes", "moved")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bios-rom", type=Path, required=True)
@@ -328,8 +536,8 @@ def main() -> int:
     args = parser.parse_args()
     manifest = json.loads(private_path(BUILD / "manifest.json", regular=True).read_text())
     feature = manifest.get("kernel_feature")
-    if feature not in (FEATURE, FAULT) or manifest.get("source_sha256") != source_hash():
-        raise SystemExit(f"Build {FEATURE} or {FAULT} from this source first")
+    if feature not in CASES or manifest.get("source_sha256") != source_hash():
+        raise SystemExit(f"Build {', '.join(CASES)} from this source first")
     net.check_esp(BUILD / "esp", manifest)
     env = environment()
     qemu = Path(shutil.which("qemu-system-x86_64", path=env["PATH"]) or "missing")
@@ -351,7 +559,7 @@ def main() -> int:
         return running
 
     try:
-        (faults if feature == FAULT else works)(start, report)
+        CASES[feature](start, report)
         report["passed"] = True
     except (OSError, RuntimeError, ValueError) as error:
         report["error"] = f"{error}"
@@ -363,6 +571,8 @@ def main() -> int:
     print(json.dumps({k: report[k] for k in ("feature", "passed", "error", "duration_s", "starts")}, indent=1))
     return 0 if report["passed"] else 1
 
+
+CASES = {FEATURE: works, FAULT: faults, SHELL: disturbed, CLOSED: closed}
 
 if __name__ == "__main__":
     raise SystemExit(main())

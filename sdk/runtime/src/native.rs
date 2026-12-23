@@ -339,6 +339,18 @@ pub fn restart_service_group(image: LaunchImage, old: ChildProcess) -> Result<Ch
     .map(ChildProcess::from_handle)
 }
 
+/// ABI 1.11 unreleased window profile: replace one ended service of the kernel's
+/// fixed table. Only the manifest supervisor holds the two grants. `is_again`
+/// means ask later; after any other error the service stays off. On success the
+/// kernel consumes the old Process handle.
+pub fn restart_service(image: LaunchImage, old: ChildProcess) -> Result<ChildProcess, Error> {
+    Handle::from_raw(call(
+        0x53,
+        [image.handle().raw(), old.handle().raw(), 2, 0, 0, 0],
+    )?)
+    .map(ChildProcess::from_handle)
+}
+
 /// ABI 1.11 unreleased window profile: retire only the recorded old app
 /// presentation leaves after the exact current compositor has died. No process
 /// is started and no PID, epoch, storage/control grant or Process cap changes.

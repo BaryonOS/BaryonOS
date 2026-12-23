@@ -38,6 +38,7 @@ nieuw-os-native-input-service = { path = "../input-service" }
 nieuw-os-settings-volume-example = { path = "../settings-volume" }
 nieuw-os-settings-core = { path = "../../settings-core" }
 nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = ["client"] }
+byuf-client = { path = "../../byuf-client" }
 ui-core = { path = "../../../crates/ui-core" }
 auth-core = { path = "../../../services/auth", optional = true }
 nieuw-os-tpm-crb = { path = "../../../drivers/tpm-crb", optional = true }

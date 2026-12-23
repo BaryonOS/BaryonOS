@@ -647,9 +647,49 @@ fn reset_request_is_not_acknowledgement_and_pinned_memory_is_not_reused() {
     assert!(!model.bus_master_enabled());
     assert_eq!(engine.post_rx(), Err(Error::Offline));
     assert_eq!(model.read_bytes(POOL.rx_bounce, BUFFER_BYTES), before);
+    assert_eq!(engine.restart(), Err(Error::Busy));
+    assert_eq!(model.read_bytes(POOL.rx_bounce, BUFFER_BYTES), before);
     model.0.borrow_mut().refuse_reset = false;
     engine.begin_reset();
     assert!(engine.reset_acknowledged());
+}
+
+#[test]
+fn a_restarted_device_serves_a_new_owner_and_keeps_nothing_of_the_old_one() {
+    let (mut engine, model) = online();
+    engine.post_rx().unwrap();
+    model.receive(&engine, &[0x92; 60]);
+    engine.send(&[0x31; 60], 0, 5).unwrap();
+    engine.begin_reset();
+    engine.restart().unwrap();
+    // The old frames and the old request are gone.
+    let mut output = [0xa5; 70];
+    assert_eq!(engine.poll_rx(&mut output), Ok(None));
+    assert_eq!(engine.poll_tx(100), Ok(None));
+    assert_eq!(model.read_bytes(POOL.tx_bounce, 4096), [0; 4096]);
+    model.receive(&engine, &[0x44; 60]);
+    assert_eq!(engine.poll_rx(&mut output), Ok(Some(60)));
+    engine.send(&[0x32; 60], 200, 5).unwrap();
+    assert!(engine.queues[TX].posted);
+    // A running device is not restarted, and one that fails stays off.
+    assert_eq!(engine.restart(), Err(Error::Busy));
+    engine.begin_reset();
+    model.0.borrow_mut().reject_features = true;
+    assert_eq!(engine.restart(), Err(Error::Unsupported));
+    assert_eq!(engine.post_rx(), Err(Error::Offline));
+    assert!(engine.reset_acknowledged());
+}
+
+#[test]
+fn link_epochs_count_on_after_a_device_restart() {
+    let mut old = LinkMonitor::new(FEATURE_STATUS, 8).unwrap();
+    old.observe(0, true).unwrap();
+    old.observe(1, false).unwrap();
+    old.latch_reset();
+    let mut new = LinkMonitor::new(FEATURE_STATUS, 8).unwrap().after(&old);
+    assert_eq!(new.state(), Ok(None));
+    new.observe(1, true).unwrap();
+    assert_eq!(new.state(), Ok(Some((3, true))));
 }
 
 #[test]

@@ -1129,6 +1129,8 @@ pub fn start(frames: &'static mut Frames<FRAME_COUNT>, mut kernel: Paging) -> ! 
     )) {
         kernel.begin_scratch(frames);
     }
+    #[cfg(feature = "automatic-reset")]
+    super::session::prepare(frames, &mut kernel);
     #[cfg(feature = "tpm-crb-core")]
     tpm_fixture::prepare(frames, &mut kernel);
     #[cfg(all(feature = "milestone-m5", not(feature = "native-net-service")))]
@@ -1837,6 +1839,8 @@ impl State {
             wait::refresh(self);
             #[cfg(feature = "native-auth-tpm")]
             tpm_fixture::auth::supervise(self.auth.holder(), self.ticks);
+            #[cfg(feature = "automatic-reset")]
+            super::session::tick(self.ticks);
             #[cfg(feature = "tpm-crb-core")]
             tpm_fixture::poll(self.ticks);
             // The TEST-only PCM fixture leaves all three scripts waiting
