@@ -156,7 +156,9 @@ or cap_count, and no unused byte is treated as implicitly 0. Queued cap IDs
 are then hashed separately as before. This removes the 1024 temporary
 320B encodes per digest without skipping any field or byte. QUEUE_CAPACITY
 is 16, hence 64×16=1024 messages and 327680B of temporary encode output per
-old digest; a doubly checked EAGAIN incurred 655360B for this alone.
+old digest; a doubly checked EAGAIN incurred 655360B for this alone. These are
+the numbers with 64 endpoints; since ADR-ENDPOINT-SHARE-20261223 there are 96,
+hence 1536 messages.
 
 A 40-word message may be added as a zero run only after every header/cap
 field and every payload word has actually been found to be 0. On any
