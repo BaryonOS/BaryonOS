@@ -1,6 +1,6 @@
 //! TEST only: init's side of an installer start without a person. It asks for one
 //! known test disk; `tools/run_installer_kernel.py` decides which disk says to be that.
-use super::{ChildProcess, Handle, fail, native, support};
+use super::{fail, native, support, ChildProcess, Handle};
 use nieuw_os_sdk_runtime::Error;
 
 const TARGET: &[u8] = b"BARYON-TEST-TARGET";

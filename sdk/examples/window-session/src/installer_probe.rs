@@ -8,7 +8,7 @@
 #[path = "../../system/src/support.rs"]
 mod support;
 use nieuw_os_sdk_runtime::{
-    BlockDevice, ChildProcess, Error, Handle, Outgoing, SendEndpoint, block::DRIVE_SIZE, native,
+    block::DRIVE_SIZE, native, BlockDevice, ChildProcess, Error, Handle, Outgoing, SendEndpoint,
 };
 
 const MEDIUM: u64 = 40;

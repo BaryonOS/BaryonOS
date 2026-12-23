@@ -425,7 +425,11 @@ fn run() -> ! {
             match native::grant_install(installer, disk.as_bytes()) {
                 // The kernel still asks the disk.
                 Err(e) if e.is_again() => {}
-                result => consent.answered(result.is_ok()),
+                // -17: the right was given before. Any other error: nobody has it.
+                result => consent.answered(matches!(
+                    result,
+                    Ok(_) | Err(nieuw_os_sdk_runtime::Error::Kernel(-17))
+                )),
             }
         }
         // An installer that ended before it had the right wrote nothing and never will.
