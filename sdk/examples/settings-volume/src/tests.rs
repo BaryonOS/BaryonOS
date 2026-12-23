@@ -12,6 +12,15 @@ const EPOCH: u64 = 7;
 struct Memory {
     sectors: Vec<[u8; SECTOR]>,
     fail_flush_in: u8,
+    /// Writes and flushes until the power fails.
+    steps_left: usize,
+}
+
+impl Memory {
+    fn step(&mut self) -> Result<(), Status> {
+        self.steps_left = self.steps_left.checked_sub(1).ok_or(Status::Io)?;
+        Ok(())
+    }
 }
 
 impl Disk for Memory {
@@ -20,10 +29,12 @@ impl Disk for Memory {
         Ok(())
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
+        self.step()?;
         *self.sectors.get_mut(sector as usize).ok_or(Status::Range)? = *buffer;
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
+        self.step()?;
         if self.fail_flush_in > 0 {
             self.fail_flush_in -= 1;
             if self.fail_flush_in == 0 {
@@ -41,6 +52,9 @@ struct Local {
     domain: usize,
     fail_commit: bool,
     fail_read: bool,
+    /// Requests that get this error instead of their answer; the flag tells
+    /// whether the service still handles them.
+    lost: Vec<(u16, bool, Status)>,
 }
 
 impl Transport for Local {
@@ -51,7 +65,13 @@ impl Transport for Local {
         if self.fail_read && wire::header(request).operation == wire::STAT {
             return Err(Status::Io);
         }
-        Ok(self.service.handle(self.domain, request, &mut self.disk))
+        let operation = wire::header(request).operation;
+        let lost = self.lost.iter().find(|lost| lost.0 == operation);
+        if let Some((_, false, status)) = lost {
+            return Err(*status);
+        }
+        let answer = self.service.handle(self.domain, request, &mut self.disk);
+        lost.map_or(Ok(answer), |lost| Err(lost.2))
     }
 }
 
@@ -62,10 +82,12 @@ fn media(domain: usize) -> VolumeMedia<Local> {
         disk: Memory {
             sectors: vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize],
             fail_flush_in: 0,
+            steps_left: usize::MAX,
         },
         domain,
         fail_commit: false,
         fail_read: false,
+        lost: Vec::new(),
     };
     VolumeMedia::new(Client::new(local, EPOCH, 1), domain)
 }
@@ -196,6 +218,8 @@ fn report_encodings_are_fixed() {
     assert_eq!(code(Error::UnsupportedVersion), 6);
     assert_eq!(code(Error::ReadbackMismatch), 11);
 }
+
+mod records;
 
 mod service {
     use super::{encode, first, media, second, Local, VolumeMedia, NAMES, SLOT_LEN};

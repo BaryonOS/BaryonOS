@@ -141,6 +141,17 @@ pub struct Frame<'a> {
     status: Line,
 }
 
+/// The row or column in a slot of the grid. The first slot keeps the header row
+/// or the first column while the others scroll; a grid of one slot shows the
+/// cursor instead.
+fn shown(slot: usize, first: usize, visible: usize) -> usize {
+    if slot == 0 && visible > 1 {
+        0
+    } else {
+        first + slot
+    }
+}
+
 impl<'a> Frame<'a> {
     /// `width`/`height`/`scale` are the physical surface size and UI scale (1 or 2).
     pub fn new(editor: &'a Editor, width: u32, height: u32, scale: u32) -> Self {
@@ -243,7 +254,7 @@ impl<'a> Frame<'a> {
         if band > self.rows_visible {
             return BACKGROUND;
         }
-        let row = (band > 0).then(|| self.first_row + band - 1);
+        let row = (band > 0).then(|| shown(band - 1, self.first_row, self.rows_visible));
         if x < self.gutter {
             let Some(row) = row.filter(|row| *row < table.rows()) else {
                 return HEADER;
@@ -259,7 +270,7 @@ impl<'a> Frame<'a> {
             };
         }
         let slot = ((x - self.gutter) / CELL) as usize;
-        let column = self.first_column + slot;
+        let column = shown(slot, self.first_column, self.columns_visible);
         let (left, inner_x) = (self.gutter + slot as u32 * CELL, (x - self.gutter) % CELL);
         if slot >= self.columns_visible || column >= table.columns() {
             return if row.is_none() { HEADER } else { BACKGROUND };

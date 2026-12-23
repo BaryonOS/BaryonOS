@@ -1,0 +1,19 @@
+<!-- source: 0df002e4 status: ai-verified -->
+<h2>Bedeutet „lokal zuerst“ offline?</h2>
+<p>Nein. Kernaufgaben sollen lokal funktionieren, während Internetzugang eine Produktanforderung bleibt. Nach den verbindlichen Datenschutzvorgaben ist die Netzwerkberechtigung von der Berechtigung getrennt, ein Dokument zu lesen oder ein NAS zu erreichen, und ein Remote-Dienst darf nicht zur stillschweigenden Ausweichlösung für persönlichen Speicher werden. Das sind Anforderungen; ihre Abnahme im nativen System ist noch offen.</p>
+
+<h2>Wer kontrolliert gemeinsam genutzten Speicher?</h2>
+<p>Der Entwurf erlaubt ausdrücklich gekoppelten persönlichen oder familiären NAS-Speicher und einen ausdrücklich gewählten externen Anbieter für auf dem Client verschlüsselte Objekte. Der NAS-Administrator darf Speicherplatz verwalten und gehostete Kopien entfernen, erhält aber weder einen Inhaltsschlüssel noch das Recht, lokale Kopien zu löschen. Verschlüsselung garantiert keine Verfügbarkeit und verbirgt nicht alle Metadaten zu Größe, Zeitpunkt und Verbindung. Native Kopplung, Synchronisierung und die Integration von Anbietern sind weiterhin offen.</p>
+
+<h2>Worauf kann eine App oder ein Assistent zugreifen?</h2>
+<p>Die Installation einer App darf keinen allgemeinen Zugriff auf Dateien, Geräte oder das Netzwerk gewähren. Rechte sollten auf die Ressource, die Operation und die Dauer begrenzt sein, die für die Aufgabe nötig sind. Die Inferenz der System-KI muss auf dem Gerät des Nutzers bleiben, ohne Netzwerkberechtigung und ohne Ausweichen auf die Cloud; ein nützlicher nativer KI-Assistent hat die Abnahme noch nicht erreicht. Die Grenze der Nachweise beschreiben die <a href="/docs/research/">Forschungsstränge</a>.</p>
+
+<h2>Kann eine Datenschutzeinstellung den Grundschutz abschalten?</h2>
+<p>Nein. Der Security Floor verlangt Prozessisolation, Durchsetzung von Capabilities, Schlüsselisolation, Speicherschutz sowie authentische Pakete und Updates, unabhängig von den Datenschutzeinstellungen. Das ist eine verbindliche Entwurfsanforderung und keine Behauptung, dass das gesamte Betriebssystem nachweislich sicher ist. Die Seite <a href="/docs/progress/">Fahrplan und Nachweise</a> verlinkt abgenommene Nachweise und verbleibende Arbeiten.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/LOCAL-PRIVACY-CONTRACT.md">Verbindliche Datenschutzvorgaben <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/NAS-SHARING-AND-INTERNET.md">Entwurf für NAS und Internet <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/PROGRESS.md">Abnahme und Nachweise <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/wiki/Privacy-and-Local-first.md">Leseleitfaden zu „lokal zuerst“ <span aria-hidden="true">↗</span></a>
+</div>
