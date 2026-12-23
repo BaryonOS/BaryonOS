@@ -2165,7 +2165,7 @@ impl Scene {
                 damage.mark(Rect::new(0, 0, self.width, self.height));
             }
             // Dimmed content stays readable, so that press acts normally.
-            if blanked && self.absorb_waking_press(event) {
+            if blanked && !attention_key(event) && self.absorb_waking_press(event) {
                 return Ok(AckDecision::Ignored);
             }
         }

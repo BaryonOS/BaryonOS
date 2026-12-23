@@ -375,6 +375,44 @@ fn ctrl_alt_delete_locks_from_every_page_before_an_app_or_overlay_sees_it() {
 }
 
 #[test]
+fn ctrl_alt_delete_locks_from_a_black_screen_with_the_modifiers_already_held() {
+    const MINUTE: u64 = FIVE_MINUTES / 5;
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    scene.shell.open(Page::Settings);
+    use nieuw_os_graphics::text::labels::UI;
+    for label in [UI.display, UI.blank_never] {
+        let control = scene
+            .shell
+            .controls(1280, 720, 1)
+            .into_iter()
+            .flatten()
+            .find(|c| c.label.split(" · ").next() == label.split(" · ").next())
+            .unwrap();
+        let at = center(control.bounds);
+        for down in [true, false] {
+            scene.shell.mouse(at, down, down, 1280, 720, 1);
+        }
+    }
+    let mut send = |now, event| {
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let owners = [&mut None, &mut None];
+        scene
+            .accept_acknowledged_input(now, event, &mut damage, owners, &mut [], &mut Broker::new())
+            .unwrap()
+    };
+    send(0, None);
+    send(MINUTE, None);
+    let both = KeyboardModifiers {
+        left_control: true,
+        left_alt: true,
+        ..Default::default()
+    };
+    let key = Event::Key(chord(PhysicalKey::Delete, both));
+    assert_eq!(send(MINUTE + 1, Some(key)), AckDecision::Locked);
+    assert_eq!(scene.shell.page(), Page::Lock);
+}
+
+#[test]
 fn idle_lock_checks_the_deadline_even_without_a_dispatchable_offer() {
     // Both refused and superseded ACKs commit no event.
     let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
