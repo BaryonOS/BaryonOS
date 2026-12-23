@@ -3,8 +3,15 @@
 version = 4
 
 [[package]]
+name = "fill-once"
+version = "0.1.0"
+
+[[package]]
 name = "nieuw-os-graphics"
 version = "0.1.0"
+dependencies = [
+ "fill-once",
+]
 
 [[package]]
 name = "nieuw-os-presentation"

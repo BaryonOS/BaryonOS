@@ -189,7 +189,7 @@ pub(super) fn manifest(s: &mut State) {
         (56, legacy[0]),
         (80, legacy[1]),
         (88, legacy_reply),
-        (120, u64::from_le_bytes(*b"NOSRNG01")),
+        (120, u64::from_le_bytes(*b"BOSRNG01")),
         (128, random_receive),
         (136, random_reply_send),
         (144, tls),

@@ -64,7 +64,7 @@
               <ul>
                 <li><a href="/docs/recovery/" lang="en" hreflang="en" data-offer="View this page in English" data-close="Close" data-label="Language">English</a></li>
                 <li><a href="/nl/docs/recovery/" lang="nl" hreflang="nl" data-offer="Bekijk deze pagina in het Nederlands" data-close="Sluiten" data-label="Taal">Nederlands</a></li>
-                <li><a href="/de/docs/recovery/" lang="de" hreflang="de" aria-current="true">✓ Deutsch</a></li>
+                <li><a href="/de/docs/recovery/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a></li>
                 <li><a href="/fr/docs/recovery/" lang="fr" hreflang="fr" data-offer="Voir cette page en français" data-close="Fermer" data-label="Langue">Français</a></li>
                 <li><a href="/es/docs/recovery/" lang="es" hreflang="es" data-offer="Ver esta página en español" data-close="Cerrar" data-label="Idioma">Español</a></li>
               </ul>
@@ -92,7 +92,7 @@
       <article class="guide-topic section-divider" aria-labelledby="guide-title">
         <h2>Was sollte geschehen, wenn ein Systemdienst ausfällt?</h2>
         <p>Im Entwurf wird ein ausgefallener Systemdienst einzeln ersetzt, während der Rest des Systems weiterarbeitet. Ein vollständiger Neustart ist das letzte Mittel. Der Projektinhaber hat dies am 22. Dezember 2026 als grundlegende Eigenschaft der Architektur angenommen.</p>
-        <p><strong class="status-mark" data-status="planned">Status: geplant.</strong> Die folgenden Regeln sind für den Entwurf verbindlich. Der gemeinsame Wiederherstellungsmechanismus, den sie beschreiben, ist noch nicht gebaut.</p>
+        <p><strong class="status-mark" data-status="planned">Status: als Ganzes geplant.</strong> Die folgenden Regeln sind für den Entwurf verbindlich. Ein erster Teil des gemeinsamen Mechanismus ist vorhanden. Er umfasst den Netzwerkdienst sowie den Anzeigedienst zusammen mit den beiden Diensten, die Eingaben verarbeiten. Die anderen Systemdienste haben ihn noch nicht.</p>
 
         <h2>Welche Regeln stehen fest?</h2>
         <ul>
@@ -107,6 +107,17 @@
         <h2>Was ist, wenn der Desktop nicht startet?</h2>
         <p>Die geplante Wiederherstellungsumgebung ist vom Desktop, seinen Diensten, seinen Einstellungen und dem Speichervolume des Nutzers getrennt. Sie ist dafür ausgelegt, dieses Volume schreibgeschützt zu öffnen und um Bestätigung zu bitten, bevor sie etwas schreibt, wiederherstellt oder löscht. Installation und barrierefreie Wiederherstellung auf unterstützter Hardware sind weiterhin offen.</p>
 
+        <h2>Was wird getestet?</h2>
+        <p><strong class="status-mark" data-status="experimental">Status: experimentell.</strong> Diese Teile haben Tests mit gezielt herbeigeführten Ausfällen in einer virtuellen Maschine bestanden. Sie zählen noch nicht als abgenommene Ergebnisse im Fahrplan.</p>
+        <ul>
+          <li><strong>Netzwerkdienst.</strong> Ein Netzwerkdienst, der sich wegen eines Fehlers beendet hatte, wurde ersetzt, während die Desktop-Sitzung weiterlief. Als die Grenze für Versuche erreicht war, blieb das Netzwerk aus und die Sitzung lief offline weiter.</li>
+          <li><strong>Anzeige und Eingabe.</strong> Als sich einer der beiden Eingabedienste beendete, wurde er zusammen mit dem Anzeigedienst ersetzt. Die laufenden Anwendungen liefen weiter.</li>
+          <li><strong>Automatischer Neustart.</strong> Nach einem fatalen Ausfall oder wenn das System nicht mehr reagierte, startete die Maschine von selbst neu. Als dasselbe Systemimage wiederholt ausfiel, startete der Loader ein zweites, separat signiertes Testimage aus dem Wiederherstellungsslot. Ohne ein solches Image blieb die Maschine nach dem nächsten Ausfall angehalten. Das Testimage war ein gewöhnlicher Desktop, nicht die geplante Wiederherstellungsumgebung.</li>
+          <li><strong>Ausfallprotokoll.</strong> Das System führt ein Protokoll über Ausfälle von Diensten und Sitzungen, das nach einem Neustart erhalten bleibt. Das Protokoll hat höchstens 40 Einträge. Ein Eintrag erfasst Zeitpunkte und die Dauer der Sitzung. Er enthält weder Inhalte noch Dateinamen, Adressen oder die Identität des Geräts oder des Nutzers, und vom Gerät wird nichts gesendet.</li>
+          <li><strong>Anwendungen, die nicht reagieren.</strong> Eine solche Anwendung hält den Ersatz des Anzeigedienstes oder den Start einer Sitzung nicht mehr auf.</li>
+        </ul>
+        <p>Es gibt bekannte Grenzen. Ein Systemdienst, der weiterläuft, aber nicht mehr reagiert, wird noch nicht ersetzt. Noch gibt es keine Ansicht, die das Protokoll anzeigt, exportiert oder löscht. Ausfälle von Anwendungen und fehlgeschlagene Updates werden nicht erfasst. Wenn der Einstellungsdienst selbst ausfällt, werden spätere Ausfälle in dieser Sitzung nicht erfasst. Ein Ausfall, der die Maschine anhält, kann im Protokoll fehlen, wenn danach die Stromversorgung ausfällt. Das System teilt dem Nutzer noch nicht mit, dass eine Anwendung nicht mehr reagiert. Die Neustartgrenze und die Erkennung eines Systems, das nicht mehr reagiert, wurden nicht auf physischer Hardware getestet, wo sie möglicherweise nicht funktionieren.</p>
+
         <h2>Was wurde nachgewiesen?</h2>
         <p>Einzelne Teile haben ihre Abnahmeprüfungen in einer virtuellen Maschine bestanden:</p>
         <ul>
@@ -119,6 +130,8 @@
 
         <div class="guide-links">
           <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-SERVICE-RECOVERY-20261222.md">Entscheidung zur Wiederherstellung von Diensten <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-AUTOMATIC-RESET-20261222.md">Entscheidung zum automatischen Neustart <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-INCIDENT-LOG-20261222.md">Entscheidung zum Ausfallprotokoll (vorgeschlagen) <span aria-hidden="true">↗</span></a>
           <a href="/de/docs/storage/">Speicher, Synchronisierung und NAS <span aria-hidden="true">→</span></a>
           <a href="/de/docs/packages/">Pakete und Updates <span aria-hidden="true">→</span></a>
           <a href="/de/docs/progress/">Fahrplan und Nachweise <span aria-hidden="true">→</span></a>
@@ -159,7 +172,7 @@
         <h2>Sprache</h2>
         <a href="/docs/recovery/" lang="en" hreflang="en">English</a>
         <a href="/nl/docs/recovery/" lang="nl" hreflang="nl">Nederlands</a>
-        <a href="/de/docs/recovery/" lang="de" hreflang="de" aria-current="true">✓ Deutsch</a>
+        <a href="/de/docs/recovery/" lang="de" hreflang="de" aria-current="true"><span aria-hidden="true">✓ </span>Deutsch</a>
         <a href="/fr/docs/recovery/" lang="fr" hreflang="fr">Français</a>
         <a href="/es/docs/recovery/" lang="es" hreflang="es">Español</a>
         <p>Übersetzungen werden von getrennten KI-Modellen erstellt und geprüft. Sofern nicht anders angegeben, hat kein Mensch sie geprüft.</p>

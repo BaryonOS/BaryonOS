@@ -116,7 +116,7 @@ pub(super) fn manifest(s: &State, registry_root: u64) {
         (KEY, 96, admin[0]),
         (KEY, 104, admin[1]),
         (KEY, 168, init),
-        (KEY, 120, u64::from_le_bytes(*b"NOSRNG01")),
+        (KEY, 120, u64::from_le_bytes(*b"BOSRNG01")),
         (KEY, 128, random[0]),
         (KEY, 136, random[1]),
         (KEY, 144, service),

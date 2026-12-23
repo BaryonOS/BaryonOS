@@ -1077,6 +1077,7 @@ tar() { echo extracted; exit 99; }
             prefix + "net-settings-fault/window-session-net-settings-write-fail-report.json",
             prefix + "normal/window-session-net-settings-unavailable-report.json",
             prefix + "normal/window-session-net-settings-full-report.json",
+            prefix + "normal/session-stop-no-disk.json", prefix + "normal/session-stop-write-fail.json",
             prefix + "evidence/image-sbom-digest.txt", prefix + "evidence/bundle-sbom-digest.json",
             prefix + "evidence/product-cold-pins.json", prefix + "evidence/product-cold.txt",
             prefix + "normal/product-cold/product-cold-result.json"})
@@ -3792,6 +3793,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
 python3() {
     case "$*" in
         *"--case settings-full"*) role=full ;;
+        *tools/run_session_stop.py*) role=stop ;;
         *"--case settings-write-fail"*) role=fault ;;
         *"--kernel-feature test-window-session-net-settings-fault"*) role=build ;;
         *) return 42 ;;
@@ -3801,7 +3803,7 @@ python3() {
     if [[ "$role" == "$FAIL" || ( "$FAIL" == both && "$role" == full ) ]]; then return 19; fi
 }
 '''
-        for fail in ("none", "full", "build", "fault", "both"):
+        for fail in ("none", "full", "stop", "build", "fault", "both"):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 env = dict(PATH=os.environ["PATH"], GITHUB_WORKSPACE=directory, CI_EVIDENCE_DIR=directory,
@@ -3811,7 +3813,8 @@ python3() {
                 self.assertEqual(result.returncode, 0 if fail == "none" else 19, result.stderr)
                 if fail == "both":
                     self.assertIn(b"settings-full=19 settings-write-fail=20", result.stdout)
-                self.assertEqual((root / "full").read_text().splitlines(), ["normal", "target", "host"])
+                for role in ("full", "stop"):
+                    self.assertEqual((root / role).read_text().splitlines(), ["normal", "target", "host"])
                 paths = (root / "build").read_text().splitlines()
                 self.assertTrue(all("net-settings-fault" in p for p in paths))
                 if fail == "build":

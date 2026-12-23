@@ -11,7 +11,7 @@ fn denied(record: [u64; 5]) -> bool {
 #[test]
 fn active_session_names_the_user_not_the_key() {
     let first = session_admin(&[1 | 1 << 32, 7, ACTIVE, 0, 0]).ok().unwrap();
-    assert_eq!(&first.0[..8], b"NOSUSER1");
+    assert_eq!(&first.0[..8], b"BOSUSER1");
     assert_eq!(&first.0[8..16], &7u64.to_le_bytes());
     assert!(first.0[16..].iter().all(|&b| b == 0));
     // A new boot or session (other key, epochs) of the same user is the same admin.
@@ -254,7 +254,7 @@ fn an_active_session_of_another_user_is_not_the_manifest_administrator() {
 
 #[test]
 fn the_guest_ingress_never_queries_a_session_or_matches_a_legacy_admin_record() {
-    // A pre-box-1 store whose administrator is the guest's own NOSPROC1 principal.
+    // A pre-box-1 store whose administrator is the guest's own BOSPROC1 principal.
     let mut work = Workspace::new();
     let mut service = Service::initialize(
         Memory::default(),
@@ -269,7 +269,7 @@ fn the_guest_ingress_never_queries_a_session_or_matches_a_legacy_admin_record() 
     let (result, calls) = run(&mut service, false, invite, &[]);
     assert!(matches!(result, Err(Error::Denied)));
     assert_eq!(calls, 0);
-    // Nor does the administrator ingress: NOSUSER1 never equals NOSPROC1.
+    // Nor does the administrator ingress: BOSUSER1 never equals BOSPROC1.
     let mut invite = Frame::new(Op::Invite, 1);
     invite.value = 128;
     let (result, _) = run(&mut service, true, invite, &[OK]);

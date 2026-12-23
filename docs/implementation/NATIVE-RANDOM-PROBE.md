@@ -71,7 +71,7 @@ test fixture. Their definitions are in
 [`contract.rs`](../../sdk/examples/random-probe/src/contract.rs).
 
 Key retains the previously established descriptor:
-120=`NOSRNG01`, 128=RND-RECV, 136=reply-SEND, 144=callerPID, 152=domain0.
+120=`BOSRNG01`, 128=RND-RECV, 136=reply-SEND, 144=callerPID, 152=domain0.
 Old profiles without the descriptor continue to work without RND Sys3 calls.
 Additional Key observation words:
 
@@ -94,7 +94,7 @@ in an RND retry loop does not count. A new successful legacy RPC round trip
 after that error is separately performed by the existing app; its earlier
 2/2/9 or this polling counter alone is no substitute for that evidence.
 
-Only this profile populates the existing app's 624=`NOSRNGT1`, 632=release,
+Only this profile populates the existing app's 624=`BOSRNGT1`, 632=release,
 640=STATUS-ACK, 648=start ticks and 656=end ticks. Magic0 keeps all old cases
 without an additional RPC/Sys3 path. The fixture sets release only after
 actually consumed/processed RND input or an actual wrong-caller rejection.

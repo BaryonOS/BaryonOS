@@ -17,21 +17,21 @@ disk = oracle.volume_disk
 
 def snapshot():
     raw = bytearray(17216)
-    raw[:8] = b"NOSNAS01"
+    raw[:8] = b"BOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, 11)
-    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
+    raw[24:56] = b"BOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
     raw[64:96] = bytes([0xA7]) * 32
     raw[96] = 4
     struct.pack_into("<Q", raw, 104, 2)
     struct.pack_into("<I", raw, 112, 256)
-    raw[120:152] = b"NOSPROC1" + (12).to_bytes(8, "little") + bytes(16)
+    raw[120:152] = b"BOSPROC1" + (12).to_bytes(8, "little") + bytes(16)
     at = 64 + oracle.NS_BYTES
     raw[at:at + 32] = bytes([0xB8]) * 32
     raw[at + 32] = 4
     struct.pack_into("<Q", raw, at + 40, 2)
     struct.pack_into("<I", raw, at + 48, 128)
-    raw[at + 56:at + 88] = b"NOSPROC1" + (12).to_bytes(8, "little") + bytes(16)
+    raw[at + 56:at + 88] = b"BOSPROC1" + (12).to_bytes(8, "little") + bytes(16)
     return bytes(raw)
 
 
@@ -124,15 +124,15 @@ def interrupted_image(stage, *, current=None, retained=None, generation=None):
 def resume_snapshot(revision, content, core, *, status=2, epoch=1, quota=128, guest=12):
     """Independent copy of the P02-T3 single-namespace layout (not the oracle's)."""
     raw = bytearray(17216)
-    raw[:8] = b"NOSNAS01"
+    raw[:8] = b"BOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, core)
-    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
+    raw[24:56] = b"BOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
     raw[64:96] = NAMESPACE
     raw[96] = status
     struct.pack_into("<Q", raw, 104, epoch)
     struct.pack_into("<I", raw, 112, quota)
-    raw[120:152] = b"NOSPROC1" + guest.to_bytes(8, "little") + bytes(16)
+    raw[120:152] = b"BOSPROC1" + guest.to_bytes(8, "little") + bytes(16)
     struct.pack_into("<QH", raw, 192, revision, len(content))
     raw[208:208 + len(content)] = content
     return bytes(raw)
@@ -309,10 +309,10 @@ def invite_refusal_snapshot(*, core=6, statuses=(2, 1, 3), nonce=OFFER, expires=
     """Independent copy of the R41 three-namespace layout (not the oracle's):
     A Active, B Offered, and the S5 withdrawn offer C."""
     raw = bytearray(17216)
-    raw[:8] = b"NOSNAS01"
+    raw[:8] = b"BOSNAS01"
     struct.pack_into("<H", raw, 8, 1)
     struct.pack_into("<Q", raw, 16, core)
-    raw[24:56] = b"NOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
+    raw[24:56] = b"BOSUSER1" + (1).to_bytes(8, "little") + bytes(16)
     epochs = (epoch, epoch, withdrawn_epoch)
     for index, (namespace, status) in enumerate(zip((NAMESPACE, OTHER, withdrawn_id), statuses)):
         at = 64 + index * 4288
@@ -320,7 +320,7 @@ def invite_refusal_snapshot(*, core=6, statuses=(2, 1, 3), nonce=OFFER, expires=
         raw[at + 32] = status
         struct.pack_into("<Q", raw, at + 40, epochs[index])
         struct.pack_into("<I", raw, at + 48, quota)
-        raw[at + 56:at + 88] = b"NOSPROC1" + guest.to_bytes(8, "little") + bytes(16)
+        raw[at + 56:at + 88] = b"BOSPROC1" + guest.to_bytes(8, "little") + bytes(16)
     at = 64 + 4288
     raw[at + 88:at + 120] = nonce
     struct.pack_into("<Q", raw, at + 120, expires)

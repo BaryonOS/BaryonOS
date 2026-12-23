@@ -176,17 +176,25 @@ fn entropy_binding(pid: u64, handle: u64) -> Result<EntropyBinding, i64> {
 /// 0 is never a valid capability (`handle_slot` refuses slot 0), so no
 /// `entropy_binding(pid, handle)` can produce or redeem this binding.
 #[cfg(all(feature = "test-system-s3-reinit", feature = "native-system-lock"))]
-const KERNEL_BINDING: EntropyBinding = EntropyBinding {
-    pid: u64::MAX,
-    handle: 0,
-    object_key: u64::MAX,
-};
+fn kernel_binding(s: &State) -> EntropyBinding {
+    EntropyBinding {
+        // H05-T5d A7 needs a LOCK that waits, so its requests count as those of
+        // the Key Service, which gets no new one after the first LOCK call.
+        pid: if cfg!(feature = "test-system-s3-lock-busy") {
+            s.processes[1].pid
+        } else {
+            u64::MAX
+        },
+        handle: 0,
+        object_key: u64::MAX,
+    }
+}
 
 fn binding_is_live(binding: EntropyBinding) -> bool {
     // No capability backs the kernel's own request; its deadline and lease
     // still expire it (fail closed).
     #[cfg(all(feature = "test-system-s3-reinit", feature = "native-system-lock"))]
-    if binding == KERNEL_BINDING {
+    if binding.handle == 0 {
         return true;
     }
     m4::engine()
@@ -590,11 +598,11 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             if !valid_length(a[1]) {
                 return Err(-11);
             }
-            // On the single window-session CPU, LOCK observes an idle broker
-            // and tears down the Key Service atomically. NET must not publish
-            // a new ticket between that teardown and init's subsequent exit.
-            #[cfg(feature = "native-window-session-keylock")]
-            if super::system::window_teardown_started() {
+            // A process that LOCK ends must not keep that LOCK waiting. Every
+            // other process still gets its bytes: the sign-in service needs
+            // them to end the locked state.
+            #[cfg(feature = "keyring-lock-core")]
+            if super::system::lock_asked(slot) {
                 return Err(-8);
             }
             reclaim_completed(s.ticks);
@@ -710,7 +718,7 @@ pub(super) fn kernel_request(s: &State) -> Result<u64, i64> {
     let ticket = r.next_ticket;
     r.next_ticket += 1;
     r.pending = Some(Pending {
-        binding: KERNEL_BINDING,
+        binding: kernel_binding(s),
         ticket,
         requested: 32,
         deadline: s.ticks + TIMEOUT,
@@ -725,7 +733,7 @@ pub(super) fn kernel_request(s: &State) -> Result<u64, i64> {
 #[inline(never)]
 pub(super) fn kernel_deliver(s: &State, ticket: u64) -> Result<u64, i64> {
     let mut out = [0u8; 32];
-    let result = redeem(s.ticks, KERNEL_BINDING, ticket, 32, |bytes| {
+    let result = redeem(s.ticks, kernel_binding(s), ticket, 32, |bytes| {
         out.copy_from_slice(bytes);
         Ok(())
     });
@@ -1624,12 +1632,17 @@ pub(super) fn entropy_pending(pid: u64) -> bool {
         .is_some_and(|request| request.binding.pid == pid)
 }
 
-/// B01-LOCK precondition: no request pending or answered and no reset. The
-/// offline latch is not part of it; a LOCK under this condition never sets it.
+/// B01-LOCK precondition: no request of these processes is pending or answered.
+/// Requests of others, a reset and the offline latch are no part of it: the
+/// broker gives bytes only to the process that asked for them.
 #[cfg(feature = "keyring-lock-core")]
-pub(super) fn broker_quiet() -> bool {
+pub(super) fn broker_quiet(pids: &[u64]) -> bool {
     let r = runtime();
-    r.pending.is_none() && r.completed.is_none() && !r.resetting
+    let owners = [
+        r.pending.map(|request| request.binding.pid),
+        r.completed.map(|request| request.binding.pid),
+    ];
+    !owners.into_iter().flatten().any(|pid| pids.contains(&pid))
 }
 
 /// test-system-s3 alone never re-initialises: the device stays lost.

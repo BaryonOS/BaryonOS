@@ -10,6 +10,11 @@ locale-nl = []
 # Draw text::Font from the generated Inter 4.001 atlas instead of Open Sans.
 # Swaps the atlas module: the two are never linked together.
 inter-atlas = []
+# Host tests only: record each drawn text and whether it can be read.
+text-probe = []
+
+[dependencies]
+fill-once = { path = "../../crates/fill-once" }
 
 [workspace]
 resolver = "2"
