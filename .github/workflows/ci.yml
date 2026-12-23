@@ -541,6 +541,9 @@ jobs:
           cargo +1.100.0 test --locked --manifest-path sdk/examples/session-probe/Cargo.toml --target-dir "$PWD/target"
           cargo +1.100.0 clippy --locked --manifest-path sdk/examples/session-probe/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
           cargo +1.100.0 fmt --manifest-path sdk/examples/session-probe/Cargo.toml -- --check
+          cargo +1.100.0 test --locked --manifest-path sdk/examples/installer-service/Cargo.toml --target-dir "$PWD/target"
+          cargo +1.100.0 clippy --locked --manifest-path sdk/examples/installer-service/Cargo.toml --all-targets --target-dir "$PWD/target" -- -D warnings
+          cargo +1.100.0 fmt --manifest-path sdk/examples/installer-service/Cargo.toml -- --check
           python3 -B sdk/examples/catalog-read/build.py
           python3 -B sdk/examples/volume-docs/build.py
       - name: User allocator and RTC core
