@@ -1458,8 +1458,7 @@ fn every_text_is_whole_and_readable() {
         ui.system_theme(false, true).unwrap();
         let light = ui.view().workspace;
         let mut wrong = std::collections::BTreeSet::<String>::new();
-        // The last size is the one before it at twice the scale.
-        for viewport in viewports().take(5) {
+        for viewport in viewports() {
             let mut look = |name: &str, dark: View<'_>| {
                 for theme in ["dark", "light", "contrast"] {
                     let mut state = dark;
@@ -1474,8 +1473,8 @@ fn every_text_is_whole_and_readable() {
                             let fault = if t.lost > 0 { "cut" } else { "faint" };
                             wrong.insert(format!(
                                 "{fault} {name} {theme} {}x{} {}",
-                                viewport.logical_width(),
-                                viewport.logical_height(),
+                                viewport.width(),
+                                viewport.height(),
                                 t.text
                             ));
                         }
