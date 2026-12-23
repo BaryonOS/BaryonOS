@@ -89,7 +89,7 @@ impl<'a> Out<'_, 'a> {
             parent: PANEL,
             role: Role::Toolbar,
             states: States::ENABLED,
-            label: UI.on_screen_keyboard(),
+            label: UI.on_screen_keyboard,
             bounds: rect(board.bounds())?,
             ..Node::default()
         })?;
@@ -98,17 +98,17 @@ impl<'a> Out<'_, 'a> {
             .any(|(key, _)| matches!(key, Key::Text('A'..='Z')));
         for (key, bounds) in board.keys() {
             let (offset, label) = match key {
-                Key::Hide => (0, UI.hide_keyboard()),
-                Key::Device => (1, UI.system_keyboard()),
-                Key::Left => (2, UI.move_left()),
-                Key::Right => (3, UI.move_right()),
-                Key::Shift => (4, UI.shift()),
-                Key::Backspace => (5, UI.backspace()),
-                Key::Abc => (6, UI.keyboard_letters()),
-                Key::Numbers => (7, UI.keyboard_numbers()),
-                Key::Symbols => (8, UI.keyboard_symbols()),
+                Key::Hide => (0, UI.hide_keyboard),
+                Key::Device => (1, UI.system_keyboard),
+                Key::Left => (2, UI.move_left),
+                Key::Right => (3, UI.move_right),
+                Key::Shift => (4, UI.shift),
+                Key::Backspace => (5, UI.backspace),
+                Key::Abc => (6, UI.keyboard_letters),
+                Key::Numbers => (7, UI.keyboard_numbers),
+                Key::Symbols => (8, UI.keyboard_symbols),
                 Key::Search => (9, UI.search),
-                Key::Text(' ') => (' ' as u32, UI.space()),
+                Key::Text(' ') => (' ' as u32, UI.space),
                 Key::Text(ch) => (
                     ch.to_ascii_lowercase() as u32,
                     key.character().ok_or(Error::Unsupported)?,
@@ -295,7 +295,7 @@ impl Scene {
                     parent: DOCK,
                     role: Role::Button,
                     states: States::ENABLED,
-                    label: UI.on_screen_keyboard(),
+                    label: UI.on_screen_keyboard,
                     bounds: rect(orbit.keyboard)?,
                     ..Node::default()
                 })?;
@@ -305,7 +305,7 @@ impl Scene {
                 parent: DOCK,
                 role: Role::Button,
                 states: States::ENABLED,
-                label: UI.power(),
+                label: UI.power,
                 description: Some(UI.session),
                 bounds: rect(orbit.power)?,
                 ..Node::default()

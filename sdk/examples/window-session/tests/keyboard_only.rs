@@ -29,7 +29,7 @@
 //! Scene-owned controls: the title-bar minimise and window-menu buttons are
 //! public (`Scene::minimize_button`, `Scene::window_menu_button`) and are
 //! compared with Alt+F9 and Alt+Space here. Scene has no maximise or close
-//! button. The window-menu rows (Minimaliseren, Ordenen, Focus) have private
+//! button. The window-menu rows (Minimaliseren, Vensters schikken, Focus) have private
 //! bounds, so their pointer parity is out of scope; their keyboard routes and
 //! repeat ownership are covered in window_states.rs and workspace_v2.rs, and
 //! the Veld notification panel in notifications.rs.
