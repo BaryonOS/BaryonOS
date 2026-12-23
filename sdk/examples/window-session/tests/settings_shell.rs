@@ -202,7 +202,9 @@ fn accessibility_actions_are_searchable_in_both_languages() {
             key(&mut shell, d, k);
         }
         let results = controls(&shell, d);
-        assert_eq!(results.len(), 3, "search, one category, back: {keys:?}");
+        // "mouse" also finds Time and language, after this page.
+        let rows = 3 + usize::from(shell.query() == "mouse");
+        assert_eq!(results.len(), rows, "search, categories, back: {keys:?}");
         assert_eq!(
             results[1].label,
             expected("Accessibility", "Toegankelijkheid")
@@ -710,5 +712,152 @@ fn both_languages_find_the_timers_under_display() {
             Some(3),
             "{query}"
         );
+    }
+}
+
+fn category_rows(query: &str) -> Vec<usize> {
+    use nieuw_os_window_session::settings::{PointerSize, Settings, Target, View};
+    let view = View {
+        query,
+        focus: 0,
+        reduced_motion: false,
+        pointer: (PointerSize::Standard, false),
+        app_count: 2,
+        network_detail: "",
+        persistent: true,
+    };
+    let entries = Settings::new().controls(Rect::new(0, 0, 960, 690), 1, view);
+    let rows: Vec<_> = entries
+        .iter()
+        .flatten()
+        .filter_map(|entry| match entry.target {
+            Target::Category(index) => Some(index),
+            Target::About => Some(11),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(Settings::new().first_match(query), rows.first().copied());
+    rows
+}
+
+#[test]
+fn every_synonym_is_unique_and_reaches_its_page_once() {
+    use nieuw_os_window_session::settings::SYNONYMS;
+    let mut seen = Vec::new();
+    for (page, words) in SYNONYMS {
+        for word in words.split(',') {
+            assert!(word.len() >= 2 && !seen.contains(&(page, word)), "{word}");
+            // Only what the keyboard can type in the search field.
+            let typed = |b: u8| b.is_ascii_lowercase() || b == b' ';
+            assert!(word.bytes().all(typed) && word == word.trim(), "{word}");
+            seen.push((page, word));
+            for query in [word.into(), word.to_ascii_uppercase()] {
+                let rows = category_rows(&query);
+                assert_eq!(rows.iter().filter(|&&r| r == page).count(), 1, "{query}");
+            }
+        }
+    }
+}
+
+#[test]
+fn synonyms_open_the_named_page_in_both_languages() {
+    use nieuw_os_window_session::settings::{CATEGORIES, SYNONYMS};
+    let pages = [
+        (expected("System", "Systeem"), ["restart", "afsluiten"]),
+        (
+            expected("Network and internet", "Netwerk en internet"),
+            ["ethernet", "verbindingen"],
+        ),
+        (expected("Display", "Weergave"), ["monitor", "beeldscherm"]),
+        ("Apps", ["programs", "programmas"]),
+        (expected("Users", "Gebruikers"), ["accounts", "wisselen"]),
+        (
+            expected("Time and language", "Tijd en taal"),
+            ["keyboard", "toetsenbord"],
+        ),
+        (
+            expected("Accessibility", "Toegankelijkheid"),
+            ["lefthanded", "uiterlijk"],
+        ),
+        (
+            expected("Privacy and security", "Privacy en beveiliging"),
+            ["safety", "veiligheid"],
+        ),
+        (
+            expected("About Baryon OS", "Over Baryon OS"),
+            ["information", "informatie"],
+        ),
+    ];
+    assert_eq!(pages.len(), SYNONYMS.len());
+    for (name, words) in pages {
+        for word in words {
+            let rows = category_rows(word);
+            assert_eq!(rows.len(), 1, "{word}");
+            let label = CATEGORIES
+                .get(rows[0])
+                .map_or(expected("About Baryon OS", "Over Baryon OS"), |c| c.0);
+            assert_eq!(label, name, "{word}");
+        }
+    }
+}
+
+#[test]
+fn synonyms_match_from_the_start_after_names_and_once_per_page() {
+    for (query, rows) in [
+        ("mo", &[8, 3, 7][..]), // "Motion" by name, then "monitor" and "mouse"
+        ("mouse", &[8, 7]),     // "Primary mouse button" by name first
+        ("eth", &[2]),
+        ("ther", &[]),         // Inside "ethernet"
+        ("ethernets", &[]),    // Longer than the synonym
+        ("wifi", &[]),         // No driver
+        ("dark", &[8]),        // The action name and "dark mode"
+        ("donker", &[8]),      // The action name and "donkere modus"
+        ("app", &[1, 4, 8]),   // "Apparaten", "Apps", then "appearance"
+        ("th", &[8]),          // "theme" and "thema" give one row
+        ("pr", &[9, 8, 4, 5]), // Names "Privacy" and "Primary", then synonyms
+    ] {
+        assert_eq!(category_rows(query), rows, "{query}");
+    }
+    assert_eq!(category_rows("w"), [2, 3, 9, 8]); // Names only, no synonym
+    assert_eq!(category_rows(""), [0, 3, 1, 2, 6, 4, 5, 9, 8, 7, 10, 11]);
+}
+
+#[test]
+fn a_word_without_a_setting_gives_no_page_and_enter_opens_nothing() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[1];
+    for keys in [&[V, O, L, U, M, E][..], &[G, E, L, U, I, D]] {
+        let mut shell = enter(d);
+        let category = shell.settings().category();
+        for &k in keys {
+            key(&mut shell, d, k);
+        }
+        assert_eq!(category_rows(shell.query()), []);
+        assert_eq!(controls(&shell, d).len(), 2, "search and close only");
+        assert_eq!(key(&mut shell, d, Enter), Command::None);
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(shell.settings().category(), category);
+        assert_eq!(
+            shell.notice(),
+            expected("No settings found.", "Geen instellingen gevonden.")
+        );
+    }
+}
+
+#[test]
+fn a_synonym_opens_its_page_from_settings_and_from_global_search() {
+    use PhysicalKey::*;
+    let d = DISPLAYS[1];
+    for global in [false, true] {
+        let mut shell = enter(d);
+        if global {
+            shell.open(Page::Search);
+        }
+        for k in [E, T, H, E, Enter] {
+            key(&mut shell, d, k);
+        }
+        assert_eq!(shell.page(), Page::Settings);
+        assert_eq!(shell.settings().category(), 2);
+        assert_eq!(shell.query(), "");
     }
 }

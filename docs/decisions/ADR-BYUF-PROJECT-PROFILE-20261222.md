@@ -11,7 +11,7 @@
 - The trusted shell therefore gets no endpoint of its own later. It must share the client endpoint with Files. The service tells them apart by the sender that the kernel reports, never by a message field.
 - A windowless probe takes the place of Files. It keeps the link of Files to volume domain 0. Files already owns four endpoints, so it receives the answers of the volume and of the project service on one, through separate handles, and must check the sender of each answer.
 - The desktop does not wait for the probe. An end of the service makes only projects unavailable.
-- Init restores the keys before its loop and stores new keys inside it. A Key Service or volume service that does not answer delays the desktop by at most 30 seconds for each exchange. A product profile needs a step that does not hold up init.
+- Init restores the keys before its loop and stores new keys inside it. A Key Service or volume service that does not answer delays the desktop by at most 60 seconds for each exchange. A product profile needs a step that does not hold up init.
 - Init gives up its key management and volume links when the key state is settled. It cannot export, replace or delete the key state after that.
 - The probe keeps the general links of an app slot to init and the compositor. It does not answer a pause, so the desktop cannot recover from an end of the compositor while the probe runs. This holds for the test profile only.
 
