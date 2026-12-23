@@ -1538,6 +1538,7 @@ pub(super) fn poll(s: &mut State) {
                 && word(s, INIT, 440) == 1
                 && word(s, INIT, 424) == 0
                 && word(s, COMP, 472) == 1
+                && word(s, net::NET, net::STARTED) == 1
                 && word(s, VOLUME, 192) == 1;
             super::tpm_fixture::trial::observe(s.ticks, healthy);
         }

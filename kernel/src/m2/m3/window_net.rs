@@ -11,7 +11,7 @@ pub(super) const NET: usize = 8;
 /// The first start; every replacement counts on.
 pub(super) const EPOCH: u64 = 1;
 /// Service report words (sdk/examples/network-service, resident profile).
-const STARTED: u64 = 400;
+pub(super) const STARTED: u64 = 400;
 const ADDRESS: u64 = 584;
 const LEASES: u64 = 560;
 const WITHDRAWALS: u64 = 568;
