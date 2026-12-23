@@ -345,6 +345,20 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn("PCAPMARKER", self.console.getvalue())
         self.assertNotIn("slirp.pcap\nsha256", self.console.getvalue())
 
+    def test_only_a_plain_picture_of_a_failed_screen_is_kept(self):
+        with patch.object(sys, "path", [str(SCRIPT.parent), *sys.path]):
+            from capture_graphics import encode_png, png_chunk
+            picture = encode_png(b"P6\n2 2\n255\n" + bytes(12))
+            text = picture[:-12] + png_chunk(b"tEXt", b"Comment\0hidden") + picture[-12:]
+            for name, data in (("good", picture), ("text", text), ("tail", picture + b"hidden"), ("other", b"hidden")):
+                self.write(f"build/{name}/failed-screen.png", data)
+            self.write("build/good/desktop.png", picture)
+            receipt = self.collect("build/*/*.png")
+        self.assertEqual([item["path"] for item in receipt["retained"]], ["build/good/failed-screen.png"])
+        self.assertEqual({item["path"]: item["reason"] for item in receipt["omitted"]}, {
+            "build/good/desktop.png": "not-compact-report-type",
+            **{f"build/{name}/failed-screen.png": "png-not-plain" for name in ("text", "tail", "other")}})
+
     def test_packet_capture_allowlist_refuses_each_disallowed_address(self):
         """C1 (#816): every frame outside the emulated network is refused before publication, fail-closed."""
         cases = {
