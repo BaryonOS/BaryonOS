@@ -16,9 +16,9 @@ use volume_core::{
     service::Service,
     table::{self, Table, VERSION, VERSION_V4, VERSION_V5},
     wire::{self, Header, SubOp},
-    Status, ALL_CHUNKS, CHUNK, CHUNKS, CHUNK_SECTORS, EXTENSION_SECTORS, EXTENSION_START,
-    FNV_OFFSET, MAX_LENGTH, OBJECTS, PROJECT_EXTENSION_START, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS,
-    V4_CHUNKS, VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
+    Status, ALL_CHUNKS, CHUNK, CHUNKS, CHUNK_SECTORS, DATA_START, EXTENSION_SECTORS,
+    EXTENSION_START, FNV_OFFSET, MAX_LENGTH, OBJECTS, PROJECT_EXTENSION_START, SECTOR,
+    SYSTEM_CHUNKS, TABLE_SECTORS, V4_CHUNKS, VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
 };
 
 const EPOCH: u64 = 7;
@@ -1148,4 +1148,36 @@ fn a_replacing_commit_keeps_the_history_and_only_domain_3_may_use_it() {
             .collect();
         assert_eq!(kept, [4, 2]);
     }
+}
+
+/// Reading ahead must not make a sector count that the scan does not need: one that
+/// cannot be read keeps the volume closed only when the scan reaches it.
+#[test]
+fn an_unreadable_sector_after_the_deciding_one_changes_nothing() {
+    let recovered = |image: &[[u8; SECTOR]], bad| {
+        let mut disk = SimDisk::from_image(image.to_vec());
+        disk.bad_sector = bad;
+        let mut table = Table::EMPTY;
+        table::recover(&mut disk, &mut table).map(|_| table)
+    };
+    let (before, _) = volume(SimDisk::v4(), false);
+    let (service, disk) = volume(SimDisk::v4(), true);
+    let mut image = disk.settled();
+    let extension = table::address(Table::slot(service.table().generation), TABLE_SECTORS);
+    // Control: a whole copy needs every sector of its extension.
+    assert_eq!(recovered(&image, Some(extension + 1)), Err(Status::Io));
+    // A torn copy is refused at its first extension sector; the older copy counts.
+    image[extension as usize] = [0; SECTOR];
+    let older = recovered(&image, None).unwrap();
+    assert_eq!(older.format, before.table().format);
+    assert_eq!(recovered(&image, Some(extension + 1)), Ok(older));
+    assert_eq!(recovered(&image, Some(extension)), Err(Status::Io));
+
+    // Without tables, the first sector with content tells that the disk is not blank.
+    let mut image = SimDisk::v4().settled();
+    image[DATA_START as usize] = [7; SECTOR];
+    let foreign = recovered(&image, None);
+    assert!(foreign.is_err() && foreign != Err(Status::Io));
+    assert_eq!(recovered(&image, Some(DATA_START + 1)), foreign);
+    assert_eq!(recovered(&image, Some(DATA_START)), Err(Status::Io));
 }

@@ -1219,12 +1219,13 @@ pub fn recover_or_unclaimed(
             if !initialized {
                 let mut empty = zero.all_zero() && one.all_zero();
                 if empty {
+                    // The loop puts other sectors in the buffer.
+                    ahead.length = 0;
                     let end = sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5);
                     for first in (DATA_START..end).step_by(CHUNK_SECTORS as usize) {
                         let length = (end - first).min(CHUNK_SECTORS) as usize * SECTOR;
                         let bytes = &mut ahead.bytes[..length];
-                        disk.read_run(first, bytes)?;
-                        if bytes.iter().any(|byte| *byte != 0) {
+                        if !blank(disk, first, bytes)? {
                             empty = false;
                             break;
                         }
@@ -1266,6 +1267,22 @@ pub fn write_format_marker(disk: &mut impl Disk) -> Result<(), Status> {
     disk.flush()
 }
 
+/// Whether the sectors hold only zeros. The first one with content decides, also
+/// when a sector after it cannot be read.
+fn blank(disk: &mut impl Disk, first: u64, bytes: &mut [u8]) -> Result<bool, Status> {
+    if disk.read_run(first, bytes).is_ok() {
+        return Ok(bytes.iter().all(|byte| *byte == 0));
+    }
+    let mut sector = [0; SECTOR];
+    for at in first..first + (bytes.len() / SECTOR) as u64 {
+        disk.read(at, &mut sector)?;
+        if sector != [0; SECTOR] {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// The table sectors after the requested one, so that a copy, which is read in
 /// order, costs one request per chunk.
 struct ReadAhead<'a> {
@@ -1295,7 +1312,12 @@ impl ReadAhead<'_> {
             };
             let length = (end - index).min(CHUNK_SECTORS) as usize * SECTOR;
             self.length = 0;
-            disk.read_run(sector, &mut self.bytes[..length])?;
+            if disk.read_run(sector, &mut self.bytes[..length]).is_err() {
+                // The scan may stop before the sector that cannot be read.
+                let mut bytes = [0; SECTOR];
+                disk.read(sector, &mut bytes)?;
+                return Ok(bytes);
+            }
             (self.first, self.length, at) = (sector, length, 0);
         }
         let mut bytes = [0; SECTOR];

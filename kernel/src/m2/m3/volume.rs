@@ -3848,6 +3848,11 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         {
             return;
         }
+        // QEMU acknowledges at once; a slower device lets the service meet the reset.
+        #[cfg(feature = "test-window-session-net-settings-fault")]
+        if index == 0 && now + RESET_TIMEOUT / 2 < r.lanes[index].reset_deadline {
+            return;
+        }
         // K5 F2: the acknowledgement is only read later, never earlier.
         #[cfg(feature = "test-volume-k5")]
         if k5_test::withholding(index) && now < r.lanes[index].reset_deadline {
