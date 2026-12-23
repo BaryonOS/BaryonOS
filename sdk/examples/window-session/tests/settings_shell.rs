@@ -761,7 +761,8 @@ fn every_synonym_is_unique_and_reaches_its_page_once() {
 
 #[test]
 fn synonyms_open_the_named_page_in_both_languages() {
-    use nieuw_os_window_session::settings::{CATEGORIES, SYNONYMS};
+    use nieuw_os_window_session::settings::{categories, SYNONYMS};
+    let categories = categories(&nieuw_os_graphics::text::labels::UI);
     let pages = [
         (expected("System", "Systeem"), ["restart", "afsluiten"]),
         (
@@ -793,7 +794,7 @@ fn synonyms_open_the_named_page_in_both_languages() {
         for word in words {
             let rows = category_rows(word);
             assert_eq!(rows.len(), 1, "{word}");
-            let label = CATEGORIES
+            let label = categories
                 .get(rows[0])
                 .map_or(expected("About Baryon OS", "Over Baryon OS"), |c| c.0);
             assert_eq!(label, name, "{word}");

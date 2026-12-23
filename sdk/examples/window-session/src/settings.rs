@@ -426,7 +426,7 @@ pub const SYNONYMS: [(usize, &str); 9] = [
     (7, "keyboard,mouse,toetsenbord,muis"),
     (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,lefthanded,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
     (PRIVACY, "safety,veiligheid"),
-    (CATEGORIES.len(), "information,informatie"),
+    (CATEGORIES, "information,informatie"),
 ];
 /// A synonym matches from its start, so short queries do not list every page.
 fn synonym_matches(index: usize, query: &str) -> bool {
@@ -440,7 +440,7 @@ fn synonym_matches(index: usize, query: &str) -> bool {
 }
 /// Name matches come first; a page that already matched by name is not repeated.
 fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
-    named_matches(query).chain((0..=CATEGORIES.len()).filter(move |&index| {
+    named_matches(query).chain((0..=CATEGORIES).filter(move |&index| {
         synonym_matches(index, query) && !named_matches(query).any(|named| named == index)
     }))
 }
