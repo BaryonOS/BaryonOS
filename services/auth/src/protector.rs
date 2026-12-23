@@ -233,7 +233,7 @@ pub fn enrol(
     const CLOSED: [u8; 32] = Branch::Closed.pcr13();
     let account = new.number;
     let number = free_epoch(new.taken).ok_or(Error::Full)?;
-    // Any other start, such as a trial or one for recovery, makes nothing in the TPM.
+    // Any other start, such as a trial, makes nothing in the TPM.
     if pcrs(tpm)?.1 != CLOSED {
         return Err(Error::NotApproved);
     }
