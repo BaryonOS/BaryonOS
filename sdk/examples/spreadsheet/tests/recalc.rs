@@ -1,6 +1,7 @@
 use nieuw_os_calculator::decimal::{Kind, SCALE};
 use nieuw_os_spreadsheet::{
-    Address, Calculation, Cell, CellError, Error, Sheet, Value, MAX_CELLS, MAX_INPUT, MAX_READS,
+    move_references, Address, Calculation, Cell, CellError, Error, Sheet, Shift, Value, MAX_CELLS,
+    MAX_INPUT, MAX_READS,
 };
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell as Counter;
@@ -1156,4 +1157,174 @@ fn messages_name_the_cell_and_the_position() {
         position: None,
     };
     assert!(!error.to_string().contains('('));
+}
+
+/// Each formula, and what it becomes; the same text if nothing changes.
+fn check_moves(shift: Shift, cases: &[(&str, &str)]) {
+    let mut out = String::new();
+    for (formula, expected) in cases {
+        let changed = move_references(formula, shift, &mut out).unwrap();
+        assert_eq!(changed, formula != expected, "{formula} {shift:?}");
+        let moved = if changed { out.as_str() } else { formula };
+        assert_eq!(moved, *expected, "{formula} {shift:?}");
+    }
+}
+
+#[test]
+fn an_insert_moves_references_and_grows_ranges() {
+    // A new row 4 and a new column C.
+    check_moves(
+        Shift::InsertRow(3),
+        &[
+            ("=A3+A4+B9", "=A3+A5+B10"),
+            (
+                " = $a$4 *2,50+ sum( b$99 ;A4 )",
+                " = $a$5 *2,50+ sum( b$100 ;A5 )",
+            ),
+            // Growing, moving, and ending just before the new row.
+            ("=SUM(A1:A9;A4:A5;A1:A3)", "=SUM(A1:A10;A5:A6;A1:A3)"),
+            // Corners in any order, and spaces.
+            ("=SUM(B9 : $A2)", "=SUM(B10 : $A2)"),
+            ("=SUM(A2:A4)", "=SUM(A2:A5)"),
+            // The last row leaves the sheet. It is empty, so a range just ends there.
+            (
+                "=A255+A256+SUM(A9:B256;B256:A256)",
+                "=A256+#REF!+SUM(A10:B256;#REF!)",
+            ),
+        ],
+    );
+    check_moves(
+        Shift::InsertColumn(2),
+        &[
+            ("=B4+C4+$c$4+o1", "=B4+D4+$d$4+p1"),
+            ("=SUM(A1:C1;C9:D9;A1:B1)", "=SUM(A1:D1;D9:E9;A1:B1)"),
+            (
+                "=P1+SUM(d1:$A2)+SUM(A1:P1)",
+                "=#REF!+SUM(e1:$A2)+SUM(A1:P1)",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_delete_moves_references_shrinks_ranges_and_marks_what_is_gone() {
+    // Row 4 and column C go.
+    check_moves(
+        Shift::DeleteRow(3),
+        &[
+            ("=A3+A4+$B$5+b10", "=A3+#REF!+$B$4+b9"),
+            // The middle, the first and the last row of a range, and all of it.
+            (
+                "=SUM(A1:A9;A4:A9;A1:A4;A4 : B$4)",
+                "=SUM(A1:A8;A4:A8;A1:A3;#REF!)",
+            ),
+            ("=SUM(B9:A4;B4:A1;A1:A3)", "=SUM(B8:A4;B3:A1;A1:A3)"),
+            ("=SUM(A2:A256)", "=SUM(A2:A255)"),
+        ],
+    );
+    check_moves(
+        Shift::DeleteColumn(2),
+        &[
+            ("=B1+C1+d1+$P$1", "=B1+#REF!+c1+$O$1"),
+            (
+                "=SUM(A1:C1;C1:E1;E1:C1;C1:C9)",
+                "=SUM(A1:B1;C1:D1;D1:C1;#REF!)",
+            ),
+        ],
+    );
+}
+
+#[test]
+fn the_exponent_of_a_number_is_no_reference() {
+    for (shift, moved) in [
+        (Shift::InsertRow(4), "E6"),
+        (Shift::DeleteRow(3), "E4"),
+        (Shift::DeleteRow(4), "#REF!"),
+        (Shift::InsertColumn(4), "F5"),
+        (Shift::DeleteColumn(3), "D5"),
+        (Shift::DeleteColumn(4), "#REF!"),
+    ] {
+        let numbers = "=1E5+1.5E5+1,5e5+1.E5+12E5+.5E5";
+        check_moves(shift, &[(numbers, numbers)]);
+        // Here it is a cell: on its own, after a separator, or after a mistake.
+        for formula in ["=2*E5", "=SUM(1;E5)", "=SUM(1,E5)", "=1E5+E5", "=2 E5"] {
+            let at = formula.rfind("E5").unwrap();
+            let expected = format!("{}{moved}{}", &formula[..at], &formula[at + 2..]);
+            check_moves(shift, &[(formula, &expected)]);
+        }
+    }
+    check_moves(Shift::InsertRow(0), &[("=2A1", "=2A2"), ("=2E$5", "=2E$6")]);
+}
+
+#[test]
+fn only_references_change_also_in_a_formula_with_a_mistake() {
+    check_moves(
+        Shift::InsertRow(0),
+        &[
+            // Text, names, numbers and references outside the sheet.
+            (
+                "=IF(A1=\"B2 \";\"é\";\"A1\")",
+                "=IF(A2=\"B2 \";\"é\";\"A1\")",
+            ),
+            ("=MAX1(1)+Q1+AA1+A0+A01+A257+B2.5+B2_+A:A+1:1+é1", ""),
+            ("=B2x+1,5+x", ""),
+            ("=1+", ""),
+            ("=#REF!", ""),
+            // Mistakes: the references still belong to the same cells.
+            ("=A1+", "=A2+"),
+            ("=2A1 B2) é C3", "=2A2 B3) é C4"),
+            ("=A1:B2", "=A2:B3"),
+            ("=SUM(A1:Q9;A1:)", "=SUM(A2:Q9;A2:)"),
+            // After a quote that is not closed, everything is text.
+            ("=A1+\"A1+B2", "=A2+\"A1+B2"),
+            ("=A1+'A1+B2", "=A2+'A2+B3"),
+            // Other sheets, from another program.
+            ("=H1!A1+Sheet2!$A$1:B2+A1", "=H1!A1+Sheet2!$A$1:B2+A2"),
+            ("='H1 2026'!B2*B2", "='H1 2026'!B2*B3"),
+        ]
+        .map(|(formula, moved)| (formula, if moved.is_empty() { formula } else { moved })),
+    );
+}
+
+#[test]
+fn a_reference_to_a_cell_that_is_gone_is_an_error_that_nothing_hides() {
+    check(&[
+        ("=#REF!", "P9 Gone 1"),
+        ("=1+SUM(#REF!)", "P9 Gone 7"),
+        ("=SUM(1;#REF!)", "P9 Gone 7"),
+        ("=IFERROR(#REF!;2)", "P9 Gone 9"),
+        ("=IF(1;2;#REF!)", "P9 Gone 8"),
+        ("=\"#REF!\"", "\"#REF!\""),
+        ("=#REF", "P9 Syntax 1"),
+    ]);
+}
+
+#[test]
+fn a_moved_formula_keeps_the_limit_of_a_cell_and_needs_memory_once() {
+    let mut out = String::new();
+    let long = |length: usize| format!("={}A9", " ".repeat(length - 3));
+    let row = Shift::InsertRow(0);
+    assert_eq!(move_references(&long(255), row, &mut out), Ok(true));
+    assert_eq!(out.len(), 256);
+    assert_eq!(
+        move_references(&long(256), row, &mut out),
+        Err(Error::InputLimit)
+    );
+    // Not a byte more, so nothing to refuse.
+    assert_eq!(
+        move_references(&long(256), Shift::DeleteRow(0), &mut out),
+        Ok(true)
+    );
+    // The most growth: each `A1` becomes `#REF!`.
+    let mut out = String::new();
+    let dense = format!("={}", "A1+".repeat(40));
+    ALLOWED.set(0);
+    let refused = move_references(&dense, Shift::DeleteRow(0), &mut out);
+    ALLOWED.set(1);
+    let first = move_references(&dense, Shift::DeleteRow(0), &mut out);
+    let again = move_references(&dense, Shift::DeleteRow(0), &mut out);
+    ALLOWED.set(usize::MAX);
+    assert_eq!(refused, Err(Error::OutOfMemory));
+    assert_eq!((first, again), (Ok(true), Ok(true)));
+    assert_eq!(out, format!("={}", "#REF!+".repeat(40)));
 }

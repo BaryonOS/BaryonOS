@@ -45,7 +45,6 @@
       "sdk/examples/supervisor/src/protocol.rs": 2,
       "sdk/examples/supervisor/src/support.rs": 1,
       "sdk/examples/system/src/support.rs": 1,
-      "sdk/examples/table-editor/src/render.rs": 9,
       "sdk/examples/task-grant-broker/src/lib.rs": 1,
       "sdk/examples/task-grant-broker/src/support.rs": 1,
       "sdk/examples/update/src/support.rs": 1,

@@ -1723,6 +1723,85 @@
    "context": "Button that says yes",
    "critical": true
   },
+  "sheets_empty": {
+   "text": "Open a .csv file from Files."
+  },
+  "sheets_no_table": {
+   "text": "Not a CSV table. Not opened."
+  },
+  "sheets_reopen": {
+   "text": "Open it again from Files."
+  },
+  "sheets_keep": {
+   "text": "Keep my text open",
+   "context": "Button beside the one that discards the typed cells",
+   "critical": true
+  },
+  "sheets_error": {
+   "text": "#ERROR",
+   "context": "Shown in a table cell whose formula has an error"
+  },
+  "sheets_refused": {
+   "text": "Refused",
+   "context": "Followed by a colon and the reason"
+  },
+  "sheets_header_in_use": {
+   "text": "delete the data rows first"
+  },
+  "sheets_not_a_number": {
+   "text": "not a number"
+  },
+  "sheets_number_too_large": {
+   "text": "number too large"
+  },
+  "sheets_row_limit": {
+   "text": "row limit reached"
+  },
+  "sheets_column_limit": {
+   "text": "column limit reached"
+  },
+  "sheets_cell_too_long": {
+   "text": "cell text too long"
+  },
+  "sheets_text_limit": {
+   "text": "table text limit reached"
+  },
+  "sheets_last_column": {
+   "text": "the last column stays"
+  },
+  "sheets_too_wide": {
+   "text": "number too wide for the cell"
+  },
+  "sheets_out_of_memory": {
+   "text": "out of memory"
+  },
+  "sheets_no_undo": {
+   "text": "This change cannot be undone.",
+   "critical": true
+  },
+  "sheets_not_allowed": {
+   "text": "not allowed"
+  },
+  "sheets_insert_row": {
+   "text": "Insert row"
+  },
+  "sheets_insert_column": {
+   "text": "Insert column"
+  },
+  "sheets_delete_row": {
+   "text": "Delete row"
+  },
+  "sheets_delete_column": {
+   "text": "Delete column"
+  },
+  "sheets_read_new": {
+   "text": "Discard and read new version",
+   "context": "Button that loses the changes of the user",
+   "critical": true
+  },
+  "sheets_add_row": {
+   "text": "Empty table. Insert adds a row."
+  },
   "ins_plan": {
    "text": "Your plan",
    "context": "Title of the installer"

@@ -23,7 +23,7 @@ import run_table_editor as table
 FIXTURE = Path(table.ROOT) / "sdk/examples/table-editor/tests/native_fixture.rs"
 # QEMU qcode -> ui_core::PhysicalKey name used by the Rust fixture.
 QCODES = {"down": "Down", "right": "Right", "1": "Digit1", "2": "Digit2", "ret": "Enter",
-          "x": "X", "esc": "Escape", "insert": "Insert"}
+          "x": "X", "esc": "Escape", "insert": "Insert", "up": "Up"}
 
 
 def fixture_code(source: str) -> str:
@@ -87,6 +87,10 @@ class SmokeContract(unittest.TestCase):
         self.assertIn("Ok(AckOutcome::Acknowledged) => {", acknowledged)
         self.assertEqual(acknowledged.count("editor.key("), 1)
         self.assertNotIn("editor.key(", superseded)
+        # A click acts only on what the person sees.
+        self.assertEqual(dispatch.count("editor.click("), 1)
+        self.assertRegex(acknowledged,
+                         r"if \(left \|\| right\) && presented == editor\.generation\(\) \{[^}]*editor\.click\(")
 
     def test_script_matches_the_host_fixture_script(self):
         source = fixture_code(FIXTURE.read_text())
@@ -95,6 +99,54 @@ class SmokeContract(unittest.TestCase):
         keys = [key.strip() for key in body[2].split(",") if key.strip()]
         self.assertEqual(int(body[1]), len(table.SCRIPT))
         self.assertEqual(keys, [QCODES[key] for key in table.SCRIPT])
+
+    def test_formula_matches_the_host_fixture_formula(self):
+        self.assertIn('format!("={}12{}", "sum(".repeat(32), ")".repeat(32))', FIXTURE.read_text())
+        self.assertEqual(table.FORMULA, "={}12{}".format("sum(" * 32, ")" * 32))
+        self.assertIn("(editor.edits(), editor.refusals()), (3, 1)", fixture_code(FIXTURE.read_text()))
+
+    def test_signs_match_the_host_fixture_and_have_keys(self):
+        source = FIXTURE.read_text()
+        cells = source.split("const SIGNS", 1)[1].split("];", 1)[0]
+        names = {"Down": "down", "Left": "left", "Right": "right", "Up": "up"}
+        expected = [[[names[key] for key in re.findall(r"PhysicalKey::(\w+)", moves)], json.loads(text)]
+                    for moves, text in re.findall(r'\(&\[(.*?)\], (".*")\)', cells)]
+        self.assertEqual(table.SIGNS, expected)
+        for _, text in table.SIGNS:
+            self.assertTrue(all(c in table.CHORDS or c.isdigit() or c == "o" for c in text))
+        source = fixture_code(FIXTURE.read_text())
+        self.assertIn("(editor.edits(), editor.refusals()), (7, 1)", source)
+        self.assertIn("editor.cursor(), (3, 1)", source)
+
+    def test_move_matches_the_host_fixture_and_its_outcome(self):
+        source = FIXTURE.read_text()
+        formula, keys = re.search(r'const MOVE: .*?\("(.*?)", \[(.*?)\]\)', source, re.S).groups()
+        self.assertEqual(table.MOVE[0], formula)
+        self.assertEqual([QCODES[key] for key in table.MOVE[1]], keys.split(", "))
+        source = fixture_code(source)
+        self.assertIn("(editor.edits(), editor.refusals()), (9, 1)", source)
+        self.assertIn("(editor.cursor(), editor.table().rows()), ((3, 1), 6)", source)
+
+    def test_undo_matches_the_host_fixture_and_its_outcome(self):
+        source = fixture_code(FIXTURE.read_text())
+        self.assertIn(f"const UNDO: PhysicalKey = PhysicalKey::{table.UNDO[1].upper()};", source)
+        self.assertEqual(table.UNDO[0], "ctrl")
+        self.assertIn("(editor.edits(), editor.refusals()), (10, 1)", source)
+        self.assertIn("(editor.cursor(), editor.table().rows()), ((0, 1), 5)", source)
+
+    def test_text_and_clicks_match_the_host_fixture_and_their_outcome(self):
+        source = FIXTURE.read_text()
+        self.assertIn(f'const TEXT: &str = "{table.TEXT}";', source)
+        self.assertGreater(len(table.TEXT), 47)
+        self.assertTrue(all(c in table.ACCENTS or c == " " or "a" <= c <= "z" for c in table.TEXT))
+        clicks = re.search(r"const CLICKS: .*? = \[(.*?)\];", source, re.S)[1]
+        self.assertEqual(table.CLICKS, [[int(x), int(y)] for x, y in re.findall(r"\((\d+), (\d+)\)", clicks)])
+        self.assertTrue(all(x < table.CALCULATOR_BODY[2] and y < table.CALCULATOR_BODY[3] for x, y in table.CLICKS))
+        source = fixture_code(source)
+        for outcome in ("(11, 1)", "(12, 1)"):
+            self.assertIn(f"(editor.edits(), editor.refusals()), {outcome}", source)
+        for outcome in ("((2, 2), 5)", "((1, 0), 5)", "((2, 0), 6)"):
+            self.assertIn(f"(editor.cursor(), editor.table().rows()), {outcome}", source)
 
     def test_expected_outcome_matches_the_host_fixture_assertions(self):
         source = "\n".join(line.strip() for line in fixture_code(FIXTURE.read_text()).splitlines()
@@ -156,6 +208,27 @@ class FormatAppOptIn(unittest.TestCase):
         self.assertIn("no-redzone=yes", flags)
         self.assertIn("target-feature=-sse,-sse2,-sse3,-ssse3,-sse4.1,-sse4.2,-avx,-avx2", flags)
         self.assertFalse(any(value in flags for value in ambient.values()))
+
+    def test_only_the_test_slot_starts_with_the_sample_table(self):
+        path = Path(table.ROOT) / "sdk/examples/table-editor/build.py"
+        spec = importlib.util.spec_from_file_location("table_native_builder", path)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        for arguments, features in (([], "native"), (["--sample"], "native,sample")):
+            with patch.object(builder, "toolchain_environment", return_value={}), \
+                    patch.object(builder, "path_remaps", return_value=[]), \
+                    patch.object(sys, "argv", [str(path), "clippy", *arguments]), \
+                    patch.object(builder.subprocess, "run") as execute, redirect_stdout(io.StringIO()):
+                execute.return_value.returncode = 0
+                self.assertEqual(builder.main(), 0)
+            command = execute.call_args.args[0]
+            self.assertEqual(command[command.index("--features") + 1], features)
+        source = (path.parent / "src/app.rs").read_text()
+        self.assertEqual(source.count("Document::sample("), 1)
+        self.assertRegex(source, r'if cfg!\(feature = "sample"\) \{\s+Document::sample\(')
+        manifest = (path.parent / "Cargo.toml").read_text()
+        self.assertNotRegex(manifest, r'(?m)^(?!sample = ).*"sample"')
+        self.assertNotIn("--sample", (Path(table.ROOT) / "tools/build_materiaal.py").read_text())
 
     def test_table_editor_needs_the_window_session_profile(self):
         with patch.dict(os.environ, {"NOS_FORMAT_APP": "table-editor"}), \
