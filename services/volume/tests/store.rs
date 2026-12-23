@@ -560,3 +560,157 @@ fn a_volume_of_four_tebibytes_opens_and_uses_its_last_map_page() {
     assert_eq!(store.health(), Health::Good);
     assert!(versions(&mut store, &mut disk, document) == [big]);
 }
+
+fn place_now(store: &Store, page: u32) -> u64 {
+    store.layout().sector(page, store.table().root.second(page))
+}
+
+#[test]
+fn a_free_map_page_lost_while_open_stops_the_next_save_before_a_write() {
+    // Lost before the next save begins, and while it is received.
+    for late in [false, true] {
+        let (mut store, mut disk) = created();
+        save(&mut store, &mut disk, 0, 0, b"first").unwrap();
+        let before = disk.durable.clone();
+        let text = content(9, 9000);
+        save(&mut store, &mut disk, 32, 0, &text).unwrap();
+        let at = place_now(&store, store.layout().record_pages());
+        let result = if late {
+            let mut upload = store.begin(&mut disk, &[], 1, 0, b"a", 3).unwrap();
+            store.append(&mut disk, &mut upload, b"new").unwrap();
+            lose(&mut disk, &before, at);
+            let changes = disk.changes;
+            let result = store.commit(&mut disk, upload, 9);
+            assert_eq!(disk.changes, changes);
+            result
+        } else {
+            lose(&mut disk, &before, at);
+            let changes = disk.changes;
+            let result = save(&mut store, &mut disk, 1, 0, &content(3, 9000));
+            assert_eq!(disk.changes, changes);
+            result
+        };
+        assert_eq!(result, Err(Status::Corrupt));
+        assert_eq!(store.health(), Health::Damaged);
+        assert_eq!(versions(&mut store, &mut disk, 32), [text]);
+    }
+}
+
+#[test]
+fn a_record_page_lost_while_open_is_not_built_upon() {
+    for late in [false, true] {
+        let (mut store, mut disk) = created();
+        save(&mut store, &mut disk, 0, 0, b"first").unwrap();
+        let before = disk.durable.clone();
+        save(&mut store, &mut disk, 0, 1, b"second").unwrap();
+        let at = place_now(&store, 0);
+        // Document 1 has its record on the same page.
+        let result = if late {
+            let mut upload = store.begin(&mut disk, &[], 1, 0, b"a", 3).unwrap();
+            store.append(&mut disk, &mut upload, b"new").unwrap();
+            lose(&mut disk, &before, at);
+            store.commit(&mut disk, upload, 9)
+        } else {
+            lose(&mut disk, &before, at);
+            save(&mut store, &mut disk, 1, 0, b"new")
+        };
+        assert_eq!(result, Err(Status::Corrupt));
+        assert_eq!(store.health(), Health::Damaged);
+        let mut store = open(&mut disk);
+        assert_eq!(store.health(), Health::Damaged);
+        let (record, recovered) = store.record(&mut disk, 0).unwrap();
+        assert_eq!((record.revision, recovered), (1, true));
+    }
+}
+
+#[test]
+fn an_upload_ends_at_its_first_error() {
+    let (mut store, mut disk) = created();
+    save(&mut store, &mut disk, 0, 0, b"first").unwrap();
+    let mut upload = store.begin(&mut disk, &[], 0, 1, b"a", 3).unwrap();
+    disk.refuse_writes = true;
+    let refused = store.append(&mut disk, &mut upload, b"new");
+    assert_eq!(refused, Err(Status::Io));
+    disk.refuse_writes = false;
+    let again = store.append(&mut disk, &mut upload, b"");
+    assert_eq!(again, Err(Status::Io));
+    assert_eq!(store.commit(&mut disk, upload, 9), Err(Status::Io));
+    assert_eq!(versions(&mut store, &mut disk, 0), [b"first".to_vec()]);
+    assert_eq!(save(&mut store, &mut disk, 0, 1, b"new"), Ok(2));
+}
+
+#[test]
+fn a_failed_flush_ends_every_running_upload() {
+    let (mut store, mut disk) = created();
+    save(&mut store, &mut disk, 0, 0, b"first").unwrap();
+    let mut one = store.begin(&mut disk, &[], 0, 1, b"a", 3).unwrap();
+    store.append(&mut disk, &mut one, b"new").unwrap();
+    let mut two = store.begin(&mut disk, &[&one], 32, 0, b"b", 3).unwrap();
+    store.append(&mut disk, &mut two, b"two").unwrap();
+    // The writes of two pages, then the flush. The drive drops all that it held.
+    disk.cut = Some(disk.changes + 16);
+    assert_eq!(store.commit(&mut disk, two, 9), Err(Status::Io));
+    assert!(disk.off);
+    (disk.off, disk.cut) = (false, None);
+    disk.pending.clear();
+    assert_eq!(store.commit(&mut disk, one, 10), Err(Status::Io));
+    assert_eq!(versions(&mut store, &mut disk, 0), [b"first".to_vec()]);
+    assert_eq!(save(&mut store, &mut disk, 0, 1, b"new"), Ok(2));
+    let mut store = open(&mut disk);
+    assert_eq!(store.health(), Health::Good);
+    assert_eq!(versions(&mut store, &mut disk, 0)[0], b"new");
+}
+
+#[test]
+fn a_volume_made_over_an_older_one_is_the_only_one() {
+    for saves in 0..4 {
+        let (mut store, mut disk) = created();
+        for revision in 0..saves {
+            save(&mut store, &mut disk, 0, revision, b"private").unwrap();
+        }
+        let action = |disk: &mut Sparse| {
+            let _ = Store::create(disk, SMALL, [8; 16]);
+        };
+        let mut new = 0;
+        cuts(&disk, action, |image| {
+            // Before the first flush the older one may still open, read-only or whole.
+            let mut disk = Sparse::of(image);
+            if let Ok(mut store) = Store::open(&mut disk, SMALL, false) {
+                if store.table().root.volume == [8; 16] {
+                    new += 1;
+                    assert_eq!(store.health(), Health::Good);
+                    assert!(!store.record(&mut disk, 0).unwrap().0.present);
+                }
+            }
+        });
+        assert!(new > 0);
+        Store::create(&mut disk, SMALL, [8; 16]).unwrap();
+        let mut store = open(&mut disk);
+        assert_eq!(store.table().root.volume, [8; 16]);
+        assert_eq!(store.health(), Health::Good);
+        assert_eq!(save(&mut store, &mut disk, 0, 0, b"first"), Ok(1));
+        assert_eq!(versions(&mut store, &mut disk, 0), [b"first".to_vec()]);
+    }
+}
+
+#[test]
+fn a_damaged_oldest_version_does_not_stop_the_next_save() {
+    let (mut store, mut disk) = created();
+    for revision in 0..3 {
+        save(&mut store, &mut disk, 0, revision, b"text").unwrap();
+    }
+    let old = store.record(&mut disk, 0).unwrap().0.history[1];
+    disk.durable
+        .insert(store.layout().block(old.top), [9; SECTOR]);
+    assert_eq!(save(&mut store, &mut disk, 0, 3, b"new"), Ok(4));
+    assert_eq!(open(&mut disk).health(), Health::Good);
+    assert_eq!(versions(&mut store, &mut disk, 0)[0], b"new");
+}
+
+#[test]
+fn a_document_beyond_the_next_record_page_is_refused_at_once() {
+    let (mut store, mut disk) = created();
+    let far = store.layout().documents - 1;
+    let refused = store.begin(&mut disk, &[], far, 0, b"a", 3);
+    assert_eq!(refused.err(), Some(Status::Range));
+}

@@ -6,9 +6,12 @@
 //! volume that needs a repair is only read.
 use crate::page::{
     self, block_sum, depth, in_use, map_end, map_entry, mark, put_map_entry, record_at, seal,
-    Block, Change, Found, Kind, Layout, Record, Version, Volume, BLOCKS_PER_PAGE, ENTRIES, RECORD,
+    Block, Change, Found, Kind, Layout, Record, Version, Volume, BLOCKS_PER_PAGE, COMMIT_PAGES,
+    ENTRIES, RECORD,
 };
-use crate::table::{recover_or_unclaimed, Next, Recovered, Table, VERSION_V7};
+use crate::table::{
+    address, copy_sectors, recover_or_unclaimed, Next, Recovered, Table, VERSION_V7,
+};
 use crate::{
     checksum_update, valid_name, Disk, Status, CHUNK, FNV_OFFSET, HISTORY, NAME, PER_DOMAIN, SECTOR,
 };
@@ -57,7 +60,8 @@ impl Blocks {
     }
 }
 
-/// A save that is being received. Dropping it leaves nothing on the volume.
+/// A save that is being received, for the store that began it. Dropping it leaves nothing
+/// on the volume.
 pub struct Upload {
     document: u32,
     expected: u64,
@@ -73,7 +77,11 @@ pub struct Upload {
     maps: [Block; 2],
     filled: [usize; 2],
     top: (u32, u64),
+    /// `Store::losses` when it began, or `BROKEN` after an append that failed.
+    losses: u64,
 }
+
+const BROKEN: u64 = u64::MAX;
 
 impl Upload {
     fn take(&mut self) -> Result<u32, Status> {
@@ -89,6 +97,8 @@ pub struct Store {
     health: Health,
     page: Block,
     spare: Block,
+    /// Failed flushes. The drive may have dropped what every running upload wrote.
+    losses: u64,
 }
 
 /// Blocks of a content of `length` bytes with its map blocks.
@@ -101,6 +111,14 @@ fn needed(length: u64) -> usize {
         total += level;
     }
     total
+}
+
+/// The first free map page from `from` on that covers a block of `new` or `dropped`.
+fn next_free(from: u32, new: &Blocks, dropped: &Blocks) -> Option<u32> {
+    let all = new.as_slice().iter().chain(dropped.as_slice());
+    all.map(|b| b / BLOCKS_PER_PAGE)
+        .filter(|p| *p >= from)
+        .min()
 }
 
 fn write_block(disk: &mut impl Disk, first: u64, block: &Block) -> Result<(), Status> {
@@ -123,10 +141,18 @@ impl Store {
             health: Health::Good,
             page: [0; CHUNK],
             spare: [0; CHUNK],
+            losses: 0,
         };
         store.table.format = VERSION_V7;
         store.table.root.volume = volume;
         store.table.root.sectors = sectors;
+        // Both roots of an older volume would win from the first one of this volume.
+        for slot in 0..2 {
+            for index in 0..copy_sectors(VERSION_V7) {
+                disk.write(address(slot, index), &[0; SECTOR])?;
+            }
+        }
+        store.flush(disk)?;
         // The records up to the first new document, and one free map page.
         let mut change = Change::new(&store.table.root);
         for page in 0..=record_at(FIRST_NEW).0 {
@@ -149,6 +175,7 @@ impl Store {
             health: Health::Good,
             page: [0; CHUNK],
             spare: [0; CHUNK],
+            losses: 0,
         };
         match recover_or_unclaimed(disk, &mut store.table, sectors, &mut store.page)? {
             Recovered::Mounted(_) if store.table.format == VERSION_V7 => {}
@@ -165,7 +192,7 @@ impl Store {
             store.scan(disk, false)?;
         } else {
             // What the last session wrote must be durable before it is built upon.
-            disk.flush()?;
+            store.flush(disk)?;
             if store.scan(disk, true).is_err() {
                 store.health = Health::Unclean;
             }
@@ -196,6 +223,36 @@ impl Store {
         )
     }
 
+    fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
+        disk.flush().inspect_err(|_| self.losses += 1)
+    }
+
+    /// Load a page on the way to a write. A page that came from its other place is the last
+    /// good copy, and the write would go over it: the volume becomes read-only instead.
+    fn current(&mut self, disk: &mut impl Disk, number: u32) -> Result<(), Status> {
+        match self.load(disk, number) {
+            Ok(Found::Current) => Ok(()),
+            Ok(Found::CurrentUnclean) => {
+                self.health = Health::Unclean;
+                self.make_invalid(disk, number)?;
+                self.flush(disk)?;
+                self.health = Health::Good;
+                Ok(())
+            }
+            Ok(Found::Recovered) | Err(Status::Corrupt) => {
+                self.health = Health::Damaged;
+                Err(Status::Corrupt)
+            }
+            Err(status) => Err(status),
+        }
+    }
+
+    /// Overwrite the place of a page that is not in use.
+    fn make_invalid(&self, disk: &mut impl Disk, number: u32) -> Result<(), Status> {
+        let other = !self.table.root.second(number);
+        disk.write(self.layout.sector(number, other), &[0; SECTOR])
+    }
+
     /// Read both places of every used page and set the health. With `clean`, places that
     /// need it are made invalid and flushed; `Good` then means that a commit may begin.
     fn scan(&mut self, disk: &mut impl Disk, clean: bool) -> Result<(), Status> {
@@ -208,8 +265,7 @@ impl Store {
                 Ok(Found::CurrentUnclean) => {
                     unclean = true;
                     if clean {
-                        let other = !self.table.root.second(number);
-                        disk.write(self.layout.sector(number, other), &[0; SECTOR])?;
+                        self.make_invalid(disk, number)?;
                     }
                 }
                 Ok(Found::Recovered) | Err(Status::Corrupt) => damaged = true,
@@ -217,7 +273,7 @@ impl Store {
             }
         }
         if unclean && clean {
-            disk.flush()?;
+            self.flush(disk)?;
         }
         self.health = if damaged {
             Health::Damaged
@@ -339,7 +395,12 @@ impl Store {
             return Err(Status::Range);
         }
         self.ready(disk)?;
-        if self.record(disk, document)?.0.revision != expected {
+        // Only the page after the last used one can be new.
+        if record_at(document).0 > self.table.root.records {
+            return Err(Status::Range);
+        }
+        let record = self.record_to_change(disk, document)?;
+        if record.revision != expected {
             return Err(Status::Stale);
         }
         let mut upload = Upload {
@@ -356,6 +417,7 @@ impl Store {
             maps: [[0; CHUNK]; 2],
             filled: [0; 2],
             top: (0, 0),
+            losses: self.losses,
         };
         upload.name[..name.len()].copy_from_slice(name);
         upload.maps.iter_mut().for_each(page::empty_map);
@@ -380,21 +442,65 @@ impl Store {
             }
             free += 1;
         }
+        // One commit writes the record page and this many free map pages.
+        let dropped = self.dropped(disk, &record)?;
+        let (mut from, mut pages) = (0, 1);
+        while let Some(free) = next_free(from, &upload.blocks, &dropped) {
+            (from, pages) = (free + 1, pages + 1);
+        }
+        if pages > COMMIT_PAGES {
+            return Err(Status::Full);
+        }
         Ok(upload)
+    }
+
+    /// The record of `document`, from a page that may be written again.
+    fn record_to_change(&mut self, disk: &mut impl Disk, document: u32) -> Result<Record, Status> {
+        let page = record_at(document).0;
+        if page < self.table.root.records {
+            self.current(disk, page)?;
+        }
+        Ok(self.record(disk, document)?.0)
+    }
+
+    /// The blocks of the version that the next save of `record` drops.
+    fn dropped(&mut self, disk: &mut impl Disk, record: &Record) -> Result<Blocks, Status> {
+        if !record.present || record.history_count < HISTORY {
+            return Ok(Blocks::NONE);
+        }
+        match self.blocks_of(disk, &record.history[HISTORY - 1]) {
+            // shortcut: the blocks of a damaged old version stay in use, until the repair
+            // commit counts them again. Refusing would stop every later save.
+            Err(Status::Corrupt) => Ok(Blocks::NONE),
+            blocks => blocks,
+        }
     }
 
     /// Load free map page `free` into `page`; one that was never used is all free.
     fn free_page(&mut self, disk: &mut impl Disk, free: u32) -> Result<(), Status> {
         if free < self.table.root.free {
-            self.load(disk, self.layout.record_pages() + free)?;
+            self.current(disk, self.layout.record_pages() + free)?;
         } else {
             self.page = [0; CHUNK];
         }
         Ok(())
     }
 
-    /// Add the next bytes of the content.
+    /// Add the next bytes of the content. After an error the upload is of no use.
     pub fn append(
+        &mut self,
+        disk: &mut impl Disk,
+        upload: &mut Upload,
+        bytes: &[u8],
+    ) -> Result<(), Status> {
+        if upload.losses != self.losses {
+            return Err(Status::Io);
+        }
+        self.receive(disk, upload, bytes)
+            .inspect_err(|_| upload.losses = BROKEN)
+    }
+
+    fn receive(
         &mut self,
         disk: &mut impl Disk,
         upload: &mut Upload,
@@ -457,16 +563,22 @@ impl Store {
             return Err(Status::Range);
         }
         self.ready(disk)?;
-        let mut record = self.record(disk, upload.document)?.0;
+        let mut record = self.record_to_change(disk, upload.document)?;
         if record.revision != upload.expected {
             return Err(Status::Stale);
         }
         let clock = self.table.clocks[0].checked_add(1).ok_or(Status::Full)?;
-        let dropped = if record.present && record.history_count == HISTORY {
-            self.blocks_of(disk, &record.history[HISTORY - 1])?
-        } else {
-            Blocks::NONE
-        };
+        let dropped = self.dropped(disk, &record)?;
+        // Every page that this commit writes again is good, before the first write.
+        let mut from = 0;
+        while let Some(free) = next_free(from, &upload.blocks, &dropped) {
+            self.free_page(disk, free)?;
+            from = free + 1;
+        }
+        // Also after a flush that failed just now.
+        if upload.losses != self.losses {
+            return Err(Status::Io);
+        }
         if record.present {
             record.history.rotate_right(1);
             record.history[0] = record.current;
@@ -518,6 +630,7 @@ impl Store {
             self.scan(disk, true)?;
         }
         match self.health {
+            Health::Good if self.table.generation == u64::MAX => Err(Status::Full),
             Health::Good => Ok(()),
             Health::Uncertain => Err(Status::Unknown),
             _ => Err(Status::Corrupt),
@@ -532,14 +645,13 @@ impl Store {
         record: &Record,
     ) -> Result<(), Status> {
         let (page, range) = record_at(document);
-        // Only the page after the last used one can be new.
         if page > self.table.root.records {
             return Err(Status::Range);
         }
         if page == self.table.root.records {
             self.page = [0; CHUNK];
         } else {
-            self.load(disk, page)?;
+            self.current(disk, page)?;
         }
         debug_assert!(range.len() == RECORD);
         record.encode(&mut self.page[range]);
@@ -555,13 +667,7 @@ impl Store {
         dropped: &Blocks,
     ) -> Result<(), Status> {
         let mut from = 0;
-        loop {
-            let all = new.as_slice().iter().chain(dropped.as_slice());
-            let next = all
-                .map(|b| b / BLOCKS_PER_PAGE)
-                .filter(|p| *p >= from)
-                .min();
-            let Some(free) = next else { return Ok(()) };
+        while let Some(free) = next_free(from, new, dropped) {
             self.free_page(disk, free)?;
             for (blocks, used) in [(new, true), (dropped, false)] {
                 for block in blocks.as_slice() {
@@ -578,6 +684,7 @@ impl Store {
             self.write_page(disk, change, self.layout.record_pages() + free)?;
             from = free + 1;
         }
+        Ok(())
     }
 
     /// Write `page` to the place that is not in use.
@@ -598,7 +705,7 @@ impl Store {
             for place in [false, true] {
                 disk.write(self.layout.sector(number, place), &[0; SECTOR])?;
             }
-            disk.flush()?;
+            self.flush(disk)?;
             let end = match kind {
                 Kind::Records => (&mut change.records, number + 1),
                 Kind::Free => (&mut change.free, number + 1 - self.layout.record_pages()),
@@ -615,7 +722,7 @@ impl Store {
         change: &Change,
         request_id: u64,
     ) -> Result<(), Status> {
-        if let Err(status) = disk.flush() {
+        if let Err(status) = self.flush(disk) {
             self.health = Health::Unclean;
             return Err(status);
         }
@@ -643,6 +750,7 @@ impl Store {
                 Err(status)
             }
             Err(None) => {
+                self.losses += 1;
                 self.health = Health::Uncertain;
                 Err(Status::Unknown)
             }
