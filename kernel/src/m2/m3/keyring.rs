@@ -1624,6 +1624,14 @@ pub(super) fn broker_summary() -> (u64, u64, bool) {
     )
 }
 
+/// Whether the machine can stop: no request waits or holds an answer, and no reset
+/// runs. An absent or failed device is no reason to stay on. After a reset without an
+/// acknowledgement it may still write, but only to its own pages, which stay reserved.
+pub(super) fn broker_at_rest() -> bool {
+    let r = runtime();
+    r.pending.is_none() && r.completed.is_none() && !r.resetting
+}
+
 /// TEST only, for the fault injection: whether this process owns the pending request.
 #[cfg(feature = "test-window-session-net-recovery")]
 pub(super) fn entropy_pending(pid: u64) -> bool {
