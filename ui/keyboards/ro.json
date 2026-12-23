@@ -32,5 +32,8 @@
   },
   "quotes": "„”«»",
   "currency": "lei",
-  "decimal": ","
+  "decimal": ",",
+  "also_used": [
+    "SR 13392"
+  ]
 }

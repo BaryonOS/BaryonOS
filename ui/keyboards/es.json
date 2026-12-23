@@ -30,7 +30,8 @@
   "upper": {
     "ß": "ẞ"
   },
-  "quotes": "“”‘’",
+  "quotes": "«»“”",
   "currency": "€",
-  "decimal": ","
+  "decimal": ",",
+  "other_keys": "ç"
 }

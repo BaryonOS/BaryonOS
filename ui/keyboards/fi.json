@@ -1,7 +1,7 @@
 {
   "format": 1,
   "locale": "fi",
-  "name": "suomi",
+  "name": "Suomi",
   "source": "SFS 5966; xkeyboard-config 2.46, fi",
   "rows": [
     "qwertyuiopå",
@@ -30,7 +30,7 @@
   "upper": {
     "ß": "ẞ"
   },
-  "quotes": "”’",
+  "quotes": "””’’",
   "currency": "€",
   "decimal": ","
 }

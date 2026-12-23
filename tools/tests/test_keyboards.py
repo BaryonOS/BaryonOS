@@ -33,6 +33,7 @@ class KeyboardTests(unittest.TestCase):
                 self.assertEqual(len(keys), len(set(keys)))
                 self.assertEqual(keys, keys.lower())
                 self.assertLessEqual(max(map(len, board["rows"])), 12)
+                self.assertEqual(len(board["quotes"]), 4)
                 self.assertLessEqual(set(board["hold"]), set(keys))
                 for held in board["hold"].values():
                     self.assertLessEqual(len(held), 12)

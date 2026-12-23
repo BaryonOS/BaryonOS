@@ -11,13 +11,14 @@ No program reads them yet.
 | `rows` | The three letter rows in their usual order, in lower case |
 | `hold` | The letters behind a held key: first those of the language, most used first, then other letters used in the European Union |
 | `upper` | Capitals that differ from the default Unicode mapping |
-| `quotes` | Quotation marks, outer pair first |
+| `quotes` | Four quotation marks: the outer pair, then the inner pair |
 | `currency`, `decimal` | The first currency sign and the decimal sign |
 | `latin` | The layout for addresses and passwords, where the letters are not Latin |
 | `number_keys` | The top row of a connected keyboard without Shift, where it differs from the digits or holds letters |
+| `other_keys` | Letters with a key of their own on a connected keyboard that `rows` leaves out |
 | `also_used` | Other layouts in common use in the language |
 
-Every letter of a language is on a key or behind a held key. A letter with an
+Every letter used in the interface texts of a language is on a key or behind a held key. A letter with an
 accent that has its own key is also behind the held key of its base letter.
 `tools/tests/test_keyboards.py` checks this, and that the letter sets in
 `ui/graphics/assets` can draw every character.
@@ -28,7 +29,8 @@ texts of this repository and of Autoference, which is a small sample.
 ## Sources
 
 The places of the letters are facts read from xkeyboard-config 2.46; no file of
-that project is included. The letters of each language, the quotation marks and the
-decimal signs come from the Unicode CLDR data in ICU 78, copyright 1991-2022
+that project is included. Dutch, French and Spanish quotation marks follow national
+custom. The other quotation marks, the letters of each language and the decimal
+signs come from the Unicode CLDR data in ICU 78, copyright 1991-2022
 Unicode, Inc., under the Unicode License
 (<https://www.unicode.org/license.txt>).

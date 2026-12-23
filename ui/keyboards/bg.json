@@ -8,12 +8,15 @@
     "ьяаожгтнвмч",
     "юйъфхпрлб"
   ],
-  "hold": {},
+  "hold": {
+    "и": "ѝ"
+  },
   "upper": {},
-  "quotes": "„“",
+  "quotes": "„“„“",
   "currency": "€",
   "decimal": ",",
   "latin": "en",
+  "other_keys": "ѝэ",
   "also_used": [
     "phonetic"
   ]

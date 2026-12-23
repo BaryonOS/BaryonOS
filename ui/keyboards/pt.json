@@ -32,5 +32,6 @@
   },
   "quotes": "«»“”",
   "currency": "€",
-  "decimal": ","
+  "decimal": ",",
+  "other_keys": "º"
 }

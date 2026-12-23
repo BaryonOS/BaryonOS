@@ -30,7 +30,7 @@
   "upper": {
     "ß": "ẞ"
   },
-  "quotes": "”’",
+  "quotes": "””’’",
   "currency": "kr",
   "decimal": ","
 }
