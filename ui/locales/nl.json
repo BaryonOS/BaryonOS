@@ -1374,9 +1374,9 @@
    "status": "ai-verified"
   },
   "size_window": {
-   "text": "Grootte · Alt+F8",
+   "text": "Alt+F8 · Grootte",
    "source": "962f5f07",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "resume_work": {
    "text": "OPEN VENSTERS",
@@ -1746,57 +1746,57 @@
   "recovery_key": {
    "text": "Je herstelsleutel",
    "source": "d419d274",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_key_why": {
-   "text": "Hij opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.",
+   "text": "Opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.",
    "source": "cb375501",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_key_once": {
    "text": "Niemand kan je deze sleutel nog eens laten zien.",
    "source": "cdc0d074",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_making": {
    "text": "Je herstelsleutel wordt gemaakt",
    "source": "9acfdeb9",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_copy": {
    "text": "Typ je herstelsleutel over",
    "source": "3bfe252e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_copy_why": {
    "text": "Typ hem over van je papier. Dan weet je dat je hem later kunt lezen.",
    "source": "8068d6de",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_wrong_prefix": {
    "text": "Groep ",
    "source": "1ca0f75f",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_wrong_suffix": {
    "text": " klopt nog niet. Vergelijk hem met je papier.",
    "source": "f2d8e3cc",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "recovery_no_u": {
    "text": "In de sleutel staat geen letter U. Misschien is het een V.",
    "source": "44d35d08",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "accounts_unread": {
    "text": "De accounts op deze computer konden niet worden gelezen.",
    "source": "4a81a40e",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "read_again": {
    "text": "Opnieuw lezen",
    "source": "d8cb92fa",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "setup_next": {
    "text": "Volgende",
@@ -1936,12 +1936,12 @@
   "size_hint": {
    "text": "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug",
    "source": "c3c5db6b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "size_hint_short": {
    "text": "Grootte · Enter bewaren · Esc terug",
    "source": "d3024bfe",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "quantum_run": {
    "text": "Lokale quantumsimulatie starten",
@@ -2894,9 +2894,9 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.",
-   "source": "8d91b857",
-   "status": "ai-verified"
+   "text": "Het is niet zeker wat er nu op deze schijf staat. Sluit af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start dan opnieuw vanaf de installatieschijf.",
+   "source": "b50756ba",
+   "status": "machine-translated"
   },
   "ins_try_again": {
    "text": "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.",
@@ -2908,10 +2908,15 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.",
-   "source": "d98b5938",
-   "status": "ai-verified"
+  "ins_shutting_down": {
+   "text": "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.",
+   "source": "a75159a7",
+   "status": "machine-translated"
+  },
+  "ins_no_shutdown": {
+   "text": "De computer is niet afgesloten. Probeer het opnieuw.",
+   "source": "b2d1d352",
+   "status": "machine-translated"
   },
   "ins_complete": {
    "text": "Baryon OS is geïnstalleerd",
@@ -2919,9 +2924,9 @@
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Haal de installatieschijf eruit. Start daarna opnieuw op.",
-   "source": "1b3fde9b",
-   "status": "ai-verified"
+   "text": "Sluit af. Haal daarna de installatieschijf eruit en zet de computer aan.",
+   "source": "5f1ffc13",
+   "status": "machine-translated"
   },
   "ins_why_medium": {
    "text": "Baryon OS start nu vanaf deze schijf.",

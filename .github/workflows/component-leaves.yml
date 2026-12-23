@@ -37,6 +37,7 @@ jobs:
     outputs:
       narrowed: ${{ steps.jobs.outputs.narrowed }}
       run-component-quality: ${{ steps.jobs.outputs.run-component-quality }}
+      run-nvme-qemu: ${{ steps.jobs.outputs.run-nvme-qemu }}
       matrix-component-quality: ${{ steps.jobs.outputs.matrix-component-quality }}
     steps:
       - name: Checkout
@@ -136,3 +137,25 @@ jobs:
           for manifest in $SCALAR_MANIFEST; do
             cargo "+$RUST_TOOLCHAIN" build --locked --release --lib --target x86_64-unknown-none --manifest-path "$manifest"
           done
+
+  nvme-qemu:
+    # The ignored tests of drivers/nvme against the NVMe controller of QEMU. The processor of
+    # the machine never runs, so no loader or kernel is built.
+    name: nvme-qemu
+    needs: select
+    if: ${{ needs.select.outputs.run-nvme-qemu == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.100.0 --profile minimal
+      - name: Pinned QEMU
+        uses: ./.github/actions/setup-qemu
+      - name: Driver tests on emulated disks (no kernel)
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/component-leaves/nvme-qemu
+        run: cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored

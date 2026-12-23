@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Storlek · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "ÖPPNA FÖNSTER",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "Din återställningsnyckel",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Öppnar dina filer om du glömmer lösenordet. Skriv nyckeln på papper.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Ingen kan visa dig den här nyckeln igen.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Din återställningsnyckel skapas",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Ange din återställningsnyckel",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Skriv av den från ditt papper. Då vet du att du kan läsa den senare.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Grupp ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " stämmer inte än. Jämför den med ditt papper.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "Nyckeln har ingen bokstav U. Det kan vara ett V.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "Kontona på den här datorn kunde inte läsas.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Läs igen",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Nästa",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Flytta · Enter behåller · Esc avbryter",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Storlek · Pilar 16 px · Shift+pilar 1 px · Enter behåller · Esc avbryter",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Storlek · Enter behåller · Esc avbryter",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2831,11 +2901,6 @@
   "ins_no_restart": {
    "text": "Omstarten började inte. Försök igen.",
    "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Det är inte säkert att Baryon OS är komplett på den här disken. Ta ut installationsdisken och starta om för att se.",
-   "source": "d98b5938",
    "status": "ai-verified"
   },
   "ins_complete": {

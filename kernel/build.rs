@@ -43,6 +43,7 @@ fn main() {
         }
     }
     for name in [
+        "NOS_LANGUAGE_FILE",
         "NOS_WINDOW_INIT_ELF",
         "NOS_WINDOW_COMPOSITOR_ELF",
         "NOS_WINDOW_ASSIST_ELF",

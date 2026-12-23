@@ -385,6 +385,9 @@ fn run() -> ! {
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(1))).unwrap_or_else(|_| fail(1));
     let words = core::array::from_fn(|i| support::word(i as u64 * 8));
     let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
+    support::open_language_file(|file| {
+        nieuw_os_graphics::text::labels::open_languages(file).is_ok()
+    });
     #[cfg(feature = "assist-broker")]
     if let Some(link) = boot.assist {
         check_assist(link, &boot);
@@ -1108,7 +1111,7 @@ fn run() -> ! {
                     boot.registry,
                     Some(Message::Install(consent.plan().target().identity)),
                 ),
-                Some(Wish::Restart) | None => (link.send, None),
+                Some(Wish::Restart | Wish::Shutdown) | None => (link.send, None),
             };
             if let Some(message) = message {
                 let message =
@@ -1144,6 +1147,16 @@ fn run() -> ! {
         let now = tick();
         if !damage.has_pending() {
             scene.question_painted(now);
+            if scene.shell.shuts_down(installer_drawn.0)
+                && scene
+                    .prepare_session_stop(support::word(936))
+                    .unwrap_or_else(|_| fail(17))
+            {
+                send(
+                    boot.registry,
+                    &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
+                );
+            }
         }
         lock_if_idle!(now);
         for index in 0..scene.active_count() {

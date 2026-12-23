@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Dydis · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "ATVERTI LANGAI",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "Jūsų atkūrimo raktas",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Juo atversite failus, jei pamiršite slaptažodį. Užrašykite raktą popieriuje.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Niekas negalės jums dar kartą parodyti šio rakto.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Kuriamas jūsų atkūrimo raktas",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Įveskite savo atkūrimo raktą",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Įveskite jį iš savo popieriaus. Taip žinosite, kad jį perskaitysite ir vėliau.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Grupė ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " dar neteisinga. Palyginkite ją su savo popieriumi.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "Rakte nėra raidės U. Galbūt tai V.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "Nepavyko perskaityti šio kompiuterio paskyrų.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Skaityti dar kartą",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Toliau",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Perkėlimas · Enter: palikti · Esc: atšaukti",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Dydis · Rodyklės 16 px · Shift+rodyklės 1 px · Enter: palikti · Esc: atšaukti",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Dydis · Enter: palikti · Esc: atšaukti",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2831,11 +2901,6 @@
   "ins_no_restart": {
    "text": "Paleidimas iš naujo neprasidėjo. Bandykite dar kartą.",
    "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Neaišku, ar „Baryon OS“ šiame diske įrašyta visa. Norėdami sužinoti, išimkite diegimo diską ir paleiskite iš naujo.",
-   "source": "d98b5938",
    "status": "ai-verified"
   },
   "ins_complete": {

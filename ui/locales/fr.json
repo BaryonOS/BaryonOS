@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Taille · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "FENÊTRES OUVERTES",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "Votre clé de récupération",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Mot de passe oublié ? Elle ouvre vos fichiers. Notez-la sur papier.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Personne ne pourra vous montrer cette clé à nouveau.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Création de votre clé de récupération",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Saisissez votre clé de récupération",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Saisissez-la depuis le papier. Vous saurez que vous pouvez la relire.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Le groupe ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " n'est pas encore correct. Comparez-le avec votre papier.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "La clé ne contient pas de lettre U. C'est peut-être un V.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "Les comptes de cet ordinateur n'ont pas pu être lus.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Relire",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Suivant",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Déplacer · Entrée : conserver · Échap : annuler",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Taille · Flèches : 16 px · Maj+flèches : 1 px · Entrée : conserver · Échap : annuler",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Taille · Entrée : conserver · Échap : annuler",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2831,11 +2901,6 @@
   "ins_no_restart": {
    "text": "Le redémarrage n'a pas commencé. Réessayez.",
    "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Il n'est pas certain que Baryon OS soit complet sur ce disque. Retirez le disque d'installation et redémarrez pour le savoir.",
-   "source": "d98b5938",
    "status": "ai-verified"
   },
   "ins_complete": {

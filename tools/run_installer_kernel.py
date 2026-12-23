@@ -34,7 +34,7 @@ MARK = b"INSTALLER-PROBE1".ljust(512, b"\0")
 KNOWN, OTHER = "BARYON-TEST-TARGET", "BARYON-TEST-OTHER"
 LINE = re.compile(rb"^((?:INSTALLER:|TEST:INSTALLER_(?!GRANT)|DISK:).*?)\r?$", re.M)
 # The kernel stops here, or a check of init failed.
-FAILURE = re.compile(rb"^(?:WINDOW:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
+FAILURE = re.compile(rb"^(?:WINDOW:FAIL|LANGUAGE_FILE:FAIL|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
 SECTORS = SIZE // 512
 # The driver itself refuses to write the medium, which is attached writable.
 START = ["DISK:CAPTURED", "TEST:INSTALLER_MEDIUM_READ_ONLY", "INSTALLER:START"]

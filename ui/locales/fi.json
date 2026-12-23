@@ -104,12 +104,12 @@
    "status": "ai-verified"
   },
   "undo": {
-   "text": "Kumoa · Ctrl+Z",
+   "text": "Ctrl+Z: kumoa",
    "source": "f616ab4d",
    "status": "ai-verified"
   },
   "redo": {
-   "text": "Tee uudelleen · Ctrl+Y",
+   "text": "Ctrl+Y: uudelleen",
    "source": "fab8f424",
    "status": "ai-verified"
   },
@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Koko · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "AVOIMET IKKUNAT",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "Palautusavaimesi",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Se avaa tiedostosi, jos unohdat salasanasi. Kirjoita avain paperille.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Kukaan ei voi näyttää tätä avainta sinulle uudelleen.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Palautusavaintasi luodaan",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Näppäile palautusavaimesi",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Näppäile se paperiltasi. Silloin tiedät, että voit lukea sen myöhemmin.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Ryhmä ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " ei ole vielä oikein. Vertaa sitä paperiisi.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "Avaimessa ei ole U-kirjainta. Se voi olla V.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "Tämän tietokoneen tilejä ei voitu lukea.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Lue uudelleen",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Seuraava",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Siirrä · Enter säilyttää · Esc peruuttaa",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Koko · Nuolet 16 px · Vaihto+nuolet 1 px · Enter säilyttää · Esc peruuttaa",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Koko · Enter säilyttää · Esc peruuttaa",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2831,11 +2901,6 @@
   "ins_no_restart": {
    "text": "Uudelleenkäynnistys ei alkanut. Yritä uudelleen.",
    "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Ei ole varmaa, onko Baryon OS kokonaan tällä levyllä. Irrota asennuslevy ja käynnistä uudelleen, niin näet sen.",
-   "source": "d98b5938",
    "status": "ai-verified"
   },
   "ins_complete": {

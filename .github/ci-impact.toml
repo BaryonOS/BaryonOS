@@ -14,7 +14,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 51
+revision = 52
 
 [policy]
 mode = "select"
@@ -157,6 +157,13 @@ crate = "sdk/examples/calculator"
 when = "always"
 inputs = ["ui/native/src/design.rs", "ui/prototype/tokens.css"]
 evidence = ["sdk/examples/calculator/src/render.rs:9", "ui/native/src/design.rs:3"]
+
+[[crate_escape]]
+crate = "ui/graphics"
+# The test packs the language file with the real tool, which reads all of ui/locales.
+when = "root"
+inputs = ["tools/language_resource.py", "ui/locales/**"]
+evidence = ["ui/graphics/tests/language_file.rs:22"]
 
 [[crate_escape]]
 crate = "sdk/examples/tls-principal"
@@ -644,6 +651,19 @@ cargo = ["crates/background-job-core/Cargo.toml", "crates/firmware-descriptor-co
 inputs = ["services/pdf-render/**"]
 evidence = []
 
+[[workflow.job]]
+# The ignored tests of drivers/nvme on emulated disks; no loader or kernel is built.
+id = "nvme-qemu"
+needs = ["select"]
+condition = "${{ needs.select.outputs.run-nvme-qemu == 'true' }}"
+name = "nvme-qemu"
+class = "rwa"
+activation = "automatic"
+timeout_minutes = 15
+cargo = ["drivers/nvme/Cargo.toml"]
+inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
+evidence = []
+
 [[workflow]]
 path = ".github/workflows/copilot-setup-steps.yml"
 owner = "ci-owner"
@@ -665,7 +685,7 @@ owner = "ci-owner"
 granularity = "job"
 events = ["workflow_dispatch", "schedule", "push"]
 obligation = [{ cite = "docs/decisions/ADR-CI-EMULATORS-20261223.md", anchor = "keeps the result in the Actions cache" }]
-trigger.push = { branches = ["main"], paths = [".github/workflows/emulators.yml", ".github/actions/setup-python/action.yml", "tools/ci/build_emulators.sh", "tools/ci/emulators/**"] }
+trigger.push = { branches = ["main"], paths = [".github/workflows/emulators.yml", ".github/actions/setup-python/action.yml", "tools/ci/build_emulators.sh", "tools/ci/emulators/**", "tools/ci/fetch_firmware.sh"] }
 
 [[workflow.job]]
 id = "build"
@@ -1441,6 +1461,17 @@ condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || 
 timeout_minutes = 60
 input_sets = ["native"]
 evidence = ["native-window-session-native-scale2-kvm-evidence"]
+
+[[workflow.job]]
+# Protected files in Files (#1539), beside the packaging that it would delay.
+id = "window-files-projects"
+class = "rwa"
+activation = "automatic"
+needs = ["merge-group-gate"]
+condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
+timeout_minutes = 45
+input_sets = ["native"]
+evidence = ["native-window-session-projects-files-evidence"]
 
 [[workflow.job]]
 id = "readonly-compile"

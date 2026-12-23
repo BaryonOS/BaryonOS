@@ -334,7 +334,7 @@ fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
 
-const NOTICE: usize = 192;
+pub const NOTICE: usize = 192;
 // A warning that was cut off would not be recognised, and the user could not shut down.
 const _: () = {
     let mut at = 0;
@@ -839,6 +839,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// What the person asked for and nobody carried out yet.
     pub fn wish(&mut self) -> &mut Option<install::Request> {
         &mut self.wish
+    }
+    /// Whether to shut down now. The last picture stays when the computer cannot turn itself
+    /// off, so the request waits until this state of the installer is on the screen.
+    pub fn shuts_down(&mut self, drawn: (u64, u64)) -> bool {
+        self.installer().is_some_and(|i| i.generation() == drawn)
+            && (self.wish)
+                .take_if(|wish| matches!(wish, install::Request::Shutdown))
+                .is_some()
     }
     /// Every key and press stays here, so that no shortcut breaks the work off.
     fn wished(&mut self, request: Option<install::Request>) -> Effect {
@@ -7201,34 +7209,5 @@ mod profile_input_tests {
             720,
             1,
         );
-    }
-
-    #[test]
-    fn sign_in_texts_fit_the_notice_line_in_every_language() {
-        let small = Font::new(Size::Small, Weight::Regular, false);
-        for l in labels::LANGUAGES {
-            for text in [
-                l.sign_in_paused,
-                l.sign_in_ready,
-                l.sign_in_failed,
-                l.sign_in_no_chip,
-                l.sign_in_chip_removed,
-                l.password_length,
-                l.storage_unconfirmed,
-                l.recovery_making,
-                l.recovery_no_u,
-                l.accounts_unread,
-                &std::format!("{}8{}", l.recovery_wrong_prefix, l.recovery_wrong_suffix),
-            ] {
-                assert!(
-                    text.len() <= NOTICE && small.measure(text) <= 544 - 56,
-                    "{text}"
-                );
-            }
-            let body = Font::new(Size::Body, Weight::Regular, false);
-            for text in [l.recovery_key_why, l.recovery_key_once, l.recovery_copy_why] {
-                assert!(body.measure(text) <= 568 - 56, "{text}");
-            }
-        }
     }
 }

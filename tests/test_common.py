@@ -51,6 +51,10 @@ class QuantumSourceBinding(unittest.TestCase):
                 self.assertNotEqual(initial, changed_manifest)
                 codec.write_text("pub const VERSION: u16 = 2;\n")
                 self.assertNotEqual(changed_manifest, common.source_hash())
+                changed = common.source_hash()
+                (root / "ui/locales").mkdir(parents=True)
+                (root / "ui/locales/nl.json").write_text("{}", encoding="utf-8")  # Goes into the image as it is.
+                self.assertNotEqual(changed, common.source_hash())
 
 
 class SourceReceipt(unittest.TestCase):

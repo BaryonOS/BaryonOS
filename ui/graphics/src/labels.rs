@@ -1,9 +1,23 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
+use crate::language::{message_list, MessageList, Resource};
+use crate::letters::Fault;
 use core::sync::atomic::{AtomicUsize, Ordering};
+use fill_once::{Fields, FillOnce};
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
+        #[derive(Clone, Copy)]
+        #[repr(C)] // In the order of the file: see `Fields`.
         pub struct Labels { $(pub $key: &'static str,)* }
+        impl Labels {
+            /// The names of the messages, in the order of the language file.
+            pub const LIST: MessageList = message_list(&[$(stringify!($key),)*]);
+        }
+        const COUNT: usize = [$(stringify!($key)),*].len();
+        impl Fields<&'static str, COUNT> for Labels {
+            const EXAMPLE: &'static Self = &ENGLISH;
+            const FIELDS: [&'static &'static str; COUNT] = [$(&Self::EXAMPLE.$key),*];
+        }
         pub const ENGLISH: Labels = Labels { $($key:$en,)* };
         pub const DUTCH: Labels = Labels { $($key:$nl,)* };
     }
@@ -248,7 +262,7 @@ catalog! {
     focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
-    size_window: "Size · Alt+F8", "Grootte · Alt+F8";
+    size_window: "Size · Alt+F8", "Alt+F8 · Grootte";
     resume_work: "OPEN WINDOWS", "OPEN VENSTERS";
     find_window: "Search open windows", "Zoek in open vensters";
     no_matching_window: "No matching windows", "Geen passende vensters";
@@ -552,9 +566,9 @@ catalog! {
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
     ins_incomplete: "Baryon OS is not complete on this drive.", "Baryon OS staat niet compleet op deze schijf.";
     ins_no_files: "No files of yours were on it.", "Er stonden geen bestanden van jou op.";
-    ins_unclear: "It is not certain what is on this drive now. Restart to look again.", "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.";
+    ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.";
     ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
-    ins_take_out: "Take the installation drive out. Then restart.", "Haal de installatieschijf eruit. Start daarna opnieuw op.";
+    ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit af. Haal daarna de installatieschijf eruit en zet de computer aan.";
     ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
     ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.";
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
@@ -584,12 +598,11 @@ catalog! {
     ins_now: "Now", "Nu bezig";
     ins_to_come: "Still to come", "Komt nog";
     ins_too_many: "There are too many drives to show. Take some out and look again.", "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.";
-    ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.";
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
     recovery_key: "Your recovery key", "Je herstelsleutel";
-    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "It opens your files when you forget your password. Write it on paper.";
-    recovery_key_once: "Nobody can show this key to you again.", "Nobody can show this key to you again.";
+    recovery_key_why: "It opens your files when you forget your password. Write it on paper.", "Opent je bestanden als je je wachtwoord vergeet. Schrijf hem op papier.";
+    recovery_key_once: "Nobody can show this key to you again.", "Niemand kan je deze sleutel nog eens laten zien.";
     recovery_making: "Making your recovery key", "Je herstelsleutel wordt gemaakt";
     recovery_copy: "Type your recovery key", "Typ je herstelsleutel over";
     recovery_copy_why: "Type it from your paper. Then you know that you can read it later.", "Typ hem over van je papier. Dan weet je dat je hem later kunt lezen.";
@@ -625,6 +638,8 @@ catalog! {
     ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
     ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
+    ins_shutting_down: "Shutting down. If this screen stays, hold the power button until the computer is off.", "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.";
+    ins_no_shutdown: "The computer did not shut down. Try again.", "De computer is niet afgesloten. Probeer het opnieuw.";
     app_is_busy: "App is busy. Try again.", "De app is bezig. Probeer het opnieuw.";
 }
 
@@ -636,24 +651,82 @@ pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
+/// The language file, and the languages of it that have been used. Their numbers follow
+/// those of `LANGUAGES`.
+static FILE: FillOnce<(Resource<'static>, &'static Read)> = FillOnce::new();
+type Read = [FillOnce<Labels>; 22];
 
-/// Choose the language of every later frame. Without a choice, or with a
-/// language this image does not have, that is the language of the image.
+/// Offer the languages of the language file from now on. On a fault, and without a
+/// file, there are the languages of the image only.
+pub fn open_languages(file: &'static [u8]) -> Result<(), Fault> {
+    // Named only here, so that a program without the file has no room for its languages.
+    static READ: Read = [const { FillOnce::new() }; 22];
+    FILE.set((Resource::parse(file)?, &READ));
+    Ok(())
+}
+
+/// Choose the language of every later frame, and its letters. Without a choice, or
+/// with a language that is missing or damaged, that is the language of the image.
 /// True when the words are now other ones: then draw everything again.
 pub fn set_language(tag: Option<&str>) -> bool {
-    let index = LANGUAGES.iter().position(|l| Some(l.language_tag) == tag);
+    let own = |tag| LANGUAGES.iter().position(|l| l.language_tag == tag);
+    let index = match tag.map(|tag| own(tag).ok_or(tag)) {
+        Some(Err(tag)) => from_file(tag),
+        built_in => {
+            super::draw_built_in();
+            built_in.and_then(Result::ok)
+        }
+    };
     let index = index.unwrap_or(OWN);
     LANGUAGE.swap(index, Ordering::Relaxed) != index
 }
 
+/// The number of a language of the file, after its letters are in use.
+fn from_file(tag: &str) -> Option<usize> {
+    let read = || {
+        let (file, languages) = FILE.get()?;
+        let words = file.words(tag, Labels::LIST).ok()?;
+        let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag == tag);
+        let at = languages.iter().position(known).or_else(|| {
+            let text = |index| words.get(index);
+            languages.iter().position(|place| place.set_fields(text))
+        })?;
+        super::draw_letters(file, words.letters()).ok()?;
+        Some(LANGUAGES.len() + at)
+    };
+    let index = read();
+    if index.is_none() {
+        super::draw_built_in();
+    }
+    index
+}
+
+/// The tags that can be chosen: those of the image and then those of the file.
+pub fn languages() -> impl Iterator<Item = &'static str> {
+    let built_in = LANGUAGES.iter().map(|labels| labels.language_tag);
+    let file = FILE
+        .get()
+        .into_iter()
+        .flat_map(|(file, _)| file.languages());
+    built_in.chain(file.filter(|tag| LANGUAGES.iter().all(|l| l.language_tag != *tag)))
+}
+
 /// The tag after the current one, for a control that steps through them.
 pub fn next_language() -> &'static str {
-    LANGUAGES[(LANGUAGE.load(Ordering::Relaxed) + 1) % LANGUAGES.len()].language_tag
+    let later = languages().skip_while(|tag| *tag != UI.language_tag).nth(1);
+    later.unwrap_or(LANGUAGES[0].language_tag)
 }
 
 impl core::ops::Deref for Current {
     type Target = Labels;
+    /// Not inlined: that would repeat it at every text.
+    #[inline(never)]
     fn deref(&self) -> &Labels {
-        LANGUAGES[LANGUAGE.load(Ordering::Relaxed)]
+        let index = LANGUAGE.load(Ordering::Relaxed);
+        let read = || FILE.get()?.1.get(index - LANGUAGES.len())?.get();
+        match LANGUAGES.get(index) {
+            Some(labels) => labels,
+            None => read().unwrap_or(LANGUAGES[OWN]),
+        }
     }
 }

@@ -1956,7 +1956,7 @@
    "critical": true
   },
   "ins_unclear": {
-   "text": "It is not certain what is on this drive now. Restart to look again.",
+   "text": "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.",
    "context": "After the installation stopped",
    "critical": true
   },
@@ -1968,17 +1968,20 @@
    "text": "The restart did not begin. Try again.",
    "context": "After the installation, when Restart had no effect"
   },
-  "ins_may_start": {
-   "text": "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.",
-   "context": "After the installation stopped during its last writes",
-   "critical": true
+  "ins_shutting_down": {
+   "text": "Shutting down. If this screen stays, hold the power button until the computer is off.",
+   "context": "After the installation, when the person chose Shut down"
+  },
+  "ins_no_shutdown": {
+   "text": "The computer did not shut down. Try again.",
+   "context": "After the installation, when Shut down had no effect"
   },
   "ins_complete": {
    "text": "Baryon OS is installed",
    "context": "Title"
   },
   "ins_take_out": {
-   "text": "Take the installation drive out. Then restart.",
+   "text": "Shut down. Then take the installation drive out and start the computer.",
    "context": "After the installation"
   },
   "ins_why_medium": {
