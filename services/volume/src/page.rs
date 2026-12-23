@@ -25,7 +25,8 @@ pub const RECORDS_PER_PAGE: u32 = 5;
 const DOCUMENT: usize = 128;
 const VERSION: usize = 224;
 const _: () = assert!(DOCUMENT + (1 + HISTORY) * VERSION == RECORD);
-const _: () = assert!(HEAD + RECORDS_PER_PAGE as usize * RECORD <= TAIL);
+const RECORDS_END: usize = HEAD + RECORDS_PER_PAGE as usize * RECORD;
+const _: () = assert!(RECORDS_END <= TAIL);
 /// Content blocks that one free map page describes.
 pub const BLOCKS_PER_PAGE: u32 = 32_256;
 const _: () = assert!(HEAD + BLOCKS_PER_PAGE as usize / 8 == TAIL);
@@ -141,7 +142,9 @@ pub fn check(page: &Block, kind: Kind, number: u32, volume: &Volume) -> Option<u
         && page[10..12] == [0; 2]
         && get32(page, 12) == number
         && get64(page, TAIL) == page_sum(volume, page)
-        && page[TAIL + 8..].iter().all(|byte| *byte == 0);
+        && page[TAIL + 8..].iter().all(|byte| *byte == 0)
+        // Behind the last record.
+        && (kind != Kind::Records || page[RECORDS_END..TAIL].iter().all(|byte| *byte == 0));
     let generation = get64(page, 16);
     (fits && generation != 0).then_some(generation)
 }
@@ -150,14 +153,24 @@ pub fn check(page: &Block, kind: Kind, number: u32, volume: &Volume) -> Option<u
 pub enum Found {
     /// The page of the newest commit that wrote it.
     Current,
+    /// The same, but the other place must be made invalid before the next root. It
+    /// holds a broken-off attempt, or it cannot be read and may hold one: once a later
+    /// root passes its number, the good page would look like a lost write.
+    CurrentUnclean,
     /// The current place is damaged, or the drive lost its last write. The page
     /// comes from the other place, and the last change to it may be missing.
     Recovered,
 }
 
+enum Place {
+    Good(u64),
+    Unclean,
+    Damaged,
+}
+
 /// Read a page. Both places are read, because an old page in the current place is
 /// intact too: then the drive confirmed a write and lost it. `spare` ends with the
-/// other place. A place above the root is a broken-off attempt and never counts.
+/// other place.
 pub fn load(
     disk: &mut impl Disk,
     layout: &Layout,
@@ -170,19 +183,25 @@ pub fn load(
     let second = root.second(number);
     let mut read = |second, out: &mut Block| match disk.read_run(layout.sector(number, second), out)
     {
-        Ok(()) => Ok(check(out, kind, number, &root.volume).filter(|at| *at <= root.generation)),
+        Ok(()) => Ok(match check(out, kind, number, &root.volume) {
+            Some(generation) if generation <= root.generation => Place::Good(generation),
+            Some(_) => Place::Unclean,
+            None => Place::Damaged,
+        }),
         // Only this place cannot be read; the other one may still be good.
-        Err(Status::Io) => Ok(None),
+        Err(Status::Io) => Ok(Place::Unclean),
         Err(error) => Err(error),
     };
     let current = read(second, page)?;
     let other = read(!second, spare)?;
     match (current, other) {
-        (Some(current), other) if other.is_none_or(|other| other <= current) => Ok(Found::Current),
-        (_, Some(_)) => {
+        (Place::Good(current), Place::Good(other)) if other <= current => Ok(Found::Current),
+        (_, Place::Good(_)) => {
             core::mem::swap(page, spare);
             Ok(Found::Recovered)
         }
+        (Place::Good(_), Place::Damaged) => Ok(Found::Current),
+        (Place::Good(_), Place::Unclean) => Ok(Found::CurrentUnclean),
         _ => Err(Status::Corrupt),
     }
 }
@@ -459,6 +478,10 @@ pub fn put_map_entry(map: &mut Block, index: usize, block: u32, sum: u64) {
     bytes.fill(0);
     put32(bytes, 0, block);
     put64(bytes, 4, sum);
+}
+/// Whether the bytes behind the last entry are zero.
+pub fn map_ends(map: &Block) -> bool {
+    map[ENTRIES * ENTRY..].iter().all(|byte| *byte == 0)
 }
 pub fn empty_map(map: &mut Block) {
     map.fill(0);

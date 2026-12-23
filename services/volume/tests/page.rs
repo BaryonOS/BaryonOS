@@ -4,9 +4,13 @@ use volume_core::{Disk, Status, CHUNK, SECTOR};
 
 const VOLUME: Volume = [7; 16];
 
-struct Memory(Vec<u8>);
+/// The bytes, and a sector that cannot be read.
+struct Memory(Vec<u8>, Option<u64>);
 impl Disk for Memory {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
+        if self.1 == Some(sector) {
+            return Err(Status::Io);
+        }
         let at = sector as usize * SECTOR;
         buffer.copy_from_slice(self.0.get(at..at + SECTOR).ok_or(Status::Range)?);
         Ok(())
@@ -92,6 +96,11 @@ fn a_page_belongs_to_one_volume_one_kind_and_one_number() {
     assert_eq!(check(&page, Kind::Records, 5, &VOLUME), None);
     assert_eq!(check(&page, Kind::Free, 4, &VOLUME), None);
     assert_eq!(check(&page, Kind::Records, 4, &[8; 16]), None);
+    // The checksum is right, but there is something behind the last record.
+    let mut behind = page;
+    behind[24 + 5 * RECORD] = 1;
+    seal(&mut behind, Kind::Records, 4, 9, &VOLUME);
+    assert_eq!(check(&behind, Kind::Records, 4, &VOLUME), None);
     for at in 0..CHUNK {
         let mut damaged = page;
         damaged[at] ^= 1;
@@ -99,7 +108,8 @@ fn a_page_belongs_to_one_volume_one_kind_and_one_number() {
     }
 }
 
-/// The two places of page 0: the generation each holds, or 0 for damage.
+/// The two places of page 0: the generation each holds, 0 for damage or `UNREADABLE`.
+const UNREADABLE: u64 = u64::MAX;
 fn load_from(current: u64, other: u64, root: u64) -> Result<(Found, u64), Status> {
     let layout = Layout::of(131_072).unwrap();
     let mut root = Root {
@@ -108,9 +118,11 @@ fn load_from(current: u64, other: u64, root: u64) -> Result<(Found, u64), Status
         places: [0; PLACE_BYTES],
     };
     root.flip(0);
-    let mut disk = Memory(vec![0; layout.sector(1, false) as usize * SECTOR]);
+    let mut disk = Memory(vec![0; layout.sector(1, false) as usize * SECTOR], None);
     for (second, generation) in [(true, current), (false, other)] {
-        if generation != 0 {
+        if generation == UNREADABLE {
+            disk.1 = Some(layout.sector(0, second) + 7);
+        } else if generation != 0 {
             let mut page = [0; CHUNK];
             seal(&mut page, Kind::Records, 0, generation, &VOLUME);
             let at = layout.sector(0, second) as usize * SECTOR;
@@ -130,7 +142,10 @@ fn a_damaged_or_lost_page_comes_from_its_other_place() {
     // The drive lost the write of the current place, which still holds older content.
     assert_eq!(load_from(3, 4, 6), Ok((Found::Recovered, 4)), "lost");
     // A broken-off attempt in the other place is newer than the root.
-    assert_eq!(load_from(5, 7, 6), Ok((Found::Current, 5)));
+    assert_eq!(load_from(5, 7, 6), Ok((Found::CurrentUnclean, 5)));
+    assert_eq!(load_from(5, UNREADABLE, 6), Ok((Found::CurrentUnclean, 5)));
+    assert_eq!(load_from(UNREADABLE, 4, 6), Ok((Found::Recovered, 4)));
+    assert_eq!(load_from(UNREADABLE, 7, 6), Err(Status::Corrupt));
     assert_eq!(load_from(0, 7, 6), Err(Status::Corrupt));
     assert_eq!(load_from(0, 0, 6), Err(Status::Corrupt));
 }
@@ -201,6 +216,7 @@ fn the_depth_is_the_smallest_that_carries_the_length() {
 fn a_map_block_and_the_free_map_name_only_blocks_of_the_volume() {
     let mut map = [0; CHUNK];
     empty_map(&mut map);
+    assert!(map_ends(&map));
     assert_eq!(map_entry(&map, 200, 10), Ok(None));
     put_map_entry(&mut map, 200, 9, 77);
     assert_eq!(map_entry(&map, 200, 10), Ok(Some((9, 77))));
@@ -208,6 +224,9 @@ fn a_map_block_and_the_free_map_name_only_blocks_of_the_volume() {
     assert_eq!(map_entry(&map, 200, 9), Err(Status::Corrupt));
     map[200 * 20 + 12] = 1;
     assert_eq!(map_entry(&map, 200, 10), Err(Status::Corrupt));
+
+    map[201 * 20] = 1;
+    assert!(!map_ends(&map));
 
     let mut free = [0; CHUNK];
     for block in [0, 7, 8, BLOCKS_PER_PAGE - 1] {
