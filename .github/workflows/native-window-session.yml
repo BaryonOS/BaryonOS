@@ -991,7 +991,7 @@ jobs:
     if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
     runs-on: ubuntu-24.04
     # Scale 1 budgets 18 min for network, 12 each for relink and write
-    # failure, 5 for cold UI, 8 for VM-FR and 15 for display modes.
+    # failure, 8 for cold UI, 8 for VM-FR and 15 for display modes.
     # Reserve another 5 min for setup, packaging and evidence collection.
     timeout-minutes: 80
     strategy:
