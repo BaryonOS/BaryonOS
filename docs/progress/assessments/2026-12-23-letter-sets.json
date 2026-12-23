@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "cdb492cf5c83cd60bec9c5b93cf09d0bd75f71ab",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/letter-sets",
+  "task": "Add letter sets, a language resource with a checking reader and the last twelve official languages of the European Union",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Three letter sets of about 370 kB each hold the letters for Latin, Greek and Cyrillic text of all 24 official languages of the European Union. A host tool packs the sets and the words of every language into one resource of 1.46 MB; a reader in ui/graphics checks its table, bounds and checksums and refuses damaged data. Bulgarian, Croatian, Czech, Greek, Hungarian, Latvian, Lithuanian, Maltese, Polish, Romanian, Slovak and Slovenian are added with all 451 messages, so that all 23 translations are complete. Each language is checked against the letter set it uses. No build packs or maps the resource and nothing draws from a letter set yet, so no language becomes selectable. Language models other than the author of the final wording assessed every translation, and critical texts also went through a back-translation and a comparison. No text was reviewed by a person and no text was checked on screen. No criterion or acceptance requirement changes."
+}
