@@ -1352,6 +1352,11 @@
   "storage_not_ready": {
    "text": "Storage not ready. Esc to return."
   },
+  "storage_unconfirmed": {
+   "text": "Changes may be lost. Shut down or restart again to continue.",
+   "context": "Notice in the session menu after Shut down or Restart, when the disk did not confirm a write. Choosing Shut down or Restart again continues.",
+   "critical": true
+  },
   "app_stop_timeout": {
    "text": "App did not close. Esc to return."
   },
