@@ -202,7 +202,11 @@ comparison.
   existing `stop()` (reset request, bus mastering off, pinned pages kept,
   reset acknowledgement awaited, no reinitialization). Later link changes
   produce no event. 0x74 returns Offline (-14) after any stop, quarantine or
-  monitor latch, whatever the cause of the stop. 0x70/0x72 keep the
+  monitor latch, whatever the cause of the stop. The product window session
+  has one exception: after a device error 0x74 returns Io (-12), because a
+  replacement of the owner gets the device back
+  ([ADR-SERVICE-TABLE-20261222](../decisions/ADR-SERVICE-TABLE-20261222.md)).
+  An exhausted budget stays -14 for the whole start. 0x70/0x72 keep the
   broker's existing offline code: -14 after exhaustion or owner exit, and
   the mapped stop cause otherwise (for example -12 after a device-status
   error).
@@ -218,7 +222,7 @@ comparison.
 generation key as 0x70–0x72 (`authorize`); every reserved argument must be 0
 (-1). The result encodes only `epoch << 1 | up`; unknown state returns -8,
 a device without `VIRTIO_NET_F_STATUS` -15, and a stopped, quarantined or
-latched broker -14.
+latched broker -14 (with the exception above).
 No registers, MAC, generation value or rights are returned. The syscall
 exists only with `test-system-net-link`; other kernels return NoSys. It is
 not part of a published ABI version (`abi_info` stays 1.5); a product link
