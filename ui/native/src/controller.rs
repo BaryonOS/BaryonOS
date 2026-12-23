@@ -538,6 +538,27 @@ impl<'a, T: Transport> Controller<'a, T> {
         self.invalidate()
     }
 
+    /// The storage service was started again. An open text stays, and the disk
+    /// decides whether a save without an answer was stored.
+    pub fn replace_volume(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        let saving = self.document.is_saving();
+        let settled = self.document.replace_volume(session);
+        if saving && !self.document.is_saving() {
+            self.back_after_save = false;
+            self.app_close = AppClose::None;
+        }
+        if let Err(error) = settled {
+            return Err(self.failed(Error::Storage(error)));
+        }
+        if self.screen == Screen::Material && !self.document.is_saving() {
+            return self.refresh();
+        }
+        if !self.document.is_saving() {
+            self.update_edit_status();
+        }
+        self.invalidate()
+    }
+
     fn invalidate(&mut self) -> Result<(), Error> {
         // SEM1 borrows its strings from the immutable view. Bind this one to
         // the current list snapshot without opening or reading a document.
