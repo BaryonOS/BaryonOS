@@ -6,8 +6,8 @@ use nieuw_os_input_core::{
 };
 use nieuw_os_sdk_runtime::process::ProcessStatus;
 use nieuw_os_window_session::app_exit::{
-    close_request, compositor_stop_complete, kind, next_stop, CloseRequests, Stop,
-    APP_CLOSE_REQUEST,
+    close_request, compositor_stop_complete, kind, next_stop, CloseRequests, Refusal, Stop,
+    APP_CLOSE_REQUEST, STOP_REFUSED,
 };
 use nieuw_os_window_session::{apps::MAX_APPS, boot::CONTROL, input::Queue};
 
@@ -262,4 +262,34 @@ fn session_action_waits_for_the_last_letter_before_focus_cancellation() {
         closing.before_session_action(521, &queue, false),
         Delivery::Deliver
     );
+}
+
+#[test]
+fn an_old_answer_to_a_stop_never_reaches_a_later_one() {
+    let sent = |refusal: &mut Refusal, room: bool| {
+        let mut message = Vec::new();
+        refusal.send(|bytes| {
+            message.extend_from_slice(bytes);
+            room
+        });
+        message
+    };
+    let mut refusal = Refusal::default();
+    assert!(sent(&mut refusal, true).is_empty());
+    // Files asks about unsaved text. The queue is full, so the answer stays owed.
+    assert_eq!(next_stop(0, 0, 2, 0), Stop::Ask(0));
+    refusal.declined();
+    assert_eq!(sent(&mut refusal, false), [STOP_REFUSED, 1]);
+    // The person asks again and now both apps end.
+    refusal.clear();
+    assert!(sent(&mut refusal, true).is_empty());
+    assert_eq!(next_stop(0, 0, 2, 0), Stop::Ask(0));
+    assert_eq!(next_stop(1, 1, 2, 0), Stop::Ask(1));
+    assert_eq!(next_stop(3, 3, 2, 0), Stop::Done);
+    assert!(sent(&mut refusal, true).is_empty());
+    // An answer goes once, and the last one counts.
+    refusal.declined();
+    refusal.timed_out();
+    assert_eq!(sent(&mut refusal, true), [STOP_REFUSED]);
+    assert!(sent(&mut refusal, true).is_empty());
 }

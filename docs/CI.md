@@ -72,6 +72,13 @@ waited in the busiest half hour. Every owner of pull requests therefore follows 
 The rules limit test runs, not parallel work. CI adjusts the numbers when the measured capacity
 changes.
 
+`arm64-portability.yml` compiles the libraries of `crates`, `drivers`, `services`, `sdk` and
+`ui` for `aarch64-unknown-none` when a pull request changes Rust code. It is advisory and runs no
+AArch64 code, so a pass is no evidence that anything works on that architecture. A new library is
+included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` names the libraries
+that still contain x86 code; the check fails when a listed library compiles, so the list only
+becomes shorter.
+
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow
 could otherwise leave a required check Pending. Both jobs have their own

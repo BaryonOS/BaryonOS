@@ -99,6 +99,7 @@ impl<'a> Out<'_, 'a> {
         for (key, bounds) in board.keys() {
             let (offset, label) = match key {
                 Key::Hide => (0, UI.hide_keyboard),
+                Key::Device if board.is_private() => (1, UI.private_typing),
                 Key::Device => (1, UI.system_keyboard),
                 Key::Left => (2, UI.move_left),
                 Key::Right => (3, UI.move_right),
@@ -107,6 +108,7 @@ impl<'a> Out<'_, 'a> {
                 Key::Abc => (6, UI.keyboard_letters),
                 Key::Numbers => (7, UI.keyboard_numbers),
                 Key::Symbols => (8, UI.keyboard_symbols),
+                Key::Search if board.is_private() => (9, UI.unlock),
                 Key::Search => (9, UI.search),
                 Key::Text(' ') => (' ' as u32, UI.space),
                 Key::Text(ch) => (
@@ -117,8 +119,14 @@ impl<'a> Out<'_, 'a> {
             self.push(Node {
                 id: KEY + offset,
                 parent: KEYBOARD_TRAY,
-                role: Role::Button,
-                states: if key == Key::Shift && upper {
+                role: if key == Key::Device && board.is_private() {
+                    Role::Text
+                } else {
+                    Role::Button
+                },
+                states: if !board.works(key) {
+                    States::default()
+                } else if key == Key::Shift && upper {
                     States::ENABLED | States::SELECTED
                 } else {
                     States::ENABLED
@@ -329,7 +337,7 @@ impl Scene {
                     (false, _) => shell.heading(),
                 },
                 description: Some(detail).filter(|d| !lock && !quantum_status && !d.is_empty()),
-                bounds: rect(panel)?,
+                bounds: rect(shell.visible_panel(panel))?,
                 ..Node::default()
             })?;
             if quantum_status {
@@ -413,9 +421,9 @@ impl Scene {
                     bounds: rect(crate::shell::search_close(panel, s))?,
                     ..Node::default()
                 })?;
-                if let Some(board) = shell.keyboard(self.width, self.height, s) {
-                    out.keyboard(board)?;
-                }
+            }
+            if let Some(board) = shell.keyboard(self.width, self.height, s) {
+                out.keyboard(board)?;
             }
             if !shell.notice().is_empty() {
                 let bounds = rect(shell.notice_bounds(panel, s))?;

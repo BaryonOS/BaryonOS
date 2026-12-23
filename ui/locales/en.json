@@ -1516,6 +1516,12 @@
   "app_stop_timeout": {
    "text": "App did not close. Esc to return."
   },
+  "app_stop_locked": {
+   "text": "An app did not close. Sign in to see why."
+  },
+  "storage_busy": {
+   "text": "The disk is still busy. Try again."
+  },
   "close": {
    "text": "Close"
   },
@@ -1580,6 +1586,9 @@
   },
   "system_keyboard": {
    "text": "System keyboard"
+  },
+  "private_typing": {
+   "text": "Private typing"
   },
   "space": {
    "text": "Space"

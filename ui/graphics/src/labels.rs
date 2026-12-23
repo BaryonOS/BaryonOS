@@ -358,6 +358,12 @@ catalog! {
     network_down: "No network", "Geen netwerk";
     network_wait: "Getting an address", "Adres verkrijgen";
     network_up: "Network connected", "Netwerk verbonden";
+    network_starting: "The network service is starting.", "De netwerkdienst start.";
+    network_stopped: "The network service stopped. Restart the computer to use the network.", "De netwerkdienst is gestopt. Start de computer opnieuw op om het netwerk te gebruiken.";
+    network_no_adapter: "No working network adapter found.", "Geen werkende netwerkadapter gevonden.";
+    network_no_cable: "The network cable is not connected.", "De netwerkkabel is niet aangesloten.";
+    network_name_server: "Name server", "Naamserver";
+    network_time_left: "Address valid for", "Adres geldig voor";
     notifications: "Notifications · Alt+N", "Meldingen · Alt+N";
     clipboard_cleared: "Clipboard cleared", "Klembord leeg";
     clipboard_copy: "Text copied", "Tekst gekopieerd";
@@ -516,12 +522,9 @@ catalog! {
     conflict_copy: " (copy)", " (kopie)";
     conflict_both_help: "Your text becomes a new file.", "Je tekst wordt een nieuw bestand.";
     conflict_mine_help: "The stored version moves to the history.", "De versie in het bestand gaat naar de geschiedenis.";
-    network_starting: "The network service is starting.", "De netwerkdienst start.";
-    network_stopped: "The network service stopped. Restart the computer to use the network.", "De netwerkdienst is gestopt. Start de computer opnieuw op om het netwerk te gebruiken.";
-    network_no_adapter: "No working network adapter found.", "Geen werkende netwerkadapter gevonden.";
-    network_no_cable: "The network cable is not connected.", "De netwerkkabel is niet aangesloten.";
-    network_name_server: "Name server", "Naamserver";
-    network_time_left: "Address valid for", "Adres geldig voor";
+    private_typing: "Private typing", "Privé typen";
+    app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
+    storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
     ins_plan: "Your plan", "Je plan";
     ins_nothing_written: "Nothing is written before you agree.", "Er wordt niets geschreven voordat je akkoord gaat.";
     ins_place: "Where", "Waar";
@@ -590,7 +593,8 @@ catalog! {
 /// The words of the current language. Read them again for every frame.
 pub struct Current;
 pub static UI: Current = Current;
-static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+/// Every language of this image.
+pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
