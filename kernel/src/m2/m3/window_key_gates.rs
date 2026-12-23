@@ -387,7 +387,8 @@ fn advance(s: &mut State, t: &mut Test) {
 /// (services/volume/src/upload.rs).
 fn ask(s: &State, t: &mut Test, operation: u16, revision: u64, at: usize) {
     let save = &mut t.save;
-    save.request += 1;
+    // One upload keeps the number of its BEGIN.
+    save.request += u64::from(!matches!(operation, APPEND | COMMIT));
     let [mut length, mut name, mut count, mut token] = [0; 4];
     let mut m = Message::new();
     (m.tag, m.len) = (VOLUME_TAG, 224);
