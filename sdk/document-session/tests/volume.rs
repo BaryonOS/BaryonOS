@@ -382,18 +382,203 @@ fn editor<'a>(
     mode: EditMode,
     buffers: Buffers<'a>,
 ) -> DocumentSession<'a, Port> {
+    DocumentSession::new(connection(host, EPOCH), mode, buffers).unwrap()
+}
+
+fn connection(host: &Rc<RefCell<Host>>, epoch: u64) -> VolumeSession<Port> {
     let h = host.borrow();
-    let session = VolumeSession::new(
+    VolumeSession::new(
         Port(Rc::clone(host)),
-        EPOCH,
+        epoch,
         2,
         0,
         SendEndpoint::from_handle(Handle::from_raw(h.app_send).unwrap()),
         ReceiveEndpoint::from_handle(Handle::from_raw(h.app_receive).unwrap()),
         4,
     )
-    .unwrap();
-    DocumentSession::new(session, mode, buffers).unwrap()
+    .unwrap()
+}
+
+/// A new service with a new epoch that knows only what is on the disk.
+fn replacement(sectors: Vec<[u8; SECTOR]>) -> Rc<RefCell<Host>> {
+    let host = Host::new();
+    {
+        let mut h = host.borrow_mut();
+        h.disk.sectors = sectors;
+        let mut table = Table::EMPTY;
+        table::recover(&mut h.disk, &mut table).unwrap();
+        h.service = Service::new(EPOCH + 1, table, false);
+    }
+    host
+}
+
+/// Saves `text` over "old" and loses the reply. Then `later` happens, and a new
+/// service starts from the disk as it was before the commit or after it.
+fn after_lost_reply(
+    committed: bool,
+    later: impl FnOnce(&mut DocumentSession<Port>, &mut Host),
+    check: impl FnOnce(&mut DocumentSession<Port>, &Rc<RefCell<Host>>),
+) {
+    let host = Host::new();
+    host.borrow_mut().seed(0, b"old");
+    let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+    let mut e = editor(
+        &host,
+        EditMode::ReadWrite,
+        Buffers {
+            draft: &mut d,
+            original: &mut o,
+            staging: &mut s,
+        },
+    );
+    e.open(0).unwrap();
+    e.replace_contents(b"text").unwrap();
+    let before = host.borrow().disk.sectors.clone();
+    host.borrow_mut().fault = Fault::DropCommit;
+    assert!(e.save().is_err() && e.is_uncertain());
+    host.borrow_mut().fault = Fault::None;
+    later(&mut e, &mut host.borrow_mut());
+    let sectors = if committed {
+        host.borrow().disk.sectors.clone()
+    } else {
+        before
+    };
+    let next = replacement(sectors);
+    assert_eq!(e.reconnect(connection(&next, EPOCH + 1)), Ok(()));
+    assert!(!e.is_uncertain() && !e.is_closed());
+    assert!(next
+        .borrow()
+        .requests
+        .iter()
+        .all(|h| matches!(h.operation, wire::STAT | wire::READ)));
+    check(&mut e, &next);
+}
+
+#[test]
+fn a_new_service_shows_that_a_save_without_reply_was_stored() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |_, _| {},
+            |e, _| {
+                assert!(!e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert_eq!(e.save(), Ok(SaveOutcome::Unchanged { revision: 2 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn work_after_a_save_without_reply_becomes_a_change_of_the_stored_version() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, _| e.replace_contents(b"text and more").unwrap(),
+            |e, _| {
+                assert!(e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text and more");
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 3 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn a_save_that_never_arrived_stays_a_draft_and_can_be_saved_again() {
+    run(|| {
+        after_lost_reply(
+            false,
+            |_, _| {},
+            |e, _| {
+                assert!(e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 2 }));
+            },
+        )
+    });
+}
+
+#[test]
+fn a_version_of_another_writer_after_the_lost_reply_is_a_conflict() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |_, host| host.seed(0, b"theirs"),
+            |e, _| {
+                assert!(e.is_dirty() && e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+                assert_eq!(e.save(), Err(Error::Conflict));
+                assert_eq!(e.view_stored(), Ok(3));
+            },
+        )
+    });
+}
+
+#[test]
+fn a_draft_given_up_after_the_lost_reply_shows_what_was_stored() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, _| e.discard_changes().unwrap(),
+            |e, _| {
+                assert!(!e.is_dirty() && !e.is_conflicted());
+                assert_eq!(e.draft().unwrap().contents, b"text");
+            },
+        )
+    });
+}
+
+#[test]
+fn a_result_stays_unknown_until_the_disk_could_be_read() {
+    run(|| {
+        after_lost_reply(
+            true,
+            |e, host| {
+                let next = replacement(host.disk.sectors.clone());
+                next.borrow_mut().fault = Fault::BeforeEnqueue;
+                assert!(e.reconnect(connection(&next, EPOCH + 1)).is_err());
+                assert!(e.is_uncertain() && e.is_dirty());
+                assert_eq!(e.save(), Err(Error::Uncertain));
+            },
+            |e, _| assert!(!e.is_dirty()),
+        )
+    });
+}
+
+#[test]
+fn a_new_document_and_an_unfinished_upload_go_on_with_a_new_service() {
+    run(|| {
+        for committed in [false, true] {
+            let host = Host::new();
+            let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
+            let mut e = editor(
+                &host,
+                EditMode::ReadWrite,
+                Buffers {
+                    draft: &mut d,
+                    original: &mut o,
+                    staging: &mut s,
+                },
+            );
+            e.create(0, b"New").unwrap();
+            e.replace_contents(b"text").unwrap();
+            e.begin_save().unwrap();
+            if committed {
+                host.borrow_mut().fault = Fault::DropCommit;
+                e.save_next().unwrap();
+                assert!(e.save_next().is_err() && e.is_uncertain());
+            }
+            let next = replacement(host.borrow().disk.sectors.clone());
+            assert_eq!(e.reconnect(connection(&next, EPOCH + 1)), Ok(()));
+            assert!(!e.is_saving() && !e.is_conflicted());
+            assert_eq!(e.is_dirty(), !committed);
+            assert_eq!(e.draft().unwrap().contents, b"text");
+            if !committed {
+                assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: 1 }));
+            }
+        }
+    });
 }
 
 fn large_stream_roundtrip_and_actual_volume_recovery_impl() {

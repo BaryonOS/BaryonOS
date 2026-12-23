@@ -688,6 +688,15 @@ struct Upload {
     offset: usize,
 }
 
+/// The commit whose reply was lost.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Sent {
+    id: u64,
+    revision: u64,
+    length: usize,
+    content_sum: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SaveProgress {
     Writing { completed: usize, total: usize },
@@ -715,6 +724,7 @@ pub struct DocumentSession<'a, T> {
     stored: Option<Stat>,
     conflict: bool,
     uncertain: bool,
+    sent: Option<Sent>,
     /// The next commit leaves the history as it is.
     replace: bool,
 }
@@ -749,6 +759,7 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
             stored: None,
             conflict: false,
             uncertain: false,
+            sent: None,
         })
     }
 
@@ -1899,7 +1910,18 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                     total: loaded.length,
                 })
             }
-            Err(e) => Err(self.failed(e, committing)),
+            Err(e) => {
+                self.sent = committing.then(|| Sent {
+                    id: upload.id,
+                    revision: loaded.revision + 1,
+                    length: loaded.length,
+                    content_sum: volume_core::checksum_update(
+                        volume_core::FNV_OFFSET,
+                        &self.buffers.draft[..loaded.length],
+                    ),
+                });
+                Err(self.failed(e, committing))
+            }
         }
     }
 
@@ -1946,6 +1968,68 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
                 return Ok(SaveOutcome::Saved { revision });
             }
         }
+    }
+
+    /// Go on with the service that replaced an ended one. The draft stays. An
+    /// unfinished upload is gone, and nothing is sent again. After an unknown
+    /// result the disk decides, and until it could be read the result stays
+    /// unknown.
+    pub fn reconnect(&mut self, session: VolumeSession<T>) -> Result<(), Error> {
+        let _ = self.session.close();
+        self.session = session;
+        self.upload = None;
+        if self.uncertain {
+            self.uncertain = false;
+            if let Err(error) = self.settle() {
+                self.uncertain = true;
+                return Err(error);
+            }
+        }
+        self.sent = None;
+        Ok(())
+    }
+
+    fn settle(&mut self) -> Result<(), Error> {
+        let Some(loaded) = self.loaded else {
+            return Ok(());
+        };
+        #[cfg(feature = "projects")]
+        if self.routes(loaded.object) {
+            return Ok(());
+        }
+        let stat = match self.stage(loaded.object, None) {
+            Ok(stat) => stat,
+            Err(Error::NotFound { revision, .. }) => {
+                if !self.is_dirty() {
+                    self.unload();
+                } else if !loaded.created || revision != loaded.revision {
+                    self.conflict = true;
+                }
+                return Ok(());
+            }
+            Err(Error::ContentTooLarge) => {
+                self.conflict = true;
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
+        if !self.is_dirty() {
+            self.place_staged(loaded.object, &stat);
+        } else if self.sent
+            == Some(Sent {
+                id: stat.request_id,
+                revision: stat.revision,
+                length: stat.length,
+                content_sum: stat.content_sum,
+            })
+        {
+            // The draft may have changed since. It is now a change of what was saved.
+            self.stored = Some(stat);
+            self.keep_draft()?;
+        } else if stat.revision != loaded.revision {
+            self.conflict = true;
+        }
+        Ok(())
     }
 
     /// Explicit endpoint cleanup, retaining draft bytes. Closing an active
