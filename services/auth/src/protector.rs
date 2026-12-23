@@ -375,7 +375,8 @@ pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
 }
 
 /// Unlock with the set that `sets::select` chose. A wrong secret costs one of
-/// the TPM's attempts; a state without an approval costs none. The number of attempts is
+/// the TPM's attempts, or two when a trial is confirmed while the TPM stops answering or
+/// the operation runs out of time; a state without an approval costs none. The number of attempts is
 /// whatever the TPM has: nothing here sets or checks it.
 ///
 /// The kernel confirms a trial at a moment of its own, also during an unlock. It then
