@@ -235,6 +235,14 @@ fn snapshot(scene: &Scene, backing: &[u32], label: &str, directory: Option<&Path
             && matches!(scene.shell.page(), Page::Lock | Page::Users | Page::Auth)
         {
             // Before a sign-in only these two stand in the place of the footer.
+            let others = scene.shell.controls(scene.width, scene.height, scene.scale);
+            assert!(
+                others
+                    .iter()
+                    .flatten()
+                    .all(|other| other.label == control.label || !other.bounds.intersects(b)),
+                "{label}: control over another one"
+            );
             i64::from(scene.height)
         } else {
             i64::from(scene.height - 44 * scene.scale)
