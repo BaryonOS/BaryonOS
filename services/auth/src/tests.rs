@@ -416,13 +416,17 @@ fn n5_surface_exit_returns_to_locked() {
 }
 
 fn begin(s: &mut Service, account: u64, secret: &[u8]) -> Verification {
+    begin_at(s, 0, account, secret)
+}
+
+fn begin_at(s: &mut Service, now: u64, account: u64, secret: &[u8]) -> Verification {
     let msg = wire::verify(1, account, Method::Password, secret).unwrap();
     let Step::Verify {
         verification,
         account: requested,
         method,
         secret: forwarded,
-    } = send(s, 0, msg)
+    } = send(s, now, msg)
     else {
         panic!("expected verification");
     };
@@ -468,9 +472,9 @@ fn unknown_account_cannot_gain_membership_during_verification() {
     let mut s = svc();
     let old = begin(&mut s, 42, GOOD);
     s.surface_exited();
+    assert!(s.verified(old, 0, Some(&unsealed()), [8; TICKET]).is_none());
     let pending = begin(&mut s, 0, GOOD);
     assert!(s.add_account(0, Name::new(b"secondary").unwrap()));
-    assert!(s.verified(old, 0, Some(&unsealed()), [8; TICKET]).is_none());
     assert_eq!(s.state(), State::Verifying);
     assert_eq!(
         decode(
@@ -492,9 +496,9 @@ fn n5_abandoned_verification_cannot_complete_a_replacement_attempt() {
     assert!(s.add_account(73, Name::new(b"secondary").unwrap()));
     let old = begin(&mut s, 42, GOOD);
     s.rebind(SURFACE);
-    let current = begin(&mut s, 73, b"wrong");
     assert!(s.verified(old, 0, Some(&unsealed()), [9; TICKET]).is_none());
-    assert_eq!(s.state(), State::Verifying);
+    assert_eq!(s.state(), State::Locked);
+    let current = begin(&mut s, 73, b"wrong");
     assert_eq!(
         decode(s.verified(current, 0, None, [0; TICKET]).unwrap()).0,
         DENIED
@@ -504,10 +508,10 @@ fn n5_abandoned_verification_cannot_complete_a_replacement_attempt() {
 
     let old = begin(&mut s, 42, b"wrong");
     s.surface_exited();
-    let current = begin(&mut s, 73, GOOD);
     assert!(s.verified(old, 0, None, [0; TICKET]).is_none());
-    // The refusal of the TPM counts, although the next attempt runs already.
+    // The refusal of the TPM counts, although nobody waits for it.
     assert_eq!(s.snapshot(0).failures, 2);
+    let current = begin(&mut s, 73, GOOD);
     assert_eq!(
         decode(
             s.verified(current, 0, Some(&unsealed()), [7; TICKET])
@@ -643,9 +647,11 @@ fn a_lock_of_init_ends_every_state_and_answers_who_waits() {
             assert_eq!(reply_of(send(&mut s, 0, message)).0, BUSY);
         }
         let latest = || Verification(1);
-        assert!(s
-            .verified(latest(), 0, Some(&unsealed()), [9; TICKET])
-            .is_none());
+        if before == State::Verifying {
+            assert!(s
+                .verified(latest(), 0, Some(&unsealed()), [9; TICKET])
+                .is_none());
+        }
         assert!(matches!(s.unlocked(latest(), 0, true), Step::Drop));
         assert_eq!(s.lock_done(0, true).map(|reply| decode(reply).0), answer);
         assert_eq!((s.state(), s.snapshot(0).failures), (State::Locked, 0));
@@ -670,21 +676,45 @@ fn a_lock_of_init_ends_every_state_and_answers_who_waits() {
 }
 
 #[test]
-fn a_quick_cancel_and_a_new_guess_do_not_hide_the_wrong_ones() {
+fn a_withdrawn_check_blocks_the_next_one_until_its_outcome() {
+    let guess = |s: &mut Service, now| reply_of(send(s, now, verify_msg(1, b"wrong"))).0;
     let mut s = svc();
-    let mut old = begin(&mut s, 42, b"wrong");
-    for failures in 1..=3 {
-        assert_eq!(reply_of(send(&mut s, 0, cancel_msg())).0, GRANTED);
-        let next = begin(&mut s, 42, b"wrong");
-        assert!(s.verified(old, 0, None, [9; TICKET]).is_none());
+    for failures in 1..=4 {
+        let running = begin(&mut s, 42, b"wrong");
+        // A new screen gets no second check either.
+        s.rebind(SURFACE);
+        assert_eq!(guess(&mut s, 0), BUSY);
+        for message in [cancel_msg(), lock_msg()] {
+            assert_eq!(reply_of(send(&mut s, 0, message)).0, GRANTED);
+            assert_eq!((s.state(), guess(&mut s, 0)), (State::Locked, BUSY));
+        }
+        assert_eq!(s.snapshot(0).failures, failures - 1);
+        assert!(s.verified(running, 0, None, [9; TICKET]).is_none());
         assert_eq!(s.snapshot(0).failures, failures);
-        old = next;
     }
-    // A late success is no wrong guess.
-    assert_eq!(reply_of(send(&mut s, 0, cancel_msg())).0, GRANTED);
-    begin(&mut s, 42, GOOD);
-    assert!(s.verified(old, 0, Some(&unsealed()), [9; TICKET]).is_none());
-    assert_eq!(s.snapshot(0).failures, 3);
+    assert_eq!(guess(&mut s, 0), THROTTLED);
+    let later = delay_secs(4) * s.hz;
+    begin_at(&mut s, later, 42, b"wrong");
+}
+
+#[test]
+fn a_withdrawn_check_that_was_right_waits_like_a_wrong_one() {
+    let after = |account, outcome: Option<protector::Secret>| {
+        let mut s = svc();
+        (0..3).for_each(|_| s.fail(0));
+        let running = begin(&mut s, account, GOOD);
+        assert_eq!(reply_of(send(&mut s, 0, cancel_msg())).0, GRANTED);
+        assert!(s
+            .verified(running, 0, outcome.as_ref(), [9; TICKET])
+            .is_none());
+        let (status, seen, _) = reply_of(send(&mut s, 0, verify_msg(1, GOOD)));
+        (status, seen.retry_after_ms, seen.failures)
+    };
+    let wait = delay_secs(4) * 1000;
+    assert_eq!(after(42, None), (THROTTLED, wait, 4));
+    assert_eq!(after(42, Some(unsealed())), (THROTTLED, wait, 3));
+    // An account that does not exist is a wrong guess.
+    assert_eq!(after(1, Some(unsealed())), (THROTTLED, wait, 4));
 }
 
 #[test]
@@ -702,14 +732,14 @@ fn a_used_up_budget_is_final_in_every_state() {
     for message in [lock_msg(), cancel_msg(), verify_msg(1, GOOD)] {
         assert_eq!(reply_of(send(&mut s, 0, message)).0, UNAVAILABLE);
     }
-    // While the unlock runs: a failure ends as after a LOCK.
+    // While the unlock runs: a failure ends through LOCK, with the same reason.
     let mut s = svc();
     attempt(&mut s, 0, GOOD);
     let running = chain(&mut s);
     malformed(&mut s);
     assert_eq!(s.state(), State::Unlocking);
     assert!(matches!(s.unlocked(running, 0, false), Step::Lock));
-    assert_eq!(decode(s.lock_done(0, true).unwrap()).0, LOCKED);
+    assert_eq!(decode(s.lock_done(0, true).unwrap()).0, UNAVAILABLE);
     assert_eq!(s.state(), State::Unavailable);
 }
 
