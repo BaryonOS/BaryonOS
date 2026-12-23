@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "f762c74c3fb0a727a802646bb9c98aeaef28a340",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/queue-share",
+  "task": "Keep a place in each message queue for every sender",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A process that already has a message in a queue leaves a place for each other sender. Host tests and QEMU only. No criterion or acceptance requirement changes."
+}

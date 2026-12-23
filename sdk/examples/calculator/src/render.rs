@@ -358,22 +358,50 @@ pub fn render_tile(
         .answer()
         .filter(|_| result_area.intersects(paint.canvas.bounds()))
     {
-        if model.result_selected() {
-            paint.canvas.fill_rect(result_area, palette.accent_soft);
-            paint
-                .canvas
-                .stroke_rounded_rect(result_area, 0, view.scale, palette.accent);
-        }
         let formatted = answer.value.format();
         let result = formatted.as_str();
         let body = Font::new(Size::Body, Weight::Semibold, view.scale == 2);
-        let font = if title.measure(result) <= layout.width * view.scale {
+        let small = Font::new(Size::Small, Weight::Regular, view.scale == 2);
+        let room = layout.width * view.scale;
+        let fraction = answer.fraction.map(|(n, d)| (n.format(), d.format()));
+        // `=` marks the exact value and `~`, as in History, the rounded one.
+        let exact = fraction
+            .as_ref()
+            .map_or([""; 5], |(n, d)| ["= ", n.as_str(), "/", d.as_str(), " ~ "]);
+        let mut exact_width = exact.iter().map(|part| small.measure(part)).sum();
+        if body.measure(result) + exact_width > room {
+            exact_width = 0; // Never cut: without room there is no fraction.
+        }
+        let font = if title.measure(result) + exact_width <= room {
             title
         } else {
             body
         };
-        let stale = !model.current();
         let value_x = (layout.x + layout.width) * view.scale - font.measure(result);
+        if model.result_selected() {
+            let mut area = result_area;
+            if exact_width != 0 {
+                // Copy takes the rounded answer only.
+                area.x = (value_x - 2 * view.scale) as i32;
+                area.width = font.measure(result) + 2 * view.scale;
+            }
+            paint.canvas.fill_rect(area, palette.accent_soft);
+            paint
+                .canvas
+                .stroke_rounded_rect(area, 0, view.scale, palette.accent);
+        }
+        if exact_width != 0 {
+            // An ascent is about one em, so both sizes share a baseline.
+            let y = layout.result_y * view.scale + font.em() - small.em();
+            let mut x = value_x - exact_width;
+            for part in exact {
+                paint
+                    .canvas
+                    .text(x as i32, y as i32, part, small, palette.muted);
+                x += small.measure(part);
+            }
+        }
+        let stale = !model.current();
         paint.canvas.text(
             value_x as i32,
             (layout.result_y * view.scale) as i32,
