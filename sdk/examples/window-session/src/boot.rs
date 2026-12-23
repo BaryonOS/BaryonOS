@@ -70,6 +70,11 @@ const PROJECTS_AT: usize = INSTALLER_AT + 8;
 /// project service. 1: this start installs, there is no project service, and words
 /// 720..744 are send, receive and PID of the service that writes (`install`).
 const INSTALLS_AT: usize = INSTALLER_AT + 24;
+/// Boot-page bytes 856..880, with `sign-in` only: who the authentication service is now
+/// (`Peer`). Its answers come on the endpoint of the settings service.
+pub const AUTH_AT: usize = 856;
+const SIGN_IN: core::ops::Range<usize> =
+    AUTH_AT / 8..AUTH_AT / 8 + if cfg!(feature = "sign-in") { 3 } else { 0 };
 /// First word after the settings link that must be zero: without `assist-link`
 /// (every product compositor) that is also the first word of the assist link.
 const TAIL: usize = ASSIST_AT / 8 + if cfg!(feature = "assist-link") { 2 } else { 0 };
@@ -140,7 +145,7 @@ impl Bootstrap {
                 .iter()
                 .any(|v| *v != 0)
             || words[TAIL..INSTALLER_AT / 8].iter().any(|v| *v != 0)
-            || words[INSTALLS_AT / 8 + 1..PEER].iter().any(|v| *v != 0)
+            || (INSTALLS_AT / 8 + 1..PEER).any(|i| words[i] != 0 && !SIGN_IN.contains(&i))
             || (w(PROJECTS_AT) == 0 || w(INSTALLS_AT) != 0) && words[PEER..].iter().any(|v| *v != 0)
         {
             return Err(Invalid);

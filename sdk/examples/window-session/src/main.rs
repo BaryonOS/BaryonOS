@@ -19,8 +19,16 @@ use nieuw_os_sdk_runtime::{decode_return, Error};
 use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
+#[cfg(not(feature = "sign-in"))]
+use nieuw_os_window_session::app_exit::SESSION_OPEN;
+#[cfg(feature = "sign-in")]
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, STOP_REFUSED},
+    app_exit::{session_opened, SESSION_LOCKED},
+    auth_broker::{native::Link, Broker},
+    boot::AUTH_AT,
+};
+use nieuw_os_window_session::{
+    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, STOP_REFUSED},
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -36,6 +44,16 @@ use nieuw_os_window_session::{
     surface::TrackedReceiver as Receiver,
 };
 use ui_core::{KeyAction, PhysicalKey};
+
+#[cfg(feature = "sign-in")]
+struct Single<T>(T);
+// SAFETY: This process has one thread, and nothing here runs in a callback.
+#[cfg(feature = "sign-in")]
+unsafe impl<T> Sync for Single<T> {}
+#[cfg(feature = "sign-in")]
+static AUTH: Single<Link> = Single(Link::new());
+#[cfg(feature = "sign-in")]
+static SIGN_IN: Single<Broker<&'static Link>> = Single(Broker::new(&AUTH.0));
 
 struct Backing(UnsafeCell<[u32; MAX_PIXELS]>);
 // SAFETY: One thread acquires this private allocation once in nonreturning
@@ -397,6 +415,8 @@ fn run() -> ! {
                 geometry.height,
                 boot.scale,
                 &epochs[..boot.app_count],
+                #[cfg(feature = "sign-in")]
+                &SIGN_IN.0,
             )
             .unwrap_or_else(|_| fail(9))
         })
@@ -489,6 +509,7 @@ fn run() -> ! {
     let ready = boot.ready(geometry.epoch).unwrap_or_else(|_| fail(14));
     send(boot.registry, &ready);
     support::put(472, 1);
+    let mut opened = false;
     let mut io = NativeIpc;
     let mut pending_slots: [PendingReply; MAX_APPS] = core::array::from_fn(|_| None);
     let pending = &mut pending_slots[..boot.app_count];
@@ -589,12 +610,15 @@ fn run() -> ! {
                 scene.mark_clock_damage(&mut damage);
             }
         }
-        if scene.finish_unlock(
-            damage.has_pending(),
-            core::array::from_fn::<_, MAX_APPS, _>(|i| {
-                surfaces.get(i).and_then(Receiver::completed_frame)
-            }),
-        ) {
+        // With sign-in also init says that the session is open.
+        if opened
+            && scene.finish_unlock(
+                damage.has_pending(),
+                core::array::from_fn::<_, MAX_APPS, _>(|i| {
+                    surfaces.get(i).and_then(Receiver::completed_frame)
+                }),
+            )
+        {
             damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
         }
         let mut ingress_empty = false;
@@ -1044,6 +1068,15 @@ fn run() -> ! {
             damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
         }
         let mut changed = false;
+        #[cfg(feature = "sign-in")]
+        {
+            AUTH.0.set(Peer::read(|word| {
+                support::word(AUTH_AT as u64 + word - 1000)
+            }));
+            changed |= SIGN_IN
+                .0
+                .pump(turn_now.saturating_mul(10), &mut scene.shell);
+        }
         if let Some(link) = boot.settings {
             changed |= scene.shell.settings_tick(turn_now);
             if let Some(frame) = scene.shell.take_settings_request() {
@@ -1066,6 +1099,10 @@ fn run() -> ! {
                 reply.tag(),
                 reply.payload(),
             );
+            #[cfg(feature = "sign-in")]
+            if AUTH.0.take(&reply) {
+                continue;
+            }
             project_service!();
             let from_init = message.0 == boot.init_pid;
             if let Some(installer) = (scene.shell.installer())
@@ -1211,7 +1248,21 @@ fn run() -> ! {
             }
             // App exit from init (#1041): [11, slot, kind], kind 0 clean, 1 abnormal.
             if message.sender() == boot.init_pid && message.tag() == CONTROL {
-                if message.payload() == SESSION_OPEN {
+                #[cfg(feature = "sign-in")]
+                if message.payload() == SESSION_LOCKED {
+                    opened = false;
+                    // Not a second time after a lock of the person: that asked for this one.
+                    if scene.session_locked() {
+                        damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
+                    }
+                    continue;
+                }
+                #[cfg(feature = "sign-in")]
+                let open = session_opened(message.payload()).is_some();
+                #[cfg(not(feature = "sign-in"))]
+                let open = message.payload() == SESSION_OPEN;
+                if open {
+                    opened = true;
                     if scene.release() {
                         #[cfg(feature = "session-preview")]
                         scene.shell.open(nieuw_os_window_session::shell::Page::Lock);

@@ -7,6 +7,9 @@ mod link;
 #[cfg(feature = "project-keys")]
 #[path = "init_projects.rs"]
 mod projects;
+#[cfg(feature = "sign-in")]
+#[path = "init_sign_in.rs"]
+mod sign_in;
 #[path = "../../system/src/support.rs"]
 mod support;
 use nieuw_os_sdk_runtime::{
@@ -217,6 +220,8 @@ fn run() -> ! {
     let mut projects = projects::Projects::start();
     #[cfg(feature = "document-apps")]
     let mut documents = documents();
+    #[cfg(feature = "sign-in")]
+    let mut sign_in = sign_in::SignIn::start();
     // With protected projects a windowless client holds the place of Files.
     // The desktop does not wait for it, or for the service behind it.
     let mut mask = u16::from(cfg!(feature = "project-keys"));
@@ -225,8 +230,8 @@ fn run() -> ! {
     let mut recovery: Option<Recovery> = None;
     let mut bonds = Bonds::default();
     // Every new display is locked until it hears that the session is open. Without sign-in
-    // it always is.
-    let mut opened = false;
+    // it always is; with sign-in only `sign_in` tells it.
+    let mut opened = cfg!(feature = "sign-in");
     let mut stopping = false;
     let mut refusal = app_exit::Refusal::default();
     let mut restart = false;
@@ -263,6 +268,8 @@ fn run() -> ! {
             opened = true;
             refusal.clear();
         }
+        #[cfg(feature = "sign-in")]
+        sign_in.turn(boot.launch, !stopping, |bytes| send_once(boot.comp, bytes));
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -522,7 +529,9 @@ fn run() -> ! {
                 .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
-            opened = false;
+            opened = cfg!(feature = "sign-in");
+            #[cfg(feature = "sign-in")]
+            sign_in.screen_replaced();
             start = tick();
             if !again {
                 waiting = start;

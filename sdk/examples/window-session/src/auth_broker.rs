@@ -402,3 +402,58 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
         }
     }
 }
+
+/// The link of the compositor with the service.
+#[cfg(feature = "sign-in")]
+pub mod native {
+    use super::{Bytes, Channel, SIZE};
+    use crate::sign_in::AUTH_TAG;
+    use core::cell::Cell;
+    use nieuw_os_sdk_runtime::{native, peer::Peer, Outgoing, Received};
+    use zeroize::Zeroizing;
+
+    pub struct Link {
+        service: Cell<Option<Peer>>,
+        /// One request runs at a time, so one answer is enough.
+        answer: Cell<Option<Bytes>>,
+    }
+    impl Link {
+        #[allow(clippy::new_without_default)] // Only for one static.
+        pub const fn new() -> Self {
+            Self {
+                service: Cell::new(None),
+                answer: Cell::new(None),
+            }
+        }
+        /// Who the service is now.
+        pub fn set(&self, service: Peer) {
+            self.service.set(Some(service));
+        }
+        /// `false`: this message is not from the service.
+        pub fn take(&self, message: &Received) -> bool {
+            let pid = self.service.get().map_or(0, |service| service.pid());
+            if pid == 0 || message.sender() != pid {
+                return false;
+            }
+            if message.tag() == AUTH_TAG && message.cap_count() == 0 {
+                if let Ok(bytes) = message.payload().try_into() {
+                    self.answer.set(Some(Zeroizing::new(bytes)));
+                }
+            }
+            true
+        }
+    }
+    impl Channel for &Link {
+        fn peer(&mut self) -> u64 {
+            self.service.get().map_or(0, |service| service.pid())
+        }
+        fn send(&mut self, message: &[u8; SIZE]) -> bool {
+            let to = self.service.get().and_then(|service| service.send());
+            to.zip(Outgoing::new(AUTH_TAG, message).ok())
+                .is_some_and(|(to, message)| native::send(to, &message).is_ok())
+        }
+        fn receive(&mut self) -> Option<Bytes> {
+            self.answer.take()
+        }
+    }
+}

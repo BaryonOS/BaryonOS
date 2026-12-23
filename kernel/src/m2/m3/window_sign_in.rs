@@ -24,9 +24,8 @@ const FROM_STORE: u64 = 120;
 const TO_STORE: u64 = 128;
 const STORE_PID: u64 = 136;
 const AUTH_LINK: u64 = 144;
-/// Compositor words: the place of AUTH and the receive handle for its replies.
+/// Compositor words: the place of AUTH. It answers on the endpoint for all services.
 const COMP_AUTH: u64 = 856;
-const COMP_REPLY: u64 = 880;
 /// Init words: the place of AUTH, the receive handle for its requests, the right to
 /// open sessions and the lock epoch.
 const INIT_AUTH: u64 = 776;
@@ -42,10 +41,8 @@ const STORE_LINK: u64 = 112;
 struct Link {
     /// `SEND | TRANSFER` of init on the endpoint for requests of AUTH.
     init: u64,
-    /// The same of the compositor on its endpoint for service messages, and its
-    /// receive handle there.
+    /// The same of the compositor on its endpoint for service messages.
     comp: u64,
-    comp_receive: u64,
     /// The same of AUTH on its endpoint for the screen, for a new compositor.
     screen: u64,
     /// Process and handle of each end that another process than AUTH holds. A new AUTH
@@ -59,7 +56,6 @@ struct Link {
 static mut LINK: Link = Link {
     init: 0,
     comp: 0,
-    comp_receive: 0,
     screen: 0,
     held: [(0, 0); 4],
     to_screen: 0,
@@ -204,7 +200,7 @@ fn connect_screen(s: &State, auth: u64, comp: u64) -> Result<(), Error> {
     linked().held[3] = (comp, to_auth);
     let to_screen = e.bootstrap_delegate(comp, linked().comp, auth, SEND)?;
     linked().to_screen = to_screen;
-    settings::least_privilege(e, comp, &[to_auth, linked().comp_receive]);
+    settings::least_privilege(e, comp, &[to_auth]);
     settings::least_privilege(e, auth, &[to_screen]);
     place_at(s, COMP, COMP_AUTH, auth, to_auth);
     place_at(s, AUTH_SLOT, SCREEN, comp, to_screen);
@@ -217,8 +213,6 @@ pub(super) fn link(s: &State, comp: u64, answers: u64) {
     let e = m4::engine();
     let transfer = SEND | capability_core::TRANSFER;
     linked().comp = e.derive(comp, answers, transfer).unwrap();
-    linked().comp_receive = e.derive(comp, answers, RECV).unwrap();
-    put(s, COMP, COMP_REPLY, linked().comp_receive);
     if alive(s, AUTH_SLOT) && linked().screen != 0 {
         let auth = s.processes[AUTH_SLOT].pid;
         if connect_screen(s, auth, comp).is_err() {

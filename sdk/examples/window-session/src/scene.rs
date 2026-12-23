@@ -23,10 +23,20 @@ use crate::apps::{window_slot, MAX_APPS};
 use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
 use crate::settings;
-use crate::shell::{desktop_shortcut, Chrome, Shell};
+#[cfg(any(test, not(feature = "sign-in")))]
+use crate::shell::Shell;
+use crate::shell::{desktop_shortcut, Chrome};
 use nieuw_os_graphics::icon::orbital::Symbol;
 
 pub mod sem1;
+
+#[cfg(all(feature = "sign-in", not(test)))]
+use crate::auth_broker::{native::Link, Broker};
+/// TEST only: the desktop opens after a sign-in with the authentication service.
+#[cfg(all(feature = "sign-in", not(test)))]
+type Shell = crate::shell::Shell<SignIn, SignIn>;
+#[cfg(all(feature = "sign-in", not(test)))]
+pub type SignIn = &'static Broker<&'static Link>;
 
 /// Fixed backing capacity under the native image's mapping budget. Every
 /// active surface and dock Frost must fit; larger manifest/viewport pairs are
@@ -306,13 +316,20 @@ impl Scene {
     /// `scale` must be 1 or 2, the logical viewport at least 800×500, the
     /// physical viewport no larger than 1920×1080, and both surface epochs
     /// nonzero. The backing store must fit within [`MAX_PIXELS`].
+    #[cfg(any(test, not(feature = "sign-in")))]
     pub fn new(width: u32, height: u32, scale: u32, epochs: [u64; 2]) -> Result<Self, Invalid> {
         Self::with_apps(width, height, scale, &epochs)
     }
 
     /// Construct only the app windows named by this boot manifest. Capacity
     /// does not make an inactive slot visible, focusable or addressable.
-    pub fn with_apps(width: u32, height: u32, scale: u32, epochs: &[u64]) -> Result<Self, Invalid> {
+    pub fn with_apps(
+        width: u32,
+        height: u32,
+        scale: u32,
+        epochs: &[u64],
+        #[cfg(all(feature = "sign-in", not(test)))] broker: SignIn,
+    ) -> Result<Self, Invalid> {
         if !matches!(scale, 1 | 2)
             || width > 1920
             || height > 1080
@@ -326,7 +343,10 @@ impl Scene {
         }
         let (w, h) = (width / scale, height / scale);
         let active_count = epochs.len();
+        #[cfg(any(test, not(feature = "sign-in")))]
         let mut shell = Shell::new(false);
+        #[cfg(all(feature = "sign-in", not(test)))]
+        let mut shell = Shell::with_services(false, broker, broker, &[]);
         if !shell.configure_apps(active_count) {
             return Err(Invalid);
         }
@@ -1850,6 +1870,16 @@ impl Scene {
             damage.mark(self.shell.panel(self.width, self.height, self.scale));
         }
     }
+    /// The kernel locked the session. `false`: the person sees that already.
+    #[cfg(all(feature = "sign-in", not(test)))]
+    pub fn session_locked(&mut self) -> bool {
+        let covered = self.shell.entry_page();
+        if !covered {
+            self.shell.lock();
+        }
+        !covered
+    }
+
     /// Reveal only complete app views. This is presentation readiness, never
     /// account authentication or a grant of storage/keyring/kernel authority.
     /// A retired leaf shows the compositor's own fallback and never completes
