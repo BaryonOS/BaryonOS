@@ -340,7 +340,7 @@ mod replay {
     pub const OFFSET: u64 = 256;
     pub const BYTES: usize = 80;
     /// Private output frame: magic, then exactly 80 payload bytes.
-    pub const MAGIC: &[u8; 8] = b"NOSRPL01";
+    pub const MAGIC: &[u8; 8] = b"BOSRPL01";
     /// Dedicated debugcon port; firmware has no device or driver there.
     const OUT_PORT: u16 = 0x4f8;
     const FW_CFG_SELECTOR: u16 = 0x510;
@@ -348,7 +348,7 @@ mod replay {
     const FW_CFG_SIGNATURE: u16 = 0x0000;
     const FW_CFG_FILE_DIR: u16 = 0x0019;
     /// QEMU `-fw_cfg name=...`; the guest kernel only reads it.
-    pub const FW_CFG_NAME: &[u8] = b"opt/nieuw-os/nas-replay";
+    pub const FW_CFG_NAME: &[u8] = b"opt/baryon-os/nas-replay";
 
     fn out8(port: u16, value: u8) {
         // SAFETY: CPL0 acceptance kernel, KERNEL held with IF=0. The debugcon

@@ -56,7 +56,7 @@ and actually aborted by the host. User code cannot print PASS.
 
 ## Journal and state machine
 
-Four complete512-byte records at sector4..7, value128. RecordmagicNOSM6A01,
+Four complete512-byte records at sector4..7, value128. RecordmagicBOSM6A01,
 version1/header64; generation@16,requestID@24,len128@32,slot@36,reserved40..63zero,
 value64..191,zero192..503,checksum@504. FNV is computed over512 with the checksum field
 zero. Slot binding generation=slot+1 and all structural fields are checked alongside the

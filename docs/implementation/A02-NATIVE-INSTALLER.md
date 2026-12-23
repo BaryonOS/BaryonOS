@@ -87,7 +87,7 @@ All offsets are sectors relative to the `BlockScope`; sector = 512 bytes.
 
 | Region | Sectors | Content |
 |---|---|---|
-| Superblock | 1 | Magic `NOSAPPS1`, version, slot count `S`, slot size, journal slot length, SHA-256 of these fields. Written once by a TEST-only formatter; `open` never formats (same rule as `Installer::open`). |
+| Superblock | 1 | Magic `BOSAPPS1`, version, slot count `S`, slot size, journal slot length, SHA-256 of these fields. Written once by a TEST-only formatter; `open` never formats (same rule as `Installer::open`). |
 | Journal A, journal B | 2 × `ceil(slot_len(N)/512)` | The existing `journal` slots, unchanged. |
 | Artifact slots 0..S | `S` × (1 + data sectors) | One header sector (artifact id, immutable generation, length, SHA-256, header digest), then the data. |
 

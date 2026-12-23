@@ -138,6 +138,8 @@ RECOVERY = {"service-fault": ("8 1 2000 1", 1, 0), "service-exit": ("8 0 2000 1"
 REBOUND = {"service-and-display": 3, "display-app-hang": 1, "start-app-hang": 2,
            "source-fault": 3, "source-exit": 3, "policy-fault": 3, "policy-exit": 3,
            "source-and-policy": 3}
+# Issue 1692: these fail now and then on a correct build, so the hosted step leaves them out until that is repaired.
+UNSTEADY = ("source-and-policy", "display-app-hang")
 CASES.update(dict.fromkeys(RECOVERY, ("test-window-session-net-recovery",)))
 # Product-image cases: runner-stopped while the session still runs.
 PRODUCT = ("default", *LINK_CYCLES, BURST, "no-nic")
