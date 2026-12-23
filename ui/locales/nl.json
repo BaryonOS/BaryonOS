@@ -276,7 +276,7 @@
   "fs_protected_newer": {
    "text": "Dit bestand is gemaakt met een nieuwere versie van Baryon OS. Het is niet geopend.",
    "source": "409c558b",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_name_too_long": {
    "text": "Deze naam is te lang.",
@@ -459,9 +459,9 @@
    "status": "ai-verified"
   },
   "fs_protected_newer_compact": {
-   "text": "Nieuwere versie. Niet geopend.",
+   "text": "Nieuwere versie. Bestand niet geopend.",
    "source": "dfa8b7b3",
-   "status": "machine-translated"
+   "status": "ai-verified"
   },
   "fs_invalid_utf8_compact": {
    "text": "Geen geldige UTF-8-tekst.",
