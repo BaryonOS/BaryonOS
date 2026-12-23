@@ -680,6 +680,18 @@ impl<'a> Frame<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{editor::NATIVE_LIMITS, Table};
+
+    #[test]
+    fn the_results_of_the_largest_view_take_what_the_memory_plan_says() {
+        // 16 columns of 40 rows, twice: the kept ones and those of a frame.
+        assert_eq!(16 * 40 * 2 * size_of::<Shown>(), 80 * 1024);
+        let table = Table::import(&[b'\n'; 256], NATIVE_LIMITS).unwrap();
+        let editor = Editor::document(table).unwrap();
+        let bar = tokens::component::window::BAR_HEIGHT;
+        let frame = Frame::new(&editor, 1920, 1080 - bar, 1);
+        assert_eq!(frame.rows_visible, 40);
+    }
 
     #[test]
     fn a_text_is_cut_at_the_last_character_that_fits() {
