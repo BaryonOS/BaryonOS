@@ -251,13 +251,15 @@ fn dead_peer_does_not_close_app_reply_but_explicit_retirement_does_without_other
 fn a_failing_service_gets_three_delayed_replacements_until_it_was_quiet() {
     let (mut service, mut all) = (Attempts::NEW, Attempts::NEW);
     // Also right after the start of the machine.
-    for (now, delay) in [(5, 0), (105, 100), (305, 200)] {
+    for (attempt, (now, delay)) in [(5, 0), (105, 100), (305, 200)].into_iter().enumerate() {
         if delay != 0 {
             assert_eq!(service.permit(all, now - 1), Err(-8));
         }
         assert_eq!(service.permit(all, now), Ok(()));
         service.record(now);
         all.record(now);
+        // The number that the lasting log stores with the replacement.
+        assert_eq!(usize::from(service.count()), attempt + 1);
     }
     // Asking again does not help, and does not extend the series either.
     for now in [306, 1_000, 305 + Attempts::QUIET - 1] {

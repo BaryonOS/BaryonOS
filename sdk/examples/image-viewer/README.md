@@ -25,6 +25,11 @@ The viewer follows JPEG EXIF orientation 1–8 when selecting pixels, without al
 full image. Fit, zoom, pan and `semantics().image_size` use
 the oriented display dimensions. `decoded` refuses dimensions that do not
 match the orientation before rendering becomes possible.
+Turning a quarter and mirroring change only the view: the decoded pixels, the
+metadata and the file stay as they are, no second image is allocated, and the
+next picture starts in its own orientation. A turn keeps the middle of the view
+in the middle as far as the picture reaches. Away from the edges a turn and its
+opposite restore the exact view. There is no visible control yet, like for zoom.
 RGBA16 is rounded only for display; original and metadata remain
 unchanged. Alpha is blended against the 24-bit background chosen by the caller.
 No custom font, colour, focus or component system.
@@ -41,8 +46,10 @@ of authentication, epochs, ordering and PEEK/ACK. On a superseded offer it must
 cancel the local pointer/focus state via the existing Cancel event;
 this leaf is not an input broker. Outside the assigned rectangle, after overflow or
 loss of focus a drag is dropped; coming back with the button held does not start a drag.
-Keys: `+`/`-`, `0`/Home (fit), `1` (100%), arrows and Escape (close).
-A key release performs no action; Ctrl/Alt/Super combinations are
+Keys: `+`/`-`, `0`/Home (fit), `1` (100%), arrows, `R` (turn right),
+Shift+`R` (turn left), `H` (mirror left to right), `V` (mirror top to bottom)
+and Escape (close).
+A held key turns or mirrors once. A key release performs no action; Ctrl/Alt/Super combinations are
 not taken over from the shell.
 
 `semantics` provides the real state, localized status text, image size, zoom,
@@ -101,7 +108,8 @@ Tests use real decoder fixtures plus independent known
 RGBA8/RGBA16/alpha/letterbox values and real existing input/surface types.
 Four EXIF regressions test all eight asymmetric pixel matrices, real
 JPEG decode to all BGRX tiles, invalid display dimensions and rotated
-fit/zoom/pan axes at both UI scales.
+fit/zoom/pan axes at both UI scales. Every pair of turns and mirrors from all
+eight orientations is compared with a separately turned pixel matrix.
 Fault injections for service refusal/I/O/OOM are solely controller inputs,
 not simulated kernel/service acceptance. Tests cover stale replies,
 budgets, malformed decoded buffers, decode errors, cancellation, revocation,
@@ -119,7 +127,8 @@ the embedded `alpha.png` fixture from a private 1 MiB BSS arena and blits real
 SUR1 tiles. `tools/run_image_viewer.py --smoke` requires the kernel's slot
 snapshot, the compositor's matching frame, an exact app-body match with an
 independent host oracle built from `alpha.png.rgba`, then F10 cleanup and raw
-exit 33. The read-only segment is recorded against its 512 KiB linker bound.
+exit 33. With `--escape` it also turns and mirrors the picture with the keyboard
+and compares both frames with the turned oracle. The read-only segment is recorded against its 512 KiB linker bound.
 Native-only dependencies are existing path crates; the one registry crate is
 `sdk/heap-allocator`'s pinned `linked_list_allocator` 0.10.6, as in image-probe.
 Open: object-only READ portal instead of the embedded fixture, detach/rebind

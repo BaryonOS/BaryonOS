@@ -5,6 +5,7 @@ Boots the window-session probe built with NOS_FORMAT_APP=image-viewer, waits
 for the kernel's app-slot snapshot plus the compositor's matching frame,
 compares the unmasked app body with an independent host oracle of the decoded
 fixture and shuts down with F10. With --escape it first focuses the viewer (F6),
+turns the picture (R), mirrors it (H) and compares both with the oracle, then
 presses Escape and requires an actual clean process exit before F10.
 --recovery-after-close first recovers the live viewer, then closes it and recovers
 the remaining desktop again, using the existing probe F12 fault facility. A final
@@ -97,6 +98,15 @@ def verify_recovery_disk(raw: bytes, previous: dict) -> dict:
             or bytes.fromhex(item["versions"][0]["content_hex"]) != RECOVERY_TEXT):
         raise ValueError("Surviving app did not persist the exact post-recovery input")
     return state
+
+
+def turned_and_mirrored(rgba: bytes, size: tuple) -> list:
+    """The picture turned right, then that one mirrored left to right, each with its size."""
+    width, height = size
+    rows = [[rgba[at:at + 4] for at in range(y * width * 4, (y + 1) * width * 4, 4)] for y in range(height)]
+    right = [row[::-1] for row in zip(*rows)]
+    mirrored = [row[::-1] for row in right]
+    return [(b"".join(map(b"".join, picture)), (height, width)) for picture in (right, mirrored)]
 
 
 def expected_body(rgba: bytes, size: tuple, body: tuple, background: tuple) -> bytes:
@@ -269,6 +279,20 @@ def _run(*, timeout: int, bios_rom: Path, vga_rom: Path, escape: bool = False,
                     if process.poll() is not None or time.monotonic() >= deadline:
                         raise TimeoutError("F6 did not focus the viewer slot")
                     time.sleep(0.2)
+                changed = turned_and_mirrored(FIXTURE.read_bytes(), FIXTURE_SIZE)
+                for press, (rgba, size) in zip(("r", "h"), changed):
+                    wanted = expected_body(rgba, size, CALCULATOR_BODY, BACKGROUND)
+                    if wanted == oracle:
+                        raise ValueError(f"Key {press} would show the same picture")
+
+                    def turned_frame(_raw):
+                        path, image = shot("viewer-" + press)
+                        return path if crop(image, CALCULATOR_BODY) == wanted else None
+
+                    key(press)
+                    path = wait_for(f"Key {press} did not show the expected picture", turned_frame)
+                    report[f"key_{press}_frame_sha256"] = sha256(path)
+                    oracle = wanted
                 key("esc")
                 wait_for("Escape did not end the original viewer process cleanly",
                          lambda raw: clean_viewer_exit(raw, initial["CALCULATOR"]["PID"]))

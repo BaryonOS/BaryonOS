@@ -52,6 +52,9 @@ struct Local {
     domain: usize,
     fail_commit: bool,
     fail_read: bool,
+    /// The answer to the next COMMIT comes after the caller gave up.
+    late_commit: bool,
+    waiting: Vec<[u8; wire::SIZE]>,
     /// Requests that get this error instead of their answer; the flag tells
     /// whether the service still handles them.
     lost: Vec<(u16, bool, Status)>,
@@ -66,12 +69,23 @@ impl Transport for Local {
             return Err(Status::Io);
         }
         let operation = wire::header(request).operation;
-        let lost = self.lost.iter().find(|lost| lost.0 == operation);
+        let lost = self.lost.iter().find(|lost| lost.0 == operation).copied();
         if let Some((_, false, status)) = lost {
-            return Err(*status);
+            return Err(status);
         }
         let answer = self.service.handle(self.domain, request, &mut self.disk);
-        lost.map_or(Ok(answer), |lost| Err(lost.2))
+        if let Some((.., status)) = lost {
+            return Err(status);
+        }
+        self.waiting.push(answer);
+        if operation == wire::COMMIT && core::mem::take(&mut self.late_commit) {
+            return Err(Status::Unknown);
+        }
+        // The native receive loop has the same rule.
+        self.waiting
+            .drain(..)
+            .find(|reply| answers(request, reply))
+            .ok_or(Status::Unknown)
     }
 }
 
@@ -87,6 +101,8 @@ fn media(domain: usize) -> VolumeMedia<Local> {
         domain,
         fail_commit: false,
         fail_read: false,
+        late_commit: false,
+        waiting: vec![],
         lost: Vec::new(),
     };
     VolumeMedia::new(Client::new(local, EPOCH, 1), domain)
@@ -169,6 +185,31 @@ fn failed_commit_poisons_flush_and_later_writes() {
         media.client.transport.service.table().entries[0].revision,
         0
     );
+}
+
+/// Nothing was uploaded, so the next save may try again.
+#[test]
+fn a_failed_lookup_and_a_full_volume_leave_later_writes_alone() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    media.client.transport.fail_read = true;
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Err(MediaError::Io));
+    media.client.transport.fail_read = false;
+    assert_eq!(media.flush(), Ok(()));
+    // Other records of two chunks, without earlier versions, fill the pool.
+    let last = (18..)
+        .take_while(|&object| {
+            let length = 2 * volume_core::CHUNK;
+            let reply = media
+                .client
+                .write_reply(object, 0, b"other", length, |_, buffer| buffer.fill(1));
+            matches!(reply, Ok(reply) if Status::from_code(reply.status.into()) == Status::Ok)
+        })
+        .last()
+        .unwrap();
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Err(MediaError::Full));
+    assert_eq!(media.flush(), Ok(()));
+    media.client.delete(last, 1).unwrap();
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Ok(()));
 }
 
 #[test]
@@ -381,6 +422,22 @@ mod service {
     }
 
     #[test]
+    fn a_late_answer_to_the_log_does_not_reach_the_settings() {
+        let mut service = Svc::new(media(2), PEER);
+        let volume = service.media_mut();
+        volume.client.transport.late_commit = true;
+        let incident = super::incident(b'A');
+        assert_eq!(volume.append(incident, 5), Err(super::Status::Unknown));
+        assert_eq!(volume.client.transport.waiting.len(), 1);
+        for (id, theme) in [(1, 0), (2, 1)] {
+            let value = encode(second(theme));
+            assert_eq!(call(&mut service, OP_SET, id, value), (COMMITTED, value));
+        }
+        // The write that nobody waited for did reach the disk.
+        assert_eq!(service.media_mut().load().unwrap().0.len(), 1);
+    }
+
+    #[test]
     fn a_rebound_compositor_replaces_the_old_sender() {
         let mut service = ready();
         let get = Request {
@@ -475,5 +532,120 @@ mod service {
         m.client.transport.fail_read = true;
         let mut service = Svc::new(m, PEER);
         assert_eq!(call(&mut service, OP_GET, 1, 0), (UNAVAILABLE, 0));
+    }
+}
+
+fn incident(name: u8) -> system_journal::Incident {
+    system_journal::Incident {
+        fault: system_journal::FaultClass::ProcessExit,
+        service: Some(system_journal::ServiceIdentity::Network),
+        restart: system_journal::RestartOutcome::Restarted(1),
+        seconds: 1,
+        image: 0,
+        code: [name; 32],
+    }
+}
+
+/// The settings alone fill the pool of the system domain with their versions.
+#[test]
+fn the_settings_and_the_incident_log_both_always_find_room() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    let mut store = SettingsStore::new();
+    assert_eq!(store.initialize(&mut media, first(0)), Ok(1));
+    for round in 0..60 {
+        // Runs of one kind and alternating saves.
+        if round % 20 < 10 || round % 2 == 0 {
+            let value = if round % 4 < 2 { second(0) } else { first(0) };
+            let next = store.generation().unwrap() + 1;
+            assert_eq!(store.set(&mut media, value), Ok(next), "{round}");
+        }
+        if round % 20 >= 5 {
+            assert_eq!(
+                media.append(incident(round as u8), round),
+                Ok(()),
+                "{round}"
+            );
+        }
+        let mut again = SettingsStore::new();
+        assert_eq!(again.recover(&mut media), store.generation());
+        assert_eq!(again.get(), store.get());
+    }
+    let (log, _) = media.load().unwrap();
+    assert_eq!(log.len(), system_journal::MAX_ENTRIES);
+    assert_eq!(log.entries().last().unwrap().incident, incident(59));
+}
+
+/// Without an earlier version there is nothing to drop, and nothing changes.
+#[test]
+fn making_room_without_old_versions_writes_nothing() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    assert!(!media.make_room());
+    assert_eq!(media.append(incident(b'A'), 5), Ok(()));
+    let generation = media.client.transport.service.table().generation;
+    assert!(!media.make_room());
+    let table = media.client.transport.service.table();
+    assert_eq!(table.generation, generation);
+}
+
+#[test]
+fn an_append_outside_the_system_domain_touches_nothing() {
+    for domain in [0, 1] {
+        let mut media = media(domain);
+        assert_eq!(media.append(incident(b'A'), 5), Err(Status::Range));
+        assert!(!media.make_room());
+        let table = media.client.transport.service.table();
+        assert!(table.entries.iter().all(|entry| entry.revision == 0));
+    }
+}
+
+#[test]
+fn a_failed_append_keeps_the_log_and_a_damaged_log_is_named() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    assert_eq!(media.load().unwrap().0.len(), 0);
+    assert_eq!(media.append(incident(b'A'), 5), Ok(()));
+    media.client.transport.fail_commit = true;
+    assert_eq!(media.append(incident(b'B'), 6), Err(Status::Io));
+    media.client.transport.fail_commit = false;
+    let (log, revision) = media.load().unwrap();
+    assert_eq!(log.entries().next().unwrap().incident, incident(b'A'));
+    assert_eq!(log.len(), 1);
+
+    let object = media.object(incidents::SLOT);
+    media
+        .client
+        .write(object, revision, incidents::NAME, 8, |_, part| part.fill(1))
+        .unwrap();
+    assert_eq!(media.load(), Err((Status::Corrupt, revision + 1)));
+    assert_eq!(media.append(incident(b'C'), 7), Ok(()));
+    let (log, _) = media.load().unwrap();
+    let codes: Vec<_> = log.entries().map(|entry| entry.incident.code).collect();
+    assert_eq!(codes.len(), 2);
+    assert!(codes[0].starts_with(b"LOG_DAMAGED"));
+    assert_eq!(codes[1], incident(b'C').code);
+}
+
+#[test]
+fn a_log_of_a_later_version_stays_as_it_is() {
+    for length in [
+        system_journal::LOG_BYTES,
+        system_journal::LOG_BYTES + 40,
+        16,
+    ] {
+        let mut media = media(volume_core::SYSTEM_DOMAIN);
+        media.append(incident(b'A'), 5).unwrap();
+        let (log, revision) = media.load().unwrap();
+        let mut later = vec![0; length];
+        let header = length.min(system_journal::LOG_BYTES);
+        later[..header].copy_from_slice(&log.as_bytes()[..header]);
+        later[8] += 1;
+        let object = media.object(incidents::SLOT);
+        media
+            .client
+            .write(object, revision, incidents::NAME, length, |offset, part| {
+                part.copy_from_slice(&later[offset..offset + part.len()])
+            })
+            .unwrap();
+        assert_eq!(media.append(incident(b'B'), 6), Err(Status::NoSys));
+        assert_eq!(media.client.stat(object).unwrap().revision, revision + 1);
     }
 }

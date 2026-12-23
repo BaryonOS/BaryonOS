@@ -36,6 +36,10 @@ impl Attempts {
         self.count = self.series(now).saturating_add(1);
         self.last = now;
     }
+    /// Number of the last recorded attempt in its series.
+    pub fn count(self) -> u8 {
+        self.count
+    }
     /// -7 past a limit, -8 before the delay is over: none, one second, two.
     pub fn permit(self, all: Self, now: u64) -> Result<(), i64> {
         let count = self.series(now);

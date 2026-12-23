@@ -793,7 +793,7 @@ fn domain_2_keeps_no_earlier_version_and_never_runs_full() {
         }
     }
     c.delete(16, 3).unwrap();
-    assert!(c.restore(16, 4, 1).is_err());
+    assert_eq!(c.restore(16, 4, 1).unwrap_err().0, Status::NotFound);
     assert_eq!(service.table().domain_chunks(2), 6);
     assert_eq!(system_content(&disk), 6 * CHUNK_SECTORS as usize);
 }

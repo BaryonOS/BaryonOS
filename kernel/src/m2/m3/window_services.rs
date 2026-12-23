@@ -7,11 +7,13 @@ use super::{
     retirement::{authorize, Attempts, Authority},
     *,
 };
+use system_journal::{FaultClass, Incident, RestartOutcome, ServiceIdentity};
 
 /// A service that may end without ending the session. After its last attempt it
 /// stays off, so nothing that the limited state needs belongs here.
 struct Service {
     slot: usize,
+    identity: ServiceIdentity,
     /// Its devices can serve a new process. -8: not yet; other errors: never.
     ready: fn() -> Result<(), i64>,
     /// Grants, devices and startup page for the process in `slot`. After an
@@ -25,6 +27,7 @@ const SERVICES: &[Service] = &[
     ))]
     Service {
         slot: net::NET,
+        identity: ServiceIdentity::Network,
         ready: network::reusable,
         start: net::start,
     },
@@ -85,9 +88,49 @@ pub(super) fn manifest(s: &mut State) {
 pub(super) fn permit_group(now: u64) -> Result<(), i64> {
     record().group.permit(record().all, now)
 }
-pub(super) fn record_group(now: u64) {
+/// Returns the number of the attempt.
+pub(super) fn record_group(now: u64) -> RestartOutcome {
     record().group.record(now);
     record().all.record(now);
+    RestartOutcome::Restarted(record().group.count().into())
+}
+
+/// How the process behind init's `handle` ended.
+pub(super) fn fault(s: &State, handle: u64) -> FaultClass {
+    match m4::engine().check_process(s.processes[INIT].pid, handle, 0) {
+        Ok(end) if end.state == PROCESS_EXITED => FaultClass::ProcessExit,
+        Ok(end) if end.state == PROCESS_FAULTED => match end.code {
+            6 => FaultClass::InvalidInstruction,
+            13 => FaultClass::ProtectionFault,
+            14 => FaultClass::PageFault,
+            _ => FaultClass::ServiceFailure,
+        },
+        _ => FaultClass::ServiceFailure,
+    }
+}
+
+/// Into the lasting log, which the settings service writes.
+pub(super) fn report(
+    _s: &State,
+    service: ServiceIdentity,
+    fault: FaultClass,
+    restart: RestartOutcome,
+) {
+    // A build without the session record has no signed store to name.
+    #[cfg(feature = "automatic-reset")]
+    let image = crate::m2::session::image();
+    #[cfg(not(feature = "automatic-reset"))]
+    let image = 0;
+    let _incident = Incident {
+        fault,
+        service: Some(service),
+        restart,
+        seconds: u32::try_from(_s.ticks / 100).unwrap_or(u32::MAX),
+        image,
+        code: [0; 32],
+    };
+    #[cfg(feature = "native-window-session-settings")]
+    settings::report(_s, &_incident);
 }
 
 /// Caller checked: a live init that has not finished the session.
@@ -118,6 +161,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     if s.processes[slot].status != Status::Dead {
         return Err(-9);
     }
+    let fault = fault(s, life.process);
     // The start of the next Key Service ends that wait, so its slot never waits.
     #[cfg(feature = "keyring-lock-core")]
     let locked = system::lock_asked() && !system::lock_reserved(slot);
@@ -125,21 +169,34 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     let locked = false;
     if let Err(code) = life.attempts.permit_service(record().all, s.ticks, locked) {
         if code == -7 {
+            report(
+                s,
+                service.identity,
+                fault,
+                RestartOutcome::SuppressedByPolicy,
+            );
             print_number(b"SERVICE:LIMIT:", slot as u64);
         }
         return Err(code);
     }
-    (service.ready)()?;
-    let epoch = life.epoch.checked_add(1).ok_or(-7)?;
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
-    if user::issue_pid(s.next_pid).is_err()
-        || s.free_count() < image.pages + SPAWN_FRAME_MARGIN
-        || e.available_processes() < 1
-        || e.available_process_objects() < 1
-        || e.available_slots(init) < 1
-    {
-        return Err(-7);
-    }
+    let room = user::issue_pid(s.next_pid).is_ok()
+        && s.free_count() >= image.pages + SPAWN_FRAME_MARGIN
+        && e.available_processes() >= 1
+        && e.available_process_objects() >= 1
+        && e.available_slots(init) >= 1;
+    let next =
+        (service.ready)().and_then(|()| life.epoch.checked_add(1).filter(|_| room).ok_or(-7));
+    let epoch = match next {
+        Ok(epoch) => epoch,
+        Err(code) => {
+            // Init asks again after -8. After any other code the service stays off.
+            if code != -8 {
+                report(s, service.identity, fault, RestartOutcome::Failed);
+            }
+            return Err(code);
+        }
+    };
     // From here the attempt counts, also if the replacement does not start.
     record().all.record(s.ticks);
     record().lives[index].attempts.record(s.ticks);
@@ -150,6 +207,7 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         e.process_died(pid, PROCESS_KILLED, 0);
         s.processes[slot].status = Status::Dying;
         s.cleanup(slot);
+        report(s, service.identity, fault, RestartOutcome::Failed);
         print_number(b"SERVICE:START_FAILED:", slot as u64);
         return Err(code);
     }
@@ -157,6 +215,8 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
     let process = e.create_process(init, pid).unwrap();
     let life = &mut record().lives[index];
     (life.process, life.pid, life.epoch) = (process, pid, epoch);
+    let outcome = RestartOutcome::Restarted(life.attempts.count().into());
+    report(s, service.identity, fault, outcome);
     require(m4::engine().check_invariants(), b"SERVICE_ENGINE");
     s.audit();
     print_number(b"SERVICE:RESTART_SLOT:", slot as u64);
