@@ -7,7 +7,7 @@ python3 -B docs/pages-source/build_docs.py
 python3 -B docs/pages-source/build_docs.py --check
 ```
 
-The publishing branch receives the files under `docs/pages/`. Keep the chapter summaries and source links current. The project contracts, roadmap and verification receipts remain authoritative for product claims. The website loads the generated roadmap graphic from `main`.
+The site consists of the files under `docs/pages/`. Keep the chapter summaries and source links current. The project contracts, roadmap and verification receipts remain authoritative for product claims. The website loads the generated roadmap graphic from `main`.
 
 ## Font
 
@@ -57,4 +57,4 @@ Website work implements that design. It owns the technical development of the we
 
 ## Publication
 
-A merge to `main` publishes no page content; only the roadmap graphic follows `main`. The public site is served from a separate publishing branch that receives a copy of `docs/pages/`, and the public Wiki is a separate repository updated by the procedure in [`docs/WIKI.md`](../WIKI.md). Until that copy has been made and checked on the live address, report a change as implemented, not as published.
+A merge to `main` that changes `docs/pages/` publishes the site through `.github/workflows/pages-publish.yml`. Its last job compares every live file with that commit; until it passes, report a change as implemented, not as published. To go back, start the workflow on `main` with the full SHA of an earlier commit of `main`; the next change of `docs/pages/` publishes the newest version again. The public Wiki is a separate repository updated by the procedure in [`docs/WIKI.md`](../WIKI.md).

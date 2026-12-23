@@ -848,7 +848,7 @@ fn the_comparison_reads_the_same_in_columns_and_stacked_and_pages_without_a_keyb
             assert_eq!(
                 seen,
                 [
-                    part(UI.compare, &format!("4 {}", UI.compare_more)),
+                    part(UI.compare, &format!("{} 4", UI.compare_count)),
                     line(2, UI.compare_changed),
                     part(UI.compare_current, "Hotel in de stad"),
                     part(UI.compare_proposed, "Hotel aan zee"),
@@ -1004,7 +1004,7 @@ fn a_restore_shows_the_name_it_brings_back_and_which_version_is_chosen() {
         let has = |ui: &Controller<'_, Port>, label: &str, value: &str| {
             compared(ui).contains(&(label.to_string(), value.to_string()))
         };
-        assert!(has(&ui, UI.compare, &format!("1 {}", UI.compare_one)));
+        assert!(has(&ui, UI.compare, &format!("{} 1", UI.compare_count)));
         let name = format!("{} · {}", UI.compare_name, UI.compare_changed);
         assert!(has(&ui, &name, ""));
         assert!(has(&ui, UI.compare_current, "Reis 2"));

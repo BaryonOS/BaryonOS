@@ -146,6 +146,11 @@ impl WritableTarget for &mut Disk {
         }
         if fault != Fault::Lie {
             self.pending.push((first as usize * SECTOR, bytes.to_vec()));
+            let waiting: usize = self.pending.iter().map(|(_, bytes)| bytes.len()).sum();
+            assert!(
+                waiting <= FLUSH_SECTORS as usize * SECTOR,
+                "too much for one flush"
+            );
             self.cut();
         }
         Some(())
