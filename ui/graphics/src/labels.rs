@@ -585,7 +585,8 @@ catalog! {
 /// The words of the current language. Read them again for every frame.
 pub struct Current;
 pub static UI: Current = Current;
-static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+/// Every language of this image.
+pub static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
 /// The language of the image, until someone chooses another one.
 const OWN: usize = cfg!(feature = "locale-nl") as usize;
 static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);

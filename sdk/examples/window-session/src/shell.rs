@@ -234,12 +234,15 @@ fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
 
-const NOTICE: usize = 96;
+const NOTICE: usize = 192;
 // A warning that was cut off would not be recognised, and the user could not shut down.
-const _: () = assert!(
-    labels::ENGLISH.storage_unconfirmed.len() <= NOTICE
-        && labels::DUTCH.storage_unconfirmed.len() <= NOTICE
-);
+const _: () = {
+    let mut at = 0;
+    while at < labels::LANGUAGES.len() {
+        assert!(labels::LANGUAGES[at].storage_unconfirmed.len() <= NOTICE);
+        at += 1;
+    }
+};
 
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
 struct TextBuf<const N: usize> {
@@ -6015,10 +6018,9 @@ mod profile_input_tests {
     }
 
     #[test]
-    fn sign_in_texts_fit_the_notice_line_in_both_languages() {
-        use nieuw_os_graphics::text::labels::{DUTCH, ENGLISH};
+    fn sign_in_texts_fit_the_notice_line_in_every_language() {
         let small = Font::new(Size::Small, Weight::Regular, false);
-        for l in [ENGLISH, DUTCH] {
+        for l in labels::LANGUAGES {
             for text in [
                 l.sign_in_paused,
                 l.sign_in_ready,
@@ -6029,7 +6031,7 @@ mod profile_input_tests {
                 l.storage_unconfirmed,
             ] {
                 assert!(
-                    text.len() <= 96 && small.measure(text) <= 544 - 56,
+                    text.len() <= NOTICE && small.measure(text) <= 544 - 56,
                     "{text}"
                 );
             }
