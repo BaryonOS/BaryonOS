@@ -69,6 +69,8 @@ mod start {
         Refused(i64),
     }
     struct Install {
+        /// Of this start; the process slot forgets it when the installer ends.
+        pid: u64,
         right: Right,
         links: [u64; 2],
         looks: u64,
@@ -76,6 +78,7 @@ mod start {
         over: bool,
     }
     static mut INSTALL: Install = Install {
+        pid: 0,
         right: Right::Open,
         links: [0; 2],
         looks: 0,
@@ -145,6 +148,7 @@ mod start {
         // Only to name it: init can see it end, and cannot end it.
         let name = e.create_process_with(init, installer, OBSERVE).unwrap();
         put(s, INIT, INIT_INSTALLER, name);
+        install().pid = installer;
         serial::write(b"INSTALLER:START\n");
     }
 
@@ -220,12 +224,12 @@ mod start {
         if a[3..].iter().any(|v| *v != 0) || !(1..=MAX_IDENTITY as u64).contains(&a[2]) {
             return Err(-1);
         }
-        let [init, installer] = [INIT, VOLUME].map(|slot| s.processes[slot].pid);
+        let init = s.processes[INIT].pid;
         let named = m4::engine()
             .check_process(init, a[0], OBSERVE)
             .map_err(|e| e.code())?;
         let given = matches!(install().right, Right::Given { .. });
-        if named.child != installer || !given && !alive(s) {
+        if named.child != install().pid || !given && !alive(s) {
             return Err(-5);
         }
         let length = a[2] as usize;
