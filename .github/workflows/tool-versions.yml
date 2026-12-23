@@ -33,12 +33,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           TITLE: Tools behind the newest stable release
         run: |
-          set -uo pipefail
-          python3 -B tools/tool_versions.py > table.md
-          code=$?
+          set -euo pipefail
+          code=0
+          python3 -B tools/tool_versions.py > table.md || code=$?
           cat table.md | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$code" -gt 1 ]; then exit "$code"; fi
-          set -e
           number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --author app/github-actions --limit 100 \
             --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
           if [ "$code" -eq 0 ]; then

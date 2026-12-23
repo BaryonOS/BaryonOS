@@ -79,7 +79,9 @@ def pinned(repository: str, path: str, pattern: str) -> str:
 
 
 def state(have: str, want: str, held: tuple[str, str] | None, today: str) -> str:
-    if number(have) >= number(want):
+    if number(have) > number(want):
+        raise ValueError(f"pin {have} is newer than the newest release found, {want}; its tag names may have changed")
+    if number(have) == number(want):
         return "current"
     if held and today < held[1]:
         return f"held until {held[1]}: {held[0]}"
