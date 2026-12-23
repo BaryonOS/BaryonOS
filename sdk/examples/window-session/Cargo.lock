@@ -208,6 +208,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "install-plan"
+version = "0.1.0"
+
+[[package]]
 name = "keyring-core"
 version = "0.1.0"
 dependencies = [
@@ -315,6 +319,7 @@ name = "nieuw-os-window-session"
 version = "0.1.0"
 dependencies = [
  "byuf-client",
+ "install-plan",
  "keyring-core",
  "nieuw-os-display-client",
  "nieuw-os-graphics",

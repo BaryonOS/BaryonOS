@@ -9,6 +9,7 @@ pub mod boot;
 pub mod clipboard;
 pub mod idle;
 pub mod input;
+pub mod install;
 pub mod keyboard;
 pub mod network;
 pub mod orbit;
