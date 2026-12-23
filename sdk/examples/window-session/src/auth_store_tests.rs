@@ -151,7 +151,9 @@ fn a_lost_answer_is_unknown_only_after_a_later_read() {
     store.save(0, 0, &[5; 10]);
     assert_eq!(store.saved(), None);
     link.0.borrow_mut().work(1);
-    // The answer was that nobody knows: that is no answer yet.
+    // The answer was that nobody knows: that is no answer yet. The read goes out in the
+    // turn after it.
+    assert_eq!(store.saved(), None);
     assert_eq!(store.saved(), None);
     link.0.borrow_mut().unread = Some(4);
     link.0.borrow_mut().work(1);
@@ -185,6 +187,7 @@ fn a_save_whose_store_ended_has_no_answer_and_a_refused_one_stored_nothing() {
     assert_eq!(store.saved(), None);
     link.0.borrow_mut().work(1);
     link.0.borrow_mut().ended = true;
+    assert_eq!(store.saved(), None);
     assert_eq!(store.saved(), Some(Err(StoreError::Failed)));
 }
 
