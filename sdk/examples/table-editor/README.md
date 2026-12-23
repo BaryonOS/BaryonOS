@@ -54,8 +54,10 @@ These are explicit limits of this first consumer, not a product choice for
 large spreadsheets. Header/vector overhead comes on top of cell text; native
 isolation and hard heap quotas are missing.
 
-Cells with `=`, `+`, `-`, `@`, tabs or formulas remain **literal data**:
-this consumer executes nothing and does not silently change such values.
+Cells with `=`, `+`, `-`, `@`, tabs or formulas remain **literal data** in the
+table, the host CLI and the file: nothing executes or silently changes them.
+Only the grid of the native app calculates, and only with the bounded engine,
+which reads no file and has no network.
 Other spreadsheet programs may still execute that same CSV as a formula.
 The output is therefore **not formula-injection-safe for external spreadsheets**.
 That requires a separate explicit export choice; quoting alone does not solve this.

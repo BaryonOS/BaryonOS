@@ -843,15 +843,15 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
     NATIVE
         .initialize(unsafe { &mut *std::ptr::addr_of_mut!(ARENA) })
         .unwrap();
+    let step = |name: &str| {
+        let usage = NATIVE.usage();
+        let (used, peak) = (usage.engine_used, usage.high_water_engine);
+        println!("{name}: {used} used, {} never used", usage.capacity - peak);
+        assert_eq!(usage.failed_allocations, 0);
+    };
     for (rows, long) in [(256, true), (256, false), (192, false)] {
         let content = chain(rows, long);
         let (host, _) = granted(&content, true);
-        let step = |name: &str| {
-            let usage = NATIVE.usage();
-            let (used, peak) = (usage.engine_used, usage.high_water_engine);
-            println!("{name}: {used} used, {} never used", usage.capacity - peak);
-            assert_eq!(usage.failed_allocations, 0);
-        };
         with(Heap::Native, || {
             let draw = |sheets: &Sheets| drop(View::new(sheets, 320, 484, 1));
             let mut memory = vec![0; 3 * MAX_LENGTH];
@@ -904,6 +904,46 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
             step("read again");
         });
     }
+    // A table full of quotes gives the largest export, too large for a file.
+    let quotes = "\"".repeat(256);
+    let stored = format!("\"{}\"", "\"".repeat(512));
+    let mut content = format!("{}\n", [stored.as_str(); 16].join(",")).repeat(7);
+    content += &format!("{}\n", ",".repeat(15)).repeat(249);
+    let (host, _) = granted(content.as_bytes(), true);
+    with(Heap::Native, || {
+        let mut memory = vec![0; 3 * MAX_LENGTH];
+        let (draft, rest) = memory.split_at_mut(MAX_LENGTH);
+        let (original, staging) = rest.split_at_mut(MAX_LENGTH);
+        let buffers = Buffers {
+            draft,
+            original,
+            staging,
+        };
+        let mut sheets = Document::new(APP, buffers);
+        sheets.connect(channel(&host)).unwrap();
+        sheets.open(FILE, 1, true);
+        assert_eq!(sheets.notice(), None);
+        keys(&mut sheets, &[Down; 7]);
+        let shift = KeyboardModifiers {
+            left_shift: true,
+            ..KeyboardModifiers::default()
+        };
+        for _ in 0..9 {
+            keys(&mut sheets, &[Home]);
+            for _ in 0..16 {
+                for _ in 0..256 {
+                    press(&mut sheets, Quote, shift);
+                }
+                keys(&mut sheets, &[Enter, Right]);
+            }
+            keys(&mut sheets, &[Down]);
+        }
+        assert_eq!(sheets.cells().table().cell(15, 15), Some(&*quotes));
+        start_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+        assert_eq!(sheets.cells().table().cell(15, 15), Some(&*quotes));
+        step("quotes");
+    });
 }
 
 #[test]
