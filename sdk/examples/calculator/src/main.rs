@@ -64,6 +64,20 @@ fn control(config: &Bootstrap) -> Option<Received> {
         Err(_) => fail(95),
     }
 }
+/// The grants of a replaced display. Everything else stays as it was.
+#[inline(never)]
+fn replacement(config: &Bootstrap) -> Bootstrap {
+    let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(14));
+    if next.registry != config.registry
+        || next.control != config.control
+        || next.self_pid != config.self_pid
+        || next.init_pid != config.init_pid
+        || next.compositor_pid == config.compositor_pid
+    {
+        fail(15);
+    }
+    next
+}
 /// Failure code `code` when it does not open, `code + 1` without a geometry.
 #[inline(never)]
 fn open_surface(
@@ -225,33 +239,40 @@ pub extern "C" fn calculator_main() -> ! {
                 send(config.registry, 7);
                 continue;
             }
-            if window_session && message.payload() == [8] && paused {
-                let next = Bootstrap::read(support::word).unwrap_or_else(|| fail(14));
-                if next.registry != config.registry
-                    || next.control != config.control
-                    || next.self_pid != config.self_pid
-                    || next.init_pid != config.init_pid
-                    || next.compositor_pid == config.compositor_pid
-                {
-                    fail(15);
+            // [13] is another window size: the same display and endpoints, a later
+            // epoch. A display that ends meanwhile is replaced through [7] and [8].
+            let resized = message.payload() == [13];
+            if window_session && (resized && !paused || message.payload() == [8] && paused) {
+                let old = config;
+                if resized {
+                    if !app.release_presentation() {
+                        continue;
+                    }
+                    config.surface_epoch += RESIZE_EPOCH;
+                    config.input_epoch += RESIZE_EPOCH;
+                } else {
+                    config = replacement(&config);
                 }
-                let (mut surface, geometry) =
-                    open_surface(&next, 16).unwrap_or_else(|code| fail(code));
-                if support::word(664) == 1 {
+                let (mut surface, geometry) = match open_surface(&config, 16) {
+                    Ok(opened) => opened,
+                    Err(_) if resized => continue,
+                    Err(code) => fail(code),
+                };
+                if !resized && support::word(664) == 1 {
                     let stale = window_probe::stale(&[
-                        config.input_send.handle(),
-                        config.input_receive.handle(),
-                        config.surface_send.handle(),
-                        config.surface_receive.handle(),
+                        old.input_send.handle(),
+                        old.input_receive.handle(),
+                        old.surface_send.handle(),
+                        old.surface_receive.handle(),
                     ])
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let refused = window_probe::run(
                         &mut surface,
-                        next.input_send,
-                        next.input_receive,
-                        next.compositor_pid,
-                        next.input_epoch,
-                        next.input_client,
+                        config.input_send,
+                        config.input_receive,
+                        config.compositor_pid,
+                        config.input_epoch,
+                        config.input_client,
                     )
                     .unwrap_or_else(|e| fail(80 + e.code()));
                     let count = support::word(672)
@@ -259,26 +280,13 @@ pub extern "C" fn calculator_main() -> ! {
                         .unwrap_or_else(|| fail(98));
                     support::put(672, count);
                 }
-                let input = open_input(&next, geometry, 18);
-                app.rebind_presentation(input.with_window_theme(), surface, geometry)
-                    .unwrap_or_else(|_| fail(19));
-                config = next;
-                paused = false;
-                send(config.registry, 8);
-                continue;
-            }
-            // Another window size: the same display and endpoints, a later epoch. A
-            // display that ends meanwhile is replaced through [7] and [8].
-            if window_session && message.payload() == [13] {
-                if !paused && app.release_presentation() {
-                    config.surface_epoch += RESIZE_EPOCH;
-                    config.input_epoch += RESIZE_EPOCH;
-                    if let Ok((surface, geometry)) = open_surface(&config, 16) {
-                        let input = open_input(&config, geometry, 18);
-                        let _ =
-                            app.rebind_presentation(input.with_window_theme(), surface, geometry);
-                    }
+                let input = open_input(&config, geometry, 18);
+                let bound = app.rebind_presentation(input.with_window_theme(), surface, geometry);
+                if bound.is_err() && !resized {
+                    fail(19);
                 }
+                paused = false;
+                send(config.registry, if resized { 13 } else { 8 });
                 continue;
             }
             if message.payload() == [12] {
