@@ -1,11 +1,16 @@
 //! Public-API tests for the installation-plan model (IN-01, IN-02, FR-O08).
 use install_plan::{
-    execute_allowed, plan, Action, Classification, DiskEntry, DiskIdentity, Refusal, MAX_IDENTITY,
-    MIN_TARGET_SECTORS,
+    execute_allowed, plan, revalidate_target, scan, Action, Classification, DiskEntry,
+    DiskIdentity, Medium, Part, ReadOnlyTarget, Refusal, FIRMWARE_SECTORS, MAX_IDENTITY,
+    MIN_DATA_SECTORS, MIN_TARGET_SECTORS, STORE_SECTORS,
 };
 
-const ALL: [Classification; 5] = [
+/// A disk that is large enough.
+const SIZE: u64 = MIN_TARGET_SECTORS + 1;
+
+const ALL: [Classification; 6] = [
     Classification::Blank,
+    Classification::Interrupted,
     Classification::BaryonVolume { version: 4 },
     Classification::Foreign,
     Classification::Corrupt,
@@ -31,8 +36,13 @@ fn every_classification_and_capacity_maps_to_one_action() {
             let inventory = [disk("bus0", capacity, classification)];
             let planned = plan(&inventory, &id("bus0")).unwrap();
             let expected = match classification {
-                Classification::Blank if capacity >= MIN_TARGET_SECTORS => Action::FormatBlank,
-                Classification::Blank => Action::Refuse(Refusal::TooSmall),
+                Classification::Blank | Classification::Interrupted => {
+                    if capacity >= MIN_TARGET_SECTORS {
+                        Action::FormatBlank
+                    } else {
+                        Action::Refuse(Refusal::TooSmall)
+                    }
+                }
                 _ => Action::Refuse(Refusal::NotBlank),
             };
             assert_eq!(planned.action(), expected, "{classification:?} {capacity}");
@@ -54,24 +64,9 @@ fn unknown_and_corrupt_are_never_treated_as_blank() {
 }
 
 #[test]
-fn capacity_boundary_is_680_sectors() {
-    assert_eq!(MIN_TARGET_SECTORS, 680);
-    let small = [disk("bus0", 679, Classification::Blank)];
-    assert_eq!(
-        plan(&small, &id("bus0")).unwrap().action(),
-        Action::Refuse(Refusal::TooSmall)
-    );
-    let exact = [disk("bus0", 680, Classification::Blank)];
-    assert_eq!(
-        plan(&exact, &id("bus0")).unwrap().action(),
-        Action::FormatBlank
-    );
-}
-
-#[test]
 fn confirmation_of_one_disk_does_not_authorise_an_equal_sized_other() {
-    let a = disk("bus0", 4096, Classification::Blank);
-    let b = disk("bus1", 4096, Classification::Blank);
+    let a = disk("bus0", SIZE, Classification::Blank);
+    let b = disk("bus1", SIZE, Classification::Blank);
     let confirm = || plan(&[a, b], &a.identity).unwrap().confirm().unwrap();
     assert!(execute_allowed(&[a, b], confirm()));
     assert!(execute_allowed(&[b, a], confirm()));
@@ -81,7 +76,7 @@ fn confirmation_of_one_disk_does_not_authorise_an_equal_sized_other() {
 
 #[test]
 fn reclassification_after_confirmation_invalidates_it() {
-    let before = disk("bus0", 4096, Classification::Blank);
+    let before = disk("bus0", SIZE, Classification::Blank);
     let confirm = || {
         plan(&[before], &before.identity)
             .unwrap()
@@ -99,14 +94,14 @@ fn reclassification_after_confirmation_invalidates_it() {
 
 #[test]
 fn capacity_change_after_confirmation_invalidates_it() {
-    let before = disk("bus0", 4096, Classification::Blank);
+    let before = disk("bus0", SIZE, Classification::Blank);
     let confirm = || {
         plan(&[before], &before.identity)
             .unwrap()
             .confirm()
             .unwrap()
     };
-    for capacity in [4095, 4097] {
+    for capacity in [SIZE - 1, SIZE + 1] {
         let after = DiskEntry {
             capacity_sectors: capacity,
             ..before
@@ -118,14 +113,14 @@ fn capacity_change_after_confirmation_invalidates_it() {
 #[test]
 fn empty_inventory_yields_no_plan_and_no_execution() {
     assert!(plan(&[], &id("bus0")).is_none());
-    let a = disk("bus0", 4096, Classification::Blank);
+    let a = disk("bus0", SIZE, Classification::Blank);
     let confirmation = plan(&[a], &a.identity).unwrap().confirm().unwrap();
     assert!(!execute_allowed(&[], confirmation));
 }
 
 #[test]
 fn duplicate_identity_is_ambiguous() {
-    let a = disk("bus0", 4096, Classification::Blank);
+    let a = disk("bus0", SIZE, Classification::Blank);
     assert!(plan(&[a, a], &a.identity).is_none());
     let confirmation = plan(&[a], &a.identity).unwrap().confirm().unwrap();
     // A second disk reporting the same identity appears after confirmation.
@@ -144,128 +139,111 @@ fn identity_is_compared_exactly() {
         DiskIdentity::new(b"bus1").unwrap(),
         DiskIdentity::new(b"bus1\0").unwrap()
     );
-    let inventory = [disk("bus10", 4096, Classification::Blank)];
+    let inventory = [disk("bus10", SIZE, Classification::Blank)];
     assert!(plan(&inventory, &id("bus1")).is_none());
 }
 
 #[test]
-fn minimum_target_follows_the_volume_geometry() {
-    // Four reserved sectors before the volume grant, then the v4 volume.
-    assert_eq!(MIN_TARGET_SECTORS, 4 + volume_core::VOLUME_SECTORS_V4);
+fn the_layout_has_the_sizes_of_the_medium_and_room_for_the_volume() {
+    assert_eq!(FIRMWARE_SECTORS, 64 * 2048);
+    assert_eq!(STORE_SECTORS, 196_652);
+    // Four reserved sectors before the volume.
+    const { assert!(4 + volume_core::VOLUME_SECTORS_V5 <= MIN_DATA_SECTORS) };
+    // 1 MiB with the table, 64 and 97 MiB of copies, the data, the second table.
+    assert_eq!(MIN_TARGET_SECTORS, 162 * 2048 + MIN_DATA_SECTORS + 33);
 }
 
-#[test]
-fn confirmation_requires_a_fresh_blank_scan_through_the_last_byte() {
-    let count = MIN_TARGET_SECTORS + 1;
-    let mut image = vec![0; count as usize * volume_core::SECTOR];
-    let scan = |bytes: &[u8]| {
-        let mut next = 0;
-        let entry = install_plan::scan_for_blank(id("vm"), count, |sector, out| {
-            assert_eq!(sector, next);
-            next += 1;
-            let start = sector as usize * out.len();
-            out.copy_from_slice(&bytes[start..start + volume_core::SECTOR]);
-            Some(out.len())
-        });
-        assert_eq!(next, count);
-        entry
-    };
-    let original = scan(&image);
-    let planned = plan(&[original], &id("vm")).unwrap();
-    assert!(execute_allowed(&[scan(&image)], planned.confirm().unwrap()));
-
-    // The volume-sized prefix is still empty. The target as a whole is not.
-    *image.last_mut().unwrap() = 1;
-    let changed = scan(&image);
-    assert_eq!(changed.classification, Classification::Unknown);
-    assert!(!execute_allowed(&[changed], planned.confirm().unwrap()));
-}
-
-#[test]
-fn an_empty_range_never_proves_a_blank_device() {
-    let entry = install_plan::scan_for_blank(id("vm"), 0, |_, _| unreachable!());
-    assert_eq!(entry.classification, Classification::Unknown);
-}
-
-#[test]
-fn scan_for_blank_rejects_faulty_and_dishonest_reads() {
-    let identity = id("bus0");
-    let capacity = MIN_TARGET_SECTORS;
-    for (written, reported) in [
-        (512, None),
-        (512, Some(511)),
-        (512, Some(513)),
-        (511, Some(512)),
-    ] {
-        let mut reads = 0;
-        let entry = install_plan::scan_for_blank(identity, capacity, |sector, buf| {
-            reads += 1;
-            if sector == capacity / 2 {
-                buf[..written].fill(0);
-                return reported;
-            }
-            buf.fill(0);
-            Some(buf.len())
-        });
-        assert_eq!(reads, capacity / 2 + 1);
-        assert_eq!(entry.classification, Classification::Unknown);
-        let inventory = [entry];
-        let planned = plan(&inventory, &identity).unwrap();
-        assert_eq!(planned.action(), Action::Refuse(Refusal::NotBlank));
-        assert!(planned.confirm().is_none());
+/// An installer that never finds anything of its own.
+struct NoMedium;
+impl Medium for NoMedium {
+    fn read(&mut self, _: Part, _: u64, _: &mut [u8]) -> Option<usize> {
+        None
     }
 }
 
+/// Zeros, up to the last read.
 struct Reader {
     binding: Option<(DiskIdentity, u64)>,
     after: Option<(DiskIdentity, u64)>,
-    last_byte: Option<u8>,
-    reads: u64,
+    /// How many bytes the last read fills and reports, and the last byte.
+    last: (usize, Option<usize>, u8),
+    next: u64,
 }
 
-impl install_plan::ReadOnlyTarget for Reader {
+impl ReadOnlyTarget for Reader {
     fn binding(&self) -> Option<(DiskIdentity, u64)> {
         self.binding
     }
 
-    fn read_sector(&mut self, sector: u64, out: &mut [u8; 512]) -> Option<usize> {
-        assert_eq!(self.binding, Some((id("vm"), MIN_TARGET_SECTORS)));
-        assert_eq!(sector, self.reads);
-        self.reads += 1;
-        out.fill(0);
-        if self.reads == MIN_TARGET_SECTORS {
-            self.binding = self.after;
-            out[511] = self.last_byte?;
+    fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
+        if first != self.next {
+            // After content was found: is it a table of the installer?
+            assert!(self.next >= SIZE);
+            out.fill(0);
+            return Some(out.len());
         }
-        Some(out.len())
+        self.next += (out.len() / 512) as u64;
+        if self.next < SIZE {
+            out.fill(0);
+            return Some(out.len());
+        }
+        self.binding = self.after;
+        let (filled, reported, byte) = self.last;
+        out[..filled].fill(0);
+        if filled == out.len() {
+            *out.last_mut().unwrap() = byte;
+        }
+        reported
     }
 }
 
 #[test]
-fn bound_target_rechecks_the_handle_and_the_final_sector() {
-    let entry = disk("vm", MIN_TARGET_SECTORS, Classification::Blank);
-    let expected = Some((entry.identity, entry.capacity_sectors));
-    let check = |inventory: &[DiskEntry], binding, after, last_byte| {
+fn the_consent_holds_only_for_the_same_open_disk_that_is_empty_to_the_last_byte() {
+    let entry = disk("vm", SIZE, Classification::Blank);
+    let expected = Some((entry.identity, SIZE));
+    // The disk ends with one read of this size.
+    let rest = (SIZE % 8) as usize * 512;
+    let empty = (rest, Some(rest), 0);
+    let check = |inventory: &[DiskEntry], binding, after, last| {
         let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
         let reader = Reader {
             binding,
             after,
-            last_byte,
-            reads: 0,
+            last,
+            next: 0,
         };
-        install_plan::revalidate_target(inventory, consent, reader)
+        revalidate_target(inventory, consent, reader, &mut NoMedium).is_some()
     };
-    let reader = check(&[entry], expected, expected, Some(0)).unwrap();
-    assert_eq!(reader.reads, MIN_TARGET_SECTORS);
-    assert!(check(&[entry], expected, expected, Some(1)).is_none());
-    assert!(check(&[entry], expected, expected, None).is_none());
-    assert!(check(&[entry, entry], expected, expected, Some(0)).is_none());
+    assert!(rest > 0);
+    assert!(check(&[entry], expected, expected, empty));
+    for bad in [
+        (rest, Some(rest), 1),
+        (rest, None, 0),
+        (rest, Some(rest - 1), 0),
+        (rest, Some(rest + 1), 0),
+        (rest - 1, Some(rest), 0),
+    ] {
+        assert!(!check(&[entry], expected, expected, bad), "{bad:?}");
+    }
+    assert!(!check(&[entry, entry], expected, expected, empty));
     for stale in [
         None,
-        Some((id("other"), MIN_TARGET_SECTORS)),
-        Some((entry.identity, MIN_TARGET_SECTORS + 1)),
+        Some((id("other"), SIZE)),
+        Some((entry.identity, SIZE + 1)),
     ] {
-        assert!(check(&[entry], stale, expected, Some(0)).is_none());
-        assert!(check(&[entry], expected, stale, Some(0)).is_none());
+        assert!(!check(&[entry], stale, expected, empty));
+        assert!(!check(&[entry], expected, stale, empty));
     }
+}
+
+#[test]
+fn a_disk_without_sectors_is_not_blank() {
+    let mut reader = Reader {
+        binding: Some((id("vm"), 0)),
+        after: None,
+        last: (0, None, 0),
+        next: 0,
+    };
+    let entry = scan(&mut reader, &mut NoMedium).unwrap();
+    assert_eq!(entry.classification, Classification::Unknown);
 }

@@ -1,20 +1,27 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
-//! Installation plans over a read-only disk
-//! inventory (IN-01 and IN-02 of the installer specification, and the
-//! VM-level storage rules of FR-O08). The caller provides read access and
-//! a stable target identity. There is no disk mutation API.
+//! Installation plans over a read-only disk inventory (IN-01 and IN-02 of the
+//! installer specification, and the VM-level storage rules of FR-O08), and the
+//! installation on the disk of a confirmed plan. The caller provides access to the
+//! disk and a stable identity of it. Nothing writes to a disk without [`Approved`],
+//! which only [`revalidate_target`] makes.
+
+mod layout;
+#[cfg(test)]
+mod power_cuts;
+mod write;
+
+pub use layout::{
+    Ids, Medium, Part, FIRMWARE_SECTORS, MIN_DATA_SECTORS, MIN_TARGET_SECTORS, STORE_SECTORS,
+};
+pub use write::{install, Failure, WritableTarget};
+
+pub const SECTOR: usize = 512;
+/// Most sectors in one request to a disk or the medium.
+pub const CHUNK: usize = 8;
 
 /// Longest accepted target identity, in bytes.
 pub const MAX_IDENTITY: usize = 64;
-
-/// Smallest target that can hold a volume. Mirrors the current geometry: the
-/// kernel grants the volume from sector 4 (four reserved canary sectors,
-/// `FIRST_SECTOR` in the kernel volume harness) and services/volume
-/// `VOLUME_SECTORS_V4` is 676 sectors, so the volume needs sectors 0..680.
-/// Copied by value because this crate has no dependencies; change it together
-/// with the volume geometry.
-pub const MIN_TARGET_SECTORS: u64 = 4 + 676;
 
 /// Opaque, caller-supplied target identity (for example bus path, capacity
 /// and a serial digest). Compared byte for byte; never parsed or hashed here.
@@ -49,6 +56,10 @@ impl DiskIdentity {
 pub enum Classification {
     /// The scan covered the target and every scanned sector was zero.
     Blank,
+    /// Every byte is zero or what the installation from this medium writes there,
+    /// and the partition table is not complete: a power cut stopped it. The disk
+    /// holds nothing else. Another version of the medium does not recognise it.
+    Interrupted,
     /// A recognised Baryon OS volume of the given format version.
     BaryonVolume { version: u32 },
     /// Readable, non-zero content that is not a Baryon OS volume.
@@ -67,46 +78,31 @@ pub struct DiskEntry {
     pub classification: Classification,
 }
 
-/// Check an unclassified target for a blank installation plan. Bind the
-/// reader to the same stable, full target as the identity and capacity.
-/// Use [`revalidate_target`] to repeat the scan against an open handle.
-///
-/// The reader returns the exact byte count or `None` on error or cancellation.
-/// Stop on the first inconclusive sector. Nonzero bytes rule out a blank
-/// target but cannot identify its format. Leave that to the volume detector.
-pub fn scan_for_blank(
-    identity: DiskIdentity,
-    capacity_sectors: u64,
-    mut read: impl FnMut(u64, &mut [u8; 512]) -> Option<usize>,
-) -> DiskEntry {
-    let blank = capacity_sectors != 0
-        && (0..capacity_sectors).all(|sector| {
-            // A partial fill must not inherit zeros from the preceding read.
-            let mut bytes = [0xff; 512];
-            read(sector, &mut bytes) == Some(bytes.len()) && bytes == [0; 512]
-        });
-    DiskEntry {
+/// Read a whole disk and tell whether the system can be installed on it. Any other
+/// content is `Unknown`: this cannot identify its format. Leave that to the volume
+/// detector. `None` when the disk has no identity, or another one after the scan.
+pub fn scan<T: ReadOnlyTarget, M: Medium>(target: &mut T, medium: &mut M) -> Option<DiskEntry> {
+    let (identity, capacity_sectors) = target.binding()?;
+    let classification = layout::classify(capacity_sectors, target, medium);
+    (target.binding()? == (identity, capacity_sectors)).then_some(DiskEntry {
         identity,
         capacity_sectors,
-        classification: if blank {
-            Classification::Blank
-        } else {
-            Classification::Unknown
-        },
-    }
+        classification: classification.unwrap_or(Classification::Unknown),
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// Anything but `Blank`. Migration and erasure need an owner decision and
+    /// Anything but `Blank` and `Interrupted`. Migration and erasure need an owner decision and
     /// are deliberately not offered by this model.
     NotBlank,
-    /// Blank, but smaller than `MIN_TARGET_SECTORS`.
+    /// Empty, but smaller than `MIN_TARGET_SECTORS`.
     TooSmall,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    /// Install on a disk without content of its own.
     FormatBlank,
     Refuse(Refusal),
 }
@@ -149,10 +145,12 @@ impl Confirmation {
 
 fn decide(entry: &DiskEntry) -> Action {
     match entry.classification {
-        Classification::Blank if entry.capacity_sectors >= MIN_TARGET_SECTORS => {
+        Classification::Blank | Classification::Interrupted
+            if entry.capacity_sectors >= MIN_TARGET_SECTORS =>
+        {
             Action::FormatBlank
         }
-        Classification::Blank => Action::Refuse(Refusal::TooSmall),
+        Classification::Blank | Classification::Interrupted => Action::Refuse(Refusal::TooSmall),
         Classification::BaryonVolume { .. }
         | Classification::Foreign
         | Classification::Corrupt
@@ -206,25 +204,32 @@ pub trait ReadOnlyTarget {
     /// Current identity and whole-device capacity in 512-byte sectors.
     fn binding(&self) -> Option<(DiskIdentity, u64)>;
 
-    /// Read from that device under the byte-count contract of `scan_for_blank`.
-    fn read_sector(&mut self, sector: u64, out: &mut [u8; 512]) -> Option<usize>;
+    /// Read whole sectors, at most `CHUNK`, from `first` on. The exact byte count,
+    /// or `None` on error or cancellation.
+    fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize>;
 }
 
-/// Recheck consent against the current inventory and the actual open handle.
-/// Return that same handle only after a fresh blank scan with unchanged binding.
-/// The caller must keep the binding stable through use and never reopen by path.
-pub fn revalidate_target<T: ReadOnlyTarget>(
+/// A disk whose installation was confirmed and that was still the same, without
+/// content of its own, a moment ago. Only [`install`] can use it.
+#[derive(Debug)]
+pub struct Approved<T> {
+    target: T,
+    entry: DiskEntry,
+}
+
+/// Recheck consent against the current inventory and the actual open handle, with a
+/// fresh scan of that handle. The caller must keep the binding stable through use
+/// and never reopen by path.
+pub fn revalidate_target<T: ReadOnlyTarget, M: Medium>(
     inventory_now: &[DiskEntry],
     confirmation: Confirmation,
     mut target: T,
-) -> Option<T> {
+    medium: &mut M,
+) -> Option<Approved<T>> {
     let entry = confirmation.plan.target;
     let expected = (entry.identity, entry.capacity_sectors);
     if !execute_allowed(inventory_now, confirmation) || target.binding()? != expected {
         return None;
     }
-    let scanned = scan_for_blank(entry.identity, entry.capacity_sectors, |sector, out| {
-        target.read_sector(sector, out)
-    });
-    (scanned == entry && target.binding()? == expected).then_some(target)
+    (scan(&mut target, medium)? == entry).then_some(Approved { target, entry })
 }

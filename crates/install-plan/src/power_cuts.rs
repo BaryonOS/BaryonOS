@@ -1,0 +1,339 @@
+//! The installation on a small disk in memory: a power cut, a fault and an exchange
+//! of the disk at every request.
+use crate::{layout::*, *};
+
+const CAPACITY: u64 = MIN_TARGET_SECTORS + 5;
+
+fn id(name: &[u8]) -> DiskIdentity {
+    DiskIdentity::new(name).unwrap()
+}
+fn ids(seed: u8) -> Ids {
+    Ids::from_random(core::array::from_fn(|i| seed ^ (i as u8).wrapping_mul(37))).unwrap()
+}
+
+/// Every byte tells its place, and none is zero.
+struct Usb {
+    reads_left: usize,
+    version: u8,
+}
+impl Medium for Usb {
+    fn read(&mut self, part: Part, first: u64, out: &mut [u8]) -> Option<usize> {
+        self.reads_left = self.reads_left.checked_sub(1)?;
+        assert!(out.len() <= CHUNK * SECTOR && out.len().is_multiple_of(SECTOR));
+        let salt = self.version + if part == Part::Store { 101 } else { 0 };
+        for (i, byte) in out.iter_mut().enumerate() {
+            *byte = ((first as usize * SECTOR + i) * 7 / 3 % 251) as u8 ^ salt | 1;
+        }
+        Some(out.len())
+    }
+}
+fn usb() -> Usb {
+    Usb {
+        reads_left: usize::MAX,
+        version: 2,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Request {
+    Read,
+    Write,
+    Flush,
+}
+/// What goes wrong at the request with that number.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fault {
+    None,
+    Refuse,
+    Exchange,
+    /// The disk says yes and keeps the old content.
+    Lie,
+}
+struct Disk {
+    bytes: Vec<u8>,
+    /// Writes since the last flush: a power cut keeps any part of them.
+    pending: Vec<(usize, Vec<u8>)>,
+    log: Vec<Request>,
+    fault: (usize, Fault),
+    name: &'static [u8],
+    /// The disk after a power cut in each request, in several ways.
+    cuts: Option<Vec<Vec<u8>>>,
+}
+impl Disk {
+    fn new(bytes: Vec<u8>) -> Self {
+        Self {
+            bytes,
+            pending: vec![],
+            log: vec![],
+            fault: (usize::MAX, Fault::None),
+            name: b"vm",
+            cuts: None,
+        }
+    }
+    fn blank() -> Self {
+        Self::new(vec![0; CAPACITY as usize * SECTOR])
+    }
+    fn next(&mut self, request: Request) -> Fault {
+        self.log.push(request);
+        if self.log.len() - 1 != self.fault.0 {
+            return Fault::None;
+        }
+        if self.fault.1 == Fault::Exchange {
+            self.name = b"other";
+        }
+        self.fault.1
+    }
+    /// Without a flush a disk may have kept any of these writes, and half of one.
+    fn cut(&mut self) {
+        let Some(cuts) = &mut self.cuts else { return };
+        let keep = |parts: &dyn Fn(usize, usize) -> core::ops::Range<usize>| {
+            let mut disk = self.bytes.clone();
+            for (i, (at, bytes)) in self.pending.iter().enumerate() {
+                let part = parts(i, bytes.len());
+                disk[at + part.start..at + part.end].copy_from_slice(&bytes[part]);
+            }
+            disk
+        };
+        let last = self.pending.len().saturating_sub(1);
+        cuts.push(keep(&|_, len| 0..len));
+        cuts.push(keep(&|i, len| {
+            if i == last {
+                0..len - 256
+            } else {
+                0..len
+            }
+        }));
+        cuts.push(keep(&|i, len| if i == last { 256..len } else { 0..len }));
+        cuts.push(keep(&|i, len| if i == last { 0..256 } else { 0..len }));
+        cuts.push(keep(&|i, len| if i == last { 0..len } else { 0..0 }));
+        cuts.push(keep(&|i, len| if i % 2 == 0 { 0..len } else { 0..0 }));
+    }
+}
+impl ReadOnlyTarget for Disk {
+    fn binding(&self) -> Option<(DiskIdentity, u64)> {
+        Some((id(self.name), (self.bytes.len() / SECTOR) as u64))
+    }
+    fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
+        if self.next(Request::Read) == Fault::Refuse {
+            return None;
+        }
+        assert!(self.pending.is_empty(), "read back what is on the disk");
+        let at = first as usize * SECTOR;
+        out.copy_from_slice(&self.bytes[at..at + out.len()]);
+        Some(out.len())
+    }
+}
+impl WritableTarget for &mut Disk {
+    fn write(&mut self, first: u64, bytes: &[u8]) -> Option<()> {
+        assert!(!bytes.is_empty() && bytes.len() <= CHUNK * SECTOR);
+        assert!((first as usize * SECTOR + bytes.len()) <= self.bytes.len());
+        assert_eq!(self.name, b"vm", "a write to another disk");
+        let fault = self.next(Request::Write);
+        if fault == Fault::Refuse {
+            return None;
+        }
+        if fault != Fault::Lie {
+            self.pending.push((first as usize * SECTOR, bytes.to_vec()));
+            self.cut();
+        }
+        Some(())
+    }
+    fn flush(&mut self) -> Option<()> {
+        if self.next(Request::Flush) == Fault::Refuse {
+            return None;
+        }
+        for (at, bytes) in core::mem::take(&mut self.pending) {
+            self.bytes[at..at + bytes.len()].copy_from_slice(&bytes);
+        }
+        self.cut();
+        Some(())
+    }
+}
+impl ReadOnlyTarget for &mut Disk {
+    fn binding(&self) -> Option<(DiskIdentity, u64)> {
+        (**self).binding()
+    }
+    fn read(&mut self, first: u64, out: &mut [u8]) -> Option<usize> {
+        (**self).read(first, out)
+    }
+}
+
+fn kind(bytes: &[u8], medium: &mut Usb) -> Classification {
+    let entry = scan(&mut Disk::new(bytes.to_vec()), medium).unwrap();
+    entry.classification
+}
+/// The whole way of the installer: scan, plan, consent, scan again. `after` prepares
+/// the disk between that and the first write.
+fn run(
+    disk: &mut Disk,
+    seed: u8,
+    medium: &mut Usb,
+    after: impl FnOnce(&mut Disk),
+) -> Result<(), Failure> {
+    let entry = scan(disk, medium).unwrap();
+    let consent = plan(&[entry], &entry.identity).unwrap().confirm().unwrap();
+    let approved = revalidate_target(&[entry], consent, disk, medium).unwrap();
+    approved.target.log.clear();
+    after(&mut *approved.target);
+    install(approved, medium, ids(seed))
+}
+fn installed(seed: u8) -> Vec<u8> {
+    let mut disk = Disk::blank();
+    run(&mut disk, seed, &mut usb(), |_| ()).unwrap();
+    disk.bytes
+}
+
+#[test]
+fn an_installed_disk_holds_the_medium_and_an_empty_data_partition() {
+    let bytes = installed(1);
+    let mut want = vec![0; bytes.len()];
+    for (first, out) in want.chunks_mut(SECTOR).enumerate() {
+        content(CAPACITY, &ids(1), &mut usb(), first as u64, out).unwrap();
+    }
+    assert!(bytes == want);
+    let data = DATA_AT as usize * SECTOR..(CAPACITY as usize - 33) * SECTOR;
+    assert!(bytes[data].iter().all(|byte| *byte == 0));
+    // Complete is not interrupted: it is never offered again.
+    assert_eq!(kind(&bytes, &mut usb()), Classification::Unknown);
+}
+
+#[test]
+fn a_power_cut_at_every_write_leaves_a_disk_that_can_be_installed_or_is_complete() {
+    let complete = installed(1);
+    let mut disk = Disk::blank();
+    run(&mut disk, 1, &mut usb(), |disk| disk.cuts = Some(vec![])).unwrap();
+    let mut cuts = disk.cuts.take().unwrap();
+    cuts.dedup();
+    let mut seen = [0; 3];
+    for bytes in &cuts {
+        match kind(bytes, &mut usb()) {
+            Classification::Blank => seen[0] += 1,
+            Classification::Interrupted => seen[1] += 1,
+            other => {
+                assert_eq!(other, Classification::Unknown);
+                assert!(*bytes == complete);
+                seen[2] += 1;
+            }
+        }
+    }
+    assert!(seen[0] > 0 && seen[1] > 100 && seen[2] > 0, "{seen:?}");
+
+    // The second try, with other names, can be cut too. A few moments of the first
+    // one stand for all: its copies, and every state of its table.
+    let states = cuts.len();
+    let few = cuts.iter().enumerate();
+    for (_, bytes) in few.filter(|(i, _)| i % 25 == 0 || i + 60 > states) {
+        if kind(bytes, &mut usb()) != Classification::Interrupted {
+            continue;
+        }
+        let mut disk = Disk::new(bytes.clone());
+        run(&mut disk, 9, &mut usb(), |disk| disk.cuts = Some(vec![])).unwrap();
+        assert!(disk.bytes == installed(9));
+        for again in disk.cuts.take().unwrap() {
+            let kind = kind(&again, &mut usb());
+            assert!(kind != Classification::Unknown || again == disk.bytes);
+        }
+    }
+}
+
+#[test]
+fn one_byte_that_is_not_ours_makes_the_disk_someone_elses() {
+    // Stopped right before the first header, so everything else is there.
+    let mut writes = installed(1);
+    writes[SECTOR..2 * SECTOR].fill(0);
+    assert_eq!(kind(&writes, &mut usb()), Classification::Interrupted);
+    for sector in 0..CAPACITY as usize {
+        for at in [0, 17, 300, 511] {
+            let mut bytes = writes.clone();
+            let byte = &mut bytes[sector * SECTOR + at];
+            *byte = if *byte == 0x5a { 0x5b } else { 0x5a };
+            assert_eq!(
+                kind(&bytes, &mut usb()),
+                Classification::Unknown,
+                "{sector} {at}"
+            );
+        }
+    }
+    // Another version of the medium does not recognise it either, and an empty disk
+    // with a single byte is not ours.
+    let mut other = usb();
+    other.version = 4;
+    assert_eq!(kind(&writes, &mut other), Classification::Unknown);
+    let mut single = vec![0; CAPACITY as usize * SECTOR];
+    single[DATA_AT as usize * SECTOR + 5000] = 1;
+    assert_eq!(kind(&single, &mut usb()), Classification::Unknown);
+}
+
+#[test]
+fn a_fault_at_every_request_stops_and_the_next_try_succeeds() {
+    let mut whole = Disk::blank();
+    run(&mut whole, 1, &mut usb(), |_| ()).unwrap();
+    for (at, request) in whole.log.iter().enumerate() {
+        for fault in [Fault::Refuse, Fault::Exchange, Fault::Lie] {
+            if fault == Fault::Lie && *request != Request::Write {
+                continue;
+            }
+            let mut disk = Disk::blank();
+            let result = run(&mut disk, 1, &mut usb(), |disk| disk.fault = (at, fault));
+            match (fault, result) {
+                (Fault::Refuse, result) => assert_eq!(result, Err(Failure::Disk), "{at}"),
+                (Fault::Exchange, result) => assert_eq!(result, Err(Failure::Changed), "{at}"),
+                // Zeros over zeros: nothing was lost.
+                (_, Ok(())) => assert!(disk.bytes == whole.bytes, "{at}"),
+                (_, result) => assert_eq!(result, Err(Failure::Differs), "{at}"),
+            }
+            if fault == Fault::Refuse {
+                disk.fault = (usize::MAX, Fault::None);
+                // What was not flushed may still arrive.
+                for (at, bytes) in core::mem::take(&mut disk.pending) {
+                    disk.bytes[at..at + bytes.len()].copy_from_slice(&bytes);
+                }
+                if disk.bytes != whole.bytes {
+                    run(&mut disk, 3, &mut usb(), |_| ()).unwrap();
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_medium_that_fails_stops_before_the_table() {
+    let mut count = usb();
+    run(&mut Disk::blank(), 1, &mut count, |_| ()).unwrap();
+    let reads = usize::MAX - count.reads_left;
+    assert!(reads > 0);
+    for reads_left in 0..reads {
+        let mut medium = usb();
+        medium.reads_left = reads_left;
+        let mut disk = Disk::blank();
+        let result = run(&mut disk, 1, &mut medium, |_| ());
+        assert_eq!(result, Err(Failure::Medium));
+        for sector in [0, 1, 2, CAPACITY as usize - 33, CAPACITY as usize - 1] {
+            let bytes = &disk.bytes[sector * SECTOR..][..SECTOR];
+            assert!(bytes.iter().all(|byte| *byte == 0));
+        }
+    }
+}
+
+#[test]
+fn a_disk_that_changes_after_the_consent_is_never_written() {
+    for stale in [b"other" as &'static [u8], b"v"] {
+        let mut disk = Disk::blank();
+        let result = run(&mut disk, 1, &mut usb(), |disk| disk.name = stale);
+        assert_eq!(result, Err(Failure::Changed));
+        assert!(!disk.log.contains(&Request::Write));
+    }
+    let mut disk = Disk::blank();
+    let result = run(&mut disk, 1, &mut usb(), |disk| {
+        disk.bytes.truncate((CAPACITY as usize - 1) * SECTOR)
+    });
+    assert_eq!(result, Err(Failure::Changed));
+    assert!(!disk.log.contains(&Request::Write));
+}
+
+#[test]
+fn names_that_are_not_random_are_refused() {
+    assert_eq!(Ids::from_random([0; 64]), None);
+    assert_eq!(Ids::from_random([7; 64]), None);
+    assert!(Ids::from_random(core::array::from_fn(|i| i as u8)).is_some());
+}
