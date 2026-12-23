@@ -517,6 +517,7 @@ catalog! {
     conflict_copy: " (copy)", " (kopie)";
     conflict_both_help: "Your text becomes a new file.", "Your text becomes a new file.";
     conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
+    private_typing: "Private typing", "Privé typen";
 }
 
 #[cfg(feature = "locale-nl")]

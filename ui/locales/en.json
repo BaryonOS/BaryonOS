@@ -1566,6 +1566,9 @@
   "system_keyboard": {
    "text": "System keyboard"
   },
+  "private_typing": {
+   "text": "Private typing"
+  },
   "space": {
    "text": "Space"
   },

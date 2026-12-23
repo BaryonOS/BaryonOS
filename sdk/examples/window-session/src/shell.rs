@@ -1097,7 +1097,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     if self.caps_lock { UI.caps_lock_on } else { "" },
                     // The place of the line about a PIN, which does not exist yet.
                     "",
-                    UI.keyboard_layout,
+                    // Under the board, which says the same with its own letters.
+                    if self.keyboard.is_some() {
+                        ""
+                    } else {
+                        UI.keyboard_layout
+                    },
                     "",
                 ]
             }
@@ -1851,12 +1856,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     Page::Auth if self.ended() || self.sign_in_form() => 376,
                     _ => 408,
                 } * scale;
-                return Rect::new(
-                    x,
-                    ((height - panel_height) / 2) as i32,
-                    entry_width,
-                    panel_height,
-                );
+                let mut y = ((height - panel_height) / 2) as i32;
+                if let Some(board) = self.keyboard(width, height, scale) {
+                    // The button of the form stays 8 above the board. On a low
+                    // screen the portrait goes behind the band at the top.
+                    y = y.min(board.bounds().y - 316 * scale as i32);
+                }
+                return Rect::new(x, y, entry_width, panel_height);
             }
             let block = Self::lock_font(width, height, scale).height()
                 + if h <= 540 { 147 } else { 185 } * scale;
@@ -1922,6 +1928,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             ((height / scale - h) / 2 * scale) as i32,
             w * scale,
             h * scale,
+        )
+    }
+    /// The part of `panel` that is on the screen.
+    pub(crate) fn visible_panel(&self, panel: Rect) -> Rect {
+        let above = (-panel.y).max(0);
+        Rect::new(
+            panel.x,
+            panel.y + above,
+            panel.width,
+            panel.height - above as u32,
         )
     }
     // The board uses a 520 px results column and a 340 px preview. Collapse
@@ -2028,13 +2044,18 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 add(0, 100, UI.password, Icon::Key, 23);
                 add(1, 102, UI.show_password, Icon::Lock, 33);
                 add(2, 264, UI.unlock, Icon::Lock, 22);
-                add(3, 320, UI.another_user, Icon::User, 1);
+                // The board lies over the last row.
+                if self.keyboard.is_none() {
+                    add(3, 320, UI.another_user, Icon::User, 1);
+                    add(4, 320, UI.on_screen_keyboard, Icon::Key, 34);
+                }
                 let body = Font::new(Size::Body, Weight::Regular, scale == 2);
                 for (index, x, width, height) in [
                     // The eye lies in the box of the field, but not in its target.
                     (0, 0, 336 * scale, 44),
                     (1, 338 * s, 44 * scale, 40),
                     (3, 200 * s, body.measure(UI.another_user) + 48 * scale, 40),
+                    (4, 0, 192 * scale, 40),
                 ] {
                     if let Some(control) = &mut out[index] {
                         control.bounds.x += x;
@@ -2347,6 +2368,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             19 => self.create(),
             22 if self.enabled(self.submit_index()) => self.submit(),
             33 if self.enabled(1) => self.revealed ^= true,
+            34 if self.sign_in_form() => {
+                self.keyboard = Some(Layout::Abc);
+                self.focus = 0;
+            }
             30..=32 => {
                 let profile = self.accounts.get(usize::from(action - 30)).copied();
                 if let Some(profile) = profile {
@@ -2598,7 +2623,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         {
             return Effect::take(false, Command::Shutdown);
         }
-        if self.page == Page::Search {
+        if self.page == Page::Search || self.keyboard.is_some() {
             // Physical input takes over even when Close was pressed without a tray.
             self.cancel_pointer();
             if self.keyboard.take().is_some() && key.key == PhysicalKey::Escape {
@@ -2717,32 +2742,37 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             let backspace = key.key == PhysicalKey::Backspace;
             let byte =
                 ui_core::us_character(key.key, key.modifiers.shift(), key.modifiers.caps_lock);
-            let mut accepted = backspace || byte.is_some();
-            match action {
-                // No credential is collected unless the broker accepts one.
-                23 if self.password_available() && self.enabled(self.focus) => {
-                    let result = if backspace {
-                        self.flow.backspace_password()
-                    } else if let Some(byte) = byte {
-                        self.flow.push_password_byte(byte)
-                    } else {
-                        Ok(())
-                    };
-                    accepted &= result.is_ok();
-                }
-                24 => self.name.edit(backspace, byte),
-                25 => self.secret.edit(backspace, byte),
-                26 => self.confirm.edit(backspace, byte),
-                _ => accepted = false,
-            }
-            // Typing ends a refusal, so the same refusal is announced again.
-            if accepted && !self.countdown {
-                self.notice.clear();
-            }
+            self.edit_field(action, backspace, byte);
             return Effect::take(true, Command::None);
         }
         // No personal credential is collected before a real provider exists.
         Effect::take(false, Command::None)
+    }
+    /// One edit of a field other than the search field, from the physical
+    /// keyboard or from the board on the screen.
+    fn edit_field(&mut self, action: u8, backspace: bool, byte: Option<u8>) {
+        let mut accepted = backspace || byte.is_some();
+        match action {
+            // No credential is collected unless the broker accepts one.
+            23 if self.password_available() && self.enabled(self.focus) => {
+                let result = if backspace {
+                    self.flow.backspace_password()
+                } else if let Some(byte) = byte {
+                    self.flow.push_password_byte(byte)
+                } else {
+                    Ok(())
+                };
+                accepted &= result.is_ok();
+            }
+            24 => self.name.edit(backspace, byte),
+            25 => self.secret.edit(backspace, byte),
+            26 => self.confirm.edit(backspace, byte),
+            _ => accepted = false,
+        }
+        // Typing ends a refusal, so the same refusal is announced again.
+        if accepted && !self.countdown {
+            self.notice.clear();
+        }
     }
     pub fn mouse(
         &mut self,
@@ -2870,7 +2900,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
     pub fn repeat_backspace(&mut self, now: u64) -> bool {
-        if self.pressed_key != Some(Key::Backspace) || self.caret == 0 {
+        let empty = if self.page == Page::Search {
+            self.caret == 0
+        } else {
+            self.flow.password_len() == 0
+        };
+        if self.pressed_key != Some(Key::Backspace) || empty {
             return false;
         }
         let next = self
@@ -2880,7 +2915,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             return false;
         }
         *next = now.saturating_add((88 * MONOTONIC_HZ).div_ceil(1000));
-        self.edit_query(Key::Backspace);
+        self.type_key(Key::Backspace);
         true
     }
 
@@ -2895,12 +2930,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn keyboard(&self, width: u32, height: u32, scale: u32) -> Option<Keyboard> {
+        // A form that ended accepts no text, so its board goes with it.
         self.keyboard
-            .map(|layout| Keyboard::new(width, height, scale, layout, self.upper))
+            .filter(|_| self.page == Page::Search || self.sign_in_form() && !self.ended())
+            .map(|layout| {
+                Keyboard::new(width, height, scale, layout, self.upper)
+                    .private(self.page != Page::Search)
+            })
     }
 
-    // Only the compositor's Search field consumes these keys. No input is
-    // synthesised for a client, a profile, or an authentication provider.
+    // Only the Search field and the password field of the compositor consume
+    // these keys. No input is synthesised for a client or a service.
     fn type_key(&mut self, key: Key) -> Command {
         self.focus = 0;
         match key {
@@ -2914,13 +2954,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     _ => Layout::Symbols,
                 });
             }
+            Key::Search if self.page != Page::Search => return self.activate(22),
             Key::Search => {
                 self.keyboard = None;
                 if let Some((_, _, action)) = self.results()[0] {
                     return self.activate(action);
                 }
             }
-            _ => self.edit_query(key),
+            _ if self.page == Page::Search => self.edit_query(key),
+            Key::Backspace => self.edit_field(23, true, None),
+            Key::Text(ch) => {
+                self.edit_field(23, false, u8::try_from(ch).ok().filter(u8::is_ascii));
+                self.upper = false;
+            }
+            Key::Left | Key::Right => {}
         }
         Command::None
     }
@@ -3071,7 +3118,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
         if self.sign_in_form() {
             self.draw_sign_in(c, p, scale, pal, self.controls(width, height, scale));
-            self.draw_footer(c, p, height, scale, k);
+            if let Some(board) = self.keyboard(width, height, scale) {
+                board.draw(c, self.settings.theme(), self.pressed_key);
+            } else {
+                self.draw_footer(c, p, height, scale, k);
+            }
             return;
         }
         if self.page == Page::Search {
@@ -3571,32 +3622,34 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
         let square = |x, y, side: u32| Rect::new(x, y, side * scale, side * scale);
-        let portrait = square(x, p.y + 8 * s, 56);
-        c.rounded_rect(portrait, 28 * scale, pal.surface);
-        c.stroke_rounded_rect(portrait, 28 * scale, scale, pal.muted);
-        c.symbol(
-            square(x + 13 * s, p.y + 21 * s, 30),
-            Symbol::User,
-            pal.accent,
-        );
-        c.text(x + 72 * s, p.y + 6 * s, self.detail(), small, pal.muted);
-        // Up to the end of the field; beyond it the wallpaper can be bright.
-        let room = 312 * scale;
-        // The largest size that fits; a longer name ends in an ellipsis.
-        let name = [38, 28]
-            .map(|pixels| Font::name(pixels * scale))
-            .into_iter()
-            .find(|font| font.measure(self.heading()) <= room)
-            .unwrap_or(Font::new(Size::Title, Weight::Semibold, scale == 2));
-        entry_label(
-            c,
-            x + 72 * s,
-            p.y + (68 * s - name.height() as i32),
-            self.heading(),
-            name,
-            pal.text,
-            room,
-        );
+        if p.y + 6 * s >= 44 * s {
+            let portrait = square(x, p.y + 8 * s, 56);
+            c.rounded_rect(portrait, 28 * scale, pal.surface);
+            c.stroke_rounded_rect(portrait, 28 * scale, scale, pal.muted);
+            c.symbol(
+                square(x + 13 * s, p.y + 21 * s, 30),
+                Symbol::User,
+                pal.accent,
+            );
+            c.text(x + 72 * s, p.y + 6 * s, self.detail(), small, pal.muted);
+            // Up to the end of the field; beyond it the wallpaper can be bright.
+            let room = 312 * scale;
+            // The largest size that fits; a longer name ends in an ellipsis.
+            let name = [38, 28]
+                .map(|pixels| Font::name(pixels * scale))
+                .into_iter()
+                .find(|font| font.measure(self.heading()) <= room)
+                .unwrap_or(Font::new(Size::Title, Weight::Semibold, scale == 2));
+            entry_label(
+                c,
+                x + 72 * s,
+                p.y + (68 * s - name.height() as i32),
+                self.heading(),
+                name,
+                pal.text,
+                room,
+            );
+        }
         c.text(x, p.y + 76 * s, UI.password, bold, pal.text);
         let mut line = |at: Rect, symbol, text: &str, ink| {
             c.symbol(square(at.x - 28 * s, at.y, 20), symbol, ink);
@@ -3612,8 +3665,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 ),
             };
             if !text.is_empty() {
-                let ink = if n == 0 { pal.text } else { pal.muted };
-                line(self.line_bounds(n, p, scale), symbol, text, ink);
+                line(self.line_bounds(n, p, scale), symbol, text, pal.text);
             }
         }
         let notice = self.notice();
@@ -3676,6 +3728,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     let left = b.x + (b.width as i32 - bold.measure(control.label) as i32) / 2;
                     c.text(left, text_y, control.label, bold, ink);
                 }
+                // Its symbol and the name of the layout are the last line above.
+                4 => {}
                 _ => {
                     c.symbol(square(b.x + 12 * s, b.y + 10 * s, 20), Symbol::User, ink);
                     c.text(b.x + 40 * s, text_y, control.label, body, ink);
@@ -4987,6 +5041,196 @@ mod profile_input_tests {
             }
         }
         assert_eq!(spoken, [UI.sign_in_paused, UI.sign_in_ready]);
+    }
+
+    fn press(shell: &mut Shell<PendingBroker>, b: Rect, (w, h, s): (u32, u32, u32)) {
+        let at = (b.x as u32 + b.width / 2, b.y as u32 + b.height / 2);
+        shell.mouse(at, true, true, w, h, s);
+        shell.mouse(at, false, false, w, h, s);
+    }
+
+    fn press_key(shell: &mut Shell<PendingBroker>, key: Key, (w, h, s): (u32, u32, u32)) {
+        let board = shell.keyboard(w, h, s).expect("the board is open");
+        let (_, bounds) = board.keys().find(|(k, _)| *k == key).expect("a key");
+        press(shell, bounds, (w, h, s));
+    }
+
+    #[test]
+    fn a_password_can_be_typed_with_the_pointer_alone() {
+        for size in [
+            (800, 500, 1),
+            (1280, 720, 1),
+            (1920, 1080, 1),
+            (1600, 1000, 2),
+        ] {
+            let (w, h, s) = size;
+            let mut shell = entry();
+            let open = shell.controls(w, h, s)[4].unwrap();
+            assert_eq!(open.label, UI.on_screen_keyboard);
+            press(&mut shell, open.bounds, size);
+            // Letters, a capital that ends Shift, a digit and signs.
+            for key in [Key::Text('a'), Key::Shift, Key::Text('B'), Key::Text('c')] {
+                press_key(&mut shell, key, size);
+            }
+            press_key(&mut shell, Key::Numbers, size);
+            press_key(&mut shell, Key::Text('7'), size);
+            press_key(&mut shell, Key::Symbols, size);
+            for key in [Key::Text('~'), Key::Text(' '), Key::Text('#')] {
+                press_key(&mut shell, key, size);
+            }
+            press_key(&mut shell, Key::Backspace, size);
+            assert_eq!(shell.flow.password_to_show(), "aBc7~ ");
+            // The search field shares the board and must stay empty.
+            assert_eq!(shell.query(), "");
+            press_key(&mut shell, Key::Search, size);
+            assert_eq!(shell.broker.attempts, 1);
+            assert_eq!(shell.notice(), UI.checking);
+            // The answer is awaited: no key counts.
+            press_key(&mut shell, Key::Text('?'), size);
+            press_key(&mut shell, Key::Search, size);
+            assert_eq!(shell.broker.attempts, 1);
+        }
+    }
+
+    #[test]
+    fn the_board_never_covers_the_form_and_closes_with_it() {
+        let none = KeyboardModifiers::default();
+        for s in [1, 2] {
+            for (w, h) in [(800, 500), (800, 520), (800, 521), (1024, 600), (1280, 720)] {
+                let (w, h) = (w * s, h * s);
+                let mut shell = entry();
+                shell.activate(34);
+                let board = shell.keyboard(w, h, s).unwrap().bounds();
+                let panel = shell.panel(w, h, s);
+                let rows = shell.controls(w, h, s);
+                assert_eq!(rows.iter().flatten().count(), SUBMIT + 1);
+                for row in rows.into_iter().flatten() {
+                    let r = row.bounds;
+                    assert!(r.y >= 44 * s as i32, "{w}x{h}");
+                    assert!(r.y + (r.height + 4 * s) as i32 <= board.y, "{w}x{h}");
+                }
+                assert!(shell.notice_bounds(panel, s).y >= 44 * s as i32);
+                assert!(shell.visible_panel(panel).y >= 0);
+            }
+        }
+        let size = (1280, 720, 1);
+        for close in 0..4 {
+            let mut shell = entry();
+            shell.activate(34);
+            press_key(&mut shell, Key::Text('a'), size);
+            match close {
+                0 => press_key(&mut shell, Key::Hide, size),
+                // Escape closes only the board; the form and its text stay.
+                1 => type_key(&mut shell, PhysicalKey::Escape, none),
+                2 => type_key(&mut shell, PhysicalKey::B, none),
+                _ => shell.lock(),
+            }
+            assert!(shell.keyboard(1280, 720, 1).is_none(), "{close}");
+            let left = [1, 1, 2, 0][close];
+            assert_eq!(shell.flow.password_len(), left, "{close}");
+        }
+        // A press that began on the board does not count on the next page.
+        let mut shell = entry();
+        shell.activate(34);
+        let key = shell.keyboard(1280, 720, 1).unwrap().keys().last().unwrap();
+        let at = (key.1.x as u32 + 5, key.1.y as u32 + 5);
+        shell.mouse(at, true, true, 1280, 720, 1);
+        assert!(shell.pressed_key.is_some());
+        shell.lock();
+        shell.mouse(at, false, false, 1280, 720, 1);
+        assert_eq!((shell.page(), shell.broker.attempts), (Page::Lock, 0));
+    }
+
+    #[test]
+    fn the_private_board_offers_only_what_a_physical_keyboard_types() {
+        let mut offered = std::collections::BTreeSet::new();
+        for (layout, upper) in [
+            (Layout::Abc, false),
+            (Layout::Abc, true),
+            (Layout::Numbers, false),
+            (Layout::Symbols, false),
+        ] {
+            for (w, h) in [(800, 500), (1280, 720)] {
+                let board = Keyboard::new(w, h, 1, layout, upper).private(true);
+                let mut keys = std::vec::Vec::new();
+                for (key, bounds) in board.keys() {
+                    assert!(!keys.contains(&key), "{key:?} twice");
+                    assert!(!matches!(key, Key::Left | Key::Right));
+                    assert_eq!(board.key_at(bounds.x, bounds.y), Some(key));
+                    if let Key::Text(ch) = key {
+                        assert!(ch == ' ' || ch.is_ascii_graphic(), "{ch}");
+                        assert!(key.character().is_some());
+                        offered.insert(ch);
+                    }
+                    keys.push(key);
+                }
+            }
+        }
+        assert_eq!(offered.len(), 95);
+    }
+
+    #[test]
+    fn holding_backspace_erases_the_password_and_nothing_else() {
+        let mut shell = entry();
+        shell.activate(34);
+        for _ in 0..3 {
+            press_key(&mut shell, Key::Text('a'), (1280, 720, 1));
+        }
+        let board = shell.keyboard(1280, 720, 1).unwrap();
+        let (_, b) = board.keys().find(|(k, _)| *k == Key::Backspace).unwrap();
+        shell.mouse((b.x as u32 + 5, b.y as u32 + 5), true, true, 1280, 720, 1);
+        assert!(!shell.repeat_backspace(0));
+        for left in (0..3).rev() {
+            assert!(shell.repeat_backspace((5 - left as u64) * MONOTONIC_HZ));
+            assert_eq!(shell.flow.password_len(), left);
+        }
+        assert!(!shell.repeat_backspace(9 * MONOTONIC_HZ));
+    }
+
+    #[test]
+    fn a_press_on_the_private_board_shows_no_character() {
+        let mut shell = entry();
+        shell.activate(34);
+        let drawn = |shell: &Shell<PendingBroker>| {
+            let mut pixels = std::vec![0; 1280 * 720];
+            let mut canvas = Canvas::new(Rect::new(0, 0, 1280, 720), &mut pixels).unwrap();
+            shell.render(&mut canvas, 1280, 720, 1, 0);
+            pixels
+        };
+        let rest = drawn(&shell);
+        shell.pressed_key = Some(Key::Text('a'));
+        assert!(drawn(&shell) == rest);
+        shell.pressed_key = Some(Key::Shift);
+        assert!(drawn(&shell) != rest);
+    }
+
+    #[test]
+    fn the_semantics_of_the_board_name_keys_and_never_the_password() {
+        use crate::scene::{sem1, Scene};
+        use ui_core::semantics::Node;
+        for (w, h) in [(800, 500), (1280, 720)] {
+            let mut scene = Scene::new(w, h, 1, [1, 2]).unwrap();
+            scene.shell.flow = entry().flow;
+            scene.shell.form_in_test = true;
+            scene.shell.open(Page::Auth);
+            scene.shell.activate(34);
+            let tree = |scene: &Scene| {
+                let mut nodes = [Node::default(); sem1::MAX_SHELL_NODES];
+                let count = scene.sem1_nodes(&mut nodes).unwrap();
+                std::format!("{:?}", &nodes[..count])
+            };
+            let mut before = tree(&scene);
+            assert!(before.contains(UI.private_typing) && before.contains(UI.unlock));
+            scene.shell.type_key(Key::Text('a'));
+            // One letter says only that the field is no longer empty.
+            before = {
+                let one = tree(&scene);
+                assert!(one != before);
+                one
+            };
+            scene.shell.type_key(Key::Text('q'));
+            assert!(tree(&scene) == before);
+        }
     }
 
     #[test]
