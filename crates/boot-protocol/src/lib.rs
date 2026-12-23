@@ -24,5 +24,6 @@ mod stable;
 pub use legacy::*;
 #[cfg(not(feature = "smp-legacy-wire"))]
 pub use stable::*;
+pub mod ivrs;
 pub mod session;
 pub mod trial;

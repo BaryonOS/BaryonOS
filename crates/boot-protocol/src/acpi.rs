@@ -119,6 +119,7 @@ pub enum Error {
     DuplicateTable,
     Mcfg,
     Dmar,
+    Ivrs,
     Madt,
     Capacity,
 }
@@ -860,7 +861,7 @@ fn table_length(header: &[u8; ACPI_HEADER_SIZE]) -> Result<usize, Error> {
     Ok(length)
 }
 
-fn validate_table(table: &[u8], signature: &[u8; 4]) -> Result<(), Error> {
+pub(crate) fn validate_table(table: &[u8], signature: &[u8; 4]) -> Result<(), Error> {
     if table.len() < ACPI_HEADER_SIZE || &table[..4] != signature {
         return Err(Error::TableHeader);
     }
@@ -877,21 +878,21 @@ fn checksum(bytes: &[u8]) -> u8 {
     bytes.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte))
 }
 
-fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, Error> {
+pub(crate) fn read_u16(bytes: &[u8], offset: usize) -> Result<u16, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(2).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
     Ok(u16::from_le_bytes([bytes[0], bytes[1]]))
 }
 
-fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, Error> {
+pub(crate) fn read_u32(bytes: &[u8], offset: usize) -> Result<u32, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(4).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
     Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
 }
 
-fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, Error> {
+pub(crate) fn read_u64(bytes: &[u8], offset: usize) -> Result<u64, Error> {
     let bytes = bytes
         .get(offset..offset.checked_add(8).ok_or(Error::TableLength)?)
         .ok_or(Error::TableLength)?;
