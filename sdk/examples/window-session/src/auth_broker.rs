@@ -404,7 +404,7 @@ impl<C: Channel> ProfileEnrolment for &Broker<C> {
 }
 
 /// The link of the compositor with the service.
-#[cfg(feature = "sign-in")]
+#[cfg(all(feature = "sign-in", not(test)))]
 pub mod native {
     use super::{Bytes, Channel, SIZE};
     use crate::sign_in::AUTH_TAG;

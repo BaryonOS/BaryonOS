@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""The first account and the sign-in on the signed desktop (issue 1741, part 3).
+
+TEST profile `test-window-session-sign-in`, started by `signed-desktop-test` on a disposable swtpm and an empty
+volume. Boot 1 makes the first account, copies the recovery key from the screen's memory as a person copies it from
+the screen, and reaches the desktop. Boot 2 refuses a wrong password, opens with the right one, locks and unlocks.
+
+The recovery key is read from the memory of the QEMU process, never through a file. It is in no report, log or
+exception. After use the runner looks for it, and for the password, in the memory of the guest. This profile opens no
+keys, and nothing here shows encrypted files. TEST keys and disposable images only; no network device."""
+from __future__ import annotations
+import argparse
+import json
+import re
+import shutil
+import sys
+import time
+from pathlib import Path
+
+from common import BUILD, TARGET, environment, firmware, save_json, source_hash
+from evidence_paths import report_error
+import run_product_boot as rpb
+import run_signed_desktop as rsd
+import run_tpm
+import run_window_session_net as net
+import tpm_seed
+
+FEATURE = "test-window-session-sign-in"
+# `Page` in sdk/examples/window-session/src/shell.rs.
+LOCK, USERS, AUTH, UNLOCKING, DESKTOP = range(5)
+WELCOME, LANGUAGE, NAME, PASSWORD, STORAGE, SUMMARY = range(9, 15)
+RECOVERY_KEY, RECOVERY_COPY = 18, 19
+SHELL = re.compile(rb"^WINDOW:COMPOSITOR:SHELL:0*(\d+)\r?$", re.M)
+SYMBOL = rb"[0-9A-HJKMNP-TV-Z]"
+RECOVERY = re.compile(SYMBOL + rb"{4}(?:-" + SYMBOL + rb"{4}){7}")
+MEMORY = 256 << 20
+SECRET, WRONG = "public test words 1", "public test words 2"  # TEST passwords of this runner only
+
+
+def guest_memory(pid: int) -> bytes:
+    """The RAM of the guest. It stays in this process: a file could outlive the test."""
+    for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
+        start, end = (int(part, 16) for part in line.split()[0].split("-"))
+        if end - start == MEMORY:
+            with open(f"/proc/{pid}/mem", "rb", buffering=0) as memory:
+                memory.seek(start)
+                data = b""
+                while len(data) < MEMORY and (part := memory.read(MEMORY - len(data))):
+                    data += part
+                return data
+    raise RuntimeError("the memory of the guest was not found")
+
+
+class Person(net.RelinkFault):
+    """Types what a person types. `steps` yields the condition it waits for; see `evidence` for what is kept."""
+    steps = None
+
+    def __init__(self, run_dir, deadline):
+        super().__init__(run_dir, deadline)
+        self.done, self.page, self.pid, self.wanted, self.since = False, None, None, None, 0.0
+        self.script = self.steps()
+
+    def __call__(self, serial, process):
+        if self.done:
+            return
+        pages = SHELL.findall(serial)
+        self.page, self.pid, self.serial = int(pages[-1]) if pages else None, process.pid, serial
+        if self.qmp is None:
+            if self.page is None:
+                return
+            self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        try:
+            if self.wanted is None or self.wanted():
+                self.wanted, self.since = next(self.script), time.monotonic()
+        except StopIteration:
+            self.done = True
+
+    def waited(self, seconds):
+        return time.monotonic() - self.since > seconds
+
+    def at(self, *pages):
+        return lambda: self.page in pages
+
+    def press(self, *names):
+        keys = [{"type": "qcode", "data": name} for name in names]
+        if self.qmp.command("send-key", {"keys": keys, "hold-time": 1}) != {}:
+            raise RuntimeError("QEMU refused a key")
+        time.sleep(0.04)
+
+    def type(self, text):
+        for char in text:
+            self.press("spc" if char == " " else char.lower())
+
+    def note(self, step):
+        self.actions.append(dict(step=step, completed_s=round(time.monotonic() - self.started, 3)))
+
+    def evidence(self):
+        # Not the QMP trace: it holds every key.
+        return dict(kind="QMP send-key; the keys are not kept", actions=list(self.actions))
+
+    def form(self):
+        """From the lock page to the password of the only account."""
+        yield self.at(LOCK)
+        self.press("ret")
+        yield self.at(USERS)
+        yield lambda: self.waited(1)
+        self.press("ret")
+        yield self.at(AUTH)
+
+    def enter(self):
+        yield self.at(AUTH)
+        while self.page != DESKTOP:
+            self.type(SECRET)
+            self.press("ret")
+            # A refusal before it can leave a wait, in which the form accepts nothing.
+            yield lambda: self.page == DESKTOP or self.waited(15)
+        self.note("desktop")
+
+
+class First(Person):
+    def key(self):
+        found = {match.group() for match in RECOVERY.finditer(guest_memory(self.pid))}
+        if len(found) > 1:
+            raise RuntimeError(f"{len(found)} texts look like a recovery key")
+        return found.pop().decode() if found else None
+
+    def steps(self):
+        yield self.at(LOCK)
+        self.press("ret")
+        yield self.at(USERS)
+        yield lambda: self.waited(1)  # the list of the service
+        for page in (WELCOME, LANGUAGE, NAME):
+            self.press("ret")
+            yield self.at(page)
+        self.type("test person")
+        self.press("ret")
+        yield self.at(PASSWORD)
+        self.type(SECRET)
+        self.press("tab")
+        self.type(SECRET)
+        for page in (STORAGE, SUMMARY, RECOVERY_KEY):
+            self.press("ret")
+            yield self.at(page)
+        self.note("asked for an account")
+        while (key := self.key()) is None:
+            yield lambda: self.waited(1)
+        self.note("recovery key shown")
+        self.press("ret")
+        yield self.at(RECOVERY_COPY)
+        self.type(key.replace("-", ""))
+        self.press("ret")
+        yield self.at(LOCK, USERS, AUTH, UNLOCKING, DESKTOP)
+        self.note("recovery key confirmed")
+        if self.page != DESKTOP:
+            yield lambda: self.page == DESKTOP or self.waited(15)
+        if self.page != DESKTOP:
+            yield from self.form()
+            yield from self.enter()
+        else:
+            self.note("desktop")
+        yield lambda: self.waited(2)
+        self.gone(key, key.replace("-", ""), SECRET)
+
+    def gone(self, *secrets):
+        memory = guest_memory(self.pid)
+        left = [index for index, secret in enumerate(secrets) if secret.encode() in memory]
+        if left:
+            raise RuntimeError(f"secret texts {left} are still in the memory of the guest")
+        self.note("no secret text in memory")
+
+
+class Second(First):
+    def steps(self):
+        yield from self.form()
+        self.type(WRONG)
+        self.press("ret")
+        yield lambda: self.waited(6)
+        if self.page != AUTH:
+            raise RuntimeError(f"page {self.page} after a wrong password")
+        self.note("wrong password refused")
+        yield from self.enter()
+        yield lambda: self.waited(2)
+        self.press("meta_l", "l")
+        yield self.at(LOCK)
+        self.note("locked")
+        self.press("ret")
+        yield self.at(AUTH, USERS)
+        if self.page == USERS:
+            self.press("ret")
+        yield from self.enter()
+        yield lambda: self.waited(2)
+        self.gone(SECRET, WRONG)
+
+
+def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enrollment, control):
+    directory = rpb.OUT / f"sign-in-{name}"
+    command = rsd.machine(directory, state, volume, qemu, roms, enrollment, control)
+    command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
+
+    def check(_case, serial, evidence):
+        actions = evidence["actions"] if evidence else []
+        return bool(actions) and actions[-1]["step"] == "no secret text in memory", "the steps did not finish"
+
+    result = net.stopped_boot("sign-in", command, directory, env, timeout, check,
+                              lambda serial: net.FAILURE.search(rsd.split(serial)[1]), hook=person)
+    report.update(loader=rsd.split(result["serial"])[0], actions=result["evidence"]["actions"],
+                  duration_s=result["duration_s"], raw_qemu_exit=result["returncode"])
+    if result["control_error"]:
+        raise ValueError(result["control_error"])
+    passed, error = check(None, None, result["evidence"])
+    if not passed or not result["settle_completed"]:
+        failure = net.FAILURE.search(rsd.split(result["serial"])[1])
+        raise ValueError(failure.group().decode() if failure else error)
+    return ((directory / "store.img").read_bytes(), (directory / "OVMF_VARS.fd").read_bytes()), \
+        (directory / "volume.img").read_bytes()
+
+
+def goal(report, state, env, *machine) -> None:
+    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
+    tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    enrollment, volume = rpb.enroll(env, tpm, "own", tpm), "empty"
+    report["boots"] = []
+    for name, person in (("first", First), ("second", Second)):
+        result = {}
+        report["boots"].append(result)
+        with run_tpm.backend(result, tpm) as control:
+            state, volume = boot(name, person, state, volume, env, *machine, result, enrollment, control)
+        result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
+    if [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
+        raise ValueError("the TPM did not count exactly the one wrong password")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--bios-rom", type=Path, required=True)
+    parser.add_argument("--vga-rom", type=Path, required=True)
+    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--prepare", action="store_true", help="Only build and sign the images")
+    parser.add_argument("--prepared", action="store_true", help="Use the images of an earlier --prepare")
+    args = parser.parse_args()
+    from build import SIGNED_DESKTOP_LOADER, build
+    frozen, env = source_hash(), environment()
+    qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
+    if not qemu:
+        raise RuntimeError("qemu-system-x86_64 not found")
+    if not args.prepared:
+        rpb.prepare(env)
+        build(SIGNED_DESKTOP_LOADER, FEATURE, "signed-sign-in")
+        shutil.copytree(BUILD / "esp", rpb.OUT / "esp-desktop")
+        shutil.copy2(TARGET / "x86_64-unknown-none/release/os-kernel", rpb.OUT / "d1.elf")
+        rpb.sign(env, "d1", 1)
+        rpb.pack(env, rpb.OUT / "store.img", ("a",), "A")
+        store = bytearray((rpb.OUT / "store.img").read_bytes())
+        rpb.place(store, "A", "d1")
+        (rpb.OUT / "store.img").write_bytes(store)
+        save_json(rpb.OUT / "sign-in-source.json", dict(source_sha256=frozen))
+    if args.prepare:
+        return 0
+    state = (rpb.OUT / "store.img").read_bytes(), rpb.seed(env, qemu, firmware()[1])
+    report = dict(schema_version=1, case="goal", source_sha256=frozen, passed=False)
+    try:
+        if json.loads((rpb.OUT / "sign-in-source.json").read_text())["source_sha256"] != frozen:
+            raise ValueError("the images are of another source")
+        goal(report, state, env, qemu, (args.bios_rom, args.vga_rom), args.timeout)
+        report["passed"] = source_hash() == frozen
+    except Exception as error:
+        report["error"] = report_error(error)
+    save_json(rpb.OUT / "sign-in-goal.json", report)
+    print(f"sign-in goal: passed={report['passed']} {report.get('error', '')}", flush=True)
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
