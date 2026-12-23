@@ -441,10 +441,13 @@ fn everything_fits_and_every_control_can_be_reached() {
                 assert!(r.y as u32 + r.height <= height, "{at}");
                 if item.kind == Kind::Card {
                     card = r;
+                } else if card.contains(r.x, r.y) {
+                    // What begins in a card ends in it.
+                    assert!(card.contains(r.x, r.y + r.height as i32), "{at}");
                 }
                 if let Kind::Button { control, .. } = item.kind {
                     if matches!(control, Control::Drive(_)) {
-                        assert!(card.contains(r.x, r.y + r.height as i32), "{at}");
+                        assert!(card.contains(r.x, r.y), "{at}");
                     }
                     assert!(r.width >= 24 * scale && r.height >= 24 * scale, "{at}");
                     let font = Font::new(Size::Body, Weight::Semibold, scale == 2);

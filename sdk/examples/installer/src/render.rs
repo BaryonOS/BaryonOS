@@ -13,8 +13,10 @@ use ui_core::semantics::{Actions, Live, Node, Rect as Bounds, Role, States};
 const WIDTH: u32 = 640;
 const MARGIN: u32 = 24;
 const BAR: u32 = 6;
-/// A drive on the screen: a name of two lines, what is on it and a button.
-const DRIVE: u32 = 136;
+/// A drive on the screen: its name, what is on it and a button.
+const DRIVE: u32 = 112;
+/// A drive that cannot be used: its name and two lines with the reason.
+const REFUSED: u32 = 84;
 
 /// One thing on the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -283,7 +285,9 @@ impl View<'_> {
         c.gap(SPACE_2);
         let chosen = self.installer.chosen().map(|(index, _)| index);
         for (index, _) in self.installer.page() {
-            let card = Rect::new(c.x, c.y, c.width, DRIVE * s);
+            let why = self.installer.refusal(index);
+            let height = if why.is_some() { REFUSED } else { DRIVE };
+            let card = Rect::new(c.x, c.y, c.width, height * s);
             let name = self.drive_name(index, true);
             (c.out)(Item {
                 kind: Kind::Card,
@@ -298,7 +302,7 @@ impl View<'_> {
                 out: &mut *c.out,
             };
             inside.text(true, false, name.as_str());
-            match self.installer.refusal(index) {
+            match why {
                 Some(why) => inside.text(false, false, text::why(why)),
                 None => {
                     inside.text(false, false, text::EMPTY);
