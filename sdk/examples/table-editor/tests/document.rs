@@ -347,6 +347,26 @@ fn a_conflict_keeps_both_texts_and_asks_which_one() {
 }
 
 #[test]
+fn typing_on_in_a_question_loses_no_cell() {
+    use PhysicalKey::*;
+    for arrow in [Down, Up] {
+        let (host, mut sheets) = opened(TABLE);
+        edit(&mut sheets);
+        host.borrow_mut().save(FILE, FROM_FILES);
+        start_save(&mut sheets);
+        assert_eq!(sheets.ask(), Some(Ask::Conflict));
+        keys(&mut sheets, &[arrow, Enter]);
+        assert_eq!(sheets.ask(), None);
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+        sheets.request_close();
+        assert_eq!(sheets.ask(), Some(Ask::Close));
+        keys(&mut sheets, &[arrow, Enter]);
+        assert!(sheets.is_open());
+        assert_eq!(sheets.cells().table().cell(1, 1), Some("7"));
+    }
+}
+
+#[test]
 fn a_damaged_new_version_is_not_opened_and_not_saved_over() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
@@ -557,7 +577,7 @@ fn closing_ends_the_right_and_asks_first_with_unsaved_cells() {
     let (host, mut sheets) = opened(TABLE);
     edit(&mut sheets);
     sheets.request_close();
-    keys(&mut sheets, &[Down, Space]);
+    keys(&mut sheets, &[Tab, Space]);
     assert!(!sheets.is_open() && !host.borrow_mut().app_may_read());
     assert_eq!(host.borrow().sent(wire::BEGIN), 0);
 }

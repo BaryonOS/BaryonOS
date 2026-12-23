@@ -147,7 +147,7 @@ The wiring in `src/app.rs` needs these calls only:
 | `step()`, `is_saving()` | One part of a save per turn; do not wait for input while saving. Already in `src/app.rs`. |
 
 Keys and clicks go through `key` and `choose`. Ctrl+S saves, also from a cell
-that is still being typed.
+that is still being typed. In a question only Tab moves to another choice.
 
 - **Refused files.** Content that is not UTF-8, not a valid table or over
   `NATIVE_LIMITS` is not opened. The title says why, the right ends and nothing
