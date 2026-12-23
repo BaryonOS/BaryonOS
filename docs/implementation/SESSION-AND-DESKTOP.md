@@ -257,12 +257,13 @@ them yet. The controls stand above the place where
 the desktop has its power button: a press at the moment that the screen locks
 must not stop the computer.
 
-**Ctrl+Alt+Delete.** The compositor takes this chord before a page, the window
-switcher or an app sees it, and locks through the same route as the idle lock:
+**Ctrl+Alt+Delete.** The compositor takes the completed chord before a page, the
+window switcher or an app sees it (an app in front did get the keys pressed before
+the last one), and locks through the same route as the idle lock:
 apps lose their input, copied text is cleared, typed secrets are erased and the
 rest of the held keys count for nothing. After it, the person knows that the next
 page is the lock page of the system and not a picture made by an app. On the lock
-page and the installer it does nothing. A person has to press it again when the
+page, in the installer and after the session ended it does nothing. A person has to press it again when the
 input service withdrew the key, or when Ctrl or Alt was already held during an
 earlier lock. This is the first part of the secure
 attention sequence in [Profiles and users](PROFILES-AND-USERS.md): the keys still

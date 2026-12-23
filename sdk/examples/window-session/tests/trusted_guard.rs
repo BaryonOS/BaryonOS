@@ -306,10 +306,16 @@ fn ctrl_alt_delete_locks_from_every_page_before_an_app_or_overlay_sees_it() {
     let send = |scene: &mut Scene, queues: &mut [Queue], broker: &mut Broker, key| {
         let event = scene.prepare_input(Event::Key(key));
         let mut damage = Damage::new(1280, 720).unwrap();
-        let owners = [&mut Some(0), &mut Some(0)];
-        scene
-            .accept_acknowledged_input(1, event, &mut damage, owners, queues, broker)
-            .unwrap()
+        let mut owners = [Some(0), Some(0)];
+        let [capture, hover] = &mut owners;
+        let owned = [capture, hover];
+        let decision = scene
+            .accept_acknowledged_input(1, event, &mut damage, owned, queues, broker)
+            .unwrap();
+        if decision == AckDecision::Locked {
+            assert_eq!(owners, [None, None]);
+        }
+        decision
     };
     for page in [
         Page::Desktop,
@@ -319,18 +325,27 @@ fn ctrl_alt_delete_locks_from_every_page_before_an_app_or_overlay_sees_it() {
         Page::Launcher,
         Page::Users,
         Page::Auth,
+        Page::Unlocking,
+        Page::Capability,
         Page::Welcome,
+        Page::Language,
+        Page::ProfileName,
         Page::Password,
+        Page::Storage,
+        Page::Summary,
     ] {
         for key in [Delete, KeypadDecimal] {
             let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
             let mut queues = [Queue::new(42, 1, 17).unwrap()];
             let mut broker = Broker::new();
-            if page == Page::Password {
-                scene.shell = nieuw_os_window_session::shell::Shell::new(true);
-            }
+            // The pages of first use open only in this preview.
+            scene.shell = nieuw_os_window_session::shell::Shell::new(true);
             scene.shell.open(page);
-            let page = scene.shell.page();
+            assert_eq!(scene.shell.page(), page);
+            if page == Page::Password {
+                scene.shell.key(plain(PhysicalKey::A), 1280, 720, 1);
+                assert_eq!(scene.shell.held_secret_bytes(), 1);
+            }
             for modifiers in [Default::default(), one(true), one(false)] {
                 let event = chord(key, modifiers);
                 let forwarded = AckDecision::Forward(Event::Key(event));
