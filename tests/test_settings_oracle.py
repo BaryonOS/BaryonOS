@@ -128,13 +128,13 @@ class RecordOracle(unittest.TestCase):
             rs.decode_record(bytes(95))
 
     def test_unknown_schema_with_valid_digest(self):
-        self.assertEqual(rs.decode_record(record(1, A1, None, schema=6)), ("unsupported",))
+        self.assertEqual(rs.decode_record(record(1, A1, None, schema=7)), ("unsupported",))
         self.assertEqual(rs.decode_record(record(1, A1, None, schema=0)), ("unsupported",))
 
     def test_pointer_bytes_start_in_schema_3(self):
         pointer = settings(1, 0, 100, 1, 2, 1)
         self.assertEqual(rs.decode_record(record(1, pointer, None)), ("good", 1, value(pointer), None))
-        for bad in (settings(1, 0, 100, 0, 3), settings(1, 0, 100, 0, 0, 2), A1[:7] + b"\x01"):
+        for bad in (settings(1, 0, 100, 0, 3), settings(1, 0, 100, 0, 0, 2), A1[:7] + b"\x19"):
             self.assertEqual(rs.decode_record(record(1, bad, None)), ("bad",))
         # Schema 2 reads with the pointer defaults and reserves the pointer bytes.
         self.assertEqual(rs.decode_record(record(1, A2, None, schema=2)), ("good", 1, value(A2), None))
@@ -165,6 +165,16 @@ class RecordOracle(unittest.TestCase):
             for pair in ((settings(1, 0, 100, flags=flags), A1), (A1, settings(1, 0, 100, flags=flags))):
                 self.assertEqual(rs.decode_record(record(2, *pair, schema=5)), ("bad",))
 
+    def test_language_uses_schema_6_and_refuses_unknown_numbers(self):
+        dutch = A1[:7] + bytes([18])
+        for current, previous in ((dutch, A1), (A1, dutch)):
+            raw = record(2, current, previous, schema=6)
+            self.assertEqual(rs.decode_record(raw), ("good", 2, value(current), value(previous)))
+            self.assertEqual(rs.encode_record(2, value(current), value(previous)), raw)
+        for bad, schema in ((A1[:7] + bytes([25]), 6), (dutch, 5)):
+            for pair in ((bad, A1), (A1, bad)):
+                self.assertEqual(rs.decode_record(record(2, *pair, schema=schema)), ("bad",))
+
     def test_previous_schema_decodes_with_standard_contrast_only(self):
         old, older = settings(1, 0, 100), settings(0, 0, 125)
         self.assertEqual(rs.decode_record(record(2, old, older, schema=1)), ("good", 2, value(old), value(older)))
@@ -179,7 +189,7 @@ class RecordOracle(unittest.TestCase):
         self.assertEqual(rs.expected_recovery([good1, bad]), (1, value(A1), 0))
         self.assertEqual(rs.expected_recovery([bad, rs.damaged(good1)]), (0, 0, rs.CORRUPT))
         self.assertEqual(rs.expected_recovery([good2, record(2, A1, A2)]), (0, 0, rs.CORRUPT))
-        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=6)]), (0, 0, rs.UNSUPPORTED))
+        self.assertEqual(rs.expected_recovery([good2, record(1, A1, None, schema=7)]), (0, 0, rs.UNSUPPORTED))
         self.assertEqual(rs.expected_recovery([bytes(96), bytes(96)]), (0, 0, 3))
 
     def test_fixture_values_match_the_app_encoding(self):

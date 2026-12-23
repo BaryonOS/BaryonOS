@@ -1,7 +1,7 @@
 //! Launcher app slots (S2). A slot only names what the trusted shell can
 //! already reach: a window of a process that init spawned from this boot
 //! image. The launcher never spawns a process, so it adds no capability use.
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::text::labels::{Labels, UI};
 use nieuw_os_graphics::Icon;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -13,20 +13,23 @@ pub enum Launch {
     Missing { row: &'static str },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug)]
 pub struct AppSlot {
     /// Stable identifier, independent of the localized label.
     pub id: &'static str,
-    pub label: &'static str,
+    name: fn(&Labels) -> &'static str,
     pub icon: Icon,
     pub launch: Launch,
 }
 
 impl AppSlot {
+    pub fn label(&self) -> &'static str {
+        (self.name)(&UI)
+    }
     /// Launcher row text: the label, or the missing-app explanation.
-    pub const fn row(&self) -> &'static str {
+    pub fn row(&self) -> &'static str {
         match self.launch {
-            Launch::Window(_) => self.label,
+            Launch::Window(_) => self.label(),
             Launch::Missing { row } => row,
         }
     }
@@ -41,37 +44,37 @@ pub const MAX_APPS: usize = 8;
 pub const APP_SLOTS: [AppSlot; 6] = [
     AppSlot {
         id: "materiaal",
-        label: UI.files,
+        name: |l| l.files,
         icon: Icon::Material,
         launch: Launch::Window(0),
     },
     AppSlot {
         id: "rekenmachine",
-        label: UI.calculator,
+        name: |l| l.calculator,
         icon: Icon::Apps,
         launch: Launch::Window(1),
     },
     AppSlot {
         id: "afbeeldingen",
-        label: UI.photos,
+        name: |l| l.photos,
         icon: Icon::Apps,
         launch: Launch::Window(2),
     },
     AppSlot {
         id: "tabellen",
-        label: UI.sheets,
+        name: |l| l.sheets,
         icon: Icon::Apps,
         launch: Launch::Window(3),
     },
     AppSlot {
         id: "diagnostiek",
-        label: UI.diagnostics,
+        name: |l| l.diagnostics,
         icon: Icon::Apps,
         launch: Launch::Window(4),
     },
     AppSlot {
         id: "downloads",
-        label: "Downloads",
+        name: |_| "Downloads",
         icon: Icon::Apps,
         launch: Launch::Window(5),
     },
