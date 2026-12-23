@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "09f9af9ea28f328a7047734fa6a5947edad00b3d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sign-in-keyboard",
+  "task": "Before a sign-in: type the password with the pointer alone, and restart or shut down.",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The password form opens the board that Search already uses, so a person without a working physical keyboard can sign in. The board offers only characters that the field accepts, shows no picture of a pressed letter, and hides the position of the pointer from the serial log and the apps until the next press. The lock page, the list of users and the form have Restart and Shut down, and an app with an open question keeps the computer on. Host tests in English and Dutch. In the virtual machine the lock page stopped the computer; a password was typed, refused and sent again by pointer in a local build with a stand-in for the sign-in service. That is no evidence of authentication. Onboarding fields and fields of apps do not have the board yet."
+}

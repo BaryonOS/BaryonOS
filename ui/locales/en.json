@@ -1399,13 +1399,13 @@
    "text": "About BaryonOS"
   },
   "dark": {
-   "text": "Settings · Dark"
+   "text": "Theme · Dark"
   },
   "light": {
-   "text": "Settings · Light"
+   "text": "Theme · Light"
   },
   "contrast": {
-   "text": "Settings · High contrast"
+   "text": "Theme · High contrast"
   },
   "reduce_on": {
    "text": "Reduce motion · On"
@@ -1496,6 +1496,12 @@
   "app_stop_timeout": {
    "text": "App did not close. Esc to return."
   },
+  "app_stop_locked": {
+   "text": "An app did not close. Sign in to see why."
+  },
+  "storage_busy": {
+   "text": "The disk is still busy. Try again."
+  },
   "close": {
    "text": "Close"
   },
@@ -1535,10 +1541,6 @@
   "no_settings": {
    "text": "These settings are unavailable."
   },
-  "unsaved": {
-   "text": "Not saved after restart.",
-   "critical": true
-  },
   "no_results": {
    "text": "No settings found."
   },
@@ -1560,6 +1562,9 @@
   },
   "system_keyboard": {
    "text": "System keyboard"
+  },
+  "private_typing": {
+   "text": "Private typing"
   },
   "space": {
    "text": "Space"

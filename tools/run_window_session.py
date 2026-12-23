@@ -1077,7 +1077,9 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 shell_key("ret"); shell_page("guest-return", 2)
                 shell_key("ret"); shell_page("desktop-return", 4)
                 shell_key("compose"); shell_page("shutdown-menu", 7)
-                for _ in range(3): shell_key("tab")
+                # Its first row locks. The lock page stops the computer without a sign-in.
+                shell_key("ret"); shell_page("lock-shutdown", 0)
+                for _ in range(2): shell_key("tab")
                 control.command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 1})
                 report["blocked_app_keys_before"] = before
                 report["blocked_app_keys_after"] = after
