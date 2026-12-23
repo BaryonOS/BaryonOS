@@ -13,14 +13,21 @@ use nieuw_os_settings_core::{
 use volume_core::{
     checksum_update,
     client::{Client, Transport},
-    Status, FNV_OFFSET, PER_DOMAIN,
+    wire, Status, FNV_OFFSET, PER_DOMAIN,
 };
 
+pub mod incidents;
 pub mod proto;
 pub mod records;
 
 /// Volume object names of the two A/B slots.
 pub const NAMES: [&[u8]; 2] = [b"settings-a", b"settings-b"];
+
+/// The volume service answers every request once, so another request identity
+/// belongs to a late answer that nobody waits for any more.
+pub fn answers(request: &[u8; wire::SIZE], reply: &[u8; wire::SIZE]) -> bool {
+    wire::header(request).request_id == wire::header(reply).request_id
+}
 
 /// Report word 496 codes; tools/run_settings.py and the README use the same table.
 pub const fn code(error: Error) -> u64 {
@@ -108,6 +115,54 @@ impl<T: Transport> VolumeMedia<T> {
             Err(MediaError::Io)
         }
     }
+
+    /// BEGIN, one APPEND and COMMIT against the revision STAT reported.
+    fn save(&mut self, slot: usize, data: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
+        Self::slot(slot)?;
+        if self.poisoned {
+            return Err(MediaError::Io);
+        }
+        let object = self.object(slot);
+        let expected = match self.client.stat(object) {
+            Ok(stat) => stat.revision,
+            Err((Status::NotFound, revision)) => revision,
+            Err(_) => return Err(MediaError::Io),
+        };
+        self.poisoned = true;
+        let begin = self.client.next_request_id();
+        let result =
+            self.client
+                .write_reply(object, expected, NAMES[slot], SLOT_LEN, |offset, buffer| {
+                    buffer.copy_from_slice(&data[offset..offset + buffer.len()])
+                });
+        let status = match result {
+            Ok(reply) => match Status::from_code(i64::from(reply.status)) {
+                Status::Ok if Some(reply.revision) == expected.checked_add(1) => {
+                    self.poisoned = false;
+                    return Ok(());
+                }
+                // Only a correlated COMMIT reply proves the service discarded
+                // the staged write. Transport Io is not such a reply.
+                Status::Io => {
+                    self.poisoned = false;
+                    return Err(MediaError::Io);
+                }
+                Status::Ok | Status::Unknown => return Err(MediaError::Io),
+                other => other,
+            },
+            Err(Status::Unknown) => return Err(MediaError::Io),
+            Err(status) => status,
+        };
+        // Best effort when an upload might still be staged.
+        let _ = self.client.abort(object, expected, begin);
+        Err(if matches!(status, Status::Full | Status::Quota) {
+            // A refused upload published nothing.
+            self.poisoned = false;
+            MediaError::Full
+        } else {
+            MediaError::Io
+        })
+    }
 }
 
 impl<T: Transport> SettingsMedia for VolumeMedia<T> {
@@ -143,50 +198,11 @@ impl<T: Transport> SettingsMedia for VolumeMedia<T> {
         Ok(())
     }
 
-    /// BEGIN, one APPEND and COMMIT against the revision STAT reported.
     fn write(&mut self, slot: usize, data: &[u8; SLOT_LEN]) -> Result<(), MediaError> {
-        Self::slot(slot)?;
-        if self.poisoned {
-            return Err(MediaError::Io);
+        match self.save(slot, data) {
+            Err(MediaError::Full) if self.make_room() => self.save(slot, data),
+            result => result,
         }
-        self.poisoned = true;
-        let object = self.object(slot);
-        let expected = match self.client.stat(object) {
-            Ok(stat) => stat.revision,
-            Err((Status::NotFound, revision)) => revision,
-            Err(_) => return Err(MediaError::Io),
-        };
-        let begin = self.client.next_request_id();
-        let result =
-            self.client
-                .write_reply(object, expected, NAMES[slot], SLOT_LEN, |offset, buffer| {
-                    buffer.copy_from_slice(&data[offset..offset + buffer.len()])
-                });
-        let status = match result {
-            Ok(reply) => match Status::from_code(i64::from(reply.status)) {
-                Status::Ok if Some(reply.revision) == expected.checked_add(1) => {
-                    self.poisoned = false;
-                    return Ok(());
-                }
-                // Only a correlated COMMIT reply proves the service discarded
-                // the staged write. Transport Io is not such a reply.
-                Status::Io => {
-                    self.poisoned = false;
-                    return Err(MediaError::Io);
-                }
-                Status::Ok | Status::Unknown => return Err(MediaError::Io),
-                other => other,
-            },
-            Err(Status::Unknown) => return Err(MediaError::Io),
-            Err(status) => status,
-        };
-        // Best effort when an upload might still be staged.
-        let _ = self.client.abort(object, expected, begin);
-        Err(if matches!(status, Status::Full | Status::Quota) {
-            MediaError::Full
-        } else {
-            MediaError::Io
-        })
     }
 
     /// Acknowledged commits are already flushed. After a definite abort,

@@ -5,6 +5,10 @@ pub use crash::{
     BuildIdentity, CrashRecord, CrashRecordError, FaultClass, FaultContext, ProcessIdentity,
     RestartOutcome, ServiceIdentity, ServicePhase,
 };
+mod incident;
+pub use incident::{
+    Entry, Incident, IncidentLog, CODE_BYTES, INCIDENT_BYTES, LOG_BYTES, MAX_ENTRIES,
+};
 mod view;
 pub use view::{
     CrashSummary, ExportSummary, JournalQuery, JournalView, Page, PrivilegedDetail,

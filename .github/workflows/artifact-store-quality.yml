@@ -15,16 +15,10 @@ on:
   # requests), with no path filter, so a queue commit runs the full scope.
   merge_group:
     types: [checks_requested]
+  # Every landing that changes more than metadata starts this, so the full round finds it on the newest commit.
   push:
     branches: [main]
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - rust-toolchain.toml
-      - .cargo/**
-      - .github/actions/**
-      - crates/artifact-store-core/**
-      - .github/workflows/artifact-store-quality.yml
+    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py']
   workflow_dispatch:
 
 permissions:
@@ -43,11 +37,14 @@ jobs:
   merge-group-gate:
     # PR B of ADR-CI-MERGE-GROUP-SELECT-20261126: on merge_group only, merge-hold's own plan from
     # the trusted base T says whether this workflow is left out; only then do the jobs below skip.
+    # On a push to main it leaves out only what the queue passed on the same commit
+    # (ADR-CI-MAIN-REPEATS-20261223).
     name: artifact-store-quality merge-group gate
-    if: ${{ github.event_name == 'merge_group' }}
+    if: ${{ github.event_name == 'merge_group' || github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
+      actions: read
       contents: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
@@ -56,9 +53,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Full history: T is the merge base of the queue commit and main.
-          fetch-depth: 0
-      - name: Decide from merge-hold's plan
+          # Full history in the queue: T is the merge base of the queue commit and main.
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
+      - name: Decide whether these jobs may skip
         id: gate
         uses: ./.github/actions/merge-group-gate
         with:
