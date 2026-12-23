@@ -712,6 +712,8 @@ pub(super) fn manifest(s: &mut State) {
     } else {
         storage(s);
     }
+    // Both took the engine themselves: take it again, never keep it across them.
+    let e = m4::engine();
     for (index, slot) in APPS.into_iter().enumerate().take(count) {
         for (at, value) in [
             (32, 1),
@@ -986,9 +988,9 @@ fn construct_group(s: &State) {
         projects::link(s, comp, answers, r.generation);
         e.close(comp, answers).unwrap();
     }
-    installer::link(s, comp, r.generation);
     #[cfg(feature = "test-window-session-assist")]
     assist::link(s, e, comp);
+    installer::link(s, comp, r.generation);
     for (at, value) in [
         (32, u64::from_le_bytes(*b"NOSISRC1")),
         (40, r.generation),
