@@ -1,5 +1,6 @@
 //! One layout for the picture, the pointer and assistive technology.
 use super::{
+    may_start,
     text::{self, Amount, Line},
     Control, Failure, Installer, Left, Progress, Reason, Screen, STAGES,
 };
@@ -173,7 +174,7 @@ fn icon(control: Control) -> Option<Icon> {
 }
 
 impl View<'_> {
-    /// "Internal drive 2, 512 GB"
+    /// "Internal drive (2), 512 GB"
     fn drive_name(&self, index: usize, size: bool) -> Line {
         let Some(drive) = self.installer.drives().nth(index) else {
             return Line::of(format_args!(""));
@@ -183,9 +184,9 @@ impl View<'_> {
             .map_or(drive.capacity_sectors, |entry| entry.capacity_sectors);
         let (name, amount) = (drive.name.as_str(), Amount(sectors));
         match (self.installer.number(index), size) {
-            (Some(number), true) => Line::of(format_args!("{name} {number}, {amount}")),
+            (Some(number), true) => Line::of(format_args!("{name} ({number}), {amount}")),
             (None, true) => Line::of(format_args!("{name}, {amount}")),
-            (Some(number), false) => Line::of(format_args!("{name} {number}")),
+            (Some(number), false) => Line::of(format_args!("{name} ({number})")),
             (None, false) => Line::of(format_args!("{name}")),
         }
     }
@@ -235,6 +236,7 @@ impl View<'_> {
                 let now = match left {
                     Left::Unchanged => UI.ins_unchanged,
                     Left::Incomplete => UI.ins_incomplete,
+                    Left::Unclear if may_start(reason, left) => UI.ins_may_start,
                     Left::Unclear => UI.ins_unclear,
                 };
                 c.text(true, true, now);
@@ -243,7 +245,15 @@ impl View<'_> {
                     c.text(false, true, UI.ins_no_files);
                 }
                 c.gap(SPACE_6);
-                c.buttons(&[(Control::ToPlan, true, UI.ins_to_plan)]);
+                let to_plan = (Control::ToPlan, true, UI.ins_to_plan);
+                if may_start(reason, left) {
+                    c.buttons(&[
+                        (Control::Restart, true, UI.restart),
+                        (to_plan.0, false, to_plan.2),
+                    ]);
+                } else {
+                    c.buttons(&[to_plan]);
+                }
             }
             Screen::Complete => {
                 c.title(UI.ins_complete);
@@ -281,7 +291,9 @@ impl View<'_> {
     fn place(&self, c: &mut Column<'_>) {
         let s = self.scale;
         c.title(UI.ins_where);
-        if !self.installer.looked() {
+        if self.installer.too_many() {
+            c.text(false, true, UI.ins_too_many);
+        } else if !self.installer.looked() {
             c.text(false, true, UI.ins_looking);
         } else if self.installer.drives().next().is_none() {
             c.text(false, true, UI.ins_no_drives);

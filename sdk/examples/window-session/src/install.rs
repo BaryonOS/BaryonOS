@@ -5,7 +5,7 @@
 //! [`Request`]s; what stands on the screen during the work is only what the
 //! writer reported.
 use install_plan::{
-    plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, Refusal,
+    plan, wire::MAX_DISKS, Action, Classification, Confirmation, DiskEntry, DiskIdentity, Refusal,
 };
 pub use install_plan::{
     wire::{Drive, Message, Name},
@@ -59,6 +59,12 @@ pub enum Reason {
     NoAnswer,
 }
 
+/// The drive may already start Baryon OS. Without an answer the work can still
+/// be going on, and a restart would break it off.
+pub(crate) fn may_start(reason: Reason, left: Left) -> bool {
+    left == Left::Unclear && reason != Reason::NoAnswer
+}
+
 /// What the caller has to do now.
 #[derive(Debug)]
 pub enum Request {
@@ -110,8 +116,13 @@ pub struct Installer {
     screen: Screen,
     /// The person asked to stop; the writer has not answered yet.
     stopping: bool,
-    /// The person agreed and no end of that work was reported.
-    agreed: bool,
+    /// There are more drives than the list can hold.
+    too_many: bool,
+    /// The drive the person agreed to, until an end of that work was reported.
+    agreed: Option<DiskIdentity>,
+    /// Drives where the full read found something. The short look for the list
+    /// does not see that, and would offer them again.
+    found: [Option<DiskIdentity>; MAX_DRIVES],
     /// When the person agreed, until the first answer.
     waiting: Option<u64>,
     /// First drive on the screen, and how many fit. The drawing sets the last.
@@ -138,7 +149,9 @@ impl Installer {
             lost: false,
             screen: Screen::Plan,
             stopping: false,
-            agreed: false,
+            too_many: false,
+            agreed: None,
+            found: [None; MAX_DRIVES],
             waiting: None,
             first: 0,
             fits: 1,
@@ -153,6 +166,9 @@ impl Installer {
     }
     pub fn looked(&self) -> bool {
         self.looked
+    }
+    pub fn too_many(&self) -> bool {
+        self.too_many
     }
     pub fn lost(&self) -> bool {
         self.lost
@@ -183,7 +199,10 @@ impl Installer {
         refusal(drive).or_else(|| {
             let own = drive.entry?.identity;
             let same = |other: &&Drive| other.entry.is_some_and(|entry| entry.identity == own);
-            (self.drives().filter(same).count() > 1).then_some(Why::Twice)
+            if self.drives().filter(same).count() > 1 {
+                return Some(Why::Twice);
+            }
+            self.found.contains(&Some(own)).then_some(Why::NotEmpty)
         })
     }
     /// An installation from this medium was stopped on the drive at `index`.
@@ -241,6 +260,7 @@ impl Installer {
     }
     fn forget(&mut self) {
         self.looked = false;
+        self.too_many = false;
         self.list = None;
         self.drives = [None; MAX_DRIVES];
         self.unseen();
@@ -266,14 +286,15 @@ impl Installer {
                 self.listed((place.list, place.total), Some((place.index, drive)));
             }
             Message::NoDrives(list) if self.choosing() => self.listed((list, 0), None),
+            Message::TooMany(_) if self.choosing() => {
+                self.forget();
+                self.too_many = true;
+            }
             // Also when the person already looked at something else: this is now
             // happening to the drive.
-            Message::Working(progress) if self.agreed => {
+            Message::Working(progress) if self.agreed.is_some() => {
                 self.waiting = None;
-                let next = Screen::Working(Progress {
-                    done: progress.done.min(progress.total),
-                    ..progress
-                });
+                let next = Screen::Working(progress);
                 if !matches!(self.screen, Screen::Working(_)) {
                     self.open(next, None);
                 } else if next != self.screen {
@@ -281,10 +302,15 @@ impl Installer {
                     self.changed();
                 }
             }
-            Message::Stopped(Stopped { why, left }) if self.agreed => {
+            Message::Stopped(Stopped { why, left }) if self.agreed.is_some() => {
+                if why == Failure::NotBlank && !self.found.contains(&self.agreed) {
+                    if let Some(free) = self.found.iter_mut().find(|found| found.is_none()) {
+                        *free = self.agreed;
+                    }
+                }
                 self.end(Reason::Writer(why), left);
             }
-            Message::Complete if self.agreed => self.close(Screen::Complete),
+            Message::Complete if self.agreed.is_some() => self.close(Screen::Complete),
             _ => {}
         }
     }
@@ -300,16 +326,17 @@ impl Installer {
             .waiting
             .is_some_and(|since| now.saturating_sub(since) >= ANSWER)
         {
+            let agreed = self.agreed;
             self.end(Reason::NoAnswer, Left::Unclear);
             // The work may still turn out to have begun.
-            self.agreed = true;
+            self.agreed = agreed;
         }
     }
     fn end(&mut self, reason: Reason, left: Left) {
         self.close(Screen::Stopped { reason, left });
     }
     fn close(&mut self, screen: Screen) {
-        self.agreed = false;
+        self.agreed = None;
         self.waiting = None;
         self.chosen = None;
         self.stopping = false;
@@ -349,7 +376,12 @@ impl Installer {
                     each(Control::Stop);
                 }
             }
-            Screen::Stopped { .. } => each(Control::ToPlan),
+            Screen::Stopped { reason, left } => {
+                if may_start(reason, left) {
+                    each(Control::Restart);
+                }
+                each(Control::ToPlan);
+            }
             Screen::Complete => each(Control::Restart),
         }
     }
@@ -497,7 +529,8 @@ impl Installer {
                     entries[count] = entry;
                     count += 1;
                 }
-                let consent = plan(&entries[..count], &self.chosen?.identity)?.confirm()?;
+                let identity = self.chosen?.identity;
+                let consent = plan(&entries[..count], &identity)?.confirm()?;
                 self.open(
                     Screen::Working(Progress {
                         stage: Stage::Scan,
@@ -506,7 +539,7 @@ impl Installer {
                     }),
                     None,
                 );
-                self.agreed = true;
+                self.agreed = Some(identity);
                 self.waiting = Some(now);
                 Some(Request::Install(consent))
             }

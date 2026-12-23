@@ -252,11 +252,11 @@ fn the_start_button_names_the_drive() {
     act(&mut installer, Control::Drive(1));
     let all = texts(&installer);
     assert!(
-        all.contains(&format!("{} Internal drive 2", UI.ins_install_on)),
+        all.contains(&format!("{} Internal drive (2)", UI.ins_install_on)),
         "{all:?}"
     );
     assert!(
-        all.contains(&"Internal drive 2, 1 TB".to_string()),
+        all.contains(&"Internal drive (2), 1 TB".to_string()),
         "{all:?}"
     );
     assert!(all.contains(&UI.ins_nothing_written.to_string()));
@@ -278,7 +278,7 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
         for (left, words) in [
             (Left::Unchanged, UI.ins_unchanged),
             (Left::Incomplete, UI.ins_incomplete),
-            (Left::Unclear, UI.ins_unclear),
+            (Left::Unclear, UI.ins_may_start),
         ] {
             let mut installer = working();
             act(&mut installer, Control::Stop);
@@ -292,7 +292,12 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
                 all.contains(UI.ins_no_files),
                 left == Left::Incomplete && why != Failure::Changed
             );
-            for each in [UI.ins_unchanged, UI.ins_incomplete, UI.ins_unclear] {
+            for each in [
+                UI.ins_unchanged,
+                UI.ins_incomplete,
+                UI.ins_unclear,
+                UI.ins_may_start,
+            ] {
                 assert_eq!(all.contains(each), each == words, "{all}");
             }
             // The old consent is gone: the plan starts again without a drive.
@@ -303,8 +308,12 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
             list(&mut installer, &[blank()]);
             assert_eq!(installer.screen(), Screen::Plan);
             assert!(!installer.has(Control::Install));
-            // The next installation can be stopped again.
             act(&mut installer, Control::ChooseDrive);
+            if why == Failure::NotBlank {
+                assert!(!installer.has(Control::Drive(0)));
+                continue;
+            }
+            // The next installation can be stopped again.
             act(&mut installer, Control::Drive(0));
             act(&mut installer, Control::Install);
             assert!(installer.has(Control::Stop));
@@ -503,9 +512,6 @@ fn progress_is_only_what_the_writer_reported() {
     assert_eq!(installer.screen(), before);
     work(&mut installer, Stage::Write, 2 * GB, 8 * GB);
     assert!(texts(&installer).contains(&"2 GB / 8 GB".to_string()));
-    // More than everything is never shown.
-    work(&mut installer, Stage::Write, 9 * GB, 8 * GB);
-    assert_eq!(installer.screen(), at(Stage::Write, 8 * GB, 8 * GB));
 }
 
 /// Every screen, with the longest names.
@@ -543,7 +549,7 @@ fn every_screen() -> Vec<Installer> {
     work(&mut write, Stage::Write, GB, 8 * GB);
     all.push(write);
     let mut finish = working();
-    work(&mut finish, Stage::Finish, 0, 0);
+    work(&mut finish, Stage::Finish, 0, 6);
     all.push(finish);
     for why in FAILURES {
         let mut stopped = working();
@@ -556,6 +562,10 @@ fn every_screen() -> Vec<Installer> {
     let mut silent = working();
     silent.tick(99 * SECOND);
     all.push(silent);
+    let mut many = Installer::new();
+    act(&mut many, Control::ChooseDrive);
+    hear(&mut many, Message::TooMany(1));
+    all.push(many);
     let mut complete = working();
     hear(&mut complete, Message::Complete);
     all.push(complete);
@@ -703,7 +713,7 @@ fn every_card_names_its_own_drive_and_the_pages_show_each_once() {
         page(&installer, &mut cards);
     }
     let expected: Vec<_> = (0..20)
-        .map(|n| format!("{} {}, {} GB", names[n % 4], n / 4 + 1, n + 1))
+        .map(|n| format!("{} ({}), {} GB", names[n % 4], n / 4 + 1, n + 1))
         .collect();
     assert_eq!(cards, expected);
     while installer.has(Control::Earlier) {
@@ -851,4 +861,60 @@ fn nothing_is_reported_of_work_that_nobody_agreed_to() {
     installer.tick(9999 * SECOND);
     assert_eq!(installer.screen(), Screen::Plan);
     assert!(installer.has(Control::Install));
+}
+
+#[test]
+fn a_drive_where_something_was_found_is_not_offered_again() {
+    let other = drive(9, "Other drive", 64 * GB, Classification::Blank);
+    let mut installer = working();
+    stop(&mut installer, Failure::NotBlank, Left::Unchanged);
+    act(&mut installer, Control::ToPlan);
+    act(&mut installer, Control::ChooseDrive);
+    // The short look still says that it seems empty, in every later list.
+    for _ in 0..2 {
+        list(&mut installer, &[other, blank()]);
+        assert_eq!(installer.refusal(0), None);
+        assert_eq!(installer.refusal(1), Some(Why::NotEmpty));
+        assert!(!installer.has(Control::Drive(1)));
+    }
+    // Another failure does not close the way back to the same drive.
+    let mut installer = working();
+    stop(&mut installer, Failure::Disk, Left::Incomplete);
+    act(&mut installer, Control::ToPlan);
+    list(&mut installer, &[blank()]);
+    assert_eq!(installer.refusal(0), None);
+}
+
+#[test]
+fn a_restart_is_offered_only_when_the_work_has_ended() {
+    let mut ended = working();
+    stop(&mut ended, Failure::Disk, Left::Unclear);
+    assert!(texts(&ended).join(" ").contains(UI.ins_may_start));
+    assert!(matches!(
+        act(&mut ended, Control::Restart),
+        Some(Request::Restart)
+    ));
+    let mut silent = working();
+    silent.tick(99 * SECOND);
+    assert!(texts(&silent).join(" ").contains(UI.ins_unclear));
+    assert_eq!(controls(&silent), [Control::ToPlan]);
+    let mut incomplete = working();
+    stop(&mut incomplete, Failure::Disk, Left::Incomplete);
+    assert_eq!(controls(&incomplete), [Control::ToPlan]);
+}
+
+#[test]
+fn too_many_drives_is_not_a_search_without_end() {
+    let mut installer = Installer::new();
+    act(&mut installer, Control::ChooseDrive);
+    assert!(texts(&installer).contains(&UI.ins_looking.to_string()));
+    hear(&mut installer, Message::TooMany(1));
+    let shown = texts(&installer).join(" ");
+    assert!(shown.contains(UI.ins_too_many));
+    assert!(!shown.contains(UI.ins_looking));
+    assert!(matches!(
+        act(&mut installer, Control::Look),
+        Some(Request::Look)
+    ));
+    assert!(texts(&installer).contains(&UI.ins_looking.to_string()));
 }

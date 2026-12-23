@@ -2548,6 +2548,11 @@
    "source": "804c3077",
    "status": "machine-translated"
   },
+  "ins_too_many": {
+   "text": "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.",
+   "source": "ff64cd55",
+   "status": "machine-translated"
+  },
   "ins_empty": {
    "text": "Lijkt leeg",
    "source": "4c1c6f02",
@@ -2631,6 +2636,11 @@
   "ins_unclear": {
    "text": "Het is niet zeker wat er nu op deze schijf staat. Bekijk de schijven opnieuw.",
    "source": "d9c39308",
+   "status": "machine-translated"
+  },
+  "ins_may_start": {
+   "text": "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.",
+   "source": "d98b5938",
    "status": "machine-translated"
   },
   "ins_complete": {

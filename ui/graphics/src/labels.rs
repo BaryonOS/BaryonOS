@@ -566,6 +566,8 @@ catalog! {
     ins_done: "Done", "Klaar";
     ins_now: "Now", "Nu bezig";
     ins_to_come: "Still to come", "Komt nog";
+    ins_too_many: "There are too many drives to show. Take some out and look again.", "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.";
+    ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.";
 }
 
 #[cfg(feature = "locale-nl")]
