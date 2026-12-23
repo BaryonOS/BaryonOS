@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "bad5b9221a4860afc1dbda905be410f57fe4d03f",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/stop-without-entropy",
+  "task": "Shut down when the random-number device is absent or failed",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A session and a system shutdown now wait only for an entropy request or device reset that is in progress, and no longer for a device that is absent or failed. Sleep still needs a working device, because a wake goes on with it. The native shutdown gate gets a case without the device. QEMU only; no physical computer was tested. No criterion or acceptance requirement changes."
+}
