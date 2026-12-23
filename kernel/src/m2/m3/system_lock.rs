@@ -52,16 +52,10 @@ const APP_REFUSED: [u64; 2] = [10, 8];
 /// The processes a LOCK ends, wipes and proves erased, in this order. Every
 /// service that holds an unwrapped key belongs here. The protected project
 /// service holds document keys and open text.
-#[cfg(not(feature = "native-key-gates"))]
+#[cfg(not(feature = "test-window-session-projects"))]
 const ERASED: [usize; 1] = [KEY];
-#[cfg(feature = "native-key-gates")]
+#[cfg(feature = "test-window-session-projects")]
 const ERASED: [usize; 2] = [KEY, window_session::PROJECTS];
-#[cfg(all(
-    feature = "native-window-session-keylock",
-    feature = "test-window-session-projects",
-    not(feature = "native-key-gates")
-))]
-compile_error!("a profile that locks ends the project service too, so it needs the gates");
 
 // Read and written by `m3_restore` (arch.rs) only when this module is built.
 #[no_mangle]

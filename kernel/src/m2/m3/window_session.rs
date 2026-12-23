@@ -52,7 +52,7 @@ mod retirement;
 #[path = "window_services.rs"]
 mod services;
 /// The project service, which a LOCK ends too, and what follows every LOCK.
-#[cfg(feature = "native-key-gates")]
+#[cfg(feature = "test-window-session-projects")]
 pub(super) const PROJECTS: usize = projects::SLOT;
 #[cfg(feature = "native-key-gates")]
 pub(super) fn keys_ended(s: &State) {
