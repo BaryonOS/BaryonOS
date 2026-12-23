@@ -1208,25 +1208,33 @@ jobs:
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
               2>&1 | tee "$CI_EVIDENCE_DIR/$case.txt"
           done
-      - name: Replace a failed network service without a restart (#1586 TEST profile)
+      - name: Replace failed session services without a restart (#1586 TEST profile)
+        id: net-recovery
         if: ${{ success() && matrix.scale == 2 }}
         timeout-minutes: 12
-        # One image for every case of ADR-SERVICE-RECOVERY-20261222; each report is required below.
+        # Every case of the runner's own list, on one image; each report is required below.
         run: |
           set -eo pipefail
+          python3 -B -c 'import sys; sys.path.insert(0, "tools"); import run_window_session_net as net; print(*net.RECOVERY, sep="\n")' \
+            > "$RUNNER_TEMP/net-recovery-cases"
+          { echo 'reports<<END'
+            sed 's|.*|build/window-session-ci/net-recovery/window-session-net-&-report.json|' "$RUNNER_TEMP/net-recovery-cases"
+            echo END; } >> "$GITHUB_OUTPUT"
           export CARGO_NET_OFFLINE=true
           export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/net-recovery"
           export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery"
           export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-net-recovery-host"
           python3 -B -u tools/build.py --kernel-feature test-window-session-net-recovery \
             2>&1 | tee "$CI_EVIDENCE_DIR/net-recovery-build.txt"
-          for case in service-fault service-exit service-device service-limit service-and-display \
-              service-hang display-app-hang start-app-hang; do
-            python3 -B -u tools/run_window_session_net.py --case "$case" \
+          # Three virtual machines of one processor each; a failed case does not stop the others.
+          xargs -P 3 -I{} bash -c '
+            rc=0
+            python3 -B -u tools/run_window_session_net.py --case "$1" \
               --bios-rom /usr/share/seabios/bios-256k.bin \
               --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
-              2>&1 | tee "$CI_EVIDENCE_DIR/net-$case.txt"
-          done
+              > "$CI_EVIDENCE_DIR/net-$1.txt" 2>&1 || rc=1
+            printf "%s: exit %s\n%s\n" "$1" "$rc" "$(tail -n 2 "$CI_EVIDENCE_DIR/net-$1.txt")"
+            exit "$rc"' _ {} < "$RUNNER_TEMP/net-recovery-cases"
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1423,14 +1431,7 @@ jobs:
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/manifest.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/test-window-session-projects-end-report.json' || '' }}
             ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/manifest.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-fault-report.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-exit-report.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-device-report.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-limit-report.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-and-display-report.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-service-hang-report.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-display-app-hang-report.json' || '' }}
-            ${{ matrix.scale == 2 && 'build/window-session-ci/net-recovery/window-session-net-start-app-hang-report.json' || '' }}
+            ${{ steps.net-recovery.outputs.reports }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
