@@ -279,6 +279,10 @@ trait Chip: Tpm {
 struct Model {
     made: u8,
     highest: u64,
+    /// Not an ordinary start: PCR 13 has another value.
+    phase: Option<[u8; 32]>,
+    /// What arrives instead of the answer to `Unseal`.
+    lost: Option<Fault>,
     /// Value and write policy.
     counters: [Option<(u64, [u8; 32])>; 8],
 }
@@ -311,7 +315,9 @@ impl Tpm for Model {
         let auth = request.get(..32).unwrap_or_default();
         let number = usize::from(request.last().copied().unwrap_or(0));
         match op {
-            Op::Pcrs => reply.fill(0),
+            Op::Pcrs => {
+                reply[32..].copy_from_slice(&self.phase.unwrap_or(Branch::Closed.pcr13()));
+            }
             Op::CreatePak => self.wrap(reply, PAK_PUBLIC, &[auth]),
             Op::CreateEao => self.wrap(reply, EAO_PUBLIC, &[auth]),
             Op::DefineEpoch => self.counters[number] = Some((0, auth.try_into().unwrap())),
@@ -350,6 +356,9 @@ impl Tpm for Model {
                 let pak = &request[sealed - MAX_PRIVATE..][..32];
                 let bound = u64::from_le_bytes(request[160..168].try_into().unwrap());
                 let (value, _) = self.counters[number].ok_or(REFUSED)?;
+                if let Some(fault) = self.lost {
+                    return Err(fault);
+                }
                 if value > bound || request[96..128] != digest(&[pak, &request[64..96]]) {
                     return Err(REFUSED);
                 }
@@ -666,7 +675,70 @@ fn an_account_signs_in_after_a_restart_and_with_its_recovery_key() {
     computer.tpm = Model::default();
     let (account, _) = computer.list().unwrap()[0];
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 1));
+}
+
+/// The TPM did not compare the password, so nobody guessed wrong.
+#[test]
+fn another_start_refuses_the_password_without_counting_it() {
+    let mut computer = new(Model::default());
+    assert_eq!(computer.list(), Ok(vec![]));
+    let key = computer.enrol().extra;
+    assert_eq!(computer.confirm(&key).status, wire::GRANTED);
+    let (account, _) = computer.list().unwrap()[0];
+    for phase in [Branch::Open.pcr13(), [0; 32], [0x5A; 32]] {
+        computer.tpm.phase = Some(phase);
+        for secret in [PASSWORD, &b"wrong"[..]] {
+            computer.world.borrow_mut().now += 100 * HZ;
+            let answer = computer.verify(account, Method::Password, secret);
+            assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+        }
+    }
+    computer.tpm.phase = None;
+    computer.world.borrow_mut().now += 100 * HZ;
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::GRANTED);
+}
+
+/// A lockout, and an answer that does not arrive or was changed on the way: the
+/// service cannot tell a wrong guess, but still slows the next one down.
+#[test]
+fn a_check_without_a_verdict_counts_nothing_and_slows_the_next_one() {
+    let mut computer = new(Model::default());
+    assert_eq!(computer.list(), Ok(vec![]));
+    let key = computer.enrol().extra;
+    assert_eq!(computer.confirm(&key).status, wire::GRANTED);
+    let (account, _) = computer.list().unwrap()[0];
+    for fault in [
+        Fault::Refused(0x921),
+        Fault::Refused(0x922),
+        Fault::Unavailable,
+    ] {
+        computer.tpm.lost = Some(fault);
+        for secret in [PASSWORD, &b"wrong"[..]] {
+            computer.world.borrow_mut().now += 2 * HZ;
+            let answer = computer.verify(account, Method::Password, secret);
+            assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+            let next = computer.verify(account, Method::Password, secret);
+            assert_eq!(next.status, wire::THROTTLED);
+        }
+    }
+    // Withdrawn during the first operation of the TPM.
+    computer.world.borrow_mut().now += 2 * HZ;
+    let operation = computer.world.borrow().operations + 1;
+    computer.world.borrow_mut().event = Some((operation, Event::Cancel));
+    let id = computer.next_id();
+    let message = wire::verify(id, account, Method::Password, PASSWORD);
+    computer.world.borrow_mut().send(message);
+    computer.turns(20);
+    assert!(computer.answers().iter().all(|answer| answer.id != id));
+    let next = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!((next.status, next.seen.failures), (wire::THROTTLED, 0));
+
+    computer.tpm.lost = None;
+    computer.world.borrow_mut().now += 2 * HZ;
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!((answer.status, answer.seen.failures), (wire::GRANTED, 0));
 }
 
 #[test]
@@ -1066,6 +1138,7 @@ fn a_lock_during_a_silent_disk_is_answered_at_once() {
             let status = computer.ask(wire::request(wire::STATUS, 9, &[]));
             assert_eq!(status.seen.failures, 0);
             computer.world.borrow_mut().silent = false;
+            computer.world.borrow_mut().now += HZ;
             assert_eq!(computer.is_whole(), !first_use);
         }
     }
@@ -1084,6 +1157,26 @@ fn only_a_session_that_init_bound_is_open() {
         computer.world.borrow_mut().init = InitMood::Normal;
         computer.sign_in(account, Method::Password, PASSWORD);
     }
+
+    // Neither does an answer after 30 seconds open a session.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    let ticket = computer.verify(account, Method::Password, PASSWORD).extra;
+    let id = computer.next_id();
+    {
+        let mut world = computer.world.borrow_mut();
+        world.init = InitMood::OpensNothing;
+        world.send(wire::request(wire::ACTIVATE, id, &ticket));
+    }
+    computer.turns(3);
+    {
+        let mut world = computer.world.borrow_mut();
+        world.now += WAIT;
+        world.bound = Some((world.epoch, true));
+    }
+    computer.turns(10);
+    let answers = computer.answers();
+    assert_eq!((answers[0].id, answers[0].status), (id, wire::LOCKED));
 
     // The answer to an earlier sign-in confirms nothing.
     let mut computer = new(Model::default());
@@ -1272,15 +1365,16 @@ fn a_silent_disk_ends_a_check_and_its_late_answer_is_not_used() {
     let before = computer.world.borrow().operations;
     computer.world.borrow_mut().silent = true;
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
     assert_eq!(computer.world.borrow().operations, before);
     // The records are gone when the disk works again; its late answer still has them.
     {
         let mut world = computer.world.borrow_mut();
         (world.silent, world.disk) = (false, [None, None]);
+        world.now += HZ;
     }
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
     assert_eq!(computer.world.borrow().operations, before);
 }
 
@@ -1345,7 +1439,10 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     computer.world.borrow_mut().entropy = None;
     computer.list().unwrap();
     let answer = computer.verify(account, Method::Password, PASSWORD);
-    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+    computer.world.borrow_mut().entropy = Some(40);
+    computer.world.borrow_mut().now += HZ;
+    computer.sign_in(account, Method::Password, PASSWORD);
 }
 
 #[test]
@@ -1475,5 +1572,5 @@ fn no_order_of_events_opens_without_the_right_secret_or_loses_the_account() {
         accounts += usize::from(whole);
     }
     // The walk reaches what it is about.
-    assert!(accounts > 50 && sessions > 50, "{accounts} {sessions}");
+    assert!(accounts > 50 && sessions > 50);
 }

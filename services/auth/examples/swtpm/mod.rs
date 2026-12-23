@@ -23,6 +23,10 @@ pub struct Swtpm {
     /// The ticks of the kernel. They pass only where the harness says so.
     now: u64,
 }
+const DIGEST_CLOSED: [u8; 32] = [
+    0x04, 0x5f, 0x89, 0x0d, 0x15, 0x9c, 0xf5, 0x79, 0xea, 0xc9, 0x41, 0xeb, 0xf1, 0xa9, 0x7e, 0xd6,
+    0x42, 0xa3, 0xc1, 0xa1, 0x86, 0x7e, 0xff, 0xea, 0xa4, 0x17, 0x07, 0x9b, 0x1a, 0x52, 0x21, 0xb2,
+];
 fn connect(path: &Path) -> UnixStream {
     for _ in 0..200 {
         if let Ok(stream) = UnixStream::connect(path) {
@@ -64,7 +68,7 @@ impl Swtpm {
             .spawn()
             .expect("swtpm starts");
         let data = connect(&dir.join("data"));
-        Self {
+        let mut tpm = Self {
             child,
             dir: dir.into(),
             data,
@@ -72,7 +76,9 @@ impl Swtpm {
             cut: None,
             orderly: Orderly::new(),
             now: 0,
-        }
+        };
+        tpm.hand_over();
+        tpm
     }
     pub fn control(&self, message: &[u8]) {
         let mut control = connect(&self.dir.join("ctrl"));
@@ -107,7 +113,10 @@ impl Swtpm {
         self.control(&[0, 0, 0, 2, 0, 0, 0, 0]);
         self.plain(Request::Startup(startup));
         self.cut = None;
-        self.orderly = Orderly::new();
+        // A resume keeps the PCRs and does not run the loader.
+        if startup == codec::Startup::Clear {
+            self.hand_over();
+        }
     }
     /// What the kernel does in each tick without another operation.
     pub fn idle(&mut self) {
@@ -161,12 +170,22 @@ impl Swtpm {
             other => panic!("properties: {other:?}"),
         }
     }
+    /// The loader's extend of an ordinary start, with the SHA-256 of
+    /// `BARYON-TRIAL-CLOSED-V1`: PCR 13 becomes `Branch::Closed`.
+    fn hand_over(&mut self) {
+        self.extend(&DIGEST_CLOSED);
+        self.orderly = Orderly::new();
+    }
+    /// Another start than the two that an approval can name.
     pub fn extend_phase(&mut self) {
+        self.extend(&[0x5A; 32]);
+    }
+    fn extend(&mut self, digest: &[u8; 32]) {
         let auth = Password::new(&[]).unwrap();
         self.plain(Request::PcrExtend {
             pcr: 13,
             auth,
-            digest: &[0x5A; 32],
+            digest,
         });
     }
 }
