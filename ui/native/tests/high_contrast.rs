@@ -233,12 +233,12 @@ fn default_source_fingerprints() {
             0xbc0002565ba1c272,
         ],
         "nl" => [
-            0x0223219d5a8a4483,
-            0x836cb61d8f7c58e6,
-            0x7d181fc2df7e701f,
-            0x6f13ed517d1adafc,
-            0xa2ffde0a8c9b0b10,
-            0x8fb1310079c7728b,
+            0xdd1fa5ce988333f9,
+            0xd5a91af862348357,
+            0x45ca72224dad3cd6,
+            0xa3e64e8474b1db48,
+            0x5651f318e23c421f,
+            0xb6de75d0a52b69f8,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
