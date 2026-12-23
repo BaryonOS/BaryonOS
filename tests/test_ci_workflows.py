@@ -4169,7 +4169,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
         self.assertEqual(self.step["timeout-minutes"], "8")
-        self.assertEqual(self.job["timeout-minutes"], "75")
+        self.assertEqual(self.job["timeout-minutes"], "80")
         for scale, other in ((1, 2), (2, 1)):  # each leg runs its own steps only
             timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps
                               if step.get("if") != "${{ success() && matrix.scale == %d }}" % other)
