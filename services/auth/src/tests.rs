@@ -597,9 +597,15 @@ fn a_lock_of_init_ends_every_state_and_answers_who_waits() {
     fn authenticated(s: &mut Service) {
         attempt(s, 0, GOOD);
     }
-    let states: [(fn(&mut Service), Option<i32>); 5] = [
+    type Prepare = fn(&mut Service);
+    let states: [(Prepare, Option<i32>); 5] = [
         (|_| {}, None),
-        (|s| drop(begin(s, 42, GOOD)), Some(LOCKED)),
+        (
+            |s| {
+                begin(s, 42, GOOD);
+            },
+            Some(LOCKED),
+        ),
         (authenticated, None),
         (
             |s| {
