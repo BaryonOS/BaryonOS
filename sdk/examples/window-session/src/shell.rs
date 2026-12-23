@@ -4490,6 +4490,8 @@ mod profile_input_tests {
         shell.hold();
         assert!(shell.release());
         assert_eq!(shell.page(), Page::Lock);
+        shell.open(Page::Users);
+        assert_eq!(shell.page(), Page::Users);
 
         let (mut shell, request) = opening();
         shell.hold();
