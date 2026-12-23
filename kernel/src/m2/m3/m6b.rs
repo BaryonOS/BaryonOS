@@ -899,7 +899,7 @@ fn advance(s: &State) {
                         cut(2);
                     }
                 }
-                Operation::Flush => {}
+                Operation::Flush | Operation::Identity => {}
             }
         }
         Ok(Some((_, _))) => {

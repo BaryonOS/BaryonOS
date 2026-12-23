@@ -164,7 +164,8 @@ CASES = {
     "other-last": ([DISK, ("other", 9, None, empty)], "", [CAPTURED], "disk"),
     "swapped-last": ([("other", VOLUME_SLOT, None, empty), ("disk", 9, 0, installed())], "", [MISMATCH], None),
     "swapped-first": ([("disk", 3, 1, installed()), ("other", VOLUME_SLOT, 0, empty)], "", [MISMATCH], None),
-    "copy-first": ([("other", 3, 0, without_firmware), DISK], "BOOT_DISK", [REJECTED], None),
+    # The loader takes the store of the disk that it was read from.
+    "copy-first": ([("other", 3, 0, without_firmware), DISK], "", [CAPTURED], "disk"),
     "copy-boots": ([("other", 3, 0, installed()), DISK], "", [MISMATCH], None),
     "copy-last": ([DISK, ("other", 9, None, installed())], "", [CAPTURED], "disk"),
     "no-data": refused(retype(2), "DATA_COUNT"),

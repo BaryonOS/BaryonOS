@@ -8,7 +8,7 @@
 #[path = "../../system/src/support.rs"]
 mod support;
 use nieuw_os_sdk_runtime::{
-    block::DRIVE_SIZE, native, BlockDevice, ChildProcess, Error, Handle, Outgoing, SendEndpoint,
+    BlockDevice, ChildProcess, Error, Handle, Outgoing, SendEndpoint, block::DRIVE_SIZE, native,
 };
 
 const MEDIUM: u64 = 40;
@@ -20,6 +20,8 @@ const LINK: u64 = 240;
 const REPLACED: u64 = 4 << 20;
 /// Sectors of the target for which the installer ends as soon as it has the right.
 const ENDS: u64 = 6 << 20;
+/// A target of this size: end right after the last word.
+const AT_ONCE: u64 = 1 << 18;
 const MARK: &[u8; 16] = b"INSTALLER-PROBE1";
 const SECTOR: u64 = 2048;
 /// In 100 Hz ticks, longer than init waits.
@@ -77,7 +79,12 @@ fn word(bytes: &[u8], at: usize) -> u64 {
 pub extern "C" fn _start() -> ! {
     check(native::check_abi().is_ok(), 1);
     let mut sectors = [0u8; 9 * 512];
-    let medium = device(MEDIUM).unwrap_or_else(|| native::exit(10));
+    let Some(medium) = device(MEDIUM) else {
+        // Not the disk of the record: nothing to install from, so also no right.
+        (0..LIMIT / 10).for_each(|_| sleep(10));
+        check(support::word(WRITE) == 0, 10);
+        native::exit(100);
+    };
     read(medium, 0, &mut sectors[..512], 11);
     check(sectors[510..512] == [0x55, 0xaa], 13);
     // The numbers from the record lead to both partitions.
@@ -187,7 +194,9 @@ pub extern "C" fn _start() -> ! {
         46,
     );
     support::put(PHASE, 5);
-    sleep(5);
+    if capacity != AT_ONCE {
+        sleep(5);
+    }
     native::exit(0)
 }
 

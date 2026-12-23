@@ -293,7 +293,8 @@ pub fn block_described(
 }
 /// Only init, in an installer start: let this installer write the disk that says to
 /// be `identity`. While the kernel asks the disk, the error `is_again`: call again.
-/// Every other error means that no right was given.
+/// -17: the right was given already, so never show a refusal. Every other error
+/// means that no right was given; do not ask again.
 pub fn grant_install(installer: ChildProcess, identity: &[u8]) -> Result<(), Error> {
     call(
         0x54,

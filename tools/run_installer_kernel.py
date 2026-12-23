@@ -24,6 +24,7 @@ import run_window_session_net as net
 FEATURE = "test-window-session-installer"
 OUT = BUILD / "run/installer-kernel"
 SIZE = 1024 * 1024 * 1024
+MEDIUM = 512 * 1024 * 1024
 SECTOR = 2048
 MARK = b"INSTALLER-PROBE1".ljust(512, b"\0")
 KNOWN, OTHER = "BARYON-TEST-TARGET", "BARYON-TEST-OTHER"
@@ -43,6 +44,15 @@ SCREEN = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 2)), *GIVEN[4:7], f"T
 ENDS = SIZE * 3
 ENDED = [*START, SEEN.replace(str(SECTORS), str(SECTORS * 3)), "INSTALLER:WRITE_RIGHT", f"TEST:INSTALLER_EXIT:{101:020d}",
          f"INSTALLER:STOPPED:{0:020d}"]
+# A bad question closes the first one; another question after the right was given; done and gone at once.
+SPOILED, OTHER_FIRST, AT_ONCE = SIZE // 2, SIZE // 4, SIZE // 8
+SIZES = {"screen": REPLACED, "ends": ENDS, "spoiled": SPOILED, "other-first": OTHER_FIRST, "at-once": AT_ONCE}
+
+
+def sized(expected: list[str], size: int) -> list[str]:
+    return [line.replace(SEEN, f"INSTALLER:TARGET:{size // 512:020d}") for line in expected]
+
+
 # Name: identity and options of the target (None: no such disk), serial of the medium, lines.
 CASES = {
     "given": (KNOWN, "", "MEDIUM", GIVEN),
@@ -55,6 +65,14 @@ CASES = {
     "changed": (KNOWN, "", "MEDIUM", REFUSED),
     "screen": (KNOWN, "", "MEDIUM", SCREEN),
     "ends": (KNOWN, "", "MEDIUM", ENDED),
+    "spoiled": (KNOWN, "", "MEDIUM", sized(REFUSED, SPOILED)),
+    "other-first": (KNOWN, "", "MEDIUM", sized(GIVEN, OTHER_FIRST)),
+    "at-once": (KNOWN, "", "MEDIUM", sized(GIVEN, AT_ONCE)),
+    # The disk in the slot of the medium has another size than the loader saw.
+    "other-medium": (KNOWN, "", "MEDIUM", ["DISK:REJECTED:MISMATCH", "INSTALLER:START", "INSTALLER:REFUSED",
+                                           f"TEST:INSTALLER_EXIT:{100:020d}"]),
+    # The loader finds a recovery image below the floor on the medium, and leaves it there.
+    "raised-floor": (KNOWN, "", "MEDIUM", GIVEN),
     "no-target": (None, "", "MEDIUM", [*START, "INSTALLER:REFUSED", f"TEST:INSTALLER_EXIT:{100:020d}"]),
 }
 
@@ -81,7 +99,18 @@ class Screen(net.RelinkFault):
         self.actions.append(dict(key="f12"))
 
 
-HOOKS = {"changed": Resize, "screen": Screen}
+class Medium(net.RelinkFault):
+    """The medium gets another size after the loader read it and before the kernel starts its driver."""
+
+    def __call__(self, serial, process):
+        if self.actions or b"BOOT:" not in serial:
+            return
+        self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
+        self.qmp.command("block_resize", {"device": "medium", "size": MEDIUM + (1 << 20)})
+        self.actions.append(dict(resized=MEDIUM + (1 << 20)))
+
+
+HOOKS = {"changed": Resize, "screen": Screen, "other-medium": Medium}
 
 
 def lines(serial: bytes) -> list[str]:
@@ -100,6 +129,19 @@ def digest(path: Path, skip: int | None = None) -> str:
     return result.hexdigest()
 
 
+def raised(variables: bytes) -> bytes:
+    """The same variables with floor 2 in place of the live floor 1."""
+    (state, attributes, data), = [r for r in rpb.floor_records(variables) if r[0] == rpb.VAR_ADDED]
+    old = rpb.FLOOR_NAME + data
+    at = [i for i in range(len(variables)) if variables.startswith(old, i)
+          and variables[i - rpb.VAR_HEADER + 2] == rpb.VAR_ADDED]
+    result = bytearray(variables)
+    result[at[0]:at[0] + len(old)] = rpb.FLOOR_NAME + (2).to_bytes(len(data), "little")
+    if len(at) != 1 or rpb.live_floor(bytes(result)) != 2:
+        raise ValueError("the floor was not raised")
+    return bytes(result)
+
+
 def prepare(env: dict, qemu: str) -> None:
     from build import SIGNED_DESKTOP_LOADER, build
     rpb.prepare(env)
@@ -114,27 +156,34 @@ def prepare(env: dict, qemu: str) -> None:
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     image = esp_image.build_image(rpb.OUT / "esp-installer")
-    install_disk.write(OUT / "medium.img", bytes(store), image, 512 * 1024 * 1024, medium=True)
+    install_disk.write(OUT / "medium.img", bytes(store), image, MEDIUM, medium=True)
+    # The same release as version 2, with recovery images of versions 1 and 2.
+    shutil.copy2(rpb.OUT / "i1.elf", rpb.OUT / "i2.elf")
+    rpb.sign(env, "i2", 2)
+    for region, name in (("A", "i2"), ("recovery-0", "r1"), ("recovery-1", "r2")):
+        rpb.place(store, region, name)
+    install_disk.write(OUT / "raised-medium.img", bytes(store), image, MEDIUM, medium=True)
     # A system that starts by itself, but not from a disk that is only the target.
     install_disk.write(OUT / "installed.img", (rpb.OUT / "store.img").read_bytes(), image, SIZE)
     (OUT / "OVMF_VARS.fd").write_bytes(variables)
+    (OUT / "raised-OVMF_VARS.fd").write_bytes(raised(variables))
     save_json(OUT / "build.json", dict(source_sha256=source_hash()))
 
 
 def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
-    identity, options, medium, expected = CASES[name]
+    identity, options, serial_number, expected = CASES[name]
     directory = OUT / f"{name}-{uuid.uuid4().hex[:8]}"
     directory.mkdir()
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     for image in ("medium.img", "OVMF_VARS.fd"):
-        shutil.copyfile(OUT / image, directory / image)
+        shutil.copyfile(OUT / (f"raised-{image}" if name == "raised-floor" else image), directory / image)
     target = directory / "target.img"
     if name == "occupied":
         shutil.copyfile(OUT / "installed.img", target)
     else:
         with target.open("xb") as file:
-            file.truncate({"screen": REPLACED, "ends": ENDS}.get(name, SIZE))
+            file.truncate(SIZES.get(name, SIZE))
     before = digest(directory / "medium.img"), digest(target), digest(target, SECTOR)
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -145,7 +194,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=medium,format=raw,cache=writeback,file=medium.img"
                          + (",readonly=on" if name == "read-only-medium" else ""),
-               "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={medium},"
+               "-device", f"virtio-blk-pci,drive=medium,disable-legacy=on,addr={'0x8' if name == 'occupied' else '0x9'},serial={serial_number},"
                           "bootindex=0"]
     if identity is not None:
         command += ["-drive", "if=none,id=target,format=raw,cache=writeback,file=target.img", "-device",
@@ -160,6 +209,8 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         found = lines(serial)
         answers = serial.count(b"TEST:INSTALLER_GRANT_ANSWERED")
         good = found == expected and answers >= (expected is ENDED)
+        if name == "raised-floor":
+            good = good and b"BOOT:RECOVERY:0:RETIRE_FAILED" in serial and b":RETIRED" not in serial
         return good, f"lines {found}, {answers} answers"
     result = net.stopped_boot("no-nic", command, directory, env, timeout, check, FAILURE.search,
                               hook=HOOKS.get(name))
@@ -169,9 +220,12 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
         raise ValueError(result["control_error"] or error)
     if not (result["alive"] and result["settle_completed"]):
         raise ValueError("the system stopped after the installer ended")
+    if name == "other-medium":
+        with (directory / "medium.img").open("r+b") as file:
+            file.truncate(MEDIUM)
     if digest(directory / "medium.img") != before[0]:
         raise ValueError("the medium was written")
-    if expected in (GIVEN, SCREEN):
+    if "INSTALLER:DONE" in expected:
         with target.open("rb") as file:
             file.seek(SECTOR * 512)
             if file.read(512) != MARK:
