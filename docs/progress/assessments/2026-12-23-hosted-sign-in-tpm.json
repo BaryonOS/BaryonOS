@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "90063de173d5f2bf4fe9a303a57a2fb8e606be07",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/auth-tpm-hosted",
+  "task": "Run the sign-in operations of the kernel on GitHub and give the seed TPM emulator one reply limit (#494)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Existing TEST cases now also run in the merge queue; no case, check or expected result is removed or repeated."
+}

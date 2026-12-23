@@ -11,7 +11,7 @@
 //!   instead of describing a screen without the overlay that is on top.
 //! - Rectangles come from the drawing code; one outside the screen is refused,
 //!   never clamped.
-use super::{app_name, Scene, WORK_NAMES};
+use super::{app_name, work_names, Scene};
 use crate::keyboard::{Key, Keyboard};
 use crate::shell::{Field, Page};
 use nieuw_os_graphics::text::labels::UI;
@@ -140,6 +140,8 @@ impl Scene {
             || self.window_menu_is_open()
             || self.keyboard_move_is_active()
             || self.notifications_are_open()
+            // `install::render::View::semantics` has its nodes; no broker reads them yet.
+            || self.shell.page() == Page::Installer
         {
             return Err(Error::Unsupported);
         }
@@ -194,7 +196,7 @@ impl Scene {
                     } else {
                         States::ENABLED
                     },
-                    label: WORK_NAMES[index],
+                    label: work_names()[index],
                     description: Some(app_name(index)),
                     bounds: rect(self.frame(index))?,
                     ..Node::default()

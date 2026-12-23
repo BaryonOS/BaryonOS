@@ -1,5 +1,6 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
+use core::sync::atomic::{AtomicUsize, Ordering};
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
         pub struct Labels { $(pub $key: &'static str,)* }
@@ -294,7 +295,7 @@ catalog! {
     setup_storage: "Storage", "Opslag";
     summary: "Summary", "Samenvatting";
     create_here: "Create a local profile on this device.", "Maak een lokaal profiel op dit apparaat.";
-    single_language: "Language and input are fixed in this build.", "Taal en invoer staan vast in deze versie.";
+    change_language_later: "Change the language later in Settings.", "Wijzig de taal later in Instellingen.";
     name_prompt: "Choose a name for this profile.", "Hoe heet dit profiel?";
     choose_password: "Choose a password and confirm it.", "Kies een wachtwoord en bevestig het.";
     no_vendor: "No vendor account needed.", "Een account bij de leverancier is niet nodig.";
@@ -420,7 +421,6 @@ catalog! {
     apps_scope: "Apps included in this boot image.", "Apps in de huidige opstartimage.";
     profile_scope: "Only the account service can open profiles.", "Een profiel wordt alleen via de accountdienst geopend.";
     storage_scope: "Open your documents in Files.", "Open je documenten in Bestanden.";
-    input_scope: "English · Keyboard and mouse", "Nederlands · Toetsenbord en muis";
     temporary: "These choices are lost after restart.", "Deze keuzes gaan verloren na een herstart.";
     saved: "These choices are kept after restart.", "Deze keuzes blijven na een herstart bewaard.";
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
@@ -517,15 +517,99 @@ catalog! {
     conflict_copy: " (copy)", " (kopie)";
     conflict_both_help: "Your text becomes a new file.", "Your text becomes a new file.";
     conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
-    network_starting: "The network service is starting.", "The network service is starting.";
-    network_stopped: "The network service stopped. Restart the computer to use the network.", "The network service stopped. Restart the computer to use the network.";
-    network_no_adapter: "No working network adapter found.", "No working network adapter found.";
-    network_no_cable: "The network cable is not connected.", "The network cable is not connected.";
-    network_name_server: "Name server", "Name server";
-    network_time_left: "Address valid for", "Address valid for";
+    network_starting: "The network service is starting.", "De netwerkdienst start.";
+    network_stopped: "The network service stopped. Restart the computer to use the network.", "De netwerkdienst is gestopt. Start de computer opnieuw op om het netwerk te gebruiken.";
+    network_no_adapter: "No working network adapter found.", "Geen werkende netwerkadapter gevonden.";
+    network_no_cable: "The network cable is not connected.", "De netwerkkabel is niet aangesloten.";
+    network_name_server: "Name server", "Naamserver";
+    network_time_left: "Address valid for", "Adres geldig voor";
+    ins_plan: "Your plan", "Je plan";
+    ins_nothing_written: "Nothing is written before you agree.", "Nothing is written before you agree.";
+    ins_place: "Where", "Waar";
+    ins_no_place: "Choose the drive for Baryon OS.", "Kies de schijf voor Baryon OS.";
+    ins_lost: "The drive you chose has changed or is gone. Choose again.", "The drive you chose has changed or is gone. Choose again.";
+    ins_change: "Change", "Wijzigen";
+    ins_where: "Where?", "Waar?";
+    ins_looking: "Looking at the drives in this device.", "De schijven in dit apparaat worden bekeken.";
+    ins_no_drives: "No drive was found.", "Er is geen schijf gevonden.";
+    ins_empty: "Seems empty", "Seems empty";
+    ins_interrupted: "Installing was stopped here before.", "Installing was stopped here before.";
+    ins_read_first: "First the whole drive is read. If something is on it, nothing is written.", "First the whole drive is read. If something is on it, nothing is written.";
+    ins_use: "Use this drive", "Deze schijf gebruiken";
+    ins_chosen: "Chosen", "Gekozen";
+    ins_look: "Look again", "Opnieuw kijken";
+    ins_earlier: "Previous drives", "Vorige schijven";
+    ins_later: "More drives", "Meer schijven";
+    ins_installing: "Installing", "Installeren";
+    ins_leave_on: "Leave the device on and the installation drive in.", "Leave the device on and the installation drive in.";
+    ins_stop: "Stop", "Stoppen";
+    ins_stopping: "Stopping. Please wait.", "Bezig met stoppen. Even wachten.";
+    ins_to_plan: "Look at the plan again", "Het plan weer bekijken";
+    ins_unchanged: "Nothing was written to this drive.", "Nothing was written to this drive.";
+    ins_incomplete: "Baryon OS is not complete on this drive.", "Baryon OS is not complete on this drive.";
+    ins_no_files: "No files of yours were on it.", "No files of yours were on it.";
+    ins_unclear: "It is not certain what is on this drive now. Restart to look again.", "It is not certain what is on this drive now. Restart to look again.";
+    ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
+    ins_take_out: "Take the installation drive out. Then restart.", "Haal de installatieschijf eruit. Start daarna opnieuw op.";
+    ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
+    ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "This drive is not empty, or a part of it cannot be read. Nothing is written to it.";
+    ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "This drive does not answer. Nothing is written to it.";
+    ins_why_small: "This drive is too small. Needed:", "Deze schijf is te klein. Nodig:";
+    ins_why_twice: "This drive cannot be told apart from another one.", "This drive cannot be told apart from another one.";
+    ins_part_scan: "Read the whole drive", "De hele schijf lezen";
+    ins_part_write: "Write the system", "Het systeem schrijven";
+    ins_part_check: "Check what was written", "Controleren wat is geschreven";
+    ins_part_finish: "Make the start ready", "Het opstarten klaarzetten";
+    ins_changed: "The drive is not the same any more", "The drive is not the same any more";
+    ins_changed_what: "It was changed or replaced after you agreed.", "It was changed or replaced after you agreed.";
+    ins_not_blank: "Something is on this drive", "Something is on this drive";
+    ins_not_blank_what: "It was found when the whole drive was read.", "It was found when the whole drive was read.";
+    ins_medium: "The installation drive cannot be read", "The installation drive cannot be read";
+    ins_medium_what: "A part of it is damaged or it was taken out.", "A part of it is damaged or it was taken out.";
+    ins_errors: "The drive in this device gives errors", "The drive in this device gives errors";
+    ins_errors_what: "It could not keep what was written.", "It could not keep what was written.";
+    ins_differs_what: "It returned something else than what was written.", "It returned something else than what was written.";
+    ins_stopped: "You stopped installing", "Je hebt het installeren gestopt";
+    ins_refused: "Installing did not start", "Installing did not start";
+    ins_refused_what: "The system did not allow writing to this drive.", "The system did not allow writing to this drive.";
+    ins_silent: "There is no answer", "There is no answer";
+    ins_silent_what: "The part of the system that installs does not say what it does.", "The part of the system that installs does not say what it does.";
+    ins_install_on: "Install on", "Install on";
+    ins_again_on: "Install again on", "Install again on";
+    ins_done: "Done", "Klaar";
+    ins_now: "Now", "Nu bezig";
+    ins_to_come: "Still to come", "Komt nog";
+    ins_too_many: "There are too many drives to show. Take some out and look again.", "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.";
+    ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.";
+    ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
+    ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
 }
 
-#[cfg(feature = "locale-nl")]
-pub use DUTCH as UI;
-#[cfg(not(feature = "locale-nl"))]
-pub use ENGLISH as UI;
+/// The words of the current language. Read them again for every frame.
+pub struct Current;
+pub static UI: Current = Current;
+static LANGUAGES: [&Labels; 2] = [&ENGLISH, &DUTCH];
+/// The language of the image, until someone chooses another one.
+const OWN: usize = cfg!(feature = "locale-nl") as usize;
+static LANGUAGE: AtomicUsize = AtomicUsize::new(OWN);
+
+/// Choose the language of every later frame. Without a choice, or with a
+/// language this image does not have, that is the language of the image.
+/// True when the words are now other ones: then draw everything again.
+pub fn set_language(tag: Option<&str>) -> bool {
+    let index = LANGUAGES.iter().position(|l| Some(l.language_tag) == tag);
+    let index = index.unwrap_or(OWN);
+    LANGUAGE.swap(index, Ordering::Relaxed) != index
+}
+
+/// The tag after the current one, for a control that steps through them.
+pub fn next_language() -> &'static str {
+    LANGUAGES[(LANGUAGE.load(Ordering::Relaxed) + 1) % LANGUAGES.len()].language_tag
+}
+
+impl core::ops::Deref for Current {
+    type Target = Labels;
+    fn deref(&self) -> &Labels {
+        LANGUAGES[LANGUAGE.load(Ordering::Relaxed)]
+    }
+}

@@ -11,6 +11,7 @@ pub mod clipboard;
 pub mod documents;
 pub mod idle;
 pub mod input;
+pub mod install;
 pub mod keyboard;
 pub mod network;
 pub mod orbit;
@@ -24,6 +25,7 @@ pub mod recovery;
 pub mod retirement;
 pub mod scene;
 pub mod surface;
+pub mod unlock;
 // One interaction contract shared with the existing native preview. This is
 // not an authentication provider and confers no kernel authority.
 #[path = "../../../../ui/native/src/session.rs"]

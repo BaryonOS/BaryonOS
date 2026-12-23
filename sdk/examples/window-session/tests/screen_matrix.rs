@@ -59,7 +59,7 @@ fn every_text_is_whole_and_readable() {
             // Only the preview shell opens the setup pages.
             scene.shell = Shell::new(true);
             scene.shell.open(Page::Settings);
-            click(&mut scene, &[settings::CATEGORIES[8].0]);
+            click(&mut scene, &[settings::categories(&UI)[8].0]);
             // A small page has one button that goes to the next theme.
             for next in [UI.light, UI.contrast] {
                 if scene.shell.settings().theme() != theme {
@@ -87,7 +87,7 @@ fn every_text_is_whole_and_readable() {
                     }
                 }
             };
-            for (label, _) in settings::CATEGORIES {
+            for (label, _) in settings::categories(&UI) {
                 scene.shell.open(Page::Settings);
                 click(&mut scene, &[label]);
                 look(&scene, label);

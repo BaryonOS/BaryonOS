@@ -39,6 +39,7 @@ use nieuw_os_document_session::{
     volume::{Buffers, Error as StorageError},
     EditMode,
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{Font, Size, Weight};
 use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
@@ -57,8 +58,6 @@ use volume_core::{
     service::Service,
     wire, Disk, Status as VolumeStatus, CHUNK, MAX_LENGTH, SECTOR, VOLUME_SECTORS,
 };
-
-const GENERIC: &str = nieuw_os_graphics::text::labels::UI.fs_failed;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Fault {
@@ -388,14 +387,6 @@ fn editing_after_foreign_disk_refusal_keeps_the_reason_and_draft() {
 
 fn edit_after_refusal() {
     let host = Host::new();
-    let before = {
-        let mut h = host.borrow_mut();
-        let Host { disk, service, .. } = &mut *h;
-        disk.write(0, &[0; SECTOR]).unwrap();
-        service.refuse_format();
-        service.mount(disk).unwrap();
-        sectors(disk)
-    };
     let (mut d, mut o, mut s) = ([0; 1024], [0; 1024], [0; 1024]);
     let mut ui = controller(
         &host,
@@ -409,6 +400,11 @@ fn edit_after_refusal() {
     ui.create().unwrap();
     ui.insert("a").unwrap();
     assert_eq!(ui.view().status, Status::Dirty);
+    let before = {
+        let mut h = host.borrow_mut();
+        h.service.refuse(VolumeStatus::Foreign);
+        sectors(&mut h.disk)
+    };
     let refused = Error::Storage(StorageError::Service(VolumeStatus::Foreign));
     assert_eq!(ui.save(), Err(refused));
     ui.insert("b").unwrap();
@@ -418,6 +414,9 @@ fn edit_after_refusal() {
     ui.undo().unwrap();
     assert_eq!(ui.view().contents, Some(""));
     assert_eq!(ui.view().status, Status::Failed(refused));
+    // The list says so too: it is never an empty one.
+    assert_eq!(ui.refresh(), Err(refused));
+    assert!(!ui.view().list_loaded);
     assert_eq!(sectors(&mut host.borrow_mut().disk), before);
 }
 
@@ -711,22 +710,22 @@ fn failed(error: StorageError) -> &'static str {
 fn sr07_full_and_quota_have_distinct_copy() {
     let full = failed(StorageError::Service(VolumeStatus::Full));
     let quota = failed(StorageError::Service(VolumeStatus::Quota));
-    assert_ne!(full, GENERIC, "Full shows generic copy");
-    assert_ne!(quota, GENERIC, "Quota shows generic copy");
+    assert_ne!(full, UI.fs_failed, "Full shows generic copy");
+    assert_ne!(quota, UI.fs_failed, "Quota shows generic copy");
     assert_ne!(full, quota, "Full and Quota are indistinguishable");
 }
 
 #[test]
 fn sr07_known_io_error_has_specific_copy() {
     let io = failed(StorageError::Service(VolumeStatus::Io));
-    assert_ne!(io, GENERIC, "known I/O shows generic copy");
+    assert_ne!(io, UI.fs_failed, "known I/O shows generic copy");
     assert_ne!(io, failed(StorageError::Service(VolumeStatus::Full)));
 }
 
 #[test]
 fn sr07_deny_has_specific_copy() {
     let deny = failed(StorageError::Service(VolumeStatus::Access));
-    assert_ne!(deny, GENERIC, "deny shows generic copy");
+    assert_ne!(deny, UI.fs_failed, "deny shows generic copy");
     assert_ne!(deny, failed(StorageError::Service(VolumeStatus::Io)));
     assert_ne!(
         deny,

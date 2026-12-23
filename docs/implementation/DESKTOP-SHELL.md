@@ -122,10 +122,33 @@ separate project.
 | Functions of an app | An app has one list of its functions. An entry has a stable identity, a name, the kind of object, the effect (reads, changes, removes, leaves the device), the way back and the reason when it is not available. Menu, keys, search and assistive technology use this list. The list grants nothing: a function that starts from it is user input under INV-2 and INV-5 of the [accessibility broker](U04-ACCESSIBILITY-BROKER.md). | `ShellCommand` of the shell; `SemanticNode` actions |
 | Paste, drag and temporary holding | ADR-062 applies to all three: one action on a trusted surface gives one object or selection to one app, once. The user can withdraw it until delivery. The app interface has no general right to the clipboard or to files. | CLP1; the policy model in `sdk/task-grant-core` |
 | Records of the system | Recovery, updates and decisions about access use the record types of `crates/system-journal`. There is no second log. An entry has no content, no file name and no text of an app. For access, only the decision is recorded (given, refused, withdrawn), not each use, because a list of uses is a behaviour record. | `crates/system-journal` |
-| Settings | A stored setting keeps its origin (default, user, automatic adjustment) and an optional end. At the end the previous value returns. The settings service has the only timer for this. When the clock is not reliable, the end counts as reached at the next start, unless the temporary value is the stricter one: that value stays until the clock is reliable. A setting cannot lower the Security Floor, also not temporarily. | `sdk/settings-core`, schema 5: values only |
+| Settings | A stored setting keeps its origin (default, user, automatic adjustment) and an optional end. At the end the previous value returns. The settings service has the only timer for this. When the clock is not reliable, the end counts as reached at the next start, unless the temporary value is the stricter one: that value stays until the clock is reliable. A setting cannot lower the Security Floor, also not temporarily. | `sdk/settings-core`, schema 6: values only |
 
-The settings record keeps schema 5 until a setting needs an origin or an end. The
-migration to a next schema then adds both at once.
+Schema 6 adds the language in a byte that was zero until then. It needs no
+migration: older records read as "no choice", and a record without a language is
+still written in its older schema. The record keeps this form until a setting
+needs an origin or an end. The migration to a next schema then adds both at once.
+
+**Language.** The person changes the language in Settings, Time and language, and
+every open window follows without a restart ([#1625](https://github.com/BaryonOS/BaryonOS/issues/1625)).
+
+- The settings record holds the choice as a number from a fixed list of the 24
+  official languages of the European Union. Without a choice, or with a language
+  that the image does not have, the language of the image is used.
+- The shell passes the choice on with the colours of a window
+  (`Event::Appearance`), as two lowercase letters. The letters are zero for an app
+  that did not ask for the theme. The language is public and grants nothing.
+- An app takes the words of that language and draws its window again. Text that is
+  being edited, the caret, open files and questions that wait for an answer stay.
+- The reset of the settings keeps the language, so that the person can still read
+  the screen.
+- The native test [`run_window_files_projects.py`](../../tools/run_window_files_projects.py)
+  changes the language with an unsaved text open, saves it and starts again.
+- The image holds English and Dutch at first. Texts in a rendered PDF page and in
+  the command-line examples still follow the image. The table editor is always in
+  English until its texts are in the shared list.
+- Until the settings service has answered at a start, the shell uses the language
+  of the image.
 
 ### 5.2 Proposals, decisions and activities
 

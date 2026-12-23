@@ -42,7 +42,7 @@ pub struct NetworkStatus {
 }
 impl NetworkStatus {
     /// For the bar at the top.
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self.state {
             State::Unavailable => UI.network_unavailable,
             State::Waiting => UI.network_wait,

@@ -10,7 +10,7 @@ use nieuw_os_graphics::text::labels::{Labels, DUTCH, ENGLISH, UI};
 use nieuw_os_graphics::{blend, tokens, Canvas, Font, Icon, Rect, Size, Weight};
 use nieuw_os_settings_core as record;
 use nieuw_os_settings_volume_example::proto;
-pub use record::{PointerSize, Timers};
+pub use record::{Language, PointerSize, Timers};
 
 /// Logical size of the ab5 settings window body.
 pub const WIDTH: u32 = 960;
@@ -132,12 +132,8 @@ pub fn colors(theme: Theme) -> Colors {
 
 // Stable category indices also identify SEM1 actions and search results.
 const NAVIGATION: [usize; 11] = [0, 3, 1, 2, 6, 4, 5, PRIVACY, ACCESSIBILITY, 7, 10];
-const GROUPS: [(usize, &str); 4] = [
-    (0, UI.settings_device),
-    (3, UI.settings_connections),
-    (8, UI.settings_workspace),
-    (9, UI.settings_maintenance),
-];
+/// The first row of each group.
+const GROUPS: [usize; 4] = [0, 3, 8, 9];
 
 pub(super) fn category_focus(category: usize) -> usize {
     NAVIGATION
@@ -146,9 +142,9 @@ pub(super) fn category_focus(category: usize) -> usize {
         .map_or(0, |row| row + 1)
 }
 
-pub const CATEGORIES: [(&str, Icon); 11] = categories(&UI);
+pub const CATEGORIES: usize = 11;
 
-const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
+pub const fn categories(labels: &Labels) -> [(&'static str, Icon); CATEGORIES] {
     [
         (labels.system, Icon::Settings),
         (labels.devices, Icon::Apps),
@@ -164,6 +160,7 @@ const fn categories(labels: &Labels) -> [(&'static str, Icon); 11] {
     ]
 }
 const DISPLAY: usize = 3;
+const TIME_LANGUAGE: usize = 7;
 const ACCESSIBILITY: usize = 8;
 const PRIVACY: usize = 9;
 pub const SELECTED: usize = PRIVACY;
@@ -182,6 +179,7 @@ pub enum Target {
     PrimaryButton,
     BlankTimer,
     LockTimer,
+    Language,
     Reset,
     UndoReset,
     Access,
@@ -217,6 +215,7 @@ impl Target {
             Self::PrimaryButton => 90,
             Self::BlankTimer => 91,
             Self::LockTimer => 92,
+            Self::Language => 93,
             Self::OpenApp(i) => 128 + i as u8,
         }
     }
@@ -241,6 +240,7 @@ impl Target {
             90 => Self::PrimaryButton,
             91 => Self::BlankTimer,
             92 => Self::LockTimer,
+            93 => Self::Language,
             128..=135 => Self::OpenApp((action - 128) as usize),
             _ => return None,
         })
@@ -253,7 +253,7 @@ impl Target {
     ) -> &'static str {
         match self {
             Self::Search => UI.find_settings,
-            Self::Category(i) => CATEGORIES[i].0,
+            Self::Category(i) => categories(&UI)[i].0,
             Self::About => UI.about,
             Self::Theme => match theme {
                 Theme::Dark => UI.dark,
@@ -272,13 +272,14 @@ impl Target {
             Self::PrimaryButton => UI.primary_left,
             Self::BlankTimer => UI.blank_never,
             Self::LockTimer => UI.lock_5,
+            Self::Language => UI.language,
             Self::Reset => UI.reset_settings,
             Self::UndoReset => UI.undo_reset,
             Self::Access => UI.permissions,
             Self::Recovery => UI.recovery,
             Self::Lock => UI.lock,
             Self::Users => UI.switch_user,
-            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label),
+            Self::OpenApp(i) => window_slot(i).map_or(UI.unavailable, |a| a.label()),
             Self::Shutdown => UI.shutdown,
             Self::Restart => UI.restart,
             Self::Back => UI.close,
@@ -287,7 +288,7 @@ impl Target {
     pub fn icon(self) -> Icon {
         match self {
             Self::Search => Icon::Search,
-            Self::Category(i) => CATEGORIES[i].1,
+            Self::Category(i) => categories(&UI)[i].1,
             Self::About
             | Self::Theme
             | Self::Motion
@@ -295,7 +296,8 @@ impl Target {
             | Self::PointerSize
             | Self::PrimaryButton
             | Self::BlankTimer
-            | Self::LockTimer => Icon::Settings,
+            | Self::LockTimer
+            | Self::Language => Icon::Settings,
             Self::Reset | Self::UndoReset => Icon::Settings,
             Self::Access | Self::Recovery => Icon::Shield,
             Self::Lock => Icon::Lock,
@@ -355,7 +357,7 @@ impl Layout {
             height,
             nav: (width / 3).min(264),
             nav_step: if group_height == 0 {
-                (height.saturating_sub(156) / CATEGORIES.len() as u32).clamp(24, 34)
+                (height.saturating_sub(156) / CATEGORIES as u32).clamp(24, 34)
             } else {
                 ((height - 108 - 4 * group_height) / 12).min(34)
             },
@@ -366,13 +368,13 @@ impl Layout {
         let (x, y, width, height) = match target {
             Target::Search => (12, BAR + 8, self.nav - 24, 36),
             // Pin About below the full list. Filtered rows follow their tab order.
-            Target::About if self.group_height == 0 && row == CATEGORIES.len() => {
+            Target::About if self.group_height == 0 && row == CATEGORIES => {
                 (12, self.height - 60, self.nav - 24, 28)
             }
             Target::Category(_) | Target::About => (
                 12,
                 96 + row as u32 * self.nav_step
-                    + self.group_height * GROUPS.partition_point(|&(start, _)| start <= row) as u32,
+                    + self.group_height * GROUPS.partition_point(|&start| start <= row) as u32,
                 self.nav - 24,
                 self.nav_step,
             ),
@@ -424,7 +426,7 @@ pub const SYNONYMS: [(usize, &str); 9] = [
     (7, "keyboard,mouse,toetsenbord,muis"),
     (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,lefthanded,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
     (PRIVACY, "safety,veiligheid"),
-    (CATEGORIES.len(), "information,informatie"),
+    (CATEGORIES, "information,informatie"),
 ];
 /// A synonym matches from its start, so short queries do not list every page.
 fn synonym_matches(index: usize, query: &str) -> bool {
@@ -438,7 +440,7 @@ fn synonym_matches(index: usize, query: &str) -> bool {
 }
 /// Name matches come first; a page that already matched by name is not repeated.
 fn navigation_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
-    named_matches(query).chain((0..=CATEGORIES.len()).filter(move |&index| {
+    named_matches(query).chain((0..=CATEGORIES).filter(move |&index| {
         synonym_matches(index, query) && !named_matches(query).any(|named| named == index)
     }))
 }
@@ -475,7 +477,7 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
         ]
         .into_iter()
         .any(|label| matches(label, query));
-    (0..CATEGORIES.len())
+    (0..CATEGORIES)
         .map(move |row| {
             if query.is_empty() {
                 NAVIGATION[row]
@@ -484,14 +486,14 @@ fn named_matches(query: &str) -> impl Iterator<Item = usize> + '_ {
             }
         })
         .filter(move |&i| category_matches(i, query))
-        .chain(about_matches(query).then_some(CATEGORIES.len()))
+        .chain(about_matches(query).then_some(CATEGORIES))
         .chain(extra_privacy.then_some(PRIVACY))
         .chain(extra_accessibility.then_some(ACCESSIBILITY))
         .chain(extra_display.then_some(DISPLAY))
 }
 pub(super) fn navigation_targets(query: &str) -> impl Iterator<Item = Target> + '_ {
     navigation_matches(query).map(|index| {
-        if index == CATEGORIES.len() {
+        if index == CATEGORIES {
             Target::About
         } else {
             Target::Category(index)
@@ -520,6 +522,7 @@ fn matches(text: &str, query: &str) -> bool {
 pub struct Settings {
     pub right_primary: bool,
     pub timers: Timers,
+    pub language: Language,
     category: usize,
     theme: Theme,
     focus_visible: bool,
@@ -535,6 +538,7 @@ impl Settings {
         Self {
             right_primary: false,
             timers: Timers::DEFAULT,
+            language: Language::NONE,
             category: SELECTED,
             theme: Theme::Dark,
             focus_visible: false,
@@ -554,7 +558,7 @@ impl Settings {
         self.focus_visible = visible;
     }
     pub fn select(&mut self, category: usize) {
-        if category <= CATEGORIES.len() {
+        if category <= CATEGORIES {
             self.category = category;
         }
     }
@@ -567,10 +571,10 @@ impl Settings {
     pub fn heading(&self, query: &str) -> &'static str {
         if !query.is_empty() {
             UI.find_settings
-        } else if self.category == CATEGORIES.len() {
+        } else if self.category == CATEGORIES {
             UI.about
         } else {
-            CATEGORIES[self.category].0
+            categories(&UI)[self.category].0
         }
     }
     /// `persistent`: a settings service keeps the choices across a restart.
@@ -584,9 +588,8 @@ impl Settings {
             4 => UI.apps_scope,
             5 => UI.profile_scope,
             6 => UI.storage_scope,
-            7 => UI.input_scope,
-            ACCESSIBILITY if persistent => UI.saved,
-            ACCESSIBILITY => UI.temporary,
+            TIME_LANGUAGE | ACCESSIBILITY if persistent => UI.saved,
+            TIME_LANGUAGE | ACCESSIBILITY => UI.temporary,
             PRIVACY => UI.no_access,
             11 => UI.identity,
             _ => UI.no_settings,
@@ -607,6 +610,7 @@ impl Settings {
             DISPLAY => &[Target::Theme, Target::BlankTimer, Target::LockTimer],
             5 => &[Target::Users, Target::Lock],
             6 => &[Target::OpenApp(0)],
+            TIME_LANGUAGE => &[Target::Language],
             ACCESSIBILITY => &[
                 Target::Theme,
                 Target::Motion,
@@ -749,7 +753,13 @@ impl Settings {
             );
         }
         if l.group_height > 0 && view.query.is_empty() {
-            for (row, label) in GROUPS {
+            let names = [
+                UI.settings_device,
+                UI.settings_connections,
+                UI.settings_workspace,
+                UI.settings_maintenance,
+            ];
+            for (row, label) in GROUPS.into_iter().zip(names) {
                 let b = l.bounds(Target::Category(NAVIGATION[row]), row, 0);
                 c.text(
                     area.x + 22 * s,
@@ -773,7 +783,7 @@ impl Settings {
         for (index, entry) in controls.iter().flatten().enumerate() {
             let b = entry.bounds;
             let selected = entry.target == Target::Category(self.category)
-                || entry.target == Target::About && self.category == CATEGORIES.len();
+                || entry.target == Target::About && self.category == CATEGORIES;
             let navigation = entry.target.is_navigation();
             let inset = !navigation;
             if inset || selected {
@@ -910,8 +920,8 @@ pub enum Kind {
 /// that its medium could not be read, before any record was confirmed; the
 /// shell shows its unavailable notice and local defaults, never as saved.
 /// A timeout or refused send never sets it.
-/// The flags use byte 7, which the SET1 value keeps zero: bytes 5 and 6 carry
-/// the pointer settings.
+/// The flags use byte 7. The SET1 value has the language there, so this word
+/// leaves the language out.
 pub const REPORT: u64 = 928;
 pub const SHOWN: u64 = 1 << 56;
 pub const SHOWN_DEFAULTED: u64 = 1 << 57;
@@ -984,6 +994,10 @@ impl Client {
         self.committed
             .map_or(Timers::DEFAULT, record::Settings::timers)
     }
+    pub fn language(&self) -> Language {
+        self.committed
+            .map_or(Language::NONE, record::Settings::language)
+    }
     /// Editing the original settings leaves the other confirmed choices unchanged.
     pub fn set(
         &mut self,
@@ -999,10 +1013,12 @@ impl Client {
             pointer,
             self.right_primary(),
             self.timers(),
+            self.language(),
         )
     }
     /// SET with the full desired record. Without a confirmed record the text
     /// scale is unknown, so a GET refreshes instead and the change is dropped.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn set_all(
         &mut self,
         now: u64,
@@ -1011,6 +1027,7 @@ impl Client {
         pointer: (PointerSize, bool),
         right_primary: bool,
         timers: Timers,
+        language: Language,
     ) -> Option<(Kind, [u8; proto::SIZE])> {
         let Some(committed) = self.committed else {
             return self.get(now).map(|frame| (Kind::Get, frame));
@@ -1029,7 +1046,8 @@ impl Client {
             .with_contrast(contrast)
             .with_pointer(pointer.0, pointer.1)
             .with_right_primary(right_primary)
-            .with_timers(timers);
+            .with_timers(timers)
+            .with_language(language);
         self.set_record(now, desired)
             .map(|frame| (Kind::Set, frame))
     }
@@ -1078,7 +1096,9 @@ impl Client {
         } else {
             0
         };
-        self.shown = nieuw_os_settings_volume_example::encode(settings) | SHOWN | defaulted;
+        // The language is byte 7 of the value; the report has its flags there.
+        let value = nieuw_os_settings_volume_example::encode(settings) & (SHOWN - 1);
+        self.shown = value | SHOWN | defaulted;
         Some(Outcome::Applied {
             theme: Theme::from_record(settings.theme(), settings.contrast()),
             reduced_motion: settings.reduced_motion(),

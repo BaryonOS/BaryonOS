@@ -266,8 +266,8 @@ mod service {
     use super::{encode, first, media, second, Local, VolumeMedia, NAMES, SLOT_LEN};
     use super::{vec, Vec};
     use crate::proto::{Service as Svc, *};
-    use nieuw_os_settings_core::PointerSize;
     use nieuw_os_settings_core::Timers;
+    use nieuw_os_settings_core::{Language, PointerSize};
 
     const PEER: u64 = 42;
 
@@ -303,6 +303,7 @@ mod service {
             pointer.with_right_primary(true),
             defaults().with_right_primary(true),
             pointer.with_timers(Timers::default().next_lock().next_blank()),
+            pointer.with_language(Language::from_code("nl").unwrap()),
         ] {
             assert_eq!(decode(encode(settings)), Some(settings));
         }
@@ -314,11 +315,11 @@ mod service {
             good | 2 << 8,          // motion
             good & !(0xffff << 16), // scale 0
             good & !(0xffff << 16) | 301 << 16,
-            good | 1 << 33, // unused high bit
-            good | 3 << 40, // pointer size
-            good | 5 << 50, // blank timer
-            good | 4 << 53, // lock timer
-            good | 1 << 56,
+            good | 1 << 33,  // unused high bit
+            good | 3 << 40,  // pointer size
+            good | 5 << 50,  // blank timer
+            good | 4 << 53,  // lock timer
+            good | 25 << 56, // language
         ] {
             assert_eq!(decode(bad), None, "{bad:#x}");
         }

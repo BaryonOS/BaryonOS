@@ -287,11 +287,11 @@ jobs:
         run: |
           # Keep expensive crash-prefix tests checked. Scope the profile to this coverage invocation.
           CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
+            cargo +1.100.0 llvm-cov --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --cobertura --output-path build/coverage-raw/rust-cobertura.xml
           # Thread contention for coverage counters made these crash tests take most of this step (#494).
           CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
             cargo +1.100.0 test --locked -p volume-core --test crash
-          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --all-targets -- -D warnings
+          cargo +1.100.0 clippy --locked -p boot-protocol -p elf-loader-core -p fill-once -p kernel-core -p capability-core -p virtio-core -p ui-core -p virtio-blk-driver -p block-protocol -p object-core -p catalog-core -p volume-core -p destination-core -p destination-native -p keyring-core -p virtio-rng-driver -p virtio-net-driver -p driver-core -p pci-core -p update-core -p tpm-session -p update-tool --all-targets -- -D warnings
           # S09 C3 (P10): lint the no_std library as the native destination profile will link it.
           cargo +1.100.0 clippy --locked -p destination-core --lib --no-default-features --target x86_64-unknown-none -- -D warnings
           # S09 R5 (#823): the ring-3 destination service, with and without the test-only destination ID.
@@ -460,17 +460,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           set -euo pipefail
-          # The commits endpoint lists at most 250 commits; a longer pull request is refused, not half-checked.
-          count=$(gh api "repos/$REPO/pulls/$PR" --jq .commits)
-          if [ "$count" -gt 250 ]; then
-            echo "::error::$count commits exceed the 250 this check can list; split the pull request"
+          # The compare listing has every commit; the one of the pull request stops at 250.
+          commits="repos/$REPO/compare/$BASE_BRANCH...$HEAD_SHA?per_page=100"
+          total=$(gh api "$commits" --jq .total_commits)
+          count=$(gh api --paginate "$commits" --jq '.commits[].sha' | sort -u | wc -l)
+          if [ "$count" -eq 0 ] || [ "$count" -ne "$total" ]; then
+            echo "::error::only $count of $total commits were listed, so their identities are not proven"
             exit 1
           fi
-          bad=$(gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[]
+          bad=$(gh api --paginate "$commits" --jq '.commits[]
             | select([.commit.author.email, .commit.committer.email]
               | all(test("\\A[^@\\s]+@users\\.noreply\\.github\\.com\\z") or test("\\Anoreply@github\\.com\\z")) | not)
             | .sha')

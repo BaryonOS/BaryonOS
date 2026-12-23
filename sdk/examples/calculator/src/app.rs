@@ -296,6 +296,9 @@ impl<I: Transport, S: Transport> App<I, S> {
                     increment(&mut self.evidence.input_acks)?;
                     if let Event::Appearance { high_contrast } = offer.event() {
                         self.model.system_theme(high_contrast, offer.light());
+                        if nieuw_os_graphics::text::labels::set_language(offer.language()) {
+                            self.model.force_full_repaint();
+                        }
                     }
                     match pending {
                         Some(PendingClipboard::Copied { cut }) => {
