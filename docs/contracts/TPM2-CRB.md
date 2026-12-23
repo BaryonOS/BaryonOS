@@ -355,8 +355,8 @@ A product profile with `native-auth-tpm` needs the following first:
 
 - **Encrypted and salted sessions.** Today every authValue, `U` and the unsealed
   `U` cross the TPM interface in clear, in password sessions. That is allowed for
-  a virtual TPM under TEST only (item 8 of the O2 decision). The codec has
-  neither parameter encryption nor the salted command variants.
+  a virtual TPM under TEST only (item 8 of the O2 decision). The kernel
+  has to move to the keyed exchange below, which no profile uses yet.
 - **Condition C2.** The operations have no `MARK_VERIFY`.
 - **Condition C7.** The kernel pins the AUTH slot only. There is no recovery
   principal that is the one holder, with the enrolment right, in a boot that the
@@ -405,13 +405,16 @@ principal computes them with `crates/tpm-session`; the kernel keeps the fixed
 program, templates and handles. No product code and no kernel profile uses this
 yet: the system call is a later change.
 
-The kernel first creates the endorsement key and one HMAC session that is salted
-to it (Part 1, 19.6.8 and 19.6.13; Part 3, 11.1). While `waiting` holds, `command`
+The kernel first creates the endorsement key and one session that is salted to it: a
+policy session for `Unseal` and an HMAC session for the others (Part 1, 19.6.8 and 19.6.13; Part 3, 11.1). While `waiting` holds, `command`
 gives an error and the caller shows `question` to the principal:
 
 - the number of the question, unique over all exchanges since the start. It is no
   secret and proves nothing about who answers;
-- the complete answers of the TPM since the last question, one after the other;
+- the complete answers since the last question that the principal needs, one after the
+  other: those of `CreatePrimary` of the endorsement key, `StartAuthSession`, the
+  `NV_ReadPublic` of the epoch index and each command that the principal authorized. The
+  others, such as a flush or a load, are left out;
 - the next command, with zeros in the nonce, the HMAC and an encrypted parameter.
 
 `answer` takes that number and exactly `answer_len` bytes. An answer to any other

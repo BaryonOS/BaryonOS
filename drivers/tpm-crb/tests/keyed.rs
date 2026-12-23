@@ -178,6 +178,13 @@ fn an_answer_to_another_question_changes_nothing() {
         );
         assert_eq!(sent(&exchange), command);
     }
+    // The first answer does not fit the second question of the same exchange.
+    let mut exchange = first(Op::Pcrs);
+    let used = number(&exchange);
+    answer(&mut exchange, &[0x33; 3 * DIGEST]).unwrap();
+    exchange.accept(Answer::Raw(&recorded()[1])).unwrap();
+    exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
+    assert_ne!(number(&exchange), used);
 }
 
 #[test]
@@ -190,6 +197,7 @@ fn a_stop_or_a_lock_at_a_question_leaves_only_the_flushes() {
         let open = number(&exchange);
         exchange.discard();
         assert!(!exchange.waiting());
+        assert_eq!(exchange.answer(open, &[]), Err(Error::Input));
         assert_eq!(exchange.answer(open, &[1; 3 * DIGEST]), Err(Error::Input));
         assert_eq!(flushes(&mut exchange), 1, "{op:?}");
         assert_eq!(exchange.outcome(), Err(None));
