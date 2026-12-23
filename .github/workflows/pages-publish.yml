@@ -1,10 +1,12 @@
 name: Publish the visitor site
 
-# ADR-CI-PAGES-PUBLISH-20261222. Started by hand only. A run from main publishes docs/pages of one commit of
-# main; an earlier commit is a rollback. A run from any other branch only packs that branch's site, as a
-# download to look at. Until the project owner selects "GitHub Actions" as the Pages source and admits main
-# to the github-pages environment, GitHub refuses the deploy job.
+# ADR-CI-PAGES-PUBLISH-20261222. A merge into main that changes docs/pages publishes the site. Started by hand
+# on main it publishes the given commit of main; an earlier commit is a rollback, which holds until the next
+# change of docs/pages. A run from any other branch only packs that branch's site, as a download to look at.
 on:
+  push:
+    branches: [main]
+    paths: ["docs/pages/**"]
   workflow_dispatch:
     inputs:
       commit:

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "06cdcace26b46db1de41ed210305e23573c84b54",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pages-auto",
+  "task": "Publish the visitor site after a merge that changes it",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The visitor site is published by its workflow after a merge into main. No criterion or acceptance requirement changes."
+}

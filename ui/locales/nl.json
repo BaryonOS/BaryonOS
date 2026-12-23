@@ -2793,6 +2793,21 @@
    "source": "ce25ae76",
    "status": "machine-translated"
   },
+  "ins_gone": {
+   "text": "Het installeren kan niet doorgaan",
+   "source": "c742a0b6",
+   "status": "machine-translated"
+  },
+  "ins_gone_what": {
+   "text": "Het deel van het systeem dat installeert is gestopt.",
+   "source": "994fe81d",
+   "status": "machine-translated"
+  },
+  "ins_none_written": {
+   "text": "Er is niets op een schijf geschreven.",
+   "source": "efdd35aa",
+   "status": "machine-translated"
+  },
   "ins_silent": {
    "text": "Er komt geen antwoord",
    "source": "1c84f1cb",

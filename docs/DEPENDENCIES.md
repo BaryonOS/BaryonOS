@@ -39,6 +39,13 @@ Before accepting a new component or update:
    whole-stack inventories or add a parallel updater. A new dependency is checked
    before acceptance, not deferred until the next inventory.
 
+Dependabot proposes updates of manifests, lockfiles and actions. `tools/tool_versions.py`
+compares the remaining pins (compilers, downloaded tools, emulator and firmware) with
+their newest stable releases; `tool-versions.yml` runs it every week and keeps one
+issue while something is behind. A tool that must stay behind gets a reason and a
+review date in `HELD` of that script. Packages from the signed Ubuntu archive that
+are not listed there (sbsigntool, dnsmasq) follow that archive.
+
 No floating `latest`, speculative installation, scanner suppression, weakened gate
 or acceptance-score increase follows from version selection. Latest does not mean
 secure without bounded evidence. Ongoing tested integration and other workstreams

@@ -234,6 +234,7 @@ impl View<'_> {
                 c.text(false, true, what);
                 c.gap(SPACE_2);
                 let now = match left {
+                    Left::Unchanged if reason == Reason::Gone => UI.ins_none_written,
                     Left::Unchanged => UI.ins_unchanged,
                     Left::Incomplete => UI.ins_incomplete,
                     Left::Unclear if may_start(reason, left) => UI.ins_may_start,
@@ -244,7 +245,7 @@ impl View<'_> {
                 if left == Left::Incomplete && reason != Reason::Writer(Failure::Changed) {
                     c.text(false, true, UI.ins_no_files);
                 }
-                if matches!(reason, Reason::Writer(_)) && left != Left::Unclear {
+                if matches!(reason, Reason::Writer(_) | Reason::Gone) && left != Left::Unclear {
                     c.text(false, true, UI.ins_try_again);
                 }
                 self.unrestarted(&mut c);
@@ -307,6 +308,7 @@ impl View<'_> {
         } else {
             c.text(false, false, UI.ins_nothing_written);
         }
+        self.unrestarted(c);
         c.gap(SPACE_2);
         let chosen = self.installer.chosen().map(|(index, _)| index);
         for (index, _) in self.installer.page() {
@@ -355,8 +357,9 @@ impl View<'_> {
             (Control::Later, false, UI.ins_later),
             (Control::Look, false, UI.ins_look),
             (Control::Back, false, UI.editor_back),
+            (Control::Restart, false, UI.restart),
         ];
-        let mut now = [all[2]; 4];
+        let mut now = [all[2]; 5];
         let mut count = 0;
         for each in all {
             if self.installer.has(each.0) {
