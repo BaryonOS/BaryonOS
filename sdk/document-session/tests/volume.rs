@@ -2005,6 +2005,7 @@ fn a_restorable_version_tells_its_name_and_leaves_no_text_behind() {
         assert_eq!(e.history_name(2, 1, &mut name), Some(8));
         assert_eq!(&name[..8], b"Document");
         assert_eq!(e.history_name(2, 0, &mut name), None);
+        assert_eq!(e.history_name(2, (1 << 32) + 1, &mut name), None);
         // No such version, and a file that changed: not known, nothing broken.
         assert_eq!(e.history_name(2, 2, &mut name), None);
         assert_eq!(e.history_name(1, 1, &mut name), None);

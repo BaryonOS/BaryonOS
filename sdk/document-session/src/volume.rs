@@ -1256,7 +1256,10 @@ impl<'a, T: Transport> DocumentSession<'a, T> {
         if self.is_project() {
             return None;
         }
-        let object = self.loaded.filter(|_| selector > 0)?.object;
+        let object = self
+            .loaded
+            .filter(|_| (1..=volume_core::HISTORY).contains(&selector))?
+            .object;
         let mut h = self.session.header(wire::VERSION_STAT, object).ok()?;
         h.revision = expected_revision;
         h.name_length = selector as _;

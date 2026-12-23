@@ -200,7 +200,7 @@ impl Workspace {
                 .number(revision);
         }
         self.comparison_sides[2]
-            .number(page.top as u64 + 1)
+            .number((page.top + page.lines().len().min(1)) as u64)
             .text("-")
             .number((page.top + page.lines().len()) as u64)
             .text(" ")
