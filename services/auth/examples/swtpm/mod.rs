@@ -230,8 +230,10 @@ impl Tpm for Swtpm {
         while let Some(command) = exchange.command(&mut bytes[..]) {
             if self.confirm.take_if(|at| *at <= self.commands).is_some() {
                 sealed = true;
-                exchange.abort();
-                continue;
+                if !exchange.ended() {
+                    exchange.abort();
+                    continue;
+                }
             }
             self.commands += 1;
             if self.cut.is_some_and(|cut| self.commands > cut) {
@@ -263,7 +265,6 @@ impl Tpm for Swtpm {
         }
         if sealed {
             self.seal_phase();
-            return Err(Fault::Unavailable);
         }
         let out = exchange
             .outcome()

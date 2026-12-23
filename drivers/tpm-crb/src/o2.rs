@@ -707,6 +707,13 @@ impl Exchange {
         self.wipe();
     }
 
+    /// The program is over: only flushes are left, or nothing. The result then stands,
+    /// also a refusal that the TPM counted, so a stop that can wait should not
+    /// [`Self::abort`] it away.
+    pub fn ended(&self) -> bool {
+        self.pending().is_none_or(Do::cleans)
+    }
+
     /// Nobody waits for the reply any more: wipes request and reply at once,
     /// also while a command is under way. Its answer is still due, but only a
     /// handle in it is kept. A question has no command under way, so it aborts.

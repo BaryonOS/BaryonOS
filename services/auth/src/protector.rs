@@ -375,11 +375,11 @@ pub fn recover(slots: &Slots, key: &RecoveryKey) -> Result<Secret, Error> {
 }
 
 /// Unlock with the set that `sets::select` chose. A wrong secret costs one of
-/// the TPM's attempts, or two when a trial is confirmed at that moment; a state without an approval costs none. The number of
-/// attempts is whatever the TPM has: nothing here sets or checks it.
+/// the TPM's attempts; a state without an approval costs none. The number of attempts is
+/// whatever the TPM has: nothing here sets or checks it.
 ///
 /// The kernel confirms a trial at a moment of its own, also during an unlock. It then
-/// ends the running operation, or the TPM refuses the approval. So after such an
+/// ends the running operation, unless the TPM already gave its verdict on the secret, or the TPM refuses the approval. So after such an
 /// answer PCR 13 is read again, and only when it became another [`Branch`] there is one
 /// more attempt. The caller lets `tpm` answer nothing after a lock, which rules that attempt out.
 pub fn unlock(tpm: &mut impl Tpm, slots: &Slots, secret: &[u8]) -> Result<Secret, Error> {

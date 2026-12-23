@@ -725,3 +725,17 @@ fn nothing_is_approved_outside_an_ordinary_start() {
         assert!(!exchange.leaked());
     }
 }
+
+/// A refusal stands from the moment of its answer, while the flushes are still due.
+#[test]
+fn an_exchange_says_that_only_flushes_are_left() {
+    let mut exchange = Exchange::new(Op::EpochRead);
+    exchange.start().unwrap();
+    assert!(!exchange.ended());
+    exchange.accept(Answer::Refused(0x9a2)).unwrap();
+    assert!(exchange.ended());
+    assert_eq!(exchange.outcome(), Err(Some(0x9a2)));
+
+    let (_, _, exchange) = signed(Op::Mark, &[0; 48], PHASES[0]);
+    assert!(exchange.ended() && exchange.outcome().is_ok());
+}

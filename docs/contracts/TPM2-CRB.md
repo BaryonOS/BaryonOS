@@ -319,7 +319,8 @@ operation takes a digest:
 The caller cannot name a value of PCR 13, a PCR 7, an index name or a bound. An approval
 for a later epoch or a later PCR 7 has no operation yet. The exchange does not check that
 the generation is that of a stored blob. In an exchange authorized by the principal, the
-principal checks the digest of each `Sign` before it authorizes it.
+principal must compute the digest of each `Sign` itself and compare it before it
+authorizes it. Nothing does this yet: the change that adds the system call has to.
 
 An object or session that nothing can flush would stay loaded until a TPM reset,
 and three of them end the service. The caller therefore gives the TPM up when a

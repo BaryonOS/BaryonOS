@@ -2,7 +2,7 @@
 //! swtpm 0.10.1 gave. `crates/tpm-session/examples/exchange.rs` runs every
 //! operation against a TPM.
 use nieuw_os_tpm_crb::codec::{Error, Response, DIGEST, MAX_COMMAND};
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, PHASES};
 
 const OPS: [Op; 10] = [
     Op::Pcrs,
@@ -247,5 +247,39 @@ fn a_password_exchange_asks_nothing() {
     for op in OPS {
         let exchange = Exchange::new(op);
         assert!(!exchange.waiting() && exchange.question(&mut [0; MAX_COMMAND]).is_none());
+    }
+}
+
+/// The answer to `PCR_Read` of PCR 7 and 13 in an audit session.
+fn pcr_pair(pcr13: [u8; DIGEST]) -> Vec<u8> {
+    let head = [
+        0, 0, 0, 1, 0, 0, 0, 1, 0, 0x0b, 3, 0x80, 0x20, 0, 0, 0, 0, 2,
+    ];
+    let digests = [&[0, 32][..], &[7; 32], &[0, 32], &pcr13].concat();
+    let parameters = [&head[..], &digests].concat();
+    let session = [&[0, 32][..], &[2; 32], &[0x81, 0, 32], &[3; 32]].concat();
+    let size = (parameters.len() as u32).to_be_bytes();
+    let body = [&size[..], &parameters, &session].concat();
+    let total = (10 + body.len() as u32).to_be_bytes();
+    [&[0x80, 2][..], &total, &[0; 4], &body].concat()
+}
+
+/// The PAK is not even loaded, and the principal gets no question for a signature.
+#[test]
+fn nothing_is_approved_outside_an_ordinary_start() {
+    let mut nearly = PHASES[0];
+    nearly[31] ^= 1;
+    for pcr13 in [PHASES[0], PHASES[1], PHASES[2], [0; 32], nearly] {
+        let mut exchange = second(Op::Approve);
+        assert_eq!(code(&asked(&exchange).1), 0x17e);
+        let bytes = vec![0x33; exchange.answer_len()];
+        answer(&mut exchange, &bytes).unwrap();
+        exchange.accept(Answer::Raw(&pcr_pair(pcr13))).unwrap();
+        if pcr13 == PHASES[0] {
+            assert_eq!(code(&sent(&exchange)), 0x169);
+        } else {
+            assert_eq!(flushes(&mut exchange), 1);
+            assert_eq!(exchange.outcome(), Err(None));
+        }
     }
 }

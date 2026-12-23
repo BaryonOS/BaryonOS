@@ -185,6 +185,19 @@ fn main() {
         }
         assert_eq!(tpm.limits()[0], 0, "at {at}");
         unlock(&mut tpm, &set.slots(), SECRET).expect("the rest of that start");
+        // A wrong secret costs one try of the TPM, also when the refusal comes first.
+        tpm.rest_and_cut();
+        tpm.confirm = Some(tpm.commands + at);
+        let out = refused(unlock(&mut tpm, &set.slots(), b"wrong"));
+        let (error, tries) = if at < 2 {
+            (Error::Tpm(Fault::Unavailable), 0)
+        } else {
+            (Error::WrongSecret, 1)
+        };
+        assert_eq!((out, tpm.limits()[0]), (error, tries), "at {at}");
+        tpm.confirm = None;
+        tpm.rest_and_cut();
+        tpm.forget_tries();
     }
     println!("CHECK a confirmation at each of {total} commands of an unlock");
     // PCR 13, epoch, unseal, epoch, epoch.
