@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "locale": "bg",
+  "name": "Български (БДС)",
+  "source": "BDS 5237:2006; xkeyboard-config 2.46, bg",
+  "rows": [
+    "уеишщксдзц",
+    "ьяаожгтнвмч",
+    "юйъфхпрлб"
+  ],
+  "hold": {},
+  "upper": {},
+  "quotes": "„“",
+  "currency": "€",
+  "decimal": ",",
+  "latin": "en",
+  "also_used": [
+    "phonetic"
+  ]
+}
