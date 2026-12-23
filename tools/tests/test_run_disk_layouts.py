@@ -90,6 +90,14 @@ class VerdictTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "text differs"):
                 layouts.stored(before, (first, 9999), before, None, b"other")
 
+    def test_a_loader_that_stops_gives_its_reason_and_one_that_goes_on_does_not(self):
+        machine = unittest.mock.Mock()
+        machine.lines.return_value = b"BOOT:FAIL:UEFI_FLOOR_MISSING\r\nBOOT:RECOVERY:REQUIRED\r\n"
+        with self.assertRaisesRegex(ValueError, "UEFI_FLOOR_MISSING"):
+            layouts.halted(machine)
+        machine.lines.return_value = b"BOOT:FAIL:NO_VALID_SLOT\r\nBOOT:SIGNED:OK\n"
+        self.assertFalse(layouts.halted(machine))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,7 +23,7 @@ import sys
 import uuid
 from pathlib import Path
 
-from common import environment, save_json, source_hash
+from common import environment, firmware, save_json, source_hash
 from evidence_paths import report_error
 import install_disk
 from install_disk import COUNTERS, SIZE, digest
@@ -31,6 +31,7 @@ import install_order
 import run_disk_layouts as layouts
 import run_product_boot as rpb
 import run_signed_desktop as desktop
+import run_tpm
 import volume_disk
 
 FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATURES["gpt"],
@@ -81,7 +82,12 @@ INSTALLS = {
     "first-write-fails": (_empty(SIZE), FIRST, "failed"),
     "last-write-fails": (_empty(SIZE), DATA - 1, "failed"),
     "flush-fails": (_empty(SIZE), "flush", "failed"),
+    "new-computer": (_empty(SIZE), None, "installed"),
+    "new-computer-tpm": (_empty(SIZE), None, "installed"),
 }
+# Nothing of ours in the firmware variables or the TPM, as on a computer that never ran Baryon OS.
+# Every other case starts with the version floor of an earlier start and without a TPM.
+NEW = "new-computer", "new-computer-tpm"
 
 
 def judge(case: str, disk: Path, log: Path, before: str, store: bytes) -> dict:
@@ -209,11 +215,12 @@ def said(case: str, lines: list[str]) -> list[str]:
     return marks
 
 
-def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int) -> dict:
+def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int,
+            tpm: Path | None = None) -> dict:
     """One installation. `good` is the directory of an earlier one that succeeded."""
     make, fail, _ = INSTALLS[case]
     medium, disk, log = (directory / name for name in ("medium.img", "target.img", "target.log"))
-    layouts.prepare(directory, roms)
+    layouts.prepare(directory, roms, firmware()[1] if case in NEW else None)
     install_disk.write(medium, layouts.store_image(), layouts.boot_image(), SIZE, medium=True)
     make(good, disk)
     _neighbour(directory / "neighbour.img")
@@ -225,8 +232,8 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
     options = ",serial=BARYON-TEST-TARGET"
     options += ",logical_block_size=4096,physical_block_size=4096" if case == "large-sectors" else ""
     with layouts.started(directory, 0, drives, qemu, timeout, {"target": install_order.drive("target", fail)},
-                         options) as machine:
-        machine.until(lambda: b"INSTALLER:START" in machine.kernel())
+                         options, tpm) as machine:
+        machine.until(lambda: layouts.halted(machine) or b"INSTALLER:START" in machine.kernel())
         machine.pause(5)
         # Choose a drive; the first drive of the list; then the plan, which is read for a second before Install.
         for step, mark in enumerate((b"INSTALLER:START", b"INSTALLER:TARGET", b"INSTALLER:TARGET")):
@@ -254,49 +261,53 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
     return dict(marks=said(case, lines), **judge(case, disk, log, before[disk], layouts.store_image()))
 
 
-def starts_alone(installed: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int) -> dict:
+def starts_alone(installed: Path, directory: Path, roms: tuple[Path, Path], qemu: str, timeout: int,
+                 variables: Path | None = None, tpm: Path | None = None) -> dict:
     """Two starts without the medium; the second finds the document of the first."""
     def copy(path: Path) -> tuple[int, int]:
         shutil.copyfile(installed, path)
         return install_disk.check(path, layouts.store_image())["data"]
     report: dict = {}
     layouts.CASES["target-alone"] = ([("target", layouts.VOLUME_SLOT, 0, copy), NEIGHBOUR], "", [layouts.CAPTURED], "target")
-    layouts.run("target-alone", directory, roms, qemu, timeout, report)
+    layouts.run("target-alone", directory, roms, qemu, timeout, report, variables, tpm)
     return report
 
 
 def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str) -> bool:
-    """The other cases start from what the case `empty` leaves, so that one runs first."""
+    """The other cases start from what the case `empty` leaves, so that one runs first; the `NEW` ones need nothing."""
     good, passed = None, True
-    for case in ["empty", *(case for case in cases if case != "empty")]:
+    needed = [] if set(cases) <= set(NEW) else ["empty"]
+    for case in [*needed, *(case for case in cases if case != "empty")]:
         directory = rpb.OUT / f"install-{case}-{uuid.uuid4().hex[:8]}"
         directory.mkdir()
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
         try:
-            report["install"] = install(case, good, directory, roms, qemu, timeout)
+            tpm = run_tpm.fresh_state() if case == "new-computer-tpm" else None
+            report["install"] = install(case, good, directory, roms, qemu, timeout, tpm)
             if case == "empty":
                 good = directory
             if INSTALLS[case][2] == "installed":
                 alone = directory / "alone"
                 alone.mkdir()
-                report["alone"] = starts_alone(directory / "target.img", alone, roms, qemu, timeout)
+                report["alone"] = starts_alone(directory / "target.img", alone, roms, qemu, timeout,
+                                               directory / "OVMF_VARS.fd" if case in NEW else None, tpm)
             report["passed"] = source_hash() == frozen
         except Exception as error:
             report["error"] = report_error(error)
         save_json(rpb.OUT / f"install-{case}.json", report)
         print(f"install {case}: passed={report['passed']} {report.get('error', '')}", flush=True)
         passed &= report["passed"]
-        if good is None:
+        if needed and good is None:
             return False
     return passed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--case", action="append", choices=INSTALLS, help="install; `empty` always runs first")
+    parser.add_argument("--case", action="append", choices=INSTALLS, help="install; `empty` runs first, except for a new computer")
     parser.add_argument("--bios-rom", type=Path, required=True)
     parser.add_argument("--vga-rom", type=Path, required=True)
-    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--timeout", type=int, default=900, help="seconds per start; an installation takes minutes")
     args = parser.parse_args()
     frozen, env = source_hash(), environment()
     qemu = shutil.which("qemu-system-x86_64", path=env["PATH"])
