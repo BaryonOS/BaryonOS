@@ -590,9 +590,9 @@ catalog! {
     recovery_no_u: "The key has no letter U. It may be a V.", "In de sleutel staat geen letter U. Misschien is het een V.";
     accounts_unread: "The accounts on this computer could not be read.", "De accounts op deze computer konden niet worden gelezen.";
     read_again: "Read again", "Opnieuw lezen";
-    ins_gone: "Installing cannot go on", "Installing cannot go on";
-    ins_gone_what: "The part of the system that installs has stopped.", "The part of the system that installs has stopped.";
-    ins_none_written: "Nothing was written to a drive.", "Nothing was written to a drive.";
+    ins_gone: "Installing cannot go on", "Het installeren kan niet doorgaan";
+    ins_gone_what: "The part of the system that installs has stopped.", "Het deel van het systeem dat installeert is gestopt.";
+    ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
 }
 
 /// The words of the current language. Read them again for every frame.
