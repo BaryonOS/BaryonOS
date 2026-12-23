@@ -11,8 +11,10 @@ keys, and nothing here shows encrypted files. TEST keys and disposable images on
 from __future__ import annotations
 import argparse
 import json
+import os
 import re
 import shutil
+import signal
 import sys
 import time
 from pathlib import Path
@@ -61,7 +63,7 @@ def guest_memory(pid: int, order: int | None = None) -> bytes:
 
 class Person(net.RelinkFault):
     """Types what a person types. `steps` yields the condition it waits for; see `evidence` for what is kept."""
-    steps = None
+    steps, tpm = None, True
 
     def __init__(self, run_dir, deadline):
         super().__init__(run_dir, deadline)
@@ -282,6 +284,99 @@ class EndedOpen(Look):
         self.gone(SECRET)
 
 
+class Raised(Look):
+    def steps(self):
+        yield from self.form()
+        self.order(LOCK_NOW, VERIFY)
+        self.type(SECRET)
+        self.press("ret")
+        yield lambda: b"WINDOW:SIGN_IN:EPOCH_RAISED" in self.serial
+        yield from self.look("a lock while AUTH checked the password", 10)
+        if self.page == DESKTOP:
+            raise RuntimeError("a sign-in from before a lock opened the desktop")
+        if self.page != AUTH:
+            yield from self.form()
+        yield from self.enter()
+
+
+class CutMaking(Look):
+    """The machine stops at once, and its power goes away. A software TPM proves nothing about its own memory."""
+    def steps(self):
+        yield from self.fill()
+        self.press("ret")
+        yield lambda: re.search(rb"SIGN_IN:REQUEST:0*6\r?\n", self.serial)
+        self.qmp.command("stop")
+        self.note("power cut while AUTH made the account")
+
+
+class CutShown(Look):
+    def steps(self):
+        yield from self.fill()
+        yield from self.ask()
+        self.qmp.command("stop")
+        self.note("power cut at the recovery key")
+
+
+class Silent(Look):
+    """The TPM takes a request and gives no answer."""
+    def steps(self):
+        yield from self.form()
+        tpm = next(pid for pid in map(int, Path(f"/proc/self/task/{os.getpid()}/children").read_text().split())
+                   if Path(f"/proc/{pid}/comm").read_text().startswith("swtpm"))
+        os.kill(tpm, signal.SIGSTOP)
+        try:
+            self.type(SECRET)
+            self.press("ret")
+            yield from self.look("no answer of the TPM", 60)
+            if self.page == DESKTOP:
+                raise RuntimeError("the desktop opened without an answer of the TPM")
+        finally:
+            os.kill(tpm, signal.SIGCONT)
+        self.gone(SECRET)
+
+
+class Without(Look):
+    """The computer starts without its TPM."""
+    tpm = False
+
+    def steps(self):
+        yield self.at(LOCK)
+        self.press("ret")
+        yield from self.look("a start without the TPM")
+        if self.page == AUTH:
+            self.type(SECRET)
+            self.press("ret")
+            yield from self.look("a password without the TPM")
+        if self.page == DESKTOP:
+            raise RuntimeError("the desktop opened without the TPM")
+
+
+class Guesses(Look):
+    def steps(self):
+        yield from self.form()
+        for guess in range(5):
+            self.type(WRONG)
+            self.press("ret")
+            yield lambda: self.waited(9)
+        self.type(WRONG)
+        self.press("ret")
+        yield lambda: self.waited(3)
+        self.type(SECRET)
+        self.press("ret")
+        yield from self.look("the right password within the delay", 3)
+        if self.page == DESKTOP:
+            raise RuntimeError("the right password opened within the delay")
+
+
+class Again(Look):
+    def steps(self):
+        yield from self.form()
+        self.type(SECRET)
+        self.press("ret")
+        yield from self.look("the right password just after a restart", 5)
+        yield from self.enter()
+
+
 def boot(name: str, person, state, volume, env, qemu, roms, timeout, report, enrollment, control):
     directory = rpb.OUT / f"sign-in-{name}"
     command = rsd.machine(directory, state, volume, qemu, roms, enrollment, control)
@@ -310,6 +405,12 @@ CASES = {
     "ended-making": (EndedMaking, First),
     "ended-shown": (EndedShown, First),
     "ended-open": (First, EndedOpen),
+    "lock-during": (First, Raised),
+    "cut-making": (CutMaking, First),
+    "cut-shown": (CutShown, First),
+    "tpm-silent": (First, Silent),
+    "tpm-absent": (First, Without),
+    "delay": (First, Guesses, Again),
 }
 
 
@@ -318,11 +419,12 @@ def play(case, report, state, env, *machine) -> None:
     tpm_seed.seed(*swtpm, tpm, "update-provisioned")
     enrollment, volume = rpb.enroll(env, tpm, "own", tpm), "empty"
     report["boots"] = []
-    for name, person in zip(("first", "second"), CASES[case]):
+    for name, person in zip(("first", "second", "third"), CASES[case]):
         result = {}
         report["boots"].append(result)
         with run_tpm.backend(result, tpm) as control:
-            state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result, enrollment, control)
+            state, volume = boot(f"{case}-{name}", person, state, volume, env, *machine, result, enrollment,
+                                 control if person.tpm else None)
         result["tpm_failed_attempts"] = tpm_seed.snapshot(*swtpm, tpm)["lockout_counter"]
     if case == "goal" and [result["tpm_failed_attempts"] for result in report["boots"]] != [0, 1]:
         raise ValueError("the TPM did not count exactly the one wrong password")
