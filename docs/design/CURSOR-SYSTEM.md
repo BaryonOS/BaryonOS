@@ -123,6 +123,7 @@ The design is in [ADR-CURSOR-APP-ROLE-20261217](../decisions/ADR-CURSOR-APP-ROLE
 - no app-supplied bitmaps, hotspots, sizes or capabilities, and accessibility settings stay with the compositor;
 - the role is drawn only while its surface is the pointer recipient, and covers, overlays, chrome and compositor drags always get the compositor's role;
 - `busy` and `background-progress` stay compositor-owned;
+- the compositor's own roles are `grabbing` while a window is moved by its title bar, `text` over a text field of the shell, `background-progress` while a sign-in is checked (Restart and Shut down still work then), and `busy` while the desktop is prepared and over an app that took none of its waiting input for a second; everything else of the compositor is `default`. The pointer never changes over a key of the on-screen keyboard;
 - `hidden` is accepted on the wire but drawn as `default` while Keep pointer visible is enabled. Otherwise it applies only inside the recipient's body and never survives leaving the body, an overlay, a cover, the switcher, the lock screen, a focus change or the end of a capture;
 - the operation is an explicit peer-profile opt-in with request–reply back-pressure.
 

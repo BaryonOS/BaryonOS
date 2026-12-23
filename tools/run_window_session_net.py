@@ -214,6 +214,12 @@ NO_NIC_SETTLE_S = 10.0
 # product-link: the first lease, its withdrawal at the down edge, the re-lease after the up edge.
 PRODUCT_WITHDRAWN = dict(EXPECTED, IPV4=0, GATEWAY=0, PREFIX=0, WITHDRAWALS=1)
 PRODUCT_LINK = [EXPECTED, PRODUCT_WITHDRAWN, dict(EXPECTED, LEASES=2, WITHDRAWALS=1)]
+# What the display shows (`State` in window-session/src/network.rs): connected, no cable,
+# waiting for an address, connected.
+PRODUCT_LINK_SHOWN = [6, 4, 5, 6]
+NO_NIC_SHOWN, STOPPED_SHOWN = 3, 2
+def display_states(serial: bytes) -> list[int]:
+    return [int(state) for state in re.findall(rb"^NET:SHOWN:([0-9]{20})\r?$", serial, re.M)]
 # no-nic: no NIC at all, so the kernel's broker is offline and nothing is ever leased.
 NO_NIC = dict.fromkeys(EXPECTED, 0)
 # N02 address plan (network_slirp_oracle.arguments): lease .15, router .1.
@@ -642,6 +648,8 @@ def recovery_order(case: str, serial: bytes) -> None:
         raise ValueError(f"no lease followed by an ended service in {found}")
     if found[-1] != (NO_NIC if limit else EXPECTED):
         raise ValueError(f"last record {found[-1]}")
+    if limit and display_states(serial)[-1:] != [STOPPED_SHOWN]:
+        raise ValueError("the display does not name the service that stays off")
 
 
 def recovery_log(case: str, image: bytes, serial: bytes) -> list[dict]:
@@ -772,6 +780,10 @@ def evaluate_product(case: str, serial: bytes, link_control: dict | None = None,
             wanted = [timed_status(i) for i in range(attempts + 1)]
         if leased != wanted or ((timed or attempts > 2) and found[found.index(EXPECTED):] != wanted):
             raise ValueError(f"unexpected status sequence after lease ({len(leased)} records)")
+        if case == "product-link" and (shown := display_states(serial))[-4:] != PRODUCT_LINK_SHOWN:
+            raise ValueError(f"the display showed {shown}, expected {PRODUCT_LINK_SHOWN} at the end")
+        if case == BURST and display_states(serial)[-1:] != [STOPPED_SHOWN]:
+            raise ValueError("the display does not name the link that stays off")
         check_qmp("link", link_control, {"toggles": [bool(i % 2) for i in range(attempts)]})
         link_order(serial, attempts - int(case == BURST), exhausted=case == BURST, timed=timed)
     except (ValueError, KeyError, TypeError, IndexError) as error:
@@ -1014,6 +1026,9 @@ def run_shaped(timeout: int, bios_rom: Path, vga_rom: Path, parent_namespaces: l
             resumed(case, guest_dhcp(directory / "net.pcap"))
         except (ValueError, OSError, KeyError, IndexError) as problem:
             passed, error = False, report_error(problem, build=BUILD)
+    # Not in the shared verdict: the signed desktop and Projects runners stop on their own markers.
+    if passed and case == "no-nic" and (shown := display_states(serial))[-1:] != [NO_NIC_SHOWN]:
+        passed, error = False, f"the display does not name the missing adapter: {shown}"
     if boot["control_error"]:
         passed, error = False, boot["control_error"]
         report["control_error"] = boot["control_error"]
