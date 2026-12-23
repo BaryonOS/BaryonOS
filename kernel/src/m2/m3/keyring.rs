@@ -594,9 +594,12 @@ fn call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i64> {
             // and tears down the Key Service atomically. NET must not publish
             // a new ticket between that teardown and init's subsequent exit,
             // and nobody may keep the broker busy while LOCK waits for it.
-            // shortcut: NET gets no bytes while the session stays locked either,
-            // and its replacement waits (window_services.rs); give the final LOCK
-            // its own mark before a locked session needs NET.
+            // shortcut: this refuses every process and not only the one that LOCK
+            // ends, so NET gets no bytes while the session stays locked, and its
+            // replacement waits (window_services.rs). AUTH would never open the
+            // session again: an unlock needs random bytes, and they return only
+            // with the Key Service that follows the unlock. Limit the refusal to
+            // the processes that LOCK ends before AUTH gets its entropy object.
             #[cfg(feature = "keyring-lock-core")]
             if super::system::lock_asked() {
                 return Err(-8);

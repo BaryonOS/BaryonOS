@@ -210,6 +210,13 @@ and the ADR text exists.
   kernel refuses its replacement with -8 and counts no attempt; init asks again,
   and the replacement starts after the next Key Service. That replacement counts,
   so a lock can use one of the three attempts within ten minutes.
+  **Limit of this rule.** It refuses every process, not only the ones that LOCK
+  ends. The sign-in service has no entropy object today. When it gets one, each
+  unlock needs random bytes for its encrypted TPM session, and a sign-in service
+  that ended must be replaced while the session is locked. Under this rule neither
+  can happen: random bytes return only with a new Key Service, and that one starts
+  only after an unlock. The refusal and the wait must therefore cover only the
+  processes that LOCK ends before the sign-in service gets its entropy object.
 - **Repeatable** (23 December 2026; before that, a second LOCK returned -14).
   LOCK also succeeds while LOCKED, and after an instance that ended on its own
   in a profile that survives such an end. There is no instance to end then, but

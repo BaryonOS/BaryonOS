@@ -1978,9 +1978,12 @@ decision 2:
   the code -14 is no longer returned.
 - A queued message of the instance no longer refuses LOCK. The kernel discards
   it and overwrites its place in the queue.
-- The only retry reason (-8) is a busy entropy broker. That refusal has one
-  side effect: the broker refuses every new request of a process until a new
-  instance starts, so that no client can prolong the wait.
+- The only retry reason (-8) is a busy entropy broker. At present the first
+  LOCK call also makes the broker refuse every new request, of every process,
+  until a new instance starts, so that no client can prolong the wait. Limit:
+  this rule fits only while no process needs random bytes to end the locked
+  state. It must cover only the processes that LOCK ends before the sign-in
+  service gets an entropy object, because every unlock will need random bytes.
 - LOCKED ends when a new Key Service instance starts. A process launch never
   takes the slot of the Key Service.
 
