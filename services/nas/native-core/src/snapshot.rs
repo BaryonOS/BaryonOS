@@ -11,7 +11,7 @@ pub const SNAPSHOT_BYTES: usize = HEADER + NAMESPACES * NS_BYTES;
 
 pub(super) fn encode(state: &State, out: &mut [u8; SNAPSHOT_BYTES]) {
     out.fill(0);
-    out[..8].copy_from_slice(b"NOSNAS01");
+    out[..8].copy_from_slice(b"BOSNAS01");
     out[8..10].copy_from_slice(&1u16.to_le_bytes());
     out[16..24].copy_from_slice(&state.generation.to_le_bytes());
     out[24..56].copy_from_slice(&state.admin.0);
@@ -40,7 +40,7 @@ fn u64_at(bytes: &[u8], at: usize) -> u64 {
 }
 
 pub(super) fn decode(bytes: &[u8; SNAPSHOT_BYTES], state: &mut State) -> Result<(), Error> {
-    if &bytes[..8] != b"NOSNAS01"
+    if &bytes[..8] != b"BOSNAS01"
         || bytes[8..10] != 1u16.to_le_bytes()
         || bytes[10..16] != [0; 6]
         || bytes[56..HEADER] != [0; 8]

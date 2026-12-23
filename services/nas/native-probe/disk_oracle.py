@@ -51,18 +51,18 @@ def untouched_or_sealed(decoded: dict) -> bool:
 def principal(pid: int) -> bytes:
     if type(pid) is not int or not 0 < pid < 1 << 64:
         raise ValueError("invalid local probe PID")
-    return b"NOSPROC1" + pid.to_bytes(8, "little") + bytes(16)
+    return b"BOSPROC1" + pid.to_bytes(8, "little") + bytes(16)
 
 
 # P04 box 1: the stored administrator is the FIXTURE user of the manifest's
-# admin session (NOSUSER1 + user_id, no authentication claim); its PID is
+# admin session (BOSUSER1 + user_id, no authentication claim); its PID is
 # still checked as a local probe PID but no longer appears on disk.
 ADMIN_USER = 1
 
 
 def admin_principal(admin_pid: int) -> bytes:
     principal(admin_pid)
-    return b"NOSUSER1" + ADMIN_USER.to_bytes(8, "little") + bytes(16)
+    return b"BOSUSER1" + ADMIN_USER.to_bytes(8, "little") + bytes(16)
 
 
 def identities(admin_pid: int, guest_pid: int) -> tuple[bytes, bytes]:
@@ -85,7 +85,7 @@ def check_snapshot(snapshot: bytes, admin_pid: int, guest_pid: int) -> None:
     # Reconstruct both exact final tombstones, including all cleared bytes.
     # This is deliberately not a second general-purpose NAS schema decoder.
     expected = bytearray(SNAPSHOT_BYTES)
-    expected[:8] = b"NOSNAS01"
+    expected[:8] = b"BOSNAS01"
     struct.pack_into("<H", expected, 8, 1)
     struct.pack_into("<Q", expected, 16, CORE_GENERATION)
     expected[24:56] = admin
@@ -175,7 +175,7 @@ def interrupt_snapshot(namespace: bytes, admin_pid: int, guest_pid: int, *,
     if admin == guest or len(namespace) != 32 or namespace == bytes(32):
         raise ValueError("invalid interrupted-purge identity")
     expected = bytearray(SNAPSHOT_BYTES)
-    expected[:8] = b"NOSNAS01"
+    expected[:8] = b"BOSNAS01"
     struct.pack_into("<H", expected, 8, 1)
     struct.pack_into("<Q", expected, 16, generation)
     expected[24:56] = admin
@@ -269,7 +269,7 @@ def active_snapshot(namespace: bytes, admin: bytes, guest: bytes, *, generation:
     """Exact single-namespace Active snapshot (epoch 1, quota 128) whose
     object 0 holds `content` at `revision`; every other byte is cleared."""
     expected = bytearray(SNAPSHOT_BYTES)
-    expected[:8] = b"NOSNAS01"
+    expected[:8] = b"BOSNAS01"
     struct.pack_into("<H", expected, 8, 1)
     struct.pack_into("<Q", expected, 16, generation)
     expected[24:56] = admin
@@ -427,7 +427,7 @@ def check_invite_refusal_image(image: bytes, admin_pid: int, guest_pid: int) -> 
     if not INVITE_LIFETIME < expires < STAGE_TICK_LIMIT + INVITE_LIFETIME:
         raise ValueError("invite-refusal offer expiry outside the boot tick bounds")
     expected = bytearray(SNAPSHOT_BYTES)
-    expected[:8] = b"NOSNAS01"
+    expected[:8] = b"BOSNAS01"
     struct.pack_into("<H", expected, 8, 1)
     struct.pack_into("<Q", expected, 16, INVITE_REFUSAL_CORE_GENERATION)
     expected[24:56] = admin

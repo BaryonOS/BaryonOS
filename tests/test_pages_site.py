@@ -456,13 +456,13 @@ class LanguageTests(unittest.TestCase):
         self.messages("fr", {})
         cases = {
             "/docs/privacy/": ("English", [
-                '<a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true">✓ English</a>',
+                '<a href="/docs/privacy/" lang="en" hreflang="en" aria-current="true"><span aria-hidden="true">✓\u00a0</span>English</a>',
                 '<a href="/nl/docs/privacy/" lang="nl" hreflang="nl">Nederlands</a>',
                 '<a href="/de/" lang="de" hreflang="de">Deutsch</a>',
             ]),
             "/nl/docs/privacy/": ("Nederlands", [
                 '<a href="/docs/privacy/" lang="en" hreflang="en">English</a>',
-                '<a href="/nl/docs/privacy/" lang="nl" hreflang="nl" aria-current="true">✓ Nederlands</a>',
+                '<a href="/nl/docs/privacy/" lang="nl" hreflang="nl" aria-current="true"><span aria-hidden="true">✓\u00a0</span>Nederlands</a>',
                 '<a href="/de/" lang="de" hreflang="de">Deutsch</a>',
             ]),
         }

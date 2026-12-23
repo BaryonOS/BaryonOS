@@ -24,7 +24,7 @@ def settings(theme: int, motion: int, scale: int, contrast: int = 0, size: int =
 def record(generation: int, current: bytes, previous: bytes | None, *, schema: int = 3,
            patch: dict[int, int] | None = None) -> bytes:
     body = bytearray(64)
-    body[0:8] = b"NOSSET01"
+    body[0:8] = b"BOSSET01"
     body[8:12] = schema.to_bytes(4, "little")
     body[12] = 1 if previous is not None else 0
     body[16:24] = generation.to_bytes(8, "little")
@@ -123,7 +123,7 @@ class RecordOracle(unittest.TestCase):
         flipped = bytearray(record(1, A1, None))
         flipped[20] ^= 1
         self.assertEqual(rs.decode_record(bytes(flipped)), ("bad",))
-        self.assertEqual(rs.decode_record(b"NOSSET02" + record(1, A1, None)[8:]), ("bad",))
+        self.assertEqual(rs.decode_record(b"BOSSET02" + record(1, A1, None)[8:]), ("bad",))
         with self.assertRaises(ValueError):
             rs.decode_record(bytes(95))
 
