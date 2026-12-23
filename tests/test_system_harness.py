@@ -934,14 +934,16 @@ class S3LockStructure(unittest.TestCase):
     def test_kernel_binding_is_test_only_and_its_buffer_is_wiped(self):
         source = (KERNEL / "m3/keyring.rs").read_text()
         gate = '#[cfg(all(feature = "test-system-s3-reinit", feature = "native-system-lock"))]'
-        for item in ("const KERNEL_BINDING", "pub(super) fn kernel_request", "    if binding == KERNEL_BINDING {"):
+        for item in ("fn kernel_binding(", "pub(super) fn kernel_request", "    if binding.handle == 0 {"):
             before = source[:source.index(item)].rstrip().splitlines()[-1].strip()
             self.assertEqual(before, gate, item)
         deliver = source[source.index("pub(super) fn kernel_deliver"):]
         self.assertEqual(source[:source.index("pub(super) fn kernel_deliver")].rstrip().splitlines()[-2:],
                          [gate, "#[inline(never)]"])
-        self.assertIn("handle: 0,", source[source.index("const KERNEL_BINDING"):][:200])
-        self.assertEqual(source.count("KERNEL_BINDING"), 4)  # definition, live check, request, deliver
+        binding = source[source.index("fn kernel_binding("):]
+        self.assertIn("        handle: 0,\n        object_key: u64::MAX,\n", binding[:binding.index("\n}\n")])
+        self.assertEqual(source.count("kernel_binding("), 3)  # definition, request, deliver
+        self.assertEqual(source.count("binding.handle == 0"), 1)  # the live check above
         body = deliver[:deliver.index("\n}\n")]
         any_at, fill_at = body.index("let any = out.iter().any("), body.index("out.fill(0);")
         self.assertLess(any_at, fill_at)
