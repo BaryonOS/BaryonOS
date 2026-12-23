@@ -2527,6 +2527,306 @@
    "text": "Esporta mingħajr protezzjoni",
    "source": "61386ea2",
    "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Il-pjan tiegħek",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Ma jinkiteb xejn qabel ma taqbel.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Fejn",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Agħżel id-disk għal Baryon OS.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Id-disk li għażilt inbidel jew m'għadux hemm. Erġa' agħżel.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Ibdel",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Fejn?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Qed jiġu eżaminati d-disks f'dan l-apparat.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Ma nstab l-ebda disk.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Hemm wisq disks biex jintwerew. Neħħi xi wħud u erġa' ħares.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Jidher vojt",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "L-installazzjoni twaqqfet hawn qabel.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "L-ewwel jinqara d-disk kollu. Jekk ikun fih xi ħaġa, ma jinkiteb xejn.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Uża dan id-disk",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Magħżul",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Erġa' ħares",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Disks ta' qabel",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Aktar disks",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Qed jinstalla",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Ħalli l-apparat mixgħul u d-disk tal-installazzjoni f'postu.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Waqqaf",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Qed jieqaf. Stenna ftit.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Erġa' ara l-pjan",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Ma nkiteb xejn fuq dan id-disk.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS mhux komplut fuq dan id-disk.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Ma kien hemm l-ebda fajl tiegħek fuqu.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Mhux ċert x'hemm fuq dan id-disk issa. Irristartja biex terġa' tara.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Biex terġa' tipprova, irristartja bid-disk tal-installazzjoni f'postu.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Ir-ristartjar ma bediex. Erġa' pprova.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Mhux ċert jekk Baryon OS huwiex komplut fuq dan id-disk. Neħħi d-disk tal-installazzjoni u rristartja biex tara.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Baryon OS huwa installat",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Neħħi d-disk tal-installazzjoni. Imbagħad irristartja.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS qed jaħdem minn dan id-disk issa.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "Dan id-disk mhux vojt, jew parti minnu ma tistax tinqara. Ma jinkiteb xejn fuqu.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "Dan id-disk mhux qed jirrispondi. Ma jinkiteb xejn fuqu.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "Dan id-disk żgħir wisq. Meħtieġ:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Dan id-disk ma jistax jintgħaraf minn ieħor.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Qari tad-disk kollu",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Kitba tas-sistema",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Kontroll ta' dak li nkiteb",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Tħejjija tal-bidu",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Id-disk m'għadux l-istess",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Inbidel jew ġie sostitwit wara li qbilt.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Hemm xi ħaġa fuq dan id-disk",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "Dan instab meta nqara d-disk kollu.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Id-disk tal-installazzjoni ma jistax jinqara",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Parti minnu hija bil-ħsara jew tneħħa.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Id-disk f'dan l-apparat qed jagħti żbalji",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "Ma setax iżomm dak li nkiteb.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "Ta lura xi ħaġa differenti minn dak li nkiteb.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Waqqaft l-installazzjoni",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "L-installazzjoni ma bdietx",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "Is-sistema ma ħallietx kitba fuq dan id-disk.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "M'hemm l-ebda risposta",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Il-parti tas-sistema li tinstalla mhix tgħid x'qed tagħmel.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Installa fuq",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Erġa' installa fuq",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Lest",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Issa",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Għad irid isir",
+   "source": "45a3a0a1",
+   "status": "ai-verified"
   }
  }
 }

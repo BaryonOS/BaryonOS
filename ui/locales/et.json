@@ -2527,6 +2527,306 @@
    "text": "Ekspordi kaitseta",
    "source": "61386ea2",
    "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Sinu plaan",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Enne sinu nõusolekut ei kirjutata midagi.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Kuhu",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Vali ketas Baryon OS-i jaoks.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Sinu valitud ketas on muutunud või kadunud. Vali uuesti.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Muuda",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Kuhu?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Vaadatakse selle seadme kettaid.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Ketast ei leitud.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Kettaid on kuvamiseks liiga palju. Eemalda mõni ja vaata uuesti.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Paistab tühi",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "Paigaldamine on siin varem peatatud.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Kõigepealt loetakse kogu ketas läbi. Kui sellel on midagi, ei kirjutata midagi.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Kasuta seda ketast",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Valitud",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Vaata uuesti",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Eelmised kettad",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Veel kettaid",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Paigaldamine",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Jäta seade sisselülitatuks ja paigaldusketas selle sisse.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Peata",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Peatatakse. Palun oota.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Vaata plaani uuesti",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Sellele kettale ei kirjutatud midagi.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS ei ole sellel kettal täielik.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Sellel ei olnud ühtegi sinu faili.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Ei ole kindel, mis sellel kettal nüüd on. Taaskäivita, et uuesti vaadata.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Uuesti proovimiseks taaskäivita nii, et paigaldusketas on sees.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Taaskäivitamine ei alanud. Proovi uuesti.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Ei ole kindel, kas Baryon OS on sellel kettal täielik. Selle nägemiseks eemalda paigaldusketas ja taaskäivita.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Baryon OS on paigaldatud",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Eemalda paigaldusketas. Seejärel taaskäivita.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS töötab praegu sellelt kettalt.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "See ketas ei ole tühi või osa sellest ei ole loetav. Sellele ei kirjutata midagi.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "See ketas ei vasta. Sellele ei kirjutata midagi.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "See ketas on liiga väike. Vaja on:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Seda ketast ei saa teisest eristada.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Kogu ketta lugemine",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Süsteemi kirjutamine",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Kirjutatu kontrollimine",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Käivituse ettevalmistamine",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Ketas ei ole enam sama",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Seda muudeti või see vahetati välja pärast sinu nõusolekut.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Sellel kettal on midagi",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "See leiti kogu ketta lugemisel.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Paigaldusketast ei saa lugeda",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "Osa kettast on kahjustatud või ketas võeti välja.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Selle seadme kettal esineb vigu",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "See ei suutnud kirjutatut säilitada.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "See tagastas midagi muud, kui kirjutati.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Sa peatasid paigaldamise",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "Paigaldamine ei alanud",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "Süsteem ei lubanud sellele kettale kirjutada.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "Vastust ei ole",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Süsteemi osa, mis paigaldab, ei teata, mida see teeb.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Paigalda kettale",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Paigalda uuesti kettale",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Valmis",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Praegu",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Veel ees",
+   "source": "45a3a0a1",
+   "status": "ai-verified"
   }
  }
 }
