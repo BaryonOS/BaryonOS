@@ -33,7 +33,8 @@ CC = {"NV_UndefineSpace": 0x122, "HierarchyChangeAuth": 0x129, "NV_DefineSpace":
       "NV_Write": 0x137, "NV_Read": 0x14E, "NV_ReadPublic": 0x169, "PolicyCommandCode": 0x16C,
       "StartAuthSession": 0x176, "GetCapability": 0x17A, "PolicyPCR": 0x17F, "Clear": 0x126,
       "NV_Extend": 0x136, "DictionaryAttackParameters": 0x13A, "CreatePrimary": 0x131,
-      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182}
+      "NV_Increment": 0x134, "PolicySecret": 0x151, "PCR_Extend": 0x182,
+      "Shutdown": 0x145}
 # TPM_PT_PERMANENT and TPM_PT_LOCKOUT_COUNTER, as the loader reads them.
 PT_PERMANENT, PT_LOCKOUT_COUNTER = 0x200, 0x20E
 # TPM_RC_AUTH_FAIL on session 1: a wrong authValue on a DA-protected entity.
@@ -427,6 +428,8 @@ def server(binary, env, directory: Path):
             except OSError:
                 pass  # the caller's error is the one to report; the emulator is stopped below
             raise
+        # The stop of this tool is no power cut of the guest. Only a newer swtpm sends it itself.
+        tpm.ok("Shutdown", params=bytes(2))
         tpm.sock.close()
         shutdown(control)
         stopped = True

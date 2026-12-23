@@ -23,7 +23,10 @@ struct Start {
 impl Start {
     fn new() -> Self {
         let mut scene = Box::new(Scene::new(D.0, D.1, D.2, [1, 2]).unwrap());
+        // The order of `main`; init may never open the session of this start.
+        scene.shell.hold();
         scene.shell.connect_installer(D.1, D.2);
+        assert_eq!(scene.shell.page(), Page::Installer);
         let mut start = Self { scene, now: 1 };
         start.seen();
         start

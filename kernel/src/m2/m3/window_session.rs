@@ -1715,6 +1715,10 @@ pub(super) fn poll(s: &mut State) {
         );
         return;
     }
+    #[cfg(feature = "tpm-crb-core")]
+    if !super::tpm_fixture::stopped(s.ticks) {
+        return;
+    }
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
