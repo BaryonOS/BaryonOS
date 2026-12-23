@@ -644,6 +644,19 @@ cargo = ["crates/background-job-core/Cargo.toml", "crates/firmware-descriptor-co
 inputs = ["services/pdf-render/**"]
 evidence = []
 
+[[workflow.job]]
+# The ignored tests of drivers/nvme on emulated disks; no loader or kernel is built.
+id = "nvme-qemu"
+needs = ["select"]
+condition = "${{ needs.select.outputs.run-nvme-qemu == 'true' }}"
+name = "nvme-qemu"
+class = "rwa"
+activation = "automatic"
+timeout_minutes = 15
+cargo = ["drivers/nvme/Cargo.toml"]
+inputs = [".github/actions/setup-qemu/**", "tools/ci/emulators/**", "tools/ci/build_emulators.sh"]
+evidence = []
+
 [[workflow]]
 path = ".github/workflows/copilot-setup-steps.yml"
 owner = "ci-owner"
@@ -1655,23 +1668,6 @@ id = "bad-time-signature"
 check_name = "tls1-native (bad-time-signature)"
 matrix = { case = "bad-time-signature" }
 evidence = ["tls1-native-bad-time-signature-evidence"]
-
-[[workflow]]
-path = ".github/workflows/nvme-qemu.yml"
-owner = "ci-owner"
-granularity = "job"
-events = ["workflow_dispatch", "pull_request"]
-obligation = [{ cite = "docs/CI.md", anchor = "`nvme-qemu.yml` runs" }]
-trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = ["drivers/nvme/**.rs", "drivers/nvme/Cargo.toml", "crates/virtio-core/**", "rust-toolchain.toml", ".github/actions/setup-qemu/**", "tools/ci/emulators/**", ".github/workflows/nvme-qemu.yml"] }
-
-[[workflow.job]]
-# Emulated disks without a kernel, non-required; promotion is a separate CI decision.
-id = "nvme-qemu"
-name = "nvme-qemu"
-class = "advisory"
-activation = "automatic"
-timeout_minutes = 15
-evidence = []
 
 [[workflow]]
 path = ".github/workflows/pages-publish.yml"

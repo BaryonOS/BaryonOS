@@ -96,7 +96,7 @@ cargo +1.100.0 test --locked -p nvme-driver --test qemu -- --ignored
 The first command runs the driver against a model of a controller, with faults, random
 requests and power cuts. The second needs `qemu-system-x86_64` (or the program in
 `NVME_TEST_QEMU`) and drives its emulated NVMe disk with synthetic images; in CI that
-is `nvme-qemu.yml`. Neither shows behaviour in the kernel or on a physical disk.
+is the job `nvme-qemu` of `component-leaves.yml`. Neither shows behaviour in the kernel or on a physical disk.
 
 ## Sources
 

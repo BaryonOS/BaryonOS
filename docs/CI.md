@@ -79,10 +79,9 @@ included without registration. `X86_ONLY` in `tools/check_arm64_portable.py` nam
 that still contain x86 code; the check fails when a listed library compiles, so the list only
 becomes shorter.
 
-`nvme-qemu.yml` runs the tests of `drivers/nvme` against the NVMe controller of QEMU when a pull
-request changes the driver, `crates/virtio-core`, the toolchain or the pinned emulators. It builds
-no kernel and is advisory, so a failure does not stop the merge queue; the owner of the pull
-request repairs it before queueing. A pass is no evidence for a physical disk.
+The job `nvme-qemu` in `component-leaves.yml` runs the tests of `drivers/nvme` against the NVMe
+controller of QEMU when a change can affect the driver. It builds no kernel. A failure stops the
+merge. A pass is no evidence for the kernel or a physical disk.
 
 `ci.yml` deliberately has no path filters. The existing main and release
 rules require `host-quality` and `qemu-smoke`; skipping an entire workflow

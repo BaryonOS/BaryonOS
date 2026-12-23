@@ -4808,7 +4808,7 @@ class CiImpactShadowTests(unittest.TestCase):
 
     def test_phase4_select_jobs_render_the_base_plan_and_gate_their_workflow(self):
         """Phase 4 (#494): a select job per selected workflow; no gate needs merge-hold."""
-        cases = {"component-leaves": ["component-quality"], "app-management-quality": ["app-package-quality"],
+        cases = {"component-leaves": ["component-quality", "nvme-qemu"], "app-management-quality": ["app-package-quality"],
                  "net-tls-quality": ["net-tls-quality"]}
         host_checkout = next(step for step in self.ci["jobs"]["host-quality"]["steps"]
                              if step.get("uses", "").startswith("actions/checkout@"))

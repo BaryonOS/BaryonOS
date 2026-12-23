@@ -43,7 +43,6 @@ on:
       - Native xHCI DMA and USB HID transport
       - Network broker quality
       - Network TLS adapter quality
-      - NVMe driver on emulated disks
       - Resource pressure acceptance
       - Security alert summary
       - Storage resilience acceptance
