@@ -3653,6 +3653,11 @@ fn submit(
     op: Operation,
     input: Option<&[u8]>,
 ) -> Result<u64, i64> {
+    // Also for a request that does not come from `device_call`.
+    #[cfg(feature = "test-system-s3")]
+    if device_lost() {
+        return Err(-14);
+    }
     let r = runtime();
     // O13 L1b: from here a device-side refusal of a WRITE or FLUSH latches
     // (latch_operation ignores READ); the lane's own transient -8 does not.
