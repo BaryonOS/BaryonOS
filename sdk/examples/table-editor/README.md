@@ -213,7 +213,7 @@ menu, then F10 and raw exit 33.
 
 This test slot has no document, so `tools/build.py` passes `--sample` to
 `build.py`: only that build has the built-in table, labelled
-`SAMPLE TABLE - NOT SAVED`. Every other build starts empty.
+`Sample table`, `Not saved after restart.`. Every other build starts empty.
 
 **Not done in this step:** the wiring of the right in init and the kernel
 (see below), so no native run opens a file yet; persisted column kinds,
