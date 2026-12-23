@@ -3468,12 +3468,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         c.text(x + 72 * s, p.y + 6 * s, self.detail(), small, pal.muted);
         // Up to the end of the field; beyond it the wallpaper can be bright.
         let room = 312 * scale;
-        // The largest of three sizes that fits; a longer name ends in an ellipsis.
+        // The largest size that fits; a longer name ends in an ellipsis.
         let name = [38, 28]
             .map(|pixels| Font::name(pixels * scale))
             .into_iter()
             .find(|font| font.measure(self.heading()) <= room)
-            .unwrap_or(Font::name(22 * scale));
+            .unwrap_or(Font::new(Size::Title, Weight::Semibold, scale == 2));
         entry_label(
             c,
             x + 72 * s,
@@ -4731,7 +4731,8 @@ mod profile_input_tests {
             let panel = shell.panel(800 * scale, 500 * scale, scale);
             let room = shell.notice_bounds(panel, scale).width;
             assert_eq!(room, shell.line_bounds(0, panel, scale).width);
-            assert!(Font::name(22 * scale).measure(UI.local_profile) <= 312 * scale);
+            let title = Font::new(Size::Title, Weight::Semibold, scale == 2);
+            assert!(title.measure(UI.local_profile) <= 312 * scale);
             for text in [
                 UI.wrong_password,
                 UI.enter_password,
