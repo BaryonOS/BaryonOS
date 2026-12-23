@@ -2,14 +2,14 @@
 //!
 //! Every message has one length and one spelling: `decode` refuses an unknown
 //! value, a byte that should be zero, and a list that cannot be complete.
-//! No message gives a right. `Install` only names the disk; the kernel compares
-//! that identity itself before anything may be written.
+//! No message gives a right. `Install` only names the disk; the kernel must
+//! compare that identity itself before anything may be written.
 use crate::{
     Classification, DiskEntry, DiskIdentity, Failure, Left, Progress, Stage, Stopped, MAX_IDENTITY,
 };
 
 pub const LEN: usize = 128;
-/// The largest list of disks. A service that finds more sends no list.
+/// The largest list of disks. A service that finds more sends `TooMany`.
 pub const MAX_DISKS: u8 = 32;
 
 /// What a disk is called on the screen.
@@ -21,14 +21,17 @@ pub struct Name {
 impl Name {
     pub const MAX: usize = 24;
 
-    /// `None` for an empty or long name, one with a control character, or one that
-    /// ends in a number: that place is for the number of disks with one name.
+    /// `None` for an empty or long name, or one that can look like another name:
+    /// with a character outside visible ASCII or a space too many. Also for one
+    /// that ends in a bracket: the screen puts a number in brackets behind the
+    /// name when two disks have the same one.
     pub fn new(name: &str) -> Option<Self> {
         if name.trim() != name
             || name.is_empty()
             || name.len() > Self::MAX
-            || name.chars().any(char::is_control)
-            || name.ends_with(char::is_numeric)
+            || name.contains(|c: char| c != ' ' && !c.is_ascii_graphic())
+            || name.split(' ').any(str::is_empty)
+            || name.ends_with(')')
         {
             return None;
         }
@@ -78,7 +81,10 @@ pub enum Message {
     Refused,
     /// Service to screen: there is no disk; the number of the list.
     NoDrives(u32),
+    /// Service to screen: there are more than `MAX_DISKS`; the number of the list.
+    TooMany(u32),
     Drive(Place, Drive),
+    /// `total` is never 0, and `done` is never more.
     Working(Progress),
     Stopped(Stopped),
     Complete,
@@ -195,6 +201,10 @@ impl Message {
                 out.put(&[8, why, left]);
             }
             Self::Complete => out.put(&[9]),
+            Self::TooMany(list) => {
+                out.put(&[10]);
+                out.put(&list.to_le_bytes());
+            }
         }
         out.bytes
     }
@@ -280,8 +290,12 @@ impl Message {
                 },
             }),
             9 => Self::Complete,
+            10 => Self::TooMany(read.u32()?),
             _ => return None,
         };
+        if matches!(message, Self::Working(p) if p.total == 0 || p.done > p.total) {
+            return None;
+        }
         // One spelling: the length, the unused bytes and every flag.
         (message.encode() == bytes).then_some(message)
     }
@@ -315,6 +329,7 @@ mod tests {
             Message::Install(DiskIdentity::new(&[0]).unwrap()),
             Message::Refused,
             Message::NoDrives(u32::MAX),
+            Message::TooMany(u32::MAX),
             Message::Complete,
             drive(None),
         ];
@@ -412,10 +427,41 @@ mod tests {
     }
 
     #[test]
-    fn a_name_is_short_and_has_no_control_characters() {
-        for bad in ["", "  ", " a", "a\nb", "\u{7f}", "Drive 2", &"x".repeat(25)] {
+    fn progress_is_a_part_of_something() {
+        for (done, total, valid) in [(0, 0, false), (5, 0, false), (9, 3, false), (3, 3, true)] {
+            let message = Message::Working(Progress {
+                stage: Stage::Write,
+                done,
+                total,
+            });
+            assert_eq!(Message::decode(&message.encode()).is_some(), valid);
+        }
+    }
+
+    #[test]
+    fn a_name_is_short_and_shows_all_its_characters() {
+        for bad in [
+            "",
+            "  ",
+            " a",
+            "a\nb",
+            "\u{7f}",
+            "Drive (2)",
+            "Disk 2 ",
+            " Disk",
+            "Disk  2",
+            "Диск",
+            "é",
+            "Disk 2\u{200b}",
+            "a\u{202e}b",
+            "a\u{2028}b",
+            "\u{3164}",
+            &"x".repeat(25),
+        ] {
             assert!(Name::new(bad).is_none(), "{bad:?}");
         }
-        assert_eq!(Name::new("Schijf één").unwrap().as_str(), "Schijf één");
+        for good in ["Disk 2", "Vendor SSD 980", "A-1_b.c/d"] {
+            assert_eq!(Name::new(good).unwrap().as_str(), good);
+        }
     }
 }
