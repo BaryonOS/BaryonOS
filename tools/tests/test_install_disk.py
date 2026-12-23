@@ -9,6 +9,7 @@ import zlib
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import hw_inventory_image as esp
 import install_disk as disk
+import volume_disk
 
 SIZE = 256 * 1024 * 1024
 TOTAL = SIZE // 512
@@ -112,7 +113,9 @@ class InstallDiskTests(unittest.TestCase):
             ("firmware volume", {2048 * 512 + 82: b"X"}, "FAT32"),
             ("first byte of the store", {133120 * 512: b"X"}, "not the one of the medium"),
             ("last byte of the store", {(133120 + disk.STORE_SECTORS) * 512 - 1: b"X"}, "not the one of the medium"),
-            ("data volume in use", {(331776 + 4) * 512 - 1: b"X"}, "in use"),
+            ("data volume in use", {331776 * 512: b"X"}, "in use"),
+            ("old volume", {(331776 + 4) * 512: b"X"}, "in use"),
+            ("end of an old volume", {(331776 + 4 + volume_disk.VOLUME_SECTORS_V5) * 512 - 1: b"X"}, "in use"),
         ):
             with self.subTest(name):
                 self.refused(changes, reason)

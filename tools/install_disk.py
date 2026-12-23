@@ -15,6 +15,7 @@ import uuid
 import zlib
 
 import hw_inventory_image as esp
+import volume_disk
 from update_disk import SECTOR, STORE_SECTORS
 
 # Issue #1623. The type of the data volume is the permission to format it.
@@ -86,7 +87,9 @@ def check(path: Path, store: bytes) -> dict:
             raise ValueError("no FAT32 firmware volume")
         if _read(file, held[0], STORE_SECTORS) != store:
             raise ValueError("the store is not the one of the medium")
-        if any(_read(file, data[0], 4)):
+        # The first four sectors stay zero in a used volume, so they prove nothing. The volume service
+        # opens what it finds behind them: without a cleared area an old volume returns.
+        if any(_read(file, data[0], 4 + volume_disk.VOLUME_SECTORS_V5)):
             raise ValueError("the data volume is in use")
     return dict(firmware=firmware, store=held, data=data)
 
