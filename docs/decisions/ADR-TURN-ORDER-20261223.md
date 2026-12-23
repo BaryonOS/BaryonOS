@@ -31,26 +31,26 @@ Work on the desktop is a chain of short steps. A key goes from the input source 
   3. So for each time that another process counts as computing, except the first, V does so as well. Each time stands for one tick of used time, and what remains in a sum stays below one and a half ticks.
 - A tick that comes late, after a kernel call, costs more. When a call runs past the tick by 10% of a tick, a model that visits every state gives V 0.90 of an equal share with 2 processes and 0.87 with 3. At 25% it gives 0.75, 0.69 and 0.66 with 2, 3 and 4 processes. Searches with up to 16 processes found 0.87 and 0.66. The argument above gives a lower bound of 0.81 and 0.60 for any number of processes. The model does not contain the limit on time of rule 3. That limit only lets a computing process go earlier, so it does not lower these figures.
 - The sum of a process stays with its slot. A new process in that slot takes it over, so starting processes again and again gains nothing.
-- The time between a tick and the next process belongs to no process. A stop of the computer below, or ticks that come in a row, therefore change no sum. Idle time in the middle of a tick does not shorten that tick, so the time that leaves a sum stays the whole tick.
+- The time between a tick and the next process belongs to no process. A stop of the computer below, or ticks that come in a row, therefore change no sum. Idle time in the middle of a tick, after a process ran in it, does not shorten that tick, so the time that leaves a sum stays the whole tick. When no process ran yet, the tick is measured from the first one. The kernel cannot reach that case in the middle of a tick today, because only the clock ends idle time; an interrupt of a device that also does so needs that start first.
 
 The choice is in `crates/kernel-core/src/turns.rs`, without hardware access: the kernel passes the time in. Only ratios of measured times matter, so the speed of the counter does not.
 
 ## Measured
 
-Host times from the key to the complete new picture, in QEMU with KVM, while the host also did other work. Two images with the same sources, except for this decision, ran in turn: three starts each, with three measurements of each action. The table gives the median of these nine. The image with this decision has one difference with the current text: idle time in the middle of a tick still shortened that tick (last item under "What follows from the rules").
+Host times from the key to the complete new picture, in QEMU with KVM, while the host also did other work. Two images with the same sources, except for this decision, ran in turn; both contain the services that sleep without work (#1668). The table gives the median of nine measurements with an app in a loop and of twelve without load.
 
 | Action | File browser in a loop, before | File browser in a loop, now | No load, before | No load, now |
 |---|---|---|---|---|
-| Digit in the calculator | 6.7 s | 0.29 s | 0.06 s | 0.07 s |
-| Ten digits, one every 80 ms | 8.9 s | 0.98 s | 0.81 s | 0.81 s |
-| Open the history panel | 10.5 s | 1.4 s | 0.41 s | 0.53 s |
-| Close the history panel | 10.4 s | 1.3 s | 0.46 s | 0.55 s |
+| Digit in the calculator | 6.7 s | 0.26 s | 0.05 s | 0.07 s |
+| Ten digits, one every 80 ms | 8.9 s | 0.99 s | 0.81 s | 0.81 s |
+| Open the history panel | 10.5 s | 1.4 s | 0.37 s | 0.37 s |
+| Close the history panel | 10.4 s | 1.5 s | 0.37 s | 0.36 s |
 
-Without load, the history panel is about 0.1 s slower than before. All ten digits arrived in every measurement.
+All ten digits arrived in every measurement.
 
 The limit on time costs up to 0.4 s with an app in a loop. An earlier comparison, on images in which the services did not sleep yet, gave 0.34 s without that limit and 0.51 s with it for a digit, and 1.2 s and 1.6 s to open the panel.
 
-The limit is there for slow computers. The table gives the time of the first start with a blank disk, from power on until the keys are stored. The three images ran at the same time under software emulation and shared two processors of the host; the values are medians of eight rounds.
+The limit is there for slow computers. The table gives the time of the first start with a blank disk, from power on until the keys are stored. The three images ran at the same time under software emulation and shared two processors of the host; the values are medians of eight rounds. This table is older than the first one: its images do not count ticks that arrive during idle time as whole ticks and contain no sleeping services.
 
 | Order | First start |
 |---|---|

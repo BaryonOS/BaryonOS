@@ -5,5 +5,5 @@
   "branch": "claude/turn-rule",
   "task": "Kernel (#530): a process that waits for others goes before one that computes, so that one app in a loop does not slow down the whole desktop (ADR-TURN-ORDER-20261223)",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The choice of the next process on the single-CPU scheduler is a separate, tested part of kernel-core. With the file browser in a loop, a digit in the calculator is complete after 0.3 s instead of 6.7 s. On a slowed-down machine the first start takes 25.7 s instead of 22.5 s. The evidence is from QEMU only and gives no baseline; no criterion is complete because of it."
+  "summary": "49/100 unchanged. The choice of the next process on the single-CPU scheduler is a separate, tested part of kernel-core. With the file browser in a loop, a digit in the calculator is complete after 0.3 s instead of 6.7 s. On a slowed-down machine the first start of an earlier version took 25.7 s instead of 22.5 s. The evidence is from QEMU only and gives no baseline; no criterion is complete because of it."
 }
