@@ -482,8 +482,10 @@ impl Service {
             self.admission_checked = true;
             return Ok(false);
         }
-        let mounted =
-            table::recover_or_unclaimed(disk, &mut self.table, sectors).and_then(|recovered| {
+        self.cache.valid = false;
+        let buffer = &mut self.cache.bytes;
+        let mounted = table::recover_or_unclaimed(disk, &mut self.table, sectors, buffer).and_then(
+            |recovered| {
                 let initialized = match recovered {
                     table::Recovered::Mounted(initialized) => initialized,
                     table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
@@ -504,7 +506,8 @@ impl Service {
                     }
                 }
                 Ok(Some(initialized))
-            });
+            },
+        );
         match mounted {
             Ok(found) => {
                 // Unclaimed: no flush happened above, and none may follow.
