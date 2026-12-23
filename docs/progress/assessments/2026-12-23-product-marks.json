@@ -5,5 +5,5 @@
   "branch": "claude/product-marks",
   "task": "Remove the earlier product name from storage, message and record marks, part one",
   "previous_score": 49,
-  "summary": "Score unchanged at 49. Eight-byte marks, two message tags, the NAS envelope context and one firmware path now carry the present product name in writers and readers together; literal tests pin the marks. Volumes and stores of earlier development builds are not recognised."
+  "summary": "Score unchanged at 49. Eight-byte marks, two message tags, the NAS envelope context and one firmware path now carry the present product name in writers and readers together; literal tests pin the trial, floor, enrolment, seed, checkpoint, replay, manifest and envelope marks. Volumes and stores of earlier development builds are not recognised."
 }
