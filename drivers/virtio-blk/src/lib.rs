@@ -12,6 +12,8 @@ use core::{
 };
 use virtio_core::{descriptor_plan, parse_capabilities, validate_descriptors, QUEUE_SIZE};
 pub use virtio_core::{Bar, Completion, DmaPool, Error, Regions};
+/// VIRTIO_BLK_F_BLK_SIZE
+const BLOCK_SIZE: u64 = 1 << 6;
 const RAM_END: u64 = 256 * 1024 * 1024;
 /// Closed set of fixed PCI functions this driver may touch.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -20,12 +22,15 @@ pub enum Function {
     Primary,
     /// QEMU 00:06.0, the test-only second (archive) disk of the volume fixture.
     Archive,
+    /// The disk that the system started from, by the slot in the loader's record.
+    Boot(u8),
 }
 impl Function {
     const fn bdf(self) -> u32 {
         match self {
             Function::Primary => 5 << 11,
             Function::Archive => 6 << 11,
+            Function::Boot(slot) => (slot as u32) << 8,
         }
     }
     /// PCI device << 3 | function on bus 0, as the loader records a disk.
@@ -300,6 +305,8 @@ pub struct Negotiated {
     pub queue_max: u16,
     /// queue_notify_off of queue 0.
     pub notify_offset: u16,
+    /// Logical block size, 512 when the device does not name one.
+    pub block_size: u32,
     /// Capacity in 512-byte sectors.
     pub capacity: u64,
 }
@@ -398,6 +405,7 @@ impl Device {
                 queue_max: 0,
                 notify_offset: 0,
                 capacity: 0,
+                block_size: 512,
             },
         };
         // SAFETY: All addresses come from validated supervisor UC BAR mappings.
@@ -414,6 +422,10 @@ impl Device {
             let high = read32(common + 4);
             let mut offered = u64::from(low) | (u64::from(high) << 32);
             result.negotiated.offered = offered;
+            // A driver may read this field before it accepts the features.
+            if offered & BLOCK_SIZE != 0 && info.regions.device.length >= 24 {
+                result.negotiated.block_size = read32(device + 20);
+            }
             if no_flush {
                 offered &= !(1 << 9);
             }
@@ -687,7 +699,7 @@ impl Device {
                 status,
             )?;
             if outcome == Completion::Success && !self.operation.is_mutating() {
-                let length = self.operation.sectors() as usize * 512;
+                let length = self.operation.transfer() as usize;
                 let data = data.get_mut(..length).ok_or(Error::Range)?;
                 for (i, byte) in data.iter_mut().enumerate() {
                     *byte = read8(self.pool.bounce + i as u64);
@@ -962,10 +974,11 @@ mod tests {
     #[test]
     fn only_two_fixed_functions_are_reachable() {
         // Exhaustive match: adding a variant fails to compile here.
-        for f in [Function::Primary, Function::Archive] {
+        for f in [Function::Primary, Function::Archive, Function::Boot(9 << 3)] {
             match f {
                 Function::Primary => assert_eq!(f.bdf(), 5 << 11),
                 Function::Archive => assert_eq!(f.bdf(), 6 << 11),
+                Function::Boot(slot) => assert_eq!(f.bdf(), u32::from(slot) << 8),
             }
             assert_eq!(f.bdf() & !(0x1f << 11), 0, "bus 0, function 0 only");
             assert_eq!(u32::from(f.slot()) << 8, f.bdf());

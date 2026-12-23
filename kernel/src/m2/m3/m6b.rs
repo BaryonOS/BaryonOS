@@ -268,14 +268,14 @@ fn err(e: virtio_core::Error) -> i64 {
 }
 fn operation_index(op: Operation) -> usize {
     match op {
-        Operation::Read { .. } => 0,
+        Operation::Read { .. } | Operation::Identity => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 2,
     }
 }
 fn required(op: Operation) -> u64 {
     match op {
-        Operation::Read { .. } => BLOCK_READ,
+        Operation::Read { .. } | Operation::Identity => BLOCK_READ,
         Operation::Write { .. } => BLOCK_WRITE,
         Operation::Flush => BLOCK_FLUSH,
     }
@@ -1646,7 +1646,7 @@ fn marker() -> &'static [u8] {
 /// whether the guest observed it over time or jumped past the deadline.
 fn timeout_diagnostic(r: &Runtime, request: &Request, now: u64) {
     serial::write(match request.operation {
-        Operation::Read { .. } => b"M6B:TIMEOUT:OP:READ\n".as_slice(),
+        Operation::Read { .. } | Operation::Identity => b"M6B:TIMEOUT:OP:READ\n".as_slice(),
         Operation::Write { .. } => b"M6B:TIMEOUT:OP:WRITE\n",
         Operation::Flush => b"M6B:TIMEOUT:OP:FLUSH\n",
     });

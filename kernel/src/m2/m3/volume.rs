@@ -478,7 +478,7 @@ mod latch_test {
         INJECTED[operation_index(op)].fetch_add(1, Relaxed);
         let count = latched(&r.lanes[1].policy);
         match op {
-            Operation::Read { .. } => {
+            Operation::Read { .. } | Operation::Identity => {
                 return print_number(b"VOLUME:LATCH:READ_ERROR_LATCHED:", count)
             }
             Operation::Flush => return print_number(b"VOLUME:LATCH:FLUSH_ERROR_LATCHED:", count),
@@ -1428,7 +1428,7 @@ mod dest_test {
             return;
         }
         let (index, nibble) = match op {
-            Operation::Read { .. } => (0, None),
+            Operation::Read { .. } | Operation::Identity => (0, None),
             Operation::Write { sector, .. } => (
                 1,
                 write_nibble(sector.wrapping_sub(dest_scope::FIRST_SECTOR)),
@@ -3286,14 +3286,14 @@ fn err(e: virtio_core::Error) -> i64 {
 }
 fn operation_index(op: Operation) -> usize {
     match op {
-        Operation::Read { .. } => 0,
+        Operation::Read { .. } | Operation::Identity => 0,
         Operation::Write { .. } => 1,
         Operation::Flush => 2,
     }
 }
 fn required(op: Operation) -> u64 {
     match op {
-        Operation::Read { .. } => BLOCK_READ,
+        Operation::Read { .. } | Operation::Identity => BLOCK_READ,
         Operation::Write { .. } => BLOCK_WRITE,
         Operation::Flush => BLOCK_FLUSH,
     }

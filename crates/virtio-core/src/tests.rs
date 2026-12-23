@@ -1049,3 +1049,39 @@ fn whole_sector_requests_stay_inside_the_page_the_device_and_the_latch() {
     });
     assert!(p.write_latched(10) && p.write_latched(15) && !p.write_latched(20));
 }
+
+#[test]
+fn the_identity_request_reads_twenty_bytes_and_changes_nothing() {
+    let op = Operation::Identity;
+    let pool = DmaPool {
+        descriptors: 0x10_0000,
+        available: 0x10_1000,
+        used: 0x10_2000,
+        request: 0x10_3000,
+        bounce: 0x10_4000,
+    };
+    assert!(!op.is_mutating());
+    let chain = descriptor_plan_for(op, pool, 0x20_0000).unwrap();
+    assert_eq!((chain.count, chain.entries[1].length), (3, 20));
+    assert_eq!(chain.entries[1].flags, NEXT | WRITE);
+    assert_eq!(
+        header_for(op),
+        [8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    );
+    let done = |length| validate_used_for(op, 0, 0, 1, 0, length, 0);
+    assert_eq!(done(21), Ok(Completion::Success));
+    assert_eq!(
+        (done(20), done(22)),
+        (Err(Error::Protocol), Err(Error::Protocol))
+    );
+    let mut p = Policy::new();
+    p.reset_completed(true).unwrap();
+    p.register_latch(0, 5).unwrap();
+    let owner = Binding {
+        pid: 1,
+        object_key: 1 << 32,
+    };
+    assert_eq!(p.prepare(owner, op, 100, 0, 1).unwrap().length, 20);
+    p.latch_operation(op);
+    assert!(!p.write_latched(0));
+}
