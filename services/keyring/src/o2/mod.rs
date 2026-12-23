@@ -47,7 +47,8 @@ pub enum O2Error {
     NoSet,
     /// Refused with no state change: the freeze of ADR item 6, or an item-4
     /// step whose precondition on the approvals and the counter does not hold
-    /// (a pending transition must complete or be abandoned first).
+    /// (a pending transition must complete or be abandoned first). Only
+    /// `raise_counter` can have done a part of its increments.
     Busy,
     /// A side that a newer release stored; nothing decoded. It can be the only
     /// complete set, so AUTH never overwrites or deletes a side on this error.
