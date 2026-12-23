@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Ρυθμίσεις · Σκούρο",
-   "source": "74795198",
+   "text": "Θέμα · Σκούρο",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Ρυθμίσεις · Ανοιχτό",
-   "source": "a3530f13",
+   "text": "Θέμα · Ανοιχτό",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Ρυθμίσεις · Υψηλή αντίθεση",
-   "source": "6d012bb4",
+   "text": "Θέμα · Υψηλή αντίθεση",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Αυτές οι ρυθμίσεις δεν είναι διαθέσιμες.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Δεν διατηρείται μετά την επανεκκίνηση.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

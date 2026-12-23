@@ -1200,13 +1200,13 @@
    "text": "About BaryonOS"
   },
   "dark": {
-   "text": "Settings · Dark"
+   "text": "Theme · Dark"
   },
   "light": {
-   "text": "Settings · Light"
+   "text": "Theme · Light"
   },
   "contrast": {
-   "text": "Settings · High contrast"
+   "text": "Theme · High contrast"
   },
   "reduce_on": {
    "text": "Reduce motion · On"
@@ -1330,10 +1330,6 @@
   },
   "no_settings": {
    "text": "These settings are unavailable."
-  },
-  "unsaved": {
-   "text": "Not saved after restart.",
-   "critical": true
   },
   "no_results": {
    "text": "No settings found."

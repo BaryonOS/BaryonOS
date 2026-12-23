@@ -11,10 +11,10 @@ presence does not make a language available in Baryon OS.
 | Item | State |
 |---|---|
 | English | Source, `en.json`; the first language of every built image |
-| Dutch | `nl.json`, 591 of 591 messages. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
+| Dutch | `nl.json`, 590 of 590 messages. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
 | Language choice by the user | English and Dutch, in Settings under Time and language; see `docs/implementation/DESKTOP-SHELL.md` |
-| The other 22 official languages of the European Union | 591 of 591 messages each; no image contains them |
-| Checks so far | Every text of these 23 languages has status `ai-verified`; the 127 critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
+| The other 22 official languages of the European Union | 590 of 590 messages each; no image contains them |
+| Checks so far | Every text of these 23 languages has status `ai-verified`; the 126 critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a

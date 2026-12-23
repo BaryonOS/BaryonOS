@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Nastavení · Tmavý",
-   "source": "74795198",
+   "text": "Motiv · Tmavý",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Nastavení · Světlý",
-   "source": "a3530f13",
+   "text": "Motiv · Světlý",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Nastavení · Vysoký kontrast",
-   "source": "6d012bb4",
+   "text": "Motiv · Vysoký kontrast",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Toto nastavení není k dispozici.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Po restartu se nezachová.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

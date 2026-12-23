@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Setări · Întunecat",
-   "source": "74795198",
+   "text": "Temă · Întunecată",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Setări · Luminos",
-   "source": "a3530f13",
+   "text": "Temă · Luminoasă",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Setări · Contrast ridicat",
-   "source": "6d012bb4",
+   "text": "Temă · Contrast ridicat",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Aceste setări sunt indisponibile.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Nu se păstrează după repornire.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

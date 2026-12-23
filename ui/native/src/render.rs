@@ -160,6 +160,16 @@ impl Layout {
             height: 208,
         };
         let modal_button = (modal.width - 2 * d::PANEL_INSET - d::BUTTON_GAP) / 2;
+        // The short text always fits; the full one is drawn where there is room for it.
+        let recent = Font::new(
+            Size::Body,
+            Weight::Semibold,
+            viewport.scale() == Scale::Percent200,
+        )
+        .measure(UI.fs_recent_short)
+        .div_ceil(viewport.scale().factor())
+            + 16;
+        let recent = recent.max(if width >= 560 { 168 } else { 104 });
         let panel = Rect {
             x: 16,
             y: 16,
@@ -334,9 +344,9 @@ impl Layout {
                 height: d::DIALOG_BUTTON_HEIGHT,
             },
             recently_deleted: Rect {
-                x: width - d::PAD - if width >= 560 { 168 } else { 104 },
+                x: width - d::PAD - recent,
                 y: height - if compact { 36 } else { 60 } - d::BUTTON_HEIGHT,
-                width: if width >= 560 { 168 } else { 104 },
+                width: recent,
                 height: d::BUTTON_HEIGHT,
             },
             width,

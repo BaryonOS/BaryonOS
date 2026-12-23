@@ -380,9 +380,9 @@ catalog! {
     find_settings: "Search settings", "Zoek in Instellingen";
     about: "About Baryon OS", "Over Baryon OS";
     about_alias: "About BaryonOS", "Over BaryonOS";
-    dark: "Settings · Dark", "Instellingen · Donker";
-    light: "Settings · Light", "Instellingen · Licht";
-    contrast: "Settings · High contrast", "Instellingen · Hoog contrast";
+    dark: "Theme · Dark", "Thema · Donker";
+    light: "Theme · Light", "Thema · Licht";
+    contrast: "Theme · High contrast", "Thema · Hoog contrast";
     reduce_on: "Reduce motion · On", "Beweging verminderen · Aan";
     reduce: "Reduce motion · Off", "Beweging verminderen · Uit";
     pointer_standard: "Pointer size · Standard", "Aanwijzergrootte · Standaard";
@@ -423,7 +423,6 @@ catalog! {
     no_access: "Access information is unavailable.", "Toegangsgegevens zijn nu niet beschikbaar.";
     identity: "Baryon OS · Orbital v2 · Native Rust", "Baryon OS · Orbital v2 · Native Rust";
     no_settings: "These settings are unavailable.", "Deze instellingen zijn nu niet beschikbaar.";
-    unsaved: "Not saved after restart.", "Niet opgeslagen na opnieuw opstarten.";
     no_results: "No settings found.", "Geen instellingen gevonden.";
     language: "Language · English", "Taal · Nederlands";
     input: "Keyboard and mouse", "Toetsenbord en muis";

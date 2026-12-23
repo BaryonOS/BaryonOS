@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Socruithe · Dorcha",
-   "source": "74795198",
+   "text": "Téama · Dorcha",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Socruithe · Geal",
-   "source": "a3530f13",
+   "text": "Téama · Geal",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Socruithe · Ardchodarsnacht",
-   "source": "6d012bb4",
+   "text": "Téama · Ardchodarsnacht",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Níl na socruithe seo ar fáil.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Ní choinnítear tar éis atosaithe.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

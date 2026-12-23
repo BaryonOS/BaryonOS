@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Asetukset · Tumma",
-   "source": "74795198",
+   "text": "Teema · Tumma",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Asetukset · Vaalea",
-   "source": "a3530f13",
+   "text": "Teema · Vaalea",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Asetukset · Suuri kontrasti",
-   "source": "6d012bb4",
+   "text": "Teema · Suuri kontrasti",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Nämä asetukset eivät ole käytettävissä.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Ei säily uudelleenkäynnistyksen jälkeen.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

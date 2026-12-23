@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Einstellungen · Dunkel",
-   "source": "74795198",
+   "text": "Design · Dunkel",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Einstellungen · Hell",
-   "source": "a3530f13",
+   "text": "Design · Hell",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Einstellungen · Hoher Kontrast",
-   "source": "6d012bb4",
+   "text": "Design · Hoher Kontrast",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Diese Einstellungen sind nicht verfügbar.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Nach einem Neustart nicht gespeichert.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

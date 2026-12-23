@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "8a1bb88b137c5d0eb042914b76ff71c183520181",
+  "assessment_basis": "parent_commit",
+  "branch": "feat/long-labels",
+  "task": "Name the state on the theme button in 24 languages and let the Recently deleted button grow with its text",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The theme button in Settings names the choice and its state, such as \"Theme · Dark\", in English and 23 translations. The button for recently deleted files takes the width of its text. One unused text is removed. Host tests of the graphics, native interface and window session packages pass; no image was built or run natively for this change."
+}

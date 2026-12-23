@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Nuostatos · Tamsi",
-   "source": "74795198",
+   "text": "Tema · Tamsi",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Nuostatos · Šviesi",
-   "source": "a3530f13",
+   "text": "Tema · Šviesi",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Nuostatos · Didelis kontrastas",
-   "source": "6d012bb4",
+   "text": "Tema · Didelis kontrastas",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Šios nuostatos nepasiekiamos.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Paleidus iš naujo neišlieka.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

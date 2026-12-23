@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Настройки · Тъмен",
-   "source": "74795198",
+   "text": "Тема · Тъмна",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Настройки · Светъл",
-   "source": "a3530f13",
+   "text": "Тема · Светла",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Настройки · Висок контраст",
-   "source": "6d012bb4",
+   "text": "Тема · Висок контраст",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Тези настройки не са налични.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Не се запазва след рестартиране.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {

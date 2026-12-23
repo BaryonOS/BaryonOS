@@ -1849,18 +1849,18 @@
    "status": "ai-verified"
   },
   "dark": {
-   "text": "Impostazioni · Scuro",
-   "source": "74795198",
+   "text": "Tema · Scuro",
+   "source": "1b982ddc",
    "status": "ai-verified"
   },
   "light": {
-   "text": "Impostazioni · Chiaro",
-   "source": "a3530f13",
+   "text": "Tema · Chiaro",
+   "source": "ecb37dbc",
    "status": "ai-verified"
   },
   "contrast": {
-   "text": "Impostazioni · Contrasto elevato",
-   "source": "6d012bb4",
+   "text": "Tema · Contrasto elevato",
+   "source": "b017ac11",
    "status": "ai-verified"
   },
   "reduce_on": {
@@ -2061,11 +2061,6 @@
   "no_settings": {
    "text": "Queste impostazioni non sono disponibili.",
    "source": "e79d3234",
-   "status": "ai-verified"
-  },
-  "unsaved": {
-   "text": "Non salvato dopo il riavvio.",
-   "source": "341361fd",
    "status": "ai-verified"
   },
   "no_results": {
