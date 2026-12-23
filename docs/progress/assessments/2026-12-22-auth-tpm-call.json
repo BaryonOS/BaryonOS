@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "bfb0ed355eba6c0b00b2b83dcd1db908b2429bc5",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/auth-tpm-call",
+  "task": "Give the sign-in service its TPM operations through one system call",
+  "previous_score": 49,
+  "summary": "System call 0x94 runs nine fixed TPM operations for the sign-in service only. Enrolment, unlock and five refusals passed in QEMU against a disposable software TPM in a test profile. The product has no caller yet and no right to enrol. No criterion is accepted and the score stays 49."
+}
