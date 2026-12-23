@@ -7,9 +7,36 @@ use nieuw_os_table_editor::{
     render::{self, Frame},
     Error, Table,
 };
-use std::time::Instant;
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::Cell,
+};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use PhysicalKey::*;
+
+thread_local! {
+    /// How many allocations this thread may still make; no limit if none.
+    static LEFT: Cell<Option<usize>> = const { Cell::new(None) };
+}
+struct Limited;
+#[global_allocator]
+static LIMITED: Limited = Limited;
+// SAFETY: every block comes from `System` and returns to it.
+unsafe impl GlobalAlloc for Limited {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        match LEFT.get() {
+            Some(0) => return core::ptr::null_mut(),
+            Some(left) => LEFT.set(Some(left - 1)),
+            None => {}
+        }
+        // SAFETY: the caller keeps the contract of `alloc`.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        // SAFETY: the caller keeps the contract of `dealloc`.
+        unsafe { System.dealloc(block, layout) }
+    }
+}
 
 const SIZE: (u32, u32) = (320, 484);
 /// Glyphs in a cell, and in the line above the grid at `SIZE`.
@@ -590,19 +617,33 @@ fn cells_of_256_bytes_stay_inside_their_place_at_both_scales() {
 
 #[test]
 fn moving_the_cursor_does_not_calculate_again() {
-    // Every cell adds a whole column: the most work that one sheet can hold.
-    let row = format!("1{}\n", ",=SUM(A$1:A$256)".repeat(15));
-    let mut editor = document(&row.repeat(256));
+    const CSV: &str = "N,Sum\n1,=SUM(A2:A3)\n2,=B2*2\n";
+    let pixels = |frame: Frame| -> Vec<u32> {
+        (0..SIZE.0 * SIZE.1)
+            .map(|at| frame.pixel(at % SIZE.0, at / SIZE.0))
+            .collect()
+    };
+    // Room for the copy of the results that a frame keeps, not for a calculation.
+    let limited = |editor: &Editor| {
+        LEFT.set(Some(1));
+        let frame = frame(editor);
+        LEFT.set(None);
+        pixels(frame)
+    };
+    let mut editor = document(CSV);
     keys(&mut editor, &[Down]);
-    let start = Instant::now();
-    assert_eq!(cell(&editor, 1, 1), number("255"));
-    let first = start.elapsed();
-    let start = Instant::now();
-    for key in [Down, Right, F2, Left, X, Escape, Up].repeat(3) {
-        keys(&mut editor, &[key]);
-        drop(frame(&editor));
+    let first = pixels(frame(&editor));
+    assert_eq!(limited(&editor), first);
+    let moves = [Down, Right, F2, Left, X, Escape, Up];
+    for count in 1..=moves.len() {
+        keys(&mut editor, &moves[count - 1..count]);
+        let mut fresh = document(CSV);
+        keys(&mut fresh, &[Down]);
+        keys(&mut fresh, &moves[..count]);
+        assert!(limited(&editor) == pixels(frame(&fresh)), "{count}");
     }
-    let moved = start.elapsed();
-    println!("first {first:?}, 21 frames later {moved:?}");
-    assert!(moved < first, "{moved:?} {first:?}");
+    // The limit does stop a calculation.
+    keys(&mut editor, &[Digit7, Enter]);
+    limited(&editor);
+    assert!(line(&editor).contains(UI.sheets_out_of_memory()));
 }
