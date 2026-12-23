@@ -1,0 +1,537 @@
+//! What the person can do, without any drawing.
+use install_plan::{plan, Classification, Confirmation, DiskEntry, Refusal};
+use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
+
+/// Drives that the inventory can show.
+pub const MAX_DRIVES: usize = 16;
+
+/// One drive of the inventory.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Drive {
+    pub name: Name,
+    pub capacity_sectors: u64,
+    /// `None` while the drive is still being read.
+    pub entry: Option<DiskEntry>,
+    /// The installer itself started from this drive.
+    pub medium: bool,
+}
+
+/// A short name for a person, such as "Internal drive". Never an identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Name {
+    len: u8,
+    bytes: [u8; Self::MAX],
+}
+impl Name {
+    /// So that the longest name fits on the start button of the smallest screen.
+    pub const MAX: usize = 24;
+    /// `None` for an empty or long name, or one with a control character.
+    pub fn new(name: &str) -> Option<Self> {
+        if name.trim().is_empty() || name.len() > Self::MAX || name.chars().any(char::is_control) {
+            return None;
+        }
+        let mut bytes = [0; Self::MAX];
+        bytes[..name.len()].copy_from_slice(name.as_bytes());
+        Some(Self {
+            len: name.len() as u8,
+            bytes,
+        })
+    }
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.bytes[..usize::from(self.len)]).unwrap_or_default()
+    }
+}
+
+/// Why a drive cannot be chosen. Such a drive has no control at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    Reading,
+    Medium,
+    NotEmpty,
+    Unreadable,
+    TooSmall,
+    /// Another drive has the same identity.
+    Twice,
+}
+impl Drive {
+    fn refusal(&self) -> Option<Why> {
+        if self.medium {
+            return Some(Why::Medium);
+        }
+        let Some(entry) = self.entry else {
+            return Some(Why::Reading);
+        };
+        match plan(&[entry], &entry.identity)?.action() {
+            install_plan::Action::FormatBlank => None,
+            install_plan::Action::Refuse(Refusal::TooSmall) => Some(Why::TooSmall),
+            install_plan::Action::Refuse(Refusal::NotBlank)
+                if entry.classification == Classification::Unknown =>
+            {
+                Some(Why::Unreadable)
+            }
+            install_plan::Action::Refuse(Refusal::NotBlank) => Some(Why::NotEmpty),
+        }
+    }
+}
+
+/// The parts of the work, in their order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    Compare,
+    Write,
+    Verify,
+    Space,
+    Start,
+}
+impl Part {
+    pub const ALL: [Self; 5] = [
+        Self::Compare,
+        Self::Write,
+        Self::Verify,
+        Self::Space,
+        Self::Start,
+    ];
+}
+/// Why the work ended before it was complete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    DriveChanged,
+    MediumUnreadable,
+    DriveErrors,
+    Interrupted,
+    Person,
+}
+/// What the writer says about the work. The screen adds nothing to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Report {
+    /// `done` of `total` sectors of this part; `total` 0 when it has no amount.
+    Working {
+        part: Part,
+        done: u64,
+        total: u64,
+    },
+    /// `unchanged`: nothing was written to the drive. `resumable`: the writer
+    /// can go on with the same work.
+    Stopped {
+        reason: Reason,
+        unchanged: bool,
+        resumable: bool,
+    },
+    Complete,
+}
+
+/// What the caller has to do now.
+#[derive(Debug)]
+pub enum Request {
+    /// Read the inventory again and pass it to [`Installer::set_drives`].
+    Look,
+    /// The person agreed to exactly this plan. Compare the drive again first.
+    Install(Confirmation),
+    Stop,
+    Resume,
+    Restart,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    Plan,
+    Where,
+    Working {
+        part: Part,
+        done: u64,
+        total: u64,
+    },
+    Stopped {
+        reason: Reason,
+        unchanged: bool,
+        resumable: bool,
+    },
+    Complete,
+}
+/// Something the person can activate. What cannot be done now is not there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Control {
+    ChooseDrive,
+    Install,
+    /// Index in [`Installer::drives`].
+    Drive(usize),
+    Look,
+    Earlier,
+    Later,
+    Back,
+    Stop,
+    Resume,
+    ToPlan,
+    Restart,
+}
+
+pub struct Installer {
+    drives: [Option<Drive>; MAX_DRIVES],
+    /// The inventory was read at least once.
+    looked: bool,
+    /// More drives than fit in the inventory.
+    more: bool,
+    chosen: Option<DiskEntry>,
+    /// The chosen drive changed or went away since the choice.
+    lost: bool,
+    screen: Screen,
+    /// The person asked to stop; the writer has not answered yet.
+    stopping: bool,
+    /// First drive on the screen, and how many fit. The drawing sets the last.
+    first: usize,
+    fits: usize,
+    focus: Option<Control>,
+    pressed: Option<Control>,
+    generation: u64,
+}
+impl Default for Installer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+impl Installer {
+    pub const fn new() -> Self {
+        Self {
+            drives: [None; MAX_DRIVES],
+            looked: false,
+            more: false,
+            chosen: None,
+            lost: false,
+            screen: Screen::Plan,
+            stopping: false,
+            first: 0,
+            fits: 1,
+            focus: None,
+            pressed: None,
+            generation: 1,
+        }
+    }
+    pub fn screen(&self) -> Screen {
+        self.screen
+    }
+    pub fn looked(&self) -> bool {
+        self.looked
+    }
+    /// Drives that did not fit in the inventory; the screen says so.
+    pub fn more(&self) -> bool {
+        self.more
+    }
+    pub fn lost(&self) -> bool {
+        self.lost
+    }
+    pub fn stopping(&self) -> bool {
+        self.stopping
+    }
+    pub fn focus(&self) -> Option<Control> {
+        self.focus
+    }
+    pub fn pressed(&self) -> Option<Control> {
+        self.pressed
+    }
+    /// Changes with everything that is visible.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub fn drives(&self) -> impl Iterator<Item = &Drive> {
+        self.drives.iter().flatten()
+    }
+    /// The drives on this page, with their index.
+    pub fn page(&self) -> impl Iterator<Item = (usize, &Drive)> {
+        self.drives().enumerate().skip(self.first).take(self.fits)
+    }
+    /// Why the drive at `index` has no button; `None` when it has one.
+    pub fn refusal(&self, index: usize) -> Option<Why> {
+        let drive = self.drives().nth(index)?;
+        drive.refusal().or_else(|| {
+            let identity = drive.entry?.identity;
+            let same = |other: &&Drive| other.entry.is_some_and(|e| e.identity == identity);
+            (self.drives().filter(same).count() > 1).then_some(Why::Twice)
+        })
+    }
+    pub fn chosen(&self) -> Option<(usize, &Drive)> {
+        let entry = self.chosen?;
+        self.drives()
+            .enumerate()
+            .find(|(_, drive)| drive.entry == Some(entry))
+    }
+    /// The number behind the name when several drives have the same one.
+    pub fn number(&self, index: usize) -> Option<usize> {
+        let name = self.drives().nth(index)?.name;
+        let same = |(_, drive): &(usize, &Drive)| drive.name == name;
+        (self.drives().enumerate().filter(same).count() > 1)
+            .then(|| 1 + self.drives().enumerate().take(index).filter(same).count())
+    }
+
+    /// Replace the inventory. A choice stays only while the same drive, with
+    /// the same size and content, is there exactly once.
+    pub fn set_drives(&mut self, drives: &[Drive]) {
+        self.drives = core::array::from_fn(|index| drives.get(index).copied());
+        self.more = drives.len() > MAX_DRIVES;
+        self.looked = true;
+        let index = self.chosen().map(|(index, _)| index);
+        if self.chosen.is_some() && index.is_none_or(|index| self.refusal(index).is_some()) {
+            self.chosen = None;
+            self.lost = true;
+        }
+        self.first = 0;
+        self.changed();
+    }
+    /// How many drives one page can show.
+    pub fn set_fits(&mut self, fits: usize) {
+        if self.fits != fits.max(1) {
+            self.fits = fits.max(1);
+            self.first = self.first / self.fits * self.fits;
+            self.changed();
+        }
+    }
+    /// What the writer says now. Before the work it can only say that an
+    /// earlier installation was interrupted.
+    pub fn report(&mut self, report: Report) {
+        let working = matches!(self.screen, Screen::Working { .. });
+        let found = matches!(self.screen, Screen::Plan | Screen::Where)
+            && matches!(report, Report::Stopped { .. });
+        if !working && !found {
+            return;
+        }
+        let next = match report {
+            Report::Working { part, done, total } => Screen::Working {
+                part,
+                done: done.min(total),
+                total,
+            },
+            Report::Stopped {
+                reason,
+                unchanged,
+                resumable,
+            } => Screen::Stopped {
+                reason,
+                unchanged,
+                resumable,
+            },
+            Report::Complete => Screen::Complete,
+        };
+        if next != self.screen {
+            let ended = !matches!(next, Screen::Working { .. });
+            self.screen = next;
+            if ended {
+                self.chosen = None;
+                self.focus = None;
+                self.stopping = false;
+            }
+            self.changed();
+        }
+    }
+
+    /// The controls of this screen, in the order of Tab.
+    pub fn controls(&self, mut each: impl FnMut(Control)) {
+        match self.screen {
+            Screen::Plan => {
+                each(Control::ChooseDrive);
+                if self.chosen().is_some() {
+                    each(Control::Install);
+                }
+            }
+            Screen::Where => {
+                for (index, drive) in self.page() {
+                    if drive.entry.is_some() && self.refusal(index).is_none() {
+                        each(Control::Drive(index));
+                    }
+                }
+                if self.first > 0 {
+                    each(Control::Earlier);
+                }
+                if self.first + self.fits < self.drives().count() {
+                    each(Control::Later);
+                }
+                each(Control::Look);
+                each(Control::Back);
+            }
+            Screen::Working { .. } => {
+                if !self.stopping {
+                    each(Control::Stop);
+                }
+            }
+            Screen::Stopped { resumable, .. } => {
+                if resumable {
+                    each(Control::Resume);
+                }
+                each(Control::ToPlan);
+            }
+            Screen::Complete => each(Control::Restart),
+        }
+    }
+    pub fn has(&self, control: Control) -> bool {
+        let mut found = false;
+        self.controls(|each| found |= each == control);
+        found
+    }
+    fn changed(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.focus = self.focus.filter(|control| self.has(*control));
+        self.pressed = self.pressed.filter(|control| self.has(*control));
+    }
+    fn open(&mut self, screen: Screen, focus: Option<Control>) {
+        self.screen = screen;
+        self.focus = focus;
+        self.pressed = None;
+        self.changed();
+    }
+    fn step(&mut self, back: bool) {
+        let (mut first, mut last, mut before, mut after) = (None, None, None, None);
+        let focus = self.focus;
+        self.controls(|control| {
+            first = first.or(Some(control));
+            if last.is_some() && last == focus {
+                after = Some(control);
+            }
+            if focus == Some(control) {
+                before = last;
+            }
+            last = Some(control);
+        });
+        self.focus = if back {
+            before.or(last)
+        } else {
+            after.or(first)
+        };
+        self.generation = self.generation.wrapping_add(1);
+    }
+
+    pub fn key(&mut self, event: KeyboardEvent) -> Option<Request> {
+        if event.modifiers.control() || event.modifiers.alt() || event.modifiers.super_key() {
+            return None;
+        }
+        match (event.key, event.action) {
+            (PhysicalKey::Tab, KeyAction::Press | KeyAction::Repeat) => {
+                self.step(event.modifiers.shift());
+                None
+            }
+            (PhysicalKey::Down | PhysicalKey::Right, KeyAction::Press | KeyAction::Repeat) => {
+                self.step(false);
+                None
+            }
+            (PhysicalKey::Up | PhysicalKey::Left, KeyAction::Press | KeyAction::Repeat) => {
+                self.step(true);
+                None
+            }
+            // A held key never agrees to anything: no repeat here.
+            (PhysicalKey::Enter | PhysicalKey::Space, KeyAction::Press) => {
+                self.focus.and_then(|control| self.activate(control))
+            }
+            (PhysicalKey::Escape, KeyAction::Press) if self.screen == Screen::Where => {
+                self.activate(Control::Back)
+            }
+            _ => None,
+        }
+    }
+    /// The pointer is over `control`. An action needs a press and a release on
+    /// the same control.
+    pub fn pointer(&mut self, control: Option<Control>, down: bool, up: bool) -> Option<Request> {
+        let control = control.filter(|control| self.has(*control));
+        if down {
+            self.pressed = control;
+            self.focus = control.or(self.focus);
+            self.generation = self.generation.wrapping_add(1);
+        }
+        if !up {
+            return None;
+        }
+        let pressed = self.pressed.take()?;
+        self.generation = self.generation.wrapping_add(1);
+        (control == Some(pressed))
+            .then(|| self.activate(pressed))
+            .flatten()
+    }
+    /// The window lost the input: a press that began here ends here.
+    pub fn cancel(&mut self) {
+        if self.pressed.take().is_some() {
+            self.generation = self.generation.wrapping_add(1);
+        }
+    }
+
+    pub fn activate(&mut self, control: Control) -> Option<Request> {
+        if !self.has(control) {
+            return None;
+        }
+        match control {
+            Control::ChooseDrive => {
+                self.lost = false;
+                let index = self.chosen().map_or(0, |(index, _)| index);
+                self.first = index / self.fits * self.fits;
+                self.open(Screen::Where, None);
+                self.focus = self.chosen().map(|(index, _)| Control::Drive(index));
+                (!self.looked).then_some(Request::Look)
+            }
+            Control::Drive(index) => {
+                let entry = self.drives().nth(index).and_then(|drive| drive.entry);
+                self.chosen = entry;
+                // Not on Install: pressing Enter twice must not agree as well.
+                self.open(Screen::Plan, Some(Control::ChooseDrive));
+                None
+            }
+            Control::Install => {
+                // Planned against everything that is there, so that a drive that
+                // is there twice never gets consent.
+                let mut entries = [self.chosen?; MAX_DRIVES];
+                let mut count = 0;
+                for entry in self.drives().filter_map(|drive| drive.entry) {
+                    entries[count] = entry;
+                    count += 1;
+                }
+                let consent = plan(&entries[..count], &self.chosen?.identity)?.confirm()?;
+                self.open(
+                    Screen::Working {
+                        part: Part::Compare,
+                        done: 0,
+                        total: 0,
+                    },
+                    None,
+                );
+                Some(Request::Install(consent))
+            }
+            Control::Look => {
+                self.looked = false;
+                self.drives = [None; MAX_DRIVES];
+                self.changed();
+                Some(Request::Look)
+            }
+            Control::Earlier | Control::Later => {
+                self.first = if control == Control::Later {
+                    self.first + self.fits
+                } else {
+                    self.first.saturating_sub(self.fits)
+                };
+                self.changed();
+                None
+            }
+            Control::Back => {
+                self.open(Screen::Plan, Some(Control::ChooseDrive));
+                None
+            }
+            Control::Stop => {
+                self.stopping = true;
+                self.changed();
+                Some(Request::Stop)
+            }
+            Control::Resume => {
+                self.open(
+                    Screen::Working {
+                        part: Part::Compare,
+                        done: 0,
+                        total: 0,
+                    },
+                    None,
+                );
+                Some(Request::Resume)
+            }
+            Control::ToPlan => {
+                // The drives are not what they were: look again.
+                self.looked = false;
+                self.drives = [None; MAX_DRIVES];
+                self.open(Screen::Plan, Some(Control::ChooseDrive));
+                Some(Request::Look)
+            }
+            Control::Restart => Some(Request::Restart),
+        }
+    }
+}
