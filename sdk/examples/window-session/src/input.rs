@@ -46,7 +46,7 @@ struct Extra {
     language: [u8; 2],
 }
 
-const CAPACITY: usize = 16;
+pub const CAPACITY: usize = 16;
 #[derive(Clone, Copy)]
 struct Item {
     sequence: u64,

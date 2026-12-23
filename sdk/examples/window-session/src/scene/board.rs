@@ -46,4 +46,10 @@ impl Scene {
             queues[self.focused].push_tap(key, shift);
         }
     }
+    /// A held key waits for the app, or it would go on after the finger is gone.
+    pub fn repeat_into_front(&self, key: PhysicalKey, queues: &mut [Queue]) {
+        if !queues[self.focused].has_pending() {
+            self.type_into_front(key, false, queues);
+        }
+    }
 }

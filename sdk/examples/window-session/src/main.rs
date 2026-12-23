@@ -1039,7 +1039,7 @@ fn run() -> ! {
             if scene.shell.blocks_apps() {
                 damage.mark(scene.shell.panel(scene.width, scene.height, scene.scale));
             } else {
-                scene.type_into_front(PhysicalKey::Backspace, false, queues);
+                scene.repeat_into_front(PhysicalKey::Backspace, queues);
             }
         }
         let mut changed = false;

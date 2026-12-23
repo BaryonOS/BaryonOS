@@ -508,8 +508,9 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// The held Backspace has erased already, so its release erases nothing.
     repeated: bool,
     /// The last press was on this letter of this private board. Until the person
-    /// points elsewhere the position of the pointer would tell which one.
-    on_letter: Option<(Rect, Rect)>,
+    /// points elsewhere the position of the pointer would tell which one. The last
+    /// part is `true` for a board that types in an app.
+    on_letter: Option<(Rect, Rect, bool)>,
     notice: TextBuf<NOTICE>,
     /// When the warning about lost changes became visible.
     warned: Option<u64>,
@@ -3471,7 +3472,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                             || board.is_for_app() && key.physical().is_some())
                             && r.contains(x as i32, y as i32)
                     })
-                    .map(|(_, letter)| (letter, board.bounds()));
+                    .map(|(_, letter)| (letter, board.bounds(), board.is_for_app()));
             }
             // The board lay over these. A tap that was meant for one of its keys
             // must not stop the computer when the board just went away.
@@ -3624,11 +3625,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// For every mouse event, before anything handles it. `true` when the person
     /// starts to point at something else: a press next to the letter, or a place
     /// where the board was not. How far that is from the letter stays private.
+    /// After typing in an app, any press counts once the board is gone.
     pub(crate) fn pointed(&mut self, x: u32, y: u32, press: bool) -> bool {
+        let gone = self.keyboard.is_none();
         self.on_letter
-            .take_if(|(letter, board)| {
+            .take_if(|(letter, board, app)| {
                 let area = if press { letter } else { board };
-                !area.contains(x as i32, y as i32)
+                press && gone && *app || !area.contains(x as i32, y as i32)
             })
             .is_some()
     }
@@ -3701,6 +3704,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
         }
         self.front = front;
+    }
+    /// Whether a press on a key goes on. Its end belongs to the board, wherever it is.
+    pub(crate) fn holds_a_key(&self) -> bool {
+        self.pressed_key.is_some()
     }
     pub(crate) fn front(&self) -> Option<usize> {
         self.front

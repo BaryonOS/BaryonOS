@@ -8,7 +8,7 @@ use nieuw_os_surface_protocol::RESIZE_EPOCH;
 use nieuw_os_window_session::{
     apps::MAX_APPS,
     clipboard::Broker,
-    input::Queue,
+    input::{Queue, CAPACITY},
     keyboard::{Key, Keyboard},
     scene::{sem1, AckDecision, Damage, Scene, MAX_PIXELS},
     shell::{Command, Page},
@@ -277,16 +277,31 @@ fn a_key_is_whole_or_does_not_exist() {
     desk.open();
     let front = desk.scene.focused;
     let a = desk.cap(Key::Text('a'));
-    // The app reads nothing: 16 places, of which one is already taken.
+    // The app reads nothing, and one place is already taken.
     desk.queues[front].push(Event::PointerLeave).unwrap();
-    for _ in 0..20 {
+    for _ in 0..CAPACITY {
         desk.tap(a);
     }
     let keys = desk.keys(front);
-    assert_eq!(keys, whole(PhysicalKey::A, false).repeat(7));
+    assert_eq!(keys, whole(PhysicalKey::A, false).repeat(CAPACITY / 2 - 1));
     // It can go on afterwards.
     desk.tap(a);
     assert_eq!(desk.keys(front), whole(PhysicalKey::A, false));
+}
+
+#[test]
+fn a_held_backspace_does_not_pile_up_in_a_busy_app() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    let front = desk.scene.focused;
+    for _ in 0..2 {
+        for _ in 0..CAPACITY {
+            desk.scene
+                .repeat_into_front(PhysicalKey::Backspace, &mut desk.queues);
+        }
+        // One, and the next one only after the app has taken it.
+        assert_eq!(desk.keys(front), whole(PhysicalKey::Backspace, false));
+    }
 }
 
 #[test]
@@ -430,6 +445,33 @@ fn a_held_backspace_ends_with_the_board() {
         desk.pointer(at, false);
         assert!(!repeats(&mut desk), "{key:?} with the button up");
     }
+}
+
+#[test]
+fn a_held_backspace_ends_when_the_pointer_jumps_to_the_header() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    let at = desk.cap(Key::Backspace);
+    desk.pointer(at, true);
+    assert!(!desk.scene.shell.repeat_backspace(1));
+    let notice = desk.scene.clipboard_notice_bounds();
+    desk.pointer(notice, true);
+    desk.pointer(notice, false);
+    assert!(!(2..5000).any(|t| desk.scene.shell.repeat_backspace(t)));
+}
+
+#[test]
+fn a_click_where_a_key_was_works_after_the_board_closed() {
+    let mut desk = Desk::new(SIZES[1]);
+    desk.open();
+    let front = desk.scene.focused;
+    let at = desk.cap(Key::Text('t'));
+    desk.tap(at);
+    desk.physical(PhysicalKey::A, Default::default());
+    assert!(desk.board().is_none());
+    desk.heard.clear();
+    desk.tap(at);
+    assert_eq!(desk.heard, [front, front]);
 }
 
 #[test]

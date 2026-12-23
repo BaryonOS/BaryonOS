@@ -309,11 +309,14 @@ taskbar opens the board over the taskbar, for that app. Without one it opens Sea
 - The board has the 95 characters, Backspace, Left, Right and Enter. It has no Super,
   Alt, Control, Tab or Escape, so it cannot give a system key to an app.
 - A press on the board does not change which app is in front, and no app hears the
-  pointer over it, nor the rest of a press that began on it. When another app comes to the front while a key is pressed, the
-  release types nothing. The board closes under a lock, a sign-in, a question, a menu
+  pointer over it, nor the rest of a press that began on it. When another app comes
+  to the front while a key is pressed, the release types nothing. The board closes under a lock, a sign-in, a question, a menu
   or the window switcher, and when no app is in front.
 - When the queue of the app has no room for the press and the release together, the
-  whole key is lost. A key never stays down.
+  whole key is lost. A key never stays down. A held Backspace waits until the app has
+  taken the last one, so it does not go on after the finger is gone.
+- Limits: only the main button counts. When the app refuses to become smaller, its
+  window stays partly under the board until the board opens again.
 - The serial log gets no pointer position and no buttons, and the whole board is drawn
   again for every key, so neither tells which key was pressed. The app itself learns
   the key, as it does from a physical keyboard.
