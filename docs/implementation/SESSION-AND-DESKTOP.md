@@ -178,9 +178,11 @@ or changed.
 
 ## Native integration by the integrator
 
-`native-system-session-preview` is an explicit opt-in VM profile. The kernel
-sets only startup word 648=1; no new capability or cryptography. The native app
-activates the shell over its existing synthetic app domain. The first five-step
+The opt-in VM profile `native-system-session-preview` was removed in issue #1650. The
+window session has its own lock and sign-in pages. The text below describes the evidence
+of 2 November 2026. In that profile the kernel set only startup word 648=1, without a new
+capability or cryptography, and the native app activated the shell over its existing
+synthetic app domain. The first five-step
 trial on 7648a8f passed: all pixels in the app area (16,48,768,536) matched the
 bound host renderer. The expanded final trial also checks personal test input,
 rejection and erasure before explicit guest sign-in. Evidence and definitive

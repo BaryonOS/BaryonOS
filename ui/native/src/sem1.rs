@@ -69,7 +69,7 @@ pub fn id(id: SemanticId) -> u32 {
         S::UseStored => tag(44, 0),
         S::HistoryPreview => tag(30, 0),
         S::Status => tag(31, 0),
-        #[cfg(any(not(target_os = "none"), feature = "session-preview"))]
+        #[cfg(not(target_os = "none"))]
         S::Desktop(target) => tag(32, target as u32),
         // shortcut: the low 24 bits of the volume object slot; slots are far
         // below 2^24 today. A collision is refused as a duplicate id (fail
