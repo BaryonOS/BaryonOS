@@ -96,8 +96,6 @@ fn bad_pointers() -> bool {
         && native::auth_tpm_collect(Op::Pcrs as u64, &mut reply) == Ok(Ok(()))
 }
 
-// The entry section, which holds the caller, must fit in one page.
-#[inline(never)]
 fn rest() {
     let start = native::monotonic_ticks().unwrap_or(0);
     while native::monotonic_ticks().is_ok_and(|now| now.wrapping_sub(start) < REST) {
@@ -105,6 +103,8 @@ fn rest() {
     }
 }
 
+// The entry section, which holds the caller, must fit in one page.
+#[inline(never)]
 pub fn run() {
     let mut drbg = Drbg::from_entropy(b"public TEST entropy, never a product seed");
     let key = RecoveryKey::generate(&mut drbg);
