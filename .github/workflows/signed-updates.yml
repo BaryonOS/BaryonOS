@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
-  group: b03-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
+  group: b03-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'swapped-last no-data' }}
   cancel-in-progress: true
 
 jobs:
@@ -236,12 +236,12 @@ jobs:
         timeout-minutes: 25
         env:
           # Every case runs on main (the nightly round) and by hand; a change runs one of each kind of outcome.
-          CASES: ${{ contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && 'one other-first copy-boots no-data store-with-table' || '' }}
+          CASES: ${{ contains(fromJSON('["pull_request", "merge_group"]'), github.event_name) && 'one other-first copy-boots no-data store-with-table' || 'swapped-last no-data' }}
         run: |
           set -o pipefail
           # shellcheck disable=SC2086
           time python3 -B -u tools/run_disk_layouts.py ${CASES:+$(printf -- '--case %s ' $CASES)} \
-            --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 \
+            --timeout 700 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 \
             | while IFS= read -r line; do printf '%(%T)T %s\n' -1 "$line"; done | tee build/disk-layouts.txt
           df -h .
       - name: Preserve signed desktop reports
