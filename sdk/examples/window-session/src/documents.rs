@@ -51,9 +51,13 @@ impl<T: Transport> Documents<T> {
         self.notices[app] = Some(notice);
         true
     }
+    /// The document apps, one bit for each in init's list of apps.
+    pub fn apps(&self) -> u8 {
+        self.apps[..FILES].iter().fold(0, |all, app| all | app)
+    }
     /// Pass the notices on. `send` gets the place in the list of apps, and says whether
-    /// the app has the message. False when one is left for the next call.
-    pub fn pass_on(&mut self, gone: u8, mut send: impl FnMut(usize, &[u8]) -> bool) -> bool {
+    /// the app has the message. If not, the next call tries again.
+    pub fn pass_on(&mut self, gone: u8, mut send: impl FnMut(usize, &[u8]) -> bool) {
         for (notice, bit) in self.notices.iter_mut().zip(self.apps) {
             let Some(found) = *notice else {
                 continue;
@@ -62,7 +66,6 @@ impl<T: Transport> Documents<T> {
                 *notice = None;
             }
         }
-        self.notices.iter().all(Option::is_none)
     }
     /// Report every app in `gone`: the service ends its right, drops its
     /// unfinished save and gives it no right again. A failure is tried again
@@ -163,23 +166,24 @@ mod tests {
         assert!(!d.opened(&notice(2, 2), 0));
         assert!(!d.opened(&notice(0, 2), 1 << 3));
         assert!(!d.opened(&[1], 0));
-        assert!(d.pass_on(0, |_, _| panic!("nothing to send")));
+        assert_eq!(d.apps(), 1 << 3);
+        d.pass_on(0, |_, _| panic!("nothing to send"));
         // A full queue keeps the notice. The next document takes its place.
         assert!(d.opened(&notice(0, 2), 0));
-        assert!(!d.pass_on(0, |_, _| false));
+        d.pass_on(0, |_, _| false);
         assert!(d.opened(&notice(0, 4), 0));
         let mut sent = Vec::new();
         for _ in 0..2 {
-            assert!(d.pass_on(0, |place, bytes| {
+            d.pass_on(0, |place, bytes| {
                 sent.push((place, bytes.to_vec()));
                 true
-            }));
+            });
         }
         assert_eq!(sent, [(3, notice(0, 4).to_vec())]);
         // The app ended before it read the notice.
         assert!(d.opened(&notice(0, 2), 0));
-        assert!(d.pass_on(1 << 3, |_, _| panic!("an ended app reads nothing")));
-        assert!(d.pass_on(0, |_, _| panic!("the notice is gone")));
+        d.pass_on(1 << 3, |_, _| panic!("an ended app reads nothing"));
+        d.pass_on(0, |_, _| panic!("the notice is gone"));
     }
 
     #[test]

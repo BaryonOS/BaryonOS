@@ -133,11 +133,15 @@ pub enum Stop {
 
 /// A late [3] cannot be distinguished from a fresh acknowledgement.
 /// Only observed exits advance a stop. Each sent [5] has its own deadline.
-pub fn next_stop(gone: u8, asked: u8, apps: usize, elapsed: u64) -> Stop {
+/// The apps in `first` go before the others: such an app can refuse for unsaved
+/// work and may still need Files, the first of the others, which can refuse too.
+pub fn next_stop(gone: u8, asked: u8, apps: usize, first: u8, elapsed: u64) -> Stop {
     if asked != 0 && elapsed >= CONTROL_TICKS {
         return Stop::Refuse;
     }
-    match (0..apps).find(|i| gone & 1 << i == 0) {
+    let live = |i: &usize| gone & 1 << i == 0;
+    let early = (0..apps).find(|i| first & 1 << i != 0 && live(i));
+    match early.or_else(|| (0..apps).find(live)) {
         None => Stop::Done,
         Some(i) if asked & 1 << i == 0 => Stop::Ask(i),
         Some(_) => Stop::Wait,

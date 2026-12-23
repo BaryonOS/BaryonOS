@@ -216,11 +216,13 @@ pub struct View<'a> {
 }
 
 impl View<'_> {
-    /// The menu offers Sheets for a plain file with a name of a table. It takes the
+    /// The menu offers Sheets for a plain file with a name of a table that can be
+    /// changed: Sheets has no way yet to show that it may only read. It takes the
     /// place of the reading mode, which has its own button above the text.
     pub(crate) fn opens_in_sheets(&self) -> bool {
         let name = self.title;
         self.sheets
+            && self.editable
             && !self.protected
             && name.len() > 4
             && name[name.len() - 4..].eq_ignore_ascii_case(b".csv")

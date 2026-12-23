@@ -401,7 +401,7 @@ per start, together with all its clients (5.3).
 ### 5.2a How an app hears which document it may use
 
 Files asks the service for the right (GRANT, 3.4) and then sends init one notice
-of 18 bytes on its registry endpoint: the number 18, the number of the document
+of 18 bytes on its registry endpoint: the number 22, the number of the document
 app, the object and the revision (`services/volume/src/notice.rs`). Init accepts
 it only from the Files process that is running, and only for a document app that
 is still alive. It passes the same bytes to that app and keeps the last notice
@@ -409,14 +409,29 @@ for each app until the app has room for it; a newer one replaces it, as the newe
 right did. An app accepts it only from init.
 
 A notice gives no access. The service decides at every request, so an app that
-gets a false notice is refused. Files offers this for a plain file with a name
-that ends in `.csv`, and only in an image where word 720 names Sheets. It goes
+gets a false notice is refused. Files offers this for a plain file that can be
+changed and has a name that ends in `.csv`, and only in an image where word 720
+names Sheets. It goes
 back to its list afterwards. When the app has ended, the service answers `Access`;
 Files then says that the app is closed and keeps its own link.
 
-Sheets asks before it closes with unsaved cells, also when the session stops. It
-has no time limit without a display: it keeps its cells until init gives it a new
-one. The window of Sheets does not come to the front by itself yet.
+Files says that the document was opened when the service gave the right and the
+notice went out. Sheets can still decide otherwise: with unsaved cells of another
+table it keeps those, gives the new right back and asks the person to open the
+table from Files again. The first table has then lost its right too; its cells
+stay, and can be saved after it is opened again.
+
+Sheets asks before it closes with unsaved cells, also when the session stops.
+Init asks the document apps to stop before Files, because such an app may need
+Files to open its table again. When Files then refuses, the document apps have
+already ended, without unsaved work. While init replaces the display Sheets has no
+time limit and keeps its cells. When Sheets loses its display and init replaces
+nothing within a minute, it ends and unsaved cells are lost; otherwise it would
+refuse every shutdown without a visible question.
+
+The window of Sheets does not come to the front by itself yet, also not when it
+refuses a shutdown: then Files is in front, and the question is in the window of
+Sheets.
 
 ### 5.3 A client that starts again *[design, not built]*
 

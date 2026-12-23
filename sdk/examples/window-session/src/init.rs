@@ -407,9 +407,8 @@ fn run() -> ! {
         if !recovering {
             documents.end_rights(gone, tick());
             if running && !stopping {
-                // Init does not sleep while an app with a full queue misses a notice.
-                received_this_pass |=
-                    !documents.pass_on(gone, |place, bytes| send_once(boot.apps[place], bytes));
+                // One that does not fit goes again after the next tick.
+                documents.pass_on(gone, |place, bytes| send_once(boot.apps[place], bytes));
             }
         }
         #[cfg(feature = "test-document-close")]
@@ -591,8 +590,12 @@ fn run() -> ! {
             }
         }
         if stopping {
-            let mut action =
-                app_exit::next_stop(gone, asked, boot.app_count, tick().saturating_sub(asked_at));
+            #[cfg(feature = "document-apps")]
+            let first = documents.apps();
+            #[cfg(not(feature = "document-apps"))]
+            let first = 0;
+            let elapsed = tick().saturating_sub(asked_at);
+            let mut action = app_exit::next_stop(gone, asked, boot.app_count, first, elapsed);
             if let Stop::Ask(i) = action {
                 if try_send(boot.apps[i], &[5]) {
                     asked |= 1 << i;

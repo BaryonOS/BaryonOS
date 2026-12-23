@@ -14,7 +14,6 @@ extern crate alloc;
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
 #[path = "../../calculator/src/bootstrap.rs"]
-#[allow(dead_code)] // `RecoveryWait`: this app keeps its cells and waits for init.
 mod bootstrap;
 
 use bootstrap::{
@@ -193,8 +192,14 @@ pub extern "C" fn table_main() -> ! {
     let (mut frames, mut tiles, mut keys, mut mice, mut acks) = (0, 0, 0, 0, 0);
     let mut paused = false;
     let mut lost = false;
-    // Without a display this app waits for init: a time limit would lose unsaved cells.
+    // While init replaces the display there is no time limit here: it would lose unsaved
+    // cells, and init has its own. If init sees nothing wrong, nobody can answer a
+    // question of this app, so it ends instead of refusing every shutdown.
+    let mut wait = bootstrap::RecoveryWait::default();
     loop {
+        if lost && !paused && wait.expired(native::monotonic_ticks().unwrap_or_else(|_| fail(96))) {
+            fail(67);
+        }
         // Only authenticated init control may retire or replace an owner.
         if let Some(message) = control(&config) {
             match message.payload() {
@@ -238,6 +243,7 @@ pub extern "C" fn table_main() -> ! {
                     frame = 0;
                     next_tile = 0;
                     presented = 0;
+                    wait = bootstrap::RecoveryWait::default();
                     paused = false;
                     lost = false;
                     send(config.registry, 8);

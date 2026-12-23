@@ -5,6 +5,7 @@ use common::*;
 use nieuw_os_document_session::{volume::Buffers, EditMode};
 use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::{CancelReason, Event};
+use nieuw_os_materiaal::controller::View;
 use nieuw_os_materiaal::{
     controller::{Controller, DocumentTool, Error, InputEnvelope, Screen, Status},
     render::{Frame, Layout, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
@@ -860,6 +861,15 @@ fn table(host: &Rc<RefCell<Host>>, ui: &mut Controller<'_, Port>, name: &[u8]) {
     ui.refresh().unwrap();
     ui.open(1).unwrap();
 }
+/// Whether the menu offers Sheets, and whether that works.
+fn entry(view: View<'_>) -> Option<bool> {
+    let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+    let count = Frame::new(view).semantics(&mut nodes).unwrap();
+    let found = nodes[..count]
+        .iter()
+        .find(|n| n.id == SemanticId::OpenInSheets);
+    found.map(|n| n.enabled)
+}
 fn grants(host: &Rc<RefCell<Host>>) -> Vec<(u64, u64, u64, u32)> {
     let host = host.borrow();
     let grants = host.requests.iter().filter(|h| h.operation == wire::GRANT);
@@ -945,9 +955,23 @@ fn another_file_a_read_only_one_and_an_image_without_sheets() {
     scenario(EditMode::ReadOnly, |host, ui| {
         table(host, ui, b"cijfers.csv");
         activate(ui, SemanticId::DocumentMenu);
-        activate(ui, SemanticId::OpenInSheets);
-        // The right to read, not to save.
-        assert_eq!(grants(host), [(1, 1, 0, 0)]);
+        assert!(entry(ui.view()).is_none());
+    });
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        assert_eq!(entry(ui.view()), Some(true));
+        let protected = View {
+            protected: true,
+            ..ui.view()
+        };
+        assert!(entry(protected).is_none());
+        // Without a saved version there is nothing to open.
+        let unsaved = View {
+            revision: 0,
+            ..ui.view()
+        };
+        assert_eq!(entry(unsaved), Some(false));
     });
     scenario(EditMode::ReadWrite, |host, ui| {
         host.borrow_mut().seed_named(1, b"cijfers.csv", b"1");

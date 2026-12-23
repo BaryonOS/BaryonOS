@@ -6,7 +6,8 @@ Everything is done with the keyboard. One disk goes through two starts:
 * a table is typed in Files, gets a name that ends in .csv and is opened in Sheets from the menu.
   A cell is changed there and saved: the disk holds the new table and still has the older version;
 * after a cold start the same table is opened again and Sheets shows the same cells. With a changed
-  cell the window does not close before the person answers; after a save it does. Files then says
+  cell the window does not close before the person answers, and a shutdown is refused without ending
+  Files; after a save the window closes. Files then says
   that Sheets is closed, gives no right to it and keeps its list.
 
 With kernel feature test-window-session-net-recovery the input source faults while a changed cell is
@@ -139,6 +140,12 @@ def works(start) -> None:
         d.settled("a question before closing", lambda now: now != unsaved)
         d.keys("esc")
         d.settled("the unsaved cell again", lambda now: now == unsaved)
+        d.keys("f10")  # shut down: Sheets refuses, and Files comes to the front
+        time.sleep(3)
+        d.window(3)
+        d.settled("the same question after a refused shutdown", lambda now: now not in (unsaved, changed))
+        d.keys("esc")
+        d.settled("the unsaved cell after it", lambda now: now == unsaved)
         d.keys("ctrl+s")
         d.saved(THIRD, SECOND, FIRST)
         d.keys("alt+f4")
@@ -163,6 +170,7 @@ def faults(start) -> None:
         d.saved(FIRST)
         d.keys("ctrl+s")
         d.saved(SECOND, FIRST)
+        d.stop()
 
 
 CASES = {FEATURE: works, FAULT: faults}

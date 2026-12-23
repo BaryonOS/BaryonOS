@@ -5,5 +5,5 @@
   "branch": "claude/open-in-app",
   "task": "Open a table from Files in Sheets, change it, save it and find it again",
   "previous_score": 49,
-  "summary": "49/100 unchanged. A person can open a .csv file from the menu of Files in Sheets, change a cell and save it. A native test in the product image types a table, opens it, saves a changed cell and finds the same cells after a cold start; closing with unsaved cells asks first, and unsaved cells survive a fault of the display group. Sheets still ends when it is closed and its window does not come to the front by itself. QEMU with KVM only, no hardware. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. A person can open a .csv file from the menu of Files in Sheets, change a cell and save it. A native test in the product image types a table, opens it, saves a changed cell and finds the same cells after a cold start; closing with unsaved cells asks first, a shutdown with unsaved cells is refused while Files keeps running, and in a test profile with fault injection unsaved cells survive a fault of the display group. Sheets still ends when it is closed and its window does not come to the front by itself. QEMU with KVM only, no hardware. No criterion or acceptance requirement changes."
 }
