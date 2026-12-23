@@ -3050,26 +3050,35 @@ impl Paint<'_> {
             _ => return,
         };
         let compact = view.viewport.logical_height() < 360;
-        self.elided(
-            panel.x + 16,
-            panel.y + if compact { 8 } else { 12 },
+        let heading_width = if matches!(view.screen, Screen::History | Screen::Conflict) {
+            l.list_previous.x - panel.x - 24
+        } else {
+            panel.width - 32
+        };
+        if compact && view.can_use_stored() {
             // Without room for the explanation, what cannot be undone comes first.
-            if compact && view.can_use_stored() {
-                ui.conflict_compact
-            } else {
-                heading
-            },
-            if matches!(view.screen, Screen::History | Screen::Conflict) {
-                l.list_previous.x - panel.x - 24
-            } else {
-                panel.width - 32
-            },
-            (
-                if compact { Size::Body } else { Size::Title },
-                Weight::Semibold,
-            ),
-            palette.text,
-        );
+            // Two small lines fit above the choices.
+            self.wrapped_in(
+                (Size::Small, Weight::Semibold),
+                SMALL_PITCH,
+                (panel.x + 16, panel.y + 2),
+                ui.conflict_compact,
+                heading_width,
+                palette.text,
+            );
+        } else {
+            self.elided(
+                panel.x + 16,
+                panel.y + if compact { 8 } else { 12 },
+                heading,
+                heading_width,
+                (
+                    if compact { Size::Body } else { Size::Title },
+                    Weight::Semibold,
+                ),
+                palette.text,
+            );
+        }
         if view.screen == Screen::ConfirmPurge {
             self.wrapped(
                 l.form_input.x,
@@ -3077,6 +3086,20 @@ impl Paint<'_> {
                 explanation,
                 l.form_input.width,
                 palette.text,
+            );
+        } else if !compact && view.screen == Screen::Conflict {
+            // Up to three lines between the title and the choices.
+            let small = (Size::Small, Weight::Regular);
+            let room = panel.width - 32;
+            let lines = lines_in(small, explanation, room, view.viewport.scale());
+            let top = 60.min(98u32.saturating_sub(lines * SMALL_PITCH));
+            self.wrapped_in(
+                small,
+                SMALL_PITCH,
+                (panel.x + 16, panel.y + top),
+                explanation,
+                room,
+                palette.muted,
             );
         } else if !compact {
             self.elided(
@@ -4617,16 +4640,28 @@ impl Paint<'_> {
         let bounds = GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height);
         self.canvas().symbol(bounds, icon.symbol(), color);
     }
-    fn wrapped(&mut self, x: u32, mut y: u32, label: &str, width: u32, color: u32) {
+    fn wrapped(&mut self, x: u32, y: u32, label: &str, width: u32, color: u32) {
+        self.wrapped_in(BODY, d::LINE_HEIGHT, (x, y), label, width, color);
+    }
+    /// All of `label` in `font`, one line for each `pitch`.
+    fn wrapped_in(
+        &mut self,
+        font: (Size, Weight),
+        pitch: u32,
+        (x, mut y): (u32, u32),
+        label: &str,
+        width: u32,
+        color: u32,
+    ) {
         let mut rest = label;
         while !rest.is_empty() {
             if y * self.scale.factor() >= self.rect.y + self.rect.height {
                 return;
             }
-            let (line, after) = split_line(rest, width, self.scale);
-            self.label(x, y, line.trim_end(), color);
+            let (line, after) = split_line(rest, width, self.scale, font);
+            self.ui_text(x, y, line.trim_end(), font.0, font.1, color);
             rest = after;
-            y = y.saturating_add(d::LINE_HEIGHT);
+            y = y.saturating_add(pitch);
         }
     }
     fn title(&mut self, x: u32, y: u32, title: &str) {
@@ -4663,19 +4698,25 @@ pub(crate) fn is_workspace(screen: Screen) -> bool {
             | Screen::Conflict
     )
 }
+/// Height of one line in `Size::Small`.
+const SMALL_PITCH: u32 = 18;
+const BODY: (Size, Weight) = (Size::Body, Weight::Regular);
 /// Line count of `Paint::wrapped` for a body-text label.
 fn wrapped_lines(label: &str, width: u32, scale: Scale) -> u32 {
+    lines_in(BODY, label, width, scale)
+}
+fn lines_in(font: (Size, Weight), label: &str, width: u32, scale: Scale) -> u32 {
     let (mut rest, mut lines) = (label, 0);
     while !rest.is_empty() {
-        rest = split_line(rest, width, scale).1;
+        rest = split_line(rest, width, scale, font).1;
         lines += 1;
     }
     lines
 }
-/// The first visual line of non-empty body text, and the text after it.
+/// The first visual line of non-empty text, and the text after it.
 #[inline(never)]
-fn split_line(text: &str, width: u32, scale: Scale) -> (&str, &str) {
-    let font = Font::new(Size::Body, Weight::Regular, scale == Scale::Percent200);
+fn split_line(text: &str, width: u32, scale: Scale, font: (Size, Weight)) -> (&str, &str) {
+    let font = Font::new(font.0, font.1, scale == Scale::Percent200);
     let mut take = text.len();
     let mut space = None;
     for (index, ch) in text.char_indices() {
@@ -4745,7 +4786,59 @@ fn clipped_focus_matches_an_interior_crop() {
 }
 #[cfg(test)]
 mod tests {
-    use super::Label;
+    use super::{lines_in, Label, Layout, Scale, Screen, Size, Viewport, Weight, SMALL_PITCH};
+    extern crate std;
+    use std::{format, string::String, vec::Vec};
+
+    /// One text of a file in `ui/locales`, when that language has it.
+    fn translated(file: &str, key: &str) -> Option<String> {
+        let entry = file.split_once(&format!("\"{key}\": {{"))?.1;
+        let text = entry.split_once("\"text\": \"")?.1.split_once("\",\n")?.0;
+        Some(text.replace("\\\"", "\""))
+    }
+    #[test]
+    fn the_warning_that_text_is_lost_fits_in_every_language() {
+        let locales = concat!(env!("CARGO_MANIFEST_DIR"), "/../locales");
+        let files: Vec<_> = std::fs::read_dir(locales)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|end| end == "json"))
+            .collect();
+        assert!(files.len() >= 24);
+        let mut checked = 0;
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            // The smallest screen, and the smallest that shows the whole sentence.
+            for (height, key, weight, top) in [
+                (240, "conflict_compact", Weight::Semibold, 2),
+                (360, "conflict_help", Weight::Regular, 44),
+            ] {
+                let f = scale.factor();
+                let viewport = Viewport::new(320 * f, height * f, scale, 1).unwrap();
+                let l = Layout::for_screen(viewport, Screen::Conflict);
+                let panel = l.workspace_panel;
+                let width = if height < 360 {
+                    l.list_previous.x - panel.x - 24
+                } else {
+                    panel.width - 32
+                };
+                let room = l.history_slot(1).y - panel.y - top;
+                let long = [
+                    "'Bestand gebruiken' wist je tekst",
+                    "Η επιλογή «Από αρχείο» απορρίπτει οριστικά το μη αποθηκευμένο κείμενό σας.",
+                ][usize::from(height >= 360)];
+                let texts = files
+                    .iter()
+                    .filter_map(|path| translated(&std::fs::read_to_string(path).unwrap(), key));
+                for text in texts.chain([long.into()]) {
+                    let lines = lines_in((Size::Small, weight), &text, width, scale);
+                    assert!(lines * SMALL_PITCH <= room, "{lines} lines: {text}");
+                    checked += 1;
+                }
+            }
+        }
+        // English and the long text, in two sizes and on two screens.
+        assert!(checked >= 8, "{checked}");
+    }
 
     #[test]
     fn a_label_holds_whole_pieces_and_every_number() {
