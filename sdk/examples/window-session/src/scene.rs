@@ -1951,10 +1951,12 @@ impl Scene {
 
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
-        matches!(
-            self.shell.page(),
-            Page::Desktop | Page::Session | Page::Settings
-        ) && !self.overlay_is_open()
+        (self.shell.ended()
+            || matches!(
+                self.shell.page(),
+                Page::Desktop | Page::Session | Page::Settings
+            ))
+            && !self.overlay_is_open()
             && !self.switcher_is_open()
     }
 
@@ -1980,6 +1982,7 @@ impl Scene {
         let blank = u64::from(timers.blank_minutes()) * 60;
         if !self.blanked && blank != 0 && self.idle_for(now, blank) {
             self.blanked = true;
+            self.shell.hide_password_unless(false);
             // The time to read starts again, also when the user returns before
             // the black frame is complete.
             self.question_painted(now);
@@ -1989,6 +1992,7 @@ impl Scene {
             damage.mark(Rect::new(0, 0, self.width, self.height));
         }
         if self.shell.page() == crate::shell::Page::Lock
+            || self.shell.ended()
             || !self.idle_for(now, u64::from(timers.lock_minutes()) * 60)
         {
             return Ok(false);
@@ -2212,7 +2216,8 @@ impl Scene {
         if !self.session_stop_visible() || !self.shell.storage_allows_stop(storage_ready) {
             return Ok(false);
         }
-        if !self.is_retired(0) && !self.shell.closed[0] {
+        // Without a sign-in the desktop stays covered, also for this.
+        if !self.shell.ended() && !self.is_retired(0) && !self.shell.closed[0] {
             self.select(0)?;
             if self.shell.blocks_apps() {
                 self.shell.open(Page::Desktop);
