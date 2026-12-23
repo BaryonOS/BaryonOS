@@ -39,6 +39,14 @@ const VOLUME_ID: [u8; 16] = *b"NOS-SYSTEM-VOL01";
 /// Public, so nothing that this image seals is secret.
 const SECRET: [u8; 32] = [0x5a; 32];
 const HEADER: usize = 16;
+/// RESTORE: the volume, the secret and the generation, before the sealed state.
+const RESTORE: usize = 56;
+/// What still fits behind them in one message of 256 bytes.
+const MAX_STATE: usize = 256 - HEADER - RESTORE;
+const fn fits(length: usize) -> bool {
+    length <= MAX_STATE
+}
+const _: () = assert!(fits(184) && !fits(185));
 const RESTORE_PERSISTENT: u8 = 12;
 const SUPPLY_SECRET: u8 = 13;
 const COMMIT_KEYSTATE: u8 = 14;
@@ -71,7 +79,7 @@ struct Test {
     since: u64,
     epoch: u64,
     generation: u64,
-    state: [u8; 256 - HEADER],
+    state: [u8; MAX_STATE],
     length: usize,
     commits: u64,
     /// The sign-in service's entropy handle and ticket.
@@ -104,7 +112,7 @@ static mut TEST: Test = Test {
     since: 0,
     epoch: 0,
     generation: 0,
-    state: [0; 256 - HEADER],
+    state: [0; MAX_STATE],
     length: 0,
     commits: 0,
     entropy: (0, 0),
@@ -204,6 +212,18 @@ fn fill(s: &State, left: usize) {
         b"GATES_FILL",
     );
 }
+/// Gives the Key Service endpoints until its share has room for `left` more.
+/// Returns the last one.
+fn own(s: &State, left: usize) -> u64 {
+    let (e, key) = (m4::engine(), s.processes[KEY].pid);
+    let share = || e.process_usage(key).unwrap().remaining_owned_endpoint_quota;
+    let mut last = 0;
+    while share() > left {
+        last = m4::engine().create_endpoint(key).unwrap();
+    }
+    require(last != 0 && share() == left, b"GATES_OWN");
+    last
+}
 /// Init stores the sealed state that the Key Service hands it, and says so.
 fn store(s: &State, t: &mut Test) {
     let e = m4::engine();
@@ -217,6 +237,7 @@ fn store(s: &State, t: &mut Test) {
         m.sender_pid == key && m.data[0] == COMMIT_KEYSTATE && next == t.generation + 1,
         b"GATES_COMMIT",
     );
+    require(fits(length), b"GATES_STATE_LENGTH");
     t.state[..length].copy_from_slice(&m.data[HEADER..HEADER + length]);
     (t.length, t.generation, t.commits) = (length, next, t.commits + 1);
     let done = message(COMMIT_KEYSTATE | 0x80, next, &[]);
@@ -278,12 +299,12 @@ fn advance(s: &mut State, t: &mut Test) {
             let m = if t.run == 0 {
                 message(SUPPLY_SECRET, 1, &SECRET)
             } else {
-                let mut body = [0; 256 - HEADER];
+                let mut body = [0; RESTORE + MAX_STATE];
                 body[..16].copy_from_slice(&VOLUME_ID);
                 body[16..48].copy_from_slice(&SECRET);
-                body[48..56].copy_from_slice(&t.generation.to_le_bytes());
-                body[56..56 + t.length].copy_from_slice(&t.state[..t.length]);
-                message(RESTORE_PERSISTENT, 1, &body[..56 + t.length])
+                body[48..RESTORE].copy_from_slice(&t.generation.to_le_bytes());
+                body[RESTORE..RESTORE + t.length].copy_from_slice(&t.state[..t.length]);
+                message(RESTORE_PERSISTENT, 1, &body[..RESTORE + t.length])
             };
             let sent = m4::engine().send(auth, word(s, AUTH_SLOT, PLACE + 16), &m);
             require(sent.is_ok(), b"GATES_OPENING");
@@ -721,7 +742,11 @@ fn open(s: &mut State, t: &mut Test) {
             return;
         }
         22 => {
-            // One place too few in its own table: no opening, and no kernel fault.
+            // One endpoint or one place too few: no opening, and no kernel fault.
+            let last = own(s, projects::KEY_ENDPOINTS - 1);
+            require(gate(s, 3, t.epoch) == -7, b"GATES_OPEN_SHARE");
+            let closed = m4::engine().close(s.processes[KEY].pid, last);
+            require(closed.is_ok(), b"GATES_OWN");
             fill(s, projects::KEY_SLOTS - 1);
             require(gate(s, 3, t.epoch) == -7, b"GATES_OPEN_FULL");
             if end(s, KEY) {
@@ -729,7 +754,10 @@ fn open(s: &mut State, t: &mut Test) {
             }
             return;
         }
-        NO_FILES => fill(s, projects::KEY_SLOTS),
+        NO_FILES => {
+            own(s, projects::KEY_ENDPOINTS);
+            fill(s, projects::KEY_SLOTS);
+        }
         _ => {}
     }
     for epoch in [t.epoch - 1, t.epoch + 1, u64::MAX] {
