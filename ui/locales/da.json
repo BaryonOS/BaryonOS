@@ -2527,6 +2527,321 @@
    "text": "Eksporter uden beskyttelse",
    "source": "61386ea2",
    "status": "ai-verified"
+  },
+  "ins_plan": {
+   "text": "Din plan",
+   "source": "d9ab76c6",
+   "status": "ai-verified"
+  },
+  "ins_nothing_written": {
+   "text": "Intet skrives, før du siger ja.",
+   "source": "e185e7f4",
+   "status": "ai-verified"
+  },
+  "ins_place": {
+   "text": "Hvor",
+   "source": "1daaa38f",
+   "status": "ai-verified"
+  },
+  "ins_no_place": {
+   "text": "Vælg disken til Baryon OS.",
+   "source": "f6473699",
+   "status": "ai-verified"
+  },
+  "ins_lost": {
+   "text": "Den disk, du valgte, er ændret eller væk. Vælg igen.",
+   "source": "19908276",
+   "status": "ai-verified"
+  },
+  "ins_change": {
+   "text": "Skift",
+   "source": "c0bf75bd",
+   "status": "ai-verified"
+  },
+  "ins_where": {
+   "text": "Hvor?",
+   "source": "91f45115",
+   "status": "ai-verified"
+  },
+  "ins_looking": {
+   "text": "Ser på diskene i denne enhed.",
+   "source": "93d965b1",
+   "status": "ai-verified"
+  },
+  "ins_no_drives": {
+   "text": "Ingen disk fundet.",
+   "source": "804c3077",
+   "status": "ai-verified"
+  },
+  "ins_too_many": {
+   "text": "Der er for mange diske at vise. Tag nogle ud, og se igen.",
+   "source": "ff64cd55",
+   "status": "ai-verified"
+  },
+  "ins_empty": {
+   "text": "Ser tom ud",
+   "source": "4c1c6f02",
+   "status": "ai-verified"
+  },
+  "ins_interrupted": {
+   "text": "Installationen blev stoppet her tidligere.",
+   "source": "ceaeeea2",
+   "status": "ai-verified"
+  },
+  "ins_read_first": {
+   "text": "Først læses hele disken. Hvis der er noget på den, skrives der intet.",
+   "source": "9f5406ab",
+   "status": "ai-verified"
+  },
+  "ins_use": {
+   "text": "Brug denne disk",
+   "source": "7c4b2362",
+   "status": "ai-verified"
+  },
+  "ins_chosen": {
+   "text": "Valgt",
+   "source": "c6da331e",
+   "status": "ai-verified"
+  },
+  "ins_look": {
+   "text": "Se igen",
+   "source": "d36feef0",
+   "status": "ai-verified"
+  },
+  "ins_earlier": {
+   "text": "Forrige diske",
+   "source": "e478cd57",
+   "status": "ai-verified"
+  },
+  "ins_later": {
+   "text": "Flere diske",
+   "source": "0765be47",
+   "status": "ai-verified"
+  },
+  "ins_installing": {
+   "text": "Installerer",
+   "source": "8749b169",
+   "status": "ai-verified"
+  },
+  "ins_leave_on": {
+   "text": "Lad enheden være tændt og installationsdisken sidde i.",
+   "source": "777bd22b",
+   "status": "ai-verified"
+  },
+  "ins_stop": {
+   "text": "Stop",
+   "source": "cae7d57b",
+   "status": "ai-verified"
+  },
+  "ins_stopping": {
+   "text": "Stopper. Vent venligst.",
+   "source": "ef70522b",
+   "status": "ai-verified"
+  },
+  "ins_to_plan": {
+   "text": "Se planen igen",
+   "source": "8cfade4e",
+   "status": "ai-verified"
+  },
+  "ins_unchanged": {
+   "text": "Der blev ikke skrevet noget på denne disk.",
+   "source": "e5d9adca",
+   "status": "ai-verified"
+  },
+  "ins_incomplete": {
+   "text": "Baryon OS er ikke komplet på denne disk.",
+   "source": "cae5612d",
+   "status": "ai-verified"
+  },
+  "ins_no_files": {
+   "text": "Der var ingen af dine filer på den.",
+   "source": "44fb22b0",
+   "status": "ai-verified"
+  },
+  "ins_unclear": {
+   "text": "Det er ikke sikkert, hvad der er på denne disk nu. Genstart for at se igen.",
+   "source": "8d91b857",
+   "status": "ai-verified"
+  },
+  "ins_try_again": {
+   "text": "Hvis du vil prøve igen, skal du genstarte med installationsdisken i.",
+   "source": "d4dde63b",
+   "status": "ai-verified"
+  },
+  "ins_no_restart": {
+   "text": "Genstarten gik ikke i gang. Prøv igen.",
+   "source": "072a4891",
+   "status": "ai-verified"
+  },
+  "ins_may_start": {
+   "text": "Det er ikke sikkert, om Baryon OS er komplet på denne disk. Tag installationsdisken ud, og genstart for at se det.",
+   "source": "d98b5938",
+   "status": "ai-verified"
+  },
+  "ins_complete": {
+   "text": "Baryon OS er installeret",
+   "source": "2e9389a1",
+   "status": "ai-verified"
+  },
+  "ins_take_out": {
+   "text": "Tag installationsdisken ud. Genstart derefter.",
+   "source": "1b3fde9b",
+   "status": "ai-verified"
+  },
+  "ins_why_medium": {
+   "text": "Baryon OS kører fra denne disk nu.",
+   "source": "5ee25197",
+   "status": "ai-verified"
+  },
+  "ins_why_not_empty": {
+   "text": "Denne disk er ikke tom, eller en del af den kan ikke læses. Der skrives intet på den.",
+   "source": "670eb1f9",
+   "status": "ai-verified"
+  },
+  "ins_why_unreadable": {
+   "text": "Denne disk svarer ikke. Der skrives intet på den.",
+   "source": "0dee58a2",
+   "status": "ai-verified"
+  },
+  "ins_why_small": {
+   "text": "Denne disk er for lille. Der kræves:",
+   "source": "7f32f349",
+   "status": "ai-verified"
+  },
+  "ins_why_twice": {
+   "text": "Denne disk kan ikke skelnes fra en anden.",
+   "source": "18bcf363",
+   "status": "ai-verified"
+  },
+  "ins_part_scan": {
+   "text": "Læsning af hele disken",
+   "source": "42fc4ebb",
+   "status": "ai-verified"
+  },
+  "ins_part_write": {
+   "text": "Skrivning af systemet",
+   "source": "e93accc5",
+   "status": "ai-verified"
+  },
+  "ins_part_check": {
+   "text": "Kontrol af det skrevne",
+   "source": "84bb2c16",
+   "status": "ai-verified"
+  },
+  "ins_part_finish": {
+   "text": "Klargøring af opstarten",
+   "source": "9121ce61",
+   "status": "ai-verified"
+  },
+  "ins_changed": {
+   "text": "Disken er ikke længere den samme",
+   "source": "e7533257",
+   "status": "ai-verified"
+  },
+  "ins_changed_what": {
+   "text": "Den blev ændret eller udskiftet, efter at du sagde ja.",
+   "source": "35f6714b",
+   "status": "ai-verified"
+  },
+  "ins_not_blank": {
+   "text": "Der er noget på denne disk",
+   "source": "3d69a399",
+   "status": "ai-verified"
+  },
+  "ins_not_blank_what": {
+   "text": "Det blev fundet, da hele disken blev læst.",
+   "source": "eb10d8da",
+   "status": "ai-verified"
+  },
+  "ins_medium": {
+   "text": "Installationsdisken kan ikke læses",
+   "source": "74ecbde0",
+   "status": "ai-verified"
+  },
+  "ins_medium_what": {
+   "text": "En del af disken er beskadiget, eller disken blev taget ud.",
+   "source": "25ec911c",
+   "status": "ai-verified"
+  },
+  "ins_errors": {
+   "text": "Disken i denne enhed giver fejl",
+   "source": "8ec8333f",
+   "status": "ai-verified"
+  },
+  "ins_errors_what": {
+   "text": "Den kunne ikke bevare det, der blev skrevet.",
+   "source": "c10232ff",
+   "status": "ai-verified"
+  },
+  "ins_differs_what": {
+   "text": "Den gav noget andet tilbage end det, der blev skrevet.",
+   "source": "d39a62f6",
+   "status": "ai-verified"
+  },
+  "ins_stopped": {
+   "text": "Du stoppede installationen",
+   "source": "8535c2b2",
+   "status": "ai-verified"
+  },
+  "ins_refused": {
+   "text": "Installationen startede ikke",
+   "source": "afb2900a",
+   "status": "ai-verified"
+  },
+  "ins_refused_what": {
+   "text": "Systemet tillod ikke skrivning til denne disk.",
+   "source": "ce25ae76",
+   "status": "ai-verified"
+  },
+  "ins_gone": {
+   "text": "Installationen kan ikke fortsætte",
+   "source": "c742a0b6",
+   "status": "ai-verified"
+  },
+  "ins_gone_what": {
+   "text": "Den del af systemet, der installerer, er stoppet.",
+   "source": "994fe81d",
+   "status": "ai-verified"
+  },
+  "ins_none_written": {
+   "text": "Der blev ikke skrevet noget på nogen disk.",
+   "source": "efdd35aa",
+   "status": "ai-verified"
+  },
+  "ins_silent": {
+   "text": "Der er intet svar",
+   "source": "1c84f1cb",
+   "status": "ai-verified"
+  },
+  "ins_silent_what": {
+   "text": "Den del af systemet, der installerer, melder ikke, hvad den gør.",
+   "source": "c9d380bc",
+   "status": "ai-verified"
+  },
+  "ins_install_on": {
+   "text": "Installer på",
+   "source": "dafe51b4",
+   "status": "ai-verified"
+  },
+  "ins_again_on": {
+   "text": "Installer igen på",
+   "source": "718395a6",
+   "status": "ai-verified"
+  },
+  "ins_done": {
+   "text": "Færdig",
+   "source": "11a6767d",
+   "status": "ai-verified"
+  },
+  "ins_now": {
+   "text": "Nu",
+   "source": "fe18013d",
+   "status": "ai-verified"
+  },
+  "ins_to_come": {
+   "text": "Mangler endnu",
+   "source": "45a3a0a1",
+   "status": "ai-verified"
   }
  }
 }

@@ -1080,7 +1080,8 @@ def check_archive(case: str, before: bytes, after: bytes, evidence, reference: b
             raise ValueError("archive tail padding is not zero")
         if after[end:] != before[end:]:
             raise ValueError("export wrote past the archive length")
-        if counts[1] != (end - ARCHIVE_SPAN.start) // SECTOR or counts[0] == 0 or counts[2] == 0:
+        # Two more: the portal's probe of eight-sector requests writes a pattern and the old bytes.
+        if counts[1] != (end - ARCHIVE_SPAN.start) // SECTOR + 2 or counts[0] == 0 or counts[2] == 0:
             raise ValueError(f"archive I/O counts {counts}")
         oracle = volume_disk.analyse(outside_archive(after))
         check_state("recover", oracle, evidence)
@@ -1333,7 +1334,7 @@ def check_disk(case: str, before: bytes, after: bytes, disk1_before: bytes | Non
             raise ValueError("archive disk differs from the archive exported to disk 0")
         if disk1_after[len(data):end] != bytes(end - len(data)) or disk1_after[end:] != disk1_before[end:]:
             raise ValueError("archive disk padding is not zero or the export wrote past the archive")
-        if counts[0] == 0 or counts[1] != end // SECTOR or counts[2] == 0:
+        if counts[0] == 0 or counts[1] != end // SECTOR + 2 or counts[2] == 0:
             raise ValueError(f"archive I/O counts {counts}")
         matches_volume(volume_archive.parse(data), oracle)
     elif case == "archive-disk-small":

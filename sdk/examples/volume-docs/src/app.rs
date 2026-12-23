@@ -1153,22 +1153,23 @@ fn submit(
     Err(nieuw_os_sdk_runtime::Error::Kernel(-13))
 }
 
-/// Test-only raw WRITE with an unmapped input address. The kernel must reject
-/// it before reading user memory, so no Rust reference is formed for the address.
+/// Test-only raw block call, for lengths and addresses that the SDK cannot
+/// express. The address is a plain number, so no Rust reference is formed.
 #[cfg(feature = "archive-portal")]
-fn write_with_invalid_input(device: BlockDevice, sector: u64) -> i64 {
-    let mut result = 0x42_u64;
-    let mut input = 0_u64;
+fn raw_block(number: u64, device: BlockDevice, second: u64, address: u64, length: u64) -> i64 {
+    let mut result = number;
+    let mut input = address;
     // SAFETY: This invokes the checked Baryon OS syscall gate with scalar values.
-    // Address zero is deliberately invalid and is never dereferenced in Rust.
+    // Callers pass address zero, which is deliberately invalid and never
+    // dereferenced in Rust, or a length that the kernel refuses before a copy.
     unsafe {
         core::arch::asm!(
             "int 0x80",
             inout("rax") result,
             in("rdi") device.handle().raw(),
-            in("rsi") sector,
+            in("rsi") second,
             inout("rdx") input,
-            in("r10") SECTOR as u64,
+            in("r10") length,
             in("r8") 0_u64,
             in("r9") 0_u64,
             options(nostack),
@@ -1176,6 +1177,94 @@ fn write_with_invalid_input(device: BlockDevice, sector: u64) -> i64 {
     }
     let _ = input;
     result as i64
+}
+#[cfg(feature = "archive-portal")]
+fn write_with_invalid_input(device: BlockDevice, sector: u64) -> i64 {
+    raw_block(0x42, device, sector, 0, SECTOR as u64)
+}
+
+/// P0: requests of 1 to 8 whole sectors at the end of the archive range, which
+/// gets its bytes back. The runner counts the two writes.
+#[cfg(feature = "archive-portal")]
+fn whole_sectors(device: BlockDevice) {
+    use nieuw_os_sdk_runtime::Error::Kernel;
+    const RUN: usize = 8 * SECTOR;
+    let first = ARCHIVE_SECTORS - 8;
+    let done = |ticket, step| {
+        check(
+            native::block_wait(device, ticket, &mut [], disk::POLL_LIMIT).is_ok(),
+            step,
+        )
+    };
+    let mut bytes = [0u8; RUN];
+    for (index, byte) in bytes.iter_mut().enumerate() {
+        *byte = (index / SECTOR * 31 + index % 251) as u8;
+    }
+    // 0 and 9 sectors, a part of a sector, and whole sectors from an offset.
+    let nine = RUN as u64 + SECTOR as u64;
+    for length in [0, 513, nine, u64::MAX] {
+        check(raw_block(0x42, device, first, 0, length) == -11, 1300);
+        check(raw_block(0x40, device, first, 0, length) == -11, 1301);
+    }
+    check(raw_block(0x40, device, first, 512, 512) == -1, 1302);
+    // The end of the range, and a sector number that wraps.
+    for sector in [first + 1, ARCHIVE_SECTORS, u64::MAX] {
+        check(
+            native::block_write(device, sector, &bytes) == Err(Kernel(-5)),
+            1303,
+        );
+        check(
+            native::block_read(device, sector, 0, RUN as u64) == Err(Kernel(-5)),
+            1304,
+        );
+    }
+    check(raw_block(0x42, device, first, 0, RUN as u64) == -3, 1305);
+    let mut before = [0u8; RUN];
+    let ticket = native::block_read(device, first, 0, RUN as u64).unwrap_or_else(|_| fail(1318));
+    check(
+        native::block_wait(device, ticket, &mut before, disk::POLL_LIMIT).is_ok(),
+        1319,
+    );
+    done(
+        native::block_write(device, first, &bytes).unwrap_or_else(|_| fail(1306)),
+        1307,
+    );
+    // A poll with another length or a bad address leaves the request.
+    let ticket = native::block_read(device, first, 0, RUN as u64).unwrap_or_else(|_| fail(1308));
+    let refused = |address, length| loop {
+        match raw_block(0x41, device, ticket, address, length) {
+            -8 => {
+                tick();
+                let _ = native::yield_now();
+            }
+            code => break code,
+        }
+    };
+    check(refused(0, 320) == -11 && refused(0, 512) == -11, 1309);
+    check(refused(0, RUN as u64) == -3, 1310);
+    let mut back = [0u8; RUN];
+    check(
+        native::block_wait(device, ticket, &mut back, disk::POLL_LIMIT).is_ok(),
+        1311,
+    );
+    check(back == bytes, 1312);
+    // Three sectors from the middle: no other bytes, and nothing past them.
+    let ticket =
+        native::block_read(device, first + 2, 0, 3 * SECTOR as u64).unwrap_or_else(|_| fail(1313));
+    back.fill(0xee);
+    let (part, rest) = back.split_at_mut(3 * SECTOR);
+    check(
+        native::block_wait(device, ticket, part, disk::POLL_LIMIT).is_ok(),
+        1314,
+    );
+    check(
+        *part == bytes[2 * SECTOR..5 * SECTOR] && rest.iter().all(|b| *b == 0xee),
+        1315,
+    );
+    done(
+        native::block_write(device, first, &before).unwrap_or_else(|_| fail(1316)),
+        1317,
+    );
 }
 
 /// S09 backup portal: the only process with a capability on the archive
@@ -1205,6 +1294,7 @@ fn portal(app: &mut App, case: u64) {
         ARCHIVE_EXPORT => {
             // The source is the recovered normal fixture, mounted read-only.
             verify_final(app, FINAL_A, 702);
+            whole_sectors(device);
             let mut sink = DiskSink::new(&mut disk, ARCHIVE_SECTORS);
             let summary =
                 archive::export(&mut app.client, 0, &mut sink).unwrap_or_else(|_| fail(710));
@@ -1434,7 +1524,9 @@ fn portal(app: &mut App, case: u64) {
             check(write_with_invalid_input(device, 3) == -3, 899);
             // (k) Wait for a real READ timeout without polling its ticket.
             // The WRITE must be transiently refused while reset is in progress.
-            let ticket = native::block_read(device, 1, 0, 128).unwrap_or_else(|_| fail(1104));
+            let mut run = [0; 8 * SECTOR];
+            let ticket =
+                native::block_read(device, 1, 0, run.len() as u64).unwrap_or_else(|_| fail(1104));
             app.wait_gate(3);
             check(
                 native::block_write(device, 1, &written) == Err(Kernel(-8)),
@@ -1443,7 +1535,8 @@ fn portal(app: &mut App, case: u64) {
             app.wait_gate(4);
             let mut back = [0; 128];
             check(
-                native::block_wait(device, ticket, &mut back, disk::POLL_LIMIT) == Err(Kernel(-13)),
+                native::block_wait(device, ticket, &mut run, disk::POLL_LIMIT) == Err(Kernel(-13))
+                    && run == [0; 8 * SECTOR],
                 1106,
             );
             // (a, k) After the reset and poll, the same WRITE succeeds.

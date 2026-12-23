@@ -233,7 +233,7 @@ pub(super) fn read_plan_into(plan: &CopyPlan, bytes: &mut [u8]) {
         at += chunk.length;
     }
 }
-pub(super) fn write_plan(plan: &CopyPlan, bytes: &[u8; 320]) {
+pub(super) fn write_plan(plan: &CopyPlan, bytes: &[u8]) {
     let mut at = 0;
     for chunk in &plan.chunks[..plan.count] {
         paging::physical(chunk.physical, |dest| {

@@ -124,7 +124,7 @@ fn every_valid_alignment_canaries_and_adjacent_message_are_preserved() {
     assert_eq!(pair[1], untouched);
 }
 #[test]
-fn all_1024_snapshot_messages_are_erased_while_exclusive_lease_is_held() {
+fn all_snapshot_messages_are_erased_while_exclusive_lease_is_held() {
     std::thread::Builder::new()
         .stack_size(16 * 1024 * 1024)
         .spawn(|| {
@@ -141,7 +141,10 @@ fn all_1024_snapshot_messages_are_erased_while_exclusive_lease_is_held() {
                 assert!(lock.try_claim().is_none());
                 count += 1;
             }
-            assert_eq!(count, 1024);
+            assert_eq!(
+                count as usize,
+                capability_core::MAX_ENDPOINTS * capability_core::QUEUE_CAPACITY
+            );
             assert!(snapshot
                 .messages_mut()
                 .all(|message| *message == Message::new()));
