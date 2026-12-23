@@ -1286,7 +1286,10 @@ fn keeping_both_stores_mine_as_a_second_file() {
         choose(ui, SemanticId::FormConfirm).unwrap();
         finish_save(ui).unwrap();
         assert_eq!(ui.view().screen, Screen::Editor);
-        assert_eq!(ui.view().title, b"Trip (copy)");
+        assert_eq!(
+            ui.view().title,
+            ["Trip", UI.conflict_copy].concat().as_bytes()
+        );
         assert_eq!(host.borrow_mut().bytes(0), b"Train at ten");
         assert_eq!(host.borrow_mut().bytes(1), b"Mine. Train at nine");
     });

@@ -169,6 +169,7 @@ impl Host {
             })
             .unwrap();
     }
+    #[allow(dead_code)] // not every test file deletes
     pub fn delete(&mut self, object: u64) {
         let mut client = Client::new(Direct(&mut self.service, &mut self.disk), EPOCH, 200_000);
         let revision = client.stat(object).unwrap().revision;
