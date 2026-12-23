@@ -19,7 +19,22 @@ from test_display_probe import user_elf
 ACPI_DIAGNOSTICS = ("ACPI:UNAVAILABLE:NO_DMAR", "DEVICE-EXECUTION:BLOCKED:ADAPTER_ABSENT")
 
 
+def version_snapshots():
+    """Screen, unsaved changes, saves and whether the changed text is current."""
+    values=[]
+    for i,(name,(screen,dirty,saves,other)) in enumerate(zip(d.PHASES["versions"],(
+            (1,0,0,False),(2,0,0,False),(2,1,0,True),(2,0,1,True),(2,1,1,False),(2,0,2,False),(6,0,2,False),
+            (2,0,2,True),(6,0,2,True),(2,0,2,False),(1,0,2,False),(2,0,2,False)),strict=True),1):
+        ready=name == "ready";text=(len(d.OTHER),d.OTHER_SUM) if other else (len(d.TEXT),d.TEXT_SUM)
+        saved=((0,0,0),(2,len(d.OTHER),d.OTHER_SUM),(3,len(d.TEXT),d.TEXT_SUM))[saves]
+        values.append(dict(READY=1,PRESENTED_GEN=i,FRAMES=i,TILES=i*d.TILES,KEYS=i*8,MOUSE=0,INPUT_ACKS=i*8,SAVE_ACKS=saves,
+            SAVED_REVISION=saved[0],SAVED_BYTES=saved[1],SAVED_SUM=saved[2],SCREEN=screen,DRAFT_DIRTY=dirty,
+            DRAFT_BYTES=0 if ready else text[0],DRAFT_SUM=0 if ready else text[1],OBJECT=d.U64_MAX if ready else 0,SCALE=1,ERRORS=0))
+    return values
+
+
 def snapshots(case="normal"):
+    if case == "versions":return version_snapshots()
     values=[]
     for i,name in enumerate(d.PHASES[case],1):
         ready=name in ("ready","deleted","confirm","purged","restored");editor=name == "editor";saved=case in d.WRITABLE_CASES and name in ("saved","list","reopened")
@@ -575,6 +590,30 @@ class FrO03Chain(unittest.TestCase):
         self.assertEqual(purge["confirm"] + purge["purged"], (("shift", "delete"), ("tab",), ("ret",)))
         self.assertEqual([name for name, _ in d.qmp_groups(Path("/x"), "undelete")], ["ready", "deleted", "restored", "close"])
         self.assertEqual(d.FR_O03_PARENTS["undelete"], "delete")
+
+    def test_versions_compare_restore_and_undo_that_restore(self):
+        raw, _ = serial("versions")
+        self.assertEqual(list(d.phases(d.transcript(raw, "versions", final=True), "versions", complete=True)),
+                         list(d.PHASES["versions"]))
+        self.assertEqual([name for name, _ in d.fr_o03_keys("versions")], list(d.PHASES["versions"][1:]))
+        frames = snapshots("versions")
+        for changed in (dict(SAVED_REVISION=4), dict(SAVED_SUM=d.OTHER_SUM), dict(SCREEN=9), dict(SAVE_ACKS=3)):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                d.snapshot_checks(dict(frames[-1], **changed), frames[-2], "versions")
+        # The changed text on the compared screen is a different phase.
+        self.assertFalse(d.phase_matches("compared", frames[8], "versions"))
+        stored = {(7,): d.TEXT, (8,): d.OTHER}
+        read = lambda v: stored[tuple(v["chunks"])]
+        before = self.table(self.entry(True, self.version(1, [7])))
+        good = self.entry(True, self.version(5, [7]), [self.version(4, [8]), self.version(1, [7])])
+        self.assertEqual(d.fr_o03_check("versions", before, self.table(good), read, read)["revisions"], [5, 4, 1])
+        for bad in (self.entry(True, self.version(3, [7]), [self.version(2, [8]), self.version(1, [7])]),  # nothing restored
+                    self.entry(True, self.version(5, [7]), [self.version(4, [8])]),  # first version lost
+                    self.entry(True, self.version(5, [8]), [self.version(4, [8]), self.version(1, [7])])):  # wrong text
+            with self.assertRaisesRegex(ValueError, "did not keep"):
+                d.fr_o03_check("versions", before, self.table(bad), read, read)
+        with self.assertRaisesRegex(ValueError, "Another object"):
+            d.fr_o03_check("versions", before, self.table(good, self.entry(True, self.version(1, [7]))), read, read)
 
 
 if __name__ == "__main__":unittest.main()

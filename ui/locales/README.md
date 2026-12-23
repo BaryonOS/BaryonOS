@@ -11,10 +11,10 @@ presence does not make a language available in Baryon OS.
 | Item | State |
 |---|---|
 | English | Source, `en.json`; the text of every built image |
-| Dutch | `nl.json`, 465 of 465 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
+| Dutch | `nl.json`, 485 of 485 messages. It is in `labels.rs` behind the `locale-nl` feature, which neither `tools/build.py` nor any workflow selects, so no image contains it |
 | Language choice by the user | Not implemented; the language is fixed when the image is built |
-| Danish, Estonian, Finnish, French, German, Irish, Italian, Portuguese, Spanish, Swedish | 447 of 465 messages each, without a rendering check; the new sign-in form still shows English |
-| Checks so far | Every text of these eleven languages has status `ai-verified`, except 18 Dutch texts of the new sign-in form, which are `machine-translated`; a Dutch build shows the 17 critical ones in English. The other critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
+| Danish, Estonian, Finnish, French, German, Irish, Italian, Portuguese, Spanish, Swedish | 447 of 485 messages each, without a rendering check; the comparison of file versions and the sign-in form still show English |
+| Checks so far | Every text of these eleven languages has status `ai-verified`, except 42 Dutch ones, which are `machine-translated`; a Dutch build shows the 22 critical ones among those in English. The other critical texts also went through a back-translation and a comparison. No text has been reviewed by a person |
 | The other 12 official languages of the European Union | Not started: the default atlas lacks letters they need |
 
 Sign-in, recovery, installation and system errors must never depend on a
