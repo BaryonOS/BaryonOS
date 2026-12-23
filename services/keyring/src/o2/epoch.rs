@@ -5,7 +5,7 @@
 //!
 //! Layout ([`SEALED_E_BYTES`]): nonce 24 ‖ ciphertext 32 ‖ tag 16. No AAD: the
 //! key is bound to the account by its HKDF info, and the set digest in
-//! `O2STATE01` covers the whole record.
+//! `O2STATE02` covers the whole record.
 
 use super::{hkdf, O2Error};
 use crate::{Drbg, KEY_BYTES, NONCE_BYTES, TAG_BYTES};
