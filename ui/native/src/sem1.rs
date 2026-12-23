@@ -85,6 +85,7 @@ pub fn id(id: SemanticId) -> u32 {
         S::RestoreDeleted => tag(40, 0),
         S::OpenDocument => tag(41, 0),
         S::Comparison(part) => tag(42, part as u32),
+        S::OpenInSheets => tag(43, 0),
     }
 }
 

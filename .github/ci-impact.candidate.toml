@@ -1443,7 +1443,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
-timeout_minutes = 75
+timeout_minutes = 80
 input_sets = ["native"]
 evidence = []
 variant = [

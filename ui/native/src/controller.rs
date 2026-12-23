@@ -27,7 +27,7 @@ use nieuw_os_input_core::{CancelReason, Event};
 pub(crate) use ui_core::us_character;
 use ui_core::{accented, us_accent};
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
-use volume_core::PER_DOMAIN;
+use volume_core::{notice::Notice, PER_DOMAIN};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Screen {
@@ -138,6 +138,9 @@ pub enum Status {
     Undeleted,
     Purged,
     PurgeRefreshFailed,
+    OpenedInSheets,
+    /// Sheets ended, so it can open nothing until the next start.
+    SheetsClosed,
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -208,9 +211,20 @@ pub struct View<'a> {
     pub app_close_requested: bool,
     pub cursor: Option<(u32, u32)>,
     pub document_menu: Option<DocumentMenu>,
+    /// This image has Sheets.
+    pub sheets: bool,
 }
 
 impl View<'_> {
+    /// The menu offers Sheets for a plain file with a name of a table. It takes the
+    /// place of the reading mode, which has its own button above the text.
+    pub(crate) fn opens_in_sheets(&self) -> bool {
+        let name = self.title;
+        self.sheets
+            && !self.protected
+            && name.len() > 4
+            && name[name.len() - 4..].eq_ignore_ascii_case(b".csv")
+    }
     /// A version is shown to decide on. After a file changed, the person first
     /// chooses the version again: a second click must not replace unseen text.
     pub(crate) fn can_restore(&self) -> bool {
@@ -239,7 +253,8 @@ impl View<'_> {
         match index {
             2 => self.can_save,
             4 => self.can_save && !self.saving && self.revision != 0,
-            0 | 1 | 3 => true,
+            1 => !self.opens_in_sheets() || self.revision != 0,
+            0 | 3 => true,
             _ => false,
         }
     }
@@ -416,6 +431,9 @@ pub struct Controller<'a, T> {
     back_after_save: bool,
     app_close: AppClose,
     document_menu: Option<DocumentMenu>,
+    sheets: bool,
+    /// What init must pass on to an app.
+    handover: Option<Notice>,
     menu_pressed: Option<usize>,
     /// A menu or accent command owns the key until release, including repeats.
     consumed_keys: [bool; 256],
@@ -494,6 +512,8 @@ impl<'a, T: Transport> Controller<'a, T> {
             back_after_save: false,
             app_close: AppClose::None,
             document_menu: None,
+            sheets: false,
+            handover: None,
             menu_pressed: None,
             consumed_keys: [false; 256],
             pending_accent: None,
@@ -507,6 +527,47 @@ impl<'a, T: Transport> Controller<'a, T> {
     pub fn attach_projects(&mut self, client: byuf_client::Client<T>) {
         self.document.attach_projects(client);
         self.workspace.protected = true;
+    }
+
+    /// This image has Sheets as the first app that can open a document.
+    pub fn offer_sheets(&mut self) {
+        self.sheets = true;
+    }
+    /// The document that an app got the right to, once.
+    pub fn take_handover(&mut self) -> Option<Notice> {
+        self.handover.take()
+    }
+    fn open_in_sheets(&mut self) -> Result<(), Error> {
+        if self.document.is_dirty() {
+            self.status = Status::NeedsSave;
+            return self.invalidate();
+        }
+        let (object, revision) = self
+            .document
+            .draft()
+            .map(|d| (d.object, d.loaded_revision))
+            .ok_or(Error::InvalidInput)?;
+        match self
+            .document
+            .open_in_app(0, object, revision, self.editable)
+        {
+            Ok(()) => {
+                self.handover = Some(Notice {
+                    app: 0,
+                    object,
+                    revision,
+                });
+                // Not two editors of one file.
+                self.request_back()?;
+                self.status = Status::OpenedInSheets;
+            }
+            // Here this says that the app ended, not that Files lost the volume.
+            Err(StorageError::Service(volume_core::Status::Access)) => {
+                self.status = Status::SheetsClosed;
+            }
+            Err(error) => return Err(self.failed(Error::Storage(error))),
+        }
+        self.invalidate()
     }
 
     fn invalidate(&mut self) -> Result<(), Error> {
@@ -698,6 +759,7 @@ impl<'a, T: Transport> Controller<'a, T> {
             app_close_requested: matches!(self.app_close, AppClose::Confirm | AppClose::Saving),
             cursor: self.cursor,
             document_menu: self.document_menu,
+            sheets: self.sheets,
         }
     }
     /// Presentation only: does not change input, document or storage authority.
@@ -1978,7 +2040,7 @@ impl<'a, T: Transport> Controller<'a, T> {
         if self.document_menu.is_some() {
             let index = match id {
                 SemanticId::SelectAll => 0,
-                SemanticId::DocumentTool => 1,
+                SemanticId::DocumentTool | SemanticId::OpenInSheets => 1,
                 SemanticId::Save => 2,
                 SemanticId::CancelDocumentMenu => 3,
                 SemanticId::DeleteDocument => 4,
@@ -2597,6 +2659,7 @@ impl<'a, T: Transport> Controller<'a, T> {
                 self.select_all();
                 Ok(())
             }
+            1 if self.view().opens_in_sheets() => self.open_in_sheets(),
             1 => self.switch_tool(),
             2 => self.save(),
             4 => self.delete_loaded(),

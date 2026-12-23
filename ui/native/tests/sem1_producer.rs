@@ -48,6 +48,7 @@ fn view<'a>(viewport: Viewport, objects: &'a [ListEntry]) -> View<'a> {
         app_close_requested: false,
         cursor: None,
         document_menu: None,
+        sheets: false,
     }
 }
 

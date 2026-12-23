@@ -12,6 +12,7 @@ use nieuw_os_materiaal::{
 };
 use std::{cell::RefCell, rc::Rc};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, MouseButtons, MouseEvent, PhysicalKey};
+use volume_core::{notice::Notice, wire, Status as VolumeStatus, PER_DOMAIN};
 
 fn scenario(
     mode: EditMode,
@@ -849,5 +850,112 @@ fn backspace_held_through_menu_dismissal_does_not_delete_until_a_new_press() {
             key_action(PhysicalKey::Backspace, KeyAction::Press),
         );
         assert_eq!(state(ui).0.len(), before.0.len() - 1);
+    });
+}
+
+/// A file with `name` is open, in an image that has Sheets.
+fn table(host: &Rc<RefCell<Host>>, ui: &mut Controller<'_, Port>, name: &[u8]) {
+    host.borrow_mut().seed_named(1, name, b"a;b\n1;2\n");
+    ui.offer_sheets();
+    ui.refresh().unwrap();
+    ui.open(1).unwrap();
+}
+fn grants(host: &Rc<RefCell<Host>>) -> Vec<(u64, u64, u64, u32)> {
+    let host = host.borrow();
+    let grants = host.requests.iter().filter(|h| h.operation == wire::GRANT);
+    grants
+        .map(|h| (h.object, h.revision, h.aux, h.count))
+        .collect()
+}
+
+#[test]
+fn a_table_goes_to_sheets_and_files_returns_to_the_list() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"Cijfers.CSV");
+        activate(ui, SemanticId::DocumentMenu);
+        let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+        let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+        let entry = nodes[..count]
+            .iter()
+            .find(|n| n.id == SemanticId::OpenInSheets)
+            .unwrap();
+        assert_eq!((entry.label, entry.enabled), (UI.open_in_sheets, true));
+        activate(ui, SemanticId::OpenInSheets);
+        assert_eq!(grants(host), [(1, 1, 0, 1)]);
+        assert_eq!(ui.view().screen, Screen::Material);
+        assert_eq!(ui.view().status, Status::OpenedInSheets);
+        let notice = Notice {
+            app: 0,
+            object: 1,
+            revision: 1,
+        };
+        assert_eq!(ui.take_handover(), Some(notice));
+        assert_eq!(ui.take_handover(), None);
+    });
+}
+
+#[test]
+fn unsaved_text_and_an_ended_app_give_no_notice_and_files_keeps_its_library() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        ui.insert("3").unwrap();
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        assert_eq!(ui.view().status, Status::NeedsSave);
+        assert!(grants(host).is_empty() && ui.view().document_dirty);
+    });
+    scenario(EditMode::ReadWrite, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        {
+            let host = &mut *host.borrow_mut();
+            // Init tells the service that Sheets ended.
+            let end = wire::Header::new(wire::END_GRANT, 1, EPOCH, PER_DOMAIN as u64);
+            let end = wire::encode(&end, &[]);
+            let answer = host.service.handle(1, &end, &mut host.disk);
+            assert_eq!(wire::header(&answer).status, VolumeStatus::Ok as i32);
+        }
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        assert_eq!(ui.view().status, Status::SheetsClosed);
+        assert_eq!(ui.take_handover(), None);
+        assert!(ui.view().list_loaded && ui.view().contents.is_some());
+    });
+}
+
+#[test]
+fn another_file_a_read_only_one_and_an_image_without_sheets() {
+    scenario(EditMode::ReadWrite, |host, ui| {
+        for (name, offered) in [
+            (&b"cijfers.txt"[..], false),
+            (b".csv", false),
+            ("\u{e9}csv".as_bytes(), false),
+            (b"a.csv", true),
+        ] {
+            table(host, ui, name);
+            activate(ui, SemanticId::DocumentMenu);
+            let mut nodes = [SemanticNode::EMPTY; MAX_SEMANTIC_NODES];
+            let count = Frame::new(ui.view()).semantics(&mut nodes).unwrap();
+            let has = |id| nodes[..count].iter().any(|n| n.id == id);
+            assert_eq!(has(SemanticId::OpenInSheets), offered);
+            assert_eq!(has(SemanticId::DocumentTool), !offered);
+            activate(ui, SemanticId::CancelDocumentMenu);
+            ui.request_back().unwrap();
+        }
+    });
+    scenario(EditMode::ReadOnly, |host, ui| {
+        table(host, ui, b"cijfers.csv");
+        activate(ui, SemanticId::DocumentMenu);
+        activate(ui, SemanticId::OpenInSheets);
+        // The right to read, not to save.
+        assert_eq!(grants(host), [(1, 1, 0, 0)]);
+    });
+    scenario(EditMode::ReadWrite, |host, ui| {
+        host.borrow_mut().seed_named(1, b"cijfers.csv", b"1");
+        ui.refresh().unwrap();
+        ui.open(1).unwrap();
+        activate(ui, SemanticId::DocumentMenu);
+        assert!(ui
+            .activate_semantic(SemanticId::OpenInSheets, ui.view().generation)
+            .is_err());
     });
 }

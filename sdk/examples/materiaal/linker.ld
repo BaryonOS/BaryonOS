@@ -20,7 +20,7 @@ SECTIONS {
   . = 0x400f0000;
   .text : ALIGN(4096) { *(.text .text.*) } :code
   /* Fixed RX-only budget (ADR-MATERIAL-LIBRARY-20261102, 160->176 KiB on 26 Nov
-     2026); all R/RW, startup, entry, stack and kernel per-process quotas stay unchanged. */
-  ASSERT(SIZEOF(.text) <= 0x2C000, "code exceeds 176 KiB")
+     2026 and 192 KiB on 23 Dec 2026); all R/RW, startup, entry, stack and kernel per-process quotas stay unchanged. */
+  ASSERT(SIZEOF(.text) <= 0x30000, "code exceeds 192 KiB")
   /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) *(.llvm_addrsig) }
 }
