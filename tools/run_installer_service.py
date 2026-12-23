@@ -77,7 +77,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def installed(_case, serial, _evidence):
         found = [line for line in medium.lines(serial) if line != SEEN]
         return found == [*START, *DONE], f"lines {found}"
-    result = net.stopped_boot("no-nic", machine(qemu, directory, [("medium", "addr=0x9,serial=MEDIUM"), ("target", system)]),
+    result = net.stopped_boot("no-nic", machine(qemu, directory, [("medium", "disable-legacy=on,addr=0x9,serial=MEDIUM"), ("target", system)]),
                               directory, env, timeout, installed, medium.FAILURE.search, hook=Person)
     passed, error = installed(None, result["serial"], None)
     report["install"] = dict(lines=medium.lines(result["serial"]), duration_s=result["duration_s"])
