@@ -50,6 +50,10 @@ pub const VERSION_V5: u16 = 5;
 /// Table v7: the documents of domain 0 are in pages behind the table, and the sectors
 /// that held them say which place of each page is current (`crate::page`). There is no
 /// way from v2 to v5: a range that is large enough for v7 is v7 from its first commit.
+///
+/// Every later version keeps the first sector as it is here: the version at byte 8, the
+/// generation in the trailer and the checksum at byte 504. Only then does an older system
+/// answer `Newer`; with another seal it takes the volume for a damaged one.
 pub const VERSION_V7: u16 = 7;
 const MAGIC_V7: &[u8; 8] = b"BRYNVOL7";
 pub const VERSION_BYTES: usize = 216;
