@@ -140,7 +140,7 @@ class InstallCasesTests(unittest.TestCase):
         log = self.run_dir / "target.log"
         result = ri.judge("empty", self.run_dir / "target.img", log, "", self.store)
         self.assertEqual((result["content_writes"], result["table_writes"]), (2, 5))
-        for case in ("installed", "flush-fails", "last-write-fails"):
+        for case in ("used", "never-started", "flush-fails", "last-write-fails"):
             with self.subTest(case=case), self.assertRaises(ValueError):
                 ri.judge(case, self.run_dir / "target.img", log, "", self.store)
 
@@ -201,7 +201,7 @@ class MarkTests(unittest.TestCase):
 
     def test_each_outcome_has_its_own_end(self):
         for case, lines in {"empty": [*self.RIGHT, "INSTALLER:DONE"], "foreign-byte": [*self.RIGHT, "INSTALLER:STOPPED:NOT_BLANK"],
-                            "flush-fails": [*self.RIGHT, "INSTALLER:STOPPED:DISK"], "installed": self.START,
+                            "flush-fails": [*self.RIGHT, "INSTALLER:STOPPED:DISK"], "used": self.START,
                             "no-tpm": [ri.NO_TPM, *self.START]}.items():
             self.assertEqual(ri.said(case, ["M2:PASS", *lines]), lines)
 
@@ -211,7 +211,7 @@ class MarkTests(unittest.TestCase):
                             ("empty", [*self.RIGHT, "INSTALLER:WRITE_RIGHT", "INSTALLER:DONE"]),
                             ("empty", [*done, "INSTALLER:STEP:2"]), ("empty", [*done, "INSTALLER:DONE"]),
                             ("flush-fails", done), ("foreign-byte", done), ("too-small", done),
-                            ("installed", [*self.START, "INSTALLER:WRITE_RIGHT"]), ("empty", ["INSTALLER:START"]), ("empty", [ri.NO_TPM, *done]), ("no-tpm", self.START),
+                            ("used", [*self.START, "INSTALLER:WRITE_RIGHT"]), ("empty", ["INSTALLER:START"]), ("empty", [ri.NO_TPM, *done]), ("no-tpm", self.START),
                             ("no-tpm", [ri.NO_TPM, *self.RIGHT]), ("no-tpm", ["INSTALLER:NO_TOKEN:2", *self.START])):
             with self.subTest(case, lines=lines), self.assertRaises(ValueError):
                 ri.said(case, lines)

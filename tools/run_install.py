@@ -47,6 +47,10 @@ def _keep(run: Path, disk: Path) -> None:
     shutil.copyfile(run / "target.img", disk)
 
 
+def _used(run: Path, disk: Path) -> None:
+    shutil.copyfile(run / "alone/target.img", disk)
+
+
 def _cut(table_writes: int):
     return lambda run, disk: install_order.cut(run / "target.log", disk, SIZE // 512, table_writes)
 
@@ -77,7 +81,10 @@ INSTALLS = {
     "cut-table": (_cut(1), None, "installed"),
     "cut-second-table": (_cut(2), None, "installed"),
     "foreign-byte": (_foreign, None, "refused"),
-    "installed": (_keep, None, "refused"),
+    # A complete disk that never started, and the medium again in the same computer: a whole new copy.
+    "never-started": (_keep, None, "installed"),
+    # A disk on which the desktop ran holds the work of a person. This is another, new computer.
+    "used": (_used, None, "refused"),
     "smallest": (_empty((DATA + MIN_DATA + 33) * 512), None, "installed"),
     "too-small": (_empty((DATA + MIN_DATA + 32) * 512), None, "refused"),
     # The table counts in sectors of 512 bytes, so firmware would not find it on this disk.
@@ -122,7 +129,7 @@ def judge(case: str, disk: Path, log: Path, before: str, store: bytes) -> dict:
         if digest(disk) != before:
             raise ValueError("a refused disk changed")
         return {}
-    order = install_order.check(log, disk.stat().st_size // 512, fail)
+    order = install_order.check(log, disk.stat().st_size // 512, fail, case == "never-started")
     if outcome == "installed":
         order["layout"] = installed(disk, store)
     elif order["table_writes"]:
@@ -202,7 +209,7 @@ class Writes(desktop.net.RelinkFault):
 
 
 # The list does not offer these disks, so the person can agree to nothing.
-NOT_OFFERED = "installed", "too-small", "large-sectors", "no-tpm"
+NOT_OFFERED = "used", "too-small", "large-sectors", "no-tpm"
 NO_TPM = f"INSTALLER:NO_TOKEN:{medium.REASONS['no-tpm']:020d}"
 TARGET = ("target", layouts.VOLUME_SLOT, None, None)
 
@@ -247,8 +254,9 @@ def install(case: str, good: Path | None, directory: Path, roms: tuple[Path, Pat
     """One installation. `good` is the directory of an earlier one that succeeded."""
     make, fail, _ = INSTALLS[case]
     stick, disk, log = (directory / name for name in ("medium.img", "target.img", "target.log"))
-    layouts.prepare(directory, roms, firmware()[1])
-    if any(medium.records(directory)):
+    same = case == "never-started"  # the computer of the earlier installation
+    layouts.prepare(directory, roms, good / "OVMF_VARS.fd" if same else firmware()[1])
+    if not same and any(medium.records(directory)):
         raise ValueError("the firmware template is not blank")
     shutil.copyfile(medium.OUT / "medium.img", stick)
     make(good, disk)
@@ -305,6 +313,13 @@ def starts_alone(source: Path, directory: Path, roms: tuple[Path, Path], qemu: s
     return report
 
 
+def copy_tpm(tpm: Path) -> Path:
+    """The same TPM as it is now."""
+    copy = run_tpm.fresh_state()
+    shutil.copytree(tpm / "state", copy / "state", dirs_exist_ok=True)
+    return copy
+
+
 def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int, frozen: str) -> bool:
     """The other cases start from what the case `empty` leaves, so that one runs first; `no-tpm` needs nothing."""
     good, passed = None, True
@@ -314,10 +329,10 @@ def run_cases(cases: list[str], roms: tuple[Path, Path], qemu: str, timeout: int
         directory.mkdir()
         report = dict(schema_version=1, case=case, source_sha256=frozen, passed=False)
         try:
-            tpm = None if case == "no-tpm" else run_tpm.fresh_state()
+            tpm = None if case == "no-tpm" else copy_tpm(installed_tpm) if case == "never-started" else run_tpm.fresh_state()
             report["install"] = install(case, good, directory, roms, qemu, timeout, tpm)
             if case == "empty":
-                good = directory
+                good, installed_tpm = directory, copy_tpm(tpm)  # before the first start from the disk
             if INSTALLS[case][2] == "installed":
                 alone = directory / "alone"
                 alone.mkdir()
