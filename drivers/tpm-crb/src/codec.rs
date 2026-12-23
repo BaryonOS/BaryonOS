@@ -3,6 +3,8 @@
 /// Largest command this codec encodes. O2 sealing (B #564 c7581921528) needs
 /// `Create` and `Load` with a full sealed-object public and private area,
 /// which do not fit in the earlier 128 B; the QEMU CRB buffer is 3968 B.
+use zeroize::Zeroizing;
+
 pub const MAX_COMMAND: usize = 512;
 /// Largest response accepted: `CreatePrimary`/`Create` return a public area,
 /// creation data, creation hash and ticket.
@@ -31,6 +33,7 @@ const RH_LOCKOUT: u32 = 0x4000_000a;
 const RH_ENDORSEMENT: u32 = 0x4000_000b;
 const SE_HMAC: u8 = 0x00;
 const SE_POLICY: u8 = 0x01;
+const ALG_XOR: u16 = 0x000a;
 const SE_TRIAL: u8 = 0x03;
 const ALG_KEYEDHASH: u16 = 0x0008;
 const ST_CREATION: u16 = 0x8021;
@@ -74,6 +77,7 @@ pub const AUDIT_EXCLUSIVE: u8 = 0x02;
 /// The first parameter of the command, or of the answer, is encrypted.
 pub const DECRYPT: u8 = 0x20;
 pub const ENCRYPT: u8 = 0x40;
+pub const CONTINUE: u8 = 0x01;
 /// O2 epoch counter (#1060 @afcee9a3: K C5 with B's NO_DA amendment, K GO
 /// #1080 c7584774170): TPM_NT_COUNTER | POLICYWRITE | AUTHREAD | NO_DA. The
 /// index authValue stays empty and writes stay policy-only (K's condition).
@@ -101,7 +105,7 @@ pub const EAO_PUBLIC: usize = 46;
 /// Fixed non-secret EAO data (B, #1060 @b9b7b9f4): a keyedHash data object
 /// needs non-empty data with sensitiveDataOrigin clear (swtpm 0.10.1 refuses
 /// empty data with TPM_RC_ATTRIBUTES); only the authValue matters.
-const EAO_DATA: [u8; 1] = [0x00];
+pub(crate) const EAO_DATA: [u8; 1] = [0x00];
 const ALG_ECDSA: u16 = 0x0018;
 const ST_VERIFIED: u16 = 0x8022;
 const ST_HASHCHECK: u16 = 0x8024;
@@ -526,6 +530,25 @@ pub enum Request<'a> {
         nonce_caller: &'a [u8; DIGEST],
         ephemeral: &'a ([u8; DIGEST], [u8; DIGEST]),
     },
+    /// [`Request::StartSaltedSession`] with XOR obfuscation of parameters
+    /// (Part 1, 21.2; Part 3, 11.1), as an HMAC or as a policy session.
+    StartKeyedSession {
+        key: ObjectHandle,
+        nonce_caller: &'a [u8; DIGEST],
+        ephemeral: &'a ([u8; DIGEST], [u8; DIGEST]),
+        policy: bool,
+    },
+    /// `PCR_Read` of two SHA-256 PCRs in one command (Part 3, 22.4), so that
+    /// both digests are of one moment.
+    PcrReadPair {
+        pcrs: [u8; 2],
+    },
+    /// `GetCapability(TPM_CAP_HANDLES)` for one handle from `index` on (Part 3,
+    /// 30.2). An absent index is an answer here and not an error, which an
+    /// attacker on the bus could make up.
+    NvIndexPresent {
+        index: NvIndex,
+    },
     /// `FlushContext` of a salted session.
     FlushSalted {
         session: HmacSession,
@@ -640,9 +663,9 @@ pub(crate) enum Tail {
     /// nonce size, attributes 0, empty HMAC (swtpm transcript
     /// `docs/verification/b03-rel05-probe-20261125/transcript-u1u7.txt`).
     Policy(u8),
-    /// Salted HMAC session: 32 B nonceTPM, the sent attributes with or without
-    /// `auditExclusive`, 32 B HMAC. Only [`AuditedCommand::decode`] uses it.
-    Hmac,
+    /// Salted session: 32 B nonceTPM, the sent attributes with or without
+    /// `auditExclusive`, 32 B HMAC, which only the holder of the key can check.
+    Hmac(u8),
 }
 #[derive(Clone, Copy)]
 pub(crate) enum Expectation {
@@ -658,6 +681,8 @@ pub(crate) enum Expectation {
     Data { size: u16 },
     Secret,
     Pcr { pcr: u8 },
+    PcrPair { pcrs: [u8; 2] },
+    NvIndexPresent { index: NvIndex },
     PcrBank { pcr: u8, alg: u16 },
     PublicArea { index: NvIndex },
     Digest,
@@ -674,8 +699,18 @@ pub struct Command<'a> {
     pub(crate) expect: Expectation,
     pub(crate) sessions: Tail,
     mutating: bool,
+    /// Completes only through [`crate::transport::Transport::poll_raw`].
+    pub(crate) raw: bool,
 }
 impl Command<'_> {
+    /// Hand the answer over unchanged, for a holder of a session key.
+    pub(crate) fn keep_raw(self) -> Self {
+        Self { raw: true, ..self }
+    }
+    /// The checks of `decode` and `decode_*` without any output.
+    pub(crate) fn check(&self, response: &[u8]) -> Result<(), Error> {
+        check_raw(self.expect, self.sessions, response)
+    }
     pub fn bytes(&self) -> &[u8] {
         self.bytes
     }
@@ -858,7 +893,7 @@ fn unsealed(sessions: Tail, response: &[u8]) -> Result<&[u8], Error> {
 }
 /// Responses the transport hands over raw, for the caller's `decode_create`
 /// or `decode_unsealed`.
-pub(crate) const fn raw(expect: Expectation) -> bool {
+const fn raw(expect: Expectation) -> bool {
     matches!(
         expect,
         Expectation::Created { .. }
@@ -874,7 +909,7 @@ pub(crate) fn check_raw(expect: Expectation, sessions: Tail, bytes: &[u8]) -> Re
         Expectation::Unsealed => unsealed(sessions, bytes).map(drop),
         Expectation::PakCreated => pak_created(sessions, bytes).map(drop),
         Expectation::EaoCreated => eao_created(sessions, bytes).map(drop),
-        _ => Err(Error::Input),
+        _ => validate(expect, sessions, bytes).map(drop),
     }
 }
 /// Bounds-checked cursor over response parameters.
@@ -1247,6 +1282,29 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             false,
         ),
         Request::StartSaltedSession { .. } => (127, 0x176, Tail::None, Expectation::Salted, false),
+        Request::StartKeyedSession { policy, .. } => {
+            let expect = if *policy {
+                Expectation::Session {
+                    nonce_len: DIGEST as u8,
+                }
+            } else {
+                Expectation::Salted
+            };
+            (129, 0x176, Tail::None, expect, false)
+        }
+        Request::PcrReadPair { pcrs } => {
+            check_pcr(pcrs[0])?;
+            check_pcr(pcrs[1])?;
+            if pcrs[0] >= pcrs[1] {
+                return Err(Error::Input);
+            }
+            let expect = Expectation::PcrPair { pcrs: *pcrs };
+            (20, 0x17e, Tail::None, expect, false)
+        }
+        Request::NvIndexPresent { index } => {
+            let expect = Expectation::NvIndexPresent { index: *index };
+            (22, 0x17a, Tail::None, expect, false)
+        }
         Request::CreateSrk { owner_auth } => (
             131 + owner_auth.0.len(),
             0x131,
@@ -1550,6 +1608,29 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
             w.u16(ALG_NULL);
             w.u16(ALG_SHA256);
         }
+        Request::StartKeyedSession {
+            key,
+            nonce_caller,
+            ephemeral: (x, y),
+            policy,
+        } => {
+            w.u32(key.0);
+            w.u32(RH_NULL);
+            w.tpm2b(nonce_caller);
+            w.u16(4 + 2 * DIGEST as u16);
+            w.tpm2b(x);
+            w.tpm2b(y);
+            w.put(&[if policy { SE_POLICY } else { SE_HMAC }]);
+            w.u16(ALG_XOR);
+            w.u16(ALG_SHA256);
+            w.u16(ALG_SHA256);
+        }
+        Request::PcrReadPair { pcrs } => w.put(&selection_pair(pcrs)),
+        Request::NvIndexPresent { index } => {
+            w.u32(1);
+            w.u32(index.0);
+            w.u32(1);
+        }
         Request::StartTrialSession { nonce_caller } => {
             w.u32(RH_NULL);
             w.u32(RH_NULL);
@@ -1737,6 +1818,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
     debug_assert_eq!(w.at, len);
     Ok(Command {
         bytes: &out[..len],
+        raw: raw(expect),
         expect,
         sessions,
         mutating,
@@ -1755,6 +1837,16 @@ fn selection(pcr: u8, alg: u16) -> [u8; 10] {
     let mut s = [0, 0, 0, 1, high, low, 3, 0, 0, 0];
     s[7 + usize::from(pcr / 8)] = 1 << (pcr % 8);
     s
+}
+fn selection_pair(pcrs: [u8; 2]) -> [u8; 10] {
+    let (mut both, other) = (
+        selection(pcrs[0], ALG_SHA256),
+        selection(pcrs[1], ALG_SHA256),
+    );
+    for at in 7..10 {
+        both[at] |= other[at];
+    }
+    both
 }
 /// Digest size of a bank `PcrReadBank` may read.
 fn digest_size(alg: u16) -> Result<usize, Error> {
@@ -1785,6 +1877,9 @@ pub enum Response {
         count: u8,
         values: [Property; MAX_PROPERTIES],
     },
+    /// The digests in the order of the request.
+    PcrPair([[u8; DIGEST]; 2]),
+    NvIndexPresent(bool),
     NvPublic {
         index: NvIndex,
         attributes: u32,
@@ -2097,6 +2192,36 @@ fn parameters(expect: Expectation, bytes: &[u8], body: &[u8]) -> Result<Response
                 digest,
             })
         }
+        Expectation::PcrPair { pcrs } => {
+            if body.len() != 18 + 2 * (2 + DIGEST) {
+                return Err(Error::Length);
+            }
+            if body[4..14] != selection_pair(pcrs)
+                || u32at(body, 14) != 2
+                || u16at(body, 18) != DIGEST as u16
+                || u16at(body, 20 + DIGEST) != DIGEST as u16
+            {
+                return Err(Error::Protocol);
+            }
+            let mut digests = [[0; DIGEST]; 2];
+            digests[0].copy_from_slice(&body[20..20 + DIGEST]);
+            digests[1].copy_from_slice(&body[22 + DIGEST..]);
+            Ok(Response::PcrPair(digests))
+        }
+        Expectation::NvIndexPresent { index } => {
+            if body.len() < 9 || body[0] > 1 || u32at(body, 1) != 1 {
+                return Err(Error::Protocol);
+            }
+            match (u32at(body, 5), body.len()) {
+                // Nothing at or after the index, so also nothing more.
+                (0, 9) if body[0] == 0 => Ok(Response::NvIndexPresent(false)),
+                // The first handle at or after the asked one.
+                (1, 13) if u32at(body, 9) >= index.0 && body[9] == 0x01 => {
+                    Ok(Response::NvIndexPresent(u32at(body, 9) == index.0))
+                }
+                _ => Err(Error::Protocol),
+            }
+        }
         Expectation::PcrBank { pcr, alg } => {
             let size = digest_size(alg)?;
             if body.len() != 20 + size {
@@ -2251,21 +2376,145 @@ impl AuditedCommand<'_> {
         response: &[u8],
         verify: impl FnOnce(&Trailer<'_>) -> bool,
     ) -> Result<Response, Error> {
-        let body = envelope_at(Tail::Hmac, 0, response)?;
-        let t: &[u8; HMAC_TRAILER] = response[response.len() - HMAC_TRAILER..]
-            .try_into()
-            .unwrap();
-        let trailer = Trailer {
-            command_code: self.command_code,
-            parameters: body,
-            nonce_tpm: t[2..34].try_into().unwrap(),
-            attributes: t[34],
-            hmac: t[37..].try_into().unwrap(),
-        };
+        let trailer = trailer(self.command_code, 0, AUDIT_SESSION, response)?;
         if !verify(&trailer) {
             return Err(Error::Unauthenticated);
         }
-        parameters(self.expect, response, body)
+        parameters(self.expect, response, trailer.parameters)
+    }
+}
+fn trailer(code: u32, handles: usize, sent: u8, response: &[u8]) -> Result<Trailer<'_>, Error> {
+    let parameters = envelope_at(Tail::Hmac(sent), handles, response)?;
+    let t: &[u8; HMAC_TRAILER] = response[response.len() - HMAC_TRAILER..]
+        .try_into()
+        .unwrap();
+    Ok(Trailer {
+        command_code: code,
+        parameters,
+        nonce_tpm: t[2..34].try_into().unwrap(),
+        attributes: t[34],
+        hmac: t[37..].try_into().unwrap(),
+    })
+}
+/// The one session of a command whose HMAC the holder of the session key made.
+pub struct Keyed<'a> {
+    /// Handle of the HMAC or policy session.
+    pub session: u32,
+    pub attributes: u8,
+    pub nonce_caller: &'a [u8; DIGEST],
+    pub hmac: &'a [u8; DIGEST],
+    /// With [`DECRYPT`]: the encrypted contents of the first parameter, which
+    /// must have exactly the size of those that `request` has there.
+    pub secret: Option<&'a [u8]>,
+}
+/// The size of a session area with one nonce and one HMAC of 32 bytes.
+const KEYED_AREA: usize = 4 + 2 + DIGEST + 1 + 2 + DIGEST;
+/// Number of handles of the commands that may run in a keyed session (Part 3).
+/// At most the first of them needs an authorization, so one session suffices.
+const fn keyed_handles(code: u32) -> Option<usize> {
+    match code {
+        // GetCapability, PCR_Read.
+        0x17a | 0x17e => Some(0),
+        // CreatePrimary, Create, Sign, Unseal, NV_DefineSpace.
+        0x131 | 0x153 | 0x15d | 0x15e | 0x12a => Some(1),
+        // PolicySecret, NV_Read, NV_UndefineSpace.
+        0x151 | 0x14e | 0x122 => Some(2),
+        _ => None,
+    }
+}
+/// Encode `request` with one session that has an HMAC (Part 1, 18.6 and 19.6)
+/// instead of its password, or, for a read, instead of no session. Any
+/// authValue inside `request` that is not the first parameter is dropped.
+pub fn encode_keyed<'a>(
+    request: Request<'_>,
+    keyed: &Keyed<'_>,
+    out: &'a mut [u8],
+) -> Result<Command<'a>, Error> {
+    let mut buffer = Zeroizing::new([0; MAX_COMMAND]);
+    let plain = encode(request, &mut buffer[..])?;
+    let (expect, mutating, from) = (plain.expect, plain.mutating, plain.bytes);
+    let code = u32at(from, 6);
+    let handles = keyed_handles(code).ok_or(Error::Input)?;
+    let area = 10 + 4 * handles;
+    let start = match u16at(from, 0) {
+        SESSIONS => area + 4 + u32at(from, area) as usize,
+        _ => area,
+    };
+    let parameters = from.get(start..).ok_or(Error::Length)?;
+    let len = area + 4 + KEYED_AREA + parameters.len();
+    if (keyed.attributes & DECRYPT != 0) != keyed.secret.is_some()
+        || keyed.secret.is_some_and(|secret| {
+            parameters.len() < 2 + secret.len() || usize::from(u16at(parameters, 0)) != secret.len()
+        })
+    {
+        return Err(Error::Input);
+    }
+    if len > MAX_COMMAND || out.len() < len {
+        return Err(Error::Length);
+    }
+    let mut w = Writer {
+        bytes: &mut out[..len],
+        at: 0,
+    };
+    w.u16(SESSIONS);
+    w.u32(len as u32);
+    w.put(&from[6..area]);
+    w.u32(KEYED_AREA as u32);
+    w.u32(keyed.session);
+    w.tpm2b(keyed.nonce_caller);
+    w.put(&[keyed.attributes]);
+    w.tpm2b(keyed.hmac);
+    match keyed.secret {
+        Some(secret) => {
+            w.tpm2b(secret);
+            w.put(&parameters[2 + secret.len()..]);
+        }
+        None => w.put(parameters),
+    }
+    debug_assert_eq!(w.at, len);
+    Ok(Command {
+        bytes: &out[..len],
+        expect,
+        sessions: Tail::Hmac(keyed.attributes),
+        mutating,
+        raw: true,
+    })
+}
+/// The parts of a command of [`encode_keyed`] that its cpHash covers besides
+/// the Names, and its attributes.
+pub struct KeyedCommand<'a> {
+    pub code: u32,
+    pub handles: &'a [u8],
+    pub attributes: u8,
+    pub parameters: &'a [u8],
+}
+impl<'a> KeyedCommand<'a> {
+    pub fn new(command: &'a [u8]) -> Result<Self, Error> {
+        if command.len() < 10
+            || u16at(command, 0) != SESSIONS
+            || u32at(command, 2) as usize != command.len()
+        {
+            return Err(Error::Length);
+        }
+        let code = u32at(command, 6);
+        let area = 10 + 4 * keyed_handles(code).ok_or(Error::Input)?;
+        let start = area + 4 + KEYED_AREA;
+        if command.len() < start || u32at(command, area) as usize != KEYED_AREA {
+            return Err(Error::Length);
+        }
+        Ok(Self {
+            code,
+            handles: &command[10..area],
+            attributes: command[area + 4 + 4 + 2 + DIGEST],
+            parameters: &command[start..],
+        })
+    }
+    /// The parts of its success answer. Nothing in them is proved before the
+    /// HMAC was checked.
+    pub fn answer<'b>(&self, response: &'b [u8]) -> Result<Trailer<'b>, Error> {
+        // Of these commands only CreatePrimary returns a handle.
+        let handles = usize::from(self.code == 0x131);
+        trailer(self.code, handles, self.attributes, response)
     }
 }
 /// nonceTPM, attributes and HMAC of one salted-session response.
@@ -2301,7 +2550,7 @@ fn envelope_at(sessions: Tail, handles: usize, bytes: &[u8]) -> Result<&[u8], Er
         Tail::None => 0,
         Tail::Password => 5,
         Tail::Policy(n) => 5 + usize::from(n),
-        Tail::Hmac => HMAC_TRAILER,
+        Tail::Hmac(_) => HMAC_TRAILER,
     };
     let start = 10 + 4 * handles;
     let body = if trailer == 0 {
@@ -2323,9 +2572,9 @@ fn envelope_at(sessions: Tail, handles: usize, bytes: &[u8]) -> Result<&[u8], Er
             // TPM_RS_PW responses have empty nonce/HMAC and continueSession=1.
             Tail::Password => t == [0, 0, 1, 0, 0],
             Tail::Policy(n) => u16at(t, 0) == u16::from(n) && t[2 + usize::from(n)..] == [0, 0, 0],
-            Tail::Hmac => {
+            Tail::Hmac(sent) => {
                 u16at(t, 0) == DIGEST as u16
-                    && t[34] & !AUDIT_EXCLUSIVE == AUDIT_SESSION
+                    && t[34] & !AUDIT_EXCLUSIVE == sent & !AUDIT_EXCLUSIVE
                     && u16at(t, 35) == DIGEST as u16
             }
             Tail::None => false,
