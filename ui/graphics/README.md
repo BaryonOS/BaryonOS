@@ -50,6 +50,14 @@ Inter data and tables are 334,150 B (Open Sans 273,659 B); the linked
 `cargo run --example type_specimen [--features inter-atlas] -- OUT_DIR`. Evidence and open
 items: `docs/verification/native-inter-atlas-20261114/README.md`.
 
+The same script writes the letter sets `assets/letters-{latin,greek,cyrillic}.bnls`:
+the Inter records with the letters that the 24 official languages of the European
+Union need. `letters::LetterSet` checks and reads one set; `language::Resource`
+reads a file with several sets and the words of the languages, which
+`tools/language_resource.py` writes. A set or language is checked when it is chosen,
+so damage to one leaves the others usable. No product draws from a set yet
+(issue #1625): text still comes from the compiled atlas.
+
 Run host tests with the existing Rust 1.90 toolchain:
 `cargo +1.90.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml`.
 This proves geometry/font mechanics, not native execution, accessibility or U01.
