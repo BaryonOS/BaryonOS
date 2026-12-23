@@ -110,6 +110,8 @@ pub struct Editor {
     column: usize,
     draft: Option<String>,
     caret: usize,
+    /// First row and column in view at the last click; see `render::first`.
+    view: (usize, usize),
     /// Held for the next character, as in the text editor of Files.
     accent: Option<u8>,
     /// Repeats of a key that held or dropped an accent do nothing.
@@ -153,6 +155,7 @@ impl Editor {
             column: 0,
             draft: None,
             caret: 0,
+            view: (0, 0),
             accent: None,
             spent: None,
             refusal: None,
@@ -512,6 +515,43 @@ impl Editor {
     /// Whether the open cell has another text than the table.
     pub fn is_typed(&self) -> bool {
         self.draft.is_some() && self.draft() != self.table.cell(self.row, self.column)
+    }
+
+    pub fn view(&self) -> (usize, usize) {
+        self.view
+    }
+
+    /// A click on a cell, with the first row and column that the person saw. An open
+    /// cell is kept first, as with Enter; if that is refused, the cursor stays.
+    pub fn select(&mut self, at: (usize, usize), view: (usize, usize)) {
+        self.accent = None;
+        let notice = self.draft.is_none();
+        if at == self.cursor() && !notice || self.table.cell(at.0, at.1).is_none() {
+            return;
+        }
+        if !notice {
+            self.key(KeyboardEvent {
+                key: PhysicalKey::Enter,
+                action: KeyAction::Press,
+                modifiers: Default::default(),
+            });
+            if self.draft.is_some() {
+                return;
+            }
+        } else if at == self.cursor() && self.refusal.is_none() && !self.unrecorded {
+            return;
+        }
+        (self.row, self.column) = at;
+        self.view = view;
+        self.refusal = None;
+        // What this click itself could not record is still news.
+        self.unrecorded &= !notice;
+        self.generation += 1;
+    }
+
+    /// Whether an undo, or a redo, has something to do.
+    pub fn can_replay(&self, redo: bool) -> bool {
+        self.history.next(redo).is_some()
     }
 
     /// The person did something else than type the next character.

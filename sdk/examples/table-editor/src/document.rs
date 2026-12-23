@@ -46,6 +46,8 @@ pub enum Notice {
 pub enum Ask {
     Close,
     Conflict,
+    /// No question, but the same panel: what can be done with the selected cell.
+    Menu,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +57,21 @@ pub enum Action {
     Keep,
     Discard,
     ReadNew,
+    Menu,
+    InsertRow,
+    InsertColumn,
+    DeleteRow,
+    DeleteColumn,
+    Undo,
+    Redo,
+}
+
+/// What is at a place of the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Action(Action),
+    /// A cell, and the first row and column in view.
+    Cell((usize, usize), (usize, usize)),
 }
 
 pub struct Document<'a, T> {
@@ -187,9 +204,41 @@ impl<'a, T: Transport> Document<'a, T> {
             Some(Ask::Close) if self.can_save() => &[Save, Keep, Discard],
             Some(Ask::Close) => &[Keep, Discard],
             Some(Ask::Conflict) => &[Keep, ReadNew],
-            // Saving a conflict asks what to do with it.
-            None if self.can_save() || self.is_conflicted() => &[Save],
-            None => &[],
+            Some(Ask::Menu) if !self.write => &[Keep],
+            Some(Ask::Menu) => &[
+                InsertRow,
+                InsertColumn,
+                DeleteRow,
+                DeleteColumn,
+                Undo,
+                Redo,
+                Keep,
+            ],
+            None => {
+                // The words of a problem need the room of the menu button.
+                let menu = self.write
+                    && self.is_open()
+                    && matches!(
+                        self.notice(),
+                        None | Some(Notice::Unsaved | Notice::Saving | Notice::Saved)
+                    );
+                // Saving a conflict asks what to do with it.
+                match (self.can_save() || self.is_conflicted(), menu) {
+                    (true, true) => &[Save, Menu],
+                    (true, false) => &[Save],
+                    (false, true) => &[Menu],
+                    (false, false) => &[],
+                }
+            }
+        }
+    }
+
+    /// A choice that is not available stays visible, but cannot be chosen.
+    pub fn is_available(&self, action: Action) -> bool {
+        match action {
+            Action::Undo => self.cells.can_replay(false),
+            Action::Redo => self.cells.can_replay(true),
+            _ => true,
         }
     }
 
@@ -286,18 +335,32 @@ impl<'a, T: Transport> Document<'a, T> {
         if self.ask.is_some() {
             let actions = self.actions();
             let at = actions.iter().position(|a| *a == self.focus).unwrap_or(0);
+            let menu = self.ask == Some(Ask::Menu);
             let next = match event.key {
                 _ if !press => return,
                 Enter | KeypadEnter | Space => return self.choose(self.focus),
                 Escape => return self.choose(Action::Keep),
-                Tab if m.shift() => at + actions.len() - 1,
-                Tab => at + 1,
+                Tab | Up | Down | Left | Right if menu || event.key == Tab => {
+                    let back = matches!(event.key, Up | Left) || event.key == Tab && m.shift();
+                    let step = if back { actions.len() - 1 } else { 1 };
+                    let mut next = at + step;
+                    while !self.is_available(actions[next % actions.len()]) {
+                        next += step;
+                    }
+                    next
+                }
                 LeftShift | RightShift => return,
                 // A person who types on must not reach a choice that loses text.
                 _ => actions.iter().position(|a| *a == Action::Keep).unwrap_or(0),
             };
             self.focus = actions[next % actions.len()];
             self.changes += 1;
+        } else if event.key == Menu
+            || event.key == F10 && m.shift() && !(m.control() || m.alt() || m.super_key())
+        {
+            if press {
+                self.menu();
+            }
         } else if self.is_open()
             && event.key == S
             && m.control()
@@ -318,15 +381,70 @@ impl<'a, T: Transport> Document<'a, T> {
         }
     }
 
+    /// A click with the left or the right button.
+    pub fn click(&mut self, target: Option<Target>, right: bool) {
+        self.cells.drop_accent();
+        match target {
+            Some(Target::Action(action)) if !right => return self.choose(action),
+            // Text that was typed while the right to write ended stays open.
+            Some(Target::Cell(at, view)) if self.ask.is_none() => {
+                if self.write || !self.cells.is_typed() {
+                    self.cells.select(at, view);
+                }
+                if self.cells.cursor() != at {
+                    return;
+                }
+            }
+            _ => {}
+        }
+        if right {
+            self.menu();
+        }
+    }
+
+    /// The menu of the selected cell. An open cell is kept first, as with Enter.
+    fn menu(&mut self) {
+        if self.ask.is_some() || self.phase == Phase::Empty || !self.write {
+            return;
+        }
+        if self.cells.draft().is_some() {
+            self.press(PhysicalKey::Enter, false, false);
+        }
+        if self.cells.draft().is_none() {
+            self.question(Ask::Menu);
+            self.focus = Action::InsertRow;
+            self.changes += 1;
+        }
+    }
+
+    fn press(&mut self, key: PhysicalKey, left_shift: bool, left_control: bool) {
+        self.cells.key(KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers {
+                left_shift,
+                left_control,
+                ..KeyboardModifiers::default()
+            },
+        });
+    }
+
     /// One of `actions`, by key or pointer.
     pub fn choose(&mut self, action: Action) {
-        if !self.actions().contains(&action) {
+        if !self.actions().contains(&action) || !self.is_available(action) {
             return;
         }
         self.changes += 1;
         let ask = self.ask.take();
         match action {
             Action::Keep => {}
+            Action::Menu => self.menu(),
+            Action::InsertRow => self.press(PhysicalKey::Insert, false, false),
+            Action::InsertColumn => self.press(PhysicalKey::Insert, true, false),
+            Action::DeleteRow => self.press(PhysicalKey::Delete, false, true),
+            Action::DeleteColumn => self.press(PhysicalKey::Delete, true, false),
+            Action::Undo => self.press(PhysicalKey::Z, false, true),
+            Action::Redo => self.press(PhysicalKey::Y, false, true),
             Action::Discard => self.empty(None),
             Action::Save => {
                 self.closing = ask.is_some();
@@ -366,11 +484,7 @@ impl<'a, T: Transport> Document<'a, T> {
         }
         if self.cells.draft().is_some() {
             // The person sees this text as part of the table.
-            self.cells.key(KeyboardEvent {
-                key: PhysicalKey::Enter,
-                action: KeyAction::Press,
-                modifiers: KeyboardModifiers::default(),
-            });
+            self.press(PhysicalKey::Enter, false, false);
             if self.cells.draft().is_some() {
                 return;
             }

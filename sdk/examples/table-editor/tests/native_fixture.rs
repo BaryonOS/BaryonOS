@@ -2,8 +2,12 @@
 //! script on the same model and view and, when OS_TABLE_FIXTURE_DIRECTORY is
 //! set, writes the expected 320x484 RGB app bodies. A host-rendered reference
 //! of this crate's own view, not native execution or an independent font check.
+use nieuw_os_catalog_client::Transport;
+use nieuw_os_document_session::volume::Buffers;
+use nieuw_os_sdk_runtime::{Error, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint};
+use nieuw_os_table_editor::document::{Action, Document, Target};
+use nieuw_os_table_editor::document_view::View;
 use nieuw_os_table_editor::editor::Editor;
-use nieuw_os_table_editor::render::Frame;
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 
 /// Must match SCRIPT in tools/run_table_editor.py (QEMU qcodes there).
@@ -39,7 +43,61 @@ const MOVE: (&str, [PhysicalKey; 5]) = {
 /// Undoes that insert. Must match UNDO in tools/run_table_editor.py.
 const UNDO: PhysicalKey = PhysicalKey::Z;
 
-fn press(editor: &mut Editor, key: PhysicalKey, left_shift: bool) {
+/// Longer than the line above the grid, with two accents. Must match TEXT in
+/// tools/run_table_editor.py.
+const TEXT: &str = "a café with a naïve menu and a very long list of meals";
+
+/// Clicks in the body: another cell, the cell with the text, the right button on a
+/// cell of the first data row, and a choice of its menu. Must match CLICKS in
+/// tools/run_table_editor.py.
+const CLICKS: [(u32, u32); 4] = [(198, 66), (126, 42), (54, 54), (80, 298)];
+
+/// The sample build has no volume, so nothing is sent.
+struct NoVolume;
+impl Transport for NoVolume {
+    fn send(&mut self, _: SendEndpoint, _: &Outgoing) -> Result<(), Error> {
+        unreachable!()
+    }
+    fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, Error> {
+        unreachable!()
+    }
+    fn yield_now(&mut self) -> Result<(), Error> {
+        unreachable!()
+    }
+    fn close(&mut self, _: Handle) -> Result<(), Error> {
+        unreachable!()
+    }
+}
+
+/// The window as the native app has it; reads go to its cells.
+struct Sheets(Document<'static, NoVolume>);
+impl core::ops::Deref for Sheets {
+    type Target = Editor;
+    fn deref(&self) -> &Editor {
+        self.0.cells()
+    }
+}
+impl Sheets {
+    fn key(&mut self, event: KeyboardEvent) {
+        self.0.key(event);
+    }
+    fn click(&mut self, (x, y): (u32, u32), right: bool) -> Option<Target> {
+        let target = View::new(&self.0, BODY.0, BODY.1, 1).hit(x, y);
+        self.0.click(target, right);
+        target
+    }
+}
+fn sample() -> Sheets {
+    let buffer = || vec![0; volume_core::MAX_LENGTH].leak();
+    let buffers = Buffers {
+        draft: buffer(),
+        original: buffer(),
+        staging: buffer(),
+    };
+    Sheets(Document::sample(buffers).unwrap())
+}
+
+fn press(editor: &mut Sheets, key: PhysicalKey, left_shift: bool) {
     editor.key(KeyboardEvent {
         key,
         action: KeyAction::Press,
@@ -49,7 +107,43 @@ fn press(editor: &mut Editor, key: PhysicalKey, left_shift: bool) {
         },
     });
 }
-fn enter(editor: &mut Editor, text: &str) {
+/// Right Alt with a quote holds the accent of the next letter.
+fn accent(editor: &mut Sheets, left_shift: bool) {
+    editor.key(KeyboardEvent {
+        key: PhysicalKey::Quote,
+        action: KeyAction::Press,
+        modifiers: KeyboardModifiers {
+            right_alt: true,
+            left_shift,
+            ..KeyboardModifiers::default()
+        },
+    });
+}
+fn write(editor: &mut Sheets, text: &str) {
+    use PhysicalKey::*;
+    const LETTERS: [PhysicalKey; 26] = [
+        A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+    ];
+    for ch in text.chars() {
+        let letter = match ch {
+            '\u{e9}' => {
+                accent(editor, false);
+                'e'
+            }
+            '\u{ef}' => {
+                accent(editor, true);
+                'i'
+            }
+            ch => ch,
+        };
+        let key = match letter {
+            ' ' => Space,
+            letter => LETTERS[usize::from(letter as u8 - b'a')],
+        };
+        press(editor, key, false);
+    }
+}
+fn enter(editor: &mut Sheets, text: &str) {
     use PhysicalKey::*;
     for ch in text.chars() {
         let (key, shift) = match ch {
@@ -87,20 +181,18 @@ fn enter(editor: &mut Editor, text: &str) {
     press(editor, Enter, false);
 }
 
-fn body(editor: &Editor) -> Vec<u8> {
-    let frame = Frame::new(editor, BODY.0, BODY.1, 1);
-    let mut out = Vec::with_capacity((BODY.0 * BODY.1 * 3) as usize);
-    for y in 0..BODY.1 {
-        for x in 0..BODY.0 {
-            out.extend_from_slice(&frame.pixel(x, y).to_be_bytes()[1..]);
-        }
-    }
-    out
+fn body(sheets: &Sheets) -> Vec<u8> {
+    let mut pixels = vec![0; (BODY.0 * BODY.1) as usize];
+    View::new(&sheets.0, BODY.0, BODY.1, 1).tile(0, 0, BODY.0, BODY.1, &mut pixels);
+    pixels
+        .iter()
+        .flat_map(|pixel| pixel.to_be_bytes()[1..].to_vec())
+        .collect()
 }
 
 #[test]
 fn smoke_script_oracles() {
-    let mut editor = Editor::sample().unwrap();
+    let mut editor = sample();
     let initial = body(&editor);
     for key in SCRIPT {
         for action in [KeyAction::Press, KeyAction::Release] {
@@ -156,12 +248,34 @@ fn smoke_script_oracles() {
     assert_eq!((editor.cursor(), editor.table().rows()), ((0, 1), 5));
     assert_eq!(editor.table().cell(2, 1), Some("=b2*2"));
     let undone = body(&editor);
+    write(&mut editor, TEXT);
+    assert_eq!(editor.draft(), Some(TEXT));
+    let typed = body(&editor);
+    // The text is kept, and then its cell is selected again.
+    let cell = |target| match target {
+        Some(Target::Cell(at, _)) => Some(at),
+        _ => None,
+    };
+    assert_eq!(cell(editor.click(CLICKS[0], false)), Some((2, 2)));
+    assert_eq!((editor.edits(), editor.refusals()), (11, 1));
+    assert_eq!((editor.cursor(), editor.table().rows()), ((2, 2), 5));
+    assert_eq!(cell(editor.click(CLICKS[1], false)), Some((0, 1)));
+    assert_eq!(editor.table().cell(0, 1), Some(TEXT));
+    let mouse = body(&editor);
+    assert_eq!(cell(editor.click(CLICKS[2], true)), Some((1, 0)));
+    assert_eq!((editor.cursor(), editor.table().rows()), ((1, 0), 5));
+    let menu = body(&editor);
+    let choice = editor.click(CLICKS[3], false);
+    assert_eq!(choice, Some(Target::Action(Action::InsertRow)));
+    assert_eq!((editor.edits(), editor.refusals()), (12, 1));
+    assert_eq!((editor.cursor(), editor.table().rows()), ((2, 0), 6));
+    let chosen = body(&editor);
     // Below the line that shows the formula, the grid is that of a plain 12.
-    let mut plain = Editor::sample().unwrap();
+    let mut plain = sample();
     for key in SCRIPT {
         press(&mut plain, key, false);
     }
-    plain.set(3, 2, "=12").unwrap();
+    enter(&mut plain, "=12");
     let grid = (BODY.0 * 24 * 3) as usize;
     assert_eq!(deepest[grid..], body(&plain)[grid..]);
     assert_ne!(deepest[grid..], edited[grid..]);
@@ -173,5 +287,9 @@ fn smoke_script_oracles() {
         std::fs::write(directory.join("signs.rgb"), &signs).unwrap();
         std::fs::write(directory.join("moved.rgb"), &moved).unwrap();
         std::fs::write(directory.join("undone.rgb"), &undone).unwrap();
+        std::fs::write(directory.join("typed.rgb"), &typed).unwrap();
+        std::fs::write(directory.join("mouse.rgb"), &mouse).unwrap();
+        std::fs::write(directory.join("menu.rgb"), &menu).unwrap();
+        std::fs::write(directory.join("chosen.rgb"), &chosen).unwrap();
     }
 }

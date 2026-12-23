@@ -492,6 +492,10 @@ keyboard_labels! {
     sheets_out_of_memory: "OUT OF MEMORY", "ONVOLDOENDE GEHEUGEN";
     sheets_no_undo: "CHANGE CANNOT BE UNDONE", "WIJZIGING KAN NIET ONGEDAAN WORDEN GEMAAKT";
     sheets_not_allowed: "NOT ALLOWED", "NIET TOEGESTAAN";
+    sheets_insert_row: "Insert row", "Rij invoegen";
+    sheets_insert_column: "Insert column", "Kolom invoegen";
+    sheets_delete_row: "Delete row", "Rij verwijderen";
+    sheets_delete_column: "Delete column", "Kolom verwijderen";
     sheets_read_new: "Discard and read new version", "Verwerpen en opnieuw lezen";
 }
 

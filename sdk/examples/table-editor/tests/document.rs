@@ -12,7 +12,7 @@ use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
 use nieuw_os_table_editor::{
-    document::{Action, Ask, Document, Notice},
+    document::{Action, Ask, Document, Notice, Target},
     document_view::{choice, words, View},
     editor::{Editor, Refusal, NATIVE_LIMITS},
     render::{self, Frame},
@@ -1098,6 +1098,146 @@ fn a_read_only_file_opens_a_cell_only_to_read_it() {
     assert!(!sheets.is_open());
 }
 
+/// The middle of what the window has for `action`.
+fn place(sheets: &Sheets, size: (u32, u32), scale: u32, target: Target) -> Option<(u32, u32)> {
+    let view = View::new(sheets, size.0, size.1, scale);
+    let hits = |(x, y): &(u32, u32)| view.hit(*x, *y) == Some(target);
+    let all = (0..size.0 * size.1).map(|at| (at % size.0, at / size.0));
+    let first = all.clone().find(hits)?;
+    let last = all.rev().find(hits)?;
+    Some(((first.0 + last.0) / 2, (first.1 + last.1) / 2))
+}
+fn click(sheets: &mut Sheets, at: (u32, u32), right: bool) {
+    let target = View::new(sheets, SIZE.0, SIZE.1, 1).hit(at.0, at.1);
+    sheets.click(target, right);
+}
+
+#[test]
+fn a_click_selects_a_cell_and_keeps_what_was_typed() {
+    use PhysicalKey::*;
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    // Below the title are the letters of the columns; a row is 12 high.
+    let cell = |row: u32, column: u32| (24 + 72 * column + 30, 52 + 24 + 12 * row + 6);
+    click(&mut sheets, cell(1, 1), false);
+    assert_eq!(sheets.cells().cursor(), (1, 1));
+    keys(&mut sheets, &[X]);
+    // In the cell itself nothing happens, and neither beside the table.
+    for at in [cell(1, 1), cell(1, 2), cell(2, 0), (5, 90)] {
+        click(&mut sheets, at, false);
+        assert_eq!(sheets.cells().draft(), Some("x"));
+    }
+    click(&mut sheets, cell(0, 0), false);
+    assert_eq!(sheets.cells().cursor(), (0, 0));
+    assert_eq!(sheets.cells().draft(), None);
+    assert_eq!(sheets.cells().table().cell(1, 1), Some("x"));
+    assert!(sheets.can_save());
+    // Without the right to write, a click still selects, but nothing changes.
+    let (_host, mut sheets) = granted(b"a,b\nc,d\n", false);
+    sheets.open(FILE, 1, false);
+    keys(&mut sheets, &[F2]);
+    click(&mut sheets, cell(1, 0), true);
+    assert_eq!((sheets.cells().cursor(), sheets.ask()), ((1, 0), None));
+    keys(&mut sheets, &[Menu]);
+    assert_eq!((sheets.ask(), sheets.cells().edits()), (None, 0));
+}
+
+#[test]
+fn the_menu_changes_the_table_by_mouse_and_by_keyboard() {
+    use PhysicalKey::*;
+    let size = |sheets: &Sheets| {
+        let table = sheets.cells().table();
+        (table.rows(), table.columns())
+    };
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    let cell = (24 + 30, 52 + 24 + 12 + 6);
+    let steps = [
+        (Action::InsertRow, (3, 2)),
+        (Action::Undo, (2, 2)),
+        (Action::Redo, (3, 2)),
+        (Action::InsertColumn, (3, 3)),
+        (Action::DeleteColumn, (3, 2)),
+        (Action::DeleteRow, (2, 2)),
+        (Action::Keep, (2, 2)),
+    ];
+    for (action, after) in steps {
+        click(&mut sheets, cell, true);
+        assert_eq!(sheets.ask(), Some(Ask::Menu));
+        let at = place(&sheets, SIZE, 1, Target::Action(action)).unwrap();
+        // The right button chooses nothing, and beside a button is nothing.
+        click(&mut sheets, at, true);
+        click(&mut sheets, cell, false);
+        assert_eq!(sheets.ask(), Some(Ask::Menu));
+        click(&mut sheets, at, false);
+        assert_eq!((size(&sheets), sheets.ask()), (after, None), "{action:?}");
+    }
+
+    // The same with the keys of the menu in Files; the button in the title opens it.
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    let button = place(&sheets, SIZE, 1, Target::Action(Action::Menu)).unwrap();
+    click(&mut sheets, cell, false);
+    click(&mut sheets, button, false);
+    assert_eq!(sheets.focus(), Action::InsertRow);
+    // Nothing to undo yet.
+    keys(&mut sheets, &[Down, Down, Right]);
+    assert_eq!(sheets.focus(), Action::DeleteColumn);
+    keys(&mut sheets, &[Tab]);
+    assert_eq!(sheets.focus(), Action::Keep);
+    sheets.choose(Action::Undo);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    keys(&mut sheets, &[Up, Left, Enter]);
+    assert_eq!((size(&sheets), sheets.ask()), ((1, 2), None));
+    keys(&mut sheets, &[X]);
+    let shift = KeyboardModifiers {
+        left_shift: true,
+        ..KeyboardModifiers::default()
+    };
+    // The open cell is kept first.
+    press(&mut sheets, F10, shift);
+    assert_eq!(sheets.cells().table().cell(0, 0), Some("x"));
+    keys(&mut sheets, &[Escape, Menu]);
+    assert_eq!(sheets.ask(), Some(Ask::Menu));
+    press(&mut sheets, Tab, shift);
+    assert_eq!(sheets.focus(), Action::Keep);
+    // A person who types on reaches no choice.
+    keys(&mut sheets, &[Tab, A, Enter]);
+    assert_eq!((size(&sheets), sheets.ask()), ((1, 2), None));
+}
+
+#[test]
+fn the_menu_fits_the_smallest_window_and_shows_its_focus() {
+    let font = Font::new(Size::Small, Weight::Semibold, false);
+    let (_host, mut sheets) = opened(b"a,b\nc,d\n");
+    keys(&mut sheets, &[PhysicalKey::Menu]);
+    for scale in [1, 2] {
+        let size = (320 * scale, 234 * scale);
+        let mut last = Vec::new();
+        for action in sheets.actions() {
+            let view = View::new(&sheets, size.0, size.1, scale);
+            let hits = |x: u32, y: u32| view.hit(x, y) == Some(Target::Action(*action));
+            let (x, y) = place(&sheets, size, scale, Target::Action(*action)).unwrap();
+            let wide = (0..size.0).filter(|x| hits(*x, y)).count() as u32;
+            let high = (0..size.1).filter(|y| hits(x, *y)).count() as u32;
+            assert_eq!(high, 36 * scale, "{action:?}");
+            assert!(!last.contains(&(x, y)));
+            last.push((x, y));
+            for labels in [&ENGLISH, &DUTCH] {
+                let (symbol, text) = choice(*action, Some(Ask::Menu), labels);
+                let used = 2 * 8 + symbol.map_or(0, |_| 18 + 8);
+                assert!((font.measure(text) + used) * scale <= wide, "{text}");
+            }
+        }
+    }
+    // Every choice that can be reached looks different when it has the focus.
+    let mut seen = Vec::new();
+    for _ in 0..5 {
+        let drawn = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
+        assert!(!seen.contains(&drawn));
+        seen.push(drawn);
+        keys(&mut sheets, &[PhysicalKey::Tab]);
+    }
+    assert!(seen[0] == body(&View::new(&sheets, SIZE.0, SIZE.1, 1)));
+}
+
 #[test]
 fn every_state_has_words_that_fit_and_buttons_that_answer() {
     let small = Font::new(Size::Small, Weight::Regular, false);
@@ -1139,17 +1279,22 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
         let view = View::new(sheets, SIZE.0 * scale, SIZE.1 * scale, scale);
         let mut found = Vec::new();
         for y in (0..SIZE.1 * scale).step_by(4) {
-            found.extend(view.hit(SIZE.0 * scale - 48 * scale, y));
+            for x in (0..SIZE.0 * scale).step_by(4) {
+                if let Some(Target::Action(action)) = view.hit(x, y) {
+                    if !found.contains(&action) {
+                        found.push(action);
+                    }
+                }
+            }
         }
-        found.dedup();
         found
     };
-    assert_eq!(choices(&sheets, 1), []);
+    assert_eq!(choices(&sheets, 1), [Action::Menu]);
     let clean = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
     edit(&mut sheets);
     assert_ne!(body(&View::new(&sheets, SIZE.0, SIZE.1, 1)), clean);
     for scale in [1, 2] {
-        assert_eq!(choices(&sheets, scale), [Action::Save]);
+        assert_eq!(choices(&sheets, scale), [Action::Save, Action::Menu]);
     }
     sheets.request_close();
     for scale in [1, 2] {

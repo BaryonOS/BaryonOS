@@ -126,6 +126,18 @@ to prevent a data row from becoming a label. Ctrl+Z undoes the last change of th
 table; Ctrl+Y or Ctrl+Shift+Z does it again. Other Ctrl/Alt/Super
 combinations are ignored.
 
+A click on a cell selects it. A click on another cell while typing keeps the text, as
+Enter does; if it is refused, the cell stays open and the line above the grid says why.
+The right button, the Menu key and Shift+F10 open the menu of the selected cell, and so
+does the button `···` in the title of an open file. It inserts below and to the right,
+deletes, undoes and does again with the same rules as the keys. In the menu, Tab and the
+arrow keys move the visible focus, Enter or Space chooses and Escape closes. Undo and
+redo are dimmed when there is nothing to do. A file that may only be read has no menu,
+and the button makes room when the title has a problem to tell.
+The panel and the buttons are those of the questions in `document_view`; the menu of
+Files is private to that app. A click acts only on what is drawn. The scroll wheel does
+nothing: no driver or input event of the system has one yet.
+
 While the table scrolls, the header row and the first column stay in view, so
 a value keeps its heading. With room for only one row of cells the heading gives
 way to the row of the cursor; with room for only one column, the first column does.
@@ -191,16 +203,17 @@ native-window-session-probe`, with the slot's six endpoint grants unchanged.
 check), types a fixed key script after F6 focus, requires the kernel slot
 snapshot to show the exact outcome and the edited body, then types a formula
 nested 32 deep and compares its result, then cells that show `~`, `#`, quotes and
-a cut text, then inserts a row above a cell that a formula refers to and undoes that, then F10 and
-raw exit 33.
+a cut text, then inserts a row above a cell that a formula refers to and undoes that, then
+types a long text with accents, selects cells with the mouse and inserts a row from the
+menu, then F10 and raw exit 33.
 
 This test slot has no document, so `tools/build.py` passes `--sample` to
 `build.py`: only that build has the built-in table, labelled
 `SAMPLE TABLE - NOT SAVED`. Every other build starts empty.
 
 **Not done in this step:** the wiring of the right in init and the kernel
-(see below), so no native run opens a file yet; persisted column kinds, mouse
-input in the grid, accessibility and hardware runs. FR-A14 remains open.
+(see below), so no native run opens a file yet; persisted column kinds,
+accessibility and hardware runs. FR-A14 remains open.
 
 ## A file opened from Files
 
@@ -225,7 +238,7 @@ The wiring in `src/app.rs` needs these calls only:
 GRANT: the GRANT discards the old upload, so a COMMIT that was still on its way
 is refused after Sheets has said "not saved".
 
-Keys and clicks go through `key` and `choose`. Ctrl+S saves, also from a cell
+Keys and clicks go through `key` and `click`. Ctrl+S saves, also from a cell
 that is still being typed. In a question only Tab moves to another choice,
 and every other key goes back to keeping the cells. A
 question only follows something the person does: one that came up while they type

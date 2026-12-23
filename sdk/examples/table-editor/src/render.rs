@@ -301,6 +301,19 @@ fn shown(slot: usize, first: usize, visible: usize) -> usize {
     }
 }
 
+/// The first row or column in view: that of the last click as far as the cursor
+/// stays in view, so that a clicked cell does not move away.
+fn first(clicked: usize, cursor: usize, count: usize, visible: usize) -> usize {
+    let last = count.saturating_sub(visible);
+    let high = if cursor == 0 && visible > 1 {
+        last
+    } else {
+        // The first slot of more is taken, see `shown`.
+        last.min((cursor + 1).saturating_sub(visible.min(2)))
+    };
+    clicked.min(high).max((cursor + 1).saturating_sub(visible))
+}
+
 impl<'a> Frame<'a> {
     /// `width`/`height`/`scale` are the physical surface size and UI scale (1 or 2).
     pub fn new(editor: &'a Editor, width: u32, height: u32, scale: u32) -> Self {
@@ -314,8 +327,8 @@ impl<'a> Frame<'a> {
         let columns_visible = (width.saturating_sub(gutter) / CELL).max(1) as usize;
         let (row, column) = editor.cursor();
         let table = editor.table();
-        let first_row = (row + 1).saturating_sub(rows_visible);
-        let first_column = (column + 1).saturating_sub(columns_visible);
+        let first_row = first(editor.view().0, row, table.rows(), rows_visible);
+        let first_column = first(editor.view().1, column, table.columns(), columns_visible);
         let results = results(
             editor,
             (first_row, first_column),
@@ -385,6 +398,25 @@ impl<'a> Frame<'a> {
             title,
             status,
         }
+    }
+
+    /// The cell at physical pixel (`x`, `y`) of the surface.
+    pub fn cell(&self, x: u32, y: u32) -> Option<(usize, usize)> {
+        let (x, y) = (x / self.scale, y / self.scale);
+        let band = (y.checked_sub(GRID_TOP + LINE)? / LINE) as usize;
+        let slot = (x.checked_sub(self.gutter)? / CELL) as usize;
+        if band >= self.rows_visible || slot >= self.columns_visible {
+            return None;
+        }
+        let row = shown(band, self.first_row, self.rows_visible);
+        let column = shown(slot, self.first_column, self.columns_visible);
+        self.editor.table().cell(row, column)?;
+        Some((row, column))
+    }
+
+    /// First row and column of the scrolled part, for [`Editor::select`].
+    pub fn view(&self) -> (usize, usize) {
+        (self.first_row, self.first_column)
     }
 
     /// Colour of physical pixel (`x`, `y`) of the surface.

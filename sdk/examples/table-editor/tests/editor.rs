@@ -653,6 +653,82 @@ fn oversized_tiles_fill_only_the_available_output_without_wrapping() {
 }
 
 #[test]
+fn a_clicked_cell_is_the_cell_under_the_pointer_and_stays_there() {
+    let csv: String = (0..60).map(|row| format!("{row},b,c,d,e,f\n")).collect();
+    for scale in [1, 2] {
+        // Four columns and nine rows; the last column is cut off by the window.
+        let (width, height) = ((24 + 4 * 72 + 20) * scale, (24 + 10 * 12) * scale);
+        let table = Table::import(csv.as_bytes(), Limits::default()).unwrap();
+        let mut editor = Editor::new(table, vec![Kind::Text; 6]).unwrap();
+        for _ in 0..40 {
+            keys(&mut editor, &[Down]);
+        }
+        keys(&mut editor, &[End]);
+        let shown = |editor: &Editor| {
+            let frame = Frame::new(editor, width, height, scale);
+            let mut cells = Vec::new();
+            for y in 0..height {
+                for x in 0..width {
+                    if let Some(cell) = frame.cell(x, y) {
+                        cells.push((x, y, cell, frame.pixel(x, y) == render::CURSOR));
+                    }
+                }
+            }
+            (cells, frame.view())
+        };
+        let (before, view) = shown(&editor);
+        assert_eq!(before.len() as u32, 4 * 72 * 9 * 12 * scale * scale);
+        for row in [35, 40, 33, 0, 36] {
+            for column in [0, 3, 5] {
+                editor.select((row, column), view);
+                let (cells, _) = shown(&editor);
+                for (old, new) in before.iter().zip(&cells) {
+                    assert_eq!(old.2, new.2, "the view moved");
+                    assert!(!new.3 || new.2 == (row, column));
+                }
+                assert!(cells.iter().any(|cell| cell.3), "no cursor");
+            }
+        }
+        // The keyboard still brings the cursor into view, at both ends.
+        for key in [Up, Down] {
+            for _ in 0..45 {
+                keys(&mut editor, &[key]);
+                assert!(shown(&editor).0.iter().any(|cell| cell.3));
+            }
+        }
+        // With one place for a cell, that place is the cursor.
+        let one = Frame::new(&editor, (24 + 72) * scale, 48 * scale, scale);
+        assert_eq!(one.cell(30 * scale, 40 * scale), Some(editor.cursor()));
+    }
+}
+
+#[test]
+fn a_click_keeps_the_draft_or_stays_with_the_reason() {
+    let mut editor = Editor::sample().unwrap();
+    editor.select((1, 1), (0, 0));
+    keys(&mut editor, &[X]);
+    editor.select((2, 0), (0, 0));
+    assert_eq!(editor.cursor(), (1, 1));
+    assert_eq!(editor.draft(), Some("x"));
+    assert_eq!(editor.refusal(), Some(Refusal::NotANumber));
+    keys(&mut editor, &[Backspace, Digit7]);
+    let before = (editor.edits(), editor.generation());
+    editor.select((2, 0), (0, 0));
+    assert_eq!((editor.cursor(), editor.draft()), ((2, 0), None));
+    assert_eq!(editor.table().cell(1, 1), Some("7.00"));
+    assert_eq!(editor.edits(), before.0 + 1);
+    assert!(editor.generation() > before.1);
+    // The same cell again, or no cell, is no change; an accent ends.
+    accent(&mut editor, false, &[]);
+    let before = editor.generation();
+    editor.select((2, 0), (0, 0));
+    editor.select((99, 0), (0, 0));
+    assert_eq!((editor.cursor(), editor.generation()), ((2, 0), before));
+    keys(&mut editor, &[E]);
+    assert_eq!(editor.draft(), Some("e"));
+}
+
+#[test]
 fn narrow_draft_tracks_the_caret_at_both_scales() {
     let mut editor = Editor::sample().unwrap();
     editor

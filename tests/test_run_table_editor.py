@@ -87,6 +87,10 @@ class SmokeContract(unittest.TestCase):
         self.assertIn("Ok(AckOutcome::Acknowledged) => {", acknowledged)
         self.assertEqual(acknowledged.count("editor.key("), 1)
         self.assertNotIn("editor.key(", superseded)
+        # A click acts only on what the person sees.
+        self.assertEqual(dispatch.count("editor.click("), 1)
+        self.assertRegex(acknowledged,
+                         r"if \(left \|\| right\) && presented == editor\.generation\(\) \{[^}]*editor\.click\(")
 
     def test_script_matches_the_host_fixture_script(self):
         source = fixture_code(FIXTURE.read_text())
@@ -129,6 +133,20 @@ class SmokeContract(unittest.TestCase):
         self.assertEqual(table.UNDO[0], "ctrl")
         self.assertIn("(editor.edits(), editor.refusals()), (10, 1)", source)
         self.assertIn("(editor.cursor(), editor.table().rows()), ((0, 1), 5)", source)
+
+    def test_text_and_clicks_match_the_host_fixture_and_their_outcome(self):
+        source = FIXTURE.read_text()
+        self.assertIn(f'const TEXT: &str = "{table.TEXT}";', source)
+        self.assertGreater(len(table.TEXT), 47)
+        self.assertTrue(all(c in table.ACCENTS or c == " " or "a" <= c <= "z" for c in table.TEXT))
+        clicks = re.search(r"const CLICKS: .*? = \[(.*?)\];", source, re.S)[1]
+        self.assertEqual(table.CLICKS, [[int(x), int(y)] for x, y in re.findall(r"\((\d+), (\d+)\)", clicks)])
+        self.assertTrue(all(x < table.CALCULATOR_BODY[2] and y < table.CALCULATOR_BODY[3] for x, y in table.CLICKS))
+        source = fixture_code(source)
+        for outcome in ("(11, 1)", "(12, 1)"):
+            self.assertIn(f"(editor.edits(), editor.refusals()), {outcome}", source)
+        for outcome in ("((2, 2), 5)", "((1, 0), 5)", "((2, 0), 6)"):
+            self.assertIn(f"(editor.cursor(), editor.table().rows()), {outcome}", source)
 
     def test_expected_outcome_matches_the_host_fixture_assertions(self):
         source = "\n".join(line.strip() for line in fixture_code(FIXTURE.read_text()).splitlines()

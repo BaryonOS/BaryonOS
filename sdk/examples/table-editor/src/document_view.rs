@@ -2,7 +2,7 @@
 //! unchanged [`Frame`]. The first line of that frame names the built-in sample,
 //! so it is drawn only for the sample.
 use crate::{
-    document::{Action, Ask, Document, Notice},
+    document::{Action, Ask, Document, Notice, Target},
     render::Frame,
 };
 use nieuw_os_catalog_client::Transport;
@@ -60,7 +60,8 @@ fn symbol(notice: Notice) -> Symbol {
     }
 }
 
-/// A choice that loses text has full words and no symbol.
+/// A choice that loses text has full words and no symbol; so has a choice of the
+/// menu, except the one that closes it.
 pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, &'static str) {
     match action {
         Action::Save => (Some(Symbol::Check), l.editor_save),
@@ -68,6 +69,14 @@ pub fn choice(action: Action, ask: Option<Ask>, l: &Labels) -> (Option<Symbol>, 
         Action::Keep => (Some(Symbol::Back), l.editor_cancel),
         Action::Discard => (None, l.editor_discard),
         Action::ReadNew => (None, l.sheets_read_new()),
+        // As in Files.
+        Action::Menu => (None, "···"),
+        Action::InsertRow => (None, l.sheets_insert_row()),
+        Action::InsertColumn => (None, l.sheets_insert_column()),
+        Action::DeleteRow => (None, l.sheets_delete_row()),
+        Action::DeleteColumn => (None, l.sheets_delete_column()),
+        Action::Undo => (None, l.undo),
+        Action::Redo => (None, l.redo),
     }
 }
 
@@ -79,7 +88,10 @@ pub struct View<'a> {
     ask: Option<Ask>,
     actions: &'static [Action],
     focus: Action,
+    /// Undo and redo have nothing to do.
+    unavailable: [Option<Action>; 2],
     width: u32,
+    height: u32,
     scale: u32,
 }
 
@@ -99,7 +111,8 @@ impl<'a> View<'a> {
             (window::BAR_HEIGHT - SAMPLE_LINE) * scale
         };
         // No half-hidden cells behind a question, as in Files.
-        let shown = sample || document.is_open() && document.ask().is_none();
+        let shown = sample || document.is_open();
+        let shown = shown && matches!(document.ask(), None | Some(Ask::Menu));
         Self {
             cells: shown.then(|| {
                 Frame::new(
@@ -115,7 +128,10 @@ impl<'a> View<'a> {
             ask: document.ask(),
             actions: document.actions(),
             focus: document.focus(),
+            unavailable: [Action::Undo, Action::Redo]
+                .map(|action| (!document.is_available(action)).then_some(action)),
             width: width / scale,
+            height: height / scale,
             scale,
         }
     }
@@ -133,6 +149,32 @@ impl<'a> View<'a> {
         )
     }
 
+    /// Height of the title, and of the line of `Frame` that it hides.
+    fn title(&self) -> (u32, u32) {
+        if self.sample {
+            (0, 0)
+        } else {
+            (window::BAR_HEIGHT * self.scale, SAMPLE_LINE * self.scale)
+        }
+    }
+
+    /// The panel of the menu, at the bottom: the line above the grid stays in view.
+    fn menu(&self) -> (u32, u32, u32, u32) {
+        let rows = self.actions.len().div_ceil(2) as u32;
+        let height =
+            2 * tokens::SPACE_2 + rows * (button::HEIGHT + tokens::SPACE_3) - tokens::SPACE_3;
+        let width = self
+            .width
+            .saturating_sub(2 * tokens::SPACE_2)
+            .min(PANEL_WIDTH);
+        (
+            (self.width - width) / 2,
+            self.height.saturating_sub(height + tokens::SPACE_2),
+            width,
+            height,
+        )
+    }
+
     /// Left edge and width of the panel of a question.
     fn panel(&self) -> (u32, u32) {
         let width = self
@@ -144,13 +186,36 @@ impl<'a> View<'a> {
 
     fn button(&self, index: usize) -> Rect {
         if self.ask.is_none() {
-            let (_, label) = choice(self.actions[index], None, &UI);
-            let text = self.font(Size::Body, Weight::Semibold).measure(label);
-            let width = 2 * button::INSET + button::ICON + button::GAP + text.div_ceil(self.scale);
+            let mut right = window::BAR_INSET_END;
+            let mut width = 0;
+            // From the right edge up to this one.
+            for action in self.actions[index..].iter().rev() {
+                right += width;
+                let (symbol, label) = choice(*action, None, &UI);
+                let text = self.font(Size::Body, Weight::Semibold).measure(label);
+                width = 2 * button::INSET
+                    + symbol.map_or(0, |_| button::ICON + button::GAP)
+                    + text.div_ceil(self.scale)
+                    + tokens::SPACE_2;
+            }
+            width -= tokens::SPACE_2;
             return self.physical(
-                self.width.saturating_sub(width + window::BAR_INSET_END),
+                self.width.saturating_sub(width + right),
                 (window::BAR_HEIGHT - button::HEIGHT) / 2,
                 width,
+                button::HEIGHT,
+            );
+        }
+        if self.ask == Some(Ask::Menu) {
+            let (x, y, width, _) = self.menu();
+            let (index, inner) = (index as u32, width - 2 * tokens::SPACE_2);
+            let half = (inner - tokens::SPACE_3) / 2;
+            // The last choice, which closes the menu, has a row of its own.
+            let last = index + 1 == self.actions.len() as u32;
+            return self.physical(
+                x + tokens::SPACE_2 + index % 2 * (half + tokens::SPACE_3),
+                y + tokens::SPACE_2 + index / 2 * (button::HEIGHT + tokens::SPACE_3),
+                if last { inner } else { half },
                 button::HEIGHT,
             );
         }
@@ -167,15 +232,21 @@ impl<'a> View<'a> {
         )
     }
 
-    /// The choice at a physical position.
-    pub fn hit(&self, x: u32, y: u32) -> Option<Action> {
-        let at = (0..self.actions.len()).find(|i| self.button(*i).contains(x as i32, y as i32))?;
-        Some(self.actions[at])
+    /// The choice or the cell at a physical position.
+    pub fn hit(&self, x: u32, y: u32) -> Option<Target> {
+        let at = (0..self.actions.len()).find(|i| self.button(*i).contains(x as i32, y as i32));
+        if let Some(at) = at {
+            return Some(Target::Action(self.actions[at]));
+        }
+        let cells = self.cells.as_ref()?;
+        let (bar, line) = self.title();
+        let at = cells.cell(x, y.checked_sub(bar)? + line)?;
+        Some(Target::Cell(at, cells.view()))
     }
 
     /// Fill a row-major `width` x `height` tile whose top-left is (`x`, `y`).
     pub fn tile(&self, x: u32, y: u32, width: u32, height: u32, out: &mut [u32]) {
-        if self.sample {
+        if self.sample && self.ask.is_none() {
             if let Some(cells) = &self.cells {
                 cells.tile(x, y, width, height, out);
             }
@@ -186,11 +257,11 @@ impl<'a> View<'a> {
             return;
         };
         canvas.clear(rgb(color::COLOR_SURFACE));
-        let bar = window::BAR_HEIGHT * self.scale;
+        let (bar, line) = self.title();
         if let Some(cells) = &self.cells {
             for at in y.max(bar)..y + height {
                 for x in x..x + width {
-                    let below = at - bar + SAMPLE_LINE * self.scale;
+                    let below = at - bar + line;
                     canvas.pixel(x as i32, at as i32, cells.pixel(x, below));
                 }
             }
@@ -254,30 +325,29 @@ impl<'a> View<'a> {
         );
     }
 
+    fn raised(&self, canvas: &mut Canvas<'_>, panel: Rect) {
+        let radius = tokens::RADIUS_WINDOW * self.scale;
+        canvas.rounded_rect(panel, radius, rgb(color::COLOR_SURFACE_RAISED));
+        canvas.stroke_rounded_rect(panel, radius, self.scale, rgb(color::COLOR_LINE_STRONG));
+    }
+
     fn question(&self, canvas: &mut Canvas<'_>, ask: Ask) {
+        if ask == Ask::Menu {
+            let (x, y, width, height) = self.menu();
+            return self.raised(canvas, self.physical(x, y, width, height));
+        }
         let (x, width) = self.panel();
         let top = window::BAR_HEIGHT + tokens::SPACE_4;
         let count = self.actions.len() as u32;
         let height = 3 * tokens::SPACE_4 + 3 * tokens::TYPE_BODY_LINE - tokens::SPACE_3
             + count * (button::HEIGHT + tokens::SPACE_3);
-        let panel = self.physical(x, top, width, height);
-        canvas.rounded_rect(
-            panel,
-            tokens::RADIUS_WINDOW * self.scale,
-            rgb(color::COLOR_SURFACE_RAISED),
-        );
-        canvas.stroke_rounded_rect(
-            panel,
-            tokens::RADIUS_WINDOW * self.scale,
-            self.scale,
-            rgb(color::COLOR_LINE_STRONG),
-        );
+        self.raised(canvas, self.physical(x, top, width, height));
         let (heading, body) = match (ask, self.notice) {
             (Ask::Conflict, _) => (self.name, UI.fs_conflict),
             (Ask::Close, Some(notice)) if !self.actions.contains(&Action::Save) => {
                 (UI.editor_unsaved, words(notice, &UI))
             }
-            (Ask::Close, _) => (UI.editor_unsaved, UI.editor_save_or_discard),
+            _ => (UI.editor_unsaved, UI.editor_save_or_discard),
         };
         let (left, mut y) = (x + tokens::SPACE_4, top + tokens::SPACE_4);
         let width = (width - 2 * tokens::SPACE_4) * self.scale;
@@ -322,7 +392,11 @@ impl<'a> View<'a> {
             let fill = color::COLOR_BUTTON_SECONDARY_BG;
             canvas.translucent_rounded_rect(rect, radius, rgb(fill), (fill >> 24) as u8);
             canvas.stroke_rounded_rect(rect, radius, scale, rgb(color::COLOR_LINE_STRONG));
-            color::COLOR_TEXT
+            if self.unavailable.contains(&Some(action)) {
+                color::COLOR_TEXT_DISABLED
+            } else {
+                color::COLOR_TEXT
+            }
         };
         if self.ask.is_some() && action == self.focus {
             canvas.stroke_rounded_rect(
@@ -332,14 +406,20 @@ impl<'a> View<'a> {
                 rgb(color::COLOR_FOCUS),
             );
         }
-        let mut x = rect.x + (button::INSET * scale) as i32;
+        // Two choices of the menu stand beside each other.
+        let (inset, size) = if self.ask == Some(Ask::Menu) {
+            (tokens::SPACE_2, Size::Small)
+        } else {
+            (button::INSET, Size::Body)
+        };
+        let mut x = rect.x + (inset * scale) as i32;
         if let Some(symbol) = symbol {
             let size = button::ICON * scale;
             let y = rect.y + ((rect.height - size) / 2) as i32;
             canvas.symbol(Rect::new(x, y, size, size), symbol, rgb(ink));
             x += ((button::ICON + button::GAP) * scale) as i32;
         }
-        let font = self.font(Size::Body, Weight::Semibold);
+        let font = self.font(size, Weight::Semibold);
         let y = rect.y + (rect.height.saturating_sub(font.height()) / 2) as i32;
         canvas.text(x, y, label, font, rgb(ink));
     }
