@@ -230,14 +230,14 @@ fn run() -> ! {
     let mut installer = Installer::new(target, Stick(medium), drive.name, drive.sectors, ids);
     let mut given = false;
     loop {
-        installer.poll(&mut Page);
+        // Before the messages: from the right on, a screen that looks hears of the work.
         if !given && support::word(WRITE) != 0 {
             given = true;
             // Without a readable identity the right fits no disk and nothing is written.
             let disk = confirmed().unwrap_or_else(|| native::exit(7));
             installer.install(&disk, &mut Page);
-            continue;
         }
+        installer.poll(&mut Page);
         let messages = handle(RECEIVE).map(ReceiveEndpoint::from_handle);
         let messages = messages.map(WaitCondition::receive);
         if native::ipc_wait(messages.as_slice(), now() + PASS).is_err() {

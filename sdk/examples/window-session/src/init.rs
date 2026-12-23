@@ -244,7 +244,7 @@ fn run() -> ! {
         .ok()
         .map(ChildProcess::from_handle);
     let mut consent = None;
-    let mut refused = false;
+    let (mut granted, mut refused) = (false, false);
     // The network service, or none in a build without one (window_services.rs).
     let mut network = Handle::from_raw(support::word(672))
         .ok()
@@ -407,8 +407,12 @@ fn run() -> ! {
             match native::grant_install(installer, disk.as_bytes()) {
                 // The kernel still asks the disk.
                 Err(e) if e.is_again() => {}
-                // After a success the installer reports for itself.
-                result => (consent, refused) = (None, result.is_err()),
+                // After a success the installer reports for itself, also to a new screen
+                // that does not know of the consent and sends it again.
+                result => {
+                    granted |= result.is_ok();
+                    (consent, refused) = (None, !granted);
+                }
             }
         }
         if refused {
