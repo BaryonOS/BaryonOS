@@ -226,7 +226,14 @@ impl<T: Transport> VolumeSession<T> {
             return Err(Error::InvalidRequest);
         }
         let request = upload::encode(h, data, token);
-        upload::validate_request(&request, self.epoch, self.domain).map_err(Error::Service)?;
+        // An object of another domain never leaves the app. The service checks the rest of
+        // the request and names the same error.
+        if h.object >= volume_core::OBJECTS as u64 {
+            return Err(Error::Service(Status::Range));
+        }
+        if volume_core::domain_of(h.object as usize) != self.domain {
+            return Err(Error::Service(Status::Access));
+        }
         let message = Outgoing::new(upload::TAG, &request).map_err(|_| Error::InvalidRequest)?;
         let mut queued = false;
         for _ in 0..self.budget {
