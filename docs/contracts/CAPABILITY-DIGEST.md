@@ -14,13 +14,12 @@ existing `Message::encode()` and processed as 40 little-endian words.
 All fields, generations, invalid logical states, unused queues, unused
 capabilities and payload bytes beyond `len` continue to participate.
 Compiler padding was not part of this typed stream and is still not read.
-The fixed stream contains **74,575 words**. The historical contract incorrectly
-summed this formula to 74,669; this corrects that documentation error without
-removing any field or operation from the stream:
+The fixed stream contains **97,359 words** since the endpoint table grew from 64 to
+96 records (it was 74,575):
 
 ```text
-1 + 16*(2 + 256*4) + 1024*12 + 64*(8 + 16*44)
-  + 4*9 + 8*7 + 16*9 + 11*6 = 74575
+1 + 16*(2 + 256*4) + 1024*12 + 96*(8 + 16*44)
+  + 4*9 + 8*7 + 16*9 + 11*6 = 97359
 ```
 
 No cache, dirty flag, partial hash, live-field selection, expansion of rights,

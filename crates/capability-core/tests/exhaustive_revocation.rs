@@ -85,7 +85,7 @@ impl State {
                 self.objects.push(Object::default());
                 self.add(1, raw, ALL_RIGHTS, self.current);
             }
-            Err(Error::Quota) => {} // Four owned endpoints is the actual engine limit.
+            Err(Error::Quota) => {} // The limit of owned endpoints.
             other => panic!("unexpected create: {other:?}"),
         }
     }

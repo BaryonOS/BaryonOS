@@ -1,7 +1,7 @@
 //! A scoped block capability as a `volume_core::Disk`, shared by the volume
 //! service and the S09 archive portal. The kernel broker enforces the scope
-//! and rights; this adapter only splits sector reads into broker-sized parts.
-use nieuw_os_sdk_runtime::{block::READ_MAX, native, BlockDevice, Error};
+//! and rights; this adapter only splits long reads into broker-sized requests.
+use nieuw_os_sdk_runtime::{block::RUN_MAX, native, BlockDevice, Error};
 use volume_core::{Disk, Status, SECTOR};
 
 use crate::support;
@@ -22,28 +22,48 @@ pub fn status(error: Error) -> Status {
     }
 }
 
+/// 100 Hz ticks, ten times the longest reset of a lane in the kernel.
+const RESET_ENDS: u64 = 100;
+/// A failed request resets the disk, and until that ends each new one gets -8. A
+/// caller that goes on after a failed read must not see that as another failure.
+fn submit_read(device: BlockDevice, sector: u64, length: u64) -> Result<u64, Error> {
+    let mut end = None;
+    let mut polls = 0;
+    loop {
+        match native::block_read(device, sector, 0, length) {
+            Err(error) if error.is_again() => {
+                polls += 1;
+                // Older profiles have no clock.
+                let late = match native::monotonic_ticks() {
+                    Ok(now) => now >= *end.get_or_insert(now + RESET_ENDS),
+                    Err(_) => polls >= POLL_LIMIT,
+                };
+                if late {
+                    return Err(error);
+                }
+                native::yield_now()?;
+            }
+            result => return result,
+        }
+    }
+}
+
 pub struct NativeDisk {
     pub device: BlockDevice,
 }
 
 impl Disk for NativeDisk {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
-        for part in 0..SECTOR / READ_MAX {
+        self.read_run(sector, buffer)
+    }
+    fn read_run(&mut self, first: u64, buffer: &mut [u8]) -> Result<(), Status> {
+        for (sector, run) in (first..)
+            .step_by(RUN_MAX / SECTOR)
+            .zip(buffer.chunks_mut(RUN_MAX))
+        {
             tick();
-            let ticket = native::block_read(
-                self.device,
-                sector,
-                (part * READ_MAX) as u64,
-                READ_MAX as u64,
-            )
-            .map_err(status)?;
-            native::block_wait(
-                self.device,
-                ticket,
-                &mut buffer[part * READ_MAX..(part + 1) * READ_MAX],
-                UNTIL_KERNEL,
-            )
-            .map_err(status)?;
+            let ticket = submit_read(self.device, sector, run.len() as u64).map_err(status)?;
+            native::block_wait(self.device, ticket, run, UNTIL_KERNEL).map_err(status)?;
         }
         Ok(())
     }
