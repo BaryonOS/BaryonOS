@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "c8e9bc8ebc5fe78ce0f8745fdd29f2da436fb217",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/first-use-texts",
+  "task": "Translate the texts of the first account and of window sizes",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The 11 texts of the first account and the three of window sizes are translated into 22 more languages and checked in Dutch, so all 614 texts are complete in 23 languages. Two critical Dutch lines about the recovery key now show instead of the English ones. The names of undo and redo are shorter in German, Greek, Finnish and Hungarian, so that they fit the menu of Sheets, and a unit test measures these names and the new notes and lines about the recovery key in every language. Language models translated and checked the texts; no person reviewed them. No image was built or run natively, and no build draws the 22 other languages yet. No criterion or acceptance requirement changes."
+}
