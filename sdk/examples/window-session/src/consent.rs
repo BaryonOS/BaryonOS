@@ -6,6 +6,8 @@ pub struct Consent<D> {
     given: bool,
     /// The screen must still hear that nothing will be written.
     pub refused: bool,
+    /// The screen that heard that the installer ended.
+    told: u64,
 }
 
 impl<D> Default for Consent<D> {
@@ -14,6 +16,7 @@ impl<D> Default for Consent<D> {
             asked: None,
             given: false,
             refused: false,
+            told: 0,
         }
     }
 }
@@ -35,5 +38,15 @@ impl<D> Consent<D> {
         self.asked = None;
         self.given |= given;
         self.refused = !self.given;
+    }
+
+    /// Whether this screen must still hear it when the installer has ended: not once the
+    /// right was given, and after the answer to a consent.
+    pub fn untold(&self, screen: u64) -> bool {
+        !self.given && !self.refused && self.asked.is_none() && self.told != screen
+    }
+
+    pub fn told(&mut self, screen: u64) {
+        self.told = screen;
     }
 }

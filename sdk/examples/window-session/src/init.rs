@@ -418,10 +418,20 @@ fn run() -> ! {
                 result => consent.answered(result.is_ok()),
             }
         }
-        if consent.refused {
+        // An installer that ended before it had the right wrote nothing and never will.
+        let gone_installer = installer.is_some_and(|installer| {
+            consent.untold(boot.generation)
+                && !matches!(native::status(installer), Ok(ProcessStatus::Running))
+        });
+        if consent.refused || gone_installer {
             let answer = install::Message::Refused.encode();
             let answer = Outgoing::new(install::TAG, &answer).unwrap_or_else(|_| fail(5));
-            consent.refused = native::send(boot.comp, &answer).is_err();
+            if native::send(boot.comp, &answer).is_ok() {
+                consent.refused = false;
+                if gone_installer {
+                    consent.told(boot.generation);
+                }
+            }
         }
         for i in 0..boot.app_count {
             if gone & 1 << i == 0 && ended(&boot, i).is_some() {

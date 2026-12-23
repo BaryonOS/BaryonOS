@@ -24,3 +24,21 @@ fn a_refusal_without_a_right_reaches_the_screen_and_a_later_consent_can_succeed(
     consent.answered(true);
     assert!(!consent.refused);
 }
+
+#[test]
+fn each_screen_hears_once_that_the_installer_ended_without_a_right() {
+    let mut consent = Consent::default();
+    assert!(consent.untold(1));
+    // The answer to a consent goes first.
+    assert!(consent.ask(1) && !consent.untold(1));
+    consent.answered(false);
+    assert!(!consent.untold(1));
+    consent.refused = false;
+    assert!(consent.untold(1));
+    consent.told(1);
+    assert!(!consent.untold(1) && consent.untold(2));
+    // From the right on, only the installer knows what is on the disk.
+    assert!(consent.ask(1));
+    consent.answered(true);
+    assert!(!consent.untold(2));
+}

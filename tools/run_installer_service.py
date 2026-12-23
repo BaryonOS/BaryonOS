@@ -36,6 +36,8 @@ PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it. In a restart all end with code 0.
 FAILURE = re.compile(rb"^(?:WINDOW:(?:FAIL|EXIT_CODE:0*[1-9]|FAULT_)|KERNEL:PANIC|M\d+[A-Z]*:FAIL)", re.M)
+# The installer ends with code 5 when the kernel refuses its medium.
+REFUSED = re.compile(FAILURE.pattern.replace(b"0*[1-9]", rb"0*(?:[1-46-9]|[1-9]\d)"), re.M)
 SEEN = "INSTALLER:TARGET:"
 DONE = ["INSTALLER:WRITE_RIGHT", *(f"INSTALLER:STEP:{n:020d}" for n in (1, 2, 3, 4)), "INSTALLER:DONE"]
 # Pictures of the work and of the end, when the installation comes that far.
@@ -115,6 +117,14 @@ def stopped(_case, serial, evidence):
     return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
+def ended(_case, serial, evidence):
+    """The installer ended before it had a list. The page still offered a restart by keyboard."""
+    found = medium.lines(serial)
+    once = ["DISK:REJECTED:MISMATCH", START[1]]
+    passed = found[:4] == once * 2 and set(found) == set(once)
+    return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
+
+
 def either(case, serial, evidence):
     passed, error = installed(case, serial, evidence)
     return passed or refused()(case, serial, evidence)[0], error
@@ -139,7 +149,8 @@ class Bench:
             shutil.copyfile(source, directory / target)
         self.target = directory / "target.img"
 
-    def start(self, name: str, check, *, with_medium: bool = True, log: bool = False) -> dict:
+    def start(self, name: str, check, *, with_medium: bool = True, log: bool = False,
+              refused_medium: bool = False) -> dict:
         """One start that must pass `check` and stay alive; its files keep the name."""
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                    "-serial", "file:serial.txt", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
@@ -150,7 +161,10 @@ class Bench:
                    "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000"]
         if with_medium:
             # The kernel accepts an installation medium only when the device says that it is read-only.
-            command += ["-drive", f"if=none,id=medium,format=raw,readonly=on,file={medium.OUT / 'medium.img'}",
+            source = f"readonly=on,file={medium.OUT / 'medium.img'}"
+            if refused_medium:
+                source = "snapshot=on," + source.partition(",")[2]
+            command += ["-drive", f"if=none,id=medium,format=raw,{source}",
                         "-device", "virtio-blk-pci,drive=medium,disable-legacy=on,addr=0x9,serial=MEDIUM,bootindex=0"]
         source = "format=raw,file=target.img"
         if log:
@@ -160,7 +174,8 @@ class Bench:
         command += ["-drive", f"if=none,id=target,cache=writeback,{source}", "-device",
                     f"virtio-blk-pci,drive=target,addr=0x5,disable-legacy=on,num-queues=1,queue-size=8,serial={NAME}"
                     + ("" if with_medium else ",bootindex=0")]
-        result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check, FAILURE.search,
+        result = net.stopped_boot("no-nic", command, self.directory, self.env, self.timeout, check,
+                                  (REFUSED if refused_medium else FAILURE).search,
                                   hook=Person if with_medium else Picture)
         for path in [*self.directory.glob("*.ppm"), self.directory / "serial.txt", self.directory / "stderr.txt"]:
             if not path.name.startswith("start-"):
@@ -243,9 +258,9 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     report["requests"] = dict(writes=sum(not request[2] for request in requests),
                               flushes=sum(request[2] for request in requests))
 
-    def unchanged(name: str, check, one: Bench) -> dict:
+    def unchanged(name: str, check, one: Bench, **more) -> dict:
         held = medium.digest(one.target)
-        result = one.start(name, check)
+        result = one.start(name, check, **more)
         if medium.digest(one.target) != held:
             raise ValueError(f"{name}: the disk was written")
         return result
@@ -254,6 +269,11 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
         one = bench("small")
         one.empty(64 * 1024 * 1024)
         return unchanged("small", refused(one.target.stat().st_size), one)
+
+    def early() -> dict:
+        one = bench("ended")
+        one.empty()
+        return unchanged("ended", ended, one, refused_medium=True)
 
     def content() -> dict:
         one = bench("content")
@@ -275,7 +295,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
 
     with ThreadPoolExecutor(3) as pool:
         jobs = {"occupied": pool.submit(unchanged, "occupied", refused(), first), "small": pool.submit(small),
-                "content": pool.submit(content)}
+                "content": pool.submit(content), "ended": pool.submit(early)}
         cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]
