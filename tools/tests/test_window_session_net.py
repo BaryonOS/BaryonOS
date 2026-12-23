@@ -500,6 +500,7 @@ class ProductCases(unittest.TestCase):
             directory = Path(root) / ("d" * 60) / ("e" * 60)
             directory.mkdir(parents=True)
             serial, source = directory / "serial.txt", runner.HeldRandom(directory)
+            self.addCleanup(source.close)
             handle = os.open(directory, os.O_PATH)
             self.addCleanup(os.close, handle)
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as guest:
@@ -533,7 +534,6 @@ class ProductCases(unittest.TestCase):
                     guest.settimeout(5)
                     self.assertEqual(len(receive(8)), 8)
                 self.assertEqual((len(ask()), source.outlived), (8, 1))  # the replacement does not wait
-            source.close()
 
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
