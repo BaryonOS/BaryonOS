@@ -101,3 +101,12 @@ scope table named in item 3. Specialists decide the concrete targets, formats,
 devices and implementation routes within their mandate. This is not an
 automatic approval of new weights, scores or changed acceptance criteria. All
 mandatory functionality from this ADR is kept.
+
+**Amendment of 23 December 2026 (item 4):** project-owner decision of
+23 December 2026, given in the project chat: touch and the on-screen keyboard
+must be available in the operating system on laptops and desktops with a
+touchscreen. On a supported device with a touchscreen, touch input therefore
+is no longer conditional hardware, and
+[product case 344](../implementation/PRODUCT-TASKS.md#touch-pointer-and-file-selection)
+is Base there. It is not applicable to a device without a touchscreen. This
+adds no reference device, weight or score and records no implementation or test.

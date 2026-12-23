@@ -4,14 +4,16 @@ These open assignments extend the [release matrix](../FULL-TEST-RELEASE.md#accep
 under the [product task decision](../decisions/ADR-PRODUCT-TASKS-20261220.md).
 Use the three-digit case number and existing FR row in the owning task record.
 Numbers preserve the feature comparison of 20 December 2026. Gaps include
-merged cases, already described work and deliberate exclusions.
+merged cases, already described work and deliberate exclusions. The table counts
+that comparison. New cases are listed under
+[additions](#additions-of-23-december-2026).
 
 | Work | Base | Option | Later | Total |
 |---|---:|---:|---:|---:|
 | Reuse | 24 | 2 | 0 | 26 |
-| Refine | 62 | 117 | 15 | 194 |
+| Refine | 63 | 116 | 15 | 194 |
 | Add | 3 | 56 | 20 | 79 |
-| Total | 89 | 175 | 35 | 299 |
+| Total | 90 | 174 | 35 | 299 |
 
 - **Reuse** records an observation in an existing test. Use the same run and
   evidence for both references. **Refine** adds a specific outcome or failure
@@ -471,7 +473,7 @@ any inapplicable condition with its reason in the same evidence.
 | Case | Work | Integration | Profile | Required outcome and check |
 |---|---|---|---|---|
 | 326 | [Refine][accessibility-matrix] | FR-U05 | Option | **Touch timing.** Adjust hold delay and repeated-touch filtering. Test intentional and unintended repeats separately, allow cancellation and retain a reachable reset without timed gestures. |
-| 327 | [Reuse][accessibility-matrix] | FR-U05 | Base | **Gesture alternatives.** Expose equivalent controls for every supported gesture, including 355 and, where offered, 087 and 344. Complete each with one pointer or the keyboard, including cancellation and focus recovery. |
+| 327 | [Reuse][accessibility-matrix] | FR-U05 | Base | **Gesture alternatives.** Expose equivalent controls for every supported gesture, including 355, 344 on touchscreen devices and, where offered, 087. Complete each with one pointer or the keyboard, including cancellation and focus recovery. |
 | 329 | [Reuse][full-test-release] | FR-U05 | Base | **Accessible updates.** Complete 177 by keyboard and screen reader without visual help. Announce version, timing, progress, failure, recovery and running version after restart in the existing update run. |
 | 330 | [Reuse][full-test-release] | FR-U05 | Base | **Accessible support.** Navigate local help and a synthetic report by keyboard and screen reader. Review redacted contents and destination, cancel or submit to a test endpoint and hear the result. |
 | 332 | [Refine][adr-release-scope-20261203] | FR-H02 | Base | **Mirror and extend.** Test cloning and extension separately on supported local displays. Preview the change, retain a usable confirmation path and recover through 019 on detach. |
@@ -486,7 +488,7 @@ any inapplicable condition with its reason in the same evidence.
 
 | Case | Work | Integration | Profile | Required outcome and check |
 |---|---|---|---|---|
-| 344 | [Refine][device-families] | FR-H01 | Option | **Touch navigation.** Navigate, select, scroll and cancel with touch on supported hardware. Test rotation, unintended contact and a non-touch route through 327. |
+| 344 | [Refine][device-families] | FR-H01 | Base | **Touch navigation.** Required on every supported device with a touchscreen, including laptops and desktops, and not applicable without one. Navigate, select, scroll and cancel with touch across the system, including sign-in and recovery, with the on-screen keyboard from 076. Report touch, pen and mouse input as distinct types. Test rotation, unintended contact and a non-touch route through 327. |
 | 346 | [Refine][hardware-targets] | FR-S05 | Base | **Idle dimming.** Dim before the 310 deadline, restore brightness on activity and test a long presentation under 115. Neither brightness nor a deferral changes the lock policy. |
 | 347 | [Refine][adr-release-scope-20261203] | FR-H01 | Option | **Camera cards.** Use 045 through a supported reader. Detect a read-only card and removal during import. Preserve originals, report partial results and verify safe ejection. |
 | 348 | [Reuse][full-test-release] | FR-U05 | Base | **Accessible browsing.** Run the existing browser journey with a screen reader. Navigate headings and forms, correct an error and handle download refusal without losing focus or announcing masked input. |
@@ -518,6 +520,56 @@ any inapplicable condition with its reason in the same evidence.
 | 376 | Add | FR-O02 | Later | **Multiple storage paths.** Exercise two verified paths to the same test volume in 375. Lose one during writes, confirm a single device identity and compare the recovered data after failover. |
 | 377 | Add | FR-N02 | Later | **Local DNS service.** Serve test names and bounded cached answers on one selected isolated interface. Check expiry, shutdown and refusal on other interfaces. Keep client lookups separate and retain no query history by default. |
 | 378 | Add | FR-N01 | Later | **Local DHCP service.** On an isolated test network, issue distinct leases to two clients. Test renewal, expiry, conflicts and shutdown. Send no offers on other interfaces and discard expired client data. |
+
+## Additions of 23 December 2026
+
+These planned cases extend the comparison above after a review of phone,
+tablet, laptop and desktop functions. None is implemented or accepted. The
+execution rules, profiles and privacy checks above apply unchanged. No phone or
+tablet profile exists yet, so its cases stay in Later and create no blocker for
+the current release. Case 344 is Base on devices with a touchscreen under
+the [scope amendment of 23 December 2026](../decisions/ADR-RELEASE-SCOPE-20261203.md). References elsewhere to 299 cases mean the
+comparison only.
+
+| Work | Base | Option | Later | Total |
+|---|---:|---:|---:|---:|
+| Refine | 0 | 2 | 2 | 4 |
+| Add | 0 | 7 | 13 | 20 |
+| Total | 0 | 9 | 15 | 24 |
+
+### Additional desktop and shared outcomes
+
+| Case | Work | Integration | Profile | Required outcome and check |
+|---|---|---|---|---|
+| 379 | Add | FR-U02 | Option | **Clipboard history.** Keep recent copied items for one profile, pin one and paste as plain text. Exclude passwords, one-time codes and protected content. Clear unpinned items on lock. Deliver one item to one app per action. |
+| 380 | Add | FR-O07 | Option | **Tolerant search.** Find an app, setting and file despite one typing error or a missing accent in each supported language. Rank exact matches first and show the kind and source of every result. |
+| 381 | Add | FR-S02 | Option | **Fingerprint sign-in.** Share the separately approved authentication design with 239. Cover separate readers and sensors under the display. Test repeated failure, removal of enrolment and fallback to the PIN or password. Never expose fingerprint data to apps. |
+| 382 | [Refine][accessibility-matrix] | FR-U05 | Option | **Dwell selection.** Activate a control by holding the pointer still for a chosen time. Show progress, allow cancellation and offer other click types. Combine with 069. Require a separate deliberate confirmation for consent and destructive actions. |
+| 383 | Add | FR-O06 | Option | **Compressed archives.** List an archive before unpacking and extract selected items in an isolated process. Refuse paths outside the destination, links that escape it and output beyond stated limits. Leave no partial result after cancellation. |
+| 384 | Add | FR-H01 | Option | **Touchpad with a mouse.** Optionally disable the touchpad while a mouse is connected. Restore it immediately on disconnect, sleep recovery or a failed mouse. Leave the option off initially. |
+| 385 | Add | FR-H02 | Option | **External display brightness.** Adjust a supported external display and restore the value on reconnect. Identify unsupported displays and never leave a display unreadable. |
+| 386 | Add | FR-K03 | Later | **Shared camera use.** Let two approved apps use one camera at the same time. Ask per app, name both in the trusted indicator and stop one without interrupting the other. |
+| 387 | [Refine][local-privacy-contract] | FR-K03 | Option | **Contact picker.** Give an app only the contact and fields chosen in a trusted picker. Deny listing, counting and later access. Reuse the field selection from [co02](SUITE-TASKS.md#contacts). |
+| 388 | Add | FR-A02 | Option | **Voice typing.** Dictate into an ordinary text field with a local model while still typing. Show text during speech, support punctuation and corrections, and name unsupported languages. Exclude secret fields and keep no audio. Share results with w29 in [Writer](SUITE-TASKS.md#writer). |
+
+### Phone and tablet
+
+| Case | Work | Integration | Profile | Required outcome and check |
+|---|---|---|---|---|
+| 389 | Add | FR-H03 | Later | **Cellular calls and messages.** Make, receive, hold and end a call and exchange text messages with a SIM or eSIM. Present an incoming call at the top of a screen in use without closing the current activity. Distinguish waiting, sent and delivered. Use 119 for data and keep modem access away from apps. |
+| 390 | Add | FR-H03 | Later | **Emergency calls.** Reach emergency services from the lock screen without a PIN and, where the network permits, without a SIM. Keep calling available if the shell fails. Use a simulated network only and never contact a live service in a test. |
+| 391 | Add | FR-S03 | Later | **Public warnings.** Receive official cell broadcast warnings through a system service. Present the highest level during quiet periods with sound, vibration and speech, and keep a local list. Establish per country which levels a user may switch off. |
+| 392 | Add | FR-A06 | Later | **Call recording and transcription.** Offer a button during a call to record it or transcribe it with a local model. Allow automatic transcription of every call as a setting that starts off. On stopping, let the user choose where to save or discard the file. Show a persistent indicator and exclude emergency calls. Establish notice and consent rules per country before release. |
+| 393 | Add | FR-H02 | Later | **Screen shapes.** Keep text and controls clear of camera openings, rounded corners and folds in each orientation. Extend content to the edges and place the prompt at an under-display fingerprint sensor using 381. |
+| 394 | Add | FR-S02 | Later | **Theft protection.** As an opt-in, require a delay and a second check before a PIN, recovery key, locating or erasure setting changes. Use a biometric check only if one is enrolled and offer an equivalent alternative. Trusted places are a separate local choice without location history. Keep network controls closed on the lock screen. Lock after a detected snatch using local sensors only. Preserve an accessible recovery route. Extend 150. |
+| 395 | Add | FR-S02 | Later | **Locked apps.** Lock or hide one app separately. Remove its content from notifications, search, recent apps and previews, and restore all of them on unlock. State which traces remain visible. |
+| 396 | Add | FR-B04 | Later | **One-time codes.** Offer a received code only to the app or website it was sent for. Hide it on the lock screen and in notifications, deny other apps access and drop it after use or expiry. |
+| 397 | [Refine][full-test-release] | FR-O06 | Later | **Move from another phone.** Use TASK-MIGRATION-UNDO to import photos, contacts and calendars from ordinary export files. List what did not arrive before the source is erased, keep the source unchanged and explain when a carrier must move an eSIM. |
+| 398 | [Refine][full-test-release] | FR-O06 | Later | **Complete device backup.** Back up a phone or tablet to a chosen drive or paired NAS under 042 to 044 and FR-P02, encrypted before it leaves the device. Prove recovery on a second device and report exclusions. |
+| 399 | Add | FR-H03 | Later | **Rich messages.** Exchange photos and group messages through a supported carrier standard. Show whether a conversation is encrypted and announce a fallback before sending. Never downgrade silently. |
+| 400 | Add | FR-P04 | Later | **Safety check-in.** Extend 294 with an expected arrival for one chosen contact. Alert that contact only after a missed confirmation, stop location sharing automatically and explain a failed delivery. |
+| 401 | Add | FR-A11 | Later | **Essential service apps.** Record which banking, government and messaging services work through a browser with passkeys and which do not. Show the result before installation. Any compatibility layer for apps of another system needs its own decision and isolation review. |
+| 402 | Add | FR-B04 | Later | **Contactless payment and digital identity.** Extend 221. Treat payment and official digital identity as separate decisions with secure hardware, certification and explicit confirmation. No payment starts from proximity alone. |
 
 [accessibility-matrix]: ../design/accessibility/ACCESSIBILITY-MATRIX.md
 [privacy-browser-research]: ../PRIVACY-BROWSER-RESEARCH.md
