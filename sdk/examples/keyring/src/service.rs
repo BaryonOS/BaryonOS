@@ -353,7 +353,10 @@ fn send(endpoint: SendEndpoint, body: &[u8; wire::SIZE]) {
     }
 }
 
-fn random_ingress(legacy: &[ReceiveEndpoint; 2], reply: SendEndpoint) -> Option<RandomIngress> {
+fn random_ingress(
+    served: &[(usize, ReceiveEndpoint)],
+    reply: SendEndpoint,
+) -> Option<RandomIngress> {
     let magic = support::word(120);
     let words = [
         support::word(128),
@@ -378,9 +381,9 @@ fn random_ingress(legacy: &[ReceiveEndpoint; 2], reply: SendEndpoint) -> Option<
     if receive == send_reply
         || receive == reply.handle()
         || send_reply == reply.handle()
-        || legacy
+        || served
             .iter()
-            .any(|endpoint| endpoint.handle() == receive || endpoint.handle() == send_reply)
+            .any(|(_, endpoint)| endpoint.handle() == receive || endpoint.handle() == send_reply)
     {
         startup_error(7);
     }
@@ -770,10 +773,6 @@ fn main() -> ! {
             }
         }
     }
-    let ingress = [
-        ReceiveEndpoint::from_handle(handle(support::word(56))),
-        ReceiveEndpoint::from_handle(handle(support::word(80))),
-    ];
     let reply_to = SendEndpoint::from_handle(handle(support::word(88)));
     // Word 184 names the key domain of the second ingress; 0 keeps domain 1.
     let projects = support::word(184) != 0;
@@ -782,7 +781,15 @@ fn main() -> ! {
         domain if (2..keyring_core::DOMAINS as u64).contains(&domain) => domain as usize,
         _ => startup_error(5),
     };
-    let mut random = random_ingress(&ingress, reply_to);
+    // Behind the gates the project service is the only client: no first ingress.
+    let served = [(0, if opening { 80 } else { 56 }), (second, 80)].map(|(domain, at)| {
+        (
+            domain,
+            ReceiveEndpoint::from_handle(handle(support::word(at))),
+        )
+    });
+    let served = &served[usize::from(opening)..];
+    let mut random = random_ingress(served, reply_to);
     // The administrative and RANDOM ingresses never share an endpoint handle.
     if let (Some(admin), Some(random)) = (&admin, &random) {
         let admin_handles = [admin.receive.handle(), admin.reply.handle()];
@@ -821,9 +828,9 @@ fn main() -> ! {
             continue;
         }
         let mut received_any = false;
-        for (domain, endpoint) in [0, second].into_iter().zip(&ingress) {
+        for &(domain, endpoint) in served {
             tick();
-            let received = native::receive(*endpoint);
+            let received = native::receive(endpoint);
             match &received {
                 Ok(_) => legacy_polls = legacy_polls.saturating_add(1),
                 Err(error) if error.is_again() => legacy_polls = legacy_polls.saturating_add(1),
@@ -882,18 +889,18 @@ fn main() -> ! {
         // A waiting RANDOM reply is retried by polling, not by a receive event.
         let retry = random.as_ref().is_some_and(|ingress| ingress.has_pending);
         if idle_wait && !received_any && !retry {
-            let mut conditions = [WaitCondition::receive(ingress[0]); 4];
-            conditions[1] = WaitCondition::receive(ingress[1]);
-            let mut count = 2;
-            for receive in [
-                random
-                    .as_ref()
-                    .filter(|ingress| !ingress.retired)
-                    .map(|ingress| ingress.receive),
-                admin.as_ref().map(|ingress| ingress.receive),
-            ]
-            .into_iter()
-            .flatten()
+            let mut conditions = [WaitCondition::receive(served[0].1); 4];
+            let mut count = 0;
+            let clients = served.iter().map(|(_, endpoint)| Some(*endpoint));
+            for receive in clients
+                .chain([
+                    random
+                        .as_ref()
+                        .filter(|ingress| !ingress.retired)
+                        .map(|ingress| ingress.receive),
+                    admin.as_ref().map(|ingress| ingress.receive),
+                ])
+                .flatten()
             {
                 conditions[count] = WaitCondition::receive(receive);
                 count += 1;
