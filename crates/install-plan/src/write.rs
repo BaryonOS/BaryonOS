@@ -4,7 +4,7 @@
 //! The order gives that: each step is on the disk before the next one starts. The
 //! partition table comes after its content was read back, and the first header,
 //! which makes the table valid, comes last.
-use crate::layout::{content, exactly, DATA_AT, FIRMWARE_AT, FRONT};
+use crate::layout::{content, exactly, DATA_AT, FIRMWARE_AT, FLUSH_SECTORS, FRONT};
 use crate::{
     Approved, Classification, DiskIdentity, Ids, Medium, Part, ReadOnlyTarget, CHUNK,
     MIN_DATA_SECTORS, SECTOR,
@@ -173,7 +173,7 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
         };
     }
 
-    /// Write the content of these sectors, or zeros, and flush.
+    /// Write the content of these sectors, or zeros, and flush, in between too.
     fn write(&mut self, ranges: &[Range<u64>], installed: bool) -> Result<(), Failure> {
         self.bound()?;
         for range in ranges {
@@ -184,7 +184,11 @@ impl<T: WritableTarget, M: Medium, F: FnMut(Progress) -> bool> Writer<'_, T, M, 
                 if disk.left == Left::Unchanged {
                     disk.left = disk.first_write;
                 }
-                disk.target.write(first, bytes).ok_or(Failure::Disk)
+                disk.target.write(first, bytes).ok_or(Failure::Disk)?;
+                if (first + CHUNK as u64 - range.start).is_multiple_of(FLUSH_SECTORS) {
+                    disk.target.flush().ok_or(Failure::Disk)?;
+                }
+                Ok(())
             })?;
         }
         self.target.flush().ok_or(Failure::Disk)
