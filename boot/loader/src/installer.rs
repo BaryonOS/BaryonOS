@@ -1,0 +1,169 @@
+//! The start of an installation medium (ADR-B03-PRODUCT-TPM-20261217, amendment
+//! of 23 December 2026). It starts only an installer image, writes nothing to
+//! the medium and nothing to the TPM but the PCR 13 event. Its only other
+//! writes are `PENDING`, and before that the removal of the `REGISTERED` of a
+//! registration that this `PENDING` shows to be unfinished.
+use super::{
+    super::{serial, tpm_probe, Firmware, Result},
+    cut, fail, floor, image, manifest, report_recovery, Loaded, Store, FLOOR_ATTRIBUTES,
+    FLOOR_GUID, FLOOR_NAME, MIN_RECOVERY_VERSION,
+};
+use boot_protocol::{disk::Disk, install::Install, session::image_name};
+use r_efi::efi;
+use update_core::{
+    recovery_image_sector, recovery_manifest_sector,
+    registration::{medium, Found, Pending, Refusal, Registered, Variable},
+    sha256,
+    test_policy::{verify_installer, verify_manifest},
+    INBOX_IMAGE, INBOX_MANIFEST,
+};
+
+const PENDING_NAME: [u16; 16] = super::utf16(b"BaryonOsPending\0");
+const REGISTERED_NAME: [u16; 19] = super::utf16(b"BaryonOsRegistered\0");
+
+pub fn start(
+    fw: &Firmware,
+    store: &Store,
+    disk: Disk,
+    scratch: u64,
+    file_address: u64,
+) -> Result<Loaded> {
+    if !matches!(disk, Disk::Installer { .. }) {
+        fail(b"MEDIUM_LAYOUT");
+    }
+    let uefi_floor = floor(fw, FLOOR_NAME)?;
+    // The file buffer holds one image: first the release that will be copied,
+    // and last the installer that starts.
+    let release = manifest(store, INBOX_MANIFEST, scratch, verify_manifest)
+        .and_then(|m| image(store, INBOX_IMAGE, &m, file_address).map(|_| m.version))
+        .ok();
+    let least = uefi_floor.max(MIN_RECOVERY_VERSION);
+    let mut printed = [false; 2];
+    let installer = (0..2u8).find_map(|slot| {
+        manifest(store, recovery_manifest_sector(slot), scratch, verify_installer)
+            .and_then(|m| {
+                let length = image(store, recovery_image_sector(slot), &m, file_address)?;
+                Ok((m, length))
+            })
+            .map_err(|reject| report_recovery(slot, reject, &mut printed))
+            .ok()
+            .filter(|(m, _)| m.version >= least)
+    });
+    let Some((installer, length)) = installer else {
+        fail(b"NO_INSTALLER");
+    };
+    let tpm = match tpm_probe::Tpm::present(fw) {
+        Ok(tpm) => tpm,
+        Err(_) => fail(b"INSTALLER_TPM"),
+    };
+    let token = match &tpm {
+        None => Err(Refusal::NoTpm),
+        Some(tpm) => match tpm.pristine().and_then(|()| tpm.indices()) {
+            Ok(indices) => prepare(
+                fw,
+                &Found {
+                    pending: read(fw, PENDING_NAME, Pending::decode),
+                    registered: read(fw, REGISTERED_NAME, Registered::decode),
+                    indices,
+                    uefi_floor,
+                    release,
+                },
+            ),
+            Err(_) => fail(b"INSTALLER_TPM"),
+        },
+    };
+    // Also without a token, so that no seal of an account opens for an installer.
+    if tpm.is_some_and(|tpm| tpm.enter_installer().is_err()) {
+        fail(b"INSTALLER_PCR");
+    }
+    serial::write(b"BOOT:INSTALLER:");
+    match token {
+        Ok(_) => serial::write(b"TOKEN\n"),
+        // The number only; the token itself is never printed.
+        Err(reason) => {
+            serial::write(b"NO_TOKEN:");
+            serial::decimal(reason as u64);
+            serial::write(b"\n");
+        }
+    }
+    serial::write(b"BOOT:SIGNED:OK\n");
+    Ok(Loaded {
+        length,
+        trial: None,
+        image: image_name(&installer.image_sha256, true),
+        disk: Some(disk),
+        install: Some(Install(token.map_err(|reason| reason as u64))),
+    })
+}
+
+/// The token, once `PENDING` holds its hash. No refusal before the first write
+/// changes anything.
+fn prepare(fw: &Firmware, found: &Found) -> core::result::Result<[u8; 32], Refusal> {
+    let start = medium(found)?;
+    let mut token = [0; 32];
+    tpm_probe::random(fw, &mut token).map_err(|_| Refusal::NoRandom)?;
+    if start.clear {
+        write(fw, REGISTERED_NAME, &mut []);
+        if read(fw, REGISTERED_NAME, Registered::decode) != Variable::Absent {
+            return Err(Refusal::Store);
+        }
+        cut();
+    }
+    let pending = Pending {
+        token: sha256(&token),
+        minimum: start.minimum,
+        unfinished: start.unfinished,
+    };
+    write(fw, PENDING_NAME, &mut pending.encode());
+    if read(fw, PENDING_NAME, Pending::decode) != Variable::Is(pending) {
+        return Err(Refusal::Store);
+    }
+    cut();
+    Ok(token)
+}
+
+fn read<const N: usize, const LEN: usize, T>(
+    fw: &Firmware,
+    mut name: [u16; N],
+    decode: fn(&[u8; LEN]) -> Option<T>,
+) -> Variable<T> {
+    let mut guid = FLOOR_GUID;
+    let mut attributes = 0u32;
+    let mut size = LEN;
+    let mut value = [0u8; LEN];
+    // SAFETY: Live runtime services before EBS; all outputs are valid locals and
+    // `size` is the length of the buffer.
+    let status = unsafe {
+        (fw.runtime().get_variable)(
+            name.as_mut_ptr(),
+            &mut guid,
+            &mut attributes,
+            &mut size,
+            value.as_mut_ptr().cast(),
+        )
+    };
+    if status == efi::Status::NOT_FOUND {
+        return Variable::Absent;
+    }
+    if status != efi::Status::SUCCESS || attributes != FLOOR_ATTRIBUTES || size != LEN {
+        return Variable::Bad;
+    }
+    decode(&value).map_or(Variable::Bad, Variable::Is)
+}
+
+/// Replaces the variable in one write; no bytes delete it. The caller reads it
+/// back, so the status is not needed.
+fn write<const N: usize>(fw: &Firmware, mut name: [u16; N], value: &mut [u8]) {
+    let mut guid = FLOOR_GUID;
+    // SAFETY: Live runtime services before EBS; NV + BS attributes, and the
+    // firmware reads exactly the bytes of the live slice.
+    let _ = unsafe {
+        (fw.runtime().set_variable)(
+            name.as_mut_ptr(),
+            &mut guid,
+            FLOOR_ATTRIBUTES,
+            value.len(),
+            value.as_mut_ptr().cast(),
+        )
+    };
+}

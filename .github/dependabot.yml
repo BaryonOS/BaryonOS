@@ -119,6 +119,7 @@ updates:
       - /sdk/examples/image-probe
       - /sdk/examples/image-viewer
       - /sdk/examples/input-service
+      - /sdk/examples/installer-service
       - /sdk/examples/ipc-wait-probe
       - /sdk/examples/materiaal
       - /sdk/examples/memory

@@ -31,7 +31,12 @@ impl Test {
         let bad =
             || [&[][..], &[b'x'; 65]].map(|identity| native::grant_install(installer, identity));
         let sectors = support::word(SECTORS);
-        if self.next == 0 && bad() != [Err(Error::Kernel(-1)); 2] {
+        // -5 to everything: the medium has no token, so no question is even read.
+        let refused = Err(Error::Kernel(-5));
+        if self.next == 0
+            && bad() != [Err(Error::Kernel(-1)); 2]
+            && (bad() != [refused; 2] || native::grant_install(installer, TARGET) != refused)
+        {
             fail(62);
         }
         // Between the first answer and this question the right was given.

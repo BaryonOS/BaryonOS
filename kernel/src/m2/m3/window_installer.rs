@@ -39,6 +39,10 @@ mod start {
     // Page of the installer.
     const MEDIUM: u64 = 40;
     const TARGET: u64 = 48;
+    /// Why there is no token; 0 when there is one.
+    const REASON: u64 = 248;
+    /// The 32 bytes of the token.
+    const TOKEN: u64 = 256;
     const WRITE: u64 = 112;
     const LENGTH: u64 = 128;
     const IDENTITY: u64 = 136;
@@ -164,6 +168,20 @@ mod start {
         // TEST: init chooses its questions by the size of the target.
         #[cfg(feature = "test-window-session-installer")]
         put(s, INIT, TEST_SECTORS, install::sectors(0).unwrap_or(0));
+        // Without a token no question of init reaches a disk, so nothing ever gets
+        // a right to write one. The token itself is never printed.
+        match crate::m2::take_install().0 {
+            Ok(token) => {
+                for (at, word) in (TOKEN..).step_by(8).zip(token.as_chunks::<8>().0) {
+                    put(s, VOLUME, at, u64::from_le_bytes(*word));
+                }
+            }
+            Err(reason) => {
+                put(s, VOLUME, REASON, reason);
+                install().right = Right::Refused(-5);
+                print_number(b"INSTALLER:NO_TOKEN:", reason);
+            }
+        }
         install().pid = installer;
         serial::write(b"INSTALLER:START\n");
     }

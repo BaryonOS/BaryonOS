@@ -1,0 +1,629 @@
+//! The authentication service as one turn of its loop: first use, sign-in and lock.
+//!
+//! It answers the screen (AUTH1), reads and writes the records of the account, asks
+//! the TPM and tells init which session to open. Its adapters are the traits below;
+//! endpoints, start words and system calls are theirs. `docs/implementation/SIGN-IN-CONTRACT.md`
+//! has the rules, `auth_core::Service` the states and the delay after a wrong guess.
+//!
+//! **It protects no files.** It opens a session without a Key Service, so what a
+//! person stores is not encrypted by this sign-in.
+//!
+//! One task at a time uses the TPM and the disk. While it runs, [`Desk::turn`] goes on
+//! between its steps: the screen gets `BUSY`, and a lock counts.
+use auth_core::protector::{self, Account, Error, Fault, Op, Tpm};
+use auth_core::wire::{self, Method, SIZE, TICKET};
+use auth_core::{Name, Secret, Service, Step, Store, Verification};
+use keyring_core::o2::records::{Branch, State};
+use keyring_core::o2::rk::RecoveryKey;
+use keyring_core::o2::sets::{select, Side, Slots};
+use keyring_core::o2::{side, O2Error};
+use keyring_core::Drbg;
+use zeroize::{Zeroize, Zeroizing};
+
+/// The largest object that a place of the record store can hold.
+pub const PLACE_MAX: usize = nieuw_os_settings_volume_example::records::MAX;
+/// How long the record store may take to answer, and init to take a message.
+const WAIT_SECS: u64 = 30;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Turn {
+    /// Ticks of the kernel.
+    pub now: u64,
+    /// The lock epoch of the kernel. Every lock that init completes raises it.
+    pub epoch: u64,
+    /// The process that the kernel launched as the screen; 0 while there is none, which
+    /// is never the number of a sender.
+    pub screen: u32,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Presence {
+    /// The disk said that nothing is stored here. No answer, a disk that is not mounted
+    /// and a reading that failed are a [`StoreError`], also when the other place is fine.
+    Absent,
+    /// Stored, but its bytes are not what was written.
+    Damaged,
+    /// This number of bytes.
+    Present(usize),
+}
+
+/// One of the two places of the records.
+pub struct Place {
+    pub presence: Presence,
+    /// What a write must name to replace it; 0 when nothing was ever stored.
+    pub revision: u64,
+    pub bytes: [u8; PLACE_MAX],
+}
+impl Place {
+    const EMPTY: Self = Self {
+        presence: Presence::Absent,
+        revision: 0,
+        bytes: [0; PLACE_MAX],
+    };
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StoreError {
+    /// A load read nothing, or a save certainly stored nothing.
+    Failed,
+    /// The answer to a save was lost: only a load tells what is stored. Never while the
+    /// disk can still carry the save out, because then there is no answer yet.
+    Unknown,
+}
+
+/// The only way to the disk. Requests are carried out in the order of the calls.
+pub trait Records {
+    /// Reads both places anew. `None` while the answer is under way: call again. The
+    /// service can give up on a save and load: that load then shows what the save did,
+    /// or stays without an answer as long as the save does. This also
+    /// holds for the first load of a service and the saves of the one before it.
+    fn load(&mut self, places: &mut [Place; 2]) -> Option<Result<(), StoreError>>;
+    /// Replaces a place that is at `revision` with one commit. [`Records::saved`] has
+    /// the answer.
+    fn save(&mut self, place: usize, revision: u64, record: &[u8]);
+    /// The answer to the last save, once. It is kept until it is asked for, also after
+    /// a load.
+    fn saved(&mut self) -> Option<Result<(), StoreError>>;
+}
+
+/// AUTH1 messages; both directions carry secrets, so an implementation erases its copies.
+pub trait Screen {
+    /// The process number comes from the kernel. A message of another process than the
+    /// one that [`Machine::wait`] named last gets no answer.
+    fn receive(&mut self) -> Option<(u32, [u8; SIZE])>;
+    /// For this process only: the recovery key and a ticket never reach a later screen,
+    /// not even through a queue that both read. `false`: not taken, for example because
+    /// the queue is full. The same message comes again in a later turn.
+    fn reply(&mut self, screen: u32, message: &[u8; SIZE]) -> bool;
+}
+
+/// To init. `false`: the queue is full. The same request comes again in a later turn.
+pub trait Session {
+    /// The account that signed in and the lock epoch in which that began. Init binds
+    /// the session only while that is still the epoch.
+    fn open(&mut self, account: u64, epoch: u64) -> bool;
+    /// The answer of init to an open: its epoch, and whether the session is bound. An
+    /// answer with an earlier epoch is of a sign-in that a lock ended.
+    fn opened(&mut self) -> Option<(u64, bool)>;
+    /// The epoch of a later turn shows that it is done. Without that the service is
+    /// unavailable until a restart.
+    fn lock(&mut self) -> bool;
+}
+
+pub trait Machine {
+    /// Waits for a message, for at most one tick, and reads the clock and the epoch.
+    fn wait(&mut self) -> Turn;
+    /// `false`: there is no random device. Then no account can be made and, without a
+    /// random ticket, nobody signs in.
+    fn entropy(&mut self, out: &mut [u8; 32]) -> bool;
+    /// Of the running boot.
+    fn branch(&mut self) -> Option<Branch>;
+}
+
+/// An unlock that init has not confirmed.
+struct Opening {
+    attempt: Verification,
+    /// Init took the request.
+    asked: bool,
+    /// When to give up.
+    until: u64,
+}
+
+/// A lock that is not complete. The service never stops asking for it.
+struct Locking {
+    /// When to ask init, again if necessary.
+    ask: u64,
+    /// When the screen hears that it failed; `None` after that.
+    until: Option<u64>,
+}
+
+/// What goes on while a task runs.
+struct Desk<R, S, I, M> {
+    service: Service,
+    records: R,
+    screen: S,
+    session: I,
+    machine: M,
+    hz: u64,
+    turn: Option<Turn>,
+    /// Replies that the screen has not taken. A new message is read only when there is
+    /// none, so there are two at most: the answer to it and that of the running task.
+    replies: [Zeroizing<[u8; SIZE]>; 2],
+    waiting: usize,
+    opening: Option<Opening>,
+    locking: Option<Locking>,
+    /// The person asked for the list of a store that could not be read.
+    read_again: bool,
+}
+
+impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
+    fn now(&self) -> u64 {
+        self.turn.map_or(0, |turn| turn.now)
+    }
+
+    fn deadline(&self) -> u64 {
+        self.now().saturating_add(WAIT_SECS * self.hz)
+    }
+
+    /// One turn without the TPM and the disk. Returns the task that the screen asked
+    /// for, which never happens while another one runs.
+    fn turn(&mut self) -> Option<Step> {
+        let turn = self.machine.wait();
+        let last = self.turn.replace(turn);
+        if last.map(|last| last.screen) != Some(turn.screen) {
+            // Nobody is left who asked for this session.
+            if let Some(opening) = self.opening.take() {
+                let step = self.service.unlocked(opening.attempt, turn.now, false);
+                self.follow(step);
+            }
+            self.service.rebind(turn.screen);
+            self.replies.iter_mut().for_each(|reply| reply.zeroize());
+            self.waiting = 0;
+        }
+        self.service.expire(turn.now);
+        if last.is_some_and(|last| last.epoch != turn.epoch) {
+            // A lock is complete, whoever asked for it.
+            (self.opening, self.locking) = (None, None);
+            self.service.lock_started(turn.epoch);
+            let reply = self.service.lock_done(turn.now, true);
+            self.reply(reply);
+        }
+        self.tell_init(turn.now);
+        self.send(turn.now);
+        if self.waiting != 0 {
+            return None;
+        }
+        let (sender, mut message) = self.screen.receive()?;
+        self.read_again |= sender == turn.screen
+            && message[0] == wire::LIST
+            && self.service.store() == Store::Unreadable;
+        let step = self
+            .service
+            .request(sender, turn.now, turn.epoch, &mut message);
+        match step {
+            Step::Verify { .. } | Step::Draw | Step::Enrol { .. } => return Some(step),
+            step => self.follow(step),
+        }
+        self.send(turn.now);
+        None
+    }
+
+    fn follow(&mut self, step: Step) {
+        match step {
+            Step::Reply(reply) => self.reply(Some(reply)),
+            Step::Unlock(attempt) => {
+                self.opening = Some(Opening {
+                    attempt,
+                    asked: false,
+                    until: self.deadline(),
+                });
+            }
+            Step::Lock => {
+                self.opening = None;
+                self.locking = Some(Locking {
+                    ask: self.now(),
+                    until: Some(self.deadline()),
+                });
+            }
+            Step::Drop | Step::Verify { .. } | Step::Draw | Step::Enrol { .. } => {}
+        }
+    }
+
+    fn tell_init(&mut self, now: u64) {
+        let given_up = now.saturating_add(WAIT_SECS * self.hz);
+        if let Some(Locking { ask, until }) = &mut self.locking {
+            if now >= *ask && self.session.lock() {
+                // Once while the screen waits: a second request could end the next
+                // session. After that there is none, so asking again is safe.
+                (*ask, *until) = match until {
+                    Some(_) => (u64::MAX, Some(given_up)),
+                    None => (now.saturating_add(self.hz), None),
+                };
+            }
+            if until.take_if(|until| now >= *until).is_some() {
+                *ask = now;
+                let reply = self.service.lock_done(now, false);
+                self.reply(reply);
+            }
+        }
+        // An answer without an unlock that waits for it is dropped here.
+        let answer = self.session.opened();
+        let Some(mut opening) = self.opening.take() else {
+            return;
+        };
+        let Some((account, epoch)) = self.service.unlocking() else {
+            return;
+        };
+        let bound = answer.filter(|(of, _)| opening.asked && *of == epoch);
+        opening.asked = opening.asked || self.session.open(account, epoch);
+        if bound.is_some() || now >= opening.until {
+            // An answer that comes too late ends the attempt as none does.
+            let bound = now < opening.until && bound.is_some_and(|(_, bound)| bound);
+            let step = self.service.unlocked(opening.attempt, now, bound);
+            self.follow(step);
+        } else {
+            self.opening = Some(opening);
+        }
+    }
+
+    fn reply(&mut self, reply: Option<[u8; SIZE]>) {
+        let Some(mut reply) = reply else { return };
+        if let Some(free) = self.replies.get_mut(self.waiting) {
+            free.copy_from_slice(&reply);
+            self.waiting += 1;
+        }
+        reply.zeroize();
+    }
+
+    fn send(&mut self, now: u64) {
+        while self.waiting != 0 {
+            // It may have waited for a long time in the full queue.
+            self.service.recheck(now, &mut self.replies[0]);
+            let screen = self.turn.map_or(0, |turn| turn.screen);
+            if !self.screen.reply(screen, &self.replies[0]) {
+                return;
+            }
+            self.replies[0].zeroize();
+            self.replies.swap(0, 1);
+            self.waiting -= 1;
+        }
+    }
+
+    /// A turn between the steps of a task.
+    fn go_on(&mut self) {
+        let step = self.turn();
+        let now = self.now();
+        // `Service` answers BUSY to every one of these while a task runs.
+        let refused = match step {
+            None => return,
+            Some(Step::Verify { verification, .. }) => {
+                self.service.verified(verification, now, None, [0; TICKET])
+            }
+            Some(Step::Draw) => self.service.offered(now, None),
+            Some(_) => self.service.enrolled(now, None),
+        };
+        self.reply(refused);
+    }
+}
+
+/// The TPM of a task. A lock ends an enrolment before the next operation.
+struct Watched<'a, T, R, S, I, M> {
+    tpm: &'a mut T,
+    desk: &'a mut Desk<R, S, I, M>,
+}
+impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, I, M> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if self.desk.service.stopped() {
+            return Err(Fault::Unavailable);
+        }
+        let result = self.tpm.run(op, request, reply);
+        self.desk.go_on();
+        result
+    }
+}
+
+pub struct AuthService<R, S, I, M> {
+    desk: Desk<R, S, I, M>,
+    drbg: Option<Drbg>,
+    places: [Place; 2],
+    /// A load that took too long can still be answered. That answer is too old.
+    late: bool,
+    /// A save got no answer in time: it can still be carried out.
+    unanswered: bool,
+}
+
+impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
+    /// `hz`: the ticks in a second.
+    pub fn new(hz: u64, records: R, screen: S, session: I, machine: M) -> Self {
+        Self {
+            desk: Desk {
+                service: Service::new(hz, 0, false).without_keys(),
+                records,
+                screen,
+                session,
+                machine,
+                hz,
+                turn: None,
+                replies: [Zeroizing::new([0; SIZE]), Zeroizing::new([0; SIZE])],
+                waiting: 0,
+                opening: None,
+                locking: None,
+                read_again: true,
+            },
+            drbg: None,
+            places: [const { Place::EMPTY }; 2],
+            late: false,
+            unanswered: false,
+        }
+    }
+
+    /// Call it without end. It returns after one message and the task of that message.
+    pub fn turn(&mut self, tpm: &mut impl Tpm) {
+        let mut step = self.desk.turn();
+        if core::mem::take(&mut self.desk.read_again) {
+            self.read_accounts();
+        }
+        // The secrets stay in place: a move would leave a copy.
+        let reply = match step {
+            None => return,
+            Some(Step::Verify {
+                verification,
+                account,
+                method,
+                ref mut secret,
+            }) => {
+                let ready = self.drbg.is_some() || self.seed();
+                if !(ready && self.load(true) && current(&self.places).is_ok()) {
+                    secret.wipe();
+                    let reply = self.desk.service.unchecked(self.desk.now());
+                    self.desk.reply(reply);
+                    self.desk.send(self.desk.now());
+                    return;
+                }
+                let unsealed = self.check(tpm, account, method, secret);
+                secret.wipe();
+                let mut ticket = [0; TICKET];
+                if let Some(drbg) = self.drbg.as_mut().filter(|_| unsealed.is_ok()) {
+                    drbg.fill(&mut ticket);
+                }
+                let now = self.desk.now();
+                let service = &mut self.desk.service;
+                match &unsealed {
+                    Ok(unsealed) => service.verified(verification, now, Some(unsealed), ticket),
+                    Err(Error::WrongSecret) => service.verified(verification, now, None, ticket),
+                    // The TPM locks out by itself, another start has no approval, or the
+                    // TPM or a record failed: the secret was not found wrong.
+                    Err(_) => service.unchecked(now),
+                }
+            }
+            Some(Step::Draw) => {
+                let key = self
+                    .seed()
+                    .then_some(self.drbg.as_mut())
+                    .flatten()
+                    .map(RecoveryKey::generate);
+                self.desk.service.offered(self.desk.now(), key)
+            }
+            Some(Step::Enrol {
+                name,
+                ref mut secret,
+                ref mut key,
+            }) => {
+                let account = self.create(tpm, name, secret, key);
+                self.desk.service.enrolled(self.desk.now(), account)
+            }
+            Some(_) => return,
+        };
+        self.desk.reply(reply);
+        self.desk.send(self.desk.now());
+    }
+
+    /// Mixes new entropy in. `false`: there is none.
+    fn seed(&mut self) -> bool {
+        let mut raw = Zeroizing::new([0; 32]);
+        if !self.desk.machine.entropy(&mut raw) {
+            return false;
+        }
+        match &mut self.drbg {
+            Some(drbg) => drbg.reseed(&raw[..]),
+            empty => *empty = Some(Drbg::from_entropy(&raw[..])),
+        }
+        true
+    }
+
+    /// Reads both places as they are now. With `withdraw` it ends as soon as nobody
+    /// waits for the task any more.
+    fn load(&mut self, withdraw: bool) -> bool {
+        let until = self.desk.deadline();
+        loop {
+            match self.desk.records.load(&mut self.places) {
+                Some(_) if self.late => self.late = false,
+                Some(result) => return result.is_ok(),
+                None if self.desk.now() >= until || (withdraw && self.desk.service.withdrawn()) => {
+                    self.late = true;
+                    return false;
+                }
+                None => self.desk.go_on(),
+            }
+        }
+    }
+
+    /// Both places are certainly empty.
+    fn empty(&self) -> bool {
+        self.places
+            .iter()
+            .all(|place| place.presence == Presence::Absent)
+    }
+
+    fn read_accounts(&mut self) {
+        self.desk.service.set_store(Store::Reading);
+        if self.unanswered {
+            self.saved();
+        }
+        let read = self.load(false);
+        let store = match current(&self.places) {
+            _ if !read => Store::Unreadable,
+            Ok((_, state)) if self.desk.service.add_account(state.account, state.name) => {
+                Store::Read
+            }
+            _ if self.nothing() => Store::Read,
+            _ => Store::Unreadable,
+        };
+        self.desk.service.set_store(store);
+    }
+
+    /// `U` when the secret opens the records just read, of `account`. The work is the same for an
+    /// account that does not exist: `Service` refuses that one. `WrongSecret` for every
+    /// guess that was found wrong; only that one counts.
+    fn check(
+        &mut self,
+        tpm: &mut impl Tpm,
+        account: u64,
+        method: Method,
+        secret: &Secret,
+    ) -> Result<protector::Secret, Error> {
+        let (slots, state) = current(&self.places)?;
+        let unsealed = match method {
+            Method::Password => {
+                let desk = &mut self.desk;
+                protector::unlock(&mut Watched { tpm, desk }, &slots, secret.as_bytes())?
+            }
+            Method::Recovery => {
+                // Another key and a damaged record look the same.
+                let key = RecoveryKey::decode(secret.as_bytes()).map_err(|_| Error::WrongSecret)?;
+                protector::recover(&slots, &key).map_err(|_| Error::WrongSecret)?
+            }
+            // No account has one.
+            Method::LocalPin => return Err(Error::WrongSecret),
+        };
+        if state.account != account {
+            return Err(Error::WrongSecret);
+        }
+        Ok(unsealed)
+    }
+
+    /// The new account, once its records are stored and read back. `None`: it was not
+    /// made, or nobody can tell; the list is then read again before it is answered.
+    fn create(
+        &mut self,
+        tpm: &mut impl Tpm,
+        name: Name,
+        secret: &mut Secret,
+        key: &mut RecoveryKey,
+    ) -> Option<u64> {
+        let mut record = [0; side::SIDE_MAX];
+        let made = self.make(tpm, name, secret, key, &mut record);
+        // No secret waits for the save, which can take long.
+        secret.wipe();
+        key.wipe();
+        let (number, length) = made?;
+        if self.desk.service.stopped() {
+            return None;
+        }
+        self.store(&record[..length]).then_some(number)
+    }
+
+    /// Makes the records of a new account in `record`; returns its number and their
+    /// length. Both ways in were tried with them.
+    fn make(
+        &mut self,
+        tpm: &mut impl Tpm,
+        name: Name,
+        secret: &Secret,
+        key: &RecoveryKey,
+        record: &mut [u8; side::SIDE_MAX],
+    ) -> Option<(u64, usize)> {
+        let branch = self.desk.machine.branch()?;
+        let read = self.load(true);
+        if self.desk.service.stopped() {
+            return None;
+        }
+        if !read || !self.empty() {
+            self.desk.service.set_store(Store::Unreadable);
+            return None;
+        }
+        if !self.seed() {
+            return None;
+        }
+        let drbg = self.drbg.as_mut()?;
+        let mut random = || {
+            let mut bytes = [0; 8];
+            drbg.fill(&mut bytes);
+            u64::from_le_bytes(bytes)
+        };
+        let (mut number, key_number) = (random(), random());
+        while number == 0 {
+            number = random();
+        }
+        let new = Account {
+            number,
+            name,
+            taken: &[],
+            branch,
+        };
+        let desk = &mut self.desk;
+        let tpm = &mut Watched { tpm, desk };
+        let password = secret.as_bytes();
+        let (set, _) = protector::enrol(tpm, drbg, &new, password, (key_number, key)).ok()?;
+        // Each of these also opens the epoch secret, so both give the same key.
+        protector::unlock(tpm, &set.slots(), password).ok()?;
+        protector::recover(&set.slots(), key).ok()?;
+        Some((number, side::pack(&set.slots(), record).ok()?))
+    }
+
+    /// Waits for the answer to the last save.
+    fn saved(&mut self) -> Option<Result<(), StoreError>> {
+        let until = self.desk.deadline();
+        loop {
+            match self.desk.records.saved() {
+                None if self.desk.now() < until => self.desk.go_on(),
+                answer => {
+                    self.unanswered = answer.is_none();
+                    return answer;
+                }
+            }
+        }
+    }
+
+    /// Whether `record` is stored now, which only reading can tell.
+    fn store(&mut self, record: &[u8]) -> bool {
+        self.desk.records.save(0, self.places[0].revision, record);
+        self.saved();
+        let read = self.load(false);
+        let stored = &self.places[0];
+        let same = read
+            && stored.presence == Presence::Present(record.len())
+            && stored.bytes[..record.len()] == *record;
+        if !same && !(read && self.nothing()) {
+            self.desk.service.set_store(Store::Unreadable);
+        }
+        same
+    }
+
+    /// The disk just read has no account and gets none: an empty place proves nothing
+    /// while a save without an answer can still come.
+    fn nothing(&self) -> bool {
+        self.empty() && !self.unanswered
+    }
+}
+
+/// The records with which the account signs in. A damaged place does not stop the
+/// other one: whoever can damage it can also delete it, and the TPM decides anyway.
+fn current(places: &[Place; 2]) -> Result<(Slots<'_>, State), O2Error> {
+    let mut sides: [Slots; 2] = [[None; 4]; 2];
+    for (slots, place) in sides.iter_mut().zip(places) {
+        if let Presence::Present(length) = place.presence {
+            let bytes = place.bytes.get(..length).ok_or(O2Error::Format)?;
+            *slots = side::unpack(bytes)?;
+        }
+    }
+    let state = sides.iter().find_map(|slots| slots[0]);
+    let account = State::decode(state.ok_or(O2Error::NoSet)?)?.account;
+    // No session of this service changes the keys of a document: that revision is 0.
+    let selection = select(&sides[0], &sides[1], account, 0)?;
+    let slots = match selection.side {
+        Side::A => sides[0],
+        Side::B => sides[1],
+    };
+    Ok((slots, selection.state))
+}

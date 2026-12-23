@@ -7,6 +7,8 @@ compile_error!(
 // The HAUTH TEST paths write TPM NV and hierarchy auth; the product loader must never.
 #[cfg(all(feature = "product-boot-test", feature = "tpm-hauth-verify-test"))]
 compile_error!("product-boot-test cannot be combined with any tpm-hauth-*-test feature");
+#[cfg(all(feature = "product-boot-test", feature = "desktop-phase-test"))]
+compile_error!("product-boot-test extends PCR 13 itself, after its decision");
 // The product loader writes no floor; policy ingress raises the policy floor.
 #[cfg(all(feature = "product-boot-test", feature = "policy-ingress-test"))]
 compile_error!("product-boot-test cannot be combined with policy-ingress-test");
@@ -23,7 +25,11 @@ mod watchdog;
 mod signed;
 #[cfg(feature = "tpm-hauth-verify-test")]
 mod tpm_hauth;
-#[cfg(any(feature = "tpm-loader-probe-test", feature = "product-boot-test"))]
+#[cfg(any(
+    feature = "tpm-loader-probe-test",
+    feature = "product-boot-test",
+    feature = "desktop-phase-test"
+))]
 mod tpm_probe;
 
 use boot_protocol::{
@@ -580,7 +586,13 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     // B03: with `signed-boot-test` only a slot store with a verified, loadable,
     // floor-respecting image supplies the kernel; no ESP kernel file is read.
     #[cfg(feature = "signed-boot-test")]
-    let (file_length, trial, image_id, disk) = signed::load(&fw, device, file_address, &session)?;
+    let signed::Loaded {
+        length: file_length,
+        trial,
+        image: image_id,
+        disk,
+        install,
+    } = signed::load(&fw, device, file_address, &session)?;
     #[cfg(not(feature = "signed-boot-test"))]
     let (file_length, image_id) = {
         let (root, kernel) = fw.open_kernel(device)?;
@@ -661,6 +673,15 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
             ((info_address + DISK_OFFSET) as *mut [u8; DISK_SIZE]).write(disk.to_bytes());
         }
     }
+    #[cfg(feature = "signed-boot-test")]
+    if let Some(install) = install {
+        use boot_protocol::install::{INSTALL_OFFSET, INSTALL_SIZE};
+        // SAFETY: The zeroed, retained BootInfo page has room for this 48-byte
+        // extension at offset 536, clear of every other one (checked there).
+        unsafe {
+            ((info_address + INSTALL_OFFSET) as *mut [u8; INSTALL_SIZE]).write(install.to_bytes());
+        }
+    }
 
     if let Some(session) = &session {
         session.begin(image_id, info_address);
@@ -670,6 +691,8 @@ fn prepare(fw: Firmware, image: efi::Handle) -> Result<()> {
     tpm_probe::probe(&fw);
     #[cfg(feature = "tpm-hauth-verify-test")]
     tpm_hauth::run(&fw);
+    #[cfg(feature = "desktop-phase-test")]
+    tpm_probe::close_phase(&fw);
 
     let (needed, stride) = fw.map_size()?;
     let mut capacity = map_capacity(needed, stride)?;

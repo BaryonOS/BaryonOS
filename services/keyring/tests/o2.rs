@@ -277,6 +277,14 @@ fn approval(branch: Branch, generation: u32, pcr7: u8) -> Approval {
     }
 }
 
+/// The loader extends PCR 13 with these values before it hands over.
+#[test]
+fn the_branches_name_the_two_phases_of_the_loader() {
+    use update_core::trial_tpm::{P_CLOSED, P_OPEN};
+    assert_eq!(Branch::Closed.pcr13(), P_CLOSED);
+    assert_eq!(Branch::Open.pcr13(), P_OPEN);
+}
+
 fn approvals() -> Approvals {
     Approvals::new(&[
         approval(Branch::Closed, 3, 1),

@@ -18,7 +18,7 @@ use update_core::{
     verify_image, verify_role, Header, Manifest, SigningKeys, TrustAnchors, ED25519_PUBLIC,
     HEADER_COPY_SECTOR, HEADER_SECTOR, INBOX_IMAGE, INBOX_MANIFEST, MANIFEST_LEN, MAX_IMAGE_LEN,
     MLDSA65_PUBLIC, RECOVERY_INBOX_IMAGE, RECOVERY_INBOX_MANIFEST, SECTOR, STORE_SECTORS,
-    TARGET_KERNEL, TARGET_RECOVERY,
+    TARGET_INSTALLER, TARGET_KERNEL, TARGET_RECOVERY,
 };
 
 type Options = BTreeMap<String, String>;
@@ -36,10 +36,10 @@ fn main() -> ExitCode {
 const USAGE: &str = "usage:
   update-tool keygen --dir DIR --label LABEL
   update-tool sign --keys DIR --label LABEL --image FILE --version N [--min-version M]
-       [--role release|recovery] --out FILE
+       [--role release|recovery|installer] --out FILE
   update-tool verify --keys DIR --label LABEL --manifest FILE [--image FILE]
-       [--role release|recovery]
-  update-tool verify-pinned --manifest FILE [--image FILE] [--role release|recovery]
+       [--role release|recovery|installer]
+  update-tool verify-pinned --manifest FILE [--image FILE] [--role release|recovery|installer]
   update-tool pack --out FILE --active A|B [--generation N]
        [--slot-a-manifest FILE --slot-a-image FILE] [--slot-b-manifest FILE --slot-b-image FILE]
        [--inbox-manifest FILE --inbox-image FILE]
@@ -120,7 +120,10 @@ fn role(options: &Options) -> Result<u32, String> {
     match options.get("role").map(String::as_str) {
         None | Some("release") => Ok(TARGET_KERNEL),
         Some("recovery") => Ok(TARGET_RECOVERY),
-        Some(other) => Err(format!("--role must be release or recovery, found {other}")),
+        Some("installer") => Ok(TARGET_INSTALLER),
+        Some(other) => Err(format!(
+            "--role must be release, recovery or installer, found {other}"
+        )),
     }
 }
 
@@ -331,6 +334,7 @@ fn verify_pinned(options: &Options) -> Result<(), String> {
     let bytes = bytes.as_slice().try_into().unwrap();
     let manifest = match role(options)? {
         TARGET_RECOVERY => update_core::test_policy::verify_recovery(bytes),
+        TARGET_INSTALLER => update_core::test_policy::verify_installer(bytes),
         _ => update_core::test_policy::verify_manifest(bytes),
     }
     .map_err(|r| format!("REJECTED:{}", reject_name(r)))?;

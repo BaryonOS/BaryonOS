@@ -21,7 +21,7 @@
 use super::{aligned, check, serial, session::Session, Firmware, Result, PAGE_SIZE};
 #[cfg(feature = "product-boot-test")]
 use boot_protocol::trial::HEALTH_LIST_DESKTOP;
-use boot_protocol::{disk::Disk, session::image_name, trial::TrialHandoff};
+use boot_protocol::{disk::Disk, install::Install, session::image_name, trial::TrialHandoff};
 #[cfg(feature = "product-boot-test")]
 use core::sync::atomic::{AtomicI32, AtomicU8, Ordering};
 use core::{
@@ -42,6 +42,10 @@ use update_core::{
     Header, Manifest, Reject, SlotResult, HEADER_COPY_SECTOR, HEADER_SECTOR, MANIFEST_LEN, MANIFEST_SECTORS, SECTOR,
     STORE_MAGIC, STORE_SECTORS,
 };
+
+#[cfg(feature = "product-boot-test")]
+#[path = "installer.rs"]
+mod installer;
 
 const MAX_HANDLES: usize = 32;
 /// Vendor GUID of the non-volatile variable `BaryonOsMinVersion`.
@@ -467,9 +471,20 @@ struct Context {
     result: Result<Loaded>,
 }
 
-/// Bytes of the verified image in the file buffer, the trial it starts, its name
-/// in the session record, and the disk record of the product path.
-type Loaded = (usize, Option<TrialHandoff>, u64, Option<Disk>);
+/// A verified image in the file buffer, and what the kernel hears about it.
+// The old wire profile passes only the length on.
+#[cfg_attr(feature = "smp-handoff", allow(dead_code))]
+pub struct Loaded {
+    /// Bytes of the image.
+    pub length: usize,
+    pub trial: Option<TrialHandoff>,
+    /// Its name in the session record.
+    pub image: u64,
+    /// Only from the product path.
+    pub disk: Option<Disk>,
+    /// Only from an installation medium.
+    pub install: Option<Install>,
+}
 
 extern "efiapi" fn trampoline(context: *mut Context) {
     // SAFETY: `load` passes its live, exclusively borrowed context for the
@@ -479,7 +494,13 @@ extern "efiapi" fn trampoline(context: *mut Context) {
     let fw = unsafe { &*context.fw };
     #[cfg(not(feature = "product-boot-test"))]
     let selected = select(fw, context.device, context.scratch, context.file_address)
-        .map(|(length, image)| (length, None, image, None));
+        .map(|(length, image)| Loaded {
+            length,
+            trial: None,
+            image,
+            disk: None,
+            install: None,
+        });
     #[cfg(feature = "product-boot-test")]
     // SAFETY: Like the firmware handle, it outlives `load` and is not written.
     let session = unsafe { &*context.session }.as_ref();
@@ -672,7 +693,9 @@ fn product(
         product_step, Handover, Identity, Marker, Mode, Observation, Outcome, Phase, Tpm,
         Write as Step,
     };
-    use update_core::trial_tpm::{EVENT_CLOSED, EVENT_OPEN, PCR_ZERO, P_CLOSED, P_OPEN};
+    use update_core::trial_tpm::{
+        EVENT_CLOSED, EVENT_OPEN, EVENT_RECOVERY, PCR_ZERO, P_CLOSED, P_OPEN, P_RECOVERY,
+    };
     struct Serial;
     impl Write for Serial {
         fn write_str(&mut self, text: &str) -> core::fmt::Result {
@@ -688,11 +711,15 @@ fn product(
     let disk = super::disk::find(fw, store.handle, device);
     // Never an installation medium, also not to retire a recovery image on it.
     store.writable = matches!(disk, Disk::Unavailable | Disk::Captured { .. });
-    let header = header(&store, scratch);
-    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     if cfg!(feature = "product-cut-test") {
         plan_cut(fw, device, file_address)?;
     }
+    // By its type alone, so a medium with a wrong layout starts nothing.
+    if super::disk::is_medium(fw, store.handle) {
+        return installer::start(fw, &store, disk, scratch, file_address);
+    }
+    let header = header(&store, scratch);
+    let mut uefi_floor = floor(fw, FLOOR_NAME)?;
     let enrollment = enrollment(fw, device, file_address)?;
     let (mut tpm, tcg2) = super::tpm_probe::classify(fw, enrollment.as_ref());
     // `SlotView` means manifest and image verified, so verify both images.
@@ -866,6 +893,7 @@ fn product(
             let (event, pcr) = match phase {
                 Phase::Open => (EVENT_OPEN, P_OPEN),
                 Phase::Closed => (EVENT_CLOSED, P_CLOSED),
+                Phase::Recovery => (EVENT_RECOVERY, P_RECOVERY),
             };
             let verified = matches!(tpm, Tpm::Ready(a) if a.identity == Identity::Verified);
             // The extend is outside the proven session, so only an authenticated
@@ -884,7 +912,13 @@ fn product(
             serial::exit(0x11);
         }
         serial::write(b"BOOT:SIGNED:OK\n");
-        return Ok((length, trial, id, Some(disk)));
+        return Ok(Loaded {
+            length,
+            trial,
+            image: id,
+            disk: Some(disk),
+            install: None,
+        });
     }
 }
 
