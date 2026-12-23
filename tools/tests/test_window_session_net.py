@@ -1172,13 +1172,13 @@ class SettingsFailurePaths(unittest.TestCase):
     def test_the_seeds_hold_one_valid_record_and_an_unreadable_copy_of_it(self):
         settings, disk = runner.run_settings, runner.volume_disk
         valid = runner.settings_seed("settings-write-fail")
-        self.assertTrue(all(valid[runner.LEFTOVER]))
+        self.assertTrue(all(valid[runner.LEFTOVER]) and all(valid[runner.UNREADABLE]))
         slots = runner.settings_slots(valid)
         self.assertEqual(settings.expected_recovery(slots), (1, runner.SETTINGS_OLDER, 0))
         self.assertEqual([settings.decode_record(raw)[0] for raw in slots], ["good", "blank"])
         broken = runner.settings_seed("settings-unavailable")
         # One byte of the record chunk differs and no checksum was repaired: the volume refuses it.
-        self.assertEqual(sum(a != b for a, b in zip(valid[:runner.LEFTOVER.start], broken)), 1)
+        self.assertEqual(sum(a != b for a, b in zip(valid[:runner.UNREADABLE.start], broken)), 1)
         with self.assertRaises(ValueError):
             runner.settings_slots(broken)
         with self.assertRaises(ValueError):
@@ -1322,9 +1322,11 @@ class SettingsFailurePaths(unittest.TestCase):
                 volume = Path(cwd) / "volume.img"
                 if len(boots) == 1 and boot_one_disk is not None:
                     volume.write_bytes(boot_one_disk)
-                elif case == "settings-write-fail":  # the start wipes the free chunk
+                elif case == "settings-write-fail":  # the start wipes the free chunks
                     disk = bytearray(volume.read_bytes())
                     disk[runner.LEFTOVER] = bytes(runner.volume_disk.CHUNK)
+                    start = runner.UNREADABLE.start
+                    disk[start:start + runner.UNREADABLE_AT] = bytes(runner.UNREADABLE_AT)
                     volume.write_bytes(disk)
                 return Process()
 

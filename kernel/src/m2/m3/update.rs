@@ -399,7 +399,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
                 length: a[3],
             }
         } else {
-            Operation::Write { sector }
+            Operation::Write { sector, count: 1 }
         }
     };
     let input = if n == 0x42 {
@@ -423,11 +423,11 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         .policy
         .prepare(binding, op, capacity, s.ticks, timeout)
         .map_err(err)?;
-    if let Err(error) = r
-        .device
-        .as_mut()
-        .unwrap()
-        .prepare_operation(op, input.as_ref(), false)
+    if let Err(error) =
+        r.device
+            .as_mut()
+            .unwrap()
+            .prepare_operation(op, input.as_ref().map(|b| &b[..]), false)
     {
         r.policy.reject_prepared(binding, request.ticket).unwrap();
         return Err(err(error));
@@ -526,7 +526,7 @@ fn advance(s: &State) {
             r.policy
                 .complete(request.epoch, request.ticket, Completion::Success)
                 .unwrap();
-            if let Operation::Write { sector } = request.operation {
+            if let Operation::Write { sector, .. } = request.operation {
                 if sector == 0 {
                     r.header_writes += 1;
                 } else {

@@ -259,6 +259,20 @@ pub fn sector_input_plan(
 ) -> Result<CopyPlan, Error> {
     bounded_copy_plan(pointer, 512, 512, pid, false, lookup)
 }
+/// Whole sectors of one block request, 512 to 4096 bytes: input of a WRITE,
+/// output of a READ. This does not widen the 320-byte IPC contract either.
+pub fn block_plan(
+    pointer: u64,
+    length: u64,
+    pid: u64,
+    output: bool,
+    lookup: impl FnMut(u64) -> Option<PageAccess>,
+) -> Result<CopyPlan, Error> {
+    if !length.is_multiple_of(512) {
+        return Err(Error::Range);
+    }
+    bounded_copy_plan(pointer, length, PAGE, pid, output, lookup)
+}
 fn bounded_copy_plan<const N: usize>(
     pointer: u64,
     length: u64,
