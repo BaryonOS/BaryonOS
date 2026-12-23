@@ -281,6 +281,8 @@ struct Model {
     highest: u64,
     /// Not an ordinary start: PCR 13 has another value.
     phase: Option<[u8; 32]>,
+    /// What arrives instead of the answer to `Unseal`.
+    lost: Option<Fault>,
     /// Value and write policy.
     counters: [Option<(u64, [u8; 32])>; 8],
 }
@@ -354,6 +356,9 @@ impl Tpm for Model {
                 let pak = &request[sealed - MAX_PRIVATE..][..32];
                 let bound = u64::from_le_bytes(request[160..168].try_into().unwrap());
                 let (value, _) = self.counters[number].ok_or(REFUSED)?;
+                if let Some(fault) = self.lost {
+                    return Err(fault);
+                }
                 if value > bound || request[96..128] != digest(&[pak, &request[64..96]]) {
                     return Err(REFUSED);
                 }
@@ -693,6 +698,47 @@ fn another_start_refuses_the_password_without_counting_it() {
     computer.world.borrow_mut().now += 100 * HZ;
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!(answer.status, wire::GRANTED);
+}
+
+/// A lockout, and an answer that does not arrive or was changed on the way: the
+/// service cannot tell a wrong guess, but still slows the next one down.
+#[test]
+fn a_check_without_a_verdict_counts_nothing_and_slows_the_next_one() {
+    let mut computer = new(Model::default());
+    assert_eq!(computer.list(), Ok(vec![]));
+    let key = computer.enrol().extra;
+    assert_eq!(computer.confirm(&key).status, wire::GRANTED);
+    let (account, _) = computer.list().unwrap()[0];
+    for fault in [
+        Fault::Refused(0x921),
+        Fault::Refused(0x922),
+        Fault::Unavailable,
+    ] {
+        computer.tpm.lost = Some(fault);
+        for secret in [PASSWORD, &b"wrong"[..]] {
+            computer.world.borrow_mut().now += 2 * HZ;
+            let answer = computer.verify(account, Method::Password, secret);
+            assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
+            let next = computer.verify(account, Method::Password, secret);
+            assert_eq!(next.status, wire::THROTTLED);
+        }
+    }
+    // Withdrawn during the first operation of the TPM.
+    computer.world.borrow_mut().now += 2 * HZ;
+    let operation = computer.world.borrow().operations + 1;
+    computer.world.borrow_mut().event = Some((operation, Event::Cancel));
+    let id = computer.next_id();
+    let message = wire::verify(id, account, Method::Password, PASSWORD);
+    computer.world.borrow_mut().send(message);
+    computer.turns(20);
+    assert!(computer.answers().iter().all(|answer| answer.id != id));
+    let next = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!((next.status, next.seen.failures), (wire::THROTTLED, 0));
+
+    computer.tpm.lost = None;
+    computer.world.borrow_mut().now += 2 * HZ;
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!((answer.status, answer.seen.failures), (wire::GRANTED, 0));
 }
 
 #[test]
@@ -1092,6 +1138,7 @@ fn a_lock_during_a_silent_disk_is_answered_at_once() {
             let status = computer.ask(wire::request(wire::STATUS, 9, &[]));
             assert_eq!(status.seen.failures, 0);
             computer.world.borrow_mut().silent = false;
+            computer.world.borrow_mut().now += HZ;
             assert_eq!(computer.is_whole(), !first_use);
         }
     }
@@ -1304,6 +1351,7 @@ fn a_silent_disk_ends_a_check_and_its_late_answer_is_not_used() {
     {
         let mut world = computer.world.borrow_mut();
         (world.silent, world.disk) = (false, [None, None]);
+        world.now += HZ;
     }
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
@@ -1373,6 +1421,7 @@ fn no_random_device_or_no_known_boot_makes_no_account() {
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!((answer.status, answer.seen.failures), (wire::LOCKED, 0));
     computer.world.borrow_mut().entropy = Some(40);
+    computer.world.borrow_mut().now += HZ;
     computer.sign_in(account, Method::Password, PASSWORD);
 }
 

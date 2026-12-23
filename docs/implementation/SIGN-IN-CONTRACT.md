@@ -142,7 +142,7 @@ can copy it):
 | `GRANTED` to `ACTIVATE` | a reply to the same request that says that the session is open, after init has bound it (section 5); `BrokerReply` has no such outcome today, the UI workstream adds it |
 | `DENIED` | `Denied` |
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
-| `LOCKED` to `VERIFY` or `ACTIVATE` | `ServiceFailure`: a lock or a failed step ended the attempt, or the disk, the random device, a record or the TPM did not work, the TPM is locked out, or this start has no approval (section 2, item 7). Nothing was found wrong and no attempt is counted; the session stayed locked. The screen keeps the recovery key on offer |
+| `LOCKED` to `VERIFY` or `ACTIVATE` | `ServiceFailure`: a lock or a failed step ended the attempt, or the disk, the random device, a record or the TPM did not work, the TPM is locked out, or this start has no approval (section 2, item 7). The service counts no attempt for these causes, except a wrong guess that a lock withdrew; the TPM may have counted. The next attempt waits at least a second. The session stayed locked. The recovery key can still work, except with a damaged record |
 | `UNAVAILABLE` | `Unavailable`; AUTH1 has no reason field yet, so the two hardware values wait for one (Builder) |
 | `BUSY` to `VERIFY` | nothing yet: a withdrawn check still runs, and the adapter asks again within its 30 seconds |
 | `INVALID`, other `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
@@ -186,8 +186,8 @@ pending or an unlock runs: the adapter sends `LOCK`, never only `CANCEL`,
 because `CANCEL` does not close a session that has opened.
 
 A sign-in for an account that disappeared after the list was read is answered as
-`Denied`. A lockout of the TPM is `TemporarilyLocked`, or `Unavailable` when the
-TPM gives no time. Damaged records need the recovery key; their own value waits
+`Denied`. A lockout of the TPM will be `TemporarilyLocked`, or `Unavailable` when the
+TPM gives no time; until AUTH1 has a reason field it is `LOCKED`. Damaged records need the recovery key; their own value waits
 for the reason field of AUTH1 (Builder).
 
 **Attempts (to build).** The TPM counts, not the service, and a power cut during an
@@ -317,7 +317,7 @@ first ends in `Locked` at once, the second asks init for the lock. A late outcom
 of the withdrawn request opens nothing, but a wrong guess still counts. The TPM
 does one check at a time: until that outcome is in, `VERIFY` gets `BUSY`. A right
 guess that was withdrawn, or one withdrawn before the comparison, changes no counter, and the next `VERIFY` waits as long as
-after a wrong one. The count of failures in every reply still differs, as after a
+after a wrong one; after a check without a verdict it waits at least a second. The count of failures in every reply still differs, as after a
 guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
 while another lock runs.
 A lock that init starts itself ends the attempt in the service as well, and a

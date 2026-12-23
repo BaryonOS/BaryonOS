@@ -387,8 +387,8 @@ impl<R: Records, S: Screen, I: Session, M: Machine> AuthService<R, S, I, M> {
                 }
                 let now = self.desk.now();
                 let service = &mut self.desk.service;
-                match unsealed {
-                    Ok(unsealed) => service.verified(verification, now, Some(&unsealed), ticket),
+                match &unsealed {
+                    Ok(unsealed) => service.verified(verification, now, Some(unsealed), ticket),
                     Err(Error::WrongSecret) => service.verified(verification, now, None, ticket),
                     // The TPM locks out by itself, another start has no approval, or the
                     // TPM or a record failed: the secret was not found wrong.
