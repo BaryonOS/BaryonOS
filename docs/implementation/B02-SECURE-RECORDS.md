@@ -105,7 +105,7 @@ without migration, because only test profiles wrote it
 (ADR-BYUF-PROJECT-SERVICE-20261222).
 
 The wrap key comes from HKDF-SHA-256 with salt
-`nieuw-os persistent key-state v1`, the user secret as IKM and info
+`baryon-os persistent key-state v1`, the user secret as IKM and info
 `wrap`. No home-made crypto primitive. Only format, suite and
 opaque volume ID are outside the encryption; observed sizes and
 access patterns are not hidden metadata.
@@ -115,6 +115,40 @@ increments it as well. A persistent import keeps a sufficiently new
 generation or increments the maximum if a merged namespace is not yet
 described by that generation. Repeatedly importing the same
 current state does not change the generation.
+
+## Label change of December 2026 and the rule after release
+
+The public domain separation labels of the key service changed once from the former
+product name to `baryon-os`. They are constants in public source code, not key
+material. The secrecy of a derived key comes from the entropy, the master key or the
+external secret.
+
+| Label | Effect of the change |
+|---|---|
+| `baryon-os key v1` | Everything under a derived key of an earlier build does not open: sealed data, the records above and the wrapped volume keys, so whole volumes |
+| `baryon-os seal v1` | Data from the plain `SEAL` operation of an earlier build does not open |
+| `baryon-os recovery v1` | A recovery blob of an earlier build does not open |
+| `baryon-os persistent key-state v1` | A stored key state of an earlier build does not open |
+| `baryon-os keyring seed v1`, `baryon-os random entropy v1`, `baryon-os random domain v1` | None on stored data; they only separate the seeding of the random generators |
+
+The firmware variables `BaryonOsMinVersion` and `BaryonOsPolicyAnchor` got their names
+in the same step. A loader does not read the former names, so an earlier variable store
+counts as a store without these variables:
+
+- The signed loader reads a missing version floor as zero and writes a new one. The
+  former floor no longer protects against an older version.
+- The loader with trial boot and a TPM stops, or allows only restricted recovery.
+- The policy test loader accepts only the bootstrap policy.
+
+There is no migration. Internal test disks and variable stores of earlier builds must be
+created again and not reused. The project owner accepted this break on 23 December 2026,
+because no version had been released publicly and no user data was affected.
+
+**From the first public release**, no such label, firmware variable name or format mark
+(such as `NOSKEY01`) may change without a safe migration or compatibility strategy: either the new version
+still opens the old data, or it converts that data without loss and with a way back. A
+test with data of the released version must show this before the change lands. See also
+[ADR-PRODUCT-NAME-20261209](../decisions/ADR-PRODUCT-NAME-20261209.md).
 
 ## Native integration contract and open acceptance
 

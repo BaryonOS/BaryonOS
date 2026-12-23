@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "c517a2d9d53e3b48183937f18df51493904610f5",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/product-name-fixed-values",
+  "task": "Replace the former product name in key labels and firmware variable names",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The labels of the key service and the two firmware variables of the signed loader now carry the product name Baryon OS. Data sealed under the former labels is refused and not migrated. No criterion is accepted."
+}

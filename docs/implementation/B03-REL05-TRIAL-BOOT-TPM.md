@@ -35,7 +35,7 @@ assumptions** (marked *[unverified]* and collected in section 14).
 ## 1. Problem (REL-05)
 
 `boot/loader/src/signed.rs` `select()` raises the UEFI floor variable
-`NieuwOsMinVersion` to the selected slot's version (`raise_floor`, called
+`BaryonOsMinVersion` to the selected slot's version (`raise_floor`, called
 before `BOOT:SIGNED:OK`) as soon as signatures and digest verify, before the
 kernel has run. A correctly signed but broken release therefore permanently
 makes the previous good release a `DOWNGRADE`. The characterization runner
@@ -234,7 +234,7 @@ The loader compares `CONFIRM.digest[0..24]` with `TRIAL` **and** the full
 
 ### 6.3 UEFI variables
 
-`NieuwOsMinVersion` (existing GUID, NV+BS, 8 bytes) keeps its meaning as the
+`BaryonOsMinVersion` (existing GUID, NV+BS, 8 bytes) keeps its meaning as the
 second floor copy. It is written only by the loader during finalization or
 upward healing (section 7.3). No other UEFI variable is introduced by the
 trial design; section 10.5 adds the UEFI copy of the accepted pair (U13c),
@@ -356,7 +356,7 @@ with `BOOT:FAIL:TPM_IDENTITY` (S1 executor contract; C665 precedence,
 
 | Step | Write | Crash after this step → next boot |
 |---|---|---|
-| F1 | `SetVariable(NieuwOsMinVersion := TRIAL.version)` — **commit point** | UEFI > FLOOR with a valid confirmation → step 2 resume rule → F2; effective floor already raised. |
+| F1 | `SetVariable(BaryonOsMinVersion := TRIAL.version)` — **commit point** | UEFI > FLOOR with a valid confirmation → step 2 resume rule → F2; effective floor already raised. |
 | F2 | `NV_Write(FLOOR = {rev+1, floor = TRIAL.version, last_gen = g, digest})`, read back | Resume at F3 (idempotent). |
 | F3 | `NV_Write(TRIAL = IDLE, max_rejected unchanged)` | Done; `CONFIRM` for g remains but is inert (generation never recurs). |
 
@@ -565,7 +565,7 @@ answers U18 for this profile):
 
 | # | Check |
 |---|---|
-| H1 | init, the compositor and the volume service run |
+| H1 | init, the compositor, the volume service and, in a build that has it, the network service run |
 | H2 | init reports every service ready and none in recovery |
 | H3 | the compositor has drawn the first trusted frame |
 | H4 | the volume service serves the user volume |

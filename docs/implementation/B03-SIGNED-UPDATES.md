@@ -33,7 +33,7 @@ In the inequalities below, `huidige` denotes the current version and `vloer` the
    manifest before a single byte is executed. Length, target ID, format version and
    slot position are in the canonical bytes.
 3. **Version floor.** The loader stores the highest booted version in the
-   UEFI NV variable `NieuwOsMinVersion` (own vendor GUID). A slot with
+   UEFI NV variable `BaryonOsMinVersion` (own vendor GUID). A slot with
    `version < vloer` is rejected as `DOWNGRADE`, even if the pointer in the
    header points to it. The floor only rises; it never decreases automatically.
 4. **Fallback to the previous valid version.** The header pointer is a hint,
@@ -123,7 +123,7 @@ header offsets outside the range of the device).
    ESP kernel. Only loaders without the feature (all other profiles)
    use the existing M1 path; for `signed-boot-test` the build places no
    `kernel.elf` on the ESP.
-2. Read the header, read the floor from `NieuwOsMinVersion` (missing → 0).
+2. Read the header, read the floor from `BaryonOsMinVersion` (missing → 0).
 3. For the designated slot and then the other: read the manifest, check
    magic/version/target/length, `key_id`'s, both signatures, read the image
    (`image_length` bytes), SHA-256, compare, and check that the image is a

@@ -711,6 +711,10 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
             exc.close()
             return settled("deferred run deleted")
         identity = pull_run_identity(run, repo)
+        if run.get("id") == run_id and identity is not None and run.get("status") in ACTIVE_RUN_STATUS:
+            # A job that started just before the cancel can take minutes to stop: keep the record.
+            stats["skipped"]["cancellation not finished"] += 1
+            return False
         if (run.get("id") != run_id or identity is None
                 or (run.get("status"), run.get("conclusion")) != ("completed", "cancelled")):
             return settled("deferred run re-run or no longer cancelled")
@@ -790,7 +794,7 @@ def prioritise_pull_runs(get, post, repo, queue_runs, now, apply, limit, stats, 
                    f"#{numbers[0]}: run {run['id']} ({json.dumps(run.get('name'))})")
         except OSError as exc:  # HTTPError included
             # A timeout, reset or 5xx may hide an applied cancellation: record it anyway (a
-            # record of a run that was not cancelled settles on resume). A 4xx was refused.
+            # record of a run that was not cancelled settles once it ends). A 4xx was refused.
             if apply and record and not (isinstance(exc, error.HTTPError) and exc.code < 500):
                 record(run["id"])
             raise
