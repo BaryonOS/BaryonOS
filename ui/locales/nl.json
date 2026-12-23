@@ -983,6 +983,81 @@
    "source": "28391d3b",
    "status": "ai-verified"
   },
+  "conflict_choose": {
+   "text": "Kiezen",
+   "source": "c7f93783",
+   "status": "machine-translated"
+  },
+  "conflict_title": {
+   "text": "Welke versie blijft?",
+   "source": "a413188f",
+   "status": "machine-translated"
+  },
+  "conflict_help": {
+   "text": "Opgeslagen gebruiken wist je nieuwe tekst voorgoed.",
+   "source": "35940064",
+   "status": "machine-translated"
+  },
+  "conflict_compact": {
+   "text": "Opgeslagen kiezen wist je tekst",
+   "source": "235e950e",
+   "status": "machine-translated"
+  },
+  "conflict_both": {
+   "text": "Beide behouden",
+   "source": "93672212",
+   "status": "machine-translated"
+  },
+  "conflict_both_help": {
+   "text": "Je tekst wordt een nieuw bestand.",
+   "source": "67a7e77f",
+   "status": "machine-translated"
+  },
+  "conflict_mine": {
+   "text": "Mijn tekst houden",
+   "source": "0335c833",
+   "status": "machine-translated"
+  },
+  "conflict_mine_help": {
+   "text": "De opgeslagen versie gaat naar de geschiedenis.",
+   "source": "f2ae6a98",
+   "status": "machine-translated"
+  },
+  "conflict_stored": {
+   "text": "Opgeslagen gebruiken",
+   "source": "f64e1501",
+   "status": "machine-translated"
+  },
+  "conflict_yours": {
+   "text": "Van jou",
+   "source": "54b26f7d",
+   "status": "machine-translated"
+  },
+  "conflict_theirs": {
+   "text": "Opgeslagen",
+   "source": "91da9626",
+   "status": "machine-translated"
+  },
+  "conflict_only_yours": {
+   "text": "Alleen in die van jou",
+   "source": "2ac57c0b",
+   "status": "machine-translated"
+  },
+  "conflict_only_stored": {
+   "text": "Alleen in opgeslagen",
+   "source": "821238d5",
+   "status": "machine-translated"
+  },
+  "conflict_gone": {
+   "text": "Het opgeslagen bestand is weg of niet te tonen. Je kunt je tekst als nieuw bestand opslaan.",
+   "source": "3440a930",
+   "status": "machine-translated"
+  },
+  "conflict_copy": {
+   "text": " (kopie)",
+   "source": "d7561245",
+   "status": "machine-translated"
+  },
   "search_files": {
    "text": "Zoek op naam of inhoud",
    "source": "e75ef3d6",

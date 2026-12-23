@@ -50,6 +50,13 @@ pub struct Caller {
     pub live: bool,
 }
 
+/// One AUTH instance in one lock epoch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Holder {
+    pub pid: u64,
+    pub epoch: u64,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Latch {
     Empty,
@@ -107,6 +114,22 @@ impl AuthSignal {
 
     fn is(&self, slot: usize, c: Caller) -> bool {
         c.slot == slot && c.live && self.index(slot).and_then(|i| self.principals[i]) == Some(c.pid)
+    }
+
+    /// The bound AUTH instance; none at [`EPOCH_CEILING`], where LOCK no
+    /// longer moves the epoch.
+    pub fn holder(&self) -> Option<Holder> {
+        self.principals[0]
+            .filter(|_| self.epoch < EPOCH_CEILING)
+            .map(|pid| Holder {
+                pid,
+                epoch: self.epoch,
+            })
+    }
+
+    /// [`Self::holder`] if `c` is that instance.
+    pub fn held_by(&self, c: Caller) -> Option<Holder> {
+        self.holder().filter(|_| self.is(self.auth_slot, c))
     }
 
     /// Kernel launch path: binds the role of `slot` to this fresh pid. A new
@@ -441,6 +464,7 @@ mod tests {
         assert_eq!(s.epoch, EPOCH_CEILING);
         s.lock();
         assert_eq!(s.epoch, EPOCH_CEILING, "LOCK holds at the ceiling");
+        assert_eq!((s.holder(), s.held_by(AUTH)), (None, None));
         assert_eq!(s.signal(AUTH, call(QUERY, 0), 0), i64::MAX);
         let before = s;
         assert_eq!(s.signal(AUTH, call(E1, EPOCH_CEILING), 0), INVALID);

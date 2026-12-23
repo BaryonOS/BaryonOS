@@ -655,6 +655,65 @@
   "editor_of": {
    "text": "of"
   },
+  "conflict_choose": {
+   "text": "Choose",
+   "critical": true
+  },
+  "conflict_title": {
+   "text": "Which version stays?",
+   "critical": true
+  },
+  "conflict_help": {
+   "text": "Use stored drops your unsaved text for good.",
+   "critical": true
+  },
+  "conflict_compact": {
+   "text": "Use stored erases your text",
+   "critical": true
+  },
+  "conflict_both": {
+   "text": "Keep both",
+   "critical": true
+  },
+  "conflict_both_help": {
+   "text": "Your text becomes a new file.",
+   "critical": true
+  },
+  "conflict_mine": {
+   "text": "Keep mine",
+   "critical": true
+  },
+  "conflict_mine_help": {
+   "text": "The stored version moves to the history.",
+   "critical": true
+  },
+  "conflict_stored": {
+   "text": "Use stored",
+   "critical": true
+  },
+  "conflict_yours": {
+   "text": "Yours",
+   "critical": true
+  },
+  "conflict_theirs": {
+   "text": "Stored",
+   "critical": true
+  },
+  "conflict_only_yours": {
+   "text": "Only in yours",
+   "critical": true
+  },
+  "conflict_only_stored": {
+   "text": "Only in stored",
+   "critical": true
+  },
+  "conflict_gone": {
+   "text": "The stored file is gone or cannot be shown. You can keep your text as a new file.",
+   "critical": true
+  },
+  "conflict_copy": {
+   "text": " (copy)"
+  },
   "search_files": {
    "text": "Search by name or content"
   },

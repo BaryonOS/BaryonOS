@@ -1435,6 +1435,10 @@ impl State {
             not(feature = "native-hid-input-probe")
         ))]
         let _revoke_t5f1_grant = self.auth.launched(slot, self.processes[slot].pid);
+        #[cfg(feature = "native-auth-tpm")]
+        if slot == AUTH_SLOT {
+            tpm_fixture::auth::launched(self.processes[slot].pid);
+        }
     }
     /// Build one process from a validated embedded ELF into a dead slot. The
     /// caller has checked capacity; allocation failure here is a kernel bug.
@@ -1833,6 +1837,8 @@ impl State {
             self.refresh_kills();
             #[cfg(feature = "ipc-wait")]
             wait::refresh(self);
+            #[cfg(feature = "native-auth-tpm")]
+            tpm_fixture::auth::supervise(self.auth.holder(), self.ticks);
             #[cfg(feature = "automatic-reset")]
             super::session::tick(self.ticks);
             #[cfg(feature = "tpm-crb-core")]
@@ -2711,6 +2717,8 @@ fn event(source: *const u64) -> *const u64 {
         let supervisor_call = supervisor_call || number == 0x92;
         #[cfg(feature = "native-auth-signal")]
         let supervisor_call = supervisor_call || number == 0x93;
+        #[cfg(feature = "native-auth-tpm")]
+        let supervisor_call = supervisor_call || number == 0x94;
         #[cfg(not(any(feature = "native-supervisor", feature = "native-keyring")))]
         #[allow(unused_variables)]
         let supervisor_call = false;
@@ -2809,6 +2817,12 @@ fn event(source: *const u64) -> *const u64 {
             if current == AUTH_SLOT && args == [0; 6] && code > 0 {
                 serial::write(b"WINDOW:AUTH:EPOCH_QUERY:PASS\n");
             }
+            state.processes[current].context[14] = code as u64;
+            state.processes[current].context[12] = 0;
+        }
+        #[cfg(feature = "native-auth-tpm")]
+        if number == 0x94 {
+            let code = tpm_fixture::auth::call(state, current, args);
             state.processes[current].context[14] = code as u64;
             state.processes[current].context[12] = 0;
         }

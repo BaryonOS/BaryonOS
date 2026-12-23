@@ -156,6 +156,21 @@ impl Tpm for Swtpm {
     }
 }
 
+/// Hides the last increment and reports others that it does not make.
+struct Stuck<'a>(&'a mut Swtpm);
+impl Tpm for Stuck<'_> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if op == Op::EpochAdvance {
+            return Ok(());
+        }
+        self.0.run(op, request, reply)?;
+        if op == Op::EpochRead {
+            reply[0] -= 1;
+        }
+        Ok(())
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let (binary, dir) = (
@@ -203,6 +218,12 @@ fn main() {
     );
     assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("unlock") == *u);
     println!("CHECK a wrong and an empty secret are refused, and nothing stays loaded");
+
+    assert_eq!(
+        refused(unlock(&mut Stuck(&mut tpm), &set.slots(), SECRET)),
+        Error::Tpm(Fault::Unavailable)
+    );
+    println!("CHECK an increment that did not happen is refused with the right secret");
 
     tpm.extend_phase();
     assert_eq!(
