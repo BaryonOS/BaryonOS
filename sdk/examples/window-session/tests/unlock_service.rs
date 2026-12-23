@@ -2,6 +2,11 @@
 //! hold messages of an attempt that a LOCK ended, which no test of one side shows. The
 //! test tries every order of events; `World` is the adapter of both
 //! sides, the kernel, and the volume.
+//!
+//! It assumes what the contract asks of the adapters: one queue in order each way, the
+//! new epoch and `Locked` in one move, and an immediate answer to `Start` and
+//! `Connect`. Not in it: an enrolment, a wrong password and its delay, the end of AUTH,
+//! and a replaced screen. The tests of the service cover the wrong password.
 use auth_core::{protector, wire, Name, Service, State, Step, Supply, Verification};
 use nieuw_os_window_session::unlock::{self, Event, Request, Unlock};
 use std::collections::{HashSet, VecDeque};
@@ -178,7 +183,7 @@ impl World {
             return false;
         }
         match next {
-            Move::Verify => self.auth.state() == State::Locked && self.checks.len() < 2,
+            Move::Verify => self.auth.state() == State::Locked && self.checks.is_empty(),
             Move::Verified => !self.checks.is_empty(),
             Move::Activate => self.auth.state() == State::Authenticated,
             Move::Cancel => !matches!(self.auth.state(), State::Locked | State::Locking),

@@ -141,7 +141,8 @@ can copy it):
 | `THROTTLED` | `TemporarilyLocked`; the wire carries the wait as a duration, the adapter adds the screen's clock at receipt |
 | `LOCKED` to `VERIFY` or `ACTIVATE` | `ServiceFailure`: a lock or a failed step ended the attempt, and the session stayed locked |
 | `UNAVAILABLE` | `Unavailable`; AUTH1 has no reason field yet, so the two hardware values wait for one (Builder) |
-| `INVALID`, `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
+| `BUSY` to `VERIFY` | nothing yet: a withdrawn check still runs, and the adapter asks again within its 30 seconds |
+| `INVALID`, other `BUSY` | `ServiceFailure`; the adapter sends one request at a time and withdraws after a timeout, so neither is expected |
 | a reply with another request number, size or sender | dropped; the 30 seconds then end in `TimedOut` |
 
 A ticket that ran out is answered with `DENIED` and counts as a failed attempt
@@ -265,7 +266,8 @@ Key Service instance holds a secret.
 **Lock.** The person, the idle time or init asks. Apps lose input at the
 request, not at the end, and the lock never waits for the service: init calls
 `0x92`, the kernel ends the Key Service instance, scrubs it and advances its
-lock epoch. The kernel answers -8 while a request of the Key Service for random
+lock epoch, in the same system call and at every lock that succeeds, also when the
+session was locked already. The kernel answers -8 while a request of the Key Service for random
 bytes is under way; init then calls again on its next turns, and apps stay without
 input meanwhile. It discards an unread message of the Key Service and does not wait for its reader.
 The adapter sends AUTH1 `LOCK`. The service asks init for the same lock; init
@@ -273,12 +275,21 @@ calls `0x92` again, which succeeds without an instance, because a failure there
 would leave the service at `Unavailable` for the rest of the boot. The service
 accepts `LOCK` and `CANCEL` also during a pending `VERIFY` or `ACTIVATE`: the
 first ends in `Locked` at once, the second asks init for the lock. A late outcome
-of the withdrawn request opens nothing, but a wrong guess still counts. `BUSY`
-remains only during an enrolment or while another lock runs.
+of the withdrawn request opens nothing, but a wrong guess still counts. The TPM
+does one check at a time: until that outcome is in, `VERIFY` gets `BUSY`. A right
+guess that was withdrawn changes no counter, and the next `VERIFY` waits as long as
+after a wrong one. The count of failures in every reply still differs, as after a
+guess that was not withdrawn. `BUSY` remains otherwise only during an enrolment or
+while another lock runs.
 A lock that init starts itself ends the attempt in the service as well, and a
 `VERIFY` or `ACTIVATE` that waits is then answered with `LOCKED`. The notice of
 such a lock can be late. The service reads the lock epoch from the kernel then: when
 its sign-in began in that epoch, the lock came first, and it ignores the notice.
+All messages from init to the service go through one queue in order, because the
+notices of a lock and of an open session carry no epoch. When that queue is full,
+they wait, and none overtakes another. Init acts on a lock that succeeded in the
+same turn, before it reads another message: a request to start that it reads in
+between gets no answer, and the sign-in would hang until the person cancels.
 Every unlock that fails takes the same way, also before the Key Service got the
 secret, because only the lock ends that instance: `ACTIVATE` is answered when that
 lock is complete.
