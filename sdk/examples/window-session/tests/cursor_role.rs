@@ -9,6 +9,7 @@ use nieuw_os_surface_protocol::{Action, Header, Operation};
 use nieuw_os_window_session::{
     scene::{Damage, Scene},
     settings::PointerSize,
+    shell::Page,
     surface::TrackedReceiver,
 };
 use ui_core::Set1Keyboard;
@@ -72,6 +73,23 @@ fn only_the_pointer_recipient_may_show_its_role_even_with_a_stationary_pointer()
     let old = scene.focused;
     scene.select(1 - old).unwrap();
     assert_ne!(scene.pointer_recipient(), Some(old));
+}
+
+#[test]
+fn a_role_of_the_compositor_never_waits_for_a_repaint() {
+    // Search opens by keyboard under a pointer that an app had shaped.
+    let (mut scene, mut damage) = fresh();
+    scene.set_pointer_role(Role::Link, &mut damage);
+    scene.shell.open(Page::Search);
+    let over_field = (0..H).any(|y| {
+        scene.pointer = (W / 2, y);
+        scene.own_pointer_role() == Role::Text
+    });
+    assert!(over_field);
+    damage.mark(Rect::new(0, 0, W, H));
+    let role = scene.own_pointer_role();
+    scene.set_pointer_role(role, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Text);
 }
 
 #[test]
@@ -231,5 +249,37 @@ fn the_pointer_size_multiplies_the_display_scale() {
             "{size:?}"
         );
         previous = bounds;
+    }
+}
+
+#[test]
+fn the_compositor_shows_a_moved_window_and_its_own_text_fields() {
+    let (mut scene, mut damage) = fresh();
+    assert_eq!(scene.own_pointer_role(), Role::Default);
+    let body = scene.windows[scene.focused].body;
+    let title = (body.x as u32 + 200, body.y as u32 - 10);
+    for (down, held, role) in [
+        (true, true, Role::Grabbing),
+        (false, true, Role::Grabbing),
+        (false, false, Role::Default),
+    ] {
+        scene
+            .mouse_with_damage(title.0, title.1, down, held, &mut damage)
+            .unwrap();
+        assert_eq!(scene.own_pointer_role(), role, "{down} {held}");
+    }
+    // A cover takes the pointer from the drag at once.
+    scene
+        .mouse_with_damage(title.0, title.1, true, true, &mut damage)
+        .unwrap();
+    scene.shell.lock();
+    assert_ne!(scene.own_pointer_role(), Role::Grabbing);
+    for page in [Page::Search, Page::Settings] {
+        scene.shell.open(page);
+        let field = scene.shell.controls(W, H, 1)[0].unwrap().bounds;
+        scene.pointer = (field.x as u32 + 5, field.y as u32 + 5);
+        assert_eq!(scene.own_pointer_role(), Role::Text, "{page:?}");
+        scene.pointer = (1, 1);
+        assert_eq!(scene.own_pointer_role(), Role::Default, "{page:?}");
     }
 }
