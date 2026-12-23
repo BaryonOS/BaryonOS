@@ -97,7 +97,7 @@ columns: row 0 is the literal header, `Kind::Number` cells accept only
 stored as typed.
 Column kinds are app state only; the CSV file does not store them yet.
 Refusals (not a number, number too large, row/column/cell/text limit,
-last column) change nothing and are shown as `REFUSED: ...`
+last column, rows or columns that formulas refer to) change nothing and are shown as `REFUSED: ...`
 (`GEWEIGERD: ...` in Dutch).
 `editor::NATIVE_LIMITS` (256 rows, 16 columns, 256-byte cells, 64 KiB text)
 bounds the table inside the app's private 1 MiB arena. A file holds at most
@@ -139,8 +139,12 @@ that is not a formula is drawn as typed, so `0012` stays `0012`.
 - If memory runs out, every cell shows its own text and the line says
   `OUT OF MEMORY` (`ONVOLDOENDE GEHEUGEN`), until the table or the view changes.
 - Results are calculated for the cells in view and kept until the table or the
-  view changes. Inserting or deleting rows and columns does not change the
-  references in formulas.
+  view changes.
+- **Temporary limit:** references in formulas do not move along with rows and
+  columns. While the table has a formula, inserting between rows or columns and
+  deleting them is refused, with the reason on the line above the grid. Adding a
+  row below the last one or a column after the last one stays possible, because
+  it changes no reference. Moving the references is a later change.
 
 `render::Frame` draws the table with the project's 5x7 font (read back from
 `ui_core::Canvas`); `document_view::View` puts the title of an open file

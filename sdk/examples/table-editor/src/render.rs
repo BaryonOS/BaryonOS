@@ -177,6 +177,7 @@ pub fn reason(refusal: Refusal, l: &Labels) -> &'static str {
         Refusal::Table(Error::FieldLimit) => l.sheets_cell_too_long(),
         Refusal::Table(Error::TextLimit) => l.sheets_text_limit(),
         Refusal::LastColumn => l.sheets_last_column(),
+        Refusal::Formulas => l.sheets_formulas_stay(),
         Refusal::Table(Error::OutOfMemory) => l.sheets_out_of_memory(),
         Refusal::Table(_) => l.sheets_not_allowed(),
     }

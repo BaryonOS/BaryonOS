@@ -36,6 +36,8 @@ pub enum Refusal {
     NumberTooLarge,
     HeaderInUse,
     LastColumn,
+    /// Rows and columns do not move under formulas: their references stay.
+    Formulas,
     Table(Error),
 }
 
@@ -213,6 +215,21 @@ impl Editor {
     /// Whether a cell shows a result instead of its own text.
     pub fn has_formula(&self, at: Address) -> bool {
         matches!(self.input(at), Cell::Input(text) if is_formula(text))
+    }
+
+    // shortcut: an insert or a delete does not adjust references, so it is
+    // refused while there is a formula. Drop this when references move along.
+    fn no_formulas(&self) -> Result<(), Refusal> {
+        let (rows, columns) = (self.table.rows(), self.table.columns());
+        let formula = (1..rows)
+            .flat_map(|row| (0..columns).map(move |column| (row, column)))
+            .filter_map(|(row, column)| Address::new(column, row + 1))
+            .any(|at| self.has_formula(at));
+        if formula {
+            Err(Refusal::Formulas)
+        } else {
+            Ok(())
+        }
     }
 
     pub fn value(&self, row: usize, column: usize) -> Option<Value<'_>> {
@@ -416,6 +433,10 @@ impl Editor {
             }
             (Insert, false, false, false) => {
                 let at = if rows == 0 { 0 } else { row + 1 };
+                // At the end nothing moves, so no reference changes its meaning.
+                if at < rows {
+                    self.no_formulas()?;
+                }
                 if columns == 0 {
                     // Reserve before Table::insert_row can create its first
                     // column, so allocation failure cannot split the invariant.
@@ -432,6 +453,9 @@ impl Editor {
             }
             (Insert, true, false, false) => {
                 let at = if columns == 0 { 0 } else { column + 1 };
+                if at < columns {
+                    self.no_formulas()?;
+                }
                 self.kinds
                     .try_reserve(1)
                     .map_err(|_| Refusal::Table(Error::OutOfMemory))?;
@@ -441,6 +465,7 @@ impl Editor {
                 return Ok(Change::Content);
             }
             (Delete, false, true, false) => {
+                self.no_formulas()?;
                 // A lone header can be removed to return to an empty CSV.
                 // A data row must never silently become the header.
                 if row == 0 && rows > 1 {
@@ -451,6 +476,7 @@ impl Editor {
                 return Ok(Change::Content);
             }
             (Delete, true, false, false) => {
+                self.no_formulas()?;
                 self.table
                     .delete_column(column)
                     .map_err(|error| match error {

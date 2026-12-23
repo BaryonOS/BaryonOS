@@ -38,6 +38,13 @@ fn shifted(editor: &mut Editor, key: PhysicalKey) {
     };
     press(editor, key, modifiers);
 }
+fn controlled(editor: &mut Editor, key: PhysicalKey) {
+    let modifiers = KeyboardModifiers {
+        left_control: true,
+        ..Default::default()
+    };
+    press(editor, key, modifiers);
+}
 fn select(editor: &mut Editor, row: usize, column: usize) {
     keys(editor, &[Up; 256]);
     keys(editor, &[Home]);
@@ -259,6 +266,7 @@ fn every_word_and_reason_fits() {
             Refusal::NumberTooLarge,
             Refusal::HeaderInUse,
             Refusal::LastColumn,
+            Refusal::Formulas,
             Refusal::Table(Error::RowLimit),
             Refusal::Table(Error::ColumnLimit),
             Refusal::Table(Error::FieldLimit),
@@ -393,20 +401,75 @@ fn every_change_of_the_table_and_the_window_gives_new_results() {
     assert_eq!(place(&small, 1, 2, 3), number("64"));
     assert_eq!(place(&small, 1, 1, 3), number("63"));
     assert_eq!(cell(&editor, bottom, 3), number("64"));
-    // A deleted row moves the cells, not their formulas.
+    // A deleted row moves the other cells, which are no formulas here.
+    let mut editor = document("A\n2\n3\n");
+    assert_eq!(cell(&editor, 1, 0), typed("2"));
     select(&mut editor, 1, 0);
-    let control = KeyboardModifiers {
-        left_control: true,
-        ..Default::default()
-    };
-    press(&mut editor, Delete, control);
-    assert_eq!(editor.table().cell(1, 1), Some("=A3+0"));
-    assert_eq!(cell(&editor, 1, 1), number("4"));
-    shifted(&mut editor, Insert);
-    assert_eq!(cell(&editor, 1, 1), typed(""));
+    controlled(&mut editor, Delete);
+    assert_eq!(cell(&editor, 1, 0), typed("3"));
     // An inserted column of a document calculates too.
+    shifted(&mut editor, Insert);
     keys(&mut editor, &[Equal, A, Digit2, Enter]);
     assert_eq!(cell(&editor, 1, 1), number("3"));
+}
+
+#[test]
+fn rows_and_columns_do_not_move_under_a_formula() {
+    type Do = fn(&mut Editor);
+    let row: Do = |editor| keys(editor, &[Insert]);
+    let column: Do = |editor| shifted(editor, Insert);
+    let less_row: Do = |editor| controlled(editor, Delete);
+    let less_column: Do = |editor| shifted(editor, Delete);
+    // The range ends at the last row, and B2 also reads outside the table.
+    let csv = "N,Sum,Last\n1,=SUM(A2:A4)+D9+A5,x\n2,=MAX(A2:A4),y\n3, =A4,z\n";
+    let results = |editor: &Editor| [1, 2, 3].map(|row| cell(editor, row, 1).0);
+    for (at, action) in [
+        ((0, 0), row),
+        ((2, 2), row),
+        ((1, 0), column),
+        ((3, 1), column),
+        ((0, 0), less_row),
+        ((3, 0), less_row),
+        ((2, 2), less_column),
+        ((2, 0), less_column),
+    ] {
+        let mut editor = document(csv);
+        select(&mut editor, at.0, at.1);
+        action(&mut editor);
+        assert_eq!(editor.refusal(), Some(Refusal::Formulas), "{at:?}");
+        assert_eq!((editor.cursor(), editor.edits()), (at, 0));
+        assert_eq!(editor.table().export_kept().unwrap(), csv.as_bytes());
+        let reason = render::reason(Refusal::Formulas, &UI);
+        assert_eq!(line(&editor), format!("{}: {reason}", UI.sheets_refused()));
+    }
+    // A new row or column at the end moves nothing, and is empty.
+    let mut editor = document(csv);
+    let before = results(&editor);
+    assert_eq!(before, ["6", "3", "3"]);
+    select(&mut editor, 3, 0);
+    row(&mut editor);
+    assert_eq!((editor.refusal(), editor.table().rows()), (None, 5));
+    assert_eq!(results(&editor), before);
+    select(&mut editor, 4, 2);
+    column(&mut editor);
+    assert_eq!((editor.refusal(), editor.table().columns()), (None, 4));
+    assert_eq!(results(&editor), before);
+    // Without a formula below the header everything moves again.
+    for at in 1..4 {
+        editor.set(at, 1, "").unwrap();
+    }
+    editor.set(0, 0, "=1").unwrap();
+    select(&mut editor, 2, 0);
+    for (action, size) in [
+        (row, (6, 4)),
+        (column, (6, 5)),
+        (less_column, (6, 4)),
+        (less_row, (5, 4)),
+    ] {
+        action(&mut editor);
+        assert_eq!(editor.refusal(), None);
+        assert_eq!((editor.table().rows(), editor.table().columns()), size);
+    }
 }
 
 /// 256 bytes of formula: 32 functions deep, as deep as the engine goes.
