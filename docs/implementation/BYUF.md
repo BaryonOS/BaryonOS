@@ -209,6 +209,12 @@ release acceptance retain their separate evidence requirements.
   The layout name is read before anything else, so damage further on in such a file
   does not hide it. The cost: a file whose layout name itself was changed is not
   offered a recovery either. Search still counts a newer file as damaged.
+  In two cases nothing shows that the file is newer, and Files does ask about a
+  recovery: the first part of the file fails the check of the volume, or the file has
+  the known layout name with an unknown required record and its directory is damaged.
+  Under the known layout name, a new flag, another value in the reserved bytes and a
+  new compression method count as damage. A later version that needs one of these
+  therefore takes a new layout name.
 - Files offers the export in the place of Organize, because protected files have
   no groups. After a yes it saves the text as a new ordinary document under the
   same name without the suffix. The project stays as it is. The copy has no
