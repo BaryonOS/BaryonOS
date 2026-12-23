@@ -76,7 +76,7 @@ fn extreme_coordinates_and_empty_shapes_are_safe() {
     assert!(pixels.iter().all(|p| *p == 0x123456));
 }
 #[test]
-fn invalid_shadow_is_atomic_and_coverage_stays_outside_surface() {
+fn invalid_shadow_is_atomic_and_coverage_fades_from_under_the_surface() {
     let mut pixels = [0xffffff; 64 * 64];
     let mut c = Canvas::new(Rect::new(0, 0, 64, 64), &mut pixels).unwrap();
     for (r, spread) in [

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "4dd260000093d12a0478b1633c81fe64f0532a18",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/qemu-11-first",
+  "task": "Run the native gates with the newest stable QEMU and TPM emulator (#1723)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The same gates run with newer emulators; no acceptance criterion changes."
+}

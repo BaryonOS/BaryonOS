@@ -1535,7 +1535,7 @@ impl<'a> Frame<'a> {
                     .soft_shadow(
                         GraphicRect::new(r.x as i32, r.y as i32, r.width, r.height),
                         8 * viewport.scale().factor(),
-                        p.text,
+                        theme::SHADOW,
                         52,
                     )
                     .map_err(|_| Error::Tile)?;

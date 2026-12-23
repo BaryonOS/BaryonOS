@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "09f9af9ea28f328a7047734fa6a5947edad00b3d",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/pointer-roles",
+  "task": "Show with the pointer where text goes, that a window is moved and that the system waits",
+  "criteria": [
+    "U02",
+    "U04"
+  ],
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The compositor drew the arrow over all of its own parts. It now shows an I-beam over the text fields of Search, Settings and the sign-in, a closed hand while a window is moved, and a wait while a sign-in is checked, while the desktop is prepared and over an app that takes no input. The native window route saw the closed hand; the rest has host tests only. Windows have no resizable edges yet, so no resize pointer is shown."
+}

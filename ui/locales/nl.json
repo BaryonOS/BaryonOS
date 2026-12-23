@@ -1993,6 +1993,36 @@
    "source": "579d3f46",
    "status": "ai-verified"
   },
+  "network_starting": {
+   "text": "De netwerkdienst start.",
+   "source": "ef97bd79",
+   "status": "machine-translated"
+  },
+  "network_stopped": {
+   "text": "De netwerkdienst is gestopt. Start de computer opnieuw op om het netwerk te gebruiken.",
+   "source": "ceccae36",
+   "status": "machine-translated"
+  },
+  "network_no_adapter": {
+   "text": "Geen werkende netwerkadapter gevonden.",
+   "source": "0ce166e7",
+   "status": "machine-translated"
+  },
+  "network_no_cable": {
+   "text": "De netwerkkabel is niet aangesloten.",
+   "source": "3b8b3094",
+   "status": "machine-translated"
+  },
+  "network_name_server": {
+   "text": "Naamserver",
+   "source": "94995e4e",
+   "status": "machine-translated"
+  },
+  "network_time_left": {
+   "text": "Adres geldig voor",
+   "source": "5b762ad5",
+   "status": "machine-translated"
+  },
   "notifications": {
    "text": "Meldingen · Alt+N",
    "source": "048f0339",
