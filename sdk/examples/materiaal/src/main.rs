@@ -173,30 +173,35 @@ fn publish(e: Evidence, observation: Observation, batch_ticks: u64) {
     // Single CPU: the kernel may observe at a preemption boundary. Publish
     // Ready last, so a partially updated group cannot certify a new snapshot.
     support::put(400, 0);
-    for (offset, value) in [
-        (408, e.frames),
-        (416, e.tiles),
-        (424, e.keys),
-        (432, e.mice),
-        (440, e.saved_revision),
-        (448, e.saved_bytes),
-        (456, e.saved_checksum),
-        (464, e.input_acks),
-        (472, e.errors),
-        (480, e.save_acks),
-        (488, e.superseded),
-        (504, observation.screen),
-        (512, u64::from(observation.dirty)),
-        (520, observation.draft_length),
-        (528, observation.draft_checksum),
-        (536, observation.object),
-        (624, e.presented_generation),
-        (632, observation.scale),
-        (640, e.f12_presses),
+    // The offsets are data and not code, for the code budget; the values have their order.
+    static AT: [u64; 21] = [
+        408, 416, 424, 432, 440, 448, 456, 464, 472, 480, 488, 504, 512, 520, 528, 536, 624, 632,
+        640, 680, 688,
+    ];
+    for (&offset, value) in AT.iter().zip([
+        e.frames,
+        e.tiles,
+        e.keys,
+        e.mice,
+        e.saved_revision,
+        e.saved_bytes,
+        e.saved_checksum,
+        e.input_acks,
+        e.errors,
+        e.save_acks,
+        e.superseded,
+        observation.screen,
+        u64::from(observation.dirty),
+        observation.draft_length,
+        observation.draft_checksum,
+        observation.object,
+        e.presented_generation,
+        observation.scale,
+        e.f12_presses,
         // R02 L1 B3: longest batched commit, in monotonic ticks.
-        (680, batch_ticks),
-        (688, e.saved_object),
-    ] {
+        batch_ticks,
+        e.saved_object,
+    ]) {
         support::put(offset, value);
     }
     support::put(400, u64::from(e.ready));

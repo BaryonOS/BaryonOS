@@ -30,7 +30,7 @@ use nieuw_os_window_session::{
     input::{PrimaryButton, Queue},
     install::{self, Message, Request as Wish},
     network, quantum, retirement,
-    scene::{AckDecision, Damage, Scene, MAX_PIXELS},
+    scene::{AckDecision, Damage, Invalid, Scene, MAX_PIXELS},
     settings,
     shell::Command as ShellCommand,
     surface::TrackedReceiver as Receiver,
@@ -71,7 +71,8 @@ impl<T, const N: usize> Kept<T, N> {
         }
     }
 }
-static SCENE: Kept<Scene, 1> = Kept::new();
+// With its `Result`, so that no second copy of the scene passes over the stack.
+static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
 static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
@@ -399,9 +400,9 @@ fn run() -> ! {
                 boot.scale,
                 &epochs[..boot.app_count],
             )
-            .unwrap_or_else(|_| fail(9))
         })
     };
+    let Ok(scene) = scene else { fail(9) };
     // SAFETY: Sole access for this process lifetime; no other reference to the
     // static exists. Apps cannot map this userspace process's backing store.
     let backing = unsafe { &mut *BACKING.0.get() };
