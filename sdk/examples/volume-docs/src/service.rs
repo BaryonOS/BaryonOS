@@ -225,7 +225,12 @@ pub extern "C" fn _start() -> ! {
         (1, false) | (3, true) => true,
         _ => startup_error(Status::Invalid),
     };
-    let device = BlockDevice::from_handle(handle(support::word(48)));
+    // The kernel gives no right when it refused the disk or found none. The TEST portal
+    // ends its case on a silent service.
+    let block = support::word(48);
+    let no_disk = block == 0 && !cfg!(feature = "r5-portal");
+    // Nothing uses the stand-in: every request is refused before it reaches the disk.
+    let device = BlockDevice::from_handle(handle(if no_disk { support::word(56) } else { block }));
     // Optional ingresses, each as receive, reply send and client PID; all zero
     // = absent. The system domain (desktop settings, #1198), then protected
     // projects, which need the system domain.
@@ -323,17 +328,17 @@ pub extern "C" fn _start() -> ! {
     };
     // With a head check, data in a scope that was never ours is refused
     // like a foreign head instead of stopping the service as Corrupt.
-    let mut failed = None;
-    let unclaimed = recover(&mut service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
-        // The TEST portal ends its case on a silent service.
-        #[cfg(feature = "r5-portal")]
-        startup_error(error);
-        #[cfg(not(feature = "r5-portal"))]
-        {
-            failed = Some(error);
-            false
-        }
-    });
+    let mut failed = no_disk.then_some(Status::NoDevice);
+    let unclaimed = !no_disk
+        && recover(&mut service, &mut disk, sectors, probe != 0).unwrap_or_else(|error| {
+            #[cfg(feature = "r5-portal")]
+            startup_error(error);
+            #[cfg(not(feature = "r5-portal"))]
+            {
+                failed = Some(error);
+                false
+            }
+        });
     let scope = if unclaimed {
         device_scope(&mut disk).code()
     } else {
