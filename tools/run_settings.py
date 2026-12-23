@@ -36,11 +36,7 @@ import volume_disk
 
 FEATURE = {"settings": "test-volume-settings", "settings-recover": "test-volume-settings-recover"}
 MARKER = {"settings": "SETTINGS", "settings-recover": "SETTINGS_RECOVER"}
-<<<<<<< refs/local/lang-on-1699
 SLOT_LEN, BODY_LEN, MAGIC, SCHEMA = 96, 64, b"BOSSET01", 6
-=======
-SLOT_LEN, BODY_LEN, MAGIC, SCHEMA = 96, 64, b"BOSSET01", 5
->>>>>>> origin/main
 SCHEMA_V1 = 1  # no contrast byte; byte 4 of a settings value is reserved zero
 SCHEMA_V2 = 2  # no pointer bytes; bytes 5 and 6 of a settings value are reserved zero
 SCHEMA_V3 = 3  # byte 6 has only the keep-visible bit
