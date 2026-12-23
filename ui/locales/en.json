@@ -927,10 +927,6 @@
    "text": "Caps Lock is on.",
    "critical": true
   },
-  "pin_after_lock": {
-   "text": "Your PIN works after Lock",
-   "critical": true
-  },
   "device_started": {
    "text": "This device has started",
    "critical": true

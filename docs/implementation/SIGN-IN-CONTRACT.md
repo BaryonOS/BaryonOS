@@ -37,8 +37,13 @@ request, not as a commit.
    at first use also its confirmation buffer, one AUTH1 message, and the secret
    buffer of the service. Each is erased after use; at first use the service
    keeps its buffer until the recovery key is confirmed or the attempt ends
-   (section 4). It is never logged, drawn,
-   spoken, copied, kept for a retry or stored.
+   (section 4). It is never logged, spoken, copied, kept for a retry or stored,
+   and it is not drawn, with one exception: in its own field on the trusted
+   sign-in page, only while the person asks for it, and for one attempt. It is
+   hidden again at submit, lock, a change of page, a blank screen, any loss of
+   focus and in a new display process. The pixels are painted over in the frame
+   that hides it. The semantic tree and the log never carry it, and no app
+   surface is on screen or receives that frame.
 2. **The screen holds no key, record or TPM handle**, with one exception: the
    text of the recovery key at first use, from the reply that carries it until
    the account exists or the person leaves the page; then the screen erases it.
@@ -110,7 +115,7 @@ flow is back in `CredentialEntry` with an empty field.
 | Failure | Meaning | The screen must |
 |---|---|---|
 | `Denied` | not accepted | say so in plain words, keep the focus in the field; show no count |
-| `TemporarilyLocked(policy)` | a wait until `policy.retry_at_ms()` on the screen's clock | disable entry until then, show the time that is left, announce it once; `submit` during the wait returns the same value and sends nothing |
+| `TemporarilyLocked(policy)` | a wait until `policy.retry_at_ms()` on the screen's clock | close only the button until then; the field keeps the focus and can be typed in; show the time that is left, announce it once; `submit` during the wait returns the same value and sends nothing, and the end of the wait never submits by itself |
 | `TimedOut` | no reply within 30 seconds of `submit` | say that it took too long; the person may try again |
 | `Unavailable` from `submit` | this method cannot be used for this account now (`method_available` is false) | say so; offer another method if one exists; this is not the final phase |
 | `Unavailable` from a reply or from `activate` | the service has stopped for this boot | say so; offer restart and shut down only |

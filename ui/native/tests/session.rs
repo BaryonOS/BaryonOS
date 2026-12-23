@@ -626,7 +626,7 @@ fn service_failure_or_removed_hardware_during_begin_or_activation_is_closed() {
             );
             assert_eq!(
                 flow.phase(),
-                if at_activation && ends {
+                if ends {
                     Phase::Unavailable
                 } else {
                     Phase::CredentialEntry

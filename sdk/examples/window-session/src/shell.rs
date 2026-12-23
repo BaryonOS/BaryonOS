@@ -1081,12 +1081,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 [self.asking.as_str(), about, effect, ""]
             }
             Page::Auth if self.sign_in_form() => {
-                let pin = self
-                    .local_account()
-                    .is_some_and(|id| self.broker.method_available(id, AuthMethod::LocalPin));
                 [
                     if self.caps_lock { UI.caps_lock_on } else { "" },
-                    if pin { UI.pin_after_lock } else { "" },
+                    // The place of the line about a PIN, which does not exist yet.
+                    "",
                     UI.keyboard_layout,
                     "",
                 ]
@@ -1119,6 +1117,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Index of the button that sends the password.
     fn submit_index(&self) -> usize {
         1 + usize::from(self.sign_in_form())
+    }
+    /// The password stays visible only while its field or the eye has the focus.
+    pub(crate) fn hide_password_unless(&mut self, keep: bool) {
+        self.revealed &= keep;
     }
     /// Whether control `index` shows the password, and does so now.
     pub(crate) fn reveals(&self, index: usize) -> Option<bool> {
@@ -1164,7 +1166,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             ) || index == submit && self.flow.retry_policy().is_some())
     }
     /// Sign-in is over until a restart, so the page offers only that.
-    fn ended(&self) -> bool {
+    pub(crate) fn ended(&self) -> bool {
         self.page == Page::Auth && self.flow.phase() == Phase::Unavailable
     }
     /// Whether the notice is the lockout time, which changes every second.
@@ -1410,6 +1412,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn open(&mut self, page: Page) {
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
         let page = if refused { Page::Users } else { page };
+        // After the flow ended only a restart helps, so its page stays.
+        let page = match page {
+            Page::Lock | Page::Users if self.flow.phase() == Phase::Unavailable => Page::Auth,
+            page => page,
+        };
         // Onboarding secrets survive only the forward steps that need them;
         // any other page change zeroizes them, and leaving onboarding also
         // drops the name, so nothing partial remains.
@@ -1448,6 +1455,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.keyboard = None;
         self.upper = false;
         self.revealed = false;
+        if self.ended() {
+            // Nothing may press Restart by accident; see `show_failure`.
+            self.focus = 3;
+        }
         if refused {
             self.notice.set(UI.setup_unavailable);
         } else if self.flow.phase() == Phase::Unavailable
@@ -1472,12 +1483,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.caret = 0;
     }
     pub(crate) fn app_stop_refused(&mut self) {
-        self.open(Page::Session);
+        // Escape on the session page uncovers the desktop.
+        if !self.ended() {
+            self.open(Page::Session);
+        }
         self.notice.set(UI.app_stop_timeout);
     }
     pub(crate) fn storage_allows_stop(&mut self, ready: u64) -> bool {
         if ready != 1 {
-            self.open(Page::Session);
+            if !self.ended() {
+                self.open(Page::Session);
+            }
             self.notice.set(UI.storage_not_ready);
             return false;
         }
@@ -1580,6 +1596,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     fn show_failure(&mut self, error: FlowError) {
         self.countdown = false;
+        // The service does not know that the screen gave up on its request.
+        if let FlowError::Auth(AuthFailure::TimedOut | AuthFailure::InvalidReply) = error {
+            self.broker.lock();
+        }
         let text = match error {
             FlowError::Auth(AuthFailure::TemporarilyLocked(_)) => {
                 if self.page == Page::Auth {
@@ -2197,7 +2217,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             1 => {
                 // A lock leads back to the account that was chosen.
                 if self.page == Page::Lock
-                    && self.local_account().is_some()
+                    && self.flow.context().purpose() == AuthPurpose::Unlock
                     && self.flow.unlock().is_ok()
                 {
                     self.open(Page::Auth);
@@ -2205,6 +2225,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.withdraw();
                     self.open(Page::Users);
                 }
+            }
+            // The guest has no password, so it is no way past one.
+            2 if self
+                .broker
+                .method_available(AccountId::new(1).unwrap(), AuthMethod::Password) =>
+            {
+                self.set_settings_notice(UI.method_unavailable);
             }
             2 | 3 => {
                 let account = if action == 2 {
@@ -2541,6 +2568,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 } else {
                     (self.focus + 1) % count
                 };
+                self.hide_password_unless(self.focus <= 1);
             }
             return Effect::take(true, Command::None);
         }
@@ -2745,6 +2773,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             if let Some(i) = hit {
                 self.focus = i;
+                self.hide_password_unless(i <= 1);
             }
         } else if !held {
             let pressed = self.pressed.take();
@@ -3491,7 +3520,6 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         for (n, text) in self.lines().into_iter().enumerate() {
             let (symbol, text) = match n {
                 0 => (Symbol::Warning, text),
-                1 => (Symbol::Lock, text),
                 // The symbol says "Keyboard"; the full name is in the semantics.
                 _ => (
                     Symbol::Keyboard,
@@ -4245,13 +4273,11 @@ mod profile_input_tests {
                 assert_eq!(shell.broker.attempts, 1);
                 assert_eq!(shell.page(), Page::Auth, "{failure:?}");
                 assert_eq!(shell.notice(), text, "{failure:?}");
-                let ends = !at_once
-                    && matches!(
-                        failure,
-                        AuthFailure::Unavailable
-                            | AuthFailure::HardwareUnavailable
-                            | AuthFailure::HardwareRemoved
-                    );
+                let ends = match failure {
+                    AuthFailure::Unavailable => !at_once,
+                    AuthFailure::HardwareUnavailable | AuthFailure::HardwareRemoved => true,
+                    _ => false,
+                };
                 assert_eq!(shell.flow.phase() == Phase::Unavailable, ends);
                 // Then the page offers only a restart and to shut down.
                 let actions = shell
@@ -4533,10 +4559,142 @@ mod profile_input_tests {
             modifiers: none,
         };
         assert_eq!(shell.key(restart, 1280, 720, 1).command, Command::Restart);
-        // Switch user cannot help, so that page gives the reason too.
-        shell.activate(1);
+        // Neither Escape, a lock nor another user can help, so the page stays
+        // and nothing on it has the focus.
+        for leave in 0..3 {
+            match leave {
+                0 => type_key(&mut shell, PhysicalKey::Escape, none),
+                1 => shell.lock(),
+                _ => {
+                    shell.activate(1);
+                }
+            }
+            assert_eq!((shell.page(), shell.focus()), (Page::Auth, 3), "{leave}");
+            assert_eq!(shell.notice(), UI.sign_in_unavailable);
+        }
+    }
+
+    #[test]
+    fn the_final_page_can_stop_the_computer_but_never_uncovers_the_desktop() {
+        use crate::{
+            clipboard::Broker,
+            scene::{Damage, Scene},
+        };
+        let mut ended = entry();
+        ended.advance_time(10);
+        let request = submit_with_button(&mut ended);
+        ended.broker_reply(BrokerReply::denied(request, AuthFailure::HardwareRemoved));
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        let mut damage = Damage::new(1280, 720).unwrap();
+        scene.shell.flow = ended.flow;
+        scene.shell.open(Page::Lock);
+        // Files is open and may have unsaved work behind the page.
+        assert!(!scene.shell.closed[0]);
+        assert!(!scene.prepare_session_stop(0).unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
+        assert_eq!(scene.shell.notice(), UI.storage_not_ready);
+        assert!(scene.prepare_session_stop(1).unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
+        let (mut capture, mut hover) = (None, None);
+        let mut clipboard = Broker::new();
+        assert!(scene
+            .stop_timed_out(
+                &mut damage,
+                [&mut capture, &mut hover],
+                &mut [],
+                &mut clipboard
+            )
+            .unwrap());
+        assert_eq!(scene.shell.page(), Page::Auth);
+        assert_eq!(scene.shell.notice(), UI.app_stop_timeout);
+        // The idle lock has nothing left to cover and must not run every turn.
+        for now in [0, 1_000_000, 1_000_001] {
+            assert!(!scene
+                .lock_if_idle(
+                    now,
+                    &mut damage,
+                    [&mut capture, &mut hover],
+                    &mut [],
+                    &mut clipboard
+                )
+                .unwrap());
+        }
+        assert_eq!(scene.shell.notice(), UI.app_stop_timeout);
+    }
+
+    #[test]
+    fn a_blank_screen_hides_the_password_before_the_person_returns() {
+        use crate::{
+            clipboard::Broker,
+            scene::{Damage, Scene},
+        };
+        let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+        scene.shell.flow = entry().flow;
+        scene.shell.form_in_test = true;
+        scene.shell.open(Page::Auth);
+        scene.shell.revealed = true;
+        let mut damage = Damage::new(1280, 720).unwrap();
+        let minutes = scene.shell.settings().timers.blank_minutes();
+        let blank = u64::from(minutes) * 60 * nieuw_os_sdk_runtime::clock::MONOTONIC_HZ;
+        for (now, shown) in [(0, true), (blank - 1, true), (blank, false)] {
+            scene
+                .lock_if_idle(
+                    now,
+                    &mut damage,
+                    [&mut None, &mut None],
+                    &mut [],
+                    &mut Broker::new(),
+                )
+                .unwrap();
+            assert_eq!(scene.shell.revealed, shown, "{now}");
+        }
+    }
+
+    #[test]
+    fn the_guest_is_no_way_past_a_password() {
+        let mut shell = entry();
+        shell.lock();
+        shell.open(Page::Users);
+        shell.activate(2);
         assert_eq!(shell.page(), Page::Users);
-        assert_eq!(shell.notice(), UI.sign_in_unavailable);
+        assert_eq!(shell.notice(), UI.method_unavailable);
+        assert_eq!(
+            shell.flow.selected_account(),
+            entry().flow.selected_account()
+        );
+        // Without a password service the guest route is as it was.
+        let mut shell = Shell::new(false);
+        shell.open(Page::Users);
+        shell.activate(2);
+        assert_eq!(shell.page(), Page::Auth);
+    }
+
+    #[test]
+    fn only_a_locked_session_goes_straight_back_to_its_account() {
+        for opened in [false, true] {
+            let mut shell = entry();
+            if opened {
+                shell.broker.waits = true;
+                let request = submit_with_button(&mut shell);
+                let ticket = ticket();
+                shell.broker_reply(BrokerReply::granted(request, ticket));
+                shell.broker_reply(BrokerReply::opened(request));
+                assert!(shell.finish_unlock());
+            }
+            shell.lock();
+            type_key(&mut shell, PhysicalKey::Enter, KeyboardModifiers::default());
+            let page = if opened { Page::Auth } else { Page::Users };
+            assert_eq!(shell.page(), page);
+        }
+    }
+
+    #[test]
+    fn a_request_the_screen_gave_up_is_withdrawn_at_the_service() {
+        let mut shell = entry();
+        submit_with_button(&mut shell);
+        shell.advance_time(crate::session::AUTH_TIMEOUT_MS);
+        assert_eq!(shell.notice(), UI.sign_in_timeout);
+        assert_eq!(shell.broker.locks, 1);
     }
 
     fn locked_out(retry_at_ms: u64) -> Shell<PendingBroker> {
@@ -4670,7 +4828,7 @@ mod profile_input_tests {
             shell.render(&mut canvas, 1280, 720, 1, 0);
             pixels
         };
-        for leave in 0..3 {
+        for leave in 0..6 {
             let mut shell = entry();
             type_key(&mut shell, PhysicalKey::A, none);
             let hidden = drawn(&shell);
@@ -4687,13 +4845,25 @@ mod profile_input_tests {
                     assert!(drawn(&shell) == hidden);
                 }
                 1 => type_key(&mut shell, PhysicalKey::Enter, none),
+                // The focus leaves the field and the eye, by key or by pointer.
+                2 => {
+                    type_key(&mut shell, PhysicalKey::Tab, none);
+                    assert_eq!(shell.reveals(1), Some(true));
+                    type_key(&mut shell, PhysicalKey::Tab, none);
+                }
+                3 => {
+                    let b = shell.controls(1280, 720, 1)[SUBMIT].unwrap().bounds;
+                    let at = (b.x as u32 + 4, b.y as u32 + 4);
+                    shell.mouse(at, true, true, 1280, 720, 1);
+                }
+                4 => shell.open(Page::Users),
                 _ => {
                     shell.lock();
                     type_key(&mut shell, PhysicalKey::Enter, none);
                     assert_eq!(shell.held_secret_bytes(), 0);
                 }
             }
-            assert_eq!(shell.reveals(1), Some(false), "{leave}");
+            assert!(!shell.revealed, "{leave}");
         }
         // The longest password stays inside the field.
         let mut shell = entry();
@@ -4741,7 +4911,6 @@ mod profile_input_tests {
                 UI.sign_in_failed,
                 UI.sign_in_ready,
                 UI.caps_lock_on,
-                UI.pin_after_lock,
             ] {
                 assert!(font.measure(text) <= room, "{text}");
             }

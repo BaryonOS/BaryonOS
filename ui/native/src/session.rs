@@ -294,7 +294,8 @@ pub enum SessionIdentity {
     VmGuest,
 }
 
-// No Debug/Clone/Copy; renderers can observe only a length for masking.
+// No Debug/Clone/Copy. Renderers observe a length, and the text only through
+// `password_to_show`.
 struct Password {
     bytes: [u8; MAX_PASSWORD_BYTES],
     len: usize,
@@ -536,10 +537,12 @@ impl SessionFlow {
                 self.phase = Phase::Authenticating;
                 Ok(request)
             }
-            Err(failure) => {
+            // This account or method cannot be used now; another one may.
+            Err(failure @ AuthFailure::Unavailable) => {
                 self.record_failure(account, failure)?;
                 Err(Error::Auth(failure))
             }
+            Err(failure) => Err(self.refuse(account, failure)),
         }
     }
 

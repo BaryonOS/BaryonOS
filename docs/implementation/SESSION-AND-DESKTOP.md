@@ -224,9 +224,9 @@ until the authentication service exists.
 |---|---|
 | Entry | One field with the focus, a button that shows the password, Unlock and Another user |
 | Wrong password | An empty field with the focus and one sentence; no count of attempts |
-| Wait set by the service | Entry and Unlock are closed; the seconds count down; then the form says that a new attempt is possible |
+| Wait set by the service | Only Unlock is closed; the seconds count down; then the form says that a new attempt is possible |
 | Checking | Entry is closed; Escape withdraws the request |
-| Service or chip stopped for this start | The reason, Restart and Shut down |
+| Service or chip stopped for this start | The reason, Restart and Shut down. The page stays: Escape, a lock and another user lead back to it, and the desktop stays covered when the computer cannot stop yet |
 
 The form shows each state with a symbol and a sentence, never with colour alone.
 Texts are in `ui/locales` and marked critical.
@@ -240,4 +240,6 @@ That broker is not in the repository. It is no evidence of authentication, and
 there was no accessibility trial, hardware run or user trial.
 
 Not built yet: the list of accounts, first use with a recovery key, recovery of
-a forgotten password, and a choice of keyboard layout.
+a forgotten password, a choice of keyboard layout, a PIN, an on-screen keyboard
+on this page, and Restart and Shut down on the lock page, the list of users and
+the form itself.
