@@ -38,6 +38,8 @@ pub enum Error<E> {
     Tpm(Codec),
     /// The entropy bytes are not a valid ephemeral secret.
     Entropy,
+    /// The EK is not a point of the curve.
+    Curve,
     /// The TPM has another EK than the enrolled one.
     OtherKey,
     /// A response HMAC is wrong: the TPM does not hold the EK private key, or
@@ -228,7 +230,7 @@ pub fn salt<E>(
     point[1..=DIGEST].copy_from_slice(&ek_x);
     point[1 + DIGEST..].copy_from_slice(&ek_y);
     // Refuses a point that is not on the curve.
-    let ek = PublicKey::from_sec1_bytes(&point).map_err(|_| Error::Entropy)?;
+    let ek = PublicKey::from_sec1_bytes(&point).map_err(|_| Error::Curve)?;
     let secret = SecretKey::from_slice(secret).map_err(|_| Error::Entropy)?;
     let public = secret.public_key().to_sec1_point(false);
     let (mut x, mut y) = ([0; DIGEST], [0; DIGEST]);
