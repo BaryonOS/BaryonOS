@@ -261,7 +261,7 @@ mod tests {
             include_bytes!("../assets/letters-cyrillic.bnls"),
         ),
     ];
-    const COUNT: usize = 306;
+    const COUNT: usize = 322;
     const FIRST_SIZE: usize = HEAD + COUNT * 4;
     const FIRST_GLYPH: usize = FIRST_SIZE + SIZES * 4;
 
@@ -295,8 +295,9 @@ mod tests {
         ];
         for ((name, file), own) in SETS.into_iter().zip(own) {
             let set = LetterSet::parse(file).unwrap();
-            assert_eq!((set.name(), set.version()), (name, 1));
-            for character in names.chars().chain(own.chars()) {
+            assert_eq!((set.name(), set.version()), (name, 2));
+            let signs = "‑†‰‹™←→√∞≈≠≤≥✓✗π";
+            for character in names.chars().chain(own.chars()).chain(signs.chars()) {
                 assert!(set.has(character), "{name}: {character}");
             }
             assert!(!set.has('漢') && !set.has('\n'));
