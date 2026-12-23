@@ -79,7 +79,7 @@ they differ, the chosen variant is stated below.
 
 | Role | May | May not |
 |---|---|---|
-| Administrator (the first account; several at once are allowed) | Add/remove users, allocate space, wipe a user and their local data, approve system settings and updates; manage and follow a child profile | Read content, document names or keys of an administrator or standard user; reset another user's password while retaining their data |
+| Administrator (the first account; several at once are allowed) | Add/remove users, allocate space, wipe a user and their local data, approve system settings and updates; follow a child profile that names them as parent | Read content, document names or keys of other users (for the files of a child: undecided, refused until decided); reset another user's password while retaining their data |
 | Standard user | Manage own files, settings, apps and permissions | Change other users or system administration without the administrator password |
 | Child | Use own files and the apps, sites and hours that are open to the child | Become an administrator, open what is closed without a parent, change the limits, or see other users' data |
 | Guest | Temporary session; everything is wiped on sign-out | Keep anything or see other users |
@@ -110,16 +110,15 @@ they differ, the chosen variant is stated below.
 - What is unsuitable for a child, such as unsuitable sites and social media, is
   closed by default in a child profile.
 
-The kind of a profile is set when it is made and is shown in Settings >
-Accounts. "Standard user" in this document is the user profile. A parent is an
-administrator whom the child profile names as parent.
+"Standard user" in this document is the user profile.
 
 **Proposals, not decided.** They fill gaps in the decision and need the
 approval of the project owner before implementation:
 
 | Topic | Proposal |
 |---|---|
-| Profile type | An administrator or user profile never becomes a child profile. Otherwise the change would open files that the decision keeps closed. |
+| Parent | A parent is an administrator whom the child profile names as parent. Other administrators cannot follow that child. |
+| Profile type | The kind is set when the profile is made and is shown in Settings > Accounts. An administrator or user profile never becomes a child profile. Otherwise the change would open files that the decision keeps closed. |
 | Deletion | Lock the profile for 30 days before it is erased. The administrator sees its size, never its content. |
 | Administrators | The last administrator cannot be removed. Removing another administrator needs their consent or a notice of seven days. |
 | Growing up | A child profile changes into a user profile with new keys. The parent overview ends and is erased. |
@@ -138,6 +137,7 @@ closed. The table is the proposed form and is not decided either.
 | Openness | The child can always see that a parent follows the profile and what the parent sees. |
 | Helplines | Sites and numbers for help stay open and never appear in the overview. |
 | Sites | A young child opens only sites on an allowed list. The list widens with age. A parent can open one site for a chosen time. |
+| Hours | Time allowance and allowed hours follow [case 148](PRODUCT-TASKS.md) in a later version. |
 | Apps | An app from a store or another device needs approval by a parent. |
 
 The overview is a separate record that the system policy service writes. It
@@ -295,7 +295,7 @@ Host tests, a build or an AI review are not acceptance.
 | 4. First start (FR-S01) | Native setup: language/controls, name, password (mandatory), optional PIN, recovery key, storage choice | Steps 0 and 3 | Back/cancel; failure cases (empty or mismatching passwords, setup without password refused); power interruption during setup without a half profile; then start locally |
 | 5. Sign in, lock, switch (FR-S02) | Sign-in screen, locking, switching user | Steps 3 and 4 | Repeated lock/unlock; wrong secret; aborted attempt; input race; increasing delay; PIN refused after cold restart; locked apps receive no input and do not draw over the lock screen; when switching, A's apps draw and read nothing of B (invariant 9); recovery with recovery key: wrong or revoked key, another user's key and interrupted reset give no partial access |
 | 6. Settings and administration (FR-S03) | Per-user settings; owner adds and removes users; guest account on/off | Steps 2–5 | Setting survives cold restart; change and revert; invalid value, full storage and I/O error without false confirmation; wiping by owner without read access; guest data unreadable and cleaned up after sign-out and after crash/power loss |
-| 7. Child profile | Child kind with closed defaults, hours, requests and the parent overview | Steps 3 and 6, FR-N04, browser (FR-A05) | [Cases 148, 149 and 273](PRODUCT-TASKS.md); a child cannot raise its role, a parent sees no other profile, and restart or a changed clock opens nothing |
+| 7. Child profile | Child kind with closed defaults and a way for a parent to follow the child | Steps 3 and 6, FR-N04, browser (FR-A05) | [Cases 149 and 273](PRODUCT-TASKS.md); a child cannot raise its role, a parent sees no other profile, and restart or a changed clock opens nothing |
 | Later | TPM binding on supported hardware, second own device, NAS sync, concurrent sessions | Hardware profile, NAS service | Separate contracts |
 
 Step 0 can run in parallel with step 2: it touches other files and resolves the

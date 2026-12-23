@@ -194,18 +194,20 @@ evidence code, rubric point or weight.
 <a id="owner-decision-20261223-functions"></a>
 ## Owner decision of 23 December 2026: VPN, games and remote control
 
-Binding project-owner decision, recorded in the
-[scope amendment](decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions).
-It adds one release condition and changes no row, ID, evidence code, rubric
+The project owner decided that these functions belong in the first complete PC
+version and that the NAS functions come later. The
+[scope amendment](decisions/ADR-RELEASE-SCOPE-20261203.md#amendment-20261223-functions)
+records this and marks which details are the coordinator's reading.
+The decision adds one release condition and changes no row, ID, evidence code, rubric
 point or weight.
 
 - The first complete PC version also requires
   [cases 404 to 408](implementation/PRODUCT-TASKS.md#network-games-and-remote-control):
-  a VPN, third-party games in three steps and remote control of an own PC. All
-  are open. None has an implementation or evidence.
-- The first installable image waits for none of them.
-- The NAS functions come after the first complete PC version. Rows FR-P01 to
-  FR-P06 stay in this matrix and stay open. Any change to those rows needs its
+  a VPN, third-party games and remote control of an own PC. All are open. None has an implementation or evidence.
+- Coordinator reading: the first installable image waits for none of them.
+- The NAS functions of FR-P01 to FR-P04 come after the first complete PC
+  version. Rows FR-P01 to FR-P06 stay in this matrix and stay open; key recovery
+  in FR-P05 is not postponed. Any change to those rows needs its
   own versioned decision.
 
 <a id="integrated-candidate-coverage"></a>

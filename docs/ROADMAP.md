@@ -95,7 +95,8 @@ so 100% on it does not claim them. The first installable image comes first.
 3. Remote control of an own PC.
 
 The NAS functions and network shares follow in a later version. Criteria P01 to
-P04 keep their points and stay open. The mobile version follows the first
+P04 keep their points and stay open. As the coordinator reads the decision, the
+mobile version follows the first
 installable PC version and gets its own scope record.
 
 ## Deferred beyond the current 100-point roadmap

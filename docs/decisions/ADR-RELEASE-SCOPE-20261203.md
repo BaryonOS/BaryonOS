@@ -137,16 +137,22 @@ The combined scope is:
 | Network shares | Later version; follows the second decision | 403 |
 | Personal and shared NAS (FR-P01 to FR-P04) | Later version | Existing rows |
 
-The table reads "the NAS functions" as pairing with a NAS and opening network
-shares. The project owner can correct that reading here.
+The decisions name the functions and the two target systems. The following is
+the coordinator's reading, not a decision by the project owner, who can correct
+it here:
+
+- "the NAS functions" means pairing with a NAS and opening network shares;
+- the order of the functions, the three steps for games and the limit to named
+  titles and hardware;
+- the PC version comes before the mobile version.
 
 *Order.* Installation, sign-in and start stay first. The first installable
 image waits for none of these functions. The mobile version follows the first
 installable PC version and gets its own scope record. This amendment sets no
 mobile requirements; the phone and tablet cases stay in Later until then.
 
-*Unchanged in item 5.* 802.1X, the phone hotspot, window sharing in UC03,
-Bluetooth and a separate proxy function keep their earlier decision. The small
+*Unchanged in item 5.* 802.1X, the phone hotspot, window sharing in UC03
+(except full-screen capture for case 408), Bluetooth and a separate proxy function keep their earlier decision. The small
 bundled game of UC06 stays the first functional check. It is no evidence for
 third-party games, and the reverse also holds.
 
