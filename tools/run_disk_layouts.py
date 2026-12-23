@@ -259,9 +259,9 @@ class Machine:
 def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> dict:
     """One start and power-off. Every wait has the same deadline."""
     drives, reason, _, target = CASES[case]
-    serial = directory / f"serial-{number}.txt"
+    log = directory / f"serial-{number}.txt"
     command = [qemu, "-L", ".", *desktop.net.machine_args("default"), "-nodefaults", "-display", "none",
-               "-monitor", "none", "-serial", f"file:{serial.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
+               "-monitor", "none", "-serial", f"file:{log.name}", "-no-reboot", "-no-shutdown", "-nic", "none",
                "-qmp", "stdio", "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
@@ -282,7 +282,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
         try:
             deadline = time.monotonic() + timeout
             control = preview.QmpPipe(process, deadline)
-            machine = Machine(process, serial, control, deadline)
+            machine = Machine(process, log, control, deadline)
             if reason == "NO_STORE":
                 machine.until(lambda: b"BOOT:FAIL:NO_STORE" in machine.lines())
             else:
@@ -304,7 +304,7 @@ def boot(directory: Path, number: int, case: str, qemu: str, timeout: int) -> di
             if process.poll() is None:
                 process.kill()
                 process.wait()
-    raw = serial.read_bytes()
+    raw = log.read_bytes()
     result["loader"] = desktop.split(raw)[0]
     result["refusals"] = [line for line in result["loader"] if line.startswith("BOOT:DISK")]
     result["kernel"] = [line.decode("ascii", "replace") for line in raw.replace(b"\r", b"").splitlines()
