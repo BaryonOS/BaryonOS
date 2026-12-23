@@ -2833,11 +2833,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Nav droši zināms, vai Baryon OS šajā diskā ir pilnībā ierakstīta. Lai to noskaidrotu, izņemiet instalēšanas disku un restartējiet.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS ir instalēta",
    "source": "2e9389a1",

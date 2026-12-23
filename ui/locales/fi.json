@@ -2833,11 +2833,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Ei ole varmaa, onko Baryon OS kokonaan tällä levyllä. Irrota asennuslevy ja käynnistä uudelleen, niin näet sen.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS on asennettu",
    "source": "2e9389a1",

@@ -74,6 +74,7 @@ impl<T, const N: usize> Kept<T, N> {
 // With its `Result`, so that no second copy of the scene passes over the stack.
 static SCENE: Kept<Result<Scene, Invalid>, 1> = Kept::new();
 static SURFACES: Kept<Receiver, MAX_APPS> = Kept::new();
+static QUEUES: Kept<Queue, MAX_APPS> = Kept::new();
 // Bounded per-app inline slots, no allocator. The enum keeps plaintext Outgoing
 // messages structurally separate from the ticket-only clipboard retry state.
 #[allow(clippy::large_enum_variant)]
@@ -440,10 +441,13 @@ fn run() -> ! {
         })
     };
     let surfaces = &mut surface_slots[..boot.app_count];
-    let mut queue_slots: [Queue; MAX_APPS] = core::array::from_fn(|i| {
-        let app = boot.apps[if i < boot.app_count { i } else { 0 }];
-        Queue::new(app.pid, app.client, app.input_epoch).unwrap_or_else(|_| fail(11))
-    });
+    // SAFETY: The only call for this static.
+    let queue_slots = unsafe {
+        QUEUES.fill(|i| {
+            let app = boot.apps[if i < boot.app_count { i } else { 0 }];
+            Queue::new(app.pid, app.client, app.input_epoch).unwrap_or_else(|_| fail(11))
+        })
+    };
     let queues = &mut queue_slots[..boot.app_count];
     let mut input = Input::new(
         nieuw_os_input_client::NativeTransport,
@@ -1100,7 +1104,7 @@ fn run() -> ! {
                     boot.registry,
                     Some(Message::Install(consent.plan().target().identity)),
                 ),
-                Some(Wish::Restart) | None => (link.send, None),
+                Some(Wish::Restart | Wish::Shutdown) | None => (link.send, None),
             };
             if let Some(message) = message {
                 let message =
@@ -1136,6 +1140,16 @@ fn run() -> ! {
         let now = tick();
         if !damage.has_pending() {
             scene.question_painted(now);
+            if scene.shell.shuts_down(installer_drawn.0)
+                && scene
+                    .prepare_session_stop(support::word(936))
+                    .unwrap_or_else(|_| fail(17))
+            {
+                send(
+                    boot.registry,
+                    &Outgoing::new(CONTROL, &[9]).unwrap_or_else(|_| fail(18)),
+                );
+            }
         }
         lock_if_idle!(now);
         for index in 0..scene.active_count() {

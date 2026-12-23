@@ -2833,11 +2833,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Nem biztos, hogy a Baryon OS teljes ezen a lemezen. Vegye ki a telepítőlemezt, és indítsa újra az eszközt, hogy kiderüljön.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "A Baryon OS telepítve van",
    "source": "2e9389a1",

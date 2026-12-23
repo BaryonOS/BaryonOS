@@ -240,8 +240,8 @@ fn the_whole_path_works_with_the_pointer_only() {
     assert!(execute_allowed(&[blank().entry.unwrap()], consent));
     hear(&mut installer, Message::Complete);
     assert!(matches!(
-        click(&mut installer, Control::Restart),
-        Some(Request::Restart)
+        click(&mut installer, Control::Shutdown),
+        Some(Request::Shutdown)
     ));
 }
 
@@ -279,7 +279,7 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
         for (left, words) in [
             (Left::Unchanged, UI.ins_unchanged),
             (Left::Incomplete, UI.ins_incomplete),
-            (Left::Unclear, UI.ins_may_start),
+            (Left::Unclear, UI.ins_unclear),
         ] {
             let mut installer = working();
             act(&mut installer, Control::Stop);
@@ -293,17 +293,18 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
                 all.contains(UI.ins_no_files),
                 left == Left::Incomplete && why != Failure::Changed
             );
-            for each in [
-                UI.ins_unchanged,
-                UI.ins_incomplete,
-                UI.ins_unclear,
-                UI.ins_may_start,
-            ] {
+            for each in [UI.ins_unchanged, UI.ins_incomplete, UI.ins_unclear] {
                 assert_eq!(all.contains(each), each == words, "{all}");
             }
             assert_eq!(all.contains(UI.ins_try_again), left != Left::Unclear);
-            // The right to write is given once in a start.
-            assert_eq!(controls(&installer), [Control::Restart]);
+            // The right to write is given once in a start. What may be complete must not
+            // start with the installation drive in.
+            let end = if left == Left::Unclear {
+                Control::Shutdown
+            } else {
+                Control::Restart
+            };
+            assert_eq!(controls(&installer), [end]);
         }
     }
 }
@@ -568,6 +569,10 @@ fn every_screen() -> Vec<Installer> {
     hear(&mut complete, Message::Complete);
     complete.restart_refused();
     all.push(complete);
+    let mut leaving = working();
+    stop(&mut leaving, Failure::Disk, Left::Unclear);
+    act(&mut leaving, Control::Shutdown);
+    all.push(leaving);
     let mut stuck = working();
     stop(&mut stuck, Failure::Disk, Left::Unclear);
     stuck.restart_refused();
@@ -851,7 +856,7 @@ fn an_installer_that_ended_before_the_work_never_leaves_a_page_without_a_way_out
     // It also ends with the consent under way: init answers both.
     let mut crossed = working();
     crossed.refused();
-    assert_eq!(controls(&crossed), [Control::ToPlan]);
+    assert_eq!(controls(&crossed), [Control::ToPlan, Control::Restart]);
     for mut installer in [Installer::new(), looking, planned(), crossed] {
         // Only init knows it.
         hear(&mut installer, Message::Refused);
@@ -885,7 +890,7 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
     };
     // No answer names a drive, so there is no way to other work before the end.
     let mut installer = silent();
-    assert_eq!(controls(&installer), [Control::Restart]);
+    assert_eq!(controls(&installer), [Control::Shutdown]);
     work(&mut installer, Stage::Write, 1, 9);
     assert!(matches!(installer.screen(), Screen::Working(_)));
     assert!(installer.has(Control::Stop));
@@ -899,7 +904,7 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
     let mut installer = silent();
     installer.refused();
     assert!(texts(&installer).join(" ").contains(UI.ins_unchanged));
-    assert_eq!(controls(&installer), [Control::ToPlan]);
+    assert_eq!(controls(&installer), [Control::ToPlan, Control::Restart]);
 
     // During the work a part may take long. Every report starts the time again.
     let mut installer = working();
@@ -911,7 +916,7 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
         }
     }
     installer.tick((10 + 4 * 200 + 120) * SECOND);
-    assert_eq!(controls(&installer), [Control::Restart]);
+    assert_eq!(controls(&installer), [Control::Shutdown]);
     // The right was given, so nobody can say any more that it was not.
     installer.refused();
     assert!(texts(&installer).join(" ").contains(UI.ins_unclear));
@@ -942,7 +947,7 @@ fn a_service_that_does_not_stop_does_not_keep_the_screen() {
         work(&mut installer, Stage::Write, second, 9999);
         installer.tick(start + second * SECOND);
     }
-    assert_eq!(controls(&installer), [Control::Restart]);
+    assert_eq!(controls(&installer), [Control::Shutdown]);
     // The next report shows the work again, and it can be stopped again.
     installer.restart_refused();
     work(&mut installer, Stage::Write, 500, 9999);
@@ -1008,22 +1013,39 @@ fn progress_alone_does_not_ask_for_a_new_frame_at_once() {
 }
 
 #[test]
-fn a_restart_is_offered_only_when_the_work_has_ended() {
-    let mut ended = working();
-    stop(&mut ended, Failure::Disk, Left::Unclear);
-    assert!(texts(&ended).join(" ").contains(UI.ins_may_start));
-    assert!(matches!(
-        act(&mut ended, Control::Restart),
-        Some(Request::Restart)
-    ));
-    ended.restart_refused();
-    assert!(texts(&ended).contains(&UI.ins_no_restart.to_string()));
-    act(&mut ended, Control::Restart);
-    assert!(!texts(&ended).contains(&UI.ins_no_restart.to_string()));
+fn the_end_of_a_copy_offers_only_to_shut_down() {
+    let mut complete = working();
+    hear(&mut complete, Message::Complete);
+    let mut unclear = working();
+    stop(&mut unclear, Failure::Disk, Left::Unclear);
+    assert!(texts(&unclear).join(" ").contains(UI.ins_unclear));
+    for mut ended in [complete, unclear] {
+        let all = |ended: &Installer| texts(ended).join(" ");
+        assert_eq!(controls(&ended), [Control::Shutdown]);
+        assert!(!all(&ended).contains(UI.ins_shutting_down));
+        assert!(matches!(
+            act(&mut ended, Control::Shutdown),
+            Some(Request::Shutdown)
+        ));
+        // This picture stays when the computer cannot turn itself off.
+        assert!(all(&ended).contains(UI.ins_shutting_down));
+        ended.restart_refused();
+        assert!(all(&ended).contains(UI.ins_no_shutdown));
+        assert!(!all(&ended).contains(UI.ins_shutting_down));
+        act(&mut ended, Control::Shutdown);
+        assert!(!all(&ended).contains(UI.ins_no_shutdown));
+        assert_eq!(controls(&ended), [Control::Shutdown]);
+    }
     let mut silent = working();
     silent.tick(99 * SECOND);
     assert!(texts(&silent).join(" ").contains(UI.ins_unclear));
-    assert_eq!(controls(&silent), [Control::Restart]);
+    assert_eq!(controls(&silent), [Control::Shutdown]);
+    act(&mut silent, Control::Shutdown);
+    let last = silent.generation();
+    silent.refused();
+    work(&mut silent, Stage::Write, 1, 9);
+    hear(&mut silent, Message::Complete);
+    assert_eq!(silent.generation(), last);
 }
 
 #[test]
