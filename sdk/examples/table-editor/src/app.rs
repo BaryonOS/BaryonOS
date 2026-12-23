@@ -32,12 +32,13 @@ const ARENA_BYTES: usize = 1024 * 1024;
 #[global_allocator]
 static ALLOCATOR: UserAllocator = UserAllocator::new();
 // shortcut: fixed private BSS arena because this profile has no heap-growth
-// syscall. Always in use: three document buffers (192 KiB) and one table with
-// its results in view (263 KiB). On top of that comes one of these: an export
-// while it grows (at most 384 KiB, a table full of quotes), a second table when
-// a new version of the file is read (263 KiB), or a calculation (248 KiB). So
-// at most 839 KiB. tests/document.rs measures the largest files. Move to
-// heap_grow when the profile has it.
+// syscall. Always in use: three document buffers (192 KiB), the largest table
+// (256 KiB) and its results in view (112 KiB for 16 columns of 83 rows at
+// 1920x1080, the largest surface). On top of these 560 KiB comes one of these: an
+// export while it grows (at most 384 KiB), a second table when a new version of
+// the file is read (256 KiB), or a calculation (240 KiB). So at most 944 KiB; the
+// most that tests/document.rs measures is 816 KiB. Move to heap_grow when the
+// profile has it.
 static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
 
 core::arch::global_asm!(
@@ -243,8 +244,10 @@ pub extern "C" fn table_main() -> ! {
                         Event::Mouse { input, x, y } => {
                             mice += 1;
                             if input.changed.left() && input.buttons.left() {
-                                let view = View::new(&editor, width, height, config.scale);
-                                if let Some(action) = view.hit(x, y) {
+                                // The view frees its results before a choice needs memory.
+                                let action =
+                                    View::new(&editor, width, height, config.scale).hit(x, y);
+                                if let Some(action) = action {
                                     editor.choose(action);
                                 }
                             }

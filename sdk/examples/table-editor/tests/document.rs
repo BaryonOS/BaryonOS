@@ -14,7 +14,7 @@ use nieuw_os_sdk_runtime::{
 use nieuw_os_table_editor::{
     document::{Action, Ask, Document, Notice},
     document_view::{choice, words, View},
-    editor::{Editor, Refusal},
+    editor::{Editor, Refusal, NATIVE_LIMITS},
     render::{self, Frame},
     Error as TableError,
 };
@@ -856,12 +856,21 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
         let (used, peak) = (usage.engine_used, usage.high_water_engine);
         println!("{name}: {used} used, {} never used", usage.capacity - peak);
         assert_eq!(usage.failed_allocations, 0);
+        // The largest export while it grows from 128 to 256 KiB, at any moment.
+        let export = 3 * NATIVE_LIMITS.output_bytes;
+        assert!(used + export <= usage.capacity, "{name}: {used}");
     };
-    for (rows, long) in [(256, true), (256, false), (192, false)] {
+    // The app window of the native run, and the most the surface protocol allows.
+    const LARGEST: (u32, u32) = (1920, 1080);
+    for ((rows, long), size) in [(256, true), (256, false), (192, false)]
+        .into_iter()
+        .flat_map(|file| [(file, SIZE), (file, LARGEST)])
+    {
+        println!("{rows} rows, {long}, {size:?}");
         let content = chain(rows, long);
         let (host, _) = granted(&content, true);
         with(Heap::Native, || {
-            let draw = |sheets: &Sheets| drop(View::new(sheets, 320, 484, 1));
+            let draw = |sheets: &Sheets| drop(View::new(sheets, size.0, size.1, 1));
             let mut memory = vec![0; 3 * MAX_LENGTH];
             let (draft, rest) = memory.split_at_mut(MAX_LENGTH);
             let (original, staging) = rest.split_at_mut(MAX_LENGTH);
@@ -951,6 +960,45 @@ fn the_largest_files_fit_in_the_memory_of_the_native_app() {
         assert_eq!(sheets.notice(), Some(Notice::TooLarge));
         assert_eq!(sheets.cells().table().cell(15, 15), Some(&*quotes));
         step("quotes");
+    });
+    // The most cells with a result in the largest window, all of them quotes, so
+    // that the results and the largest export are there together.
+    println!("quotes as formulas, {LARGEST:?}");
+    let (host, _) = granted(format!("{}\n", ",".repeat(15)).repeat(88).as_bytes(), true);
+    with(Heap::Native, || {
+        let mut memory = vec![0; 3 * MAX_LENGTH];
+        let (draft, rest) = memory.split_at_mut(MAX_LENGTH);
+        let (original, staging) = rest.split_at_mut(MAX_LENGTH);
+        let buffers = Buffers {
+            draft,
+            original,
+            staging,
+        };
+        let mut sheets = Document::new(APP, buffers);
+        sheets.connect(channel(&host)).unwrap();
+        sheets.open(FILE, 1, true);
+        let shift = KeyboardModifiers {
+            left_shift: true,
+            ..KeyboardModifiers::default()
+        };
+        for _ in 1..88 {
+            keys(&mut sheets, &[Down, Home]);
+            for _ in 0..16 {
+                keys(&mut sheets, &[Equal]);
+                for _ in 0..46 {
+                    press(&mut sheets, Quote, shift);
+                }
+                keys(&mut sheets, &[Enter, Right]);
+            }
+        }
+        assert_eq!(sheets.cells().refusal(), None);
+        drop(View::new(&sheets, LARGEST.0, LARGEST.1, 1));
+        step("draw");
+        start_save(&mut sheets);
+        assert_eq!(sheets.notice(), Some(Notice::TooLarge));
+        step("save");
+        drop(View::new(&sheets, LARGEST.0, LARGEST.1, 1));
+        step("draw again");
     });
 }
 
