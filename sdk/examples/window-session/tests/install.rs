@@ -1,6 +1,6 @@
 //! What a person can do on the installer screens, and what stands there.
 use install_plan::{execute_allowed, wire::Place, Classification, DiskEntry, DiskIdentity};
-use nieuw_os_graphics::{theme, Canvas, Font, Rect, Size, Weight};
+use nieuw_os_graphics::{text::labels::UI, theme, Canvas, Font, Rect, Size, Weight};
 use nieuw_os_sdk_runtime::clock::MONOTONIC_HZ as SECOND;
 use nieuw_os_window_session::install::{
     render::{fits, view, Kind},
@@ -252,15 +252,15 @@ fn the_start_button_names_the_drive() {
     act(&mut installer, Control::Drive(1));
     let all = texts(&installer);
     assert!(
-        all.contains(&"Install on Internal drive 2".to_string()),
+        all.contains(&format!("{} Internal drive 2", UI.ins_install_on)),
         "{all:?}"
     );
     assert!(
         all.contains(&"Internal drive 2, 1 TB".to_string()),
         "{all:?}"
     );
-    assert!(all.contains(&text::NOTHING_WRITTEN.to_string()));
-    assert!(all.contains(&text::READ_FIRST.to_string()));
+    assert!(all.contains(&UI.ins_nothing_written.to_string()));
+    assert!(all.contains(&UI.ins_read_first.to_string()));
 }
 
 const FAILURES: [Failure; 6] = [
@@ -276,9 +276,9 @@ const FAILURES: [Failure; 6] = [
 fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
     for why in FAILURES {
         for (left, words) in [
-            (Left::Unchanged, text::UNCHANGED),
-            (Left::Incomplete, text::INCOMPLETE),
-            (Left::Unclear, text::UNCLEAR),
+            (Left::Unchanged, UI.ins_unchanged),
+            (Left::Incomplete, UI.ins_incomplete),
+            (Left::Unclear, UI.ins_unclear),
         ] {
             let mut installer = working();
             act(&mut installer, Control::Stop);
@@ -289,10 +289,10 @@ fn after_a_stop_the_screen_says_what_is_true_of_the_drive() {
                 "{all}"
             );
             assert_eq!(
-                all.contains(text::NO_FILES),
+                all.contains(UI.ins_no_files),
                 left == Left::Incomplete && why != Failure::Changed
             );
-            for each in [text::UNCHANGED, text::INCOMPLETE, text::UNCLEAR] {
+            for each in [UI.ins_unchanged, UI.ins_incomplete, UI.ins_unclear] {
                 assert_eq!(all.contains(each), each == words, "{all}");
             }
             // The old consent is gone: the plan starts again without a drive.
@@ -327,7 +327,7 @@ fn stop_is_asked_once_and_not_during_the_last_writes() {
     assert!(act(&mut installer, Control::Stop).is_none());
     // It ends only when the writer says so.
     assert!(matches!(installer.screen(), Screen::Working(_)));
-    assert!(texts(&installer).contains(&text::STOPPING.to_string()));
+    assert!(texts(&installer).contains(&UI.ins_stopping.to_string()));
 }
 
 #[test]
@@ -479,7 +479,7 @@ fn a_change_of_the_drive_voids_the_choice() {
         assert!(!installer.has(Control::Install), "{now:?}");
         assert!(act(&mut installer, Control::Install).is_none());
         assert_ne!(installer.focus(), Some(Control::Install));
-        assert!(texts(&installer).join(" ").contains("changed or is gone"));
+        assert!(texts(&installer).join(" ").contains(UI.ins_lost));
     }
     // The same drive at another place in the list stays chosen.
     let mut installer = installer(&[blank()]);
@@ -766,7 +766,7 @@ fn the_bar_and_the_parts_show_how_far_the_work_is() {
             told.push(text.to_string());
         }
     });
-    assert_eq!(told, ["Done", "Done", "Now", "Still to come"]);
+    assert_eq!(told, [UI.ins_done, UI.ins_done, UI.ins_now, UI.ins_to_come]);
 }
 
 #[test]
@@ -799,7 +799,7 @@ fn only_a_refusal_before_the_first_answer_says_that_nothing_was_written() {
     let mut installer = working();
     installer.refused();
     let all = texts(&installer).join(" ");
-    assert!(all.contains(text::reason(Reason::Refused).0) && all.contains(text::UNCHANGED));
+    assert!(all.contains(text::reason(Reason::Refused).0) && all.contains(UI.ins_unchanged));
 
     // The service cannot say it, and after its first answer nobody can.
     let mut installer = working();
@@ -819,7 +819,7 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
         assert!(matches!(installer.screen(), Screen::Working(_)));
         installer.tick(7 * SECOND);
         let all = texts(&installer).join(" ");
-        assert!(all.contains(text::UNCLEAR) && !all.contains(text::UNCHANGED));
+        assert!(all.contains(UI.ins_unclear) && !all.contains(UI.ins_unchanged));
         installer
     };
     let mut installer = silent();
@@ -832,7 +832,7 @@ fn silence_is_not_certain_and_a_late_answer_is_still_shown() {
 
     let mut installer = silent();
     stop(&mut installer, Failure::NotBlank, Left::Unchanged);
-    assert!(texts(&installer).join(" ").contains(text::UNCHANGED));
+    assert!(texts(&installer).join(" ").contains(UI.ins_unchanged));
 
     // With an answer, silence ends nothing: a part may take long.
     let mut installer = working();

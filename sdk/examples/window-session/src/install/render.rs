@@ -3,6 +3,7 @@ use super::{
     text::{self, Amount, Line},
     Control, Failure, Installer, Left, Progress, Reason, Screen, STAGES,
 };
+use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_graphics::{
     theme::{self, Palette},
     tokens::{component::button_large as button, SPACE_2, SPACE_3, SPACE_4, SPACE_6},
@@ -203,7 +204,7 @@ impl View<'_> {
             Screen::Plan => self.plan(&mut c),
             Screen::Where => self.place(&mut c),
             Screen::Working(Progress { stage, done, total }) => {
-                c.title(text::INSTALLING);
+                c.title(UI.ins_installing);
                 if total > 0 {
                     c.put(Kind::Progress { done, total }, BAR * s, text::part(stage));
                     c.gap(SPACE_2);
@@ -217,12 +218,12 @@ impl View<'_> {
                 }
                 c.gap(SPACE_3);
                 if self.installer.stopping() {
-                    c.text(false, true, text::STOPPING);
+                    c.text(false, true, UI.ins_stopping);
                 } else {
-                    c.text(false, false, text::LEAVE_ON);
+                    c.text(false, false, UI.ins_leave_on);
                     if self.installer.has(Control::Stop) {
                         c.gap(SPACE_4);
-                        c.buttons(&[(Control::Stop, false, text::STOP)]);
+                        c.buttons(&[(Control::Stop, false, UI.ins_stop)]);
                     }
                 }
             }
@@ -232,45 +233,45 @@ impl View<'_> {
                 c.text(false, true, what);
                 c.gap(SPACE_2);
                 let now = match left {
-                    Left::Unchanged => text::UNCHANGED,
-                    Left::Incomplete => text::INCOMPLETE,
-                    Left::Unclear => text::UNCLEAR,
+                    Left::Unchanged => UI.ins_unchanged,
+                    Left::Incomplete => UI.ins_incomplete,
+                    Left::Unclear => UI.ins_unclear,
                 };
                 c.text(true, true, now);
                 // The whole drive was read before the first write. Another drive was not.
                 if left == Left::Incomplete && reason != Reason::Writer(Failure::Changed) {
-                    c.text(false, true, text::NO_FILES);
+                    c.text(false, true, UI.ins_no_files);
                 }
                 c.gap(SPACE_6);
-                c.buttons(&[(Control::ToPlan, true, text::TO_PLAN)]);
+                c.buttons(&[(Control::ToPlan, true, UI.ins_to_plan)]);
             }
             Screen::Complete => {
-                c.title(text::COMPLETE);
-                c.text(false, true, text::TAKE_OUT);
+                c.title(UI.ins_complete);
+                c.text(false, true, UI.ins_take_out);
                 c.gap(SPACE_6);
-                c.buttons(&[(Control::Restart, true, text::RESTART)]);
+                c.buttons(&[(Control::Restart, true, UI.restart)]);
             }
         }
         c.y
     }
     fn plan(&self, c: &mut Column<'_>) {
-        c.title(text::PLAN);
-        c.text(false, false, text::NOTHING_WRITTEN);
+        c.title(UI.ins_plan);
+        c.text(false, false, UI.ins_nothing_written);
         c.gap(SPACE_6);
-        c.text(true, false, text::PLACE);
+        c.text(true, false, UI.ins_place);
         let chosen = self.installer.chosen().map(|(index, _)| index);
         match chosen {
             Some(index) => c.text(false, false, self.drive_name(index, true).as_str()),
-            None if self.installer.lost() => c.text(false, true, text::LOST),
-            None => c.text(false, false, text::NO_PLACE),
+            None if self.installer.lost() => c.text(false, true, UI.ins_lost),
+            None => c.text(false, false, UI.ins_no_place),
         }
         c.gap(SPACE_3);
         let Some(index) = chosen else {
-            return c.buttons(&[(Control::ChooseDrive, true, text::CHOOSE)]);
+            return c.buttons(&[(Control::ChooseDrive, true, UI.conflict_choose)]);
         };
-        c.buttons(&[(Control::ChooseDrive, false, text::CHANGE)]);
+        c.buttons(&[(Control::ChooseDrive, false, UI.ins_change)]);
         c.gap(SPACE_6);
-        c.text(false, false, text::READ_FIRST);
+        c.text(false, false, UI.ins_read_first);
         c.gap(SPACE_3);
         // The act and the drive stand on the button itself.
         let name = self.drive_name(index, false);
@@ -279,13 +280,13 @@ impl View<'_> {
     }
     fn place(&self, c: &mut Column<'_>) {
         let s = self.scale;
-        c.title(text::WHERE);
+        c.title(UI.ins_where);
         if !self.installer.looked() {
-            c.text(false, true, text::LOOKING);
+            c.text(false, true, UI.ins_looking);
         } else if self.installer.drives().next().is_none() {
-            c.text(false, true, text::NO_DRIVES);
+            c.text(false, true, UI.ins_no_drives);
         } else {
-            c.text(false, false, text::NOTHING_WRITTEN);
+            c.text(false, false, UI.ins_nothing_written);
         }
         c.gap(SPACE_2);
         let chosen = self.installer.chosen().map(|(index, _)| index);
@@ -311,16 +312,16 @@ impl View<'_> {
                 Some(why) => inside.text(false, false, text::why(why).as_str()),
                 None => {
                     let what = if self.installer.interrupted(index) {
-                        text::INTERRUPTED
+                        UI.ins_interrupted
                     } else {
-                        text::EMPTY
+                        UI.ins_empty
                     };
                     inside.text(false, false, what);
                     inside.gap(SPACE_2);
                     let label = if chosen == Some(index) {
-                        text::CHOSEN
+                        UI.ins_chosen
                     } else {
-                        text::USE
+                        UI.ins_use
                     };
                     inside.buttons(&[(Control::Drive(index), false, label)]);
                 }
@@ -331,10 +332,10 @@ impl View<'_> {
         c.gap(SPACE_2);
         // The model decides which of these are there.
         let all = [
-            (Control::Earlier, false, text::EARLIER),
-            (Control::Later, false, text::LATER),
-            (Control::Look, false, text::LOOK),
-            (Control::Back, false, text::BACK),
+            (Control::Earlier, false, UI.ins_earlier),
+            (Control::Later, false, UI.ins_later),
+            (Control::Look, false, UI.ins_look),
+            (Control::Back, false, UI.editor_back),
         ];
         let mut now = [all[2]; 4];
         let mut count = 0;
@@ -451,7 +452,7 @@ impl View<'_> {
         out(Node {
             id: 1,
             role: Role::Window,
-            label: text::PLAN,
+            label: UI.ins_plan,
             bounds: Bounds {
                 x: 0,
                 y: 0,
