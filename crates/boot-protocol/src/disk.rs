@@ -70,7 +70,7 @@ pub fn pci_slot(path: &[u8]) -> Option<u8> {
     }
 }
 
-/// The record; the state byte is the position in this list.
+/// The record; the state byte is 0, 1, 3 and 2 in the order of this list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Disk {
     /// The store is not in a partition: a separate drive for each purpose. The
@@ -85,28 +85,53 @@ pub enum Disk {
         sectors: u64,
         slot: u8,
     },
+    /// The system starts from an installation medium: a store of the type for
+    /// media, and no data partition. `firmware` is the partition that the loader
+    /// was read from. There is no volume in this start.
+    Installer {
+        store: Range,
+        firmware: Range,
+        sectors: u64,
+        slot: u8,
+    },
     /// The ranges, or the absence of partitions, cannot be trusted.
     Rejected,
+}
+
+/// Both ranges lie between the partition tables, are large enough and share nothing.
+fn fit(store: Range, other: Range, minimum: u64, sectors: u64) -> bool {
+    let usable = sectors.saturating_sub(BACKUP_SECTORS);
+    let inside = |range: Range, minimum: u64| {
+        range.first >= FIRST_SECTOR
+            && range.count >= minimum
+            && range.end().is_some_and(|end| end <= usable)
+    };
+    inside(store, MIN_STORE_SECTORS) && inside(other, minimum) && !store.overlaps(other)
 }
 
 impl Disk {
     /// The record for these ranges: `Captured` only when every check passes.
     pub fn new(store: Range, data: Range, sectors: u64, slot: u8) -> Self {
-        let usable = sectors.saturating_sub(BACKUP_SECTORS);
-        let inside = |range: Range, minimum: u64| {
-            range.first >= FIRST_SECTOR
-                && range.count >= minimum
-                && range.end().is_some_and(|end| end <= usable)
-        };
-        if !inside(store, MIN_STORE_SECTORS)
-            || !inside(data, MIN_DATA_SECTORS)
-            || store.overlaps(data)
-        {
+        if !fit(store, data, MIN_DATA_SECTORS, sectors) {
             return Self::Rejected;
         }
         Self::Captured {
             store,
             data,
+            sectors,
+            slot,
+        }
+    }
+
+    /// The record of a start from an installation medium. The place of the kernel's
+    /// disk belongs to the disk that is installed to, so a medium there is refused.
+    pub fn installer(store: Range, firmware: Range, sectors: u64, slot: u8) -> Self {
+        if slot == KERNEL_SLOT || !fit(store, firmware, 1, sectors) {
+            return Self::Rejected;
+        }
+        Self::Installer {
+            store,
+            firmware,
             sectors,
             slot,
         }
@@ -144,6 +169,22 @@ impl Disk {
                 [store.first, store.count, data.first, data.count, sectors],
             ),
             Self::Rejected => (2, 0, [0; 5]),
+            Self::Installer {
+                store,
+                firmware,
+                sectors,
+                slot,
+            } => (
+                3,
+                slot,
+                [
+                    store.first,
+                    store.count,
+                    firmware.first,
+                    firmware.count,
+                    sectors,
+                ],
+            ),
         };
         let mut b = [0; DISK_SIZE];
         b[..8].copy_from_slice(&MAGIC);
@@ -167,7 +208,12 @@ impl Disk {
             first: word(at),
             count: word(at + 8),
         };
-        let disk = Self::new(range(16), range(32), word(48), b[13]);
+        let read = if b[12] == 3 {
+            Self::installer
+        } else {
+            Self::new
+        };
+        let disk = read(range(16), range(32), word(48), b[13]);
         if disk.to_bytes() == *b {
             disk
         } else {

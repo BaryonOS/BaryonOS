@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "9db2e7afe42ed50913ec2bf6b8d4c9eff029132c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/network-reasons",
+  "task": "Network (#529): the page Network and internet names the reason when there is no connection, and shows the address, the gateway, the name server and the time that the address stays valid",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel tells the display why there is no connection: the service starts or stays off, there is no adapter, the cable is out, or no address has come yet. In a virtual machine the display follows the cable out and in, a missing adapter and a service that stays off. A router that does not answer is not yet a reason of its own; no criterion is complete because of this change."
+}
