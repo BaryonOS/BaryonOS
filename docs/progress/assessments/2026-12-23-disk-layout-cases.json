@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "e994d3d81a5b726165547c10f8d4e29b97c30ef6",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/disk-layout-cases",
+  "task": "Native cases for a system on one partitioned disk",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Test tools only: seventeen native cases for the signed desktop on one partitioned disk, beside other disks and with a wrong partition table. No product code, criterion or acceptance requirement changes."
+}

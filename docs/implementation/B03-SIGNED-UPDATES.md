@@ -204,6 +204,10 @@ compared byte for byte afterwards, and the write counter of QEMU is read during 
 which also shows a write that was undone. A later installer run names its one target; the
 other disks keep this check.
 
+`tools/run_disk_layouts.py` starts the signed desktop from one partitioned disk (#1623): alone, beside
+an empty disk or a copy, on another place, and with a wrong partition table. Each start saves a note.
+Only the volume of the right disk may change; a refused layout gives its own reason and changes no byte.
+
 `tools/install_disk.py` holds the layout of #1623: firmware volume, update store and data
 volume with their fixed types, in this order, with both partition tables. `check` refuses
 every deviation, and `write` makes the same disk without an installer. Neither tool takes a
