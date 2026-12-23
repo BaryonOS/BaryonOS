@@ -1,0 +1,331 @@
+//! Opening a closed or stopped app again, on the side of the compositor.
+use nieuw_os_graphics::{text::labels::UI, Rect};
+use nieuw_os_surface_protocol::RESIZE_EPOCH;
+use nieuw_os_window_session::{
+    scene::{Damage, Scene, MAX_PIXELS},
+    shell::{Command, Page},
+};
+use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
+
+const OLD: u32 = 0x11_2233;
+const EPOCH: u64 = 90;
+
+struct Desk {
+    scene: Scene,
+    damage: Damage,
+    backing: Vec<u32>,
+}
+impl Desk {
+    fn new(scale: u32) -> Self {
+        let (width, height) = if scale == 1 {
+            (1280, 720)
+        } else {
+            (1600, 1000)
+        };
+        Self {
+            scene: Scene::new(width, height, scale, [17, 29]).unwrap(),
+            damage: Damage::new(width, height).unwrap(),
+            backing: vec![OLD; MAX_PIXELS],
+        }
+    }
+    fn press(&mut self, key: PhysicalKey) -> Command {
+        let scene = &mut self.scene;
+        let event = KeyboardEvent {
+            key,
+            action: KeyAction::Press,
+            modifiers: KeyboardModifiers::default(),
+        };
+        let command = scene
+            .shell
+            .key(event, scene.width, scene.height, scene.scale)
+            .command;
+        scene.shell.key(
+            KeyboardEvent {
+                action: KeyAction::Release,
+                ..event
+            },
+            scene.width,
+            scene.height,
+            scene.scale,
+        );
+        command
+    }
+    fn choose_in_menu(&mut self, index: usize) -> Command {
+        self.scene.shell.open(Page::Launcher);
+        for _ in 0..index {
+            self.press(PhysicalKey::Down);
+        }
+        self.press(PhysicalKey::Enter)
+    }
+    fn close(&mut self, index: usize) {
+        self.scene.close_leaf(index, &mut self.damage).unwrap();
+    }
+    fn stop(&mut self, index: usize) {
+        self.scene.retire_leaf(index, &mut self.damage).unwrap();
+        self.scene.app_stopped(index);
+    }
+    fn request(&mut self) -> Option<[u8; 2]> {
+        self.scene.compact(&mut self.backing);
+        self.scene.take_open_request(&mut self.damage)
+    }
+    fn reopen(&mut self, index: usize, epoch: u64) -> bool {
+        self.scene
+            .reopen(index, epoch, &mut self.backing, &mut self.damage)
+            .is_ok()
+    }
+    fn picture(&self) -> Vec<u32> {
+        let (width, height) = (self.scene.width, self.scene.height);
+        let mut screen = vec![0; (width * height) as usize];
+        self.scene
+            .render_reference(Rect::new(0, 0, width, height), &mut screen, &self.backing)
+            .unwrap();
+        screen
+    }
+}
+
+#[test]
+fn a_closed_app_opens_from_the_menu_and_can_close_again() {
+    for scale in [1, 2] {
+        for index in 0..2 {
+            let mut desk = Desk::new(scale);
+            let place = desk.scene.windows[index].body;
+            for turn in 0..3 {
+                desk.close(index);
+                assert_eq!(desk.choose_in_menu(index), Command::Open(index));
+                desk.scene.ask_open(index);
+                assert_eq!(desk.request(), Some([22, index as u8]));
+                assert_eq!(desk.request(), None);
+                assert!(desk.scene.shell.closed[index]);
+                // Asking again while it starts does nothing.
+                desk.scene.ask_open(index);
+                assert_eq!(desk.request(), None);
+                assert!(desk.reopen(index, EPOCH + turn));
+                assert!(!desk.scene.shell.closed[index] && !desk.scene.is_retired(index));
+                assert_eq!(desk.scene.shell.page(), Page::Desktop);
+                assert_eq!(desk.scene.focused, index);
+                assert!(desk.scene.focused_visible());
+                assert_eq!(desk.scene.windows[index].body, place);
+                assert_eq!(desk.scene.windows[index].geometry.epoch, EPOCH + turn);
+            }
+        }
+    }
+}
+
+#[test]
+fn nothing_of_the_earlier_picture_shows() {
+    let mut desk = Desk::new(1);
+    desk.close(1);
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    assert!(desk.reopen(1, EPOCH));
+    let window = desk.scene.windows[1];
+    let area = (window.body.width * window.body.height) as usize;
+    let pixels = &desk.backing[window.offset..window.offset + area];
+    assert!(pixels.iter().all(|pixel| *pixel != OLD));
+    // The other app keeps its own.
+    let peer = desk.scene.windows[0];
+    assert_eq!(desk.backing[peer.offset], OLD);
+}
+
+#[test]
+fn an_epoch_that_was_used_before_is_refused() {
+    let mut desk = Desk::new(1);
+    desk.close(1);
+    for epoch in [0, 28, 29, 29 + RESIZE_EPOCH, 5 + 7 * RESIZE_EPOCH] {
+        desk.scene.ask_open(1);
+        desk.request();
+        assert!(!desk.reopen(1, epoch), "{epoch}");
+    }
+    assert!(desk.scene.shell.closed[1]);
+    assert!(desk.reopen(1, 30));
+    // Without a request nothing starts.
+    assert!(!desk.reopen(0, EPOCH));
+}
+
+#[test]
+fn a_stopped_app_offers_to_open_again_by_pointer_and_by_key() {
+    for scale in [1, 2] {
+        for by_key in [false, true] {
+            let mut desk = Desk::new(scale);
+            desk.stop(1);
+            desk.scene.select(1).unwrap();
+            let body = desk.scene.windows[1].body;
+            if by_key {
+                desk.scene.stopped_key(KeyboardEvent {
+                    key: PhysicalKey::Enter,
+                    action: KeyAction::Press,
+                    modifiers: KeyboardModifiers::default(),
+                });
+            } else {
+                let at = |x: u32, y: u32| (body.x as u32 + x * scale, body.y as u32 + y * scale);
+                let (x, y) = at(24, 30);
+                assert_eq!(desk.scene.mouse(x, y, true, true), Ok(None));
+                assert_eq!(desk.request(), None);
+                let (x, y) = at(24, 100);
+                assert_eq!(desk.scene.mouse(x, y, true, true), Ok(None));
+            }
+            let before = desk.picture();
+            assert_eq!(desk.request(), Some([22, 1]));
+            assert_ne!(desk.picture(), before);
+            assert!(desk.reopen(1, EPOCH));
+            assert!(desk.scene.focused_visible());
+        }
+    }
+}
+
+#[test]
+fn a_screen_reader_finds_the_button_and_the_reason() {
+    use nieuw_os_window_session::scene::sem1;
+    let mut desk = Desk::new(1);
+    let find = |desk: &Desk, id: u32| {
+        let mut nodes = [ui_core::semantics::Node::default(); sem1::MAX_SHELL_NODES];
+        let count = desk.scene.sem1_nodes(&mut nodes).unwrap();
+        let node = nodes[..count].iter().find(|node| node.id == id);
+        node.map(|node| (node.label.to_string(), node.description.map(str::to_string)))
+    };
+    assert_eq!(find(&desk, sem1::OPEN_AGAIN + 1), None);
+    desk.stop(1);
+    let (label, _) = find(&desk, sem1::OPEN_AGAIN + 1).unwrap();
+    assert_eq!(label, UI.app_open_again);
+    let (_, reason) = find(&desk, sem1::FRAME + 1).unwrap();
+    assert_eq!(reason.as_deref(), Some(UI.app_stopped));
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    assert_eq!(find(&desk, sem1::OPEN_AGAIN + 1), None);
+}
+
+#[test]
+fn an_app_that_still_runs_is_never_started_twice() {
+    let mut desk = Desk::new(1);
+    desk.scene.ask_open(0);
+    assert_eq!(desk.request(), None);
+    // The compositor refused its picture, but init did not report an end.
+    desk.scene.retire_leaf(0, &mut desk.damage).unwrap();
+    desk.scene.ask_open(0);
+    assert_eq!(desk.request(), None);
+    desk.scene.ask_open(9);
+    assert_eq!(desk.request(), None);
+}
+
+#[test]
+fn a_lock_wins_and_the_window_waits_behind_it() {
+    let mut desk = Desk::new(1);
+    desk.close(1);
+    desk.scene.ask_open(1);
+    desk.scene.shell.lock();
+    assert_eq!(desk.request(), None);
+    // The lock came after the request: init may have started the app already.
+    let mut desk = Desk::new(1);
+    desk.close(1);
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    desk.scene.shell.lock();
+    assert!(desk.reopen(1, EPOCH));
+    assert_eq!(desk.scene.shell.page(), Page::Lock);
+    // Its first picture counts for the next sign-in, as after a start.
+    for _ in 0..3 {
+        desk.press(PhysicalKey::Enter);
+    }
+    assert!(!desk.scene.finish_unlock(false, [Some(1), None]));
+    assert!(desk.scene.finish_unlock(false, [Some(1), Some(1)]));
+}
+
+#[test]
+fn a_refusal_says_why_and_can_be_repeated() {
+    let mut desk = Desk::new(1);
+    desk.close(1);
+    for (outcome, text) in [(1, UI.app_not_started), (2, UI.app_too_often)] {
+        assert_eq!(desk.choose_in_menu(1), Command::Open(1));
+        desk.scene.ask_open(1);
+        assert_eq!(desk.request(), Some([22, 1]));
+        assert_eq!(desk.scene.shell.notice(), UI.app_starting);
+        desk.scene.open_refused(1, outcome, &mut desk.damage);
+        assert_eq!(desk.scene.shell.notice(), text);
+        assert!(desk.scene.shell.closed[1]);
+        assert_eq!(desk.scene.shell.page(), Page::Launcher);
+    }
+    // An answer without a request changes nothing.
+    desk.scene.open_refused(0, 1, &mut desk.damage);
+    assert!(!desk.scene.is_retired(0));
+}
+
+#[test]
+fn the_room_of_a_closed_window_can_be_taken_by_another() {
+    let mut desk = Desk::new(1);
+    desk.close(1);
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    let mine = desk.scene.windows[1];
+    let peer = desk.scene.windows[0];
+    let area = |b: Rect| (b.width * b.height) as usize;
+    assert!(
+        mine.offset >= peer.offset + area(peer.body)
+            || mine.offset + area(mine.body) <= peer.offset
+    );
+    assert!(mine.offset + area(mine.body) <= MAX_PIXELS);
+}
+
+#[test]
+fn a_page_that_the_person_opened_meanwhile_stays() {
+    let mut desk = Desk::new(1);
+    desk.close(1);
+    desk.scene.ask_open(1);
+    desk.request().unwrap();
+    desk.scene.shell.open(Page::Settings);
+    assert!(desk.reopen(1, EPOCH));
+    assert_eq!(desk.scene.shell.page(), Page::Settings);
+    assert_eq!(desk.scene.focused, 0);
+}
+
+#[test]
+fn every_state_fits_the_smallest_window() {
+    use nieuw_os_graphics::{Font, Size, Weight};
+    for scale in [1, 2] {
+        let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
+        let small = Font::new(Size::Small, Weight::Regular, scale == 2);
+        let room = (nieuw_os_window_session::window_size::MIN.0 - 32) * scale;
+        for text in [UI.app_stopped, UI.app_starting, UI.app_not_started] {
+            assert!(bold.measure(text) <= room, "{text}");
+        }
+        for text in [UI.app_too_often, UI.app_no_room] {
+            assert!(bold.measure(text) <= room, "{text} {}", bold.measure(text));
+        }
+        assert!(small.measure(UI.app_loss) <= room);
+    }
+}
+
+#[test]
+fn a_window_comes_back_with_the_size_it_had() {
+    use nieuw_os_window_session::window_size::MIN;
+    let mut desk = Desk::new(1);
+    let start = desk.scene.windows[0].body;
+    let half = {
+        let button = desk.scene.maximize_button(0);
+        let (x, y) = (button.x as u32 + 4, button.y as u32 + 4);
+        desk.scene.mouse(x, y, true, true).unwrap();
+        desk.scene.mouse(x, y, false, false).unwrap();
+        desk.scene.coming_body(0)
+    };
+    assert_ne!(half, start);
+    assert!(half.width > MIN.0);
+    let request = desk.scene.take_size_request(|_| true).unwrap();
+    assert_eq!(request[1], 0);
+    let geometry = desk.scene.bind_size(0, 17 + RESIZE_EPOCH).unwrap();
+    assert_eq!(u32::from(geometry.assigned.width), half.width);
+    desk.scene.finish_size(0, &mut desk.damage);
+    assert_eq!(desk.scene.windows[0].body, half);
+
+    desk.close(0);
+    desk.scene.ask_open(0);
+    assert_eq!(desk.request(), Some([22, 0]));
+    // The app starts at its first size. Its last one follows by the usual route.
+    assert!(desk.reopen(0, EPOCH));
+    let body = desk.scene.windows[0].body;
+    assert_eq!((body.width, body.height), (start.width, start.height));
+    assert_eq!(desk.scene.coming_body(0), half);
+    assert_eq!(desk.scene.take_size_request(|_| false), None);
+    assert!(desk.scene.take_size_request(|_| true).is_some());
+    desk.scene.bind_size(0, EPOCH + RESIZE_EPOCH).unwrap();
+    desk.scene.finish_size(0, &mut desk.damage);
+    assert_eq!(desk.scene.windows[0].body, half);
+}

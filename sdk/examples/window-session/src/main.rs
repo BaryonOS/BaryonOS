@@ -20,7 +20,9 @@ use nieuw_os_sdk_runtime::{native, Outgoing, SendEndpoint};
 use nieuw_os_settings_volume_example::proto;
 use nieuw_os_surface_protocol::{self as sur, Action};
 use nieuw_os_window_session::{
-    app_exit::{CloseRequests, Delivery, APP_CLOSE_REQUEST, SESSION_OPEN, STOP_REFUSED},
+    app_exit::{
+        CloseRequests, Delivery, APP_CLOSE_REQUEST, OPEN_ANSWER, SESSION_OPEN, STOP_REFUSED,
+    },
     apps::MAX_APPS,
     boot::{AppEnd, Bootstrap, CONTROL},
     clipboard::{
@@ -478,6 +480,7 @@ fn run() -> ! {
                     scene
                         .retire_leaf(index, &mut damage)
                         .unwrap_or_else(|_| fail(40));
+                    scene.app_stopped(index);
                     record_retirement(index, boot.app_count);
                 }
             }
@@ -835,6 +838,7 @@ fn run() -> ! {
                     ShellCommand::Activate(index) => {
                         scene.select(index).unwrap_or_else(|_| fail(17));
                     }
+                    ShellCommand::Open(index) => scene.ask_open(index),
                     ShellCommand::Type(key, shift) => {
                         scene.type_into_front(key, shift, queues);
                     }
@@ -883,6 +887,8 @@ fn run() -> ! {
                                 queues[scene.focused]
                                     .push(event)
                                     .unwrap_or_else(|_| fail(19));
+                            } else {
+                                scene.stopped_key(key);
                             }
                         }
                         Event::Cancel(reason) => {
@@ -1294,6 +1300,10 @@ fn run() -> ! {
                     damage.mark(Rect::new(0, 0, geometry.width, geometry.height));
                     continue;
                 }
+                if let &[OPEN_ANSWER, slot, outcome @ (1 | 2)] = message.payload() {
+                    scene.open_refused(usize::from(slot), outcome, &mut damage);
+                    continue;
+                }
                 if let &[window_size::REFUSED, slot] = message.payload() {
                     scene.refuse_size(usize::from(slot));
                     continue;
@@ -1330,6 +1340,9 @@ fn run() -> ! {
                                 scene,
                                 &mut damage,
                             );
+                        }
+                        if kind != 0 {
+                            scene.app_stopped(index);
                         }
                         continue;
                     }
@@ -1521,6 +1534,10 @@ fn run() -> ! {
         }
         scene.settle_board(app_pointer_capture.is_some(), &mut damage);
         scene.compact(backing);
+        if let Some(request) = scene.take_open_request(&mut damage) {
+            let request = Outgoing::new(CONTROL, &request).unwrap_or_else(|_| fail(18));
+            send(boot.registry, &request);
+        }
         if let Some(request) = scene.take_size_request(|i| {
             surfaces
                 .get(i)
