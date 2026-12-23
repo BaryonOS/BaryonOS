@@ -1,6 +1,6 @@
 # Editing the visitor docs
 
-The topic text is in `topics/` and the homepage in `home.html`. The shared layout, the page introduction and the topic directory metadata are in `layout.html`, `intro.html` and `build_docs.py`. The generator also writes `sitemap.xml`, `robots.txt` and each page's canonical address from the host name in `docs/pages/CNAME`. After an edit, generate and check the committed site output from the repository root:
+The topic text is in `topics/` and the homepage in `home.html`. The shared layout and the page introduction are in `layout.html` and `intro.html`, the order of the topic directory is in `build_docs.py`, and every other visible text, including topic titles and summaries, is in `locales/en.json`. The generator also writes `sitemap.xml`, `robots.txt` and each page's canonical address from the host name in `docs/pages/CNAME`. After an edit, generate and check the committed site output from the repository root:
 
 ```sh
 python3 -B docs/pages-source/build_docs.py
@@ -12,6 +12,29 @@ The publishing branch receives the files under `docs/pages/`. Keep the chapter s
 ## Text
 
 Public text follows the [editorial standard](../EDITORIAL-STANDARD.md): British English, evidence before persuasion and a clear status for every capability claim.
+
+## Languages
+
+English is the source. Dutch, German, French and Spanish are prepared; a further language is one more row in `LANGUAGES` in `build_docs.py`. Translations live in two places:
+
+- `locales/<lang>.json` holds the texts outside the page bodies: `{"format": 1, "locale": "nl", "messages": {"<key>": {"text": "...", "source": "<hash>", "status": "<status>"}}}`. The keys, their context and an optional `max` length come from `locales/en.json`. Placeholders such as `{title}` stay unchanged.
+- `locales/<lang>/` holds the page bodies under the English file names, such as `home.html` and `topics/<slug>.html`. The first line is `<!-- source: <hash> status: <status> -->`. Links inside a translated body keep the English address, such as `/docs/try/`; the generator adds the language when that page exists in it.
+
+The rules are:
+
+- A language appears once its `home.html` is verified. Its pages are served under `/<lang>/`.
+- A page exists in a language only when its body is translated; the Docs index always exists. A missing text falls back to English, and a link to a missing page leads to the English page.
+- `source` is the first eight hexadecimal characters of the SHA-256 of the English text in UTF-8, or of the English fragment file.
+- `status` is `machine-translated`, `ai-verified` or `human-reviewed`. `ai-verified` means that a second, different model assessed the translation independently; for critical text it also covers a back-translation, a comparison with the source and a repeat after each correction. `human-reviewed` is used only when a person has reviewed the text. A text that is only `machine-translated` is not shown.
+- Every locale file starts with `"format": 1`, then `locale` and `messages`; other fields are refused.
+- Critical text names a licence condition or a security route: the pages in `CRITICAL_FRAGMENTS` and the messages marked `critical`. Its translation is withdrawn as soon as the English text changes. One missing critical text does not hold back a language.
+- `assets/language.js` closes the language menu and offers a visitor one suggestion when the browser prefers another language in which the page exists. It never redirects. It stores only `language-suggestion` in the browser. Without scripts the menu and the footer list keep working.
+- No page or language carries a machine translation label. The text `translation.method` below the list of languages explains the method (project owner decision of 22 December 2026).
+- The generator stops on an invalid file, status, placeholder or length. Stale, missing and obsolete translations only produce a line that starts with `notice:`.
+
+Known limit: search covers the English pages only, and the search form on a translated page opens the English search page. The page at the former address `/docs/contribute/` is also English only.
+
+The language chooser is a list in the footer, a menu in the header and one suggestion below the header. The project owner asked for the menu and the suggestion on 22 December 2026. Their form is provisional until the design workstream has reviewed it. The chooser appears once a second language is active.
 
 ## Design and implementation
 
