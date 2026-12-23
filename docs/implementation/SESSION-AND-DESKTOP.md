@@ -240,8 +240,15 @@ That broker is not in the repository. It is no evidence of authentication, and
 there was no accessibility trial, hardware run or user trial.
 
 Not built yet: the list of accounts, first use with a recovery key, recovery of
-a forgotten password, a choice of keyboard layout, a PIN, and Restart and Shut
-down on the lock page, the list of users and the form itself.
+a forgotten password, a choice of keyboard layout and a PIN.
+
+**Restart and Shut down before a sign-in.** The lock page, the list of users and
+the form have both in the corner below, by pointer and by key. The page stays
+where it is, so the desktop is never uncovered for this. An app that does not
+close, for example because it asks about unsaved text, keeps the computer on, and
+the page says that a sign-in shows why. The controls stand above the place where
+the desktop has its power button: a press at the moment that the screen locks
+must not stop the computer.
 
 **The password without a physical keyboard.** The keyboard symbol with the name
 of the layout, under the form, opens the board that Search uses, by pointer or by

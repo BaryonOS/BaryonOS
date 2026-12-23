@@ -691,7 +691,8 @@ fn nothing_but_the_entry_itself_uncovers_the_screen_or_reaches_an_app() {
         };
         entries += catch_unwind(run).unwrap_or_else(|_| panic!("seed {seed}"));
     }
-    assert!(entries > 100, "{entries}");
+    // Enough entries to say something; Restart and Shut down take a part of the presses.
+    assert!(entries > 50, "{entries}");
     // Control: without a cover the same comparison sees the apps.
     let mut screen = Screen::new(&mut Random(1));
     screen.scene.shell.open(Page::Desktop);

@@ -334,14 +334,17 @@ fn session_stop_reaches_the_editor_without_lowering_a_trusted_cover() {
         assert_eq!(scene.focused, 0);
         assert!(scene.focused_visible());
     }
-    for page in [
-        Page::Lock,
-        Page::Users,
-        Page::Auth,
-        Page::Unlocking,
-        Page::Password,
-        Page::Capability,
-    ] {
+    // These pages can stop the computer themselves and stay where they are.
+    for page in [Page::Lock, Page::Users, Page::Auth] {
+        let (mut scene, _) = fresh();
+        scene.select(1).unwrap();
+        scene.shell.open(page);
+        assert!(!scene.prepare_session_stop(0).unwrap());
+        assert!(scene.prepare_session_stop(1).unwrap());
+        assert_eq!(scene.shell.page(), page);
+        assert_eq!(scene.focused, 1);
+    }
+    for page in [Page::Unlocking, Page::Password, Page::Capability] {
         let (mut scene, _) = fresh();
         scene.select(1).unwrap();
         // The password cover is reachable only with an enrolment adapter or preview.
@@ -380,14 +383,7 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
     let mut clipboard = Broker::new();
     let (mut capture, mut hover) = (Some(1), Some(0));
     scene.select(1).unwrap();
-    for page in [
-        Page::Lock,
-        Page::Users,
-        Page::Auth,
-        Page::Unlocking,
-        Page::Password,
-        Page::Capability,
-    ] {
+    for page in [Page::Unlocking, Page::Password, Page::Capability] {
         // The password cover is reachable only with an enrolment adapter or preview.
         if page == Page::Password {
             scene.shell = Shell::new(true);

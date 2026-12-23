@@ -2278,6 +2278,16 @@
    "source": "13bdf513",
    "status": "ai-verified"
   },
+  "app_stop_locked": {
+   "text": "Een app sloot niet. Meld je aan om te zien waarom.",
+   "source": "2d3f5e64",
+   "status": "machine-translated"
+  },
+  "storage_busy": {
+   "text": "De schijf is nog bezig. Probeer het opnieuw.",
+   "source": "f8624f28",
+   "status": "machine-translated"
+  },
   "close": {
    "text": "Sluiten",
    "source": "7d9eb7ac",

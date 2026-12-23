@@ -518,6 +518,8 @@ catalog! {
     conflict_both_help: "Your text becomes a new file.", "Your text becomes a new file.";
     conflict_mine_help: "The stored version moves to the history.", "The stored version moves to the history.";
     private_typing: "Private typing", "Privé typen";
+    app_stop_locked: "An app did not close. Sign in to see why.", "Een app sloot niet. Meld je aan om te zien waarom.";
+    storage_busy: "The disk is still busy. Try again.", "De schijf is nog bezig. Probeer het opnieuw.";
 }
 
 #[cfg(feature = "locale-nl")]

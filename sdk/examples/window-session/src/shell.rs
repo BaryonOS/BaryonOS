@@ -1514,13 +1514,17 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
     pub(crate) fn app_stop_refused(&mut self) {
         // Escape on the session page uncovers the desktop.
-        if !self.ended() {
+        if !self.entry_page() {
             self.open(Page::Session);
         }
-        self.notice.set(UI.app_stop_timeout);
+        self.notice.set(if self.entry_page() && !self.ended() {
+            UI.app_stop_locked
+        } else {
+            UI.app_stop_timeout
+        });
     }
     fn warns(&self) -> bool {
-        (self.page == Page::Session || self.ended())
+        (self.page == Page::Session || self.entry_page())
             && self.notice.as_str() == UI.storage_unconfirmed
     }
     /// Everything that was drawn is on the screen. On a black screen the time to read the
@@ -1542,21 +1546,24 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             1 => None,
             2 if known => None,
             2 => Some(UI.storage_unconfirmed),
+            _ if self.entry_page() => Some(UI.storage_busy),
             _ => Some(UI.storage_not_ready),
         };
         if let Some(text) = refusal {
             // On these pages the focus stays on the action that the user chose.
-            if self.page != Page::Session && !self.ended() {
+            if self.page != Page::Session && !self.entry_page() {
                 self.open(Page::Session);
             }
             self.notice.set(text);
             return false;
         }
-        if self.page == Page::Session
+        if (self.page == Page::Session || self.entry_page())
             && [
+                UI.storage_busy,
                 UI.storage_not_ready,
                 UI.storage_unconfirmed,
                 UI.app_stop_timeout,
+                UI.app_stop_locked,
             ]
             .contains(&self.notice.as_str())
         {
@@ -2220,7 +2227,38 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             Page::Desktop | Page::Unlocking => {}
         }
+        if let Some(first) = out.iter().position(Option::is_none) {
+            for (entry, control) in out[first..]
+                .iter_mut()
+                .zip(self.power_controls(width, height, scale))
+            {
+                *entry = control;
+            }
+        }
         out
+    }
+    /// Restart and Shut down in the corner of every page before the desktop. The
+    /// page of an ended sign-in has its own, and the board lies over this row.
+    /// They stand above the row of the Orbit: a press meant for its power button,
+    /// at the moment that the screen locks, must not stop the computer.
+    fn power_controls(&self, width: u32, height: u32, scale: u32) -> [Option<Control>; 2] {
+        if !self.entry_page() || self.ended() || self.keyboard.is_some() {
+            return [None; 2];
+        }
+        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        let mut right = width - 24 * scale;
+        let mut place = |label, icon, action| {
+            let wide = body.measure(label) + 56 * scale;
+            right -= wide;
+            Some(Control {
+                bounds: Rect::new(right as i32, (height - 84 * scale) as i32, wide, 44 * scale),
+                label,
+                icon,
+                action,
+            })
+        };
+        let shutdown = place(UI.shutdown, Icon::Power, 12);
+        [place(UI.restart, Icon::Refresh, 13), shutdown]
     }
     fn results(&self) -> [Option<(&'static str, Icon, u8)>; 5] {
         let mut out = [None; 5];
@@ -3119,6 +3157,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // receive its hit targets, labels, badge or input queue.
         if self.page == Page::Lock {
             self.draw_footer(c, self.panel(width, height, scale), height, scale, k);
+            let controls = self.controls(width, height, scale);
+            for (i, control) in controls.into_iter().flatten().enumerate().skip(1) {
+                self.draw_power(c, control, i == self.focus, scale, k.palette);
+            }
             return;
         }
         let pal = entry.unwrap_or_else(|| {
@@ -3267,6 +3309,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             .flatten()
             .enumerate()
         {
+            if entry.is_some() && !self.ended() && matches!(control.action, 12 | 13) {
+                self.draw_power(c, control, i == self.focus, scale, pal);
+                continue;
+            }
             let b = control.bounds;
             let radius = if matches!(self.page, Page::Launcher | Page::Search) {
                 12
@@ -3615,7 +3661,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             b.width + 10 * scale,
             b.height + 10 * scale,
         );
-        c.stroke_rounded_rect(focus, 17 * scale, 2 * scale, bright);
+        if self.focus == 0 {
+            c.stroke_rounded_rect(focus, 17 * scale, 2 * scale, bright);
+        }
         let start = x + ((b.width - body.measure(control.label) - 27 * scale) / 2) as i32;
         c.text(start, b.y + 12 * s, control.label, body, on);
         c.icon(
@@ -3757,11 +3805,39 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 // Its symbol and the name of the layout are the last line above.
                 4 => {}
                 _ => {
-                    c.symbol(square(b.x + 12 * s, b.y + 10 * s, 20), Symbol::User, ink);
+                    c.symbol(
+                        square(b.x + 12 * s, b.y + (b.height as i32 - 20 * s) / 2, 20),
+                        control.icon.symbol(),
+                        ink,
+                    );
                     c.text(b.x + 40 * s, text_y, control.label, body, ink);
                 }
             }
         }
+    }
+    fn draw_power(
+        &self,
+        c: &mut Canvas<'_>,
+        control: Control,
+        focused: bool,
+        scale: u32,
+        pal: Palette,
+    ) {
+        let (b, s) = (control.bounds, scale as i32);
+        let body = Font::new(Size::Body, Weight::Regular, scale == 2);
+        if focused {
+            let ring = Rect::new(
+                b.x - 4 * s,
+                b.y - 4 * s,
+                b.width + 8 * scale,
+                b.height + 8 * scale,
+            );
+            c.stroke_rounded_rect(ring, 14 * scale, 2 * scale, pal.accent);
+        }
+        let icon = Rect::new(b.x + 12 * s, b.y + 12 * s, 20 * scale, 20 * scale);
+        c.symbol(icon, control.icon.symbol(), pal.text);
+        let y = b.y + (b.height as i32 - body.height() as i32) / 2;
+        c.text(b.x + 40 * s, y, control.label, body, pal.text);
     }
     /// Dots, or the text while the person asks to see it, with the insertion
     /// point in view.
@@ -3820,6 +3896,12 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pal.muted,
         );
     }
+}
+
+/// Where the power controls of the entry pages and their focus ring can be.
+pub(crate) fn power_area(width: u32, height: u32, scale: u32) -> Rect {
+    let top = height.saturating_sub(92 * scale);
+    Rect::new((width / 2) as i32, top as i32, width / 2, 60 * scale)
 }
 
 pub(crate) fn search_close(p: Rect, scale: u32) -> Rect {
@@ -4783,7 +4865,7 @@ mod profile_input_tests {
         assert!(!scene.shell.closed[0]);
         assert!(!scene.prepare_session_stop(0).unwrap());
         assert_eq!(scene.shell.page(), Page::Auth);
-        assert_eq!(scene.shell.notice(), UI.storage_not_ready);
+        assert_eq!(scene.shell.notice(), UI.storage_busy);
         assert!(scene.prepare_session_stop(1).unwrap());
         assert_eq!(scene.shell.page(), Page::Auth);
         // The disk refused a write: the warning comes here too, and a second request goes on.
@@ -4819,6 +4901,69 @@ mod profile_input_tests {
                 .unwrap());
         }
         assert_eq!(scene.shell.notice(), UI.app_stop_timeout);
+    }
+
+    #[test]
+    fn every_page_before_the_desktop_can_stop_the_computer_and_uncovers_nothing() {
+        use crate::{clipboard::Broker, scene::Damage, scene::Scene};
+        for (w, h, s) in [(800, 500, 1), (1280, 720, 1), (1600, 1000, 2)] {
+            for (page, form) in [
+                (Page::Lock, false),
+                (Page::Users, false),
+                (Page::Auth, false),
+                (Page::Auth, true),
+            ] {
+                let mut scene = Scene::new(w, h, s, [1, 2]).unwrap();
+                if form {
+                    scene.shell.flow = entry().flow;
+                    scene.shell.form_in_test = true;
+                }
+                // A new display is held; init may never open the session.
+                scene.shell.hold();
+                scene.shell.open(page);
+                let controls = scene.shell.controls(w, h, s);
+                let at = |action| {
+                    (controls.iter().flatten())
+                        .find(|c| c.action == action)
+                        .unwrap_or_else(|| panic!("{page:?} {form} lacks {action}"))
+                        .bounds
+                };
+                let area = power_area(w, h, s);
+                let warning = Font::new(Size::Small, Weight::Regular, s == 2);
+                for (action, command) in [(12, Command::Shutdown), (13, Command::Restart)] {
+                    let b = at(action);
+                    assert!(b.x - 5 * s as i32 >= area.x && b.y - 5 * s as i32 >= area.y);
+                    assert!(b.x as u32 > 52 * s + warning.measure(UI.guest_warning));
+                    assert!(controls
+                        .iter()
+                        .flatten()
+                        .all(|c| c.action == action || !c.bounds.intersects(b)));
+                    let hit = (b.x as u32 + 5, b.y as u32 + 5);
+                    scene.shell.mouse(hit, true, true, w, h, s);
+                    let effect = scene.shell.mouse(hit, false, false, w, h, s);
+                    assert_eq!(effect.command, command);
+                }
+                // Files is open and may have unsaved work behind the page.
+                assert!(!scene.shell.closed[0]);
+                assert!(!scene.prepare_session_stop(0).unwrap());
+                assert_eq!(scene.shell.notice(), UI.storage_busy);
+                assert!(scene.prepare_session_stop(1).unwrap());
+                assert_eq!(scene.shell.notice(), "");
+                assert!(!scene.prepare_session_stop(2).unwrap());
+                assert_eq!(scene.shell.notice(), UI.storage_unconfirmed);
+                assert!(scene
+                    .stop_timed_out(
+                        &mut Damage::new(w, h).unwrap(),
+                        [&mut None, &mut None],
+                        &mut [],
+                        &mut Broker::new()
+                    )
+                    .unwrap());
+                assert_eq!(scene.shell.notice(), UI.app_stop_locked);
+                assert_eq!(scene.shell.page(), page);
+                assert!(scene.shell.blocks_apps());
+            }
+        }
     }
 
     #[test]

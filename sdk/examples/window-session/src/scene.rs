@@ -1823,6 +1823,22 @@ impl Scene {
     }
 
     /// UTC is also visible in the lock panel, independently of page changes.
+    /// Mark what a change of the shell can have altered: [`Self::shell_damage`],
+    /// and on the pages before the desktop also the corner with the power controls.
+    pub fn mark_shell_damage<const N: usize>(
+        &self,
+        (was_blocked, was_hidden, previous_panel): (bool, [bool; N], Rect),
+        damage: &mut Damage,
+    ) {
+        damage.mark(self.shell_damage(was_blocked, was_hidden, previous_panel));
+        if self.shell.entry_page() {
+            damage.mark(crate::shell::power_area(
+                self.width,
+                self.height,
+                self.scale,
+            ));
+        }
+    }
     pub fn mark_clock_damage(&self, damage: &mut Damage) {
         if self.shell.page() == crate::shell::Page::Desktop {
             damage.mark(self.clock_bounds());
@@ -1976,7 +1992,7 @@ impl Scene {
 
     fn session_stop_visible(&self) -> bool {
         use crate::shell::Page;
-        (self.shell.ended()
+        (self.shell.entry_page()
             || matches!(
                 self.shell.page(),
                 Page::Desktop | Page::Session | Page::Settings
@@ -2259,7 +2275,7 @@ impl Scene {
             return Ok(false);
         }
         // Without a sign-in the desktop stays covered, also for this.
-        if !self.shell.ended() && !self.is_retired(0) && !self.shell.closed[0] {
+        if !self.shell.entry_page() && !self.is_retired(0) && !self.shell.closed[0] {
             self.select(0)?;
             if self.shell.blocks_apps() {
                 self.shell.open(Page::Desktop);

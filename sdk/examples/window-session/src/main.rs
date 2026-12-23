@@ -554,7 +554,7 @@ fn run() -> ! {
             scene.shell_bounds(),
         );
         if scene.shell.advance_time(turn_now.saturating_mul(10)) {
-            damage.mark(scene.shell_damage(was.0, was.1, was.2));
+            scene.mark_shell_damage(was, &mut damage);
         }
         if let Some(status) = network::read(support::word) {
             if scene.shell.set_network_status(status) {
@@ -765,7 +765,8 @@ fn run() -> ! {
                     {
                         damage.mark(key);
                     } else {
-                        damage.mark(scene.shell_damage(was_blocked, was_hidden, was_panel));
+                        let was = (was_blocked, was_hidden, was_panel);
+                        scene.mark_shell_damage(was, &mut damage);
                     }
                 }
                 if effect.consumed {
