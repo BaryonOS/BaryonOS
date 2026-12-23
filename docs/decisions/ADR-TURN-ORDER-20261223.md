@@ -63,7 +63,7 @@ It is there for slow computers. The table gives the time of the first start with
 - Ten keys within a hundredth of a second still lose digits while an app loops: the input queues hold 16 events. A person does not type that fast.
 - The multi-CPU path keeps its own queue and is unchanged. No profile of the product uses it yet.
 - Services that poll with `yield` when they have no work still use the processor. This decision does not make them sleep.
-- A ready process V can wait longer than one turn of each other process, but at most about two ticks of time for each of them. While V waits, all time goes to the others. The sum of another process stays between minus one half and one half of a tick while it does not count as computing, so it can use one tick, and one more in the interval in which it starts to count as computing. From then on it goes behind V. A test in which the others delay V as long as they can stays below that limit; there V waited  ticks behind 15 others.
+- A ready process V can wait longer than one turn of each other process, but at most about two ticks of time for each of them. While V waits, all time goes to the others. The sum of another process stays between minus one half and one half of a tick while it does not count as computing, so it can use one tick, and one more in the interval in which it starts to count as computing. From then on it goes behind V. In a unit test in which 15 others delay V, it waited 18 ticks. The longest wait found by construction is 23 ticks, and the limit is 30.
 
 ## Not chosen
 
