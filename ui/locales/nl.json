@@ -2899,9 +2899,9 @@
    "status": "ai-verified"
   },
   "ins_unclear": {
-   "text": "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.",
-   "source": "8d91b857",
-   "status": "ai-verified"
+   "text": "Het is niet zeker wat er nu op deze schijf staat. Sluit af, haal de installatieschijf eruit en zet de computer aan. Start Baryon OS niet, start dan opnieuw vanaf de installatieschijf.",
+   "source": "b50756ba",
+   "status": "machine-translated"
   },
   "ins_try_again": {
    "text": "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.",
@@ -2913,10 +2913,15 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.",
-   "source": "d98b5938",
-   "status": "ai-verified"
+  "ins_shutting_down": {
+   "text": "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.",
+   "source": "a75159a7",
+   "status": "machine-translated"
+  },
+  "ins_no_shutdown": {
+   "text": "De computer is niet afgesloten. Probeer het opnieuw.",
+   "source": "b2d1d352",
+   "status": "machine-translated"
   },
   "ins_complete": {
    "text": "Baryon OS is geïnstalleerd",
@@ -2924,9 +2929,9 @@
    "status": "ai-verified"
   },
   "ins_take_out": {
-   "text": "Haal de installatieschijf eruit. Start daarna opnieuw op.",
-   "source": "1b3fde9b",
-   "status": "ai-verified"
+   "text": "Sluit af. Haal daarna de installatieschijf eruit en zet de computer aan.",
+   "source": "5f1ffc13",
+   "status": "machine-translated"
   },
   "ins_why_medium": {
    "text": "Baryon OS start nu vanaf deze schijf.",

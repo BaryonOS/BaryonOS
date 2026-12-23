@@ -2833,11 +2833,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Ei ole kindel, kas Baryon OS on sellel kettal täielik. Selle nägemiseks eemalda paigaldusketas ja taaskäivita.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS on paigaldatud",
    "source": "2e9389a1",

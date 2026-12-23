@@ -2833,11 +2833,6 @@
    "source": "072a4891",
    "status": "ai-verified"
   },
-  "ins_may_start": {
-   "text": "Nie ma pewności, czy Baryon OS jest kompletny na tym dysku. Wyjmij dysk instalacyjny i uruchom ponownie, aby się przekonać.",
-   "source": "d98b5938",
-   "status": "ai-verified"
-  },
   "ins_complete": {
    "text": "Baryon OS jest zainstalowany",
    "source": "2e9389a1",

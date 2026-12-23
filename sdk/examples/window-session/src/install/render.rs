@@ -1,6 +1,5 @@
 //! One layout for the picture, the pointer and assistive technology.
 use super::{
-    may_start,
     text::{self, Amount, Line},
     Control, Failure, Installer, Left, Progress, Reason, Screen, STAGES,
 };
@@ -168,7 +167,7 @@ fn icon(control: Control) -> Option<Icon> {
         Control::Look => Icon::Refresh,
         Control::Earlier | Control::Back => Icon::ChevronLeft,
         Control::Later | Control::ToPlan => Icon::ChevronRight,
-        Control::Restart => Icon::Power,
+        Control::Restart | Control::Shutdown => Icon::Power,
         Control::ChooseDrive | Control::Stop => return None,
     })
 }
@@ -237,7 +236,6 @@ impl View<'_> {
                     Left::Unchanged if reason == Reason::Gone => UI.ins_none_written,
                     Left::Unchanged => UI.ins_unchanged,
                     Left::Incomplete => UI.ins_incomplete,
-                    Left::Unclear if may_start(reason, left) => UI.ins_may_start,
                     Left::Unclear => UI.ins_unclear,
                 };
                 c.text(true, true, now);
@@ -250,27 +248,38 @@ impl View<'_> {
                 }
                 self.unrestarted(&mut c);
                 c.gap(SPACE_6);
-                c.buttons(&[if self.installer.has(Control::Restart) {
-                    (Control::Restart, true, UI.restart)
+                let restart = (Control::Restart, reason != Reason::Refused, UI.restart);
+                if reason == Reason::Refused {
+                    c.buttons(&[(Control::ToPlan, true, UI.ins_to_plan), restart]);
+                } else if self.installer.has(Control::Shutdown) {
+                    c.buttons(&[(Control::Shutdown, true, UI.shutdown)]);
                 } else {
-                    (Control::ToPlan, true, UI.ins_to_plan)
-                }]);
+                    c.buttons(&[restart]);
+                }
             }
             Screen::Complete => {
                 c.title(UI.ins_complete);
                 c.text(false, true, UI.ins_take_out);
                 self.unrestarted(&mut c);
                 c.gap(SPACE_6);
-                c.buttons(&[(Control::Restart, true, UI.restart)]);
+                c.buttons(&[(Control::Shutdown, true, UI.shutdown)]);
             }
         }
         c.y
     }
     fn unrestarted(&self, c: &mut Column<'_>) {
-        if self.installer.unrestarted() {
-            c.gap(SPACE_2);
-            c.text(false, true, UI.ins_no_restart);
-        }
+        let what = if self.installer.shutting_down() {
+            // The last picture stays when the computer cannot turn itself off.
+            UI.ins_shutting_down
+        } else if !self.installer.unrestarted() {
+            return;
+        } else if self.installer.has(Control::Shutdown) {
+            UI.ins_no_shutdown
+        } else {
+            UI.ins_no_restart
+        };
+        c.gap(SPACE_2);
+        c.text(false, true, what);
     }
     fn plan(&self, c: &mut Column<'_>) {
         c.title(UI.ins_plan);

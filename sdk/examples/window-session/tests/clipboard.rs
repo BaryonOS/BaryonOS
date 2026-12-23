@@ -6,7 +6,7 @@ use nieuw_os_input_client::clipboard::{
 use nieuw_os_input_core::{wire, CancelReason, Event};
 use nieuw_os_window_session::{
     clipboard::{clear_gesture, copy_gesture, Broker, ClearAction, ClearChord},
-    input::Queue,
+    input::{Queue, CAPACITY},
     scene::{Damage, Scene},
     shell::Page,
 };
@@ -348,7 +348,7 @@ fn every_delayed_paste_retry_revalidates_without_retaining_plaintext() {
             1 => queues[1].cancel(CancelReason::FocusLost).unwrap(),
             2 => queues[1].cancel(CancelReason::SourceLost).unwrap(),
             3 => {
-                for _ in 0..17 {
+                for _ in 0..=CAPACITY {
                     queues[1]
                         .push(Event::Key(key(PhysicalKey::Digit2)))
                         .unwrap();

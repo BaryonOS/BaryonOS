@@ -552,9 +552,9 @@ catalog! {
     ins_unchanged: "Nothing was written to this drive.", "Er is niets op deze schijf geschreven.";
     ins_incomplete: "Baryon OS is not complete on this drive.", "Baryon OS staat niet compleet op deze schijf.";
     ins_no_files: "No files of yours were on it.", "Er stonden geen bestanden van jou op.";
-    ins_unclear: "It is not certain what is on this drive now. Restart to look again.", "Het is niet zeker wat er nu op deze schijf staat. Start opnieuw op om opnieuw te kijken.";
+    ins_unclear: "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.", "It is not certain what is on this drive now. Shut down, take the installation drive out and start the computer. If Baryon OS does not start, start again from the installation drive.";
     ins_complete: "Baryon OS is installed", "Baryon OS is geïnstalleerd";
-    ins_take_out: "Take the installation drive out. Then restart.", "Haal de installatieschijf eruit. Start daarna opnieuw op.";
+    ins_take_out: "Shut down. Then take the installation drive out and start the computer.", "Sluit af. Haal daarna de installatieschijf eruit en zet de computer aan.";
     ins_why_medium: "Baryon OS starts from this drive now.", "Baryon OS start nu vanaf deze schijf.";
     ins_why_not_empty: "This drive is not empty, or a part of it cannot be read. Nothing is written to it.", "Deze schijf is niet leeg, of een deel ervan is niet te lezen. Er wordt niets op geschreven.";
     ins_why_unreadable: "This drive does not answer. Nothing is written to it.", "Deze schijf reageert niet. Er wordt niets op geschreven.";
@@ -584,7 +584,6 @@ catalog! {
     ins_now: "Now", "Nu bezig";
     ins_to_come: "Still to come", "Komt nog";
     ins_too_many: "There are too many drives to show. Take some out and look again.", "Er zijn te veel schijven om te tonen. Haal er een paar weg en kijk opnieuw.";
-    ins_may_start: "It is not certain if Baryon OS is complete on this drive. Take the installation drive out and restart to see.", "Het is niet zeker of Baryon OS compleet op deze schijf staat. Haal de installatieschijf eruit en start opnieuw op om het te zien.";
     ins_no_restart: "The restart did not begin. Try again.", "Opnieuw opstarten is niet begonnen. Probeer het opnieuw.";
     ins_try_again: "To try again, restart with the installation drive in.", "Start opnieuw op met de installatieschijf erin om het nog eens te proberen.";
     recovery_key: "Your recovery key", "Je herstelsleutel";
@@ -627,6 +626,8 @@ catalog! {
     ins_none_written: "Nothing was written to a drive.", "Er is op geen enkele schijf iets geschreven.";
     fs_protected_newer: "A newer version of Baryon OS made this file. It was not opened.", "Dit bestand is gemaakt met een nieuwere versie van Baryon OS. Het is niet geopend.";
     fs_protected_newer_compact: "Newer version. File not opened.", "Nieuwere versie. Bestand niet geopend.";
+    ins_shutting_down: "Shutting down. If this screen stays, hold the power button until the computer is off.", "De computer wordt afgesloten. Blijft dit scherm staan, houd dan de aan-uitknop ingedrukt tot de computer uit is.";
+    ins_no_shutdown: "The computer did not shut down. Try again.", "De computer is niet afgesloten. Probeer het opnieuw.";
 }
 
 /// The words of the current language. Read them again for every frame.
