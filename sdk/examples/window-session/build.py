@@ -48,6 +48,7 @@ def main() -> int:
     if "--auth-principal" in sys.argv: features.append("auth-principal")
     if "--auth-tpm-test" in sys.argv: features.append("auth-tpm-test")
     if "--assist-broker" in sys.argv: features.append("assist-broker")
+    if "--installer-test" in sys.argv: features.append("installer-test")
     if "--project-keys" in sys.argv: features.append("project-keys")
     if "--fault-injection" in sys.argv: features.append("fault-injection")
     if "--session-preview" in sys.argv: features.append("session-preview")
@@ -69,6 +70,9 @@ def main() -> int:
     if "--auth-principal" in sys.argv:
         binaries["window-auth"] = target / "x86_64-unknown-none/release/window-auth"
         extra_env["NOS_WINDOW_AUTH_ELF"] = str(binaries["window-auth"])
+    if "--installer-test" in sys.argv:
+        binaries["installer-probe"] = target / "x86_64-unknown-none/release/installer-probe"
+        extra_env["NOS_INSTALLER_SERVICE_ELF"] = str(binaries["installer-probe"])
     if "--assist-broker" in sys.argv:
         binaries["window-assist"] = target / "x86_64-unknown-none/release/window-assist"
         extra_env["NOS_WINDOW_ASSIST_ELF"] = str(binaries["window-assist"])

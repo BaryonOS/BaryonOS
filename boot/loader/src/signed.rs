@@ -143,12 +143,12 @@ impl Store {
 
 /// A firmware that starts quickly connects only the disk that it boots from, so
 /// the search is repeated once after every driver was offered every device.
-fn locate(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
-    if let Some(store) = search(fw, scratch)? {
+fn locate(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
+    if let Some(store) = search(fw, boot, scratch)? {
         return Ok(Some(store));
     }
     connect_all(fw)?;
-    search(fw, scratch)
+    search(fw, boot, scratch)
 }
 
 /// Offers every device to every driver.
@@ -218,7 +218,9 @@ pub fn media(fw: &Firmware, handle: efi::Handle) -> Result<block_io::Media> {
     }
 }
 
-fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
+/// The first store on the disk that this loader was read from, or else on any disk:
+/// an installation medium never starts what is on the disk to install on.
+fn search(fw: &Firmware, boot: efi::Handle, scratch: u64) -> Result<Option<Store>> {
     let mut guid = block_io::PROTOCOL_GUID;
     let mut count = 0usize;
     let mut handles: *mut efi::Handle = ptr::null_mut();
@@ -243,9 +245,18 @@ fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     // Every device is tried for the first header before any for the copy.
     let headers = [HEADER_SECTOR, HEADER_COPY_SECTOR];
     let count = count.min(MAX_HANDLES);
-    for (sector, index) in headers.into_iter().flat_map(|s| (0..count).map(move |i| (s, i))) {
+    let order = headers
+        .into_iter()
+        .flat_map(|s| (0..count).map(move |i| (s, i)));
+    for (own, (sector, index)) in [true, false]
+        .into_iter()
+        .flat_map(|own| order.clone().map(move |at| (own, at)))
+    {
         // SAFETY: The firmware filled `count` handles into the pool buffer.
         let handle = unsafe { *handles.add(index) };
+        if own != on_disk(fw, handle, boot) {
+            continue;
+        }
         let Ok(protocol) = fw.protocol::<block_io::Protocol>(handle, block_io::PROTOCOL_GUID)
         else {
             continue;
@@ -282,6 +293,14 @@ fn search(fw: &Firmware, scratch: u64) -> Result<Option<Store>> {
     // SAFETY: Pool buffer came from LocateHandleBuffer; freed exactly once.
     let _ = unsafe { (fw.services().free_pool)(handles.cast()) };
     Ok(found)
+}
+
+/// This partition is on the disk of `boot`.
+#[cfg(feature = "product-boot-test")]
+use crate::disk::together as on_disk;
+#[cfg(not(feature = "product-boot-test"))]
+fn on_disk(_: &Firmware, _: efi::Handle, _: efi::Handle) -> bool {
+    false
 }
 
 /// Read one floor variable; absent reads as 0. A floor with any attributes
@@ -542,7 +561,7 @@ fn select(fw: &Firmware, device: efi::Handle, scratch: u64, file_address: u64) -
         let _ = device;
         update_core::test_policy::verify_manifest
     };
-    let Some(store) = locate(fw, scratch)? else {
+    let Some(store) = locate(fw, device, scratch)? else {
         // An unsigned ESP kernel is never an alternative for this loader.
         fail(b"NO_STORE");
     };
@@ -653,7 +672,7 @@ fn product(
     }
 
     serial::init();
-    let Some(mut store) = locate(fw, scratch)? else {
+    let Some(mut store) = locate(fw, device, scratch)? else {
         fail(b"NO_STORE");
     };
     let disk = super::disk::find(fw, store.handle, device);

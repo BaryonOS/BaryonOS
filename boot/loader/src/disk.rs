@@ -218,6 +218,12 @@ fn path(fw: &Firmware, handle: efi::Handle) -> Option<(&[u8], usize)> {
     None
 }
 
+/// Both are partitions of the same disk.
+pub fn together(fw: &Firmware, one: efi::Handle, other: efi::Handle) -> bool {
+    let disk = |handle| Some(hard_drive(path(fw, handle)?)?.0);
+    disk(one).is_some_and(|one| disk(other) == Some(one))
+}
+
 /// Splits the path of a partition into the path of its disk and its own node.
 fn hard_drive((path, last): (&[u8], usize)) -> Option<(&[u8], device_path::HardDriveMedia)> {
     let (disk, node) = path.split_at(last);

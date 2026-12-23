@@ -329,6 +329,7 @@ pub struct Device {
     function: Function,
     common: u64,
     notify: u64,
+    config: u64,
     pub pool: DmaPool,
     pub capacity: u64,
     available: u16,
@@ -387,6 +388,7 @@ impl Device {
             function: info.function,
             common,
             notify: 0,
+            config: device,
             pool,
             capacity: 0,
             available: 0,
@@ -731,6 +733,13 @@ impl Device {
     /// The transport state recorded by `initialize_profile`; no device access.
     pub fn negotiated(&self) -> Negotiated {
         self.negotiated
+    }
+    /// The device still works and still has the capacity it had at
+    /// initialisation. A device that is gone reads as all ones.
+    pub fn unchanged(&self) -> bool {
+        // SAFETY: Validated own status and capacity registers, reads only.
+        let (status, capacity) = unsafe { (read8(self.common + 20), read64(self.config)) };
+        self.ready && status == 15 && capacity == self.capacity
     }
     pub fn kick(&mut self) {
         if self.pending && self.ready {
