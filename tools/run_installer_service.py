@@ -98,21 +98,26 @@ def installed(_case, serial, _evidence):
     return found == [*START, *DONE, *START], f"the installation reported {found}"
 
 
-def refused(_case, serial, evidence):
-    """The keys are gone and the installer did not get the right to write."""
-    found = steps(serial)
-    return found == START and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
+def refused(size: int = SIZE):
+    """The installer examined the disk of this size, all keys are gone, and there was no right to write."""
+    def check(_case, serial, evidence):
+        found = steps(serial)
+        seen = {line for line in medium.lines(serial) if line.startswith(SEEN)}
+        passed = found == START and seen == {f"{SEEN}{size // 512:020d}"}
+        return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found} on {seen}"
+    return check
 
 
 def stopped(_case, serial, evidence):
     """The reading of the whole disk before the first write found content of its own."""
     found = steps(serial)
-    return found == [*START, *DONE[:2], f"INSTALLER:STOPPED:{5:020d}"] and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
+    passed = found == [*START, *DONE[:2], f"INSTALLER:STOPPED:{5:020d}"]
+    return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
 def either(case, serial, evidence):
     passed, error = installed(case, serial, evidence)
-    return passed or refused(case, serial, evidence)[0], error
+    return passed or refused()(case, serial, evidence)[0], error
 
 
 def started(_case, serial, evidence):
@@ -189,20 +194,22 @@ def entries(log: Path) -> list[tuple[int, int, bool, int]]:
     return found
 
 
-def cut(log: Path, requests: list, upto: int, target: Path) -> None:
-    """The disk when the power fails after `upto` requests: every other write since the last flush is lost."""
+def cut(log: Path, requests: list, upto: int, target: Path, odd: int = 0) -> None:
+    """The disk when the power fails after `upto` requests: every other write since the last flush is lost.
+    With `odd` the first of them is lost and the second is kept, without it the other way round."""
     flushed = max((i for i, request in enumerate(requests[:upto]) if request[2]), default=-1)
     with log.open("rb") as source, target.open("xb") as disk:
         disk.truncate(SIZE)
         for i, (first, length, _, at) in enumerate(requests[:upto]):
-            if i < flushed or (i - flushed) % 2:
+            if i < flushed or (i - flushed + odd) % 2:
                 source.seek(at)
                 disk.seek(first * 512)
                 disk.write(source.read(length))
 
 
-def moments(requests: list) -> list[int]:
-    """In the middle of each group of writes between two flushes, and early and late in the longest group."""
+def moments(requests: list) -> list[tuple[int, int]]:
+    """In the middle of each group of writes between two flushes and just before its flush, losing either half,
+    and early and late in the longest group."""
     groups, begin = [], 0
     for i, request in enumerate(requests):
         if request[2]:
@@ -212,8 +219,9 @@ def moments(requests: list) -> list[int]:
     if len(groups) < 2:
         raise ValueError("the installation did not flush between its steps")
     begin, end = max(groups, key=lambda group: group[1] - group[0])
-    return sorted({*((first + last + 1) // 2 for first, last in groups),
-                   begin + (end - begin) // 10, end - (end - begin) // 10})
+    return sorted({*((upto, odd) for first, last in groups for upto in ((first + last + 1) // 2, last)
+                     for odd in (0, 1)),
+                   (begin + (end - begin) // 10, 0), (end - (end - begin) // 10, 0)})
 
 
 def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeout: int) -> None:
@@ -245,7 +253,7 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
     def small() -> dict:
         one = bench("small")
         one.empty(64 * 1024 * 1024)
-        return unchanged("small", refused, one)
+        return unchanged("small", refused(one.target.stat().st_size), one)
 
     def content() -> dict:
         one = bench("content")
@@ -255,20 +263,20 @@ def run(directory: Path, report: dict, env: dict, qemu: str, roms: tuple, timeou
             file.write(b"a file of somebody")
         return unchanged("content", stopped, one)
 
-    def power(upto: int) -> dict:
-        one = bench(f"cut-{upto}")
-        cut(log, requests, upto, one.target)
+    def power(upto: int, odd: int) -> dict:
+        one = bench(f"cut-{upto}-{odd}")
+        cut(log, requests, upto, one.target, odd)
         result = one.start("again", either)
         install_disk.check(one.target, store)
         one.start("disk", started, with_medium=False)
         result["again"] = result.pop("lines") != START
         one.target.unlink()
-        return dict(result, after=upto)
+        return dict(result, after=upto, odd=odd)
 
     with ThreadPoolExecutor(3) as pool:
-        jobs = {"occupied": pool.submit(unchanged, "occupied", refused, first), "small": pool.submit(small),
+        jobs = {"occupied": pool.submit(unchanged, "occupied", refused(), first), "small": pool.submit(small),
                 "content": pool.submit(content)}
-        cuts = [pool.submit(power, upto) for upto in moments(requests)]
+        cuts = [pool.submit(power, *moment) for moment in moments(requests)]
         report.update({name: job.result() for name, job in jobs.items()})
         report["cuts"] = [job.result() for job in cuts]
     if medium.digest(medium.OUT / "medium.img") != before:

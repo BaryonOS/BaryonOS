@@ -38,9 +38,12 @@ class PowerCuts(unittest.TestCase):
             with mock.patch.object(runner, "SIZE", 5 * 512):
                 runner.cut(self.path / "log", requests, upto, target)
             self.assertEqual(target.read_bytes()[::512].replace(b"\0", b"."), disk, upto)
+        with mock.patch.object(runner, "SIZE", 5 * 512):
+            runner.cut(self.path / "log", requests, 6, self.path / "odd", 1)
+        self.assertEqual((self.path / "odd").read_bytes()[::512].replace(b"\0", b"."), b"ab.d.")
 
     def test_every_group_of_writes_has_a_cut(self):
-        self.assertEqual(runner.moments(self.requests(log(WRITES))), [1, 3, 5, 6])
+        self.assertEqual(runner.moments(self.requests(log(WRITES))), [(1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (5, 0), (5, 1), (6, 0), (6, 1)])
         with self.assertRaises(ValueError):
             runner.moments(self.requests(log(WRITES[:3])))
 
