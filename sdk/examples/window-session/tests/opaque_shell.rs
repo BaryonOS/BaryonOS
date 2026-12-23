@@ -358,7 +358,8 @@ fn long_profile_names_do_not_escape_the_row_or_survive_sign_in() {
     };
     const ACCOUNTS: [LocalProfile; 1] = [LocalProfile {
         id: AccountId::new(2).unwrap(),
-        name: "WẀWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+        // 32 bytes, the most a name has.
+        name: "WẀWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
     }];
     const SHORT: [LocalProfile; 1] = [LocalProfile {
         id: AccountId::new(2).unwrap(),

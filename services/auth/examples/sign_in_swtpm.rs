@@ -7,233 +7,20 @@
 //! `SIGNIN:PASS`, or a panic and a non-zero exit status.
 use auth_core::protector::{enrol, unlock, Account, Error, Fault, Set, Tpm};
 use auth_core::Name;
-use keyring_core::o2::records::{Approval, Approvals, Blob, Branch, Seal, State, RECORD_MAX};
+use keyring_core::o2::records::{Approval, Approvals, Blob, Seal, State, RECORD_MAX};
 use keyring_core::o2::rk::RecoveryKey;
 use keyring_core::o2::sets::{select, Pending, Side};
 use keyring_core::o2::{policy, recovery, O2Error};
 use keyring_core::Drbg;
-use nieuw_os_tpm_crb::codec::{self, Password, Request, MAX_COMMAND};
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op};
-use nieuw_os_tpm_crb::orderly::{Orderly, Stop, IDLE};
-use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
-use std::time::Duration;
-use zeroize::{Zeroize, Zeroizing};
+use nieuw_os_tpm_crb::codec;
+use nieuw_os_tpm_crb::o2::Op;
+use std::path::Path;
+use swtpm::Swtpm;
+
+mod swtpm;
 
 const ACCOUNT: u64 = 7;
 const SECRET: &[u8] = b"public TEST passphrase";
-
-struct Swtpm {
-    child: Child,
-    dir: PathBuf,
-    data: UnixStream,
-    commands: usize,
-    /// Answers this command number as if the power had failed.
-    cut: Option<usize>,
-    orderly: Orderly,
-    /// The ticks of the kernel. They pass only where the harness says so.
-    now: u64,
-}
-fn connect(path: &Path) -> UnixStream {
-    for _ in 0..200 {
-        if let Ok(stream) = UnixStream::connect(path) {
-            stream
-                .set_read_timeout(Some(Duration::from_secs(20)))
-                .unwrap();
-            return stream;
-        }
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    panic!("no swtpm socket");
-}
-/// Whether this swtpm sends `TPM2_Shutdown` itself before a reset unless a flag
-/// forbids it. That would hide a power cut. Older versions never send it.
-fn hides_power_cuts(binary: &str) -> bool {
-    let output = Command::new(binary)
-        .args(["socket", "--tpm2", "--print-capabilities"])
-        .output()
-        .expect("swtpm capabilities");
-    String::from_utf8_lossy(&output.stdout).contains("flags-opt-disable-auto-shutdown")
-}
-impl Swtpm {
-    fn start(binary: &str, dir: &Path) -> Self {
-        let socket = |name: &str| format!("type=unixio,path={}", dir.join(name).display());
-        let child = Command::new(binary)
-            .args([
-                "socket",
-                "--tpm2",
-                "--terminate",
-                "--flags",
-                if hides_power_cuts(binary) {
-                    "not-need-init,startup-clear,disable-auto-shutdown"
-                } else {
-                    "not-need-init,startup-clear"
-                },
-            ])
-            .args(["--tpmstate", &format!("dir={}", dir.display())])
-            .args(["--server", &socket("data"), "--ctrl", &socket("ctrl")])
-            .spawn()
-            .expect("swtpm starts");
-        let data = connect(&dir.join("data"));
-        Self {
-            child,
-            dir: dir.into(),
-            data,
-            commands: 0,
-            cut: None,
-            orderly: Orderly::new(),
-            now: 0,
-        }
-    }
-    fn control(&self, message: &[u8]) {
-        let mut control = connect(&self.dir.join("ctrl"));
-        control.write_all(message).unwrap();
-        let mut status = [0; 4];
-        control.read_exact(&mut status).unwrap();
-        assert_eq!(status, [0; 4], "swtpm control command");
-    }
-    fn submit(&mut self, command: &[u8]) -> Vec<u8> {
-        self.data.write_all(command).unwrap();
-        let mut head = [0; 10];
-        self.data.read_exact(&mut head).unwrap();
-        let mut response = head.to_vec();
-        response.resize(
-            u32::from_be_bytes(head[2..6].try_into().unwrap()) as usize,
-            0,
-        );
-        self.data.read_exact(&mut response[10..]).unwrap();
-        response
-    }
-    /// One command outside an exchange: the loader's part.
-    fn plain(&mut self, request: Request) {
-        let mut bytes = [0; MAX_COMMAND];
-        let command = codec::encode(request, &mut bytes).unwrap();
-        let response = self.submit(command.bytes());
-        command.decode(&response).expect("accepted");
-        self.orderly.used(self.now);
-    }
-    /// The power fails now: CMD_INIT without deleting volatile state, then the
-    /// `TPM2_Startup` of the firmware.
-    fn power_cut(&mut self, startup: codec::Startup) {
-        self.control(&[0, 0, 0, 2, 0, 0, 0, 0]);
-        self.plain(Request::Startup(startup));
-        self.cut = None;
-        self.orderly = Orderly::new();
-    }
-    /// What the kernel does in each tick without another operation.
-    fn idle(&mut self) {
-        if self.orderly.due(self.now) {
-            self.plain(Request::Shutdown(codec::Startup::Clear));
-            self.orderly.accepted();
-        }
-    }
-    /// The system rests, then the power fails or a fatal error resets it.
-    fn rest_and_cut(&mut self) {
-        self.now += IDLE;
-        self.idle();
-        self.power_cut(codec::Startup::Clear);
-    }
-    /// A power-off or a restart straight after the last operation.
-    fn power_off(&mut self) {
-        if self.orderly.stop(self.now, true) == Stop::Wait {
-            self.idle();
-            assert_eq!(self.orderly.stop(self.now, true), Stop::Orderly);
-        }
-        self.power_cut(codec::Startup::Clear);
-    }
-    /// No profile of the kernel suspends with a TPM yet: only the commands.
-    fn suspend(&mut self) {
-        self.plain(Request::Shutdown(codec::Startup::State));
-        self.power_cut(codec::Startup::State);
-    }
-    /// TEST only: `TPM2_DictionaryAttackLockReset` with the empty lockoutAuth.
-    fn forget_tries(&mut self) {
-        let response = self.submit(&[
-            0x80, 2, 0, 0, 0, 27, 0, 0, 1, 0x39, 0x40, 0, 0, 0x0A, 0, 0, 0, 9, 0x40, 0, 0, 9, 0, 0,
-            0, 0, 0,
-        ]);
-        assert_eq!(response[6..10], [0; 4], "lock reset");
-        assert_eq!(self.limits()[0], 0);
-    }
-    /// failedTries, maxTries, and the seconds of the interval and the recovery.
-    fn limits(&mut self) -> [u32; 4] {
-        let mut bytes = [0; MAX_COMMAND];
-        let request = Request::Properties {
-            first: 0x20E,
-            count: 4,
-        };
-        let command = codec::encode(request, &mut bytes).unwrap();
-        let response = self.submit(command.bytes());
-        self.orderly.used(self.now);
-        match command.decode(&response) {
-            Ok(codec::Response::Properties {
-                count: 4, values, ..
-            }) => core::array::from_fn(|i| values[i].value),
-            other => panic!("properties: {other:?}"),
-        }
-    }
-    fn extend_phase(&mut self) {
-        let auth = Password::new(&[]).unwrap();
-        self.plain(Request::PcrExtend {
-            pcr: 13,
-            auth,
-            digest: &[0x5A; 32],
-        });
-    }
-}
-impl Drop for Swtpm {
-    fn drop(&mut self) {
-        // CMD_SHUTDOWN: a sandbox may refuse signals.
-        let _ =
-            UnixStream::connect(self.dir.join("ctrl")).and_then(|mut c| c.write_all(&[0, 0, 0, 3]));
-        let _ = self.child.wait();
-    }
-}
-impl Tpm for Swtpm {
-    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
-        let mut exchange = Exchange::new(op);
-        exchange.request_mut().copy_from_slice(request);
-        exchange.start().expect("well-formed request");
-        let mut bytes = Zeroizing::new([0; MAX_COMMAND]);
-        while let Some(command) = exchange.command(&mut bytes[..]) {
-            self.commands += 1;
-            if self.cut.is_some_and(|cut| self.commands > cut) {
-                return Err(Fault::Unavailable);
-            }
-            let Ok(command) = command else {
-                exchange.abort();
-                continue;
-            };
-            let mut response = self.submit(command.bytes());
-            self.orderly.used(self.now);
-            let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
-            let answer = if rc != 0 {
-                self.orderly.failed(Some(op), Some(rc));
-                Answer::Refused(rc)
-            } else if exchange.raw() {
-                Answer::Raw(&response)
-            } else {
-                Answer::Decoded(command.decode(&response).unwrap_or_else(|error| {
-                    panic!(
-                        "{op:?} command {:02x?}: {error:?}, {} bytes",
-                        &command.bytes()[6..10],
-                        response.len()
-                    )
-                }))
-            };
-            exchange.accept(answer).expect("protocol");
-            response[..].zeroize();
-        }
-        let out = exchange
-            .outcome()
-            .map_err(|rc| rc.map_or(Fault::Unavailable, Fault::Refused))?;
-        self.orderly.succeeded(op);
-        reply.copy_from_slice(out);
-        Ok(())
-    }
-}
 
 /// Reports success for every increment without making it, and reads the counter
 /// one too low.
@@ -248,6 +35,18 @@ impl Tpm for Stuck<'_> {
             reply[0] -= 1;
         }
         Ok(())
+    }
+}
+
+/// The kernel confirms the trial before operation `.1`, between two of them.
+struct Between<'a>(&'a mut Swtpm, usize);
+impl Tpm for Between<'_> {
+    fn run(&mut self, op: Op, request: &[u8], reply: &mut [u8]) -> Result<(), Fault> {
+        if self.1 == 0 {
+            self.0.seal_phase();
+        }
+        self.1 = self.1.wrapping_sub(1);
+        self.0.run(op, request, reply)
     }
 }
 
@@ -266,9 +65,13 @@ fn main() {
             number,
             name,
             taken,
-            branch: Branch::Closed,
         };
         enrol(tpm, &mut drbg, &account, secret, (1, &rk))
+    };
+    let epoch = |tpm: &mut Swtpm| {
+        let mut reply = [0; Op::EpochRead.reply_len()];
+        tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
+        u64::from_le_bytes(reply[..8].try_into().unwrap())
     };
     let mut enrolment = |tpm: &mut Swtpm| add(tpm, ACCOUNT, SECRET, &[]);
 
@@ -322,13 +125,101 @@ fn main() {
         Error::NotApproved
     );
     println!("CHECK another system state is refused with the right secret");
+
+    // An update: its trial start, a start after the confirmation, and one after the
+    // fallback to the release before it. The last two look the same to the TPM.
+    let kept = epoch(&mut tpm);
+    tpm.trial = true;
+    tpm.rest_and_cut();
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("a trial start") == *u);
+    assert_eq!(
+        refused(unlock(&mut tpm, &set.slots(), b"wrong")),
+        Error::WrongSecret
+    );
+    tpm.forget_tries();
+    assert_eq!(enrolment(&mut tpm).err(), Some(Error::NotApproved));
+    // The kernel confirms the trial, and the start goes on.
+    tpm.seal_phase();
+    assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("after the confirmation") == *u);
+    assert_eq!(
+        refused(unlock(&mut tpm, &set.slots(), b"wrong")),
+        Error::WrongSecret
+    );
+    tpm.forget_tries();
+    assert_eq!(enrolment(&mut tpm).err(), Some(Error::NotApproved));
+    assert_eq!(epoch(&mut tpm), kept, "nothing was made in the trial start");
+    println!("CHECK a trial start opens before and after its confirmation and makes no account");
+    // A second extend, and the same one in an ordinary start.
+    for trial in [true, false] {
+        if !trial {
+            tpm.trial = false;
+            tpm.rest_and_cut();
+            assert!(*unlock(&mut tpm, &set.slots(), SECRET).expect("an ordinary start") == *u);
+        }
+        tpm.seal_phase();
+        assert_eq!(
+            refused(unlock(&mut tpm, &set.slots(), SECRET)),
+            Error::NotApproved
+        );
+    }
+    println!("CHECK a second end of a trial, and one after an ordinary start, are refused");
+
+    // The confirmation at every command of an unlock.
+    tpm.trial = true;
+    tpm.rest_and_cut();
+    let start = tpm.commands;
+    unlock(&mut tpm, &set.slots(), SECRET).expect("a trial start");
+    let total = tpm.commands - start;
+    // The restart after the wrong secret above counted too.
+    tpm.forget_tries();
+    for at in 0..total {
+        tpm.rest_and_cut();
+        tpm.confirm = Some(tpm.commands + at);
+        let out = unlock(&mut tpm, &set.slots(), SECRET);
+        assert_eq!(tpm.confirm, None, "at {at}");
+        if at < 2 {
+            // The two reads of the PCRs: what PCR 13 was is not known.
+            assert_eq!(refused(out), Error::Tpm(Fault::Unavailable), "at {at}");
+        } else {
+            assert!(*out.unwrap_or_else(|error| panic!("at {at}: {error:?}")) == *u);
+        }
+        assert_eq!(tpm.limits()[0], 0, "at {at}");
+        unlock(&mut tpm, &set.slots(), SECRET).expect("the rest of that start");
+        // A wrong secret costs one try of the TPM, also when the refusal comes first.
+        tpm.rest_and_cut();
+        tpm.confirm = Some(tpm.commands + at);
+        let out = refused(unlock(&mut tpm, &set.slots(), b"wrong"));
+        let (error, tries) = if at < 2 {
+            (Error::Tpm(Fault::Unavailable), 0)
+        } else {
+            (Error::WrongSecret, 1)
+        };
+        assert_eq!((out, tpm.limits()[0]), (error, tries), "at {at}");
+        tpm.confirm = None;
+        tpm.rest_and_cut();
+        tpm.forget_tries();
+    }
+    println!("CHECK a confirmation at each of {total} commands of an unlock");
+    // PCR 13, epoch, unseal, epoch, epoch.
+    for before in 0..5 {
+        tpm.rest_and_cut();
+        let out = unlock(&mut Between(&mut tpm, before), &set.slots(), SECRET);
+        let opened = out.unwrap_or_else(|error| panic!("before {before}: {error:?}"));
+        assert!(*opened == *u);
+        assert_eq!(tpm.limits()[0], 0, "before {before}");
+        if before < 3 {
+            tpm.rest_and_cut();
+            let out = unlock(&mut Between(&mut tpm, before), &set.slots(), b"wrong");
+            assert_eq!(refused(out), Error::WrongSecret, "before {before}");
+            assert_eq!(tpm.limits()[0], 1, "before {before}");
+            tpm.rest_and_cut();
+            tpm.forget_tries();
+        }
+    }
+    println!("CHECK a confirmation between the operations of an unlock");
+    tpm.trial = false;
     tpm.rest_and_cut();
 
-    let epoch = |tpm: &mut Swtpm| {
-        let mut reply = [0; Op::EpochRead.reply_len()];
-        tpm.run(Op::EpochRead, &[0], &mut reply).expect("epoch");
-        u64::from_le_bytes(reply[..8].try_into().unwrap())
-    };
     let mut record = [0; RECORD_MAX];
     let genuine = Approvals::decode(set.slots()[2].unwrap())
         .unwrap()

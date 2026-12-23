@@ -4,7 +4,7 @@ use nieuw_os_tpm_crb::codec::{
     self, pak_point, EcdsaP256, Error, Name, NvIndex, ObjectHandle, Password, PolicySession,
     Request, Response, EAO_PUBLIC, EPOCH_ATTRIBUTES, MAX_COMMAND, MAX_PRIVATE, PAK_PUBLIC,
 };
-use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS};
+use nieuw_os_tpm_crb::o2::{Answer, Exchange, Op, EPOCHS, EPOCH_FIRST, PHASES};
 
 const PAK: u32 = 0x8000_0001;
 const SRK: u32 = 0x8000_0000;
@@ -526,10 +526,10 @@ fn an_exchange_refuses_a_foreign_public_area_before_any_command() {
     for (op, areas, foreign) in [
         (Op::EpochAdvance, &eao, vec![1]),
         (Op::Approve, &pak, vec![1]),
+        (Op::Mark, &pak, vec![1]),
         (Op::Unseal, &two, vec![1, pak.len() + 7]),
     ] {
-        let numbered = usize::from(op != Op::Approve);
-        let at = op.request_len() - areas.len() - numbered;
+        let at = op.request_len() - areas.len() - 1;
         let mut exchange = Exchange::new(op);
         exchange.request_mut()[at..][..areas.len()].copy_from_slice(areas);
         assert_eq!(exchange.start(), Ok(()), "{op:?}");
@@ -587,8 +587,12 @@ fn indices(op: Op, number: u8, areas: &[u8]) -> Vec<(u32, u32)> {
                 Answer::Decoded(command.decode(&head(0x8001, &body)).unwrap())
             }
             0x14e => Answer::Decoded(Response::Counter(1)),
-            // `VerifySignature` comes after the last command with an index.
-            0x177 => Answer::Refused(0x2db),
+            // `VerifySignature` or `Sign` comes after the last command with an index.
+            0x177 | 0x15d => Answer::Refused(0x2db),
+            0x17e => Answer::Decoded(Response::Pcr {
+                update_counter: 1,
+                digest: PHASES[0],
+            }),
             _ => Answer::Decoded(Response::Empty),
         };
         exchange.accept(answer).unwrap();
@@ -610,7 +614,9 @@ fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
         (Op::DefineEpoch, &[][..], &[0x122, 0x12a][..]),
         (Op::EpochRead, &[], &[0x169, 0x14e]),
         (Op::EpochAdvance, &eao, &[0x134]),
+        (Op::Approve, &pak, &[0x169, 0x14e]),
         (Op::Unseal, &two, &[0x149]),
+        (Op::Mark, &pak, &[0x14e]),
     ] {
         for number in 0..EPOCHS {
             let index = 0x0100_B320 + u32::from(number);
@@ -624,4 +630,138 @@ fn an_epoch_number_names_one_of_eight_indices_in_every_command() {
             }
         }
     }
+}
+
+/// Runs a signing operation in a password exchange with these answers of the TPM.
+/// Returns the command codes, and the digests that the PAK was asked to sign.
+fn signed(op: Op, data: &[u8], pcr13: [u8; 32]) -> (Vec<u32>, Vec<String>, Exchange) {
+    let [pak, ..] = wrapped_areas();
+    let mut exchange = Exchange::new(op);
+    fill(&mut exchange, &pak, 2);
+    exchange.request_mut()[32..][..data.len()].copy_from_slice(data);
+    exchange.start().unwrap();
+    let name = [&[0, 0x0b][..], &[0x77; 32]].concat();
+    let (mut codes, mut digests, mut handle) = (Vec::new(), Vec::new(), SRK);
+    let mut out = [0; MAX_COMMAND];
+    while let Some(command) = exchange.command(&mut out) {
+        let command = command.unwrap();
+        let bytes = command.bytes();
+        let code = u32::from_be_bytes(bytes[6..10].try_into().unwrap());
+        codes.push(code);
+        let answer = match code {
+            0x17e => {
+                let seven = codes.iter().filter(|code| **code == 0x17e).count() == 1;
+                let digest = if seven { [7; 32] } else { pcr13 };
+                Answer::Decoded(Response::Pcr {
+                    update_counter: 1,
+                    digest,
+                })
+            }
+            0x169 => {
+                let mut area = (EPOCH_FIRST + 2).to_be_bytes().to_vec();
+                area.extend([0, 0x0b]);
+                area.extend((EPOCH_ATTRIBUTES | 1 << 29).to_be_bytes());
+                area.extend([&tpm2b(&[0x44; 32])[..], &[0, 8]].concat());
+                let body = [tpm2b(&area), tpm2b(&name)].concat();
+                Answer::Decoded(command.decode(&head(0x8001, &body)).unwrap())
+            }
+            0x14e => Answer::Decoded(Response::Counter(0x0102_0304_0506_0708)),
+            0x131 | 0x157 => {
+                handle += 1;
+                let name = name[..].try_into().unwrap();
+                Answer::Decoded(Response::Object {
+                    handle: obj(handle - 1),
+                    name,
+                })
+            }
+            0x15d => {
+                let at = bytes.windows(2).rposition(|pair| pair == [0, 32]).unwrap() + 2;
+                let hex = |digest: &[u8]| digest.iter().map(|b| format!("{b:02x}")).collect();
+                digests.push(hex(&bytes[at..at + 32]));
+                let half = digests.len() as u8;
+                Answer::Decoded(Response::Signature(EcdsaP256 {
+                    r: [half; 32],
+                    s: [half + 0x10; 32],
+                }))
+            }
+            _ => Answer::Decoded(Response::Empty),
+        };
+        exchange.accept(answer).unwrap();
+    }
+    (codes, digests, exchange)
+}
+
+/// The digests come from an independent implementation (Python `hashlib`).
+#[test]
+fn the_kernel_computes_what_the_pak_signs() {
+    let generation = 3u32.to_le_bytes();
+    let (_, digests, exchange) = signed(Op::Approve, &generation, PHASES[0]);
+    let expected = [
+        "74584d5045c01ad9bc60924b9d7d2bded3ceb0460dc1b6aef9ba817c80ec4706",
+        "604b6ad73a873bcaf973b2e94e46c6b1414075050201b473962b73321015afac",
+        "fa060989930bd614a26cea1f26a76382cff1bf15e1fc5e96c3650e4f811ef8e0",
+    ];
+    assert_eq!(digests, expected);
+    let reply: Vec<u8> = [1, 0x11, 2, 0x12, 3, 0x13].map(|b| [b; 32]).concat();
+    assert_eq!(exchange.outcome(), Ok(&reply[..]));
+
+    let state = [&42u64.to_le_bytes()[..], &6u64.to_le_bytes(), &[0x5d; 32]].concat();
+    let (_, digests, exchange) = signed(Op::Mark, &state, PHASES[0]);
+    let expected = "656f51757b53233a21720705bbefde7f9bc7eb2173134584dc881ac301adc962";
+    assert_eq!(digests, [expected]);
+    assert_eq!(exchange.outcome(), Ok(&reply[..64]));
+}
+
+/// A trial start, before and after its end, one without an extend and any other: the
+/// PAK is not even loaded.
+#[test]
+fn nothing_is_approved_outside_an_ordinary_start() {
+    let mut nearly = PHASES[0];
+    nearly[31] ^= 1;
+    for pcr13 in [PHASES[1], PHASES[2], [0; 32], [0x5a; 32], nearly] {
+        let (codes, digests, exchange) = signed(Op::Approve, &[3, 0, 0, 0], pcr13);
+        assert_eq!((codes, digests), (vec![0x17e, 0x17e], vec![]));
+        assert_eq!(exchange.outcome(), Err(None));
+        assert!(!exchange.leaked());
+    }
+}
+
+/// A refusal stands from the moment of its answer, while the flushes are still due.
+#[test]
+fn an_exchange_says_that_only_flushes_are_left() {
+    let mut exchange = Exchange::new(Op::EpochRead);
+    exchange.start().unwrap();
+    assert!(!exchange.ended());
+    exchange.accept(Answer::Refused(0x9a2)).unwrap();
+    assert!(exchange.ended());
+    assert_eq!(exchange.outcome(), Err(Some(0x9a2)));
+
+    // Refused with the storage root key loaded: its flush is still due.
+    let mut exchange = Exchange::new(Op::CreatePak);
+    exchange.start().unwrap();
+    let mut out = [0; MAX_COMMAND];
+    let mut code = |exchange: &Exchange| {
+        let command = exchange.command(&mut out)?.unwrap();
+        Some(u32::from_be_bytes(
+            command.bytes()[6..10].try_into().unwrap(),
+        ))
+    };
+    assert_eq!(code(&exchange), Some(0x131));
+    let name = [&[0, 0x0b][..], &[0x77; 32]].concat();
+    let key = Response::Object {
+        handle: obj(SRK),
+        name: name[..].try_into().unwrap(),
+    };
+    exchange.accept(Answer::Decoded(key)).unwrap();
+    assert!(!exchange.ended());
+    exchange.accept(Answer::Refused(0x9a2)).unwrap();
+    assert_eq!(code(&exchange), Some(0x165));
+    assert!(exchange.ended());
+    exchange.accept(Answer::Decoded(Response::Empty)).unwrap();
+    assert_eq!(code(&exchange), None);
+    assert!(exchange.ended());
+    assert_eq!(exchange.outcome(), Err(Some(0x9a2)));
+
+    let (_, _, exchange) = signed(Op::Mark, &[0; 48], PHASES[0]);
+    assert!(exchange.ended() && exchange.outcome().is_ok());
 }

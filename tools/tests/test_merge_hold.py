@@ -191,7 +191,8 @@ class MergeGroupTests(TestCase):
     def run_group(self, nodes, labels=None, comments=None, trees=None,
                   env=None, answer=None, checks=None, ahead=None, on_sleep=None,
                   commits=None, gate_runs=None, group_runs=None, group_jobs=None, plan=None, ancestor=0,
-                  rereads=None, plan_seconds=0, decision_seconds=0, git_seconds=0, trusted=BASE, landed=None, remaining=None):
+                  rereads=None, plan_seconds=0, decision_seconds=0, git_seconds=0, trusted=BASE, landed=None, remaining=None,
+                  moved=None):
         """checks answer polls of the group commit, commits[sha] those of sha, ahead the rest.
 
         Run listings are keyed by the URL's event and head_sha and returned verbatim, as
@@ -205,6 +206,7 @@ class MergeGroupTests(TestCase):
         returns (default: group_plan()); self.plans records its calls, self.gits the git calls.
         `git merge-base <queue commit> origin/main` prints trusted (None: no merge base), and
         `--is-ancestor` exits ancestor, or 1 for the (older, newer) pairs in a set ancestor.
+        moved is (merge base, plan) from the first fetch of main on; without it no fetch succeeds.
         Fake clock: only sleeps, the selector (plan_seconds), each git call (git_seconds) and
         the decision after the wait (decision_seconds, charged at the first label read) take
         time; self.clock[0] is the time at which main() returned. self.calls is the call
@@ -223,7 +225,7 @@ class MergeGroupTests(TestCase):
         def recompute(*args, **kwargs):
             self.plans.append((args, kwargs))
             clock[0] += plan_seconds
-            return plan or group_plan()
+            return moved[1] if ("fetch",) in [call_[:1] for call_ in self.gits] and moved else plan or group_plan()
 
         def git(*args):
             # Ancestry as given; no base catalogue, so the wait budget is WAIT_SECONDS.
@@ -231,8 +233,12 @@ class MergeGroupTests(TestCase):
             clock[0] += git_seconds
             if args[:2] == ("merge-base", "--is-ancestor"):
                 return (ancestor if isinstance(ancestor, int) else int(tuple(args[2:]) in ancestor), "")
+            if args[0] == "fetch":
+                return (0, "") if moved else (128, "")
             if args[0] == "merge-base":
                 self.assertEqual(args[1:], (GROUP, merge_hold.MAIN_REF))
+                if moved and any(call_[0] == "fetch" for call_ in self.gits):
+                    return 0, moved[0]
                 return (0, trusted) if trusted else (1, "")
             return (128, "")
 
@@ -1016,6 +1022,38 @@ class MergeGroupTests(TestCase):
         code, out, _ = self.run_group(self.ONE, plan=plan)
         self.assertEqual(code, 1, out)
         self.assertIn("its path filter hides registered input(s)", out)
+
+    def test_a_skip_is_judged_against_main_as_it_is_now(self):
+        """main landed an entry ahead between this check's plan and the gate that then skipped its jobs."""
+        newer = "7" * 40
+        shas = {"base": newer, "merge_base": newer, "head": GROUP, "tested": GROUP}
+
+        def plan(selected):
+            made = group_plan(shas=shas)
+            made["catalogue"] = {**made["catalogue"], "source_sha": newer}
+            made["selected"] = [row for row in made["selected"] if selected or row["workflow"] != LEAVES]
+            return made
+
+        smaller = plan(False)
+        skipped = {**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "skipped")]}
+        template = {**GOOD_JOBS, 2: [job(21, 2, "quality (${{ matrix.leaf }})", "skipped")]}
+        for why, jobs, moved, expected, plans in (
+                ("the newer plan leaves the gate out", skipped, (newer, smaller), 0, 2),
+                ("the newer plan leaves the matrix out", template, (newer, smaller), 0, 2),
+                ("the newer plan still expects it", skipped, (newer, plan(True)), 1, 2),
+                ("the newer plan still expects the matrix", template, (newer, plan(True)), 1, 2),
+                ("main has not moved", skipped, (BASE, smaller), 1, 1),
+                ("the newer plan is not for the newer base", skipped, (newer, group_plan()), 1, 2),
+                ("main cannot be read", skipped, None, 1, 1),
+                ("a failure is no skip", {**GOOD_JOBS, 2: [job(21, 2, "quality (viewer)", "failure")]},
+                 (newer, smaller), 1, 1),
+                ("a failure beside a skip", {1: [job(11, 1, "host-quality", "failure")], 2: skipped[2]},
+                 (newer, smaller), 1, 1)):
+            with self.subTest(why=why):
+                code, out, _ = self.run_group(self.ONE, group_jobs=jobs, moved=moved)
+                self.assertEqual((code, len(self.plans)), (expected, plans), out)
+                self.assertIn(f"trusted base {newer if why.startswith('the newer plan l') or 'still' in why else BASE}",
+                              out)
 
     def test_open_or_missing_gate_runs_fail_closed_at_the_deadline(self):
         older = group_run(2, LEAVES, created_at="2026-11-24T19:00:00Z")

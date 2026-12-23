@@ -238,7 +238,7 @@ class DesktopQuantum(unittest.TestCase):
             root = Path(folder).resolve()
             kernel = root / "esp/kernel.elf"
             kernel.parent.mkdir()
-            names = runner.window.NAMES | {"image-viewer-app", "table-editor-app", "diagnostics-help-app"}
+            names = runner.window.NAMES | {"installer-service", "image-viewer-app", "table-editor-app", "diagnostics-help-app"}
             apps = []
             binaries = []
 
