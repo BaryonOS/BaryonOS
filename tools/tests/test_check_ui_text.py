@@ -74,8 +74,8 @@ class UiTextTests(unittest.TestCase):
     def test_matching_sources_pass_and_the_language_tag_is_not_a_message(self):
         errors, report, generated = self.run_check()
         self.assertEqual((errors, generated), ([], LABELS))
-        self.assertEqual(report, ["en: 3 messages, 0 critical", "nl: 3/3 current, 0 stale, 0 missing, 0 obsolete, 0 over the expansion allowance; "
-                                  "critical verified by a model 0, reviewed by a person 0 of 0"])
+        self.assertEqual(report, ["en: 3 messages, 0 critical", ("nl: 3/3 current, 0 stale, 0 missing, 0 obsolete, 0 over the expansion allowance; "
+                                  "critical verified by a model 0, reviewed by a person 0 of 0")])
 
     def test_labels_are_generated_from_the_sources(self):
         english = {**ENGLISH, "save": {"text": "Store"}, "open": {"text": "Open", "context": "Button", "critical": True}}
@@ -149,8 +149,8 @@ class UiTextTests(unittest.TestCase):
         self.assertEqual(errors, [])
         self.assertEqual(report[:3], [
             "en: 3 messages, 1 critical",
-            "de: 1/3 current, 0 stale, 2 missing, 0 obsolete, 1 over the expansion allowance; "
-            "critical verified by a model 0, reviewed by a person 0 of 1",
+            ("de: 1/3 current, 0 stale, 2 missing, 0 obsolete, 1 over the expansion allowance; "
+             "critical verified by a model 0, reviewed by a person 0 of 1"),
             "  long: save"])
 
     def test_a_critical_text_without_the_stricter_check_is_built_in_as_english(self):

@@ -176,10 +176,7 @@ fn one_status_line_prefers_the_most_relevant_hint() {
     model.command(Command::Evaluate);
     assert_eq!(
         model.status(),
-        localized(
-            "Select result · Ctrl+R",
-            "Resultaat selecteren · Ctrl+R"
-        )
+        localized("Select result · Ctrl+R", "Resultaat selecteren · Ctrl+R")
     );
     model.command(Command::SelectResult);
     assert_eq!(
