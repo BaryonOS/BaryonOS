@@ -720,7 +720,7 @@ fn failed_replies_keep_the_record_and_flag_it_not_saved() {
         }
     }
     assert_eq!(shell.settings_report(), shown | settings::NOT_SAVED);
-    click(&mut shell, settings::CATEGORIES[0].0);
+    click(&mut shell, settings::categories(&UI)[0].0);
     assert_eq!(shell.notice(), UI.settings_not_saved);
     shell.open(Page::Desktop);
     assert_eq!(shell.notice(), "");
@@ -833,6 +833,26 @@ fn the_settings_link_boot_words_are_all_or_nothing() {
     let mut stray = startup([0; 4]);
     stray[(160 + 2 * 64) / 8] = 1;
     assert!(Bootstrap::decode(&stray).is_err());
+}
+
+#[test]
+fn a_start_installs_only_with_the_word_of_the_kernel_and_a_service() {
+    let h = |n: u64| (1 << 32) | n;
+    let with = |link: [u64; 3], installs| {
+        let mut words = startup([0; 4]);
+        words[720 / 8..744 / 8].copy_from_slice(&link);
+        words[744 / 8] = installs;
+        Bootstrap::decode(&words)
+    };
+    let link = [h(42), h(43), 56];
+    let normal = with(link, 0).unwrap();
+    assert!(normal.installer.is_none() && normal.projects.is_some());
+    let installs = with(link, 1).unwrap();
+    assert!(installs.projects.is_none());
+    assert_eq!(installs.installer.unwrap().pid, 56);
+    assert!(with([0; 3], 1).is_err());
+    assert!(with(link, 2).is_err());
+    assert!(with([h(42), h(43), 2], 1).is_err()); // PID of init
 }
 
 #[test]
@@ -1143,7 +1163,7 @@ fn contrast_only_clients_keep_their_contract_across_base_theme_changes() {
         assert_eq!(change, notification);
         bit = change.or(bit);
         theme = scene.theme_change(theme, &mut modern);
-        assert_eq!(theme, Some(expected));
+        assert_eq!(theme, Some((expected, UI.language_tag)));
         assert!(legacy.has_pending() && modern.has_pending());
         while legacy.next_tile().is_some() {}
         while modern.next_tile().is_some() {}
@@ -1170,7 +1190,7 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
         committed_light()
     ));
     let mut delivered = scene.theme_change(None, &mut damage);
-    assert_eq!(delivered, Some(Theme::Light));
+    assert_eq!(delivered, Some((Theme::Light, UI.language_tag)));
     for (action, before, after, theme) in [
         (UI.reset_settings, Chrome::LIGHT, Chrome::DARK, Theme::Dark),
         (UI.undo_reset, Chrome::DARK, Chrome::LIGHT, Theme::Light),
@@ -1184,7 +1204,7 @@ fn light_reset_and_undo_repaint_and_notify_only_after_confirmation() {
         assert!(deliver(&mut scene.shell, &frame, COMMITTED, set.value));
         assert_eq!(scene.shell.chrome(), after);
         delivered = scene.theme_change(delivered, &mut damage);
-        assert_eq!(delivered, Some(theme));
+        assert_eq!(delivered, Some((theme, UI.language_tag)));
         assert_eq!(scene.theme_change(delivered, &mut damage), None);
         assert!(damage.has_pending());
     }

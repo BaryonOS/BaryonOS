@@ -350,9 +350,9 @@ pub struct Service {
     cache: Cache,
     read_only: bool,
     format_initialized: bool,
-    /// The device carries a foreign signature outside the scope (#1209): an
-    /// unmarked scope is then never formatted, flushed or written.
-    format_refused: bool,
+    /// Something else uses the device (#1209, #1623): the scope is then never
+    /// written, and no request gets an answer from it.
+    refused: Option<Status>,
     admission_checked: bool,
     uncertain: bool,
     // Separate counters avoid revealing another domain's upload activity.
@@ -412,7 +412,7 @@ impl Service {
             },
             read_only,
             format_initialized,
-            format_refused: false,
+            refused: None,
             admission_checked: false,
             uncertain: false,
             next_upload_token: [1; DOMAINS],
@@ -447,16 +447,18 @@ impl Service {
         self.mount_scoped(disk, VOLUME_SECTORS)
     }
 
-    /// Refuse to format an unmarked scope because the device is already in
-    /// use outside it, or its head is not blank (`foreign::head`). Call before `mount_scoped`. A
-    /// scope that already carries the format marker mounts as before.
-    pub fn refuse_format(&mut self) {
-        self.format_refused = true;
+    /// Refuse the device with this answer to every request: `Foreign` when its head
+    /// is not blank (`foreign::head`), `Io` when the head could not be read. Call
+    /// before `mount_scoped`. No volume has a byte there, so a scope with the
+    /// format marker is refused too: a partition table came later, and its
+    /// entries can lie where the next commit writes.
+    pub fn refuse(&mut self, status: Status) {
+        self.refused = Some(status);
     }
 
-    /// True while saves are refused because the unmarked device is foreign.
-    pub fn format_refused(&self) -> bool {
-        self.format_refused && !self.format_initialized
+    /// True when every request gets the same refusal.
+    pub fn refused(&self) -> bool {
+        self.refused.is_some()
     }
 
     /// `mount` for a disk scope of `sectors` (see
@@ -467,9 +469,8 @@ impl Service {
 
     /// `mount_scoped` for a caller that has classified the device head
     /// (#1209): a scope that holds data but was never ours
-    /// (`table::Recovered::Unclaimed`) mounts empty with formatting refused,
-    /// so nothing is written, instead of failing as `Corrupt`. True when the
-    /// scope is unclaimed.
+    /// (`table::Recovered::Unclaimed`) is refused, so nothing is written,
+    /// instead of failing as `Corrupt`. True when the scope is unclaimed.
     pub fn mount_or_refuse(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<bool, Status> {
         self.mount_checked(disk, sectors, true)
     }
@@ -480,7 +481,12 @@ impl Service {
         sectors: u64,
         refuse_unclaimed: bool,
     ) -> Result<bool, Status> {
-        let refused = self.format_refused;
+        if self.refused.is_some() {
+            // A disk that does not answer has failed; it is not one of somebody else.
+            disk.read(0, &mut [0; SECTOR])?;
+            self.admission_checked = true;
+            return Ok(false);
+        }
         let mounted =
             table::recover_or_unclaimed(disk, &mut self.table, sectors).and_then(|recovered| {
                 let initialized = match recovered {
@@ -488,7 +494,7 @@ impl Service {
                     table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
                     table::Recovered::Unclaimed => return Err(Status::Corrupt),
                 };
-                if !self.read_only && (initialized || !refused) {
+                if !self.read_only {
                     disk.flush()?;
                     self.counters.flushes += 1;
                 }
@@ -507,7 +513,7 @@ impl Service {
         match mounted {
             Ok(found) => {
                 // Unclaimed: no flush happened above, and none may follow.
-                self.format_refused |= found.is_none();
+                self.refused = found.is_none().then_some(Status::Foreign);
                 self.format_initialized = found.unwrap_or(false);
                 self.admission_checked = true;
                 Ok(found.is_none())
@@ -1012,10 +1018,9 @@ impl Service {
             Binding::Object(_) => self.object_rule(&request, body),
             _ => Ok(()),
         };
-        // A foreign unmarked device (#1209) is refused like a read-only
-        // mount, with its own status so the user sees the real reason.
-        let result = if mutating && self.format_refused() {
-            Err((Status::Foreign, 0))
+        // Also a read: an empty list would hide that the disk is refused.
+        let result = if let Some(status) = self.refused {
+            Err((status, 0))
         } else if mutating && self.read_only {
             Err((Status::Access, 0))
         } else if let Err(status) = rule {
@@ -1876,8 +1881,8 @@ impl Service {
         if self.format_initialized {
             return Ok(());
         }
-        if self.format_refused {
-            return Err((Status::Foreign, 0));
+        if let Some(status) = self.refused {
+            return Err((status, 0));
         }
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;

@@ -16,7 +16,7 @@ pub enum Notice {
     Denied,
 }
 impl Notice {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::None => "",
             Self::Copied => UI.clipboard_copy,

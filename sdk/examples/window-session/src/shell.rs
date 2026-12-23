@@ -4,6 +4,7 @@
 //! is created only by one [`ProfileEnrolment::create`] call. Natively both are
 //! the fail-closed defaults until Specialist B's trusted adapters exist.
 use crate::apps::{window_slot, APP_SLOTS, MAX_APPS};
+use crate::install::{self, Installer};
 use crate::keyboard::{Key, Keyboard, Layout};
 use crate::network::NetworkStatus;
 use crate::orbit::{Orbit, State};
@@ -15,7 +16,7 @@ use crate::session::{
 use crate::settings::{self, Kind, Outcome, Settings, Target as SettingTarget};
 use core::fmt::Write as _;
 use nieuw_os_graphics::icon::orbital::Symbol;
-use nieuw_os_graphics::text::labels::UI;
+use nieuw_os_graphics::text::labels::{self, UI};
 use nieuw_os_graphics::theme::{Palette, ORBITAAL_CONTRAST, ORBITAAL_DARK, ORBITAAL_LIGHT};
 use nieuw_os_graphics::tokens::{contrast, dark, light};
 use nieuw_os_graphics::{Canvas, Font, Icon, Rect, Size, Weight};
@@ -142,12 +143,6 @@ pub const DOCK_TEXT: u32 = Chrome::DARK.dock_text;
 pub const DOCK_ICON: u32 = Chrome::DARK.dock_icon;
 pub const DOCK_ACCENT: u32 = Chrome::DARK.dock_accent;
 pub const DOCK_MARKER: u32 = Chrome::DARK.dock_marker;
-/// Stable slot metadata. Use Orbit::item for physical geometry.
-pub const DOCK_ITEMS: [(i32, u32, &str, Icon, usize); 3] = [
-    (16, 152, UI.search, Icon::Search, 2),
-    (188, 152, UI.files, Icon::Folder, 0),
-    (360, 172, UI.calculator, Icon::Apps, 1),
-];
 /// Historical coordinates retained for API compatibility.
 /// Use Orbit::menu for current paint, pointer and accessibility bounds.
 pub const DOCK_LAUNCHER: (i32, u32) = (552, 48);
@@ -175,6 +170,8 @@ pub enum Page {
     Launcher,
     // New pages go last: native runs read these numbers.
     Question,
+    /// The only page of a start that installs.
+    Installer,
 }
 const fn onboarding(page: Page) -> bool {
     matches!(
@@ -239,7 +236,10 @@ fn word_at(list: &str, index: usize) -> &str {
 
 const NOTICE: usize = 96;
 // A warning that was cut off would not be recognised, and the user could not shut down.
-const _: () = assert!(UI.storage_unconfirmed.len() <= NOTICE);
+const _: () = assert!(
+    labels::ENGLISH.storage_unconfirmed.len() <= NOTICE
+        && labels::DUTCH.storage_unconfirmed.len() <= NOTICE
+);
 
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
 struct TextBuf<const N: usize> {
@@ -305,13 +305,11 @@ impl<const N: usize> Drop for TextBuf<N> {
         self.clear();
     }
 }
-const CAPABILITY_LINES: [&str; 4] = [UI.app_files, UI.selected_file, UI.read_action, UI.once];
+fn capability_lines() -> [&'static str; 4] {
+    [UI.app_files, UI.selected_file, UI.read_action, UI.once]
+}
 const REFUSE: u8 = 40;
 const ALLOW: u8 = 41;
-const STORAGE_LINE: &str = UI.device_storage;
-const LANGUAGE_LINE: &str = UI.language;
-const INPUT_LINE: &str = UI.input;
-const UNAVAILABLE: &str = UI.sign_in_unavailable;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command {
     None,
@@ -351,6 +349,16 @@ pub struct Control {
     action: u8,
 }
 
+/// How the job of the launcher stands. Its line is made from this.
+#[derive(Clone, Copy)]
+enum Job {
+    Available,
+    Running,
+    Busy,
+    Failed,
+    Result(u32, u32),
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Choice {
     Edit(
@@ -359,6 +367,7 @@ enum Choice {
         (settings::PointerSize, bool),
         bool,
         settings::Timers,
+        settings::Language,
     ),
     Restore {
         desired: Record,
@@ -388,6 +397,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     /// When the warning about lost changes became visible.
     warned: Option<u64>,
     quantum: Option<TextBuf<96>>,
+    job: Job,
     quantum_pending: bool,
     quantum_retired: bool,
     /// The notice is the lockout countdown and follows `advance_time`.
@@ -423,6 +433,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     service_now: u64,
     /// Present only when the boot manifest names a project service.
     questions: Option<Questions>,
+    installer: Option<Installer>,
+    wish: Option<install::Request>,
     /// The name in the question on the screen, as drawn.
     asking: TextBuf<64>,
     /// The user's last requested value, until a stored record equals it.
@@ -434,6 +446,8 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     clock: [u8; 5],
     clock_valid: bool,
     date: [u8; 10],
+    /// The reading that `date` and the lines with words come from.
+    unix: Option<i64>,
     orbit_date: TextBuf<16>,
     lock_date: TextBuf<40>,
     super_chord: bool,
@@ -479,6 +493,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             notice: TextBuf::new(),
             warned: None,
             quantum: None,
+            job: Job::Available,
             quantum_pending: false,
             quantum_retired: false,
             countdown: false,
@@ -503,6 +518,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             service_out: None,
             service_now: 0,
             questions: None,
+            installer: None,
+            wish: None,
             asking: TextBuf::new(),
             wanted: None,
             declined: false,
@@ -510,6 +527,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             clock: *b"--:--",
             clock_valid: false,
             date: *b"----------",
+            unix: None,
             orbit_date: TextBuf::new(),
             lock_date: TextBuf::new(),
             super_chord: false,
@@ -648,6 +666,44 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub fn connect_projects(&mut self, pid: u64) {
         self.questions = Some(Questions::new(pid));
     }
+    /// This start installs: from here on there is no other page.
+    pub fn connect_installer(&mut self, height: u32, scale: u32) {
+        let mut installer = Installer::new();
+        installer.set_fits(install::render::fits(height, scale));
+        self.installer = Some(installer);
+        self.wish = Some(install::Request::Look);
+        self.open(Page::Installer);
+    }
+    pub fn installer(&mut self) -> Option<&mut Installer> {
+        self.installer.as_mut()
+    }
+    /// A consent that could not be sent in time is void: the screen says already
+    /// that no answer came.
+    pub fn tick_installer(&mut self, now: u64) {
+        if let Some(installer) = &mut self.installer {
+            installer.tick(now);
+            if !matches!(installer.screen(), install::Screen::Working(_)) {
+                self.wish
+                    .take_if(|wish| matches!(wish, install::Request::Install(_)));
+            }
+        }
+    }
+    /// What the person asked for and nobody carried out yet.
+    pub fn wish(&mut self) -> &mut Option<install::Request> {
+        &mut self.wish
+    }
+    /// Every key and press stays here, so that no shortcut breaks the work off.
+    fn wished(&mut self, request: Option<install::Request>) -> Effect {
+        let command = match request {
+            Some(install::Request::Restart) => Command::Restart,
+            None => Command::None,
+            request => {
+                self.wish = request;
+                Command::None
+            }
+        };
+        Effect::take(false, command)
+    }
     pub fn questions(&mut self) -> Option<&mut Questions> {
         self.questions.as_mut()
     }
@@ -745,15 +801,16 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 pointer,
                 defaulted,
             } => {
-                let (right_primary, timers) = self
-                    .service
-                    .as_ref()
-                    .map_or_else(Default::default, |c| (c.right_primary(), c.timers()));
+                let (right_primary, timers, language) =
+                    self.service.as_ref().map_or_else(Default::default, |c| {
+                        (c.right_primary(), c.timers(), c.language())
+                    });
                 self.settings.set_theme(theme);
                 self.reduced_motion = reduced_motion;
                 self.pointer = pointer;
                 self.settings.right_primary = right_primary;
                 self.settings.timers = timers;
+                self.show_language(language);
                 // Only a stored record equal to the user's choice settles it.
                 let notice = match self.wanted {
                     Some(Choice::Restore { desired, previous })
@@ -764,16 +821,23 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         self.settings.undo = previous.filter(|&old| old != desired);
                         if self.page != Page::Settings {
                             ""
-                        } else if desired == proto::defaults() {
+                        } else if desired == proto::defaults().with_language(language) {
                             UI.settings_reset
                         } else {
                             UI.settings_restored
                         }
                     }
-                    Some(Choice::Edit(t, m, p, right, times))
+                    Some(Choice::Edit(t, m, p, right, times, tongue))
                         if !defaulted
-                            && (t, m, p, right, times)
-                                == (theme, reduced_motion, pointer, right_primary, timers) =>
+                            && (t, m, p, right, times, tongue)
+                                == (
+                                    theme,
+                                    reduced_motion,
+                                    pointer,
+                                    right_primary,
+                                    timers,
+                                    language,
+                                ) =>
                     {
                         self.wanted = None;
                         ""
@@ -820,6 +884,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         }
     }
     /// Local mode applies at once; service mode only sends and waits.
+    #[allow(clippy::too_many_arguments)]
     fn change_setting(
         &mut self,
         theme: settings::Theme,
@@ -827,6 +892,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         pointer: (settings::PointerSize, bool),
         right_primary: bool,
         timers: settings::Timers,
+        language: settings::Language,
         notice: &str,
     ) {
         let Some(client) = self.service.as_mut() else {
@@ -835,6 +901,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             self.pointer = pointer;
             self.settings.right_primary = right_primary;
             self.settings.timers = timers;
+            self.show_language(language);
             self.set_settings_notice(notice);
             return;
         };
@@ -849,6 +916,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pointer,
             right_primary,
             timers,
+            language,
         ));
         self.settings.undo = None;
         match client.set_all(
@@ -858,6 +926,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             pointer,
             right_primary,
             timers,
+            language,
         ) {
             Some((Kind::Set, frame)) => self.service_out = Some(frame),
             // A repeat of the change already in flight.
@@ -874,6 +943,22 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         // The choice is kept until a stored record confirms it.
         self.wanted = choice;
     }
+    /// Every text is read again for the next frame.
+    fn show_language(&mut self, language: settings::Language) {
+        self.settings.language = language;
+        if !labels::set_language(language.code()) {
+            return;
+        }
+        // These lines were put together from words of the previous language.
+        self.date = [b'-'; 10];
+        self.set_clock(self.unix);
+        self.network_detail.clear();
+        let network = core::mem::take(&mut self.network);
+        self.set_network_status(network);
+        if self.quantum.is_some() {
+            self.tell_quantum(self.job);
+        }
+    }
     fn decline_change(&mut self) {
         self.declined = true;
         self.unsaved = true;
@@ -889,7 +974,11 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         };
         let (desired, previous) = match self.settings.undo {
             Some(original) => (original, None),
-            None => (proto::defaults(), Some(current)),
+            // The language stays: a reset must not make the screen unreadable.
+            None => (
+                proto::defaults().with_language(current.language()),
+                Some(current),
+            ),
         };
         if client.busy() {
             if !matches!(self.wanted, Some(Choice::Restore { desired: pending, .. }) if pending == desired)
@@ -1031,21 +1120,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
                 self.cancel_pointer();
             }
-            let mut line = TextBuf::new();
-            line.set(UI.launcher_hint);
-            self.quantum = Some(line);
+            self.tell_quantum(Job::Available);
             return true;
         }
-        let Some(line) = self.quantum.as_mut().filter(|_| self.quantum_pending) else {
+        if self.quantum.is_none() || !self.quantum_pending {
             return false;
-        };
+        }
         match payload {
-            [FAILED] => line.set(UI.quantum_failed),
+            [FAILED] => self.tell_quantum(Job::Failed),
             [RESULT, data @ ..] => {
                 // A malformed terminal reply still releases the launcher.
                 // Return false so it never earns a completed-result marker.
                 self.quantum_pending = false;
-                line.set(UI.quantum_failed);
+                self.tell_quantum(Job::Failed);
                 let &[a, b, c, d, e, f, g, h] = data else {
                     return false;
                 };
@@ -1054,17 +1141,26 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 if zero.checked_add(one) != Some(4096) {
                     return false;
                 }
-                line.clear();
-                let _ = write!(
-                    line,
-                    "{} · Bell · 4096 · 00 = {zero} · 11 = {one}",
-                    UI.quantum_result
-                );
+                self.tell_quantum(Job::Result(zero, one));
             }
             _ => return false,
         }
         self.quantum_pending = false;
         true
+    }
+    fn tell_quantum(&mut self, job: Job) {
+        self.job = job;
+        let line = self.quantum.insert(TextBuf::new());
+        line.set(match job {
+            Job::Available => UI.launcher_hint,
+            Job::Running => UI.quantum_running,
+            Job::Busy => UI.quantum_busy,
+            Job::Failed => UI.quantum_failed,
+            Job::Result(..) => UI.quantum_result,
+        });
+        if let Job::Result(zero, one) = job {
+            let _ = write!(line, " · Bell · 4096 · 00 = {zero} · 11 = {one}");
+        }
     }
 
     pub fn notice(&self) -> &str {
@@ -1078,7 +1174,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     /// Read-only information lines of the current page, as drawn.
     pub fn lines(&self) -> [&str; 4] {
         match self.page {
-            Page::Capability => CAPABILITY_LINES,
+            Page::Capability => capability_lines(),
             Page::Question => {
                 let version = match self.question() {
                     // The volume keeps two older versions.
@@ -1101,9 +1197,14 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     "",
                 ]
             }
-            Page::Language => [LANGUAGE_LINE, INPUT_LINE, "", ""],
-            Page::Storage => [STORAGE_LINE, "", "", ""],
-            Page::Summary => [self.summary.as_str(), UI.language_input, STORAGE_LINE, ""],
+            Page::Language => [UI.language, UI.input, "", ""],
+            Page::Storage => [UI.device_storage, "", "", ""],
+            Page::Summary => [
+                self.summary.as_str(),
+                UI.language_input,
+                UI.device_storage,
+                "",
+            ],
             _ => ["", "", "", ""],
         }
     }
@@ -1246,7 +1347,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             Page::Auth if self.sign_in_form() => self.reason(),
             Page::Auth => UI.no_account_service,
             Page::Welcome => UI.create_here,
-            Page::Language => UI.single_language,
+            Page::Language => UI.change_language_later,
             Page::ProfileName => UI.name_prompt,
             Page::Password => UI.choose_password,
             Page::Storage => UI.no_vendor,
@@ -1419,14 +1520,20 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.clock = text;
         self.clock_valid = unix.is_some();
         self.date = date;
+        self.unix = unix;
         changed
     }
     pub fn open(&mut self, page: Page) {
+        let page = if self.installer.is_some() {
+            Page::Installer
+        } else {
+            page
+        };
         let refused = onboarding(page) && !self.setup_preview && !self.enrolment.available();
         let page = match page {
             _ if refused => Page::Users,
             // These pages cover the whole session.
-            Page::Lock | Page::Users | Page::Auth | Page::Unlocking => page,
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking | Page::Installer => page,
             _ if self.held => Page::Lock,
             page => page,
         };
@@ -1483,7 +1590,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             && matches!(page, Page::Users | Page::Auth)
         {
             // No account can be chosen any more, so the reason stays visible.
-            self.notice.set(UNAVAILABLE);
+            self.notice.set(UI.sign_in_unavailable);
         } else {
             self.notice.clear();
         }
@@ -1501,6 +1608,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.caret = 0;
     }
     pub(crate) fn app_stop_refused(&mut self) {
+        if let Some(installer) = &mut self.installer {
+            return installer.restart_refused();
+        }
         // Escape on the session page uncovers the desktop.
         if !self.ended() {
             self.open(Page::Session);
@@ -1700,7 +1810,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
             }
             FlowError::EmptyPassword => UI.enter_password,
             FlowError::WrongPhase | FlowError::StaleReply => return,
-            _ => UNAVAILABLE,
+            _ => UI.sign_in_unavailable,
         };
         if self.ended() {
             // Restart and Shut down replace the form, perhaps while a session is
@@ -1814,6 +1924,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     pub(crate) fn entry_page(&self) -> bool {
         matches!(self.page, Page::Lock | Page::Users | Page::Auth)
     }
+    /// Nobody, or somebody else, may be there after this page.
+    pub(crate) fn signs_in(&self) -> bool {
+        self.entry_page() || self.page == Page::Unlocking
+    }
     fn lock_font(width: u32, height: u32, scale: u32) -> Font {
         let w = width / scale;
         let em = if height / scale <= 540 {
@@ -1829,6 +1943,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     }
 
     pub fn panel(&self, width: u32, height: u32, scale: u32) -> Rect {
+        if let Some(installer) = &self.installer {
+            return install::render::view(installer, width, height, scale)
+                .map_or(Rect::new(0, 0, width, height), |view| view.panel().0);
+        }
         if self.entry_page() {
             let (w, h) = (width / scale, height / scale);
             let inset = (38 * w).clamp(20_000, 72_000)
@@ -2145,6 +2263,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 };
                 add(1, 288, allow, Icon::Check, ALLOW);
             }
+            // It has its own controls, see `install`.
+            Page::Installer => {}
             Page::Launcher => {
                 let column = Self::menu_divider(p, scale).unwrap_or(p.width);
                 let row_width = column.saturating_sub(24 * scale);
@@ -2159,7 +2279,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                                 row_width,
                                 gap.saturating_sub(4).clamp(24, 44) * scale,
                             ),
-                            label: slot.label,
+                            label: slot.label(),
                             icon: slot.icon,
                             action: 128 + i as u8,
                         });
@@ -2261,10 +2381,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     break;
                 }
                 if matches(slot.id)
-                    || matches(slot.label)
+                    || matches(slot.label())
                     || names.get(index - 2).is_some_and(|name| matches(name))
                 {
-                    out[at] = Some((slot.label, slot.icon, 128 + index as u8));
+                    out[at] = Some((slot.label(), slot.icon, 128 + index as u8));
                     at += 1;
                 }
             }
@@ -2333,6 +2453,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.pointer,
                     self.settings.right_primary,
                     self.settings.timers,
+                    self.settings.language,
                     notice,
                 );
             }
@@ -2360,15 +2481,15 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 }
             }
             REFUSE | ALLOW => self.answer_question(action == ALLOW),
-            64..=92 => return self.activate_setting(action),
+            64..=93 => return self.activate_setting(action),
             136 if self.page == Page::Launcher => {
-                if let Some(line) = self.quantum.as_mut() {
+                if self.quantum.is_some() {
                     if self.quantum_pending {
-                        line.set(UI.quantum_busy);
+                        self.tell_quantum(Job::Busy);
                         return Command::None;
                     }
                     self.quantum_pending = true;
-                    line.set(UI.quantum_running);
+                    self.tell_quantum(Job::Running);
                     return Command::RunQuantum;
                 }
             }
@@ -2426,9 +2547,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.set_settings_notice("");
             }
             SettingTarget::About => {
-                self.settings.select(settings::CATEGORIES.len());
+                self.settings.select(settings::CATEGORIES);
                 self.clear_query();
-                self.focus = settings::CATEGORIES.len() + 1;
+                self.focus = settings::CATEGORIES + 1;
                 self.set_settings_notice("");
             }
             SettingTarget::Theme => {
@@ -2438,6 +2559,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     self.pointer,
                     self.settings.right_primary,
                     self.settings.timers,
+                    self.settings.language,
                     UI.theme_changed,
                 );
             }
@@ -2457,6 +2579,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     (size, keep),
                     self.settings.right_primary,
                     self.settings.timers,
+                    self.settings.language,
                     UI.pointer_changed,
                 );
             }
@@ -2466,6 +2589,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                 self.pointer,
                 !self.settings.right_primary,
                 self.settings.timers,
+                self.settings.language,
                 UI.pointer_changed,
             ),
             SettingTarget::BlankTimer | SettingTarget::LockTimer => {
@@ -2480,9 +2604,19 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     } else {
                         timers.next_lock()
                     },
+                    self.settings.language,
                     UI.temporary,
                 );
             }
+            SettingTarget::Language => self.change_setting(
+                self.settings.theme(),
+                self.reduced_motion,
+                self.pointer,
+                self.settings.right_primary,
+                self.settings.timers,
+                settings::Language::from_code(labels::next_language()).unwrap_or_default(),
+                "",
+            ),
             SettingTarget::KeepPointer => {
                 let (theme, motion, pointer) =
                     (self.settings.theme(), self.reduced_motion, self.pointer);
@@ -2492,6 +2626,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                     (pointer.0, !pointer.1),
                     self.settings.right_primary,
                     self.settings.timers,
+                    self.settings.language,
                     UI.pointer_changed,
                 );
             }
@@ -2507,6 +2642,10 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         Command::None
     }
     pub fn key(&mut self, key: KeyboardEvent, width: u32, height: u32, scale: u32) -> Effect {
+        if let Some(installer) = &mut self.installer {
+            let request = installer.key(key, self.service_now);
+            return self.wished(request);
+        }
         let caps_lock = key.modifiers.caps_lock;
         let toggled = core::mem::replace(&mut self.caps_lock, caps_lock) != caps_lock;
         let mut effect = self.key_event(key, width, height, scale);
@@ -2754,6 +2893,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         scale: u32,
     ) -> Effect {
         let (x, y) = position;
+        if let Some(installer) = &mut self.installer {
+            let control = install::render::view(installer, width, height, scale)
+                .and_then(|view| view.hit(x as i32, y as i32));
+            let up = !held && installer.pressed().is_some();
+            let request = installer.pointer(control, down, up, self.service_now);
+            return self.wished(request);
+        }
         if self.page == Page::Desktop {
             if y < 44 * scale && down {
                 // The status band and Orbit clock open the Alt+N panel
@@ -2866,6 +3012,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.pressed = None;
         self.pressed_key = None;
         self.repeat_at = None;
+        if let Some(installer) = &mut self.installer {
+            installer.cancel();
+        }
     }
 
     /// Drive held Backspace from the compositor clock, never from repaint count.
@@ -2983,6 +3132,13 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         let s = scale as i32;
         let k = self.chrome();
         let pal = k.palette;
+        if let Some(installer) = &self.installer {
+            match install::render::view(installer, width, height, scale) {
+                Some(view) => view.draw(c, pal),
+                None => c.fill_rect(Rect::new(0, 0, width, height), pal.background),
+            }
+            return;
+        }
         let body = Font::new(Size::Body, Weight::Regular, scale == 2);
         let bold = Font::new(Size::Body, Weight::Semibold, scale == 2);
         let small = Font::new(Size::Small, Weight::Regular, scale == 2);
@@ -3144,9 +3300,9 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
                         ),
                     );
                     c.text(
-                        center - title.measure(slot.label) as i32 / 2,
+                        center - title.measure(slot.label()) as i32 / 2,
                         top + 60 * s,
-                        slot.label,
+                        slot.label(),
                         title,
                         pal.text,
                     );

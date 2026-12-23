@@ -40,7 +40,7 @@ pub enum Failure {
     Decoder(nieuw_os_image_codec::Error),
 }
 
-const fn localized(english: &'static str, dutch: &'static str) -> &'static str {
+fn localized(english: &'static str, dutch: &'static str) -> &'static str {
     match UI.language_tag.as_bytes() {
         b"nl" => dutch,
         _ => english,
@@ -48,7 +48,7 @@ const fn localized(english: &'static str, dutch: &'static str) -> &'static str {
 }
 
 impl Failure {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Denied => localized(
                 "Access to this image was denied.",
@@ -608,6 +608,15 @@ impl<'a> Viewer<'a> {
             self.pan_x = x / 2;
             self.pan_y = y / 2;
             self.drag = None;
+        }
+        Ok(())
+    }
+
+    /// The words changed: draw all of it again and keep everything else.
+    pub fn language_changed(&mut self) -> Result<(), Error> {
+        // As for the contrast: a pending load carries the generation.
+        if self.state == State::Ready {
+            self.changed()?;
         }
         Ok(())
     }

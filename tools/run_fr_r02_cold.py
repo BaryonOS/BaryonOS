@@ -29,6 +29,7 @@ from common import BUILD, ROOT, environment, save_json, sha256
 from run_graphics import Qmp, ppm
 from run_materiaal_cold import LEGACY_SEABIOS, OVMF_ONLY, PRODUCT_LOADERS, VGA_DEVICE, bundle_firmware, five_apps
 import volume_disk
+from run_window_session import check_keylock_shutdown
 from run_window_session_net import NETWORK, apps_ready
 
 NET = "native-window-session-net"
@@ -278,6 +279,8 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raise RuntimeError("guest lost readiness before the stop request")
         if b"POWER:S5:WRITE" in before_stop.splitlines():
             raise RuntimeError("guest shutdown began before the stop request")
+        if apps and b"SYSTEM:LOCK:LOCKED" in before_stop.splitlines():
+            raise RuntimeError("key erasure preceded the stop request")
         stopped = time.monotonic()
         control.deadline = stopped + cold["stop"]["stop_timeout_s"]
         control.command(*STOP[stop])
@@ -296,6 +299,9 @@ def boot(index: int, bundle: Path, qemu: str, script: str, cores: list[int], col
             raise RuntimeError(f"guest failure marker {bad!r} after the ready marker")
         if stop == "key" and final.splitlines().count(b"POWER:S5:WRITE") != 1:
             raise RuntimeError("no unique guest S5 shutdown marker after F10")
+        if apps and stop == "key":
+            check_keylock_shutdown(final, record["raw_exit"], apps=True)
+            record["keylock_shutdown"] = True
         after = volume.read_bytes()
         if after != before:
             raise RuntimeError("volume changed across a cold boot without user input")

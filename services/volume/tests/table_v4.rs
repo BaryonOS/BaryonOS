@@ -403,14 +403,14 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
             Err(Status::Corrupt)
         );
         // #1209: after a head check the same scope is unclaimed, not Corrupt:
-        // it mounts with formatting refused and nothing written or flushed.
+        // it is refused, with nothing written or flushed.
         let mut disk = SimDisk::from_image(image.clone());
         let mut service = Service::new(EPOCH, Table::EMPTY, false);
         assert_eq!(
             service.mount_or_refuse(&mut disk, VOLUME_SECTORS_V4),
             Ok(true)
         );
-        assert!(service.format_refused(), "{stray}");
+        assert!(service.refused(), "{stray}");
         assert_eq!(disk.mutating_ops, 0, "{stray}");
         assert_eq!(disk.settled(), image, "{stray}");
 
@@ -438,7 +438,7 @@ fn unmarked_volume_zero_scan_follows_the_named_scope() {
         service.mount_or_refuse(&mut clean, VOLUME_SECTORS_V4),
         Ok(false)
     );
-    assert!(!service.format_refused());
+    assert!(!service.refused());
 }
 
 /// #1209: md v1.2 (device sector 8) and LUKS2 secondary headers (16 and 32
@@ -460,7 +460,7 @@ fn unclaimed_bytes_in_the_table_slots_are_refused_unchanged() {
             Ok(true),
             "{index}"
         );
-        assert!(service.format_refused(), "{index}");
+        assert!(service.refused(), "{index}");
         assert_eq!(disk.mutating_ops, 0, "{index}");
         assert_eq!(disk.settled(), image, "{index}");
         // Without a head check the same bytes still stop the service.
