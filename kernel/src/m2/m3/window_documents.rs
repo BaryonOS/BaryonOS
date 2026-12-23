@@ -112,9 +112,13 @@ pub(super) mod probe {
         let alive = |slot: usize| s.processes[slot].status != Status::Dead;
         let mut now = *last;
         for (value, (_, slot, at)) in now.iter_mut().zip(WORDS) {
-            if alive(slot) {
+            // The dropped saves as they were before init closed the volume.
+            if alive(slot) && (slot != VOLUME || last[6] == 0) {
                 *value = word(s, slot, at);
             }
+        }
+        if alive(INIT) {
+            put(s, INIT, 744, now[6]);
         }
         for slot in ROLES.into_iter().filter(|slot| alive(*slot)) {
             for (at, value) in [(800, now[0]), (808, now[1]), (816, now[2]), (824, now[7])] {

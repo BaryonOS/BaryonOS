@@ -166,7 +166,8 @@ the binding but in the service: at most one live **grant** per app, with one
 object of domain 0, a write flag and an identifier.
 
 - `grant(app, object, revision, write) -> Result<(), Status>` refuses an app
-  beyond `DOCUMENT_APPS` (2) and an object outside domain 0 with `Access`, an
+  beyond `DOCUMENT_APPS` (2), an app that init reported as ended and an object
+  outside domain 0 with `Access`, an
   absent object with `NotFound` and another revision than the current one with
   `Stale`. A refusal changes nothing, so the app keeps its earlier grant. A new
   grant replaces the earlier one and discards the app's staged upload.
@@ -178,8 +179,12 @@ object of domain 0, a write flag and an identifier.
   same slot needs a new grant. A save of Files over a present document keeps
   the grant: the right follows the object, not its content. Files therefore
   ends the right before it puts another document in the same object.
-- The service does not notice that an app has ended. Init does, and sends
-  END_GRANT.
+- The service does not notice that a process has ended. Init does, and sends
+  END_GRANT with the number of the app, or with `FILES` (2) for Files. The
+  service then also gives that app no right again, because a request that it
+  left in the queue would count under a new one. For Files it drops the staged
+  upload, which would keep every app out with `Busy`, and refuses with `Access`
+  what Files left in its queue. The rights that Files gave stay.
 - Grants exist only in memory. A new service instance has none.
 
 Two wire operations reach these calls. A reply repeats the request's revision
@@ -188,10 +193,12 @@ and carries nothing else.
 | Operation | Fields | Accepted from |
 |---|---|---|
 | GRANT (25) | object, revision, app in `aux`, 1 in `count` to save as well | `Full` on domain 0, which is Files |
-| END_GRANT (26) | base object of the sender's domain, app in `aux` | `Full` on domain 0 or 1 (Files, init), or that app itself |
+| END_GRANT (26) | base object of the sender's domain, app in `aux`; init can also name `FILES` | `Full` on domain 0 or 1 (Files, init), or that app itself |
 
-Every other sender gets `Access`. An app number beyond `DOCUMENT_APPS` is
-malformed (`Invalid`).
+Every other sender gets `Access`. Any other app number is malformed
+(`Invalid`). The adapter accepts END_GRANT on domain 1 only when the kernel named
+that domain as the one that may close the volume, as for SHUTDOWN: in other
+profiles an ordinary app sends there.
 
 The revision is checked when the grant is given. Later saves are guarded by
 the revision in each BEGIN and COMMIT, as for every other client.
@@ -388,7 +395,7 @@ per start, together with all its clients (5.3).
 ### 5.3 A client that starts again *[design, not built]*
 
 No client of the service can start again without a restart of the machine today,
-so nothing here is implemented or tested. The first one that can (a document
+so only the end of a process is built (3.4), not its return. The first one that can (a document
 app, or the project service, which ends at every lock and starts again at the
 unlock) follows this form. It holds for every client, because each one is known
 only by its ingress and its process number.
@@ -407,6 +414,7 @@ only by its ingress and its process number.
    in its queue, and the handles that the service holds for it. A saved document
    stays saved; an unfinished save did not happen.
 4. **Then the new number is accepted**, together with a new pair of endpoints.
+   For a document app this also clears the mark of 3.4.
    Between 3 and 4 the service knows no client in that place and answers nobody
    there.
 5. **The new process starts with nothing.** A document app has no right until

@@ -445,11 +445,14 @@ fn serve(service: &mut Service, disk: &mut NativeDisk, context: ServeContext) ->
                 || payload.len() != wire::SIZE
             {
                 Some(Status::Invalid)
-            } else if wire::header(&body).operation == wire::SHUTDOWN
-                && support::word(104) != domain as u64 + 1
+            } else if matches!(
+                (domain, wire::header(&body).operation),
+                (_, wire::SHUTDOWN) | (1, wire::END_GRANT)
+            ) && support::word(104) != domain as u64 + 1
             {
-                // Only the kernel-named domain may close storage: this ELF also
-                // serves profiles where the other ingress is an ordinary app.
+                // Only the kernel-named domain may close storage or report an
+                // ended process: this ELF also serves profiles where the other
+                // ingress is an ordinary app.
                 Some(Status::Access)
             } else {
                 None
