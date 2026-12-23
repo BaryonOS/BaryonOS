@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "706197fd53401b1f0a74d8c7d7c042bd2577c506",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/display-early-end",
+  "task": "Replace a display group again when it ends before it is ready, and run every recovery case on GitHub",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. Init replaces a new display group that ends before it took over, within the limit of the kernel, instead of ending itself. All 14 recovery cases passed once with KVM; the two cases of issue 1692 passed 12 of 12 each under emulation with three machines on four processors. The cause of the late app answer is a hypothesis, not proven by the log of the hosted run. Local virtual machines only; no criterion or acceptance requirement changes."
+}

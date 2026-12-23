@@ -111,9 +111,9 @@ pub enum Status {
     /// The volume service could not confirm the pre-sleep volume state
     /// during remount. Terminal until a cold reboot.
     RemountRefused = -26,
-    /// #1209: the device already carries a partition table or file system
-    /// and this unmarked scope is not ours; every change is refused and
-    /// nothing is written. Distinct from Access (no permission).
+    /// #1209: the device already carries a partition table, a file system or
+    /// other data that is not ours; every request is refused and nothing is
+    /// written. Distinct from Access (no permission).
     Foreign = -29,
 }
 

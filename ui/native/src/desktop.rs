@@ -9,7 +9,7 @@ use nieuw_os_graphics::text::labels::UI;
 use nieuw_os_input_core::Event;
 use ui_core::{KeyAction, KeyboardEvent, PhysicalKey};
 
-pub(crate) const fn session_text(english: &'static str, dutch: &'static str) -> &'static str {
+pub(crate) fn session_text(english: &'static str, dutch: &'static str) -> &'static str {
     match UI.language_tag.as_bytes() {
         b"nl" => dutch,
         _ => english,

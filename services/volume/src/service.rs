@@ -171,9 +171,9 @@ pub enum Binding {
 
 /// The domain and binding of a message on `ingress` from the kernel-stamped
 /// `sender` (I1); `None` when nobody may send there under that number.
-/// `clients` holds the one client of each domain's ingress. Document apps
-/// have an ingress of their own and always work on domain 0; 0 in `apps` is
-/// an app that this image does not have.
+/// `clients` holds the client of each domain's ingress. Document apps send on
+/// `APP_INGRESS` and always work on domain 0; 0 in `apps` is an app that this
+/// image does not have.
 pub fn identify(
     ingress: usize,
     sender: u64,
@@ -183,16 +183,17 @@ pub fn identify(
     if sender == 0 {
         return None;
     }
-    if ingress == APP_INGRESS {
-        let app = apps.iter().position(|app| *app == sender)?;
-        return Some((0, Binding::Object(app)));
+    // Before the clients, so that the number of an app never gives `Full`.
+    if let Some(app) = apps.iter().position(|app| *app == sender) {
+        return (ingress == APP_INGRESS).then_some((0, Binding::Object(app)));
     }
     (clients.get(ingress) == Some(&sender)).then_some((ingress, Binding::Full))
 }
 
-/// The ingress of the document apps, after those of the domains. Nobody else
-/// sends there, so an app that keeps it full holds up only document apps.
-pub const APP_INGRESS: usize = DOMAINS;
+/// The ingress that the document apps share with init. The kernel keeps a
+/// place in the queue for each sender (ADR-QUEUE-SHARE-20261223), so an app
+/// that sends without pause cannot keep init out.
+pub const APP_INGRESS: usize = 1;
 
 /// The right of one document app on one object of domain 0 (3.4). It lives
 /// only in memory, so it never outlives this service instance.
@@ -349,9 +350,9 @@ pub struct Service {
     cache: Cache,
     read_only: bool,
     format_initialized: bool,
-    /// The device carries a foreign signature outside the scope (#1209): an
-    /// unmarked scope is then never formatted, flushed or written.
-    format_refused: bool,
+    /// Something else uses the device (#1209, #1623): the scope is then never
+    /// written, and no request gets an answer from it.
+    refused: Option<Status>,
     admission_checked: bool,
     uncertain: bool,
     // Separate counters avoid revealing another domain's upload activity.
@@ -360,6 +361,9 @@ pub struct Service {
     bindings: [Option<CreateOnly>; CREATE_ONLY_BINDINGS],
     /// The live grant of each document app.
     grants: [Option<Grant>; DOCUMENT_APPS],
+    /// The document apps and Files that ended, as init reported. Nothing starts
+    /// them again yet; the step that will (5.3) clears the mark.
+    ended: [bool; DOCUMENT_APPS + 1],
     next_binding: u32,
     pub counters: Counters,
 }
@@ -408,12 +412,13 @@ impl Service {
             },
             read_only,
             format_initialized,
-            format_refused: false,
+            refused: None,
             admission_checked: false,
             uncertain: false,
             next_upload_token: [1; DOMAINS],
             bindings: [None; CREATE_ONLY_BINDINGS],
             grants: [None; DOCUMENT_APPS],
+            ended: [false; DOCUMENT_APPS + 1],
             next_binding: 1,
             counters: Counters::default(),
         }
@@ -442,16 +447,18 @@ impl Service {
         self.mount_scoped(disk, VOLUME_SECTORS)
     }
 
-    /// Refuse to format an unmarked scope because the device is already in
-    /// use outside it, or its head is not blank (`foreign::head`). Call before `mount_scoped`. A
-    /// scope that already carries the format marker mounts as before.
-    pub fn refuse_format(&mut self) {
-        self.format_refused = true;
+    /// Refuse the device with this answer to every request: `Foreign` when its head
+    /// is not blank (`foreign::head`), `Io` when the head could not be read. Call
+    /// before `mount_scoped`. No volume has a byte there, so a scope with the
+    /// format marker is refused too: a partition table came later, and its
+    /// entries can lie where the next commit writes.
+    pub fn refuse(&mut self, status: Status) {
+        self.refused = Some(status);
     }
 
-    /// True while saves are refused because the unmarked device is foreign.
-    pub fn format_refused(&self) -> bool {
-        self.format_refused && !self.format_initialized
+    /// True when every request gets the same refusal.
+    pub fn refused(&self) -> bool {
+        self.refused.is_some()
     }
 
     /// `mount` for a disk scope of `sectors` (see
@@ -462,9 +469,8 @@ impl Service {
 
     /// `mount_scoped` for a caller that has classified the device head
     /// (#1209): a scope that holds data but was never ours
-    /// (`table::Recovered::Unclaimed`) mounts empty with formatting refused,
-    /// so nothing is written, instead of failing as `Corrupt`. True when the
-    /// scope is unclaimed.
+    /// (`table::Recovered::Unclaimed`) is refused, so nothing is written,
+    /// instead of failing as `Corrupt`. True when the scope is unclaimed.
     pub fn mount_or_refuse(&mut self, disk: &mut impl Disk, sectors: u64) -> Result<bool, Status> {
         self.mount_checked(disk, sectors, true)
     }
@@ -475,7 +481,12 @@ impl Service {
         sectors: u64,
         refuse_unclaimed: bool,
     ) -> Result<bool, Status> {
-        let refused = self.format_refused;
+        if self.refused.is_some() {
+            // A disk that does not answer has failed; it is not one of somebody else.
+            disk.read(0, &mut [0; SECTOR])?;
+            self.admission_checked = true;
+            return Ok(false);
+        }
         let mounted =
             table::recover_or_unclaimed(disk, &mut self.table, sectors).and_then(|recovered| {
                 let initialized = match recovered {
@@ -483,7 +494,7 @@ impl Service {
                     table::Recovered::Unclaimed if refuse_unclaimed => return Ok(None),
                     table::Recovered::Unclaimed => return Err(Status::Corrupt),
                 };
-                if !self.read_only && (initialized || !refused) {
+                if !self.read_only {
                     disk.flush()?;
                     self.counters.flushes += 1;
                 }
@@ -502,7 +513,7 @@ impl Service {
         match mounted {
             Ok(found) => {
                 // Unclaimed: no flush happened above, and none may follow.
-                self.format_refused |= found.is_none();
+                self.refused = found.is_none().then_some(Status::Foreign);
                 self.format_initialized = found.unwrap_or(false);
                 self.admission_checked = true;
                 Ok(found.is_none())
@@ -721,8 +732,9 @@ impl Service {
         write: bool,
     ) -> Result<(), Status> {
         // Domain 0 holds the person's documents. Settings and protected
-        // projects are never opened through a grant.
-        if app >= DOCUMENT_APPS || object >= PER_DOMAIN {
+        // projects are never opened through a grant. A request that an ended app
+        // left in the queue must not count.
+        if app >= DOCUMENT_APPS || object >= PER_DOMAIN || self.ended[app] {
             return Err(Status::Access);
         }
         if self.uncertain {
@@ -820,6 +832,8 @@ impl Service {
                 }
                 Ok(())
             }
+            // What Files left in its queue; a BEGIN would keep the apps out.
+            Binding::Full if domain == 0 && self.ended[wire::FILES] => Err(Status::Access),
             // Only Files opens a document in an app; Files and init (the
             // client of domain 1) end that right.
             Binding::Full
@@ -955,6 +969,17 @@ impl Service {
         detached
     }
 
+    /// From the trusted adapter, or for Files from init (END_GRANT): the one
+    /// client of `domain` has ended (5.3). Its unfinished save did not happen, also one without an
+    /// upload token. Rights of document apps and restore bindings have ends of
+    /// their own. Idempotent; `true` when a save was discarded.
+    pub fn end_client(&mut self, domain: usize) -> bool {
+        let staged = self.sessions.get_mut(domain);
+        let ended = staged.and_then(|s| s.take_if(|s| s.binding() == 0));
+        self.counters.aborted_sessions += u64::from(ended.is_some());
+        ended.is_some()
+    }
+
     fn handle_inner(
         &mut self,
         domain: usize,
@@ -993,10 +1018,9 @@ impl Service {
             Binding::Object(_) => self.object_rule(&request, body),
             _ => Ok(()),
         };
-        // A foreign unmarked device (#1209) is refused like a read-only
-        // mount, with its own status so the user sees the real reason.
-        let result = if mutating && self.format_refused() {
-            Err((Status::Foreign, 0))
+        // Also a read: an empty list would hide that the disk is refused.
+        let result = if let Some(status) = self.refused {
+            Err((status, 0))
         } else if mutating && self.read_only {
             Err((Status::Access, 0))
         } else if let Err(status) = rule {
@@ -1019,7 +1043,14 @@ impl Service {
                         .map_err(|status| (status, 0))
                 }
                 wire::END_GRANT => {
-                    self.end_grant(request.aux as usize);
+                    let place = request.aux as usize;
+                    // From Files and an app it ends a right, not a process.
+                    self.ended[place] |= domain == 1;
+                    if place == wire::FILES {
+                        self.end_client(0);
+                    } else {
+                        self.end_grant(place);
+                    }
                     Ok(reply(&request, self.epoch, 0, 0, 0, &[]))
                 }
                 wire::COLLECTION_STAT => Ok(self.collection_stat(domain, &request)),
@@ -1850,8 +1881,8 @@ impl Service {
         if self.format_initialized {
             return Ok(());
         }
-        if self.format_refused {
-            return Err((Status::Foreign, 0));
+        if let Some(status) = self.refused {
+            return Err((status, 0));
         }
         if table::write_format_marker(disk).is_err() {
             self.uncertain = true;

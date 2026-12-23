@@ -15,6 +15,8 @@ one object: the oracle only requires it to stay unchanged.
 """
 from __future__ import annotations
 import ast
+import contextlib
+import io
 import json
 import re
 import sys
@@ -784,6 +786,55 @@ class Plan(unittest.TestCase):
             where = number if rv.new_directory(case) else directory[parent]
             directory[case] = writer_key = where
             writer[writer_key] = case
+
+    def test_stages_that_run_side_by_side_never_share_a_directory(self):
+        plan = self.plan()
+        stage, children = {}, {}  # a case can occur more than once; a parent is its latest occurrence
+        for number, (case, parent) in enumerate(plan):
+            if parent is not None:
+                children.setdefault(stage[parent], []).append(case)
+            stage[case] = number
+        in_place = [cases for cases in children.values() if not all(map(rv.new_directory, cases))]
+        self.assertTrue(in_place)
+        for cases in in_place:
+            self.assertEqual(len(cases), 1, f"{cases} would use the directory of one parent at the same time")
+
+    def test_the_gate_passes_only_with_every_stage_and_reports_what_finished(self):
+        import test_volume as gate
+        broken, fields = "archive-export", ("kernel_feature", "kernel_sha256", "loader_sha256", "ring3_sha256",
+                                            "run_directory", "volume_identity", "before_sha256", "after_sha256",
+                                            "raw_qemu_exit", "duration_s", "volume_directory")
+        for outcome in ("passed", "failed", "raised", "build"):
+            def run(case, _directory, *, built):
+                self.assertEqual((built / "esp/feature").read_text(), rv.FEATURE[case])
+                if case == broken and outcome == "raised":
+                    raise ValueError("stage broke")
+                return dict(dict.fromkeys(fields, "x"), passed=outcome != "failed" or case != broken), {}
+
+            def build(_target=None, feature="normal", _label=None):
+                if outcome == "build" and feature == rv.FEATURE["k5"]:
+                    raise ValueError("build broke")
+                (root / "esp").mkdir(exist_ok=True)
+                (root / "esp/feature").write_text(feature)
+                (root / "manifest.json").write_text("{}")
+            with tempfile.TemporaryDirectory() as temporary, self.subTest(outcome):
+                root = Path(temporary)
+                with (contextlib.redirect_stdout(io.StringIO()),
+                      unittest.mock.patch.multiple(gate, BUILD=root, HOST=(), run_volume=run, build=build,
+                                                   source_hash=lambda: "s", test_inputs=dict)):
+                    if outcome in ("passed", "failed"):
+                        self.assertEqual(gate.main(), int(outcome == "failed"))
+                    else:
+                        self.assertRaisesRegex(ValueError, "broke", gate.main)
+                summary = json.loads((root / "volume-gate.json").read_text())
+                self.assertEqual(summary["passed"], outcome == "passed")
+                reported = [(stage["case"], stage["parent"]) for stage in summary["stages"]]
+                if outcome == "passed":
+                    self.assertEqual(reported, gate.PLAN)
+                elif outcome == "build":
+                    self.assertIn(("normal", None), reported)  # Stages still waiting at that moment are cancelled.
+                else:
+                    self.assertEqual((broken, "recover") in reported, outcome == "failed")
 
     def test_tables(self):
         import build

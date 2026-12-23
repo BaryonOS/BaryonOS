@@ -1122,8 +1122,8 @@
   "create_here": {
    "text": "Create a local profile on this device."
   },
-  "single_language": {
-   "text": "Language and input are fixed in this build."
+  "change_language_later": {
+   "text": "Change the language later in Settings."
   },
   "name_prompt": {
    "text": "Choose a name for this profile."
@@ -1525,9 +1525,6 @@
   },
   "storage_scope": {
    "text": "Open your documents in Files."
-  },
-  "input_scope": {
-   "text": "English · Keyboard and mouse"
   },
   "temporary": {
    "text": "These choices are lost after restart.",

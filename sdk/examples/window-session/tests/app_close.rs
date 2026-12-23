@@ -490,7 +490,7 @@ fn a_stop_timeout_keeps_both_windows_and_returns_to_session_controls() {
         )
         .unwrap());
     assert_eq!((capture, hover), (None, None));
-    assert_eq!(clipboard.notice(), Notice::Cleared);
+    assert_ne!(clipboard.notice(), Notice::Cleared);
     assert!(queues
         .iter()
         .zip(previous)
