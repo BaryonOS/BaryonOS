@@ -13,6 +13,7 @@ Not checked here: the bytes, which `install_disk.check` reads after the run.
 from __future__ import annotations
 from pathlib import Path
 import struct
+from typing import Iterator
 
 from install_disk import TABLE
 
@@ -40,21 +41,52 @@ def _in_table(sector: int, total: int) -> bool:
     return sector < 2 + TABLE or sector >= total - 1 - TABLE
 
 
+def entries(file) -> Iterator[tuple[int, int, int, bytes]]:
+    """Each step of the log: first sector, length, flags and data."""
+    magic, version, count, size = struct.unpack("<QQQI", file.read(28))
+    if (magic, version, size) != (MAGIC, 1, SECTOR):
+        raise ValueError("this is no write log")
+    at = SECTOR
+    for _ in range(count):
+        file.seek(at)
+        first, length, flags, _ = struct.unpack("<4Q", file.read(32))
+        # QEMU keeps the data of a write behind its entry; a discard has none.
+        file.seek(at + SECTOR)
+        data = b"" if flags & DISCARD else file.read(length * SECTOR)
+        at += SECTOR + len(data)
+        yield first, length, flags, data
+
+
+def cut(log: Path, disk: Path, total: int, table_writes: int) -> None:
+    """A new disk that lost its power: halfway the content, or right after so many writes to the table.
+
+    The disk was empty before. Everything that came before the cut is on it."""
+    with log.open("rb") as file, disk.open("xb") as out:
+        out.truncate(total * SECTOR)
+        half = sum(bool(length) and not _in_table(first, total) for first, length, *_ in entries(file)) // 2
+        file.seek(0)
+        for first, length, flags, data in entries(file):
+            if flags & DISCARD:
+                raise ValueError("a discard leaves unknown bytes")
+            out.seek(first * SECTOR)
+            out.write(data)
+            if length and _in_table(first, total):
+                table_writes -= any(data)
+                if table_writes == 0 and any(data):
+                    return
+            elif length and table_writes == 0:
+                half -= 1
+                if half == 0:
+                    return
+    raise ValueError("the run ended before the cut")
+
+
 def check(log: Path, total: int, fail: int | str | None = None) -> dict:
     """`total` is the size of the disk in sectors, `fail` what the disk refused, as for `drive`."""
     content = table = flushes = 0
     pending = False  # a write that no flush followed
     with log.open("rb") as file:
-        magic, version, count, size = struct.unpack("<QQQI", file.read(28))
-        if (magic, version, size) != (MAGIC, 1, SECTOR):
-            raise ValueError("this is no write log")
-        at = SECTOR
-        for _ in range(count):
-            file.seek(at)
-            first, length, flags, _ = struct.unpack("<4Q", file.read(32))
-            # QEMU keeps the data of a write behind its entry; a discard has none.
-            at += SECTOR * (1 if flags & DISCARD else 1 + length)
-            zeros = not flags & DISCARD and not any(file.read(length * SECTOR))
+        for first, length, flags, data in entries(file):
             if flags & FLUSH:
                 flushes += 1
                 pending = False
@@ -69,7 +101,7 @@ def check(log: Path, total: int, fail: int | str | None = None) -> dict:
                 if table:
                     raise ValueError(f"sector {first} is written after the partition table")
                 content += 1
-            elif not zeros:  # zeros first only remove what an earlier attempt left
+            elif flags & DISCARD or any(data):  # zeros first only remove what an earlier attempt left
                 if pending and not table:
                     raise ValueError("the partition table is written before the rest is flushed")
                 table += 1

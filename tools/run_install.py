@@ -26,6 +26,7 @@ from pathlib import Path
 
 from common import environment, save_json, source_hash
 from evidence_paths import report_error
+import install_disk
 import install_order
 import run_product_boot as rpb
 import run_signed_desktop as desktop
@@ -48,6 +49,67 @@ def digest(path: Path) -> str:
         raise ValueError(f"{path.name} is not a private regular file")
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def _keep(run: Path, disk: Path) -> None:
+    shutil.copyfile(run / "target.img", disk)
+
+
+def _cut(table_writes: int):
+    return lambda run, disk: install_order.cut(run / "target.log", disk, SIZE // 512, table_writes)
+
+
+def _foreign(run: Path, disk: Path) -> None:
+    """Interrupted, and one byte that no installation writes, where the data partition will be."""
+    _cut(0)(run, disk)
+    with disk.open("r+b") as file:
+        file.seek((DATA + MIN_DATA // 2) * 512)
+        file.write(b"\1")
+
+
+def _empty(size: int):
+    def make(_, disk: Path) -> None:
+        with disk.open("xb") as file:
+            file.truncate(size)
+    return make
+
+
+# The target before the installer starts, made from the directory of a good run, what it refuses
+# to write, and the outcome. A disk that is refused gets no write at all.
+FIRST = install_disk.esp.PART_START
+DATA = FIRST + install_disk.FIRMWARE + install_disk.STORE
+MIN_DATA = 131072  # sectors
+INSTALLS = {
+    "empty": (_empty(SIZE), None, "installed"),
+    "cut-content": (_cut(0), None, "installed"),
+    "cut-table": (_cut(1), None, "installed"),
+    "cut-second-table": (_cut(2), None, "installed"),
+    "foreign-byte": (_foreign, None, "refused"),
+    "installed": (_keep, None, "refused"),
+    "too-small": (_empty((DATA + MIN_DATA + 32) * 512), None, "refused"),
+    "first-write-fails": (_empty(SIZE), FIRST, "failed"),
+    "last-write-fails": (_empty(SIZE), DATA - 1, "failed"),
+    "flush-fails": (_empty(SIZE), "flush", "failed"),
+}
+
+
+def judge(case: str, disk: Path, log: Path, before: str, store: bytes) -> dict:
+    """The target after the installer said that it is ready, or that it stopped."""
+    _, fail, outcome = INSTALLS[case]
+    if outcome == "refused":
+        with log.open("rb") as file:
+            # An unused log is empty; one of a disk without a write may hold flushes.
+            if log.stat().st_size and any(length for _, length, *_ in install_order.entries(file)):
+                raise ValueError("a refused disk was written")
+        if digest(disk) != before:
+            raise ValueError("a refused disk changed")
+        return {}
+    order = install_order.check(log, disk.stat().st_size // 512, fail)
+    if outcome == "installed":
+        order["layout"] = install_disk.check(disk, store)
+    elif order["table_writes"]:
+        raise ValueError("a failed installation left a partition table")
+    return order
 
 
 class Disks:
