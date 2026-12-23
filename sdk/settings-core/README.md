@@ -67,7 +67,11 @@ Each slot has the following fixed little-endian encoding:
 | Bytes | Meaning |
 |---|---|
 | 0–7 | Magic `BOSSET01` |
+<<<<<<< refs/local/lang-on-1699
 | 8–11 | Schema version 1–6 (`u32`) |
+=======
+| 8–11 | Schema version 1–5 (`u32`) |
+>>>>>>> origin/main
 | 12 | Previous-value-present flag, bit 0 only |
 | 13–15 | Zero reserved bytes |
 | 16–23 | Nonzero generation (`u64`) |

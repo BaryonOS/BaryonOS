@@ -222,6 +222,9 @@ fn run() -> ! {
     let mut recovering = false;
     let mut recovery: Option<Recovery> = None;
     let mut bonds = Bonds::default();
+    // Every new display is locked until it hears that the session is open. Without sign-in
+    // it always is.
+    let mut opened = false;
     let mut stopping = false;
     let mut refusal_pending = false;
     let mut restart = false;
@@ -251,6 +254,7 @@ fn run() -> ! {
         if support::word(704) == 1 && native::lock_keyring(handle(160)).is_ok() {
             support::put(704, 0);
         }
+        opened = opened || send_once(boot.comp, &app_exit::SESSION_OPEN);
         if jobs.pending() {
             let active = running && !recovering && !stopping;
             if let Some(run) = local.filter(|_| active) {
@@ -501,6 +505,7 @@ fn run() -> ! {
                 .installed(updated.group(), paused)
                 .unwrap_or_else(|_| fail(18));
             boot = updated;
+            opened = false;
             // The new group gets its own time to report ready.
             start = tick();
             // Reconcile all ends, including exits after the kernel snapshot.
