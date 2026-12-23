@@ -5,5 +5,5 @@
   "branch": "claude/settings-synonyms",
   "task": "Find a page in Settings by a word other than its name.",
   "previous_score": 49,
-  "summary": "49/100 unchanged. Host tests in both languages and a native start without a search; no criterion is accepted."
+  "summary": "49/100 unchanged. Host tests in both languages and three cold starts of the packaged product with a settings search; no criterion is accepted."
 }

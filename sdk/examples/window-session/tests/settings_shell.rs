@@ -745,8 +745,9 @@ fn every_synonym_is_unique_and_reaches_its_page_once() {
     for (page, words) in SYNONYMS {
         for word in words.split(',') {
             assert!(word.len() >= 2 && !seen.contains(&(page, word)), "{word}");
-            assert!(word.is_ascii() && word == word.trim(), "{word}");
-            assert_eq!(word, word.to_ascii_lowercase());
+            // Only what the keyboard can type in the search field.
+            let typed = |b: u8| b.is_ascii_lowercase() || b == b' ';
+            assert!(word.bytes().all(typed) && word == word.trim(), "{word}");
             seen.push((page, word));
             for query in [word.into(), word.to_ascii_uppercase()] {
                 let rows = category_rows(&query);
@@ -766,7 +767,7 @@ fn synonyms_open_the_named_page_in_both_languages() {
             ["ethernet", "verbindingen"],
         ),
         (expected("Display", "Weergave"), ["monitor", "beeldscherm"]),
-        ("Apps", ["programs", "programma's"]),
+        ("Apps", ["programs", "programmas"]),
         (expected("Users", "Gebruikers"), ["accounts", "wisselen"]),
         (
             expected("Time and language", "Tijd en taal"),
@@ -774,7 +775,7 @@ fn synonyms_open_the_named_page_in_both_languages() {
         ),
         (
             expected("Accessibility", "Toegankelijkheid"),
-            ["left-handed", "uiterlijk"],
+            ["lefthanded", "uiterlijk"],
         ),
         (
             expected("Privacy and security", "Privacy en beveiliging"),

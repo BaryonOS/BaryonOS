@@ -50,12 +50,13 @@ impl<T, const N: usize> Kept<T, N> {
     const fn new() -> Self {
         Self(UnsafeCell::new(MaybeUninit::uninit()))
     }
-    /// Not inlined and one by one, so that the frame of `run` holds none of the
-    /// values and the frame of this function only one.
+    /// Not inlined and one by one, so that these values are not in the frame of
+    /// `run`, and never all of them in one frame.
     ///
     /// # Safety
     /// Call this once for each static.
     #[inline(never)]
+    #[allow(clippy::mut_from_ref)] // The caller promises the only call.
     unsafe fn fill(&'static self, mut make: impl FnMut(usize) -> T) -> &'static mut [T; N] {
         // SAFETY: The caller promises that no other reference exists. Every
         // element is in bounds and written before the array counts as filled.

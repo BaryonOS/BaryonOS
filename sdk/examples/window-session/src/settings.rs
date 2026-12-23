@@ -412,16 +412,17 @@ fn name_matches(label: &str, query: &str) -> bool {
     )
 }
 /// Other words for what a page shows, comma-separated, English before Dutch.
-/// Pages that show only "unavailable" have no words. Theme words follow "dark"
-/// to Accessibility.
+/// Only words that the keyboard can type: it drops a hyphen and an apostrophe.
+/// Pages that show only "unavailable" have no words. Theme words open
+/// Accessibility, as "dark" does.
 pub const SYNONYMS: [(usize, &str); 9] = [
     (0, "power off,shut down,shutdown,restart,reboot,afsluiten,uitschakelen,uitzetten,opnieuw opstarten,herstarten"),
-    (2, "internet,ethernet,connections,ip address,verbindingen,ip adres"),
+    (2, "ethernet,connections,ip address,verbindingen,ip adres"),
     (DISPLAY, "monitor,beeldscherm"),
-    (4, "applications,programs,toepassingen,programmas,programma's"),
+    (4, "applications,programs,toepassingen,programmas"),
     (5, "accounts,profiles,switch user,profielen,wisselen"),
     (7, "keyboard,mouse,toetsenbord,muis"),
-    (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,left-handed,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
+    (ACCESSIBILITY, "appearance,theme,dark mode,light mode,animations,cursor,left handed,lefthanded,uiterlijk,thema,donkere modus,lichte modus,animaties,linkshandig"),
     (PRIVACY, "safety,veiligheid"),
     (CATEGORIES.len(), "information,informatie"),
 ];
