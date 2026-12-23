@@ -2155,7 +2155,7 @@ impl Scene {
         queues: &mut [crate::input::Queue],
         clipboard: &mut crate::clipboard::Broker,
     ) -> Result<(), Invalid> {
-        let now = (self.shell.blocks_apps(), self.shell.entry_page());
+        let now = (self.shell.blocks_apps(), self.shell.signs_in());
         let before = core::mem::replace(&mut self.cover, now);
         if now.0 && !before.0 || now.1 && !before.1 {
             self.revoke_cover_input(damage, owners, queues, clipboard)?;
@@ -2184,7 +2184,7 @@ impl Scene {
                 .map_err(|_| Invalid)?;
         }
         // Copied text is for the next app, also when Search or the menu starts it.
-        if self.shell.entry_page() {
+        if self.shell.signs_in() {
             clipboard.clear(queues)
         } else {
             clipboard.revoke(queues)

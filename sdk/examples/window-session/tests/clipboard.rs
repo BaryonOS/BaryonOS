@@ -510,6 +510,7 @@ fn copied_text_outlasts_every_cover_but_a_sign_in_page() {
         Page::Lock,
         Page::Users,
         Page::Auth,
+        Page::Unlocking,
     ] {
         let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
         let mut damage = Damage::new(1280, 720).unwrap();
@@ -543,7 +544,35 @@ fn copied_text_outlasts_every_cover_but_a_sign_in_page() {
         let header = offer(&mut queues[1], 1, key(PhysicalKey::V), Operation::Paste, id);
         let pending = broker.accept(1, 1, sender, &queues[1], Request { header, text: "" });
         let reply = broker.reply(&pending, 1, &queues[1]);
-        let signs_in = matches!(page, Page::Lock | Page::Users | Page::Auth);
+        let signs_in = matches!(
+            page,
+            Page::Lock | Page::Users | Page::Auth | Page::Unlocking
+        );
         assert_eq!(reply.text, if signs_in { "" } else { "2+3" }, "{page:?}");
+    }
+}
+
+/// Search already covers the apps, so the lock is no new cover for them.
+#[test]
+fn a_lock_from_another_cover_clears_copied_text() {
+    let mut scene = Scene::new(1280, 720, 1, [1, 2]).unwrap();
+    let mut damage = Damage::new(1280, 720).unwrap();
+    let mut queues = queues();
+    let mut broker = Broker::new();
+    copy(&mut broker, &mut queues, "2+3");
+    for (page, cleared) in [(Page::Search, false), (Page::Lock, true)] {
+        scene.shell.open(page);
+        scene
+            .revoke_new_cover(
+                &mut damage,
+                [&mut None, &mut None],
+                &mut queues,
+                &mut broker,
+            )
+            .unwrap();
+        assert_eq!(
+            broker.notice() == nieuw_os_window_session::clipboard::Notice::Cleared,
+            cleared
+        );
     }
 }
