@@ -3,18 +3,27 @@
 use crate::language::{message_list, MessageList, Resource, Words};
 use crate::letters::Fault;
 use core::sync::atomic::{AtomicUsize, Ordering};
-use fill_once::FillOnce;
+use fill_once::{from_array, Fields, FillOnce};
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
         #[derive(Clone, Copy)]
+        #[repr(C)] // In the order of the file: see `Fields`.
         pub struct Labels { $(pub $key: &'static str,)* }
         impl Labels {
             /// The names of the messages, in the order of the language file.
             pub const LIST: MessageList = message_list(&[$(stringify!($key),)*]);
             fn read(words: &Words<'static>) -> Option<Self> {
-                let mut texts = (0..words.len()).map_while(|index| words.get(index));
-                Some(Self { $($key: texts.next()?,)* })
+                let mut texts = [""; COUNT];
+                for (index, text) in texts.iter_mut().enumerate() {
+                    *text = words.get(index)?;
+                }
+                Some(from_array(texts))
             }
+        }
+        const COUNT: usize = [$(stringify!($key)),*].len();
+        impl Fields<&'static str, COUNT> for Labels {
+            const EXAMPLE: &'static Self = &ENGLISH;
+            const FIELDS: [&'static &'static str; COUNT] = [$(&Self::EXAMPLE.$key),*];
         }
         pub const ENGLISH: Labels = Labels { $($key:$en,)* };
         pub const DUTCH: Labels = Labels { $($key:$nl,)* };
@@ -663,6 +672,8 @@ pub fn next_language() -> &'static str {
 
 impl core::ops::Deref for Current {
     type Target = Labels;
+    /// Not inlined: that would repeat it at every text.
+    #[inline(never)]
     fn deref(&self) -> &Labels {
         let index = LANGUAGE.load(Ordering::Relaxed);
         let read = || READ.get(index - LANGUAGES.len())?.get();
