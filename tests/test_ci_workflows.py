@@ -1864,8 +1864,11 @@ python3() {
                     with self.subTest(workflow=path, job=name):
                         packages = step.get("with", {}).get("emulators") == ""
                         self.assertEqual(packages, gate["runs-on"] == "ubuntu-26.04")
-        restore, = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
-        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+        restore, firmware = [step for step in action["runs"]["steps"] if "actions/cache" in step.get("uses", "")]
+        for step in restore, firmware:
+            self.assertTrue(step["uses"].startswith("actions/cache/restore@"))
+        kept, = [step for step in job["steps"] if step["name"] == "Keep the firmware packages"]
+        self.assertEqual(kept["with"], firmware["with"])
         self.assertEqual(save["with"]["path"], restore["with"]["path"])
         pins = "format('tools/ci/emulators/{0}.env', inputs.emulators)"
         self.assertIn(pins, restore["with"]["key"])

@@ -301,7 +301,7 @@ def source_hash(root: Path | None = None) -> str:
     root = (ROOT if root is None else root).resolve()
     digest = hashlib.sha256()
     digest.update(b"nieuw-os source inputs v3\n")
-    for folder in (root / "boot", root / "kernel", root / "crates", root / "drivers", root / "services", root / "userspace", root / "sdk", root / "ui/native", root / "ui/graphics", root / "ui/surface-protocol", root / "experiments/quantum/qsim-core", root / "experiments/quantum/native", root / "experiments/quantum/job-protocol", root / "tools", root / ".cargo"):
+    for folder in (root / "boot", root / "kernel", root / "crates", root / "drivers", root / "services", root / "userspace", root / "sdk", root / "ui/native", root / "ui/graphics", root / "ui/locales", root / "ui/surface-protocol", root / "experiments/quantum/qsim-core", root / "experiments/quantum/native", root / "experiments/quantum/job-protocol", root / "tools", root / ".cargo"):
         if folder.exists():
             # Path ordering is case-insensitive on Windows. Explicit string
             # components preserve the v3 POSIX order on every build host.
