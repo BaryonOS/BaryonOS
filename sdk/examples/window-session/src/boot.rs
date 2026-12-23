@@ -70,9 +70,11 @@ const PROJECTS_AT: usize = INSTALLER_AT + 8;
 /// project service. 1: this start installs, there is no project service, and words
 /// 720..744 are send, receive and PID of the service that writes (`install`).
 const INSTALLS_AT: usize = INSTALLER_AT + 24;
-/// Boot-page bytes 856..880, with `sign-in` only: who the authentication service is now
+/// Boot-page bytes 896..920, right after the network record; with `sign-in` only: who the authentication service is now
 /// (`Peer`). Its answers come on the endpoint of the settings service.
-pub const AUTH_AT: usize = 856;
+pub const AUTH_AT: usize = 896;
+// The kernel writes both while the compositor runs; quantum results start at 920.
+const _: () = assert!(AUTH_AT >= crate::network::OFFSET as usize + 64 && AUTH_AT + 24 <= 920);
 const SIGN_IN: core::ops::Range<usize> =
     AUTH_AT / 8..AUTH_AT / 8 + if cfg!(feature = "sign-in") { 3 } else { 0 };
 /// First word after the settings link that must be zero: without `assist-link`

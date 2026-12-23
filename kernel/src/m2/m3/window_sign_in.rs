@@ -25,7 +25,7 @@ const TO_STORE: u64 = 128;
 const STORE_PID: u64 = 136;
 const AUTH_LINK: u64 = 144;
 /// Compositor words: the place of AUTH. It answers on the endpoint for all services.
-const COMP_AUTH: u64 = 856;
+const COMP_AUTH: u64 = 896;
 /// Init words: the place of AUTH, the receive handle for its requests, the right to
 /// open sessions and the lock epoch.
 const INIT_AUTH: u64 = 776;
