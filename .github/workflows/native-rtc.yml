@@ -82,6 +82,8 @@ jobs:
           rustup toolchain install 1.100.0 --profile minimal --component rustfmt,clippy --target x86_64-unknown-none,x86_64-unknown-uefi
       - name: Pinned QEMU and OVMF
         uses: ./.github/actions/setup-qemu
+        with:
+          emulators: qemu-11.2.0
       - name: Ubuntu emulator package diagnostics
         if: ${{ runner.os == 'Linux' }}
         shell: bash
