@@ -293,6 +293,18 @@ pub(super) fn spawn_denied() -> u64 {
     evidence().spawn_denied
 }
 
+/// A slot that a LOCK erases stays free for its fresh instance: another process
+/// there would be ended, or would pass as that instance, at the next LOCK.
+pub(super) fn free_slot(s: &State) -> Option<usize> {
+    (0..s.processes.len()).find(|&slot| {
+        #[cfg(feature = "keyring-lock-core")]
+        if super::system::lock_reserved(slot) {
+            return false;
+        }
+        s.processes[slot].status == Status::Dead
+    })
+}
+
 /// Authority and capacity are checked completely before any frame, PID,
 /// node or object is taken; after that point a failure is a kernel invariant
 /// violation and stops the run rather than leaving a half-built process.
@@ -340,7 +352,7 @@ fn spawn_checked(s: &mut State, pid: u64, a: [u64; 6]) -> Result<u64, i64> {
         caps[i] = (handle, rights);
         count += 1;
     }
-    let Some(free) = s.processes.iter().position(|p| p.status == Status::Dead) else {
+    let Some(free) = free_slot(s) else {
         evidence().spawn_quota += 1;
         return Err(-7);
     };

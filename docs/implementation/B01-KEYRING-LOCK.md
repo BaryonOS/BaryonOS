@@ -168,12 +168,14 @@ confidentiality.
   code **-25** on 26 November 2026; nothing on `main` returns it. In a
   non-TEST profile, F2 must also hold (O1).
 - **KL3 Erasure is teardown.** LOCK ends the instance through the kernel's
-  process teardown. The instance cannot defer or veto it. LOCK is
-  irreversible: nothing re-attaches to the old instance.
+  process teardown. The instance cannot defer or veto it. Nothing re-attaches
+  to the old instance. LOCK itself is repeatable (§6): it ends every later
+  instance in the same way, and each LOCK proves its own erasure.
 - **KL4 No residue.** LOCK either wipes the kernel buffers that carry
   Key Service payloads or entropy (§2.1), or scrubs the unused region of the
-  service stack. It also refuses while a message from the instance is still
-  queued.
+  service stack. It also discards every message of the instance that is still
+  queued and overwrites its place in the queue. It never waits for the
+  receiver: a client that does not read must not hold a lock off.
 - **KL5 Fail closed for clients.** After LOCK, every KEY1 and RANDOM request
   fails without partial output, and no domain caller receives `Ok` for an
   operation that is not durable.
@@ -197,16 +199,36 @@ and the ADR text exists.
   non-delegable POWER object, with the validation order of 0x90 and 0x91: the
   reserved arguments (-1), then the handle (-6 for a wrong type, -4 for a
   forged generation), before any state change.
-- **Preconditions.** Each is checked without side effects, and a failure
-  returns **-8** (retry, the same meaning as for SUSPEND):
-  - the entropy broker is idle, with no pending or completed request (this
-    avoids the permanent -14 latch of §2.2);
-  - no endpoint to which the instance holds SEND has a queued message;
-  - the state is LIVE. A LOCK while LOCKED returns **-14** (once per boot,
-    like SUSPEND) and changes nothing.
+- **Precondition.** The entropy broker has no pending or answered request of a
+  process that this LOCK ends. Otherwise LOCK returns **-8** (retry, the same
+  meaning as for SUSPEND) and ends nothing. From that first call until a new
+  instance starts, the broker answers every new request of those processes with
+  -8. The wait is therefore bounded by the deadline and the lease of one request,
+  and no client can prolong it. A caller that gives up leaves entropy refused for
+  them, which fails closed.
+  Every other process keeps its random bytes, also while the session is LOCKED,
+  and its request holds off neither a LOCK nor the proof of erasure. So no lock
+  ends the network service or uses one of its attempts. The sign-in service depends
+  on this: an unlock will need random bytes for its encrypted TPM session, and only
+  the unlock starts the next Key Service. SUSPEND keeps its own condition that the
+  whole broker is idle.
+  A process can also end on its own, or through the end of the sign-in service,
+  while its request is pending. The broker then drops the answer. If the device
+  stays silent until the deadline, the broker stops the device and answers -14 to
+  everybody until the machine restarts (the latch of §2.2). That is accepted: it
+  fails closed, because no unlock succeeds without random bytes.
+- **Repeatable** (23 December 2026; before that, a second LOCK returned -14).
+  LOCK also succeeds while LOCKED, and after an instance that ended on its own
+  in a profile that survives such an end. There is no instance to end then, but
+  the messages, the stack scrub and the counter are handled in full. The start-up
+  words that the kernel keeps as evidence are then zero: the words of an earlier
+  instance never speak for this LOCK. LOCKED is
+  false from each LOCK until the scrub of that LOCK is verified, and from each
+  start of a Key Service instance until the next LOCK. The slot of the Key
+  Service stays reserved: a process launch never takes it.
 - **Effect.**
   1. The kernel marks slot 1 Dying and runs `cleanup`, the path `finish`
-     uses today.
+     uses today, and discards the queued messages of the instance.
   2. It requires the owner assert, applies KL4, and then sets LOCKED,
      increments a counter and writes one marker.
   3. Under `native-smp-m3`, a quarantined teardown (§2.3) leaves the state
@@ -215,14 +237,21 @@ and the ADR text exists.
   build, key state is durable only through init's export and commit. A key
   allocation or revocation between that export and LOCK is lost. A lost
   revocation would make a revoked key usable again after UNLOCK, which
-  falsifies ADR-043. Init must therefore export and commit immediately before
-  LOCK, and the window between the two is open question O5. The kernel cannot
-  observe that window, so the guarantee belongs to init's sequence (H, C4
-  step 2): until O5 is decided and its mechanism (a freeze from before the
-  export through LOCK, or write-ahead) exists, no non-TEST profile issues
-  LOCK, and a TEST profile that does claims no durability for a key-state
-  change after the export. B's LOCK path (C4 step 1) adds no ring-3 caller of
-  LOCK.
+  falsifies ADR-043. O5 therefore requires a freeze of key mutations from before
+  the export until the commit and LOCK are complete. The kernel cannot observe
+  that window, and it does not protect it either: LOCK discards an unread request
+  to store instead of refusing. The guarantee belongs to the sequence before the
+  call (H, C4 step 2).
+  No init completes such a freeze today, and no profile that locks relies on one:
+  - The window session issues LOCK at shutdown, also outside TEST profiles, as the
+    last act of init, after the apps and the compositor have stopped. Its Key
+    Service has no KEY1 client and stores no key state, so that LOCK can lose none.
+  - The S3 TEST profiles store key state. Their init exports and commits it once,
+    while the test app waits. Nothing freezes the keys after that, so these
+    profiles claim no durability for a change after the export.
+
+  A profile that stores keys and is not a TEST profile must not issue LOCK before
+  its sequence completes the freeze.
 - **LOCKED-AWAKE.** If SUSPEND refuses after a successful LOCK (-8 or -16),
   or the system does not sleep, the system runs without a Key Service:
   - every KEY1 and RANDOM request fails;
@@ -287,6 +316,16 @@ requirements and leaves the mechanism to a later decision:
 - U3: it restores the durable state only with a secret obtained through
   session authentication (KL7). A wrong or absent secret leaves it not READY:
   no domain traffic and no re-grant.
+  An instance whose admin caller is not init but the sign-in service starts in
+  the opening mode. It accepts one message, from that caller only: `RESTORE_PERSISTENT`
+  with the secret, or `SUPPLY_SECRET` for the first use, which commits an empty
+  state and never serves. Every other request of that caller spends the opening
+  too, and an instance that did not open stays not READY until the next one
+  replaces it. A message with a capability, with a wrong tag or with a header that
+  does not decode is dropped without an answer and does not spend the opening.
+  Startup word 528 selects the mode: 0 for init as the caller, 1 for the opening
+  mode. Another value, or a caller that does not fit the mode, stops the service.
+  No profile starts one in this mode yet; the host tests cover the mode.
 - U4: handles to the old instance fail. Clients receive fresh-generation
   handles only after U2 and U3, in the manner of Q1.
 - U5: ordering (KL8, O4 answered by S on 26 November 2026).
@@ -348,8 +387,8 @@ requirements and leaves the mechanism to a later decision:
 | Case | Expected |
 |---|---|
 | A1 SUSPEND while LIVE | KL2 code; no I/O; counted |
-| A2 LOCK with an entropy request pending | retry refusal; no teardown; no -14 latch |
-| A3 LOCK with a Key Service reply still queued | retry refusal; no teardown |
+| A2 LOCK with an entropy request pending | retry refusal; no teardown; no -14 latch; further entropy requests refused until the next instance |
+| A3 LOCK with a Key Service reply still queued | LOCK succeeds; the reply is gone |
 | A4 LOCK success | slot 1 dead; owner assert holds; a test-only scan finds every frame the instance owned zeroed; `entropy_objects` reclaimed; one marker |
 | A5 Key Service exits on its own before LOCK | `UNEXPECTED_EXIT`; never LOCKED (forgery control) |
 | A6 app KEY1 call after LOCK | error; no partial output |
@@ -357,6 +396,8 @@ requirements and leaves the mechanism to a later decision:
 | A8 LOCK, SUSPEND 0, wake | no keyring instance; the re-init path resolved per C1 |
 | A9 LOCK with an image handle or a forged handle | -6 or -4 before any state change |
 | A10 residue | a labelled canary sent through the Key Service before LOCK is absent from the wiped buffers or the scrubbed stack region |
+| A11 LOCK without an instance | success; LOCKED only after a new verified scrub; the kept words are zero; the slot is not given to another process |
+| A12 LOCK of a new instance after a LOCK | an unread message of an instance that ended without a LOCK is discarded at the next start; not LOCKED while the new instance lives; then as A4, with its own scrub |
 
 ## 9. What this contract does not prove
 
@@ -380,7 +421,7 @@ A review by a second AI is not an independent audit.
 |---|---|---|
 | O1 | project owner | decided 26 November 2026: F1 alone in TEST profiles with the label; F1 and F2 in every non-TEST profile (§4) |
 | O2 | project owner | decided 27 November 2026: TPM-protected high-entropy secret with mandatory user authentication and boot-chain binding, never password-only (ADR-KEYRING-LOCK-20261126 amendment) |
-| O3 | H | answered 26 November 2026: 0x92, -25, -8 retry and -14 already LOCKED, C1–C4 as in §6.1; non-binding until O1 and the ADR exist |
+| O3 | H | answered 26 November 2026: 0x92, -25, -8 retry and -14 already LOCKED, C1–C4 as in §6.1; non-binding until O1 and the ADR exist; -14 dropped on 23 December 2026 (§6) |
 | O4 | S | answered 26 November 2026: the remount needs no keys (§7 U5) |
 | O5 | project owner and B | decided 27 November 2026: fail-closed mutation freeze before export until durable commit and LOCK, reusing ADR-B02-KEY1-RELAY write-ahead (ADR amendment) |
 | O6 | H and S | settled 26 November 2026: one read-only grant (T5f-1) for the remount and the domain-1 read, whole volume kernel-enforced and domain 1 service-enforced; T5f-2 is a writable instance after UNLOCK (§7 U5) |

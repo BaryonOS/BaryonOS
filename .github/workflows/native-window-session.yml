@@ -1185,10 +1185,17 @@ jobs:
             --bios-rom /usr/share/seabios/bios-256k.bin \
             --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
             2>&1 | tee "$CI_EVIDENCE_DIR/settings-full.txt" || full_status=$?
+          # The product image must also shut down without a data disk and after a refused write.
+          stop_status=0
+          python3 -B -u tools/run_session_stop.py \
+            --bios-rom /usr/share/seabios/bios-256k.bin \
+            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+            2>&1 | tee "$CI_EVIDENCE_DIR/session-stop.txt" || stop_status=$?
           fault_status=0
           wait "$fault_pid" || fault_status=$?
-          echo "settings-full=$full_status settings-write-fail=$fault_status"
+          echo "settings-full=$full_status settings-write-fail=$fault_status session-stop=$stop_status"
           if [ "$full_status" -ne 0 ]; then exit "$full_status"; fi
+          if [ "$stop_status" -ne 0 ]; then exit "$stop_status"; fi
           exit "$fault_status"
       - name: Project keys through power cuts and the Projects service end (TEST profiles)
         if: ${{ success() && matrix.scale == 2 }}
@@ -1411,6 +1418,8 @@ jobs:
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-vgamem2-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-unavailable-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-settings-full-report.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/session-stop-no-disk.json' || '' }}
+            ${{ matrix.scale == 1 && 'build/window-session-ci/normal/session-stop-write-fail.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/manifest.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-resolve/window-session-net-resolve-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/net-relink/manifest.json' || '' }}
@@ -1431,6 +1440,7 @@ jobs:
             build/window-session-ci/normal/window-session-net-vgamem2-report.json
             build/window-session-ci/normal/window-session-net-settings-unavailable-report.json
             build/window-session-ci/normal/window-session-net-settings-full-report.json
+            build/window-session-ci/normal/session-stop-*.json
             build/window-session-ci/normal/users/materiaal/build-report.json
             build/window-session-ci/normal/logs/
             build/window-session-ci/normal/run/*/serial.txt
