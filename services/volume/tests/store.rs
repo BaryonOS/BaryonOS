@@ -662,6 +662,17 @@ fn a_failed_flush_ends_every_running_upload() {
 }
 
 #[test]
+fn an_upload_of_another_store_is_refused() {
+    let (mut store, mut disk) = created();
+    let mut upload = store.begin(&mut disk, &[], 0, 0, b"name", 4).unwrap();
+    let mut other = open(&mut disk);
+    assert_eq!(
+        other.append(&mut disk, &mut upload, b"text"),
+        Err(Status::Io)
+    );
+}
+
+#[test]
 fn a_volume_made_over_an_older_one_is_the_only_one() {
     for saves in 0..4 {
         let (mut store, mut disk) = created();
@@ -684,6 +695,16 @@ fn a_volume_made_over_an_older_one_is_the_only_one() {
             }
         });
         assert!(new > 0);
+        // The first flush makes the older one unreadable, before anything of the new one
+        // is written.
+        let flushed = (0..).find_map(|cut| {
+            let mut image = disk.clone();
+            (image.changes, image.cut) = (0, Some(cut));
+            action(&mut image);
+            (image.durable != disk.durable).then_some(image.durable)
+        });
+        let mut image = Sparse::of(flushed.unwrap());
+        assert!(Store::open(&mut image, SMALL, true).is_err());
         Store::create(&mut disk, SMALL, [8; 16]).unwrap();
         let mut store = open(&mut disk);
         assert_eq!(store.table().root.volume, [8; 16]);

@@ -15,6 +15,7 @@ use crate::table::{
 use crate::{
     checksum_update, valid_name, Disk, Status, CHUNK, FNV_OFFSET, HISTORY, NAME, PER_DOMAIN, SECTOR,
 };
+use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 /// Longest document that one commit saves.
 pub const ONE_COMMIT: u64 = 1 << 20;
@@ -77,11 +78,16 @@ pub struct Upload {
     maps: [Block; 2],
     filled: [usize; 2],
     top: (u32, u64),
-    /// `Store::losses` when it began, or `BROKEN` after an append that failed.
-    losses: u64,
+    /// `Store::epoch` when it began, or `BROKEN` after an append that failed.
+    epoch: u64,
 }
 
 const BROKEN: u64 = u64::MAX;
+
+fn next_epoch() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    NEXT.fetch_add(1, Relaxed)
+}
 
 impl Upload {
     fn take(&mut self) -> Result<u32, Status> {
@@ -97,8 +103,9 @@ pub struct Store {
     health: Health,
     page: Block,
     spare: Block,
-    /// Failed flushes. The drive may have dropped what every running upload wrote.
-    losses: u64,
+    /// No other open store has this number. It changes after a failed flush, because the
+    /// drive may then have dropped what every running upload wrote.
+    epoch: u64,
 }
 
 /// Blocks of a content of `length` bytes with its map blocks.
@@ -141,7 +148,7 @@ impl Store {
             health: Health::Good,
             page: [0; CHUNK],
             spare: [0; CHUNK],
-            losses: 0,
+            epoch: next_epoch(),
         };
         store.table.format = VERSION_V7;
         store.table.root.volume = volume;
@@ -175,7 +182,7 @@ impl Store {
             health: Health::Good,
             page: [0; CHUNK],
             spare: [0; CHUNK],
-            losses: 0,
+            epoch: next_epoch(),
         };
         match recover_or_unclaimed(disk, &mut store.table, sectors, &mut store.page)? {
             Recovered::Mounted(_) if store.table.format == VERSION_V7 => {}
@@ -224,7 +231,7 @@ impl Store {
     }
 
     fn flush(&mut self, disk: &mut impl Disk) -> Result<(), Status> {
-        disk.flush().inspect_err(|_| self.losses += 1)
+        disk.flush().inspect_err(|_| self.epoch = next_epoch())
     }
 
     /// Load a page on the way to a write. A page that came from its other place is the last
@@ -417,7 +424,7 @@ impl Store {
             maps: [[0; CHUNK]; 2],
             filled: [0; 2],
             top: (0, 0),
-            losses: self.losses,
+            epoch: self.epoch,
         };
         upload.name[..name.len()].copy_from_slice(name);
         upload.maps.iter_mut().for_each(page::empty_map);
@@ -493,11 +500,11 @@ impl Store {
         upload: &mut Upload,
         bytes: &[u8],
     ) -> Result<(), Status> {
-        if upload.losses != self.losses {
+        if upload.epoch != self.epoch {
             return Err(Status::Io);
         }
         self.receive(disk, upload, bytes)
-            .inspect_err(|_| upload.losses = BROKEN)
+            .inspect_err(|_| upload.epoch = BROKEN)
     }
 
     fn receive(
@@ -576,7 +583,7 @@ impl Store {
             from = free + 1;
         }
         // Also after a flush that failed just now.
-        if upload.losses != self.losses {
+        if upload.epoch != self.epoch {
             return Err(Status::Io);
         }
         if record.present {
@@ -750,7 +757,7 @@ impl Store {
                 Err(status)
             }
             Err(None) => {
-                self.losses += 1;
+                self.epoch = next_epoch();
                 self.health = Health::Uncertain;
                 Err(Status::Unknown)
             }
