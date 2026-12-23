@@ -1,0 +1,40 @@
+{
+  "format": 1,
+  "locale": "de",
+  "name": "Deutsch (QWERTZ)",
+  "source": "DIN 2137-1 (T1); xkeyboard-config 2.46, de",
+  "rows": [
+    "qwertzuiopü",
+    "asdfghjklöä",
+    "yxcvbnm"
+  ],
+  "hold": {
+    "e": "èéêëēėęě",
+    "r": "ŕř",
+    "t": "ťț",
+    "z": "źżž",
+    "u": "üùúûūůűų",
+    "i": "ìíîïīį",
+    "o": "öòóôøœõő",
+    "a": "äàáâãåæāăą",
+    "s": "ßśšș",
+    "d": "ďđ",
+    "g": "ġģ",
+    "h": "ħ",
+    "k": "ķ",
+    "l": "ĺļľł",
+    "y": "ÿý",
+    "c": "çćċč",
+    "n": "ñńņň"
+  },
+  "upper": {
+    "ß": "ẞ"
+  },
+  "quotes": "„“‚‘",
+  "currency": "€",
+  "decimal": ",",
+  "number_keys": "1234567890ß´",
+  "also_used": [
+    "Swiss QWERTZ"
+  ]
+}

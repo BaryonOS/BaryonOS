@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "7d74fe9815406d23bc2583bd8162ec8cafa0063c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/text-core",
+  "task": "Read and write plain text files without silent changes",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. A new library reads UTF-8, UTF-16 and Western text, keeps mixed line endings and every unchanged byte, and stops a save that would lose a character. Host tests only; no app uses it yet."
+}

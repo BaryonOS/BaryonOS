@@ -13,6 +13,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "auth-core"
+version = "0.1.0"
+dependencies = [
+ "keyring-core",
+ "nieuw-os-tpm-crb",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -307,6 +317,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nieuw-os-tpm-crb"
+version = "0.1.0"
+dependencies = [
+ "zeroize",
+]
+
+[[package]]
 name = "nieuw-os-usb-core"
 version = "0.1.0"
 
@@ -314,6 +331,7 @@ version = "0.1.0"
 name = "nieuw-os-window-session"
 version = "0.1.0"
 dependencies = [
+ "auth-core",
  "byuf-client",
  "keyring-core",
  "nieuw-os-display-client",
@@ -325,6 +343,7 @@ dependencies = [
  "nieuw-os-settings-core",
  "nieuw-os-settings-volume-example",
  "nieuw-os-surface-protocol",
+ "nieuw-os-tpm-crb",
  "ui-core",
  "volume-core",
  "zeroize",
@@ -367,6 +386,12 @@ dependencies = [
  "cpufeatures 0.3.1",
  "digest 0.11.3",
 ]
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "system-journal"

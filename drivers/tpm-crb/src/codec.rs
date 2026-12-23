@@ -812,13 +812,13 @@ fn template_created(
     r.end()?;
     Ok((wrapped, area))
 }
-fn check_eao_public(area: &[u8]) -> Result<(), Error> {
+pub(crate) fn check_eao_public(area: &[u8]) -> Result<(), Error> {
     if area[..12] != EAO_HEAD || u16at(area, 12) != DIGEST as u16 {
         return Err(Error::Protocol);
     }
     Ok(())
 }
-fn check_pak_public(area: &[u8]) -> Result<(), Error> {
+pub(crate) fn check_pak_public(area: &[u8]) -> Result<(), Error> {
     if area[..20] != PAK_HEAD
         || u16at(area, 20) != DIGEST as u16
         || u16at(area, 54) != DIGEST as u16
@@ -922,7 +922,7 @@ fn sealed_template(policy: &[u8; DIGEST]) -> [u8; 46] {
 }
 /// The stored public area `LoadSealed` sends: same header as the template,
 /// any 32 B unique. The TPM binds it to the private area's integrity.
-fn check_sealed_public(public: &[u8; SEALED_PUBLIC]) -> Result<(), Error> {
+pub(crate) fn check_sealed_public(public: &[u8; SEALED_PUBLIC]) -> Result<(), Error> {
     if u16at(public, 0) != ALG_KEYEDHASH
         || u16at(public, 2) != ALG_SHA256
         || u32at(public, 4) != SEALED_ATTRIBUTES
