@@ -399,6 +399,27 @@ impl Host {
             pair(&mut self.engine, policy, Some(self.roots[3])),
             pair(&mut self.engine, comp, None),
         ];
+        self.open_input();
+        self.surface = surface::Receiver::new(
+            APP,
+            Geometry {
+                epoch: self.surface_epoch,
+                ..geometry()
+            },
+            100,
+        )
+        .unwrap();
+        self.enter();
+        assert!(self.engine.check_invariants());
+    }
+    fn enter(&mut self) {
+        self.source_id = 0;
+        self.control_id = 0;
+        self.actor(true, Operation::Sync, 1, 0);
+        self.actor(false, Operation::Focus, 101, 0);
+    }
+    fn open_input(&mut self) {
+        let [comp, source, _] = self.actors;
         self.input = input::Service::new(
             input::Configuration {
                 epoch: self.input_epoch,
@@ -421,20 +442,27 @@ impl Host {
             &[input::ClientBinding { id: 101, pid: APP }],
         )
         .unwrap();
+    }
+    /// Another size on the same endpoints, as the compositor does it.
+    fn resize(&mut self, width: u16, height: u16) {
+        self.input_epoch += surface::RESIZE_EPOCH;
+        self.surface_epoch += surface::RESIZE_EPOCH;
+        self.open_input();
         self.surface = surface::Receiver::new(
             APP,
             Geometry {
+                assigned: Rectangle {
+                    width,
+                    height,
+                    ..geometry().assigned
+                },
                 epoch: self.surface_epoch,
                 ..geometry()
             },
             100,
         )
         .unwrap();
-        self.source_id = 0;
-        self.control_id = 0;
-        self.actor(true, Operation::Sync, 1, 0);
-        self.actor(false, Operation::Focus, 101, 0);
-        assert!(self.engine.check_invariants());
+        self.enter();
     }
 }
 struct Port(Rc<RefCell<Host>>, usize);
@@ -1347,6 +1375,48 @@ fn real_service_replacement_preserves_work_and_requires_new_complete_frame_ackno
         a.stop_clean().unwrap();
         assert!(h.borrow().engine.check_invariants());
     }
+}
+
+/// Another window size starts a later epoch on the same endpoints. A display that is
+/// replaced afterwards has epochs of the kernel again, which are lower.
+#[test]
+fn another_size_keeps_work_and_endpoints_and_a_later_display_may_count_lower() {
+    let h = Host::new();
+    let mut a = app(&h, 1);
+    computed_work(&h, &mut a);
+    let pairs = h.borrow().pairs;
+    assert!(a.release_presentation());
+    assert!(!a.release_presentation(), "only once");
+    for pair in pairs {
+        let host = h.borrow();
+        assert!(host.engine.check_endpoint(APP, pair.send, SEND).is_ok());
+        assert!(host.engine.check_endpoint(APP, pair.receive, RECV).is_ok());
+    }
+    h.borrow_mut().resize(480, 400);
+    let epoch = h.borrow().input_epoch;
+    let (input, surface, g) = replacement_sessions(&h, epoch);
+    assert_eq!((g.assigned.width, g.assigned.height), (480, 400));
+    assert_eq!(g.epoch, SE + surface::RESIZE_EPOCH);
+    a.rebind_presentation(input, surface, g).unwrap();
+    finish(&mut a);
+    assert_computed_work(&a);
+    // Input works in the later epoch.
+    keys(&h, &mut a, &[0x03, 0x83]);
+    assert_ne!(a.model().expression(), "2+3");
+
+    a.detach_presentation().unwrap();
+    {
+        let mut host = h.borrow_mut();
+        (host.input_epoch, host.surface_epoch) = (IE, SE);
+        host.replace_services();
+    }
+    let epoch = h.borrow().input_epoch;
+    let (input, surface, g) = replacement_sessions(&h, epoch);
+    assert!(g.epoch < SE + surface::RESIZE_EPOCH);
+    a.rebind_presentation(input, surface, g).unwrap();
+    finish(&mut a);
+    assert!(a.release_presentation(), "the next size counts from here");
+    assert!(h.borrow().engine.check_invariants());
 }
 
 #[test]

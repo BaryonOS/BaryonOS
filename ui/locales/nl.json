@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Grootte · Alt+F8",
+   "source": "962f5f07",
+   "status": "machine-translated"
+  },
   "resume_work": {
    "text": "OPEN VENSTERS",
    "source": "3bb2bc5a",
@@ -1872,6 +1877,16 @@
    "text": "Verplaatsen · Enter bewaren · Esc terug",
    "source": "3c4871ff",
    "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug",
+   "source": "c3c5db6b",
+   "status": "machine-translated"
+  },
+  "size_hint_short": {
+   "text": "Grootte · Enter bewaren · Esc terug",
+   "source": "d3024bfe",
+   "status": "machine-translated"
   },
   "quantum_run": {
    "text": "Lokale quantumsimulatie starten",

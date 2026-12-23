@@ -24,9 +24,11 @@ use crate::clipboard::Notice as ClipboardNotice;
 use crate::orbit::Orbit;
 use crate::settings;
 use crate::shell::{desktop_shortcut, Chrome, Shell};
+use crate::window_size::resizable;
 use nieuw_os_graphics::icon::orbital::Symbol;
 
 pub mod sem1;
+mod size;
 
 /// Fixed backing capacity under the native image's mapping budget. Every
 /// active surface and dock Frost must fit; larger manifest/viewport pairs are
@@ -34,6 +36,8 @@ pub mod sem1;
 pub const MAX_PIXELS: usize = 1_750_000;
 pub const WINDOWS: usize = MAX_APPS;
 const TITLE_HEIGHT: u32 = chrome::HEIGHT;
+/// Two presses within this many ticks are a double press.
+const DOUBLE_PRESS: u64 = nieuw_os_sdk_runtime::clock::MONOTONIC_HZ / 2;
 const FRAME_RADIUS: u32 = chrome::RADIUS;
 // Keep even the outermost app pixel inside the arc: 12² + 10² < 16².
 const FRAME_SIDE: u32 = 4;
@@ -210,6 +214,9 @@ pub struct Scene {
     pointer_drawn_scale: u32,
     pointer_owner: usize,
     drag: Option<(usize, i32, i32)>,
+    /// The last press on a title, when and where, for a double press.
+    title_press: Option<(usize, u64, (u32, u32))>,
+    sizes: size::Sizes,
     pub moves: u64,
     pub switches: u64,
     mode: WorkspaceMode,
@@ -408,6 +415,8 @@ impl Scene {
             overlay_pointer: false,
             close_press: None,
             keyboard_move: None,
+            title_press: None,
+            sizes: size::Sizes::default(),
             notifications_open: false,
             notice_dismissed: false,
             notification_focus_close: false,
@@ -584,6 +593,7 @@ impl Scene {
         self.palette_is_open()
             || self.window_menu_is_open()
             || self.keyboard_move_is_active()
+            || self.keyboard_size_is_active()
             || self.notifications_are_open()
     }
     /// Close every Veld overlay; a keyboard move returns to its origin.
@@ -596,6 +606,7 @@ impl Scene {
         self.close_window_menu(damage);
         self.close_notifications(damage);
         self.cancel_keyboard_move(damage);
+        self.finish_sizing(true);
         self.overlay_pointer = false;
     }
     pub fn notifications_are_open(&self) -> bool {
@@ -669,7 +680,13 @@ impl Scene {
     fn finish_keyboard_move(&mut self, cancel: bool) {
         if let Some(movement) = self.keyboard_move.take() {
             if cancel {
-                self.windows[movement.index].body = movement.origin;
+                // The size can have changed since the start.
+                let body = Rect {
+                    x: movement.origin.x,
+                    y: movement.origin.y,
+                    ..self.windows[movement.index].body
+                };
+                self.windows[movement.index].body = self.fit_body(body);
             }
         }
     }
@@ -705,6 +722,7 @@ impl Scene {
             || self.switcher_is_open()
             || self.overlay_is_open()
             || self.drag.is_some()
+            || self.sizing_is_active()
             || self.switcher_mouse_capture
             || (self.overlay_pointer && self.close_press.is_none())
         {
@@ -719,6 +737,7 @@ impl Scene {
         let bounds = [
             self.window_menu_button(index),
             self.minimize_button(index),
+            self.maximize_button(index),
             self.close_button(index),
         ]
         .into_iter()
@@ -747,10 +766,18 @@ impl Scene {
         )
     }
     pub fn window_menu_button(&self, index: usize) -> Rect {
-        self.title_button(index, 2)
+        self.title_button(index, 2 + u32::from(resizable(index)))
     }
     pub fn minimize_button(&self, index: usize) -> Rect {
-        self.title_button(index, 1)
+        self.title_button(index, 1 + u32::from(resizable(index)))
+    }
+    /// Empty for a window that has one size.
+    pub fn maximize_button(&self, index: usize) -> Rect {
+        if resizable(index) {
+            self.title_button(index, 1)
+        } else {
+            Rect::default()
+        }
     }
     pub fn close_button(&self, index: usize) -> Rect {
         self.title_button(index, 0)
@@ -898,11 +925,13 @@ impl Scene {
         self.cancel_pointer();
         self.mode = WorkspaceMode::Work;
         for index in 0..self.active_count {
-            let (x, y, _, _) =
-                window_definition(index, self.width / self.scale, self.height / self.scale);
-            let body = &mut self.windows[index].body;
-            body.x = (x * self.scale) as i32;
-            body.y = (y * self.scale) as i32;
+            let s = self.scale;
+            let (x, y, w, h) = window_definition(index, self.width / s, self.height / s);
+            let body = Rect::new((x * s) as i32, (y * s) as i32, w * s, h * s);
+            if !self.restore_body(index, body) {
+                self.windows[index].body.x = body.x;
+                self.windows[index].body.y = body.y;
+            }
         }
     }
     /// The header notice, Orbit clock and Windows control belong to Veld.
@@ -1415,6 +1444,55 @@ impl Scene {
             self.mark_window_changes(frames, states, focus, mode, damage);
             return Ok(true);
         }
+        if self.keyboard_size_is_active() {
+            if matches!(key.action, KeyAction::Press | KeyAction::Repeat) {
+                self.palette_keys[index] = true;
+                let step = (if key.modifiers.shift() { 1 } else { 16 }) * self.scale as i32;
+                match key.key {
+                    PhysicalKey::Escape => self.finish_sizing(true),
+                    PhysicalKey::Enter | PhysicalKey::KeypadEnter
+                        if key.action == KeyAction::Press =>
+                    {
+                        self.finish_sizing(false)
+                    }
+                    arrow => self.size_key(arrow, step),
+                }
+            }
+            if !self.keyboard_size_is_active() {
+                damage.mark(self.header());
+                damage.mark(self.dock());
+            }
+            self.mark_window_changes(frames, states, focus, mode, damage);
+            return Ok(true);
+        }
+        let size_chord = key.key == PhysicalKey::F8
+            && key.modifiers.alt()
+            && !key.modifiers.control()
+            && !key.modifiers.shift()
+            && !key.modifiers.super_key();
+        let place_chord = matches!(
+            key.key,
+            PhysicalKey::Left | PhysicalKey::Right | PhysicalKey::Up | PhysicalKey::Down
+        ) && key.modifiers.super_key()
+            && !key.modifiers.alt()
+            && !key.modifiers.control()
+            && !key.modifiers.shift();
+        if (size_chord || place_chord) && !self.overlay_is_open() {
+            if key.action == KeyAction::Press && !self.palette_keys[index] {
+                self.palette_keys[index] = true;
+                self.cancel_pointer();
+                if size_chord {
+                    self.begin_sizing(self.focused, (1, 1), true);
+                    damage.mark(self.header());
+                    damage.mark(self.dock());
+                } else {
+                    self.shell.super_was_used();
+                    self.place_key(key.key);
+                    self.mark_window_changes(frames, states, focus, mode, damage);
+                }
+            }
+            return Ok(true);
+        }
         let move_chord = key.key == PhysicalKey::F7
             && key.modifiers.alt()
             && !key.modifiers.control()
@@ -1580,6 +1658,7 @@ impl Scene {
         self.close_window_menu(damage);
         self.close_notifications(damage);
         self.cancel_keyboard_move(damage);
+        self.finish_sizing(true);
         if self.palette_close() {
             damage.mark(self.palette_paint_bounds());
             damage.mark(self.dock());
@@ -1971,6 +2050,7 @@ impl Scene {
         {
             self.cancel_keyboard_move(damage);
         }
+        self.forget_size(index);
     }
 
     fn mark_leaves(&self, damage: &mut Damage) {
@@ -2372,6 +2452,7 @@ impl Scene {
     pub fn cancel_pointer(&mut self) {
         self.close_press = None;
         self.drag = None;
+        self.finish_sizing(true);
     }
 
     /// Return the physical-pixel bounds that the pointer renderer can affect.
@@ -2399,6 +2480,8 @@ impl Scene {
         let blocked = self.shell.tells_a_letter()
             || self.close_press.is_some()
             || self.drag.is_some()
+            || self.sizing_is_active()
+            || self.size_is_bound(self.focused)
             || self.overlay_pointer
             || self.switcher_mouse_capture
             || self.switcher_is_open()
@@ -2420,6 +2503,8 @@ impl Scene {
                 .pointer_role((x, y), self.width, self.height, self.scale)
         } else if self.drag.is_some() {
             cursor::Role::Grabbing
+        } else if let Some(role) = self.sizing_role() {
+            role
         } else {
             cursor::Role::Default
         }
@@ -2544,9 +2629,10 @@ impl Scene {
             }
             return Ok(None);
         }
-        if self.keyboard_move_is_active() {
+        if self.keyboard_move_is_active() || self.keyboard_size_is_active() {
             if down {
                 self.finish_keyboard_move(true);
+                self.finish_sizing(true);
                 self.overlay_pointer = true;
             }
             return Ok(None);
@@ -2589,12 +2675,19 @@ impl Scene {
             }
             return Ok(None);
         }
+        if self.sizing_is_active() {
+            self.size_with_pointer(x, y, held);
+            return Ok(None);
+        }
         if let Some((index, dx, dy)) = self.drag {
             if !held {
                 self.drag = None;
+                self.drop_window(index);
                 return Ok(None);
             }
-            self.position_window(index, x as i32 - dx, y as i32 - dy)?;
+            if self.drag_out(index, x as i32 - dx, y as i32 - dy) {
+                self.position_window(index, x as i32 - dx, y as i32 - dy)?;
+            }
             return Ok(None);
         }
         if down {
@@ -2616,6 +2709,11 @@ impl Scene {
                     self.select(index)?;
                     return Ok(None);
                 }
+            }
+            if let Some((index, edge)) = self.edge_at(x, y) {
+                self.select(index)?;
+                self.begin_sizing(index, edge, false);
+                return Ok(None);
             }
             for index in self.order.into_iter().take(self.active_count).rev() {
                 if !self.visible(index) {
@@ -2651,12 +2749,34 @@ impl Scene {
                             self.overlay_pointer = true;
                             return Ok(None);
                         }
+                        if self.maximize_button(index).contains(x as i32, y as i32) {
+                            self.toggle_full(index);
+                            self.overlay_pointer = true;
+                            return Ok(None);
+                        }
+                        // `last_activity` is the time of this press.
+                        let press = self.last_activity.map(|now| (index, now, (x, y)));
+                        let near = 4 * self.scale;
+                        let last = core::mem::replace(&mut self.title_press, press);
+                        let again = last.zip(press).is_some_and(|(a, b)| {
+                            a.0 == b.0
+                                && b.1.saturating_sub(a.1) < DOUBLE_PRESS
+                                && a.2 .0.abs_diff(x) <= near
+                                && a.2 .1.abs_diff(y) <= near
+                        });
+                        if again {
+                            self.title_press = None;
+                            self.toggle_full(index);
+                            self.overlay_pointer = true;
+                            return Ok(None);
+                        }
                         let b = self.windows[index].body;
                         self.drag = Some((index, x as i32 - b.x, y as i32 - b.y));
                         return Ok(None);
                     }
                     // Only app-local coordinates may cross the compositor boundary.
                     let hit = !self.retired[index]
+                        && !self.size_is_bound(index)
                         && self.windows[index].body.contains(x as i32, y as i32);
                     return Ok(hit.then_some(index));
                 }
@@ -2667,6 +2787,7 @@ impl Scene {
         let b = self.windows[self.focused].body;
         let hit = !self.shell.tells_a_letter()
             && self.focused_visible()
+            && !self.size_is_bound(self.focused)
             && b.contains(x as i32, y as i32);
         Ok(hit.then_some(self.focused))
     }
@@ -2707,8 +2828,8 @@ impl Scene {
         if index >= self.active_count {
             return Err(Invalid);
         }
-        let window = self.windows.get(index).ok_or(Invalid)?;
-        let (w, h) = (window.body.width, window.body.height);
+        let (body, offset) = self.target(index);
+        let (w, h) = (body.width, body.height);
         if rect.width == 0
             || rect.height == 0
             || rect
@@ -2720,7 +2841,7 @@ impl Scene {
                 .checked_add(u32::from(rect.height))
                 .is_none_or(|v| v > h)
             || pixels.len() != usize::from(rect.width) * usize::from(rect.height) * 4
-            || window.offset + w as usize * h as usize > backing.len()
+            || offset + w as usize * h as usize > backing.len()
         {
             return Err(Invalid);
         }
@@ -2736,15 +2857,13 @@ impl Scene {
         for row in 0..usize::from(rect.height) {
             for col in 0..usize::from(rect.width) {
                 let at = (row * usize::from(rect.width) + col) * 4;
-                backing[window.offset
-                    + (rect.y as usize + row) * w as usize
-                    + rect.x as usize
-                    + col] = u32::from_le_bytes(pixels[at..at + 4].try_into().unwrap());
+                backing[offset + (rect.y as usize + row) * w as usize + rect.x as usize + col] =
+                    u32::from_le_bytes(pixels[at..at + 4].try_into().unwrap());
             }
         }
         Ok(Rect::new(
-            window.body.x + rect.x as i32,
-            window.body.y + rect.y as i32,
+            body.x + rect.x as i32,
+            body.y + rect.y as i32,
             u32::from(rect.width),
             u32::from(rect.height),
         ))
@@ -2815,6 +2934,7 @@ impl Scene {
             || self.shell.blocks_apps()
             || rect.intersects(self.dock())
             || rect.intersects(self.pointer_bounds())
+            || self.outline().iter().any(|strip| rect.intersects(*strip))
             || (self.palette_is_open() && rect.intersects(self.palette_paint_bounds()))
             || (self.window_menu_is_open() && rect.intersects(self.window_menu_paint_bounds()))
             || (self.notifications_are_open() && rect.intersects(self.notifications_paint_bounds()))
@@ -2946,8 +3066,19 @@ impl Scene {
             for (bounds, symbol) in [
                 (self.window_menu_button(index), Symbol::List),
                 (self.minimize_button(index), Symbol::Minimize),
+                (
+                    self.maximize_button(index),
+                    if self.is_full(index) {
+                        Symbol::Window
+                    } else {
+                        Symbol::Maximize
+                    },
+                ),
                 (self.close_button(index), Symbol::Close),
             ] {
+                if bounds.width == 0 {
+                    continue;
+                }
                 let control_ink = if let Some((_, _, pressed)) =
                     title_hover.filter(|&(i, button, _)| i == index && button == bounds)
                 {
@@ -3047,6 +3178,12 @@ impl Scene {
                 } else {
                     UI.move_hint_short
                 }
+            } else if self.keyboard_size_is_active() {
+                if font.measure(UI.size_hint).saturating_add(8 * s) <= bounds.width {
+                    UI.size_hint
+                } else {
+                    UI.size_hint_short
+                }
             } else if self.notification_is_present() {
                 self.clipboard_notice.label()
             } else {
@@ -3061,6 +3198,9 @@ impl Scene {
                     font,
                     self.shell.chrome().palette.muted,
                 );
+            }
+            for strip in self.outline() {
+                c.fill_rect(strip, self.shell.chrome().palette.accent);
             }
             self.render_palette(c);
             self.render_window_menu(c);
@@ -3341,13 +3481,13 @@ impl Scene {
                 p.text,
             );
         }
-        c.text(
-            r.x + 20 * s as i32,
-            r.y + 196 * s as i32,
-            UI.move_window,
-            Font::new(Size::Small, Weight::Regular, s == 2),
-            p.muted,
-        );
+        let small = Font::new(Size::Small, Weight::Regular, s == 2);
+        let (x, y) = (r.x + 20 * s as i32, r.y + 196 * s as i32);
+        c.text(x, y, UI.move_window, small, p.muted);
+        if resizable(self.window_menu_target) {
+            let x = x + (small.measure(UI.move_window) + 16 * s) as i32;
+            c.text(x, y, UI.size_window, small, p.muted);
+        }
     }
     fn render_palette(&self, c: &mut Canvas<'_>) {
         if !self.palette_is_open() || !self.palette_paint_bounds().intersects(c.bounds()) {
@@ -3459,6 +3599,7 @@ impl Scene {
 pub struct Damage {
     bits: [u64; 128],
     title_control: Option<(usize, Rect, bool)>,
+    outline: [Rect; 4],
     legacy_theme: (settings::Theme, &'static str),
     width: u32,
     height: u32,
@@ -3478,6 +3619,7 @@ impl Damage {
         Ok(Self {
             bits: [0; 128],
             title_control: None,
+            outline: [Rect::default(); 4],
             legacy_theme: (settings::Theme::Dark, ""),
             width,
             height,
@@ -3494,6 +3636,13 @@ impl Damage {
                 self.mark(bounds);
             }
             self.title_control = next;
+        }
+        let next = scene.outline();
+        if self.outline != next {
+            for strip in self.outline.into_iter().chain(next) {
+                self.mark(strip);
+            }
+            self.outline = next;
         }
     }
 

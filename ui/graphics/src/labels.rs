@@ -248,6 +248,7 @@ catalog! {
     focus_window: "Focus this window", "Dit venster activeren";
     close_window: "Close · Alt+F4", "Sluiten · Alt+F4";
     move_window: "Move · Alt+F7", "Alt+F7 · Verplaatsen";
+    size_window: "Size · Alt+F8", "Grootte · Alt+F8";
     resume_work: "OPEN WINDOWS", "OPEN VENSTERS";
     find_window: "Search open windows", "Zoek in open vensters";
     no_matching_window: "No matching windows", "Geen passende vensters";
@@ -334,6 +335,8 @@ catalog! {
     downloads: "Downloads", "Downloads";
     move_hint: "Move · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Verplaatsen · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
     move_hint_short: "Move · Enter to keep · Esc to cancel", "Verplaatsen · Enter bewaren · Esc terug";
+    size_hint: "Size · Arrows 16 px · Shift+arrows 1 px · Enter to keep · Esc to cancel", "Grootte · Pijlen 16 px · Shift+pijlen 1 px · Enter bewaren · Esc terug";
+    size_hint_short: "Size · Enter to keep · Esc to cancel", "Grootte · Enter bewaren · Esc terug";
     quantum_run: "Run local quantum simulation", "Lokale quantumsimulatie starten";
     quantum_running: "Quantum simulation started", "Quantumsimulatie gestart";
     quantum_busy: "Quantum simulation already running", "Quantumsimulatie loopt al";
