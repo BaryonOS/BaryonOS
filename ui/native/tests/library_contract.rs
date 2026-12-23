@@ -11,7 +11,7 @@ use nieuw_os_input_core::Event;
 use nieuw_os_materiaal::{
     controller::{Controller, DocumentTool, Error, Focus, InputEnvelope, Screen, Status},
     render::{Frame, Layout, SemanticId, SemanticNode, MAX_SEMANTIC_NODES},
-    Scale, Viewport,
+    Scale, Viewport, TILE_PIXELS,
 };
 use std::{cell::RefCell, rc::Rc};
 use ui_core::{
@@ -1246,6 +1246,53 @@ fn a_save_conflict_shows_both_texts_and_nothing_happens_until_a_choice() {
             assert_eq!(ui.view().screen, Screen::Editor);
         }
         assert_eq!(mutations(&host.borrow()), before);
+    });
+}
+
+#[test]
+fn a_narrow_screen_draws_every_line_of_the_warning_that_text_is_lost() {
+    conflict(|_, ui| {
+        for scale in [Scale::Percent100, Scale::Percent200] {
+            let f = scale.factor();
+            // Top and bottom of each line of the English warning, inside the panel.
+            // On the low screen it is one small line, higher than a title, with nothing below.
+            for (height, lines, both) in [
+                (240, [(2, 20), (21, 36)], false),
+                (480, [(60, 78), (78, 96)], true),
+            ] {
+                let viewport = Viewport::new(320 * f, height * f, scale, 2).unwrap();
+                ui.resize(viewport).unwrap();
+                let frame = Frame::new(ui.view());
+                let l = Layout::for_screen(viewport, Screen::Conflict);
+                let panel = l.workspace_panel;
+                let right = if height < 360 {
+                    l.list_previous.x - 8
+                } else {
+                    panel.x + panel.width - 16
+                };
+                let mut ink = vec![std::collections::BTreeSet::new(); lines.len()];
+                let mut tile = [0; TILE_PIXELS];
+                for at in frame.tiles() {
+                    let at = frame.render_tile(at.x, at.y, &mut tile).unwrap();
+                    for (index, pixel) in tile[..(at.width * at.height) as usize].iter().enumerate()
+                    {
+                        let x = (at.x + index as u32 % at.width) / f;
+                        let y = (at.y + index as u32 / at.width) / f;
+                        if !(panel.x + 16..right).contains(&x) {
+                            continue;
+                        }
+                        for (line, (top, bottom)) in lines.iter().enumerate() {
+                            if (panel.y + top..panel.y + bottom).contains(&y) {
+                                ink[line].insert(*pixel);
+                            }
+                        }
+                    }
+                }
+                // A line without text has the one colour of the panel.
+                let found: Vec<_> = ink.iter().map(|line| line.len() > 1).collect();
+                assert_eq!(found, [true, both], "{height} {f}: {ink:?}");
+            }
+        }
     });
 }
 

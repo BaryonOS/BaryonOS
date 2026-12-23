@@ -28,6 +28,8 @@ pub struct SimDisk {
     /// Fail exactly the n-th mutating operation, then keep working.
     pub fail_once_at: Option<usize>,
     pub fail_reads_from: Option<u64>,
+    /// This one sector cannot be read.
+    pub bad_sector: Option<u64>,
     /// A smaller block scope: reads and writes at or beyond it fail with
     /// `Io` instead of reaching the image (no panic, nothing logged).
     pub scope: Option<u64>,
@@ -58,6 +60,7 @@ impl SimDisk {
             crashed: false,
             fail_once_at: None,
             fail_reads_from: None,
+            bad_sector: None,
             scope: None,
             log: Vec::new(),
         }
@@ -124,7 +127,9 @@ impl Disk for SimDisk {
         if self.crashed {
             return Err(Status::Io);
         }
-        if self.fail_reads_from.is_some_and(|from| sector >= from) {
+        if self.fail_reads_from.is_some_and(|from| sector >= from)
+            || self.bad_sector == Some(sector)
+        {
             return Err(Status::Io);
         }
         self.ops += 1;

@@ -120,7 +120,7 @@ headers. Wordwise memcpy does not resolve those temporary initialisations.
 
 Only erasure changes now: `snapshot_wipe::wipe_message` writes 40 aligned,
 individual volatile `u64` zeros directly to the exclusively borrowed Message
-object. The same 320 bytes per message and 1024 messages are fully erased
+object. The same 320 bytes of every message in the snapshot are fully erased
 before the existing lease release and before a possible failure-atomicity
 assertion. There is no new authority, cache or changed comparison, and no
 Message temporary, callback or padding read. The unchanged capability,
@@ -136,7 +136,8 @@ snapshot is exclusive throughout the wipe.
 Targeted evidence: two Python checks pass. The actual helper passes four
 Rust/O3 tests covering complete headers/descriptors/payloads, access bounds
 with inaccessible guard pages, canaries and neighbouring messages, plus all
-1024 snapshot messages with the lease retained. Five separate negative
+snapshot messages with the lease retained (1024 then, 1536 since
+ADR-ENDPOINT-SHARE-20261223). Five separate negative
 compilation tests reject Message/Cap growth, NonZero fields and a coercing
 wrapper; an unchanged schema check compiles. Canary tests check their own
 alignment precondition before any potentially invalid cast use.
