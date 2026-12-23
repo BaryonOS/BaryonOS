@@ -181,7 +181,9 @@ fn documents() -> Documents<link::Volume> {
         EXCHANGE_TICKS,
     ));
     Documents::new(
-        volume_core::client::Client::new(volume, support::word(664), 1),
+        // Protected projects number their requests on this link from 1. A late answer
+        // to one of those can never pass for an answer to one of these.
+        volume_core::client::Client::new(volume, support::word(664), 1 << 32),
         core::array::from_fn(|app| match support::word(704 + 8 * app as u64) {
             0 => 0,
             place @ 1..=8 => 1 << (place - 1),
@@ -403,10 +405,16 @@ fn run() -> ! {
         #[cfg(feature = "test-document-close")]
         if documents.ended() != 0 && support::word(728) == 0 {
             // For the kernel's report: the ended rights, how closing went and
-            // how long both together took.
+            // how long both exchanges took. In between the kernel reads how many
+            // saves were dropped, because closing drops them too.
+            let ending = tick() - before;
             support::put(720, u64::from(documents.ended()));
+            while support::word(744) == 0 {
+                let _ = native::yield_now();
+            }
+            let before = tick();
             let closed = documents.close();
-            support::put(736, tick() - before);
+            support::put(736, ending + tick() - before);
             support::put(728, if closed { 1 } else { 2 });
         }
         // The start waits for the display group only. An app that is not ready yet

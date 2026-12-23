@@ -1,4 +1,4 @@
-# ADR-ENDPOINT-SHARE-20261223: a process may own six endpoints
+# ADR-ENDPOINT-SHARE-20261223 — A process may own six endpoints
 
 Status: accepted by the Builder workstream on 23 December 2026.
 
@@ -9,12 +9,12 @@ Status: accepted by the Builder workstream on 23 December 2026.
 
 ## Why
 
-In the product, the volume service receives from Files, Settings, init and the document apps. The project service needs a fifth endpoint there, and the answers of the Key Service a sixth. This is the decision that [ADR-OPEN-DOCUMENT-20261222](ADR-OPEN-DOCUMENT-20261222.md) asks for in its fourth point. Where that record, [ADR-BYUF-PROJECT-PROFILE-20261222](ADR-BYUF-PROJECT-PROFILE-20261222.md) and [ADR-VOLUME-PROJECT-DOMAIN-20261222](ADR-VOLUME-PROJECT-DOMAIN-20261222.md) say that a process may own four, six applies.
+The volume service receives from Files, from init together with the document apps, and from Settings. The project service needs a fourth endpoint there, and the answers of the Key Service a fifth. The sixth is room to spare. [ADR-OPEN-DOCUMENT-20261222](ADR-OPEN-DOCUMENT-20261222.md) names the old limit. Where that record, [ADR-BYUF-PROJECT-PROFILE-20261222](ADR-BYUF-PROJECT-PROFILE-20261222.md) and [ADR-VOLUME-PROJECT-DOMAIN-20261222](ADR-VOLUME-PROJECT-DOMAIN-20261222.md) say that a process may own four, six applies.
 
 ## Rejected
 
 One endpoint for init and the project service together. The separation between them would then depend on a check of the sender and no longer on the right itself.
 
-## Not covered
+## Document apps and the project service in one image
 
-Document apps and the project service do not run in one image yet: both fill the same start words of init for its link to the volume service.
+Init uses one link to the volume service for both: it stores the sealed key state on it, ends the rights of document apps, and closes the volume. A second link would not separate anything, because the volume service knows init by its ingress and process number and gives the same rights on both. [ADR-BYUF-PROJECT-PROFILE-20261222](ADR-BYUF-PROJECT-PROFILE-20261222.md) records what this means for the stored key state.

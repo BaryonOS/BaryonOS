@@ -1,5 +1,6 @@
-//! Native links of `project_keys`: the volume's second domain, the Key
-//! Service's management ingress and one control endpoint to the project
+//! Native links of `project_keys`: the volume's second domain, on the link that
+//! init keeps for the document apps (`documents`), the Key Service's management
+//! ingress and one control endpoint to the project
 //! service. A failure makes only projects unavailable. Silence delays the
 //! desktop by at most `TICKS` for each exchange.
 use super::{
@@ -26,7 +27,10 @@ impl Admin for Keys {
         &mut self,
         request: &[u8; keyring_core::wire::SIZE],
     ) -> Option<[u8; keyring_core::wire::SIZE]> {
-        self.0.exchange(request).ok()
+        let number = |body: &[u8; keyring_core::wire::SIZE]| {
+            keyring_core::wire::Header::decode(body).map(|header| header.request)
+        };
+        self.0.exchange(request, number).ok()
     }
 }
 
@@ -65,11 +69,12 @@ impl Projects {
         true
     }
     /// A service that ended needs no answer. Once its keys are settled, init
-    /// gives up the key management and volume links for the rest of the session.
+    /// gives up the key management link for the rest of the session. The volume link
+    /// stays: init ends the rights of document apps and closes the volume with it.
     fn tell(&mut self, next: Next) {
         self.next = next;
         let closed = next == Next::Provision
-            || [608, 616, 632, 640].map(|at| native::close(handle(at)).is_ok()) == [true; 4];
+            || [632, 640].map(|at| native::close(handle(at)).is_ok()) == [true; 2];
         support::put(STATE, if closed { next as u64 } else { u64::MAX });
         let _ = try_send(self.control, &[next as u8]);
     }

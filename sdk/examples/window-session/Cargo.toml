@@ -92,6 +92,7 @@ bench = false
 
 [profile.dev]
 panic = "abort"
+opt-level = 1 # Host tests render whole screens; every image is built with --release.
 
 [profile.release]
 panic = "abort"
