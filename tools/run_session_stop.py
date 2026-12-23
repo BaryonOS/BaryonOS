@@ -30,7 +30,7 @@ REFUSING = ("if=none,id=volume,format=raw,cache=writeback,werror=report,rerror=r
             "file.inject-error.0.event=write_aio,file.inject-error.0.errno=5")
 # How often F10 is needed, and the failure records that a passing run must contain.
 CASES = {"no-disk": (1, []), "write-fail": (2, [b"WINDOW:FAIL:DISK_REQUEST"])}
-READY = b"WINDOW:INITMASK:00000000000000000031\n"
+READY = b"WINDOW:INITMASK:00000000000000000255\n"
 STOPS = b"WINDOW:EXIT_SLOT:"
 SHOWN = re.compile(rb"^WINDOW:SETTINGS:SHOWN:", re.MULTILINE)
 # The warning counts as read after it was on the screen for a second.

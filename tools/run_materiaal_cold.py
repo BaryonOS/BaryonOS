@@ -390,7 +390,7 @@ def product_frame(raw: bytes, *, editor: bool = False, content: bool = False,
             ("header", 160, 12, b"\xed\xf0\xf7"),
             ("Files title", 680, 86, b"\xff\xfd\xf9"),
             ("Calculator title", 1152, 104, b"\xff\xfd\xf9"),
-            ("Orbit", 700, 692, b"\xff\xff\xff"),
+            ("Orbit", 700, 684, b"\xff\xff\xff"),
             ("Files content", 620, 550, b"\xff\xfd\xf9"),
             ("Calculator content", 984, 250, b"\xfb\xfc\xfe"),
         ):
@@ -777,7 +777,9 @@ def run_product_cold(*, build_directory: Path, bundle: Path, expected_source: st
                             keys("ctrl", "c")
                             # Changing focus revokes an outstanding clipboard gesture.
                             screenshot("copied")
-                            keys("alt", "tab")
+                            # Alt+Tab goes through the windows in a fixed order: past the others, back to Files.
+                            for _ in range(manifest["session"]["app_count"] - 1):
+                                keys("alt", "tab")
                             keys("ctrl", "v")
                             screenshot("offered")
                     elif final_boot:

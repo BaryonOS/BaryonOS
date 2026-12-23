@@ -320,6 +320,7 @@ pub enum Hierarchy {
     Owner,
     Lockout,
 }
+/// `TPM_SU` of `Startup` and `Shutdown`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u16)]
 pub enum Startup {
@@ -328,6 +329,11 @@ pub enum Startup {
 }
 pub enum Request<'a> {
     Startup(Startup),
+    /// Makes the stop that may follow an orderly one (Part 3, 9.4). Any later
+    /// command may undo that, so it is the last one before the power goes.
+    /// `State` is for a suspend, after which the firmware sends
+    /// `Startup(State)`.
+    Shutdown(Startup),
     SelfTest {
         full: bool,
     },
@@ -1002,6 +1008,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
     };
     let (len, cc, sessions, expect, mutating) = match &request {
         Request::Startup(_) => (12, 0x144, Tail::None, Expectation::Empty, false),
+        Request::Shutdown(_) => (12, 0x145, Tail::None, Expectation::Empty, false),
         Request::SelfTest { .. } => (11, 0x143, Tail::None, Expectation::Empty, false),
         Request::Properties { first, count } => {
             if *count == 0
@@ -1351,7 +1358,7 @@ pub fn encode<'a>(request: Request<'_>, out: &'a mut [u8]) -> Result<Command<'a>
     w.u32(len as u32);
     w.u32(cc);
     match request {
-        Request::Startup(mode) => w.u16(mode as u16),
+        Request::Startup(mode) | Request::Shutdown(mode) => w.u16(mode as u16),
         Request::SelfTest { full } => w.put(&[u8::from(full)]),
         Request::Properties { first, count } => {
             w.u32(6);

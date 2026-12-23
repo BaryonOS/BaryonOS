@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "babb7a6e46a4f1c7060746fe208997eb7e051b6a",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/tpm-shutdown",
+  "task": "End each use of the TPM so that a power cut does not count as a wrong password",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The kernel sends TPM2_Shutdown when the TPM is at rest, before a power-off or restart, and before the reset after an unhealthy update trial. After a wrong password it sends none until the right one opened the account, so a wrong password followed by a power-off counts twice; without this a TPM that delays its writes could forget the guess. A power cut during a use of the TPM, or within 200 ms after it, still counts as a failed attempt. After sixteen commands in one start those 200 ms become 60 seconds. The test programs no longer let the software TPM hide this. Suspend is not covered, because no profile has both a TPM and suspend. No physical TPM was used. No criterion is met by this."
+}
