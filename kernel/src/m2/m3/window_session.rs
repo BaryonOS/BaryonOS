@@ -14,6 +14,9 @@ mod faults;
 #[cfg(feature = "native-window-session-net")]
 #[path = "window_net.rs"]
 mod net;
+#[cfg(feature = "test-window-session-projects")]
+#[path = "window_projects.rs"]
+mod projects;
 #[cfg(feature = "native-window-session-qsim")]
 #[path = "window_qsim.rs"]
 mod qsim;
@@ -32,6 +35,9 @@ mod assist;
 mod retirement;
 #[path = "window_services.rs"]
 mod services;
+#[cfg(feature = "native-window-session-net")]
+#[path = "window_silence.rs"]
+pub(super) mod silence;
 
 const INIT: usize = 0;
 const KEY: usize = 1;
@@ -74,6 +80,7 @@ pub(super) const SLOTS: usize = BASE
     + EXTRA_APPS
     + cfg!(feature = "native-auth-signal") as usize
     + 2 * cfg!(feature = "native-window-session-qsim") as usize
+    + cfg!(feature = "test-window-session-projects") as usize
     + cfg!(feature = "native-window-session-settings") as usize
     + cfg!(feature = "test-window-session-assist") as usize;
 /// U04 S3 TEST leaf (#1309): the resident ASSIST broker is the last slot, so
@@ -175,10 +182,14 @@ const INPUT_EPOCH: u64 = 0x494e_5000_0000_0001;
 // Includes a temporary endpoint root during construction. No budget depends on
 // reusing nodes/frames reclaimed by teardown. Each extra app adds two reply
 // channels (two endpoints) and at most eight nodes; the settings link adds two
-// channels (window_settings.rs).
+// channels (window_settings.rs), and the project link three handles on
+// endpoints that exist by then (window_projects.rs).
 const SETTINGS_LINK: usize = cfg!(feature = "native-window-session-settings") as usize;
-const GROUP_NODES: usize =
-    48 + 8 * EXTRA_APPS + 6 * SETTINGS_LINK + cfg!(feature = "test-window-session-assist") as usize;
+const GROUP_NODES: usize = 48
+    + 8 * EXTRA_APPS
+    + 6 * SETTINGS_LINK
+    + cfg!(feature = "test-window-session-assist") as usize
+    + 3 * cfg!(feature = "test-window-session-projects") as usize;
 const GROUP_ENDPOINTS: usize = 12 + 2 * EXTRA_APPS + 2 * SETTINGS_LINK;
 /// Init's startup words 192 + 8 * i: one OBSERVE-only Process handle for app
 /// `APPS[i]`, so init polls an app's status as it polls the compositor (#614,
@@ -350,6 +361,17 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         INIT => include_bytes!(env!("NOS_WINDOW_INIT_ELF")),
         KEY => KEYRING_SERVICE_ELF,
         VOLUME => VOLUME_SERVICE_ELF,
+        #[cfg(all(
+            feature = "test-window-session-projects",
+            not(feature = "test-window-session-projects-files")
+        ))]
+        MATERIAL => projects::PROBE_ELF,
+        #[cfg(feature = "test-window-session-projects")]
+        projects::SLOT => projects::ELF,
+        #[cfg(any(
+            not(feature = "test-window-session-projects"),
+            feature = "test-window-session-projects-files"
+        ))]
         MATERIAL => include_bytes!(env!("NOS_MATERIAAL_ELF")),
         COMP => include_bytes!(env!("NOS_WINDOW_COMPOSITOR_ELF")),
         SOURCE => include_bytes!(env!("NOS_INPUT_SOURCE_ELF")),
@@ -474,8 +496,15 @@ pub(super) fn manifest(s: &mut State) {
             BlockScope {
                 device: 0,
                 first_sector: 4,
-                // Volume table v4 adds the system-domain extension (#1198).
-                sector_count: if SETTINGS_LINK == 1 { 676 } else { 580 },
+                // Volume table v4 adds the system-domain extension (#1198),
+                // v5 the project domain.
+                sector_count: if cfg!(feature = "test-window-session-projects") {
+                    3908
+                } else if SETTINGS_LINK == 1 {
+                    676
+                } else {
+                    580
+                },
             },
             if readonly {
                 BLOCK_READ
@@ -537,6 +566,8 @@ pub(super) fn manifest(s: &mut State) {
     let (key_reply, volume_key_receive) = if keystate {
         let (receive, reply) = channel(e, volume, key);
         (reply, Some(receive))
+    } else if cfg!(feature = "test-window-session-projects") {
+        (0, None) // `projects::manifest` connects the reply to its client.
     } else {
         let unused_reply = e.create_endpoint(key).unwrap();
         let _unused_receive = e.derive(key, unused_reply, RECV).unwrap();
@@ -663,6 +694,8 @@ pub(super) fn manifest(s: &mut State) {
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
     settings::manifest(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::manifest(s, registry_root);
     // The product gate asserts the loader's selected mode, so a fallback to
     // another approved mode can never pass silently. Printed once here, after
     // the boot handoff (runners refuse loader output before it) and outside
@@ -854,7 +887,14 @@ fn construct_group(s: &State) {
         put(s, COMP, 144, APP_COUNT as u64);
     }
     #[cfg(feature = "native-window-session-settings")]
-    settings::link(s, comp, r.generation);
+    {
+        // One endpoint for the messages of all services; the sender tells them apart.
+        let answers = e.create_endpoint(comp).unwrap();
+        settings::link(s, comp, answers, r.generation);
+        #[cfg(feature = "test-window-session-projects")]
+        projects::link(s, comp, answers, r.generation);
+        e.close(comp, answers).unwrap();
+    }
     #[cfg(feature = "test-window-session-assist")]
     assist::link(s, e, comp);
     for (at, value) in [
@@ -960,7 +1000,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
         print_number(b"WINDOW:PRESENTATION_RETIRED:", r.generation);
         return Ok(0);
     }
-    // Init issues this phase only after both real pause acknowledgements.
+    // Init issues this phase after the pause answers, or without those that do not
+    // come in time: every living app loses its old handles here either way.
     // Requiring the prior retirement prevents a blocked old RPC from keeping
     // its caller from ever reaching the control handler.
     if !r.presentation_retired {
@@ -1025,6 +1066,8 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
     }
     #[cfg(feature = "native-window-session-settings")]
     settings::unlink(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::unlink(s);
     close_recorded(e, init, r.compositor_control);
     close_recorded(e, init, r.compositor_process);
     for role in GROUP {
@@ -1064,6 +1107,10 @@ fn restart_checked(s: &mut State, slot: usize, a: [u64; 6]) -> Result<u64, i64> 
 }
 
 fn record_app_end(_s: &State, slot: usize, kind: u8) {
+    #[cfg(feature = "test-window-session-projects")]
+    if slot == projects::SLOT {
+        return projects::ended(_s);
+    }
     #[cfg(feature = "native-window-session-settings")]
     if slot == settings::SLOT {
         return settings::ended(_s);
@@ -1094,6 +1141,13 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
     print_number(b"WINDOW:EXIT_PID:", shown_pid(s, slot));
     print_number(b"WINDOW:EXIT_CODE:", s.last_event.code);
     print_number(b"WINDOW:EXIT_STEP:", word(s, slot, 240));
+    #[cfg(all(
+        feature = "test-window-session-projects",
+        not(feature = "test-window-session-projects-files")
+    ))]
+    if slot == MATERIAL {
+        projects::probe_exit(s);
+    }
     #[cfg(any(
         feature = "native-window-session-probe",
         feature = "native-session-route",
@@ -1137,6 +1191,8 @@ pub(super) fn observe_exit(s: &State, slot: usize, _: u64) {
         // Owner rule: a settings end degrades to local defaults, never a stop.
         #[cfg(feature = "native-window-session-settings")]
         settings::SLOT => record_app_end(s, slot, 0),
+        #[cfg(feature = "test-window-session-projects")]
+        projects::SLOT => record_app_end(s, slot, 0),
         _ => other_exit(s, slot),
     }
 }
@@ -1159,6 +1215,10 @@ const APP_ENDS_SURVIVABLE: bool = !cfg!(any(
     feature = "native-session-route"
 ));
 fn survivable_fault(slot: usize) -> bool {
+    #[cfg(feature = "test-window-session-projects")]
+    if slot == projects::SLOT {
+        return APP_ENDS_SURVIVABLE;
+    }
     #[cfg(feature = "native-window-session-settings")]
     if slot == settings::SLOT {
         return APP_ENDS_SURVIVABLE;
@@ -1385,14 +1445,23 @@ fn save_ack(s: &State) {
 }
 #[cfg(not(feature = "native-hid-input-probe"))]
 pub(super) fn poll(s: &mut State) {
+    // Before the brokers, which take a finished request off the pending list.
+    #[cfg(feature = "test-window-session-net-recovery")]
+    faults::poll(s);
     keyring::broker_tick(s);
     m5::broker_tick(s);
     #[cfg(feature = "native-window-session-net")]
     net::poll(s);
-    #[cfg(feature = "test-window-session-net-recovery")]
-    faults::poll(s);
+    #[cfg(feature = "native-window-session-net")]
+    silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::poll(s);
+    #[cfg(feature = "test-window-session-projects-end")]
+    projects::fault(s);
+    #[cfg(feature = "test-window-session-projects-files-shell")]
+    projects::disturb(s);
     // Only a later kernel entry can observe m3_restore's verified stack scrub.
     #[cfg(feature = "native-window-session-keylock")]
     system::latch();
@@ -1596,6 +1665,8 @@ pub(super) fn poll(s: &mut State) {
     qsim::finish(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::finish(s);
+    #[cfg(feature = "test-window-session-projects")]
+    projects::finish(s);
     #[cfg(feature = "test-window-session-assist")]
     assist::finish(s);
     for role in [

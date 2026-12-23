@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "08fcb681c64ac7c1d3fc7b042f3e228fd6789714",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/byuf-dialog",
+  "task": "Ask the user in the shell before a protected file is restored, recovered or exported",
+  "previous_score": 49,
+  "summary": "Score unchanged at 49. The desktop shell now asks the user before Files restores an older version of a protected file, recovers a damaged one or exports a copy. Native runs under KVM show the allowed and the refused case of each kind on the disk, three refusals that pause the questions, and that full endpoints, an answer to another question, a service that closes its own handle, and the end of the shell or the service give no permission. The link exists in test profiles only."
+}

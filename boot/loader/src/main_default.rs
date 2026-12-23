@@ -84,6 +84,8 @@ struct Firmware {
     runtime: *mut efi::RuntimeServices,
 }
 
+const FILE_ABSENT: &[u8] = b"KERNEL_OPEN";
+
 impl Firmware {
     /// # Safety
     /// `table` must be the live UEFI entry argument, valid for SystemTable reads.
@@ -291,6 +293,7 @@ impl Firmware {
         ),
         allow(dead_code)
     )]
+    /// `FILE_ABSENT` only when the firmware says that the file does not exist.
     fn open_file<const N: usize>(
         &self,
         device: efi::Handle,
@@ -314,10 +317,14 @@ impl Firmware {
         let mut kernel = ptr::null_mut();
         // SAFETY: Root handle is live; `name` is an owned UTF-16 array whose NUL
         // terminator was checked above, and the mode is read-only.
-        check(
-            unsafe { ((*root).open)(root, &mut kernel, name.as_mut_ptr(), file::MODE_READ, 0) },
-            b"KERNEL_OPEN",
-        )?;
+        let status =
+            unsafe { ((*root).open)(root, &mut kernel, name.as_mut_ptr(), file::MODE_READ, 0) };
+        if status == efi::Status::NOT_FOUND {
+            // A missing optional file is normal, so its volume handle must not stay open.
+            self.close(root)?;
+            return Err(FILE_ABSENT);
+        }
+        check(status, b"FILE_OPEN")?;
         if !aligned(kernel) {
             return Err(b"FILE_POINTER");
         }
@@ -366,7 +373,6 @@ impl Firmware {
         }
     }
 
-    #[cfg_attr(feature = "signed-boot", allow(dead_code))]
     fn close(&self, file: *mut file::Protocol) -> Result<()> {
         // SAFETY: Caller passes its live open handle exactly once, before freeze.
         check(unsafe { ((*file).close)(file) }, b"FILE_CLOSE")

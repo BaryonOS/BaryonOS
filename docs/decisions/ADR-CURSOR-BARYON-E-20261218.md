@@ -2,6 +2,8 @@
 
 **Status:** accepted by the project owner (decisions of 17 and 18 December 2026). This record formalises those decisions; it does not decide anything the owner did not. It amends the visual geometry of [ADR-CURSOR-ROLES-20261217](ADR-CURSOR-ROLES-20261217.md) and keeps that ADR's role vocabulary, single rasteriser, hotspot invariant and compositor authority. It serves the existing criteria U02 and U04 and adds no criterion, points or weights.
 
+**Amendment (22 December 2026):** items 2, 3, 4, 5 and 8 are amended by [ADR-CURSOR-BOND-20261222](ADR-CURSOR-BOND-20261222.md) (project-owner decision). That record lists what changes in each item and what stays. Items 1, 6 and 7 stay in full.
+
 **Context:**
 - Slice 1 of the cursor system (#1290) introduced compositor-owned roles, one integer rasteriser and canonical geometry in `ui/design/cursor/generate_cursor.py`. Its shapes followed conventional cursor pictograms.
 - The project owner rejected the conventional arrow look of the earlier cursor proposals as game-like. The owner then commissioned a reset of the visual direction as a future interaction instrument and reviewed several families:

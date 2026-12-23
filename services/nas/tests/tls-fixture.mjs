@@ -17,7 +17,7 @@ export async function createTlsFixture() {
   };
   try {
     await command(['genpkey', '-algorithm', 'ED25519', '-out', 'ca.key']);
-    await command(['req', '-new', '-x509', '-key', 'ca.key', '-out', 'ca.crt', '-subj', '/CN=Nieuw OS disposable CA', '-days', '1',
+    await command(['req', '-new', '-x509', '-key', 'ca.key', '-out', 'ca.crt', '-subj', '/CN=Baryon OS disposable CA', '-days', '1',
       '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign']);
     const ca = await readFile(join(directory, 'ca.crt')); buffers.push(ca);
     async function issue(name, role, serial) {

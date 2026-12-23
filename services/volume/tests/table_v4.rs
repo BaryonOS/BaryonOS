@@ -16,9 +16,9 @@ use volume_core::{
     service::Service,
     table::{self, Table, VERSION, VERSION_V4, VERSION_V5},
     wire::{self, Header, SubOp},
-    Status, ALL_CHUNKS, CHUNK, CHUNKS, EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, MAX_LENGTH,
-    OBJECTS, PROJECT_EXTENSION_START, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS, V4_CHUNKS,
-    VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
+    Status, ALL_CHUNKS, CHUNK, CHUNKS, CHUNK_SECTORS, EXTENSION_SECTORS, EXTENSION_START,
+    FNV_OFFSET, MAX_LENGTH, OBJECTS, PROJECT_EXTENSION_START, SECTOR, SYSTEM_CHUNKS, TABLE_SECTORS,
+    V4_CHUNKS, VOLUME_SECTORS, VOLUME_SECTORS_V4, VOLUME_SECTORS_V5,
 };
 
 const EPOCH: u64 = 7;
@@ -228,6 +228,14 @@ fn upgrade_from_v3_keeps_installed_provenance() {
             upgraded.entries[3].origin_revision
         ),
         (2, 90)
+    );
+    assert_eq!(recover(disk.settled()), Ok(upgraded));
+    // An install keeps several versions, which the system domain never has.
+    assert_eq!(
+        client(&mut service, &mut disk, 2, 300)
+            .install(21, &manifest, (0, 0, 0), |_, _, _| {})
+            .unwrap_err(),
+        Status::Access
     );
     assert_eq!(recover(disk.settled()), Ok(upgraded));
 }
@@ -762,6 +770,88 @@ fn failed_extension_write_aborts_one_commit_and_a_retry_succeeds() {
     assert_content(&mut client(&mut service, &mut disk, 2, 500), 16, 1, 1);
 }
 
+/// Sectors of the system domain that hold content.
+fn system_content(disk: &SimDisk) -> usize {
+    let first = (volume_core::DATA_START + CHUNKS as u64 * CHUNK_SECTORS) as usize;
+    disk.settled()[first..first + SYSTEM_CHUNKS * CHUNK_SECTORS as usize]
+        .iter()
+        .filter(|sector| **sector != [0; SECTOR])
+        .count()
+}
+
+#[test]
+fn domain_2_keeps_no_earlier_version_and_never_runs_full() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), false);
+    let mut c = client(&mut service, &mut disk, 2, 1000);
+    // Seven records of one chunk leave one chunk for the next save.
+    for round in 0..3 {
+        for object in 16..23 {
+            let revision = c.stat(object).map_or_else(|e| e.1, |s| s.revision);
+            assert_eq!(revision, round);
+            c.write(object, revision, b"record", CHUNK, fill(object, round + 1))
+                .unwrap();
+        }
+    }
+    c.delete(16, 3).unwrap();
+    assert_eq!(c.restore(16, 4, 1).unwrap_err().0, Status::NotFound);
+    assert_eq!(service.table().domain_chunks(2), 6);
+    assert_eq!(system_content(&disk), 6 * CHUNK_SECTORS as usize);
+}
+
+/// A chunk keeps old content when its wipe fails or when the upload that wrote
+/// it never completes. A shorter record that takes the chunk clears the rest.
+#[test]
+fn a_short_record_leaves_nothing_behind_it_in_a_chunk_that_held_more() {
+    for upload_fails in [false, true] {
+        let (mut service, mut disk) = volume(SimDisk::v4(), true);
+        let kept = system_content(&disk);
+        let long = |service: &mut Service, disk: &mut SimDisk| {
+            client(service, disk, 2, 400).write(17, 0, b"secret", CHUNK, fill(17, 1))
+        };
+        if upload_fails {
+            // Eight data sectors, then the flush of the commit.
+            disk.fail_once_at = Some(disk.mutating_ops + CHUNK_SECTORS as usize);
+            assert_eq!(long(&mut service, &mut disk).unwrap_err(), Status::Io);
+        } else {
+            long(&mut service, &mut disk).unwrap();
+            // The delete is one table copy and one flush; its wipe then fails.
+            disk.fail_once_at =
+                Some(disk.mutating_ops + table::copy_sectors(VERSION_V4) as usize + 1);
+            client(&mut service, &mut disk, 2, 500)
+                .delete(17, 1)
+                .unwrap();
+        }
+        assert_eq!(system_content(&disk), kept + CHUNK_SECTORS as usize);
+        let mut c = client(&mut service, &mut disk, 2, 600);
+        let revision = c.stat(17).map_or_else(|e| e.1, |s| s.revision);
+        c.write(17, revision, b"short", 100, fill(17, 2)).unwrap();
+        assert_eq!(system_content(&disk), kept + 1, "upload: {upload_fails}");
+    }
+}
+
+#[test]
+fn a_failed_wipe_keeps_the_change_and_the_next_mount_repeats_it() {
+    let (mut service, mut disk) = volume(SimDisk::v4(), true);
+    let kept = system_content(&disk);
+    client(&mut service, &mut disk, 2, 400)
+        .write(17, 0, b"secret", 600, fill(17, 1))
+        .unwrap();
+    assert_eq!(system_content(&disk), kept + 2);
+    // The delete itself: one table copy with its extension and one flush.
+    disk.fail_once_at = Some(disk.mutating_ops + table::copy_sectors(VERSION_V4) as usize + 1);
+    let mut c = client(&mut service, &mut disk, 2, 500);
+    // `Io` would mean that nothing changed, but the delete is durable.
+    c.delete(17, 1).unwrap();
+    assert_eq!(c.stat(17).unwrap_err().0, Status::NotFound);
+    client(&mut service, &mut disk, 0, 600)
+        .write(1, 0, b"document", 10, fill(1, 1))
+        .unwrap();
+    assert_eq!(system_content(&disk), kept + 2);
+    let mut service = Service::new(EPOCH, Table::EMPTY, false);
+    service.mount_scoped(&mut disk, VOLUME_SECTORS_V4).unwrap();
+    assert_eq!(system_content(&disk), kept);
+}
+
 /// LIST of domain 2 pages like domains 0 and 1 (more objects than
 /// `LIST_MAX` per reply) without tripping the collection refusal.
 #[test]
@@ -1009,4 +1099,53 @@ fn domain_3_is_isolated_and_has_no_collections_or_archive() {
     let mut entries = [wire::ListEntry::EMPTY; volume_core::PER_DOMAIN];
     assert_eq!(c.list(3, &mut entries).map(|(count, _)| count), Ok(1));
     assert_eq!(*service.table(), durable);
+}
+
+/// Only the project domain may replace the current version. The older ones stay.
+#[test]
+fn a_replacing_commit_keeps_the_history_and_only_domain_3_may_use_it() {
+    for domain in [0usize, 1, 2, 3] {
+        let (mut service, mut disk) = projects(true);
+        let object = (domain * volume_core::PER_DOMAIN) as u64 + 5;
+        let mut c = client(&mut service, &mut disk, domain, 6000);
+        for revision in 0..3 {
+            let content = fill(object, revision + 1);
+            c.write(object, revision, b"name", 100, content).unwrap();
+        }
+        let id = c
+            .write_partial(object, 3, b"name", 700, 700, fill(object, 4))
+            .unwrap();
+        let before = *service.table();
+        let mut h = Header::new(wire::COMMIT, id, EPOCH, object);
+        (h.revision, h.aux, h.count) = (3, 700, wire::REPLACE + 1);
+        let refused = status(&mut service, &mut disk, domain, &h, &[]);
+        assert_eq!(refused, Status::Invalid);
+        h.count = wire::REPLACE;
+        let result = status(&mut service, &mut disk, domain, &h, &[]);
+        let table = common::recover(disk.settled()).unwrap();
+        assert_eq!(&table, service.table());
+        if domain != 3 {
+            assert_eq!(result, Status::Access);
+            assert_eq!(table, before);
+            continue;
+        }
+        assert_eq!(result, Status::Ok);
+        let old = before.entries[object as usize];
+        let new = table.entries[object as usize];
+        assert_eq!((new.revision, new.current.revision), (4, 4));
+        assert_eq!((new.current.length, new.history), (700, old.history));
+        // The room of the replaced version is free again.
+        assert!(!old.current.chunks().iter().any(|c| table.references(*c)));
+        // It cannot be used twice, and the next ordinary save keeps history.
+        let again = status(&mut service, &mut disk, domain, &h, &[]);
+        assert_eq!(again, Status::Invalid);
+        let mut c = client(&mut service, &mut disk, domain, 7000);
+        c.write(object, 4, b"name", 10, fill(object, 5)).unwrap();
+        let entry = service.table().entries[object as usize];
+        let kept: Vec<_> = entry.history[..entry.history_count]
+            .iter()
+            .map(|v| v.revision)
+            .collect();
+        assert_eq!(kept, [4, 2]);
+    }
 }

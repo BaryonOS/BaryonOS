@@ -44,7 +44,7 @@ import update_disk as disk
 OUT = BUILD / "run" / "product-boot"
 TIMEOUT = 300
 PREFIXES = ("BOOT:", "KERNEL:", "BOOTINFO:", "M1:")
-FLOOR_NAME = "NieuwOsMinVersion\0".encode("utf-16-le")
+FLOOR_NAME = "BaryonOsMinVersion\0".encode("utf-16-le")
 FLOOR_GUID = uuid.UUID("50402e54-a387-47bc-8f75-dcd79cd0a603").bytes_le
 VAR_HEADER = 60  # edk2 AUTHENTICATED_VARIABLE_HEADER
 VAR_ADDED = 0x3F
@@ -246,7 +246,7 @@ def evaluate(lines, boots: bool, stdout: str, rc, timed_out: bool, halt=35) -> l
 
 def floor_records(variables: bytes, name: bytes = FLOOR_NAME) -> list[tuple[int, int, bytes]]:
     """(state, attributes, data) of every record of the floor variable `name`
-    (default NieuwOsMinVersion), deleted ones included, so an unchanged list
+    (default BaryonOsMinVersion), deleted ones included, so an unchanged list
     proves no floor write at all."""
     records, index = [], variables.find(name)
     while index >= 0:
@@ -343,7 +343,9 @@ def boot(name, loader, state_dir, qemu, env, tpm_control=None, enrollment=None, 
         (run_dir / "esp/CUT").write_text(cut)
     args = ru.qemu_command(qemu, run_dir, state_dir)
     if rng:
-        args += ["-object", "rng-random,id=rng0,filename=/dev/urandom", "-device", "virtio-rng-pci,rng=rng0"]
+        # A fixed slot, so that the boot disk stays where the seed boot found it (OVMF 2024.02 tries its shell first).
+        args += ["-object", "rng-random,id=rng0,filename=/dev/urandom",
+                 "-device", "virtio-rng-pci,rng=rng0,addr=0x6"]
     if tpm_control is not None:
         args += ["-chardev", f"socket,id=tpmsock,path={tpm_control.relative_to(ROOT).as_posix()}",
                  "-tpmdev", "emulator,id=tpm0,chardev=tpmsock", "-device", "tpm-crb,tpmdev=tpm0"]

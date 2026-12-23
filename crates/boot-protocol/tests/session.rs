@@ -64,6 +64,22 @@ fn no_set_of_failing_images_restarts_for_ever() {
     }
 }
 
+/// A recovery image that is the same binary as a release fails until it is
+/// exhausted; the release that failed before it still has all its restarts.
+#[test]
+fn a_failing_recovery_image_never_counts_for_its_release() {
+    let binary = [7; 32];
+    let (release, recovery) = (image_name(&binary, false), image_name(&binary, true));
+    let mut last = None;
+    for image in [release, release, recovery, recovery, recovery] {
+        let mut record = start(last.as_ref(), image);
+        record.state = State::Failed;
+        last = Previous::read(&page(record, 1));
+    }
+    assert_eq!(start(last.as_ref(), release).restarts, 0);
+    assert_eq!(start(last.as_ref(), recovery).restarts, 3);
+}
+
 #[test]
 fn a_damaged_page_reads_as_no_session() {
     let good = page(failed(2), 30);

@@ -27,6 +27,8 @@ class RecoveryFaultFeature(unittest.TestCase):
         self.assertEqual(len(uses), 2)
         for i in uses:
             self.assertEqual(lines[i - 1].strip(), GATE)
+        lines = (SOURCE / "m2/m3/keyring.rs").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[next(i for i, line in enumerate(lines) if "fn entropy_pending" in line) - 1], GATE)
 
     def test_only_that_module_injects(self):
         for text in (b"RECOVERY:T0:", b"window_faults.rs", b"opt/baryonos/fault"):

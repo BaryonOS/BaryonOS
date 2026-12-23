@@ -140,6 +140,10 @@ WAIT_CHECKS = ("host-quality", "qemu-smoke")
 AHEAD_CHECKS = WAIT_CHECKS + ("merge-hold",)
 ACTIONS_APP_ID = 15368
 POLL_SECONDS = 60
+# Near the end of a merge_group wait: with at most TAIL_RUNS gate workflows open, a poll (about
+# three REST requests) every 15 s shortens each merge and stays far below 1,000 requests/hour.
+TAIL_RUNS, TAIL_POLL_SECONDS = 2, 15
+GATE_OPEN = "gate run still open or not started: "
 # Seconds before the 2nd and 3rd attempt of one API request (#936: one dropped
 # connection after a 24-minute wait cost a queue slot). Worst case per request:
 # 3 x 20 s timeout + 7 s; a run that still overruns hits the job timeout and fails closed.
@@ -159,7 +163,10 @@ QUEUE_QUERY = """query($owner: String!, $name: String!) {
         nodes {
           position
           headCommit { oid }
-          pullRequest { number state baseRefName headRefOid }
+          pullRequest {
+            number state baseRefName headRefOid
+            reviewThreads(last: 100) { nodes { isResolved } }
+          }
         }
       }
     }
@@ -184,6 +191,19 @@ FILTER_FILE_LIMIT = 300
 NEVER_STARTS = "so GitHub may never start it"
 PLAN_ID = re.compile(r"sha256:[0-9a-f]{64}")
 EXPRESSION = re.compile(r"\$\{\{.*?\}\}")
+# The Rust scan of a queue commit (job `Analyze (rust)`): the name under which codeql.yml asks merge_group_skip.
+RUST_SCAN = ".github/workflows/codeql.yml#rust"
+# The scan may be left out only when every changed path is one of these: text and evidence of a named type,
+# host tests and the runners that start a finished image. Everything else runs it, wherever it is stored.
+RUST_SCAN_UNAFFECTED = re.compile(
+    r"docs/(.+\.(css|csv|gz|html|jpg|json|log|md|patch|pdf|png|py|sha256|svg|tsv|txt|webp|xml)|(.+/)?SHA256SUMS)"
+    r"|[^/]+\.md|(tests|tools/tests|userspace/tests)/.+\.(md|py)|tools/(run|test)_[^/]+\.py"
+    r"|tools/windows-qemu/.+\.(md|ps1)")
+# Cargo configuration, vendored code and build scripts run the scan also below docs/ or tests/, and so do the
+# runners that a build script imports, directly or through another tool.
+RUST_SCAN_INPUT = re.compile(
+    r"(.*/)?(\.cargo|vendor|build\.py)(/.*)?|tools/run_(ai_artifact|display_probe|fpu|graphics|memory|net_link"
+    r"|net_system|sleep|system|usb_hid|virtio_snd|volume)\.py")
 
 
 def decide(labels, comments, head_sha):
@@ -459,8 +479,8 @@ def still_running(token, repo, sha, number, plan, queue_branch, judged):
     if plan.get("policy_mode") != "shadow":
         newest = newest_gate_runs(token, repo, None, sha, plan, queue_branch)
         end_on_failed_gate(token, repo, sha, plan, queue_branch, done, newest, judged)
-        if gates_open(newest, plan):
-            return [f"applicable gate runs on {sha} are still open or have not started"]
+        if waiting := open_gates(newest, plan):
+            return [f"{GATE_OPEN}{workflow} on {sha}" for workflow in sorted(waiting)]
     ahead = [node for node in nodes if node["position"] < position]
     for node in sorted(ahead, key=lambda node: node["position"], reverse=True):
         oid = commit_oid(node)
@@ -511,7 +531,8 @@ def wait_for_checks(token, repo, sha, number, plan, queue_branch, budget=WAIT_SE
             return None
         if time.monotonic() >= deadline:
             raise ValueError(f"required checks did not complete in time: {pending}")
-        time.sleep(POLL_SECONDS)
+        tail = len(pending) <= TAIL_RUNS and pending[0].startswith(GATE_OPEN)
+        time.sleep(TAIL_POLL_SECONDS if tail else POLL_SECONDS)
 
 
 def git(*args):
@@ -734,7 +755,7 @@ def runs_open(token, repo, pull, head_sha, plan, queue_branch=None):
         # next full report (at the latest at the deadline) fails closed on it.
         print(f"::warning::merge-hold wait poll failed ({error}); still waiting", file=sys.stderr)
         return True
-    return gates_open(newest, plan)
+    return bool(open_gates(newest, plan))
 
 
 def newest_gate_runs(token, repo, pull, head_sha, plan, queue_branch=None):
@@ -752,10 +773,10 @@ def newest_gate_runs(token, repo, pull, head_sha, plan, queue_branch=None):
     return newest
 
 
-def gates_open(newest, plan):
-    """True while one of these newest gate runs is open or an expected gate's workflow has no run."""
-    return (any(run.get("status") != "completed" for run in newest.values())
-            or any(row["workflow"] not in newest for row in expected_gates(plan)))
+def open_gates(newest, plan):
+    """The workflows whose newest gate run is open, or whose expected gate has no run."""
+    return ({workflow for workflow, run in newest.items() if run.get("status") != "completed"}
+            | {row["workflow"] for row in expected_gates(plan)} - newest.keys())
 
 
 def discover_unlisted_runs(token, repo, head_sha, listed):
@@ -1213,7 +1234,9 @@ def predecessor_landed(token, repo, head_ref, head_sha, members, node):
         if (any(type(pos) is not int or pos < 1 for pos in positions)
                 or len(set(positions)) != len(positions)):
             raise ValueError("ambiguous queue positions during landing")
-        return [(m["pullRequest"], commit_oid(m)) for m in sorted(entries, key=lambda m: m["position"])]
+        # A review remark made between the two reads does not change which entry it is.
+        return [({key: value for key, value in m["pullRequest"].items() if key != "reviewThreads"}, commit_oid(m))
+                for m in sorted(entries, key=lambda m: m["position"])]
 
     return identities(current) == identities(members)[1:]
 
@@ -1292,6 +1315,32 @@ def merge_group_plan(base_sha, head_sha):
     return plan
 
 
+def rust_scan(plan, trusted, head_sha):
+    """(may the Rust scan of this queue commit be left out, the reason in one line).
+
+    Judges the whole merge group: the diff T..queue commit holds every entry ahead as well. The pull
+    request scan and the scan of main after the merge always run. Any doubt runs the scan.
+    """
+    if plan.get("mode") != "select":
+        return False, f"Rust scan runs: the plan is {plan.get('mode')}, not a selection."
+    try:
+        code, listing = git("diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z",
+                            trusted, head_sha)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        code, listing = 1, ""
+    fields = listing.rstrip("\0").split("\0")
+    statuses, paths = fields[::2], fields[1::2]
+    if code != 0 or len(statuses) != len(paths) or not paths or set(statuses) - {"A", "M", "D"}:
+        return False, "Rust scan runs: the changed files of this merge group could not be listed."
+    relevant = [path for path in paths
+                if RUST_SCAN_INPUT.fullmatch(path) or not RUST_SCAN_UNAFFECTED.fullmatch(path)]
+    if relevant:
+        return False, (f"Rust scan runs: {len(relevant)} of {len(paths)} changed files can affect it: "
+                       f"{hidden_listing(relevant)}.")
+    return True, (f"Rust scan left out: none of the {len(paths)} changed files of this merge group can affect it "
+                  f"({hidden_listing(paths)}). The pull request scan ran and main is scanned after the merge.")
+
+
 def queue_ref():
     """(queue commit, queue ref, its QUEUE_REF match) of this merge_group run; raise unless it targets main."""
     head_sha = os.environ["MERGE_GROUP_HEAD_SHA"]
@@ -1315,6 +1364,10 @@ def merge_group_skip(workflow):
     """
     head_sha, _, _ = queue_ref()
     plan = merge_group_plan(os.environ["MERGE_GROUP_BASE_SHA"], head_sha)
+    if workflow == RUST_SCAN:
+        skip, reason = rust_scan(plan, os.environ["BASE_SHA"], head_sha)
+        print(f"::notice::{reason}")
+        return skip
     return workflow != GATE_WORKFLOW and workflow in unselected_workflows(plan)
 
 
@@ -1377,11 +1430,20 @@ def merge_group_hold(token, repo):
     enforce, clean = plan.get("policy_mode") != "shadow", not failed and not pending
     ok = clean or not enforce
     members = group_members(token, repo, head_ref, head_sha)
-    lines = []
+    # The rule's answer for this base; the scan job may have used a newer base and prints its own reason.
+    lines = [f"Rule at base {trusted[:9]}, the job Analyze (rust) shows what it did: "
+             f"{rust_scan(plan, trusted, head_sha)[1]}"]
     for node in members:
         pull, entry_commit = node["pullRequest"], node["headCommit"]["oid"]
         number, pr_head = pull["number"], pull["headRefOid"]
         passed, message, labels = pull_request_hold(token, repo, number, pr_head)
+        # GitHub's own rule on conversations is applied when a pull request enters the queue, not later.
+        # Only this group's own pull request: one ahead was judged by its own merge-hold and lands anyway.
+        # shortcut: the newest 100 conversations; read more pages when a pull request ever has more.
+        waiting = sum(not thread["isResolved"] for thread in pull["reviewThreads"]["nodes"])
+        if passed and waiting and entry_commit == head_sha:
+            passed, message = False, (f"{waiting} review conversation(s) not resolved. Answer and resolve them, "
+                                      "then queue this pull request again.")
         # A released hold covers only the tree it ran on, so this PR's own queue
         # entry (the commit main becomes when it merges) must land that tree. An
         # unheld member may land another tree only when the enforced queue-commit

@@ -12,6 +12,15 @@ const EPOCH: u64 = 7;
 struct Memory {
     sectors: Vec<[u8; SECTOR]>,
     fail_flush_in: u8,
+    /// Writes and flushes until the power fails.
+    steps_left: usize,
+}
+
+impl Memory {
+    fn step(&mut self) -> Result<(), Status> {
+        self.steps_left = self.steps_left.checked_sub(1).ok_or(Status::Io)?;
+        Ok(())
+    }
 }
 
 impl Disk for Memory {
@@ -20,10 +29,12 @@ impl Disk for Memory {
         Ok(())
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
+        self.step()?;
         *self.sectors.get_mut(sector as usize).ok_or(Status::Range)? = *buffer;
         Ok(())
     }
     fn flush(&mut self) -> Result<(), Status> {
+        self.step()?;
         if self.fail_flush_in > 0 {
             self.fail_flush_in -= 1;
             if self.fail_flush_in == 0 {
@@ -41,6 +52,12 @@ struct Local {
     domain: usize,
     fail_commit: bool,
     fail_read: bool,
+    /// The answer to the next COMMIT comes after the caller gave up.
+    late_commit: bool,
+    waiting: Vec<[u8; wire::SIZE]>,
+    /// Requests that get this error instead of their answer; the flag tells
+    /// whether the service still handles them.
+    lost: Vec<(u16, bool, Status)>,
 }
 
 impl Transport for Local {
@@ -51,7 +68,24 @@ impl Transport for Local {
         if self.fail_read && wire::header(request).operation == wire::STAT {
             return Err(Status::Io);
         }
-        Ok(self.service.handle(self.domain, request, &mut self.disk))
+        let operation = wire::header(request).operation;
+        let lost = self.lost.iter().find(|lost| lost.0 == operation).copied();
+        if let Some((_, false, status)) = lost {
+            return Err(status);
+        }
+        let answer = self.service.handle(self.domain, request, &mut self.disk);
+        if let Some((.., status)) = lost {
+            return Err(status);
+        }
+        self.waiting.push(answer);
+        if operation == wire::COMMIT && core::mem::take(&mut self.late_commit) {
+            return Err(Status::Unknown);
+        }
+        // The native receive loop has the same rule.
+        self.waiting
+            .drain(..)
+            .find(|reply| answers(request, reply))
+            .ok_or(Status::Unknown)
     }
 }
 
@@ -62,10 +96,14 @@ fn media(domain: usize) -> VolumeMedia<Local> {
         disk: Memory {
             sectors: vec![[0; SECTOR]; VOLUME_SECTORS_V4 as usize],
             fail_flush_in: 0,
+            steps_left: usize::MAX,
         },
         domain,
         fail_commit: false,
         fail_read: false,
+        late_commit: false,
+        waiting: vec![],
+        lost: Vec::new(),
     };
     VolumeMedia::new(Client::new(local, EPOCH, 1), domain)
 }
@@ -149,6 +187,31 @@ fn failed_commit_poisons_flush_and_later_writes() {
     );
 }
 
+/// Nothing was uploaded, so the next save may try again.
+#[test]
+fn a_failed_lookup_and_a_full_volume_leave_later_writes_alone() {
+    let mut media = media(volume_core::SYSTEM_DOMAIN);
+    media.client.transport.fail_read = true;
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Err(MediaError::Io));
+    media.client.transport.fail_read = false;
+    assert_eq!(media.flush(), Ok(()));
+    // Other records of two chunks, without earlier versions, fill the pool.
+    let last = (18..)
+        .take_while(|&object| {
+            let length = 2 * volume_core::CHUNK;
+            let reply = media
+                .client
+                .write_reply(object, 0, b"other", length, |_, buffer| buffer.fill(1));
+            matches!(reply, Ok(reply) if Status::from_code(reply.status.into()) == Status::Ok)
+        })
+        .last()
+        .unwrap();
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Err(MediaError::Full));
+    assert_eq!(media.flush(), Ok(()));
+    media.client.delete(last, 1).unwrap();
+    assert_eq!(media.write(0, &[1; SLOT_LEN]), Ok(()));
+}
+
 #[test]
 fn domains_are_independent_and_foreign_objects_refused() {
     let mut a = media(0);
@@ -196,6 +259,8 @@ fn report_encodings_are_fixed() {
     assert_eq!(code(Error::UnsupportedVersion), 6);
     assert_eq!(code(Error::ReadbackMismatch), 11);
 }
+
+mod records;
 
 mod service {
     use super::{encode, first, media, second, Local, VolumeMedia, NAMES, SLOT_LEN};
@@ -354,6 +419,22 @@ mod service {
         assert_eq!(service.media_mut().object(0), 16);
         let mut again = Svc::new(service.into_media(), PEER);
         assert_eq!(call(&mut again, OP_GET, 3, 0), (COMMITTED, value));
+    }
+
+    #[test]
+    fn a_late_answer_to_the_log_does_not_reach_the_settings() {
+        let mut service = Svc::new(media(2), PEER);
+        let volume = service.media_mut();
+        volume.client.transport.late_commit = true;
+        let incident = super::incident(b'A');
+        assert_eq!(volume.append(incident, 5), Err(super::Status::Unknown));
+        assert_eq!(volume.client.transport.waiting.len(), 1);
+        for (id, theme) in [(1, 0), (2, 1)] {
+            let value = encode(second(theme));
+            assert_eq!(call(&mut service, OP_SET, id, value), (COMMITTED, value));
+        }
+        // The write that nobody waited for did reach the disk.
+        assert_eq!(service.media_mut().load().unwrap().0.len(), 1);
     }
 
     #[test]
@@ -541,4 +622,30 @@ fn a_failed_append_keeps_the_log_and_a_damaged_log_is_named() {
     assert_eq!(codes.len(), 2);
     assert!(codes[0].starts_with(b"LOG_DAMAGED"));
     assert_eq!(codes[1], incident(b'C').code);
+}
+
+#[test]
+fn a_log_of_a_later_version_stays_as_it_is() {
+    for length in [
+        system_journal::LOG_BYTES,
+        system_journal::LOG_BYTES + 40,
+        16,
+    ] {
+        let mut media = media(volume_core::SYSTEM_DOMAIN);
+        media.append(incident(b'A'), 5).unwrap();
+        let (log, revision) = media.load().unwrap();
+        let mut later = vec![0; length];
+        let header = length.min(system_journal::LOG_BYTES);
+        later[..header].copy_from_slice(&log.as_bytes()[..header]);
+        later[8] += 1;
+        let object = media.object(incidents::SLOT);
+        media
+            .client
+            .write(object, revision, incidents::NAME, length, |offset, part| {
+                part.copy_from_slice(&later[offset..offset + part.len()])
+            })
+            .unwrap();
+        assert_eq!(media.append(incident(b'B'), 6), Err(Status::NoSys));
+        assert_eq!(media.client.stat(object).unwrap().revision, revision + 1);
+    }
 }

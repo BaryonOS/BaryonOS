@@ -196,7 +196,7 @@ The comparison below is design work, not a measured user trial.
 | Interrupt and resume | Resume object, selection and edit; check permissions again | Resume activity with last step, windows and draft results | Restore full spatial panel layout |
 | Recover from an error | Open object history; restore version as a new revision | Restore the previous activity step, with consequences for linked results | Restore panel configuration or editing history of selected material |
 
-**Trade-off and choice.** Materiaal aligns most directly with ownership, app interchangeability and understandable permissions. Werk helps with long-running activities, but introduces an extra organisational layer early on. Atelier offers strong customisability, but requires more setup and can become restless or inconsistent. P2 implements Materiaal, with simple collections; no automatic combination of all three concepts. Activities and freer work surfaces remain later hypotheses, not extra P2 scope.
+**Trade-off and choice.** Materiaal aligns most directly with ownership, app interchangeability and understandable permissions. Werk helps with long-running activities, but introduces an extra organisational layer early on. Atelier offers strong customisability, but requires more setup and can become restless or inconsistent. P2 implements Materiaal, with simple collections; no automatic combination of all three concepts. Activities and freer work surfaces remain later hypotheses, not extra P2 scope. Since 22 December 2026 the resumption of activities is part of the product design, on top of Materiaal and not as a second way to organise work ([ADR-SYSTEM-LIFECYCLE-20261222](../decisions/ADR-SYSTEM-LIFECYCLE-20261222.md)).
 
 ### Comparison with familiar patterns
 
@@ -275,7 +275,7 @@ Direction: calm, precise and polished; light mineral background, deep green tone
 | `focus` | 3 px accent outline, 3 px offset; fully visible |
 | `shadow.dialog` | 0 16px 48px rgba(22,43,43,.16); not as the only boundary |
 | `motion` | 120 ms state/hover; 180 ms panel; 220 ms route; easing cubic-bezier(.2,0,0,1) |
-| `reducedMotion` | transition without movement; maximum 50 ms fade; no essential information dependent on animation |
+| `reducedMotion` | three profiles with the same functions, information and control: **Normal** (the full motion of Orbital v2), **Reduced** and **None**. Reduced: transition without movement, an opacity fade of at most 140 ms for what has a function; no shift, scale change, parallax, pulse or spring, no decorative animation, and input never waits for it. The 140 ms limit holds for Reduced only. None: every state changes at once, 0 ms. The device preference for reduced motion gives Reduced. No essential information dependent on animation (owner decision of 22 December 2026, `ADR-MOTION-PROFILES-20261222`) |
 
 Calculated with the sRGB/WCAG relative luminance formula: body text/background **13.56:1**, secondary text/background **5.15:1**, white text/accent **7.65:1**, danger text/white **6.75:1**, warning text/background **5.81:1**, control border/white **3.77:1**. These are calculations of fixed colour pairs, not yet a check of all rendered states.
 

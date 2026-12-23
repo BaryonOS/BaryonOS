@@ -4,6 +4,9 @@ inputs:
   swtpm:
     description: Include the TPM emulator required by the native-system gate.
     default: 'false'
+  run-in-memory:
+    description: Keep the disposable images of $NOS_BUILD_DIR/run in memory, for gates whose images fit in 6 GB.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -164,3 +167,13 @@ runs:
           sha256sum /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd \
             /usr/share/seabios/vgabios-stdvga.bin
         } | tee "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
+    - name: Keep disposable test images in memory
+      if: ${{ inputs.run-in-memory == 'true' }}
+      shell: bash
+      # A guest flush waits for a sync of the image file. The runner's disk sometimes takes longer than the
+      # flush deadline of the guest (#1271). Memory removes that wait; deadlines and attempts do not change.
+      run: |
+        set -euo pipefail
+        mkdir -p "${NOS_BUILD_DIR:?}/run"
+        sudo mount -t tmpfs -o "size=6g,mode=755,uid=$(id -u),gid=$(id -g)" tmpfs "$NOS_BUILD_DIR/run"
+        findmnt --target "$NOS_BUILD_DIR/run" --types tmpfs

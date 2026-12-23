@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "d0e5a8f3aed7902eb51dd6a9a8d755ed605c5d0b",
+  "assessment_basis": "parent_commit",
+  "branch": "docs/own-pr-ownership",
+  "task": "Record that every agent owns its pull requests until they are on main",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The PR guard role ends and its duties move to the owner of the pull request, the criterion owner and the project coordinator. No criterion, required check or acceptance requirement changes."
+}

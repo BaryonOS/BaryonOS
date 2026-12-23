@@ -18,10 +18,11 @@ inter-atlas = ["nieuw-os-graphics/inter-atlas"]
 nieuw-os-graphics = { path = "../graphics" }
 ui-core = { path = "../../crates/ui-core" }
 nieuw-os-input-core = { path = "../../services/input-core" }
-nieuw-os-document-session = { path = "../../sdk/document-session" }
+byuf-client = { path = "../../sdk/byuf-client" }
+nieuw-os-document-session = { path = "../../sdk/document-session", features = ["projects"] }
 nieuw-os-catalog-client = { path = "../../sdk/catalog-client" }
 nieuw-os-sdk-runtime = { path = "../../sdk/runtime" }
-volume-core = { path = "../../services/volume" }
+volume-core = { path = "../../services/volume", default-features = false, features = ["content-search"] }
 zeroize = { version = "=1.9.2", default-features = false }
 noto-sans-mono-bitmap = { version = "=0.4.0", default-features = false, features = ["regular", "size_16", "size_32", "unicode-basic-latin", "unicode-latin-1-supplement", "unicode-specials"] }
 

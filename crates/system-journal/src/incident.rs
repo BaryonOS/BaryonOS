@@ -24,7 +24,8 @@ const FAULTS: [FaultClass; 9] = [
     FaultClass::ServiceFailure,
     FaultClass::KernelPanic,
 ];
-const SERVICES: [ServiceIdentity; 9] = [
+/// The stored number of a service is its place here: add new ones at the end.
+const SERVICES: [ServiceIdentity; 12] = [
     ServiceIdentity::Supervisor,
     ServiceIdentity::BlockStorage,
     ServiceIdentity::ObjectStore,
@@ -34,6 +35,9 @@ const SERVICES: [ServiceIdentity; 9] = [
     ServiceIdentity::Input,
     ServiceIdentity::Compositor,
     ServiceIdentity::Update,
+    ServiceIdentity::Policy,
+    ServiceIdentity::Settings,
+    ServiceIdentity::Authentication,
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +150,11 @@ impl Default for IncidentLog {
 }
 
 impl IncidentLog {
+    /// The start of a log that a later version of the system wrote.
+    pub fn is_newer(bytes: &[u8]) -> bool {
+        bytes.starts_with(&MAGIC) && bytes.get(8).is_some_and(|version| *version > VERSION)
+    }
+
     /// `None` for anything but a complete, undamaged log.
     pub fn from_bytes(bytes: &[u8; LOG_BYTES]) -> Option<Self> {
         let log = Self(*bytes);

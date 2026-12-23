@@ -21,6 +21,8 @@ assist-link = []
 assist-broker = ["native", "assist-link"]
 # A03 box 4: labelled TEST session service (spec 4.6); never a product build.
 test-window-session-issue = []
+# TEST only: init stores and restores the key state of protected projects.
+project-keys = ["native", "dep:keyring-core", "dep:volume-core"]
 
 [dependencies]
 # Fixtures and native windows must use the same Orbital type metrics.
@@ -34,8 +36,15 @@ nieuw-os-native-input-service = { path = "../input-service" }
 nieuw-os-settings-volume-example = { path = "../settings-volume" }
 nieuw-os-settings-core = { path = "../../settings-core" }
 nieuw-os-surface-protocol = { path = "../../../ui/surface-protocol", features = ["client"] }
+byuf-client = { path = "../../byuf-client" }
 ui-core = { path = "../../../crates/ui-core" }
+keyring-core = { path = "../../../services/keyring", optional = true }
+volume-core = { path = "../../../services/volume", optional = true }
 zeroize = { version = "=1.9.2", default-features = false }
+
+[dev-dependencies]
+keyring-core = { path = "../../../services/keyring" }
+volume-core = { path = "../../../services/volume" }
 
 [[bin]]
 name = "window-compositor"

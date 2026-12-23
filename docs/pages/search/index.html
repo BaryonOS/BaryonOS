@@ -5,12 +5,24 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Find a project page by question, capability, evidence level or technical term.">
+  <link rel="canonical" href="https://baryonos.org/search/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Baryon OS">
+  <meta property="og:locale" content="en_GB">
+  <meta property="og:title" content="Search · Baryon OS">
+  <meta property="og:description" content="Find a project page by question, capability, evidence level or technical term.">
+  <meta property="og:url" content="https://baryonos.org/search/">
+  <meta property="og:image" content="https://baryonos.org/assets/share.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Baryon OS">
+  <meta name="twitter:card" content="summary_large_image">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark light">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self' https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg; font-src 'self'; script-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'">
   <title>Search · Baryon OS</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2">
+  <link rel="stylesheet" href="/assets/site.css?v=orbital-v2-1">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -39,12 +51,24 @@
               <input id="site-header-search" name="q" type="search" autocomplete="off" spellcheck="true" placeholder="Search">
             </form>
           </li>
+          <li class="language-menu">
+            <details>
+              <summary><span class="visually-hidden">Language: </span>English</summary>
+              <ul>
+                <li><a href="/search/" lang="en" hreflang="en" aria-current="true">✓ English</a></li>
+                <li><a href="/nl/" lang="nl" hreflang="nl">Nederlands</a></li>
+                <li><a href="/de/" lang="de" hreflang="de">Deutsch</a></li>
+                <li><a href="/fr/" lang="fr" hreflang="fr">Français</a></li>
+                <li><a href="/es/" lang="es" hreflang="es">Español</a></li>
+              </ul>
+            </details>
+          </li>
         </ul>
       </nav>
     </div>
   </header>
   <main id="main" tabindex="-1">
-    <section class="sky guide-sky" aria-labelledby="guide-title">
+    <section class="sky guide-sky">
       <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
         <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
         <g class="orbit-nodes">
@@ -108,8 +132,18 @@
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/SECURITY.md">Report a vulnerability</a>
         <a href="https://github.com/BaryonOS/BaryonOS/blob/main/LICENSING.md">Licensing</a>
       </div>
+      <div id="languages">
+        <h2>Language</h2>
+        <a href="/search/" lang="en" hreflang="en" aria-current="true">✓ English</a>
+        <a href="/nl/" lang="nl" hreflang="nl">Nederlands</a>
+        <a href="/de/" lang="de" hreflang="de">Deutsch</a>
+        <a href="/fr/" lang="fr" hreflang="fr">Français</a>
+        <a href="/es/" lang="es" hreflang="es">Español</a>
+        <p>Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.</p>
+      </div>
     </div>
   </footer>
 <script src="/assets/search.js?v=site-search" defer></script>
+<script src="/assets/language.js?v=1" defer></script>
 </body>
 </html>

@@ -1,0 +1,36 @@
+<!-- source: 1b247b50 status: ai-verified -->
+<h2>Wat is Haven?</h2>
+<p>Haven is de geplande appwinkel en distributieomgeving van Baryon OS, voor de eigen apps van het project en voor externe ontwikkelaars. Haven breidt het bestaande ontwerp voor pakketten, bronnen, installatie, toestemmingen en updates uit. Er komt geen tweede pakketformaat bij en geen tweede toestemmingssysteem.</p>
+<p><strong class="status-mark" data-status="planned">Status: gepland.</strong> Het besluit is op 22 december 2026 geaccepteerd. Er bestaat nog geen native winkel, en een browserprototype van het ontwerp is geen bewijs dat de winkel werkt. Eerst komen gratis apps uit één beheerde bron; externe ontwikkelaars, beoordelingen, gezinsfuncties en aankopen volgen na de eerste professionele release.</p>
+
+<h2>Welke regels staan vast?</h2>
+<p>Het besluit legt deze regels voor het ontwerp vast:</p>
+<ul>
+  <li><strong>Geen account voor gratis apps.</strong> Door het aanbod bladeren en een gratis app installeren, bijwerken en verwijderen werkt zonder winkelaccount.</li>
+  <li><strong>Lokaal eerst.</strong> Geïnstalleerde apps en hun toestemmingen werken zonder verbinding. Een app stopt niet omdat de winkel onbereikbaar is.</li>
+  <li><strong>Installatie verleent niets.</strong> Bron, handtekening en beoordeling geven een app nooit toegang tot bestanden, apparaten of het netwerk. Elke toestemming blijft een afzonderlijke keuze.</li>
+  <li><strong>Geen reclame en geen commerciële tracking.</strong> De volgorde van een lijst heeft een zichtbare reden. Er is geen betaalde positie, geen gesponsord resultaat en geen commercieel profiel van de gebruiker. Weigeren of annuleren kost niet meer stappen dan accepteren.</li>
+  <li><strong>Beoordelingen van gebruikers van de app.</strong> Alleen een geverifieerde gebruiker van een app kan die beoordelen.</li>
+</ul>
+
+<h2>Verwerkt Haven betalingen?</h2>
+<p>Nee. Het ontwerp omvat betaalde apps, aankopen die kunnen worden hersteld of terugbetaald, een bestedingslimiet en goedkeuring van een aankoop door een volwassene in een gezin. Geen enkele build verwerkt echt geld en er bestaat geen aankoopfunctie. Het besluit staat alleen testgeld toe, in een geïsoleerde omgeving en als test gelabeld, totdat de juridische, financiële en privacytoetsing is doorstaan en de projecteigenaar betalingen activeert.</p>
+
+<h2>Wat bestaat er nu?</h2>
+<p><strong class="status-mark" data-status="experimental">Status: experimenteel.</strong> De repository bevat de onderdelen die bedoeld zijn voor hergebruik door Haven, als bibliotheken die op een ontwikkelcomputer zijn getest:</p>
+<ul>
+  <li>een pakketformaat waarvan de metadata twee handtekeningen draagt, één klassieke en één postquantumhandtekening;</li>
+  <li>een register van appbronnen en ontwikkelaarssleutels met rotatie en intrekking;</li>
+  <li>een bibliotheek voor appbeheer met een catalogus, een transactie en een journaal.</li>
+</ul>
+<p>De beperking is de integratie. Duurzame registratie van bronnen, een native installatiedienst, de winkel zelf, een geïnstalleerde app vanuit de winkel starten en toestemmingen per app bekijken of intrekken in Instellingen zijn niet gebouwd.</p>
+
+<h2>Hoe verhouden systeemupdates zich tot Haven?</h2>
+<p>Die blijven gescheiden. Systeemupdates komen via de ondertekende updateopslag, waarvoor geaccepteerd bewijs in een virtuele machine bestaat en die geen deel is van Haven.</p>
+
+<div class="guide-links">
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/decisions/ADR-HAVEN-STORE-20261222.md">Besluitdocument over Haven <span aria-hidden="true">↗</span></a>
+  <a href="https://github.com/BaryonOS/BaryonOS/blob/main/docs/implementation/APP-PACKAGES.md">Pakketformaat <span aria-hidden="true">↗</span></a>
+  <a href="/docs/apps/">Apps en toestemmingen <span aria-hidden="true">→</span></a>
+  <a href="/docs/packages/">Pakketten en updates <span aria-hidden="true">→</span></a>
+</div>

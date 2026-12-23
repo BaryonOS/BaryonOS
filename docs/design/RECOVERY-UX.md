@@ -71,8 +71,8 @@ For the English wording of the Dutch examples, see the
   time in whole seconds ("Even wachten: 2 seconden") and is announced once.
 - **No timers that hide the code.** The code stays visible until the user
   continues; there is no countdown.
-- **Language.** Dutch first. English strings are produced from the same table
-  by the localisation process.
+- **Language.** English is the default. Every other language comes from the
+  same table by the localisation process. The Dutch texts below are examples.
 
 ## 4. Installation: creating the herstelcode (FR-S01 step 4)
 

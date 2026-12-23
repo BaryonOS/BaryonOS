@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "13f6cf3bb566e7757bbec72f1f8837d4ca0cc84c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/recovery-pending",
+  "task": "Let the TEST fault injection wait until a process has a random-data request pending",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. TEST code only: a fault can fall during a pending request, as #1581 needs. No criterion or acceptance requirement changes."
+}

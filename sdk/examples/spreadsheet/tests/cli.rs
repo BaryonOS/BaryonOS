@@ -16,6 +16,32 @@ fn real_process_reads_recalculates_and_exposes_rounding() {
 }
 
 #[test]
+fn text_and_functions_print_one_line_each() {
+    let output = Command::new(env!("CARGO_BIN_EXE_sheet-calc"))
+        .args([
+            "--set",
+            "P256",
+            "é 漢",
+            "--get",
+            "P256",
+            "--set",
+            "A1",
+            "=IF(SUM(P256;2)=2;\"\";1)",
+            "--get",
+            "A1",
+            "--set",
+            "A2",
+            "=P255",
+            "--get",
+            "A2",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output.stderr);
+    assert_eq!(output.stdout, "é 漢\n\n0\n".as_bytes());
+}
+
+#[test]
 fn usage_and_cell_errors_have_no_success_shaped_output() {
     for args in [
         vec![],

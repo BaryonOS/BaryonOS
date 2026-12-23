@@ -1,0 +1,538 @@
+{
+  "format": 1,
+  "locale": "en",
+  "messages": {
+    "nav.skip_link": {
+      "text": "Skip to content",
+      "context": "First link on every page; jumps past the header.",
+      "critical": false
+    },
+    "brand.label": {
+      "text": "Baryon OS home",
+      "context": "Announced name of the logo link to the homepage.",
+      "critical": false
+    },
+    "nav.label": {
+      "text": "Primary navigation",
+      "context": "Announced name of the header navigation.",
+      "critical": false
+    },
+    "nav.overview": {
+      "text": "Overview",
+      "context": "Header link to the homepage; also its title in the search results.",
+      "critical": false
+    },
+    "nav.docs": {
+      "text": "Docs",
+      "context": "Header link, footer link and breadcrumb for the documentation library.",
+      "critical": false
+    },
+    "nav.status": {
+      "text": "Status",
+      "context": "Header link, footer link, breadcrumb and heading of the Status page.",
+      "critical": false
+    },
+    "nav.contribute": {
+      "text": "Contribute",
+      "context": "Header link, footer link, breadcrumb and heading of the Contribute page.",
+      "critical": false
+    },
+    "nav.search": {
+      "text": "Search",
+      "context": "Footer link, breadcrumb and heading of the Search page, which exists in English only.",
+      "critical": false
+    },
+    "search.label": {
+      "text": "Search the Baryon OS site",
+      "context": "Announced name of the search field in the header.",
+      "critical": false
+    },
+    "search.placeholder": {
+      "text": "Search",
+      "context": "Placeholder in the search field in the header; keep it short.",
+      "critical": false
+    },
+    "footer.tagline": {
+      "text": "Independent operating system research",
+      "context": "Follows the project name in the footer.",
+      "critical": false
+    },
+    "footer.source": {
+      "text": "Source code",
+      "context": "Footer link to the source repository.",
+      "critical": false
+    },
+    "footer.vulnerability": {
+      "text": "Report a vulnerability",
+      "context": "Footer link to the security reporting policy.",
+      "critical": true
+    },
+    "footer.licensing": {
+      "text": "Licensing",
+      "context": "Footer link to the licence terms.",
+      "critical": true
+    },
+    "language.heading": {
+      "text": "Language",
+      "context": "Heading above the list of languages in the footer.",
+      "critical": false
+    },
+    "language.offer": {
+      "text": "View this page in English",
+      "context": "Link in a one-time suggestion to a visitor whose browser prefers this language. Name this language, not English.",
+      "critical": false
+    },
+    "language.close": {
+      "text": "Close",
+      "context": "Button that closes the suggestion.",
+      "critical": false
+    },
+    "translation.method": {
+      "text": "Translations are made and checked by separate AI models. Unless stated otherwise, no person has reviewed them.",
+      "context": "Below the list of languages in the footer of every page.",
+      "critical": false
+    },
+    "breadcrumb.home": {
+      "text": "Home",
+      "context": "Breadcrumb link to the homepage.",
+      "critical": false
+    },
+    "page.title": {
+      "text": "{title} · Baryon OS",
+      "context": "Browser title of a page; {title} is the page heading.",
+      "critical": false
+    },
+    "topic.page_title": {
+      "text": "{title} · Baryon OS Docs",
+      "context": "Browser title of a documentation topic; {title} is the topic title.",
+      "critical": false
+    },
+    "home.title": {
+      "text": "Baryon OS — independent operating system research",
+      "context": "Browser title of the homepage.",
+      "critical": false
+    },
+    "home.description": {
+      "text": "Baryon OS is an independent operating system research project. Explore its architecture, product direction, and evidence.",
+      "context": "Description of the homepage for search engines and link previews.",
+      "critical": false
+    },
+    "docs.title": {
+      "text": "Baryon OS Docs",
+      "context": "Browser title and heading of the documentation index.",
+      "critical": false
+    },
+    "docs.description": {
+      "text": "Choose the question that matters to you: suitability, experience, architecture, evidence or development.",
+      "context": "Introduction of the documentation index.",
+      "critical": false
+    },
+    "docs.all_topics": {
+      "text": "All Docs topics",
+      "context": "Link and return button to the list of all documentation topics.",
+      "critical": false
+    },
+    "docs.topics_label": {
+      "text": "Documentation topics",
+      "context": "Announced name of the topic navigation beside a guide.",
+      "critical": false
+    },
+    "docs.topics_title": {
+      "text": "Docs topics",
+      "context": "Visible title of the topic navigation beside a guide.",
+      "critical": false
+    },
+    "docs.explore": {
+      "text": "Explore",
+      "context": "Heading above the link to all topics in the topic navigation.",
+      "critical": false
+    },
+    "status.description": {
+      "text": "A direct view of accepted progress, open product boundaries and release readiness.",
+      "context": "Introduction of the Status page.",
+      "critical": false
+    },
+    "contribute.description": {
+      "text": "Help through questions, product feedback and reproducible reports. Changes to the repository from outside the project are not accepted yet.",
+      "context": "Introduction of the Contribute page; states the limit on contributions.",
+      "critical": true
+    },
+    "search.description": {
+      "text": "Find a project page by question, capability, evidence level or technical term.",
+      "context": "Introduction of the Search page, which exists in English only.",
+      "critical": false
+    },
+    "search.group": {
+      "text": "Start",
+      "context": "Group name of the main pages. Shown in the search results, which exist in English only.",
+      "critical": false
+    },
+    "search.overview.summary": {
+      "text": "The independent kernel, familiar desktop, current progress and main visitor routes.",
+      "context": "Summary of the homepage. Shown in the search results, which exist in English only.",
+      "critical": false
+    },
+    "search.docs.summary": {
+      "text": "Browse every visitor guide by suitability, experience, system internals, evidence or project work.",
+      "context": "Summary of the documentation index. Shown in the search results, which exist in English only.",
+      "critical": false
+    },
+    "search.status.summary": {
+      "text": "Accepted roadmap progress, current boundaries and release readiness.",
+      "context": "Summary of the Status page. Shown in the search results, which exist in English only.",
+      "critical": false
+    },
+    "search.contribute.summary": {
+      "text": "Ways to help through questions, feedback and reports, and the current limit on code contributions.",
+      "context": "Summary of the Contribute page. Shown in the search results, which exist in English only.",
+      "critical": true
+    },
+    "moved.title": {
+      "text": "Contribute has moved",
+      "context": "Heading. Page at the former Contribute address, which exists in English only.",
+      "critical": false
+    },
+    "moved.description": {
+      "text": "Contribution routes now have a primary page outside the Docs library.",
+      "context": "Introduction. Page at the former Contribute address, which exists in English only.",
+      "critical": false
+    },
+    "moved.heading": {
+      "text": "Where to get involved",
+      "context": "Section heading. Page at the former Contribute address, which exists in English only.",
+      "critical": false
+    },
+    "moved.text": {
+      "text": "Contribution routes now have their own primary page, separate from the documentation library.",
+      "context": "Body text. Page at the former Contribute address, which exists in English only.",
+      "critical": false
+    },
+    "moved.link": {
+      "text": "Open Contribute",
+      "context": "Button to the Contribute page. Page at the former Contribute address, which exists in English only.",
+      "critical": false
+    },
+    "not_found.title": {
+      "text": "Page not found",
+      "context": "Heading. Page for an unknown address, which exists in English only.",
+      "critical": false
+    },
+    "not_found.description": {
+      "text": "There is no page at this address. It may have moved, or the link may be incomplete.",
+      "context": "Introduction. Page for an unknown address, which exists in English only.",
+      "critical": false
+    },
+    "not_found.link": {
+      "text": "Open Docs",
+      "context": "Button to the Docs index. Page for an unknown address, which exists in English only.",
+      "critical": false
+    },
+    "group.fit": {
+      "text": "Decide if it fits",
+      "context": "Heading of a group of documentation topics.",
+      "critical": false
+    },
+    "topic.project.title": {
+      "text": "About Baryon OS",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.project.summary": {
+      "text": "Why the project exists, what the name means and what makes the OS independent.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.mission.title": {
+      "text": "Mission and vision",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.mission.summary": {
+      "text": "The European research question, the mission it produced and the future experience being pursued.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.independence.title": {
+      "text": "European independence",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.independence.summary": {
+      "text": "What independence means at each layer, from daily use to hosting, and where dependencies remain.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.fit.title": {
+      "text": "Is Baryon OS for me?",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.fit.summary": {
+      "text": "Who the project is useful for today, who should wait, and what the licence allows.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": true
+    },
+    "topic.capabilities.title": {
+      "text": "Planned capabilities",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.capabilities.summary": {
+      "text": "The intended product experience, from everyday apps to storage, networking and recovery.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.choices.title": {
+      "text": "Why these choices?",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.choices.summary": {
+      "text": "The main product and technology decisions explained in everyday language and linked to their evidence.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.progress.title": {
+      "text": "Roadmap and evidence",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.progress.summary": {
+      "text": "How development progress is measured and how to interpret the available evidence.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.faq.title": {
+      "text": "Frequently asked questions",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.faq.summary": {
+      "text": "Short answers about Linux, installation, readiness, privacy, licensing and support.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": true
+    },
+    "group.experience": {
+      "text": "Experience and personal data",
+      "context": "Heading of a group of documentation topics.",
+      "critical": false
+    },
+    "topic.design.title": {
+      "text": "Desktop and Material",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.design.summary": {
+      "text": "How Orbit, familiar desktop interactions and the document model fit together.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.profiles.title": {
+      "text": "Profiles and accessibility",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.profiles.summary": {
+      "text": "The intended first start, local accounts, trusted sign-in and adaptive experience.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.apps.title": {
+      "text": "Apps and permissions",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.apps.summary": {
+      "text": "How apps, packages, data access and replaceable tools are meant to remain separate.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.byuf.title": {
+      "text": "Applications and .byuf"
+    },
+    "topic.byuf.summary": {
+      "text": "Which applications the first release is planned to include, and how the project's own file format works."
+    },
+    "topic.haven.title": {
+      "text": "Haven app store",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.haven.summary": {
+      "text": "The planned app store: free apps without an account, no advertising and no access granted by installing.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.storage.title": {
+      "text": "Storage, sync and NAS",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.storage.summary": {
+      "text": "Local work, encrypted remote copies, personal NAS roles, conflicts and recovery.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.privacy.title": {
+      "text": "Privacy and data control",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.privacy.summary": {
+      "text": "Where data may go, which choices remain explicit and what local-first actually means.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.local-ai.title": {
+      "text": "Local AI",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.local-ai.summary": {
+      "text": "The on-device assistant direction, model boundaries and current experiment limits.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "group.system": {
+      "text": "Inside the system",
+      "context": "Heading of a group of documentation topics.",
+      "critical": false
+    },
+    "topic.architecture.title": {
+      "text": "System architecture",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.architecture.summary": {
+      "text": "Follow the boot chain from firmware and the Rust kernel through services to apps.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.security.title": {
+      "text": "Security model",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.security.summary": {
+      "text": "Capabilities, isolation, the Security Floor, threat boundaries and evidence limits.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.recovery.title": {
+      "text": "Recovery and reliability"
+    },
+    "topic.recovery.summary": {
+      "text": "How a failed service should recover, which rules are fixed and what has been demonstrated."
+    },
+    "topic.packages.title": {
+      "text": "Packages and updates",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.packages.summary": {
+      "text": "Provenance, installation, permissions, system updates and remaining integration work.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.autoference.title": {
+      "text": "Autoference in Baryon OS",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.autoference.summary": {
+      "text": "The automatic settings pilot and the tuner for local AI: what they are meant to do and what exists today.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.research.title": {
+      "text": "Research tracks",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.research.summary": {
+      "text": "Explore work on local AI, post-quantum protection and quantum-circuit simulation.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "group.verify": {
+      "text": "Try and verify",
+      "context": "Heading of a group of documentation topics.",
+      "critical": false
+    },
+    "topic.try.title": {
+      "text": "The development build",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.try.summary": {
+      "text": "What the isolated QEMU route shows, and the written licence that building or running it requires.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": true
+    },
+    "topic.hardware.title": {
+      "text": "Hardware and release readiness",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.hardware.summary": {
+      "text": "Why virtual-machine progress differs from PC support and a maintained release.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.testing.title": {
+      "text": "Testing and evidence",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.testing.summary": {
+      "text": "What host, build, QEMU, physical-hardware and human evidence can establish.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "group.project": {
+      "text": "Explore the project",
+      "context": "Heading of a group of documentation topics.",
+      "critical": false
+    },
+    "topic.workflow.title": {
+      "text": "Development workflow",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.workflow.summary": {
+      "text": "How a bounded change moves from current state and contracts to evidence and review.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.repository.title": {
+      "text": "Repository guide",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.repository.summary": {
+      "text": "A map of the loader, kernel, services, drivers, SDK, UI, tests and research areas.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.sources.title": {
+      "text": "Sources and documentation",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.sources.summary": {
+      "text": "Which project source answers which question and how the website and wiki relate.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    },
+    "topic.glossary.title": {
+      "text": "Glossary",
+      "context": "Title of a documentation topic, in lists and as the page heading.",
+      "critical": false
+    },
+    "topic.glossary.summary": {
+      "text": "Look up terms such as kernel, capability, NAS and QEMU in plain English.",
+      "context": "Summary on the topic card and introduction of the topic page.",
+      "critical": false
+    }
+  }
+}

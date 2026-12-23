@@ -5,7 +5,7 @@ use nieuw_os_catalog_client::{Delivery, Transport};
 use nieuw_os_document_session::{
     volume::{
         Buffers, Deleted, DocumentSession, Error, HistoryPrefix, ListEntry, ListFilter,
-        SaveProgress, VolumeSession,
+        SaveProgress, Slot, VolumeSession,
     },
     EditMode, SaveOutcome,
 };
@@ -68,7 +68,10 @@ enum Fault {
     #[default]
     None,
     DropCommit,
+    /// Only another process answers; the service's own answer never comes.
     WrongPeer,
+    /// Another process on the same endpoint answers first, with a capability.
+    LatePeer,
     WrongTag,
     CapReply,
     BadReply,
@@ -280,6 +283,22 @@ impl Host {
                 rights: SEND,
             };
             message.cap_count = 1;
+        }
+        if matches!(self.fault, Fault::LatePeer) {
+            let send = self
+                .engine
+                .bootstrap_delegate(1, self.app_receive, 3, SEND)
+                .unwrap();
+            let mut late = Message::new();
+            late.tag = upload::TAG;
+            late.len = wire::SIZE as u32;
+            late.data = message.data;
+            late.caps[0] = Cap {
+                handle: self.engine.create_endpoint(3).unwrap(),
+                rights: SEND,
+            };
+            late.cap_count = 1;
+            self.engine.send(3, send, &late).unwrap();
         }
         self.engine.send(2, self.reply_send, &message).unwrap();
     }
@@ -549,12 +568,7 @@ fn kernel_revocation_denies_next_save_and_preserves_draft_impl() {
 }
 
 fn malformed_envelopes_close_both_endpoints_and_keep_prior_document_impl() {
-    for fault in [
-        Fault::WrongPeer,
-        Fault::WrongTag,
-        Fault::BadReply,
-        Fault::CapReply,
-    ] {
+    for fault in [Fault::WrongTag, Fault::BadReply, Fault::CapReply] {
         let host = Host::new();
         host.borrow_mut().seed(0, b"prior");
         let (mut d, mut o, mut s) = ([0; 512], [0; 512], [0; 512]);
@@ -1160,6 +1174,82 @@ fn recovery_rejects_live_revision_without_restore() {
 }
 
 #[test]
+fn closed_documents_change_without_touching_the_open_one() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"open");
+            host.borrow_mut().seed(1, b"closed");
+            e.open(0).unwrap();
+            let Ok(Slot::Stored(stat)) = e.slot(1) else {
+                panic!()
+            };
+            let (r, content) = (stat.revision, stat.version_revision);
+            // The open document and a stale revision are refused.
+            let own = e.draft().unwrap().loaded_revision;
+            assert_eq!(e.delete_closed(0, own), Err(Error::InvalidRequest));
+            assert_eq!(e.rename_closed(1, r + 1, b"b"), Err(Error::Conflict));
+            let beyond = e.read_piece(1, r, usize::MAX, &mut [0]);
+            assert_eq!(beyond, Err(Error::InvalidRequest));
+            assert_eq!(e.rename_closed(1, r, b""), Err(Error::InvalidRequest));
+            assert_eq!(e.rename_closed(1, r, b"b"), Ok(r + 1));
+            assert_eq!(e.delete_closed(1, r + 1), Ok(r + 2));
+            let Ok(Slot::Deleted(d)) = e.slot(1) else {
+                panic!()
+            };
+            // A new name does not change which revision wrote the content.
+            assert_eq!(
+                (d.name(), d.revision, d.content_revision),
+                (&b"b"[..], r + 2, content)
+            );
+            let mut out = [0; 32];
+            assert_eq!(
+                e.read_deleted(&d, &mut out[..3]),
+                Err(Error::ContentTooLarge)
+            );
+            assert_eq!(e.read_deleted(&d, &mut out), Ok(6));
+            assert_eq!(&out[..6], b"closed");
+            assert_eq!(e.draft().unwrap().contents, b"open");
+            assert!(!e.is_conflicted() && !e.is_uncertain());
+            e.create_over(&d).unwrap();
+            e.replace_contents(b"again").unwrap();
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: r + 3 }));
+            assert_eq!(e.create_over(&d), Err(Error::Conflict));
+            assert_eq!(e.slot(2), Ok(Slot::Free));
+        })
+    });
+}
+
+#[test]
+fn an_unread_document_can_only_be_replaced_at_its_exact_revision() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().seed(0, b"unreadable");
+            e.open(0).unwrap();
+            let revision = e.draft().unwrap().loaded_revision;
+            e.replace_contents(b"unsaved").unwrap();
+            assert_eq!(e.open_unread(0, revision), Err(Error::UnsavedChanges));
+            e.discard_changes().unwrap();
+            assert_eq!(e.open_unread(0, revision - 1), Err(Error::Conflict));
+            assert_eq!(e.draft().unwrap().contents, b"unreadable");
+            let before = host.borrow().requests.len();
+            e.open_unread(0, revision).unwrap();
+            assert!(host.borrow().requests[before..]
+                .iter()
+                .all(|r| r.operation == wire::STAT));
+            assert_eq!(e.draft().unwrap().contents, b"");
+            // Nothing was replaced yet, so there is nothing to save.
+            assert_eq!(e.save(), Ok(SaveOutcome::Unchanged { revision }));
+            e.replace_contents(b"new").unwrap();
+            let next = revision + 1;
+            assert_eq!(e.save(), Ok(SaveOutcome::Saved { revision: next }));
+            let mut old = [0; 32];
+            let n = e.read_history(next, 1, &mut old).unwrap();
+            assert_eq!(&old[..n], b"unreadable");
+        })
+    });
+}
+
+#[test]
 fn restore_refuses_project_bytes_from_history_and_trash_without_writing() {
     run(|| {
         library_case(EditMode::ReadWrite, |host, e| {
@@ -1617,12 +1707,7 @@ fn dropped_library_mutation_replies_are_uncertain_and_never_retried() {
 #[test]
 fn library_wrong_domain_or_malformed_mutation_reply_is_not_success() {
     run(|| {
-        for fault in [
-            Fault::WrongObject,
-            Fault::WrongPeer,
-            Fault::BadReply,
-            Fault::CapReply,
-        ] {
+        for fault in [Fault::WrongObject, Fault::BadReply, Fault::CapReply] {
             library_case(EditMode::ReadWrite, |host, e| {
                 host.borrow_mut().fault = fault;
                 assert!(matches!(
@@ -1636,6 +1721,35 @@ fn library_wrong_domain_or_malformed_mutation_reply_is_not_success() {
                 assert_eq!(host.borrow().service.table().entries[0].revision, 2);
             });
         }
+    });
+}
+
+/// Two services may answer on one endpoint. A late answer of the other one is
+/// dropped with its capability and never ends the session; when only the
+/// other one answers, the outcome stays unknown.
+#[test]
+fn answers_of_another_process_are_dropped() {
+    run(|| {
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().fault = Fault::LatePeer;
+            let closed = host.borrow().closed.len();
+            e.set_metadata(1, 42, 0, 0).unwrap();
+            assert!(!e.is_closed() && !e.is_uncertain());
+            let host = host.borrow();
+            assert_eq!(host.service.table().entries[0].revision, 2);
+            assert!(host.closed.len() > closed);
+        });
+        library_case(EditMode::ReadWrite, |host, e| {
+            host.borrow_mut().fault = Fault::WrongPeer;
+            assert!(matches!(
+                e.set_metadata(1, 42, 0, 0),
+                Err(Error::Interrupted {
+                    delivery: Delivery::Enqueued,
+                    ..
+                })
+            ));
+            assert!(e.is_uncertain() && e.is_closed());
+        });
     });
 }
 

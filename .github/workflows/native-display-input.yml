@@ -116,6 +116,11 @@ jobs:
             cargo +1.100.0 fetch --locked --manifest-path "$manifest"
           done
       - name: Standalone host tests, lint and formatting
+        env:
+          # The UI tests draw complete screens. Optimise them, but keep test assertions and overflow checks.
+          CARGO_PROFILE_TEST_OPT_LEVEL: '3'
+          CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+          CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
         run: |
           for manifest in \
             drivers/ps2/Cargo.toml \

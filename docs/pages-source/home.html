@@ -1,0 +1,101 @@
+<div class="sky">
+  <svg class="orbit-art" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-field"></use>
+    <use href="/assets/orbit-field.svg?v=orbit-motion#orbit-nodes"></use>
+  </svg>
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <p class="eyebrow">Independent OS research</p>
+      <h1 id="hero-title">Baryon <span>OS</span></h1>
+      <p class="lead">An independent operating system with its own Rust kernel and a familiar desktop, designed to give you control over how apps use your files.</p>
+      <div class="actions">
+        <a class="button button-primary" href="/docs/">Explore the docs <span aria-hidden="true">→</span></a>
+        <a class="button button-secondary" href="/status/">Project status</a>
+      </div>
+      <p class="release-note">In development. No supported release yet. <a href="/docs/try/">The development build</a></p>
+    </div>
+
+    <figure class="preview" id="preview">
+      <div class="note">
+        <div class="note-art">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h4"/></svg>
+          Notes
+        </div>
+        <div class="note-body">
+          <div class="locations">
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></svg>This device · V3</span>
+            <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h1M7 16.5h1"/></svg>Home NAS · V2</span>
+          </div>
+          <h2>First light</h2>
+          <fieldset class="versions">
+            <legend class="visually-hidden">Preview a version of First light</legend>
+            <input type="radio" name="version" id="v1" aria-describedby="draft1" value="1" class="visually-hidden">
+            <input type="radio" name="version" id="v2" aria-describedby="draft2" value="2" class="visually-hidden">
+            <input type="radio" name="version" id="v3" aria-describedby="draft3" value="3" class="visually-hidden" checked>
+            <div class="passage" aria-live="polite">
+              <p id="draft1">The first frame was almost black. Only a thin blue arc traced the edge of the planet.</p>
+              <p id="draft2">A line of gold appeared above the blue arc. For a moment the two colours stayed separate.</p>
+              <p id="draft3">The sun cleared the horizon. A thread of gold ran along the blue edge of the planet.</p>
+            </div>
+            <div class="timeline">
+              <label for="v1"><span><span class="version-word">Version </span>1</span></label>
+              <label for="v2"><span><span class="version-word">Version </span>2</span></label>
+              <label for="v3"><span><span class="version-word">Version </span>3</span></label>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+      <figcaption>Orbital v2 design illustration <span aria-hidden="true">·</span> Choose a version</figcaption>
+    </figure>
+  </section>
+</div>
+
+<section id="approach" class="section wrap" aria-labelledby="explore-title">
+  <h2 id="explore-title">Explore Baryon OS</h2>
+  <div class="approach-grid">
+    <a class="feature" href="/docs/architecture/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="6" y="6" width="20" height="20" rx="4"/><rect x="11" y="11" width="10" height="10" rx="2"/><path d="M11 3v3m5-3v3m5-3v3M3 11h3m-3 5h3m-3 5h3m5 5v3m5-3v3m5-3v3m5-18h3m-3 5h3m-3 5h3"/></svg>
+      <h3>Independent kernel <span aria-hidden="true">→</span></h3>
+      <p>Follow the boot process from UEFI to the Rust kernel and the services that run above it.</p>
+    </a>
+    <a class="feature" href="/docs/design/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="19" rx="4"/><path d="M3 11h26M12 11v13M10 28h12M16 24v4M7 8h1"/></svg>
+      <h3>Orbital desktop <span aria-hidden="true">→</span></h3>
+      <p>See how a document is meant to keep its history as you move between apps and devices.</p>
+    </a>
+    <a class="feature" href="/docs/privacy/">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 28 8v7c0 7-6 12-12 15C10 27 4 22 4 15V8Z"/><circle cx="16" cy="14" r="3"/><path d="M16 17v4"/></svg>
+      <h3>Privacy and access <span aria-hidden="true">→</span></h3>
+      <p>Learn how opening a file, saving a copy to a home server and using the internet differ.</p>
+    </a>
+  </div>
+</section>
+
+<section id="status" class="section section-divider">
+  <div class="wrap status-layout">
+    <div class="section-heading">
+      <h2>Where development stands</h2>
+      <p>The roadmap counts only features that have passed their acceptance checks. Testing takes place in isolated virtual machines. Do not use the software for daily work or sensitive data.</p>
+      <a class="inline-link" href="/docs/mission/">Mission and vision <span aria-hidden="true">→</span></a>
+    </div>
+    <a class="roadmap-progress" href="/status/">
+      <span class="roadmap-heading">
+        <strong>Development progress</strong>
+        <span>View current status <span aria-hidden="true">→</span></span>
+      </span>
+      <img src="https://raw.githubusercontent.com/BaryonOS/BaryonOS/main/docs/assets/progress.svg" alt="Weighted acceptance points on the Baryon OS roadmap" width="960" height="256" referrerpolicy="no-referrer">
+    </a>
+  </div>
+</section>
+
+<section id="contribute" class="section section-divider final-section">
+  <div class="wrap contribute-layout">
+    <div>
+      <h2>Help shape Baryon OS</h2>
+      <p>Point out confusing documentation, share an accessibility observation or report a reproducible defect. Code from outside the project is not accepted until contributor terms are published.</p>
+    </div>
+    <div class="contribute-links">
+      <a href="/contribute/">Ways to contribute <span aria-hidden="true">→</span></a>
+    </div>
+  </div>
+</section>

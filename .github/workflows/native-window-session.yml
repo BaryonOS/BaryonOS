@@ -134,17 +134,19 @@ jobs:
       - name: Real scene and protocol host checks
         run: |
           # Pixel-heavy host tests dominate this job. Keep test assertions and overflow checks.
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
             cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host.txt"
           cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy.txt"
-          CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
             cargo +1.100.0 test --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --features assist-link 2>&1 | tee "$CI_EVIDENCE_DIR/scene-host-assist.txt"
           cargo +1.100.0 clippy --offline --locked --manifest-path sdk/examples/window-session/Cargo.toml --all-targets --features assist-link -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/scene-clippy-assist.txt"
           cargo +1.100.0 fmt --manifest-path sdk/examples/window-session/Cargo.toml -- --check
           cargo +1.100.0 test --offline --locked --manifest-path ui/surface-protocol/Cargo.toml --features client 2>&1 | tee "$CI_EVIDENCE_DIR/surface-host.txt"
-          cargo +1.100.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host.txt"
+          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+            cargo +1.100.0 test --offline --locked --manifest-path ui/graphics/Cargo.toml 2>&1 | tee "$CI_EVIDENCE_DIR/graphics-host.txt"
           for crate in materiaal calculator; do
-            cargo +1.100.0 test --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-host.txt"
+            CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
+              cargo +1.100.0 test --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-host.txt"
             cargo +1.100.0 clippy --offline --locked --manifest-path "sdk/examples/$crate/Cargo.toml" --all-targets -- -D warnings 2>&1 | tee "$CI_EVIDENCE_DIR/$crate-clippy.txt"
             cargo +1.100.0 fmt --manifest-path "sdk/examples/$crate/Cargo.toml" -- --check
           done
@@ -364,7 +366,7 @@ jobs:
           assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
           assert report["scale"] == int(os.environ["NOS_WINDOW_SCALE"])
           assert report["native_scale200_gate"] is (report["scale"] == 2)
-          volume = Path(report["run_directory"]) / "volume.img"
+          volume = Path(report["run_directory"]).resolve() / "volume.img"
           with volume.open("rb") as image:
               digest = hashlib.file_digest(image, "sha256").hexdigest()
           (Path(os.environ["CI_EVIDENCE_DIR"]) / "native-volume.sha256").write_text(
@@ -1185,6 +1187,24 @@ jobs:
           echo "settings-full=$full_status settings-write-fail=$fault_status"
           if [ "$full_status" -ne 0 ]; then exit "$full_status"; fi
           exit "$fault_status"
+      - name: Project keys through power cuts and the Projects service end (TEST profiles)
+        if: ${{ success() && matrix.scale == 2 }}
+        timeout-minutes: 12
+        # Scale 2 has room for these two builds; scale 1 is the longer leg.
+        run: |
+          set -eo pipefail
+          export CARGO_NET_OFFLINE=true
+          for case in projects projects-end; do
+            export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/window-session-ci/$case"
+            export NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case"
+            export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/window-session-ci-$case-host"
+            python3 -B -u tools/build.py --kernel-feature "test-window-session-$case" \
+              2>&1 | tee "$CI_EVIDENCE_DIR/$case-build.txt"
+            python3 -B -u tools/run_window_projects.py \
+              --bios-rom /usr/share/seabios/bios-256k.bin \
+              --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
+              2>&1 | tee "$CI_EVIDENCE_DIR/$case.txt"
+          done
       - name: Package the reviewable Windows QEMU bundle
         if: ${{ success() && matrix.scale == 1 }}
         # Ubuntu packaging and Linux native execution do not claim Windows
@@ -1376,6 +1396,10 @@ jobs:
           required-paths: |
             build/window-session-ci/evidence/source.json
             build/window-session-ci/normal/manifest.json
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects/manifest.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects/test-window-session-projects-report.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/manifest.json' || '' }}
+            ${{ matrix.scale == 2 && 'build/window-session-ci/projects-end/test-window-session-projects-end-report.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.json' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/evidence/package.sha256' || '' }}
             ${{ matrix.scale == 1 && 'build/window-session-ci/normal/window-session-net-report.json' || '' }}
@@ -1427,3 +1451,11 @@ jobs:
             build/window-session-ci/net-settings-fault/run/*/boot-1/serial.txt
             build/window-session-ci/net-settings-fault/run/*/boot-1/stderr.txt
             build/window-session-ci/normal/product-cold/
+            build/window-session-ci/projects/manifest.json
+            build/window-session-ci/projects/test-window-session-projects-report.json
+            build/window-session-ci/projects/run/*/*/serial.txt
+            build/window-session-ci/projects/run/*/*/stderr.txt
+            build/window-session-ci/projects-end/manifest.json
+            build/window-session-ci/projects-end/test-window-session-projects-end-report.json
+            build/window-session-ci/projects-end/run/*/*/serial.txt
+            build/window-session-ci/projects-end/run/*/*/stderr.txt

@@ -1159,7 +1159,7 @@ fn submit(
 fn write_with_invalid_input(device: BlockDevice, sector: u64) -> i64 {
     let mut result = 0x42_u64;
     let mut input = 0_u64;
-    // SAFETY: This invokes the checked Nieuw OS syscall gate with scalar values.
+    // SAFETY: This invokes the checked Baryon OS syscall gate with scalar values.
     // Address zero is deliberately invalid and is never dereferenced in Rust.
     unsafe {
         core::arch::asm!(

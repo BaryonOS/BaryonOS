@@ -371,17 +371,32 @@ class ProductCases(unittest.TestCase):
             return b"WINDOW:INCIDENTS:STORED:%020d\nWINDOW:INCIDENTS:LOST:%020d\n" % (count, lost)
         silent = start + down + served(2) + STARTING + record()
         once = silent + stored(1)
-        display = b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(2)
+        def shown(apps: int, incidents: int) -> bytes:
+            return (b"WINDOW:RESTART_GENERATION:%020d\nWINDOW:RECOVERIES:%020d\nWINDOW:REBIND_ACKS:%020d\n"
+                    % (2, 1, apps) + stored(incidents))
+        display = shown(3, 2)
         limit = b"SERVICE:LIMIT:%020d\n" % 8
         off = start + down + served(2) + served(3) + served(4) + limit + stored(4)
-        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-limit", off),
-                                 ("service-and-display", once + display)):
+        loops = b"RECOVERY:T0:%020d\nRECOVERY:T0:%020d\nRECOVERY:SILENT:8:100\n" % (8, 3)
+        hang = start + loops + b"RECOVERY:SILENT:3:100\nSERVICE:SILENT:%020d\n" % 8
+        alone = start + shown(1, 1)
+        for case, transcript in (("service-fault", once), ("service-exit", once), ("service-device", once),
+                                 ("service-limit", off), ("service-hang", hang),
+                                 ("service-and-display", once + display), ("display-app-hang", alone),
+                                 ("start-app-hang", start + shown(2, 1))):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
                 ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
                 ("service-fault", start), ("service-fault", once + display), ("service-fault", once + down),
                 ("service-fault", start + served(2) + record()), ("service-fault", start + down + served(1) + record()),
                 ("service-fault", once + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"), ("service-and-display", once),
+                ("service-hang", start + loops), ("service-hang", hang + b"SERVICE:SILENT:%020d\n" % 3),
+                ("service-hang", hang + stored(1)), ("service-hang", hang.replace(b"SILENT:3:100", b"SILENT:3:50")),
+                ("service-hang", hang.replace(b"RECOVERY:T0:%020d\n" % 3, b"")),
+                ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
+                ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
+                ("display-app-hang", start + shown(0, 1)), ("start-app-hang", alone),
+                ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
             self.assertFalse(runner.evaluate_product(case, transcript)[0], (case, transcript[-200:]))
 
@@ -400,6 +415,31 @@ class ProductCases(unittest.TestCase):
         for bad in (good[:-1], good[:40] + b"\x01" + good[41:], sealed(0, bytes(entry)), sealed(41, b"")):
             with self.assertRaises(ValueError):
                 incident_log.decode(bad)
+        # A run without any incident: the volume has no place for the log yet.
+        for objects in ([], [{"object": incident_log.OBJECT, "present": False}]):
+            with patch.object(incident_log.volume_disk, "analyse", return_value={"objects": objects}):
+                self.assertEqual(incident_log.read(b""), [])
+
+    def test_a_replacement_asks_for_the_previous_address_and_never_searches(self):
+        def message(kind: int, requested: bool, server: bool, source: bytes = b"\x00\x44") -> bytes:
+            options = bytes([53, 1, kind]) + (bytes([50, 4, 10, 0, 2, 15]) if requested else b"")
+            options += (bytes([54, 4, 10, 0, 2, 2]) if server else b"") + b"\xff"
+            frame = (bytes(12) + b"\x08\x00\x45" + bytes(19) + source + b"\x00\x43" + bytes(4)
+                     + bytes(236) + b"\x63\x82\x53\x63" + options)
+            return bytes(8) + len(frame).to_bytes(4, "little") * 2 + frame
+        search, select, again = message(1, False, False), message(3, True, True), message(3, True, False)
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "net.pcap"
+            # A frame from another port is not a message of the DHCP client.
+            capture.write_bytes(bytes(24) + search + select + message(3, True, False, b"\x00\x45") + again)
+            sent = runner.guest_dhcp(capture)
+        self.assertEqual(sent, [(1, None, False), (3, "10.0.2.15", True), (3, "10.0.2.15", False)])
+        runner.resumed("service-exit", sent)
+        runner.resumed("service-limit", sent[:2])
+        for case, wrong in (("service-exit", sent[:2]), ("service-exit", sent[:2] + sent[:2]),
+                            ("service-exit", sent[:2] + [(3, "10.0.2.16", False)]), ("service-limit", sent)):
+            with self.assertRaises(ValueError, msg=(case, wrong)):
+                runner.resumed(case, wrong)
 
     def test_no_nic_down_record_passes(self):
         self.assertEqual(runner.evaluate_product("no-nic", MANIFESTS + SERVED + NO_NIC), (True, None))
@@ -1098,12 +1138,13 @@ class SettingsFailurePaths(unittest.TestCase):
     def test_the_seeds_hold_one_valid_record_and_an_unreadable_copy_of_it(self):
         settings, disk = runner.run_settings, runner.volume_disk
         valid = runner.settings_seed("settings-write-fail")
+        self.assertTrue(all(valid[runner.LEFTOVER]))
         slots = runner.settings_slots(valid)
         self.assertEqual(settings.expected_recovery(slots), (1, runner.SETTINGS_OLDER, 0))
         self.assertEqual([settings.decode_record(raw)[0] for raw in slots], ["good", "blank"])
         broken = runner.settings_seed("settings-unavailable")
         # One byte of the record chunk differs and no checksum was repaired: the volume refuses it.
-        self.assertEqual(sum(a != b for a, b in zip(valid, broken)), 1)
+        self.assertEqual(sum(a != b for a, b in zip(valid[:runner.LEFTOVER.start], broken)), 1)
         with self.assertRaises(ValueError):
             runner.settings_slots(broken)
         with self.assertRaises(ValueError):
@@ -1244,8 +1285,13 @@ class SettingsFailurePaths(unittest.TestCase):
                 boots.append(Path(cwd))
                 commands.append(command)
                 (Path(cwd) / "serial.txt").touch()  # QEMU's -serial file
+                volume = Path(cwd) / "volume.img"
                 if len(boots) == 1 and boot_one_disk is not None:
-                    (Path(cwd) / "volume.img").write_bytes(boot_one_disk)
+                    volume.write_bytes(boot_one_disk)
+                elif case == "settings-write-fail":  # the start wipes the free chunk
+                    disk = bytearray(volume.read_bytes())
+                    disk[runner.LEFTOVER] = bytes(runner.volume_disk.CHUNK)
+                    volume.write_bytes(disk)
                 return Process()
 
             first = FULL if case == "settings-full" else WRITE_FAIL
@@ -1319,6 +1365,9 @@ class SettingsFailurePaths(unittest.TestCase):
         report, commands, _ = self.run_two_boots(boot_one_disk=written)
         self.assertFalse(report["passed"])
         self.assertIn("slots changed", report["error"])
+        self.assertEqual(len(commands), 1)
+        report, commands, _ = self.run_two_boots(boot_one_disk=runner.settings_seed("settings-write-fail"))
+        self.assertIn("kept its old content", report["error"])
         self.assertEqual(len(commands), 1)
 
 

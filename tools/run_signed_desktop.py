@@ -14,9 +14,10 @@ healthy and resets, confirms the healthy one, and the loader finalizes it.
 
 The `failure` and `failure-alone` cases run a release whose session fails in
 four ways (ADR-AUTOMATIC-RESET-20261222), with and without a recovery slot, on a
-machine that really resets and has no debug-exit device. The `display` case ends
-the display service four times: three restarts of the service, then one of the
-machine. TEST keys and disposable images only; no network device."""
+machine that really resets and has no debug-exit device; `failure-tpm` is
+`failure` on an enrolled swtpm, whose update records must not change. The
+`display` case ends the display service four times: three restarts of the service,
+then one of the machine. TEST keys and disposable images only; no network device."""
 from __future__ import annotations
 import argparse
 import hashlib
@@ -72,6 +73,9 @@ FAILURE_CASES = {
                 [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10"], True),
     "failure-alone": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R0, rpb.EMPTY_R1, *CASES["release"][1][1:]],
                       [b"RESTARTS=4:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10", b"STOPPED:RESTART_LIMIT"], False),
+    # The loader names every TPM class except the verified one, so exact lines without a class show a verified TPM.
+    "failure-tpm": ([rpb.EMPTY_B, SKIPPED_A, rpb.EMPTY_R1, *rpb.FLOOR_1[:2], *CASES["recovery"][1][4:]],
+                    [b"RESTARTS=0:TOTAL=4:PREVIOUS=UNFINISHED:CODE=:SECONDS=10"], True),
 }
 
 
@@ -126,7 +130,7 @@ def display_verdict(serial: bytes) -> tuple[bool, str | None]:
     return net.evaluate_product("no-nic", starts[2], feature=DISPLAY_FEATURE, tpm_option="none")
 
 
-def failure_verdict(name: str, serial: bytes) -> tuple[bool, str | None]:
+def failure_verdict(name: str, serial: bytes, tpm: str = "none") -> tuple[bool, str | None]:
     if name == "display":
         return display_verdict(serial)
     lines, sessions, runs = FAILURE_CASES[name]
@@ -137,10 +141,14 @@ def failure_verdict(name: str, serial: bytes) -> tuple[bool, str | None]:
     starts = serial.split(SIGNED)
     if len(starts) != 6:
         return False, f"{len(starts) - 1} starts"
-    decision = [line for line in starts[4].decode("ascii", "replace").splitlines() if line.startswith("BOOT:")]
-    if decision != ["BOOT:EBS_OK", *lines]:
-        return False, f"loader lines {decision}"
-    return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option="none") if runs else (True, None)
+    decisions = [[line for line in start.decode("ascii", "replace").splitlines() if line.startswith("BOOT:")]
+                 for start in starts[:5]]
+    if decisions[4] != ["BOOT:EBS_OK", *lines]:
+        return False, f"loader lines {decisions[4]}"
+    release = [*rpb.CASES["enrolled"]["lines"]]
+    if tpm != "none" and decisions[:4] != [release, *[["BOOT:EBS_OK", *release]] * 3]:
+        return False, f"loader lines before the limit {decisions[:4]}"
+    return net.evaluate_product("no-nic", starts[5], feature=FEATURE, tpm_option=tpm) if runs else (True, None)
 
 
 def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qemu: str, roms: tuple, timeout: int,
@@ -156,12 +164,17 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
     (directory / "store.img").write_bytes(state[0])
     (directory / "OVMF_VARS.fd").write_bytes(state[1])
     volume_disk.create_image(directory / "volume.img", volume, volume_disk.scope_for(FEATURE))
+    # An explicit boot order makes the firmware connect the boot disk only; the loader connects the rest.
+    esp = (["-drive", "if=none,id=esp,format=raw,readonly=on,file=fat:esp",
+            "-device", "virtio-blk-pci,drive=esp,bootindex=0"] if directory.name == "desktop-recovery"
+           else ["-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp"])
     command = [qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
                "-serial", "file:serial.txt", "-no-reboot", "-nic", "none",
-               "-device", "VGA,vgamem_mb=4,romfile=VGA.rom", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
+               # Leaves the first slot to the ESP, as in the seed boot: OVMF 2024.02 tries its shell before a moved disk.
+               "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
-               "-drive", "if=virtio,index=0,format=raw,readonly=on,file=fat:esp",
+               *esp,
                "-object", "rng-random,id=rng0,filename=/dev/urandom",
                "-device", "virtio-rng-pci,rng=rng0,id=rng,addr=0x6,disable-legacy=on,max-bytes=1048576,period=1000",
                "-drive", "if=none,id=volume,format=raw,cache=writeback,file=volume.img",
@@ -178,7 +191,7 @@ def boot(directory: Path, state: tuple[bytes, bytes], volume: str, env: dict, qe
         command += ["-qmp", "unix:qmp.sock,server=on,wait=off"]
     tpm = "none" if control is None else "swtpm-crb"
     def check(serial: bytes) -> tuple[bool, str | None]:
-        return failure_verdict(failure, serial) if failure else verdict(serial, lines, trial, tpm, runs)
+        return failure_verdict(failure, serial, tpm) if failure else verdict(serial, lines, trial, tpm, runs)
     report.update(expected=lines, command=qemu_report_command(command), run_directory=build_reference(directory, BUILD))
     result = net.stopped_boot("no-nic", command, directory, env, timeout,
                               lambda _case, serial, _evidence: check(serial),
@@ -224,12 +237,25 @@ def failure_log(name: str, image: bytes) -> list[dict]:
     return entries
 
 
-def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine) -> None:
+def run_failure(report: dict, name: str, state: tuple[bytes, bytes], *machine, **tpm) -> None:
     lines = CASES["release"][1] if name == "display" else FAILURE_CASES[name][0]
-    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name)
+    after = boot(rpb.OUT / f"desktop-{name}", state, "empty", *machine, report, lines, failure=name, **tpm)
     if after[0] != state[0] or rpb.floor_records(after[1]) != rpb.floor_records(state[1]):
         raise ValueError("a failing session changed the update store or the version floor")
     report["incidents"] = failure_log(name, (rpb.OUT / f"desktop-{name}/volume.img").read_bytes())
+
+
+def run_failure_tpm(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
+    swtpm, tpm = run_tpm.swtpm(), run_tpm.fresh_state()
+    before = report["tpm_before"] = tpm_seed.seed(*swtpm, tpm, "update-provisioned")
+    enrollment = rpb.enroll(env, tpm, "own", tpm)
+    with run_tpm.backend(report, tpm) as control:
+        run_failure(report, "failure-tpm", state, env, *machine, enrollment=enrollment, control=control)
+    after = report["tpm"] = tpm_seed.snapshot(*swtpm, tpm)
+    # The restart limit hides a release for one start; a rejection would be a record here.
+    changed = [index for index in ("trial", "confirm", "floor", "gen") if after[index] != before[index]]
+    if changed:
+        raise ValueError(f"hiding a release changed the TPM records {changed}")
 
 
 def run_trial(report: dict, state: tuple[bytes, bytes], env: dict, *machine) -> None:
@@ -310,6 +336,7 @@ def main() -> int:
                  "failure": lambda report: run_failure(report, "failure", (bytes(failing), variables), *machine),
                  "failure-alone": lambda report: run_failure(report, "failure-alone", (bytes(alone), variables),
                                                              *machine),
+                 "failure-tpm": lambda report: run_failure_tpm(report, (bytes(failing), variables), *machine),
                  "display": lambda report: run_failure(report, "display", (bytes(display), variables), *machine)}
         passed = True
         for name in args.case or cases:

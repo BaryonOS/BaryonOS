@@ -178,16 +178,16 @@ fn roundtrip() {
             ..project(b"Too large")
         };
         assert_eq!(
-            user.save(&mut doc, oversize, &mut rng),
+            user.save(&mut doc, None, oversize, &mut rng),
             Err(Error::Format(Format::TooLarge))
         );
         assert!(doc.draft().unwrap().contents.is_empty());
         assert_eq!(
-            user.save(&mut doc, project(b"Draft"), &mut rng),
+            user.save(&mut doc, None, project(b"Draft"), &mut rng),
             Ok(SaveOutcome::Saved { revision: 1 })
         );
         assert_eq!(
-            user.save(&mut doc, project(text), &mut rng),
+            user.save(&mut doc, None, project(text), &mut rng),
             Ok(SaveOutcome::Saved { revision: 2 })
         );
         let sealed = doc.draft().unwrap().contents;

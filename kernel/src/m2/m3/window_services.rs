@@ -37,7 +37,8 @@ const SERVICES: &[Service] = &[
 const _: () = assert!(SERVICES.is_empty() || !cfg!(feature = "process-memory"));
 
 /// Process handles for init, one word per table entry; zero without an entry.
-const INIT_SERVICE: u64 = 656;
+/// Words 592 to 664 belong to the protected projects (window_projects.rs).
+const INIT_SERVICE: u64 = 672;
 
 #[derive(Clone, Copy)]
 struct Life {
@@ -115,12 +116,17 @@ pub(super) fn report(
     fault: FaultClass,
     restart: RestartOutcome,
 ) {
+    // A build without the session record has no signed store to name.
+    #[cfg(feature = "automatic-reset")]
+    let image = crate::m2::session::image();
+    #[cfg(not(feature = "automatic-reset"))]
+    let image = 0;
     let _incident = Incident {
         fault,
         service: Some(service),
         restart,
         seconds: u32::try_from(_s.ticks / 100).unwrap_or(u32::MAX),
-        image: crate::m2::session::image(),
+        image,
         code: [0; 32],
     };
     #[cfg(feature = "native-window-session-settings")]
@@ -168,17 +174,24 @@ pub(super) fn restart(s: &mut State, a: [u64; 6]) -> Result<u64, i64> {
         }
         return Err(code);
     }
-    (service.ready)()?;
-    let epoch = life.epoch.checked_add(1).ok_or(-7)?;
     let image = user::parse(process_elf(slot)).unwrap_or_else(|_| fail(b"EMBEDDED_IMAGE"));
-    if user::issue_pid(s.next_pid).is_err()
-        || s.free_count() < image.pages + SPAWN_FRAME_MARGIN
-        || e.available_processes() < 1
-        || e.available_process_objects() < 1
-        || e.available_slots(init) < 1
-    {
-        return Err(-7);
-    }
+    let room = user::issue_pid(s.next_pid).is_ok()
+        && s.free_count() >= image.pages + SPAWN_FRAME_MARGIN
+        && e.available_processes() >= 1
+        && e.available_process_objects() >= 1
+        && e.available_slots(init) >= 1;
+    let next =
+        (service.ready)().and_then(|()| life.epoch.checked_add(1).filter(|_| room).ok_or(-7));
+    let epoch = match next {
+        Ok(epoch) => epoch,
+        Err(code) => {
+            // Init asks again after -8. After any other code the service stays off.
+            if code != -8 {
+                report(s, service.identity, fault, RestartOutcome::Failed);
+            }
+            return Err(code);
+        }
+    };
     // From here the attempt counts, also if the replacement does not start.
     record().all.record(s.ticks);
     record().lives[index].attempts.record(s.ticks);

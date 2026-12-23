@@ -50,7 +50,7 @@ PHASES = {"normal": ("ready", "editor", "dirty", "saved", "list", "reopened"),
           "delete": ("ready", "deleted"),
           "undelete": ("ready", "deleted", "restored"),
           "purge": ("ready", "deleted", "confirm", "purged", "editor", "dirty", "saved", "list", "reopened")}
-TEXT = b"nieuw os werkt"
+TEXT = b"baryon os runs"
 TEXT_SUM = volume.fnv(TEXT)
 U64_MAX = (1 << 64) - 1
 HEX = re.compile(r"[0-9a-f]{64}")

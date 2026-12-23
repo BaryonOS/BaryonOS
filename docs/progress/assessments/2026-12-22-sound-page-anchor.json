@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-22",
+  "source_commit": "b21ed70dc6ed4825b15e58bdfb9f45e49561a8c2",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/sound-page-anchor",
+  "task": "Anchor every alternative of one expression on the sound demo page (CodeQL alert 165)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The demo page selects the same 11 of 59 events as before."
+}

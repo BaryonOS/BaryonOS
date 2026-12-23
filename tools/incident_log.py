@@ -12,7 +12,7 @@ SIZE = 16 + ENTRIES * ENTRY + 8
 FAULTS = ("ProcessExit", "PageFault", "ProtectionFault", "InvalidInstruction", "StackGuard", "Timeout",
           "ResourceExhaustion", "ServiceFailure", "KernelPanic")
 SERVICES = (None, "Supervisor", "BlockStorage", "ObjectStore", "Catalog", "Keyring", "Network", "Input",
-            "Compositor", "Update")
+            "Compositor", "Update", "Policy", "Settings", "Authentication")
 OUTCOMES = ("NotAttempted", "Restarted", "SuppressedByPolicy", "Failed")
 
 
@@ -51,8 +51,9 @@ def read(image: bytes) -> list[dict]:
     """Latest incident last; empty when nothing was ever recorded."""
     state = volume_disk.analyse(image, frozenset((*run_settings.SLOT_OBJECTS_SYSTEM, OBJECT)),
                                 volume_disk.VOLUME_SECTORS_V4)
-    entry = state["objects"][OBJECT]
-    if not entry["present"]:
+    # A volume that never held the log has no place for it in its table yet.
+    entry = next((found for found in state["objects"] if found["object"] == OBJECT), None)
+    if entry is None or not entry["present"]:
         return []
     if entry["versions"][0]["name"] != NAME:
         raise ValueError("another object in the place of the incident log")

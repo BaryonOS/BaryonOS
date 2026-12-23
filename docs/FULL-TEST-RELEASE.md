@@ -226,7 +226,7 @@ The integrated candidate is an internal integration step towards the delivery of
 | Frosted surfaces (Frost) | FR-U04 | missing | No backdrop blur in the image. | Real backdrop blur `frosted_rounded_rect` in `ui/graphics` (L). Native KVM frame-budget check in the candidate (R). |
 | Permissions, denials and recovery | FR-K03, FR-U03 | partial | The unsaved-change guard and the calculator's error state work. The probe route passes its fault-injection and recovery phases. | Denial and revocation routes in the product image were not exercised (B with A). |
 | Distribution of the package | FR-R04 | partial | The ZIP is built from main. The licence audit fails on the Open Sans, Inter and Noto texts until #983 lands. Dispatched ZIPs are kept for 14 days once #985 lands. | Licence texts (J, #983). Retention (CI, #985). |
-| Endurance and cold starts | FR-R02 | IN PROGRESS | Not run on candidate 2. The budget file and the cold-start and 24 h runners are being built (#530 c7553279125). | R, decided by the project owner (#530 c7553419736). C3 was not run; its 100-cold-start series moved to C4, which had not run by 2026-12-10 10:35Z ([#530 c7581250598](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7581250598)). C4: 24 h as regression and reference evidence. C6: 100 cold starts and the full 24 h, ending Sat ~09:00Z. Stays IN PROGRESS until the C6 runs are complete and verified. HW-FR stays open separately. |
+| Endurance and cold starts | FR-R02 | IN PROGRESS | Not run on candidate 2. The budget file and the cold-start and 24 h runners are being built (#530 c7553279125). | R, decided by the project owner (#530 c7553419736). C3 was not run; its 100-cold-start series moved to C4, which had not run by 2026-12-10 10:35Z ([#530 c7581250598](https://github.com/BaryonOS/BaryonOS/issues/530#issuecomment-7581250598)). C4: 24 h as regression and reference evidence. C6: 100 cold starts and the full 24 h, ending Sat ~09:00Z. Stays IN PROGRESS until the C6 runs are complete and verified. HW-FR stays open separately. Amended by the project owner on 23 December 2026: the endurance series of [ADR-ENDURANCE-SERIES-20261222](decisions/ADR-ENDURANCE-SERIES-20261222.md) replaces the 24 h runs named here. |
 
 Not run on candidate 2: the Windows launcher on a Windows host, the 200 % profile, hosted CI runs, physical hardware and human review.
 
@@ -364,7 +364,7 @@ Files and editor tests in the linked contract.
 | FR-B04 — preserve privacy and the Security Floor | Enforcement at kernel/service boundaries, local logs, download/app grants | All applicable LP-01–31; clean installation/periodic services/privacy popup disabled without capability delta; no OS telemetry or AI fallback | VM-FR/VM-AI; HW-FR/HW-AI | N,D,V,T,H,A | All relevant native components and negative helper routes | security | open | B06,A03,N04 |
 | FR-B05 — obtain independent checks of security boundaries | Kernel/service/DMA/parser/capability contracts, selected formal models | Bounded expert review and machine-checked selected invariants; fix blockers and retest, publish limitations | Exact release source/profiles | A,N,H where required,X | Human external-expert checks not yet executed; AI review is no substitute | security/release | open | B05,B04,R03 |
 | FR-R01 — exercise the daily product as a whole | All product components on one final image | First start, session/apps, material CRUD/restore, cold save, browser/download/media, app management/settings, NAS/AI/permissions/update and recovery; failures from each involved row | VM-FR/VM-AI; HW-FR/HW-AI | N,D,V,T,P,H,A | All functional rows; separate feature images are not overall evidence | integrator/verifier | open | U01–U06,A02–A04,P01–P04,L01,R01 |
-| FR-R02 — boot repeatedly and run extended combined sessions | Product workload, resource/performance observer with local logs | One hundred cold starts and 24 hours of combined product use on a stable final image; memory growth, CPU/IPC pressure, full storage and network failures; data integrity preserved | VM-FR/VM-AI; HW-FR/HW-AI | N,D,P,H | Fix endurance/workload/p50/p95/energy/memory/latency limits in advance; do not relax them afterwards | release/verifier | open | R02,K07,H05 |
+| FR-R02 — boot repeatedly and run extended combined sessions | Product workload, resource/performance observer with local logs | One hundred cold starts and ten intensive runs of combined product use in a row without an error on a stable final image ([ADR-ENDURANCE-SERIES-20261222](decisions/ADR-ENDURANCE-SERIES-20261222.md)); memory growth, CPU/IPC pressure, full storage and network failures; data integrity preserved | VM-FR/VM-AI; HW-FR/HW-AI | N,D,P,H | Fix endurance/workload/p50/p95/energy/memory/latency limits in advance; do not relax them afterwards | release/verifier | open | R02,K07,H05 |
 | FR-R03 — install/recover on supported physical configurations | Verified image, installation/recovery procedure and hardware drivers | Practical test with preservation/erasure options; failed start/update and independent recovery on named components | HW-FR/HW-AI | N,D,V,H,A,X | Concrete device identity and specific permission for physical operations are missing; multiple configurations where H06 requires them | hardware/release | open | H06,R01,H02–H05 |
 | FR-R04 — reproduce and assess the complete test package | Source commit, build/start/recovery tools, manual, matrix and evidence bundle | Clean build/hash verification, Dutch task manual/test plan, log/error-reporting route; missing dependency/license/SBOM and untraceable artifact block acceptance | Clean build environment + all release profiles | X,N,H,A where required | Complete package from §14, maintenance/patch policy and reproducibility | integrator/release | open | R03,A01,B04 |
 
@@ -393,6 +393,29 @@ The links below give the required success and failure cases.
 | [TASK-UPGRADE-RESTORE](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-upgrade-restore) | FR-O06, FR-B03, FR-R04 | Reopen and independently restore data across successive upgrades. |
 | [TASK-MIGRATION-UNDO](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-migration-undo) | FR-O06, FR-R03 | Preview and undo one import without losing subsequent changes. |
 | [TASK-WEB-PASSKEYS](decisions/ADR-RELEASE-ACCEPTANCE-20261220.md#task-web-passkeys) | FR-A05, FR-B04 | Use and manage website passkeys independently of OS sign-in. |
+
+#### Haven profile
+
+[ADR-HAVEN-STORE-20261222](decisions/ADR-HAVEN-STORE-20261222.md#acceptance) adds the
+rows HV-01 to HV-10 for Haven as a complete app store. HV-01 covers the managed
+source of FR-A11 and FR-A12. The other rows belong to a later release profile and
+do not change the scope of this release. All rows are open and need native evidence.
+
+#### System lifecycle profile
+
+[ADR-SYSTEM-LIFECYCLE-20261222](decisions/ADR-SYSTEM-LIFECYCLE-20261222.md#acceptance)
+adds the rows LC-01 to LC-10 for installation, onboarding, start, recovery, local AI,
+activities, motion and disposal. They extend the FR rows that they name. The FR rows
+stay the contract of this release. All rows are open and need native evidence.
+
+#### Service recovery profile
+
+[ADR-SERVICE-RECOVERY-20261222](decisions/ADR-SERVICE-RECOVERY-20261222.md#acceptance)
+adds the rows RC-01 to RC-10 for automatic reset, recovery of single services,
+bounded attempts, recovery after suspected compromise, the independent recovery
+environment and endurance. They extend the FR rows that they name. The time limits
+become binding after the baseline in [TEST-STRATEGY](TEST-STRATEGY.md#service-recovery).
+All rows are open and need native evidence.
 
 #### Product tasks and privacy defaults
 

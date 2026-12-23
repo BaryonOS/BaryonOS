@@ -155,8 +155,8 @@ never hands keys to ordinary apps.
 ## 4. Key hierarchy and operations (IPC v1, tag `KEY1`)
 
 ```text
-master (32 B, uit DRBG)          ──HKDF-SHA-256(info = "nieuw-os key v1" ‖ domein ‖ index)──> DEK[domein][index]
-recovery_secret (32 B, uit DRBG) ──XChaCha20-Poly1305(aad = "nieuw-os recovery v1")──> blob = nonce ‖ enc(master ‖ revoked-bitmap) ‖ tag
+master (32 B, uit DRBG)          ──HKDF-SHA-256(info = "baryon-os key v1" ‖ domein ‖ index)──> DEK[domein][index]
+recovery_secret (32 B, uit DRBG) ──XChaCha20-Poly1305(aad = "baryon-os recovery v1")──> blob = nonce ‖ enc(master ‖ revoked-bitmap) ‖ tag
 ```
 
 In this diagram, `uit DRBG` means "from the DRBG", and `domein` means "domain".
@@ -186,7 +186,7 @@ length are refused without effect.
 | stuck | `test-keyring-stuck` | labelled constant-byte fixture after real completion; Repetition Count fails at startup; BLOCKED with reason; no keys |
 | timeout | `test-keyring-timeout` | local silent rng-egd backend receives the real device request but delivers nothing; deadline, reset ACK, 0 bytes delivered, 0 keys and retention of the pinned DMA pool |
 | restart | `test-keyring-restart` | normal source; after the key tasks a controlled reset ACK, reinitialisation of the same DMA pool and a new request of 32 bytes with real completion |
-| requester-crash | `test-keyring-requester-crash` | a service dies with a device request pending; the broker refuses replay and further delivery, quarantines the DMA pool and creates no key |
+| requester-crash | `test-keyring-requester-crash` | a service dies with a device request pending and the device stays silent; the request outlives its holder until the deadline, then the broker quarantines the DMA pool, refuses replay and further delivery and creates no key |
 | no-reset-ack | `test-keyring-no-reset-ack` | timeout reset receives no acknowledgement; the pool stays pinned and quarantined, repeated requests are refused and no entropy or key is delivered |
 
 Markers `KEYRING:MANIFEST:PASS`, `KEYRING:READY`, `KEYRING:CASE:<X>:PASS`,
@@ -226,10 +226,27 @@ the software backends beyond the constant-time implementation of the crates them
 The post-merge P1 findings on #52 reopened B01. In addition to the native cases,
 regressions must test old blobs after revocation, different domains, refused
 master switch while retaining existing keys, and RCT/APT across reseeds.
-Owner loss with an open RNG request stops the driver and shuts down the broker;
-the DMA pool stays in quarantine until reboot. Timeout checks the reset ACK
+Owner loss with an open RNG request stopped the driver until reboot; section 9
+replaces that rule. Timeout checks the reset ACK
 with a deadline; without a confirmed reset the pool stays pinned and the broker
 offline. Requester crash and missing reset ACK each have a dedicated native
 gate case. A timeout is a different case from the constant-byte fixture; the
 separate restart trial does not prove recovery of a
 stuck or physical device. Execution exclusively in the new evidence.
+
+## 9. Requests that outlive their holder (22 December 2026)
+
+One process that ended during its own request switched the random source off for
+every other process until the next start. The DMA pages belong to the broker and
+not to the process, so the device may finish such a request:
+
+- The request stays pending. Every new request gets "busy" until it ends.
+- When the device answers, the broker wipes the bytes. No process can redeem the
+  ticket, because the capability of its holder is gone.
+- When the device does not answer before the deadline of the request, the broker
+  stops the device and quarantines the pages, as before.
+
+The same rule applies when a live process closes its entropy capability during a
+request. The normal case proves this with a device that answers: the peer waits,
+cannot redeem the old ticket and then gets its own data. The requester-crash case
+proves the deadline with a silent device. A physical device was not tested.

@@ -7,7 +7,7 @@ ADR-049 point 2 only if the project owner accepts it in a new ADR.
 ## Problem (characterized, not hypothetical)
 
 ADR-049 point 2 stores "the highest started version" in the UEFI NV variable
-`NieuwOsMinVersion`. `boot/loader/src/signed.rs` `select()` calls
+`BaryonOsMinVersion`. `boot/loader/src/signed.rs` `select()` calls
 `raise_floor` as soon as the selected slot's hybrid signature, digest and ELF
 load succeed: before `BOOT:SIGNED:OK`, before ExitBootServices and before the
 kernel has run. A correctly signed release that then crashes leaves the floor at
@@ -52,7 +52,7 @@ previous version, not unlimited downgrade.
 
 ### Option A sketch
 
-- New NV+BS variable `NieuwOsPendingVersion` (version, attempt counter). The
+- New NV+BS variable `BaryonOsPendingVersion` (version, attempt counter). The
   loader, before ExitBootServices, sets it when it selects a version above the
   floor and increments the counter on each start of that version.
 - The kernel cannot write BS-only variables after ExitBootServices. The health

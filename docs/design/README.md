@@ -8,6 +8,8 @@ renderer). A design or simulation is never evidence of a working OS feature.
 
 | Document | Content | Status |
 |---|---|---|
+| [FUTURE-VISION-2026-2051.md](FUTURE-VISION-2026-2051.md) | Shared future vision: eleven patterns, three horizons, six principles with tests, and the shared rules of behaviour | Canonical text; proves no implementation |
+| [future-concepts.json](future-concepts.json) | Assessment of 97 future interaction concepts (A01 to J03) against the vision: result, reason, limit, design state and native state per concept, and six foundations that native work needs first | Assessment; no decision to build |
 | [AUDIT-2026-11-13.md](AUDIT-2026-11-13.md) | Phase A audit of the current native UI with QEMU screenshots | Done |
 | [BRAND.md](BRAND.md) | BaryonOS mark, variants, wordmark, how the mark informs the system | Wordmark v2 (Saira 600 at 125 % width), selected by a pre-registered AI review, not a human test (route (a) was not blind; see the [record](../verification/logotype-review-20261114/README.md)); the original raster wordmark stays the reference and reversible fallback, and v1 (Archivo) is in Git history; the project owner can redirect it |
 | [NAMING-AND-IA.md](NAMING-AND-IA.md) | Naming review, recommended names, IA, vocabulary, localisation, old → new mapping | Proposal P-NAMES-1, awaiting project-owner decision |
