@@ -11,10 +11,10 @@ presence does not make a language available in Baryon OS.
 | Item | State |
 |---|---|
 | English | Source, `en.json`; the first language of every built image |
-| Dutch | `nl.json`, 589 of 590 messages. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
+| Dutch | `nl.json`, 592 of 592 messages. It is in `labels.rs` and the user can choose it; the `locale-nl` feature only makes it the first language |
 | Language choice by the user | English and Dutch, in Settings under Time and language; see `docs/implementation/DESKTOP-SHELL.md` |
-| The other 22 official languages of the European Union | 441 or 442 of 590 messages each, without a rendering check; the comparison of file versions still shows English |
-| Checks so far | Those texts, and 441 Dutch ones, have status `ai-verified`; 96 of the 171 critical texts also went through a back-translation and a comparison. The 148 other Dutch texts are `machine-translated`; the critical ones among them show English. No text has been reviewed by a person |
+| The other 22 official languages of the European Union | 505 of 592 messages each; the 63 texts of the installer and 24 of Sheets are missing. No automatic check draws them. A unit test adds up letter widths at normal and double text size: in every language the short status texts fit a screen of 320 points and the save-conflict warning one of 400. On a screen of 320 points that warning is cut off in every language, in Dutch before the verb, and so are the Dutch names of two of its buttons. The warning about unconfirmed writes is longer in Bulgarian and Greek than the 96 bytes that the session menu holds |
+| Checks so far | Those texts, and 505 Dutch ones, have status `ai-verified`; 139 of the 174 critical texts also went through a back-translation and a comparison. The other 87 Dutch texts are `machine-translated`; the 35 critical ones among them show English. No text has been reviewed by a person |
 | Letters | English and Dutch fit the built-in atlas. The other languages are checked against the letter set they use: Bulgarian against `cyrillic`, Greek against `greek`, the rest against `latin` |
 
 Sign-in, recovery, installation and system errors must never depend on a

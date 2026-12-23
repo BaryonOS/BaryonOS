@@ -180,9 +180,10 @@ The change is an execution optimization, not a measured speed claim.
 
 ## Host and QEMU checks
 
-`host-quality` retains Rust tests, Clippy/fmt, SDK and target builds,
-Python/JavaScript tests, quantum experiments and the progress/clean-tree
-check. The additional existing runner, preflight, harness, artifact-binding
+`host-quality` retains the root Rust tests, Clippy/fmt, Python/JavaScript
+tests and the progress/clean-tree check. `host-components` runs beside it, on
+the same events and as strictly: the SDK workspace and the crates and
+experiments with their own lock file, including quantum. The additional existing runner, preflight, harness, artifact-binding
 and M6c host tests from PR #249 remain included. New configuration regression
 tests guard runner selection, restricted permissions, pinned Action SHAs,
 required gates and preservation of the combined component checks.

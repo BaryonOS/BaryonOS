@@ -1819,7 +1819,7 @@ python3() {
             self.assertIn(fact, evidence)
         restore, = [step for step in steps if step.get("id") == "host-build-cache"]
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
-        self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
+        self.assertTrue(restore["with"]["key"].startswith("host-rust-v5-"))
 
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
@@ -1839,7 +1839,7 @@ python3() {
         members = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["members"]
         tests = [line for workflow in self.workflows.values() for job in workflow["jobs"].values()
                  for step in job.get("steps", ()) for line in step.get("run", "").splitlines()
-                 if re.search(r"cargo .*\b(test|llvm-cov)\b", line)]
+                 if re.search(r"^\s*(?:\w+=\S+ )*cargo (?:\+\S+ )?(?:test|llvm-cov)\s", line)]
         named = set(re.findall(r"-p ([\w-]+)", "\n".join(tests)))
         catalogue = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))
         suites = {manifest for workflow in catalogue["workflow"] for job in workflow.get("job", ())
@@ -2228,21 +2228,24 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
     def test_host_build_cache_is_saved_only_by_a_successful_push_to_main(self):
         """#494 B2: PR and merge-queue saves are unreadable by other PRs and only evict main's entries."""
+        for job, prefix in (("host-quality", "host-rust-"), ("host-components", "host-components-")):
+            with self.subTest(job=job):
+                steps = self.workflows[".github/workflows/ci.yml"]["jobs"][job]["steps"]
+                self.assertFalse([step for step in steps if step.get("uses", "").startswith("actions/cache@")
+                                  and prefix in json.dumps(step)])
+                restore, = [step for step in steps if step.get("id") == "host-build-cache"]
+                self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+                self.assertNotIn("if", restore)
+                save, = [step for step in steps if step.get("uses", "").startswith("actions/cache/save@")]
+                self.assertEqual(save["if"], "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' "
+                                             "&& steps.host-build-cache.outputs.cache-hit != 'true' }}")
+                self.assertNotIn("always()", save["if"])
+                self.assertEqual(save["with"]["path"], restore["with"]["path"])
+                self.assertEqual(save["with"]["key"], "${{ steps.host-build-cache.outputs.cache-primary-key }}")
+                self.assertIn("${{ github.sha }}", restore["with"]["key"])
+                self.assertLess(max(index for index, step in enumerate(steps) if "run" in step
+                                    and "cargo" in step["run"]), steps.index(save))
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
-        self.assertFalse([step for step in steps if step.get("uses", "").startswith("actions/cache@")
-                          and "host-rust" in json.dumps(step)])
-        restore, = [step for step in steps if step.get("id") == "host-build-cache"]
-        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
-        self.assertNotIn("if", restore)
-        save, = [step for step in steps if step.get("uses", "").startswith("actions/cache/save@")]
-        self.assertEqual(save["if"], "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' "
-                                     "&& steps.host-build-cache.outputs.cache-hit != 'true' }}")
-        self.assertNotIn("always()", save["if"])
-        self.assertEqual(save["with"]["path"], restore["with"]["path"])
-        self.assertEqual(save["with"]["key"], "${{ steps.host-build-cache.outputs.cache-primary-key }}")
-        self.assertIn("${{ github.sha }}", restore["with"]["key"])
-        self.assertLess(max(index for index, step in enumerate(steps) if "run" in step
-                            and "cargo" in step["run"]), steps.index(save))
         diagnostics, = [step for step in steps if step.get("name") == "Cache diagnostics (not test evidence)"]
         self.assertEqual(diagnostics["if"], "${{ always() }}")
         self.assertEqual(diagnostics["env"]["HOST_BUILD_HIT"], "${{ steps.host-build-cache.outputs.cache-hit }}")
@@ -2260,8 +2263,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         for event in ("pull_request", "merge_group"):
             self.assertFalse({"paths", "paths-ignore", "branches", "branches-ignore"} & set(ci["on"][event]), event)
         self.assertFalse({"paths", "paths-ignore"} & set(ci["on"]["push"]))
-        self.assertNotIn("if", ci["jobs"]["host-quality"])
-        covering = [step for step in ci["jobs"]["host-quality"]["steps"] if step.get("name") in
+        jobs = [ci["jobs"][name] for name in ("host-quality", "host-components")]
+        for job in jobs:
+            self.assertFalse({"if", "needs", "continue-on-error"} & set(job))
+        covering = [step for job in jobs for step in job["steps"] if step.get("name") in
                     ("Root Rust host tests", "SDK tests and lint", "User allocator and RTC core")]
         self.assertEqual(len(covering), 3)
         for step in covering:
@@ -3472,8 +3477,6 @@ GATE_CONDITION = "${{ github.event_name == 'merge_group' || github.event_name ==
 GATE_RUNS = ("!cancelled() && (needs.merge-group-gate.result != 'success' "
              "|| needs.merge-group-gate.outputs.run != 'false')")
 GATE_ACTION = ".github/actions/merge-group-gate/action.yml"
-# Packaging runs beside the host checks and native legs (#494); it needs no output of either.
-PACKAGING_NEEDS = ["readonly-compile"]
 
 
 def below_gate_condition(needs):
@@ -3482,14 +3485,13 @@ def below_gate_condition(needs):
 
 
 def packaging_gate_problems(jobs):
-    """Packaging starts after the read-only gate: exact needs, no other job-level override.
+    """Packaging runs beside the read-only gate, the host checks and the native legs (#494).
 
-    Its one `if` names the success of each need: below the merge-group gate, implicit success()
-    would skip it whenever the gate is skipped, and anything else (always()) could package after
-    a failed gate."""
+    It uses no output of them, and all of them block the merge themselves. Its `needs` and `if`
+    are those of every other root below the merge-group gate, with no other override."""
     job = jobs["normal-and-package"]
-    problems = sorted(set(PACKAGING_NEEDS) ^ set(job.get("needs", [])))
-    if job.get("if") != below_gate_condition(PACKAGING_NEEDS):
+    problems = [] if job.get("needs") == GATE_JOB else [f"needs: {job.get('needs')}"]
+    if job.get("if") != "${{ " + GATE_RUNS + " }}":
         problems.append(f"job-level if: {job.get('if')}")
     return problems
 
@@ -3601,7 +3603,7 @@ class NativeWindowSessionLayoutTests(unittest.TestCase):
                                     "--bios-rom", "--vga-rom"}))
         self.assertIn("--timeout 2700", segment.replace("  ", " "))
         for required in ("test -c /dev/kvm", "test -r /dev/kvm", "test -w /dev/kvm",
-                         "qemu-system-x86_64 -accel help | grep -Fx kvm", "kvm-unavailable",
+                         "qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm", "kvm-unavailable",
                          "assert qemu_accel() == \"kvm\"", "non-KVM report"):
             self.assertIn(required, commands)
         report = [step for step in job["steps"] if step.get("name") == "Require a passing report bound to KVM"]
@@ -3910,16 +3912,16 @@ python3() {
                 else:
                     self.assertEqual((root / "resolve").read_text().splitlines(), paths)
 
-    def test_packaging_override_after_failed_gate_is_rejected(self):
-        """An `always()` job condition would package after a failed host or read-only gate."""
-        line = f"    if: {below_gate_condition(PACKAGING_NEEDS)}\n"
-        self.assertEqual(self.text.count(line), 1)
-        dropped = below_gate_condition(PACKAGING_NEEDS[:-1])
+    def test_packaging_condition_override_is_rejected(self):
+        """An `always()` job condition would package although the merge-group gate left the round out."""
+        head, start, body = self.text.partition("  normal-and-package:\n")
+        line = "    if: ${{ " + GATE_RUNS + " }}\n"
+        self.assertEqual(body.count(line), 1)
         for replacement, problem in (("    if: ${{ always() }}\n", "job-level if: ${{ always() }}"),
-                                     (f"    if: {dropped}\n", f"job-level if: {dropped}"),
+                                     ("    if: ${{ !cancelled() }}\n", "job-level if: ${{ !cancelled() }}"),
                                      ("", "job-level if: None")):
             with self.subTest(problem=problem):
-                jobs = yaml.load(self.text.replace(line, replacement), Loader=UniqueKeyLoader)["jobs"]
+                jobs = yaml.load(head + start + body.replace(line, replacement), Loader=UniqueKeyLoader)["jobs"]
                 self.assertEqual(packaging_gate_problems(jobs), [problem])
 
     def test_every_offline_job_fetches_through_the_one_shared_action(self):

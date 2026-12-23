@@ -227,22 +227,24 @@ fn default_source_fingerprints() {
     // #1634, #1635 (23 Dec 2026): of 72 states only the list at 640x480 and the
     // noncompact home changed: no second line that does not fit, and a panel
     // behind the heading.
+    // Shadow under the edge (23 Dec 2026): of 72 states only the open document
+    // menu changed, 173 pixels at 100% and 651 at 200%, at its round corners.
     let expected = match nieuw_os_graphics::text::labels::UI.language_tag {
         "en" => [
-            0xdf7004c6ae07ee4f,
-            0x5f9f7b0ac82bb911,
-            0x587cda7c4adba834,
-            0x5167c46bff0b16d1,
-            0x8b09c844ec47624f,
-            0xf772568b78c3da14,
+            0x18e8126e150342a3,
+            0xc9a979c0d2e33cf5,
+            0xab96a9a696855e00,
+            0x23c2ef8293a73ead,
+            0x9d2792c3940405e3,
+            0x93c99eb75fc54048,
         ],
         "nl" => [
-            0xdd1fa5ce988333f9,
-            0xffecd00402cfa839,
-            0xc73014e68052c9af,
-            0xa3e64e8474b1db48,
-            0x33fbeb6645d581be,
-            0x2512e4cf82719195,
+            0x0def112e6b1da8b1,
+            0x01523805b06a2655,
+            0xaa86387785f8f83f,
+            0x4a40dadf8fd677b8,
+            0xd8fcd40ad0d4576e,
+            0x361c3e7c15206025,
         ],
         tag => panic!("Missing default render fingerprints for {tag}"),
     };
