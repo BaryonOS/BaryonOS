@@ -385,6 +385,9 @@ fn run() -> ! {
         Idle::new(native::abi_info().unwrap_or_else(|_| fail(1))).unwrap_or_else(|_| fail(1));
     let words = core::array::from_fn(|i| support::word(i as u64 * 8));
     let boot = Bootstrap::decode(&words).unwrap_or_else(|_| fail(7));
+    support::open_language_file(|file| {
+        nieuw_os_graphics::text::labels::open_languages(file).is_ok()
+    });
     #[cfg(feature = "assist-broker")]
     if let Some(link) = boot.assist {
         check_assist(link, &boot);

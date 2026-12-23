@@ -18,6 +18,7 @@ pub mod session;
 pub mod text;
 pub mod undo;
 pub mod workspace;
+pub use nieuw_os_graphics::text::labels::open_languages;
 
 pub const TILE_WIDTH: u32 = 32;
 pub const TILE_HEIGHT: u32 = 8;

@@ -36,6 +36,7 @@ const STOP: u8 = 5;
 /// The word that says whether Files holds unsaved work, published after every step.
 const UNSAVED: u64 = 512;
 const CAPACITY: usize = 64 * 1024;
+#[repr(align(4096))]
 struct CallerBuffers(UnsafeCell<[[u8; CAPACITY]; 3]>);
 // SAFETY: Single application thread, acquired once in the nonreturning entry.
 // Kernel preemption switches private address spaces and never reenters Rust.
@@ -431,6 +432,7 @@ pub extern "C" fn materiaal_main() -> ! {
     let abi = native::abi_info().unwrap_or_else(|_| fail(1));
     let idle_mode = idle::Mode::from_abi(abi).unwrap_or_else(|| fail(1));
     let mut config = Bootstrap::read(support::word).unwrap_or_else(|| fail(2));
+    support::open_language_file(|file| nieuw_os_materiaal::open_languages(file).is_ok());
     // READY here is bootstrap/ELF readiness, not rendered UI or a saved file.
     send(config.registry_send, 1);
     let mut go = false;
