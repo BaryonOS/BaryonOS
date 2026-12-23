@@ -235,6 +235,10 @@ fn word_at(list: &str, index: usize) -> &str {
     list.split(' ').nth(index).unwrap_or("")
 }
 
+const NOTICE: usize = 96;
+// A warning that was cut off would not be recognised, and the user could not shut down.
+const _: () = assert!(UI.storage_unconfirmed.len() <= NOTICE);
+
 /// Fixed-capacity UTF-8 text whose cleared bytes are zeroized.
 struct TextBuf<const N: usize> {
     bytes: [u8; N],
@@ -376,7 +380,7 @@ pub struct Shell<B = UnavailableBroker, E = UnavailableEnrolment> {
     upper: bool,
     pressed_key: Option<Key>,
     repeat_at: Option<u64>,
-    notice: TextBuf<96>,
+    notice: TextBuf<NOTICE>,
     /// When the warning about lost changes became visible.
     warned: Option<u64>,
     quantum: Option<TextBuf<96>>,
@@ -792,7 +796,7 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
     fn set_settings_notice(&mut self, text: &str) {
         // The lockout countdown owns the notice while it runs, and the user must be able
         // to read that a change may be lost before the session stops.
-        if !self.countdown && !self.warning_set() {
+        if !self.countdown && self.notice.as_str() != UI.storage_unconfirmed {
             self.notice.set(text);
         }
     }
@@ -1354,12 +1358,8 @@ impl<B: AuthBroker, E: ProfileEnrolment> Shell<B, E> {
         self.open(Page::Session);
         self.notice.set(UI.app_stop_timeout);
     }
-    /// The notice cuts off a long translation.
-    fn warning_set(&self) -> bool {
-        self.notice.len > 0 && UI.storage_unconfirmed.starts_with(self.notice.as_str())
-    }
     fn warns(&self) -> bool {
-        self.page == Page::Session && self.warning_set()
+        self.page == Page::Session && self.notice.as_str() == UI.storage_unconfirmed
     }
     /// Everything that was drawn is on the screen. On a black screen the time to read the
     /// warning starts again.

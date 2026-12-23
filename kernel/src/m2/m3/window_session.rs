@@ -1646,7 +1646,11 @@ pub(super) fn poll(s: &mut State) {
         // A failed disk does not keep the machine on: the compositor told the user (word
         // 936), unless it failed after that. Every runner takes this record for a failure.
         let storage = m5::storage_state();
-        require(entropy_idle && storage != 0, b"BROKERS_NOT_IDLE");
+        if storage == 0 {
+            // A service wrote when the last app ended. The driver limits every request.
+            return;
+        }
+        require(entropy_idle, b"BROKERS_NOT_IDLE");
         if storage != 1 || submitted != completed {
             serial::write(b"WINDOW:FAIL:DISK_REQUEST\n");
         }

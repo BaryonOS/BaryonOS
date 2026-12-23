@@ -173,7 +173,7 @@ byte 936 of that compositor's private WINCOMP1 page:
 |---|---|---|
 | 0 | A disk request runs | Refused with the storage notice; the same request can succeed later |
 | 1 | The disk confirmed every write and flush, or there is no disk | Goes on |
-| 2 | A write or flush was not confirmed, or the disk failed, and no request runs | The first request shows that changes may be lost. The next one goes on when that warning was visible for a second |
+| 2 | A write or flush was not confirmed, or the disk failed, and the kernel waits for no request | The first request shows that changes may be lost. The next one goes on when that warning was visible for a second |
 
 A disk that is absent or failed runs no request, so it does not hold the session
 open. A failed read changes nothing on the disk and does not count here. Esc
