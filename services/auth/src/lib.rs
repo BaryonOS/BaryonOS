@@ -163,6 +163,9 @@ pub struct Service {
     account: Option<u64>,
     ticket: [u8; TICKET],
     unsealed: protector::Secret,
+    /// The TPM still checks a secret, also after a withdrawal: whether that account
+    /// was enrolled. One check at a time, so that every guess meets the delay.
+    checking: Option<bool>,
     /// The kernel's lock epoch in which the sign-in began.
     lock_epoch: u64,
     /// The end of `ticket` and `unsealed`; `None` when nothing is held.
@@ -191,6 +194,7 @@ impl Service {
             account: None,
             ticket: [0; TICKET],
             unsealed: Default::default(),
+            checking: None,
             lock_epoch: 0,
             expiry: None,
             pending: None,
@@ -298,7 +302,8 @@ impl Service {
         self.surface = surface;
     }
 
-    /// Verifier outcome; `None` when the request was abandoned meanwhile.
+    /// Verifier outcome; `None` when the request was abandoned meanwhile. Due for every
+    /// [`Step::Verify`], also when the check itself failed: `VERIFY` gets BUSY until then.
     /// `unsealed` is `U`, or `None` when the TPM refused. The caller drops its own
     /// copy, which wipes it. Success requires an account already enrolled when
     /// VERIFY began.
@@ -309,13 +314,17 @@ impl Service {
         unsealed: Option<&protector::Secret>,
         ticket: [u8; TICKET],
     ) -> Option<[u8; SIZE]> {
+        let enrolled = self.checking.take() == Some(true);
         let current = verification.0 == self.verification;
         let Some((op, id)) = current.then(|| self.finish(State::Verifying)).flatten() else {
-            // Withdrawn, also when the next attempt already runs. A wrong guess
-            // still counts, or a quick cancel after each guess would avoid the
-            // delay.
-            if unsealed.is_none() {
+            // Withdrawn. A wrong guess still counts, or a quick cancel after each
+            // guess would avoid the delay. A right one does not count, but waits as
+            // long as a wrong one.
+            if unsealed.is_none() || !enrolled {
                 self.fail(now);
+            } else {
+                let wait = delay_secs(self.failures.saturating_add(1)) * self.hz;
+                self.retry_at = self.retry_at.max(now.saturating_add(wait));
             }
             return None;
         };
@@ -391,6 +400,8 @@ impl Service {
         let status = match op {
             _ if !ok => UNAVAILABLE,
             LOCK | CANCEL => GRANTED,
+            // No failures are left, so another try cannot help.
+            _ if self.state == State::Unavailable => UNAVAILABLE,
             _ => LOCKED,
         };
         Some(self.reply(op, id, status, now, &[]))
@@ -466,6 +477,8 @@ impl Service {
                 if self.state != State::Locked {
                     self.fail(now);
                     INVALID
+                } else if self.checking.is_some() {
+                    BUSY
                 } else if now < self.retry_at {
                     // The secret is not examined.
                     THROTTLED
@@ -481,6 +494,7 @@ impl Service {
                         .iter()
                         .fold(Choice::from(0), |found, (id, _)| found | id.ct_eq(&account));
                     self.account = bool::from(enrolled).then_some(account);
+                    self.checking = Some(bool::from(enrolled));
                     self.lock_epoch = epoch;
                     self.state = State::Verifying;
                     self.pending = Some((op, id));

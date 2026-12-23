@@ -36,7 +36,8 @@ pub enum Event {
     State { epoch: u64, read: bool },
     /// Result of [`Step::Connect`].
     Connected(bool),
-    /// LOCK succeeded.
+    /// LOCK succeeded. Report it in the same turn, before the next message: a `Start`
+    /// that is read in between gets no answer.
     Locked,
     /// A process ended on its own.
     Ended(u64),
@@ -46,11 +47,13 @@ pub enum Event {
 pub enum Step {
     Wait,
     /// Stop application input, call LOCK, on -8 again on a later turn, and report
-    /// [`Event::Locked`].
+    /// [`Event::Locked`] in the turn in which it succeeds.
     Lock,
     /// Tell AUTH and the screen that the session is locked. It answers whatever
     /// AUTH still waits for. AUTH reads the lock epoch from the kernel then, and
     /// ignores the notice when its sign-in began in that epoch, so after this LOCK.
+    /// This, [`Step::Send`] and the notice of [`Step::Open`] go to AUTH in order: when
+    /// its queue is full, they wait and none overtakes another.
     Tell,
     /// Ask the kernel for a Key Service in this epoch.
     Start {
