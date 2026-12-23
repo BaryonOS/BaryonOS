@@ -1,0 +1,54 @@
+name: Tool versions
+
+# Weekly comparison of the tools that Dependabot does not see with their newest stable releases
+# (ADR-VERSION-POLICY-20261117). One issue shows what is behind; it closes itself when nothing is.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-versions
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare and update the issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TITLE: Tools behind the newest stable release
+        run: |
+          set -euo pipefail
+          code=0
+          python3 -B tools/tool_versions.py > table.md || code=$?
+          cat table.md | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -gt 1 ]; then exit "$code"; fi
+          number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --author app/github-actions --limit 100 \
+            --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -n 1)
+          if [ "$code" -eq 0 ]; then
+            if [ -n "$number" ]; then
+              gh issue close "$number" -R "$GITHUB_REPOSITORY" --comment "Every tool in the table is current or held with a reason."
+            fi
+            exit 0
+          fi
+          printf '\n%s\n' 'Update through a tested pull request, or record a reason and a review date in `HELD` of `tools/tool_versions.py`.' >> table.md
+          if [ -n "$number" ]; then
+            gh issue edit "$number" -R "$GITHUB_REPOSITORY" --body-file table.md
+          else
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --label maintenance --body-file table.md
+          fi

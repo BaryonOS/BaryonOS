@@ -45,7 +45,7 @@ Files:
 
 | Class | Meaning | Obligation |
 |---|---|---|
-| `core` | Always runs on its events (host-quality, qemu-smoke, merge-hold, CodeQL `analyze`). | Must be automatic and unconditional. Always selected. |
+| `core` | Always runs on its events (host-quality, host-components, qemu-smoke, merge-hold, CodeQL `analyze`). | Must be automatic and unconditional. Always selected. |
 | `rwa` | Required when affected. | Needs a workflow `obligation` citation and inputs (`cargo`, `inputs` or `input_sets`). Selected when an input changes; always selected in full mode. |
 | `advisory` | Informative automatic job. | Never required; never selected. |
 | `manual` | Runs only on dispatch or an opt-in label. | Never automatic; never selected. |
@@ -136,8 +136,8 @@ which `coverage` cannot see; it reports `escape-scope-mismatch` otherwise.
 rejects a workflow without it; the current convention is `owner = "ci-owner"`),
 `granularity`
 (`variant`, `job` or `workflow`), `events` (exact `on` keys), `obligation`
-(a list of `{ cite = "file:line", anchor = "<text on that line>" }`; `cite`
-may be a `file:first-last` range) and `trigger.<event>` for `pull_request`,
+(a list of `{ cite = "file", anchor = "<text on one line of it>" }`, without a
+line number: every edit above a cited line would change the catalogue) and `trigger.<event>` for `pull_request`,
 `push` and `merge_group` with verbatim `types`, `branches`, `paths` or
 `paths_ignore`. `paths_ignore` may name a macro instead: `"@metadata"` or, on
 `pull_request` only, `"@nonnative"`; the workflow YAML lists its literal
@@ -368,9 +368,8 @@ matrix, the unexpanded evidence name templates). It also checks:
   `push` or `merge_group` needs a condition such as
   `github.event_name == 'schedule'`, and a `workflow-run` job needs a
   `workflow_run` trigger (`activation-mismatch`);
-- obligation citations: the anchor must occur on the cited line or range;
-  within five lines it reports `citation-moved` with the new line, otherwise
-  `citation-anchor-missing` or `citation-missing`;
+- obligation citations: the anchor must occur on a line of the cited file,
+  otherwise it reports `citation-anchor-missing` or `citation-missing`;
 - that Cargo roots exist, and scans the git-tracked `.rs` files of closure
   crates for unregistered source escapes (untracked build output such as
   `target/` is ignored): literal and widened `#[path]`/`include*!` targets,
@@ -387,10 +386,9 @@ matrix, the unexpanded evidence name templates). It also checks:
 From phase 3, `host-quality` runs `validate` and `coverage --strict` on the
 checkout, so an invalid catalogue or any drift that can change a plan fails a
 required check (`strict_status`). Obligation citation drift
-(`citation-moved`, `citation-anchor-missing`, `citation-missing`) is reported
+(`citation-anchor-missing`, `citation-missing`) is reported
 in `status` and as a warning, but does not fail: citations document why a gate
-exists and never change a plan, and their lines move whenever an ADR is added
-at the top of docs/DECISIONS.md. The
+exists and never change a plan. The
 `ci-impact-shadow` job keeps its report-only copy and preserves
 `coverage.json`.
 

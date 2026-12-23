@@ -655,11 +655,9 @@
   "compare_none": {
    "text": "No differences in the text"
   },
-  "compare_one": {
-   "text": "difference"
-  },
-  "compare_more": {
-   "text": "differences"
+  "compare_count": {
+   "text": "Differences:",
+   "context": "Summary, followed by a number: \"Differences: 12\". The colon stays, so that the number needs no plural form."
   },
   "compare_unreadable": {
    "text": "The current file is not readable as text"
@@ -1972,6 +1970,21 @@
   "ins_refused_what": {
    "text": "The system did not allow writing to this drive.",
    "context": "Below the title Installing did not start",
+   "critical": true
+  },
+  "ins_gone": {
+   "text": "Installing cannot go on",
+   "context": "Title: the part of the system that installs has ended",
+   "critical": true
+  },
+  "ins_gone_what": {
+   "text": "The part of the system that installs has stopped.",
+   "context": "Below the title Installing cannot go on",
+   "critical": true
+  },
+  "ins_none_written": {
+   "text": "Nothing was written to a drive.",
+   "context": "No drive has to be chosen yet",
    "critical": true
   },
   "ins_silent": {

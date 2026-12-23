@@ -574,6 +574,24 @@ fn a_new_display_stays_locked_until_init_opens_the_session() {
     assert!(!shell.release());
     assert_eq!(shell.page(), Page::Lock);
 
+    // The question of Files that kept the computer on is in front then too.
+    let (mut scene, mut damage) = fresh();
+    scene.minimize(0, &mut damage).unwrap();
+    scene.select(1).unwrap();
+    scene.shell.hold();
+    assert!(scene
+        .stop_refused(
+            true,
+            &mut damage,
+            [&mut None, &mut None],
+            &mut [],
+            &mut nieuw_os_window_session::clipboard::Broker::new(),
+        )
+        .unwrap());
+    assert!(scene.release());
+    assert_eq!((scene.shell.page(), scene.focused), (Page::Desktop, 0));
+    assert!(scene.focused_visible());
+
     // An app that ended before leaves Search and not an empty desktop.
     let (mut scene, mut damage) = fresh();
     scene.shell.hold();

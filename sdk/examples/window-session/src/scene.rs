@@ -1871,6 +1871,12 @@ impl Scene {
         if !self.shell.finish_unlock() {
             return false;
         }
+        self.uncovered();
+        true
+    }
+
+    /// The desktop shows for the first time after a lock.
+    fn uncovered(&mut self) {
         // A clean exit under the lock could not open Search at close time.
         // Leave minimized peers hidden and preserve the retired-app fallback.
         if self.shell.closed[self.focused] {
@@ -1883,14 +1889,12 @@ impl Scene {
             self.shell.open(crate::shell::Page::Desktop);
             let _ = self.select(0);
         }
-        true
     }
     /// As `Shell::release`, with the same way to Search as `finish_unlock`.
     pub fn release(&mut self) -> bool {
         let released = self.shell.release();
-        let desktop = self.shell.page() == crate::shell::Page::Desktop;
-        if released && desktop && self.shell.closed[self.focused] {
-            self.shell.open(crate::shell::Page::Search);
+        if released && self.shell.page() == crate::shell::Page::Desktop {
+            self.uncovered();
         }
         released
     }
@@ -2116,6 +2120,10 @@ impl Scene {
         let Some(event) = event else {
             return Ok(AckDecision::Ignored);
         };
+        if let Event::Mouse { input, x, y } = event {
+            let press = input.buttons.bits() & input.changed.bits() != 0;
+            self.shell.pointed(x, y, press);
+        }
         let activity = match event {
             Event::Key(key) if key.action == KeyAction::Press => {
                 self.revoked_keys &= !(1u128 << key.key as u8);
@@ -2307,7 +2315,7 @@ impl Scene {
     pub fn prepare_session_stop(&mut self, storage_ready: u64) -> Result<bool, Invalid> {
         use crate::shell::Page;
         // No volume service runs and no app has anything to lose. The page offers
-        // a restart only when the work is over or its service is silent.
+        // a restart only when no work goes on or its service is silent.
         if self.shell.page() == Page::Installer {
             return Ok(true);
         }

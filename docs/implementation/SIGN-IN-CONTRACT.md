@@ -219,8 +219,10 @@ the device.
 3. The screen sends the typed copy. The service compares it. A difference is
    answered with the number of the first group, 1 to 8, that differs or is
    incomplete; the screen marks that group and the person corrects it, as often
-   as needed. After a match the service makes the records, unlocks once with
-   them, erases the password, stores the records and answers with the account.
+   as needed. That is acceptable only here, because the person just saw the key:
+   no answer about a password or a later recovery tells where the difference is.
+   After a match the service makes the records, unlocks once with them, erases
+   the password, stores the records and answers with the account.
 4. Until the records are stored the account does not exist. Leaving the page, a
    lock, a restart of the screen or of the service, or 10 minutes without a
    match erases the name, the password and the recovery key.
@@ -234,8 +236,8 @@ In the shell, `ProfileEnrolment` has `begin` with the name and the password,
 screen keeps drawing while the service works. The answer goes to
 `Shell::enrolment_reply` as `EnrolReply`: the key text, the account, or an
 `EnrolFailure`, which is `Unavailable`, `Rejected` or the number of a group.
-The adapter drops an answer that belongs to a request from before the last
-`abandon`. The screen waits 60 seconds for an answer and 10 minutes for a
+The adapter gives each `begin` and `confirm` a number and drops an answer with an
+older number; `abandon` ends everything before it. The screen waits 60 seconds for an answer and 10 minutes for a
 matching copy; a wrong copy does not lengthen those 10 minutes. Builder reviews
 the signatures as the owner of the interface and adds the two AUTH1 messages,
 which do not exist: AUTH1 has one enrolment message today, without a recovery
@@ -248,6 +250,9 @@ goes to `Shell::accounts_reply` and has three outcomes: the accounts, none, or
 not read, which includes a service that is not ready or silent for 30 seconds.
 With the accounts comes a wait that is still running, so that a replaced screen
 shows it without an attempt. The screen shows at most three accounts.
+The adapter drops an answer to a list from before a lock. While the screen waits
+for `SESSION_OPEN`, it shows the pages of first use only when the list was read
+and has no account.
 `AuthBroker::lock` tells the service that the person locked the screen or left a
 request. A broker without a list answers `Unavailable`, and its `lock` does
 nothing. No call returns or keeps a password. Only the first reply of first use

@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "f6d997d81d36ea3ff9ba78b89cde6cbf2839424c",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/complete-translations",
+  "task": "Translate the interface texts outside the installer into every official language of the European Union and check their width on a narrow screen",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. All 505 interface texts outside the installer now have a current translation in Dutch and the 22 other official languages of the European Union, each assessed by a language model other than the author of its final wording. The 139 critical texts also went through a back-translation and a comparison, so Dutch no longer falls back to English for sign-in, save conflicts and the warning about unconfirmed writes. No text was reviewed by a person. The number of differences between two versions is shown with one text that needs no plural form. A new unit test derives the short status texts from render.rs and adds up their letter widths at normal and double text size in every language; it measures letter widths, not a rendered screen. The 60 texts of the installer follow in a later change. No build reads the 22 other languages yet. No criterion or acceptance requirement changes."
+}
