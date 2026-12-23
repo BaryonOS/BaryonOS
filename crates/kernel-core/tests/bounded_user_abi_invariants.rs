@@ -8,8 +8,8 @@
 //! not formal verification and not a human audit. The kernel page-table lookup
 //! closures, the physical copy itself and TLB/SMP races are out of scope.
 use kernel_core::user::{
-    copy_plan, parse, return_flags, sector_input_plan, valid_return_layout, CopyPlan, Image,
-    PageAccess, MAX_SEGMENTS,
+    block_plan, copy_plan, parse, return_flags, sector_input_plan, valid_return_layout, CopyPlan,
+    Image, PageAccess, MAX_SEGMENTS,
 };
 use kernel_core::{Error, PAGE, USER_QUOTA};
 use std::collections::BTreeMap;
@@ -378,6 +378,46 @@ fn sector_input_plan_is_exactly_512_input_bytes() {
     }
 }
 const CASES_SECTOR: usize = 90_288;
+
+#[test]
+fn block_plan_is_one_to_eight_whole_sectors() {
+    let mut accepted = 0;
+    for length in [512, 1024, 3584, 4096] {
+        for pointer in pointer_edges(length) {
+            for model in MODELS {
+                for output in [false, true] {
+                    let label = format!("block {pointer:#x} {length} {output} {model:?}");
+                    let cause = check_plan(&label, pointer, length, PAGE, output, model, |l| {
+                        block_plan(pointer, length, PID, output, l)
+                    });
+                    accepted += usize::from(cause == Cause::Accepted);
+                }
+            }
+        }
+    }
+    assert!(accepted > 0);
+    // A length of 0, of part of a sector or of more than 8 sectors reaches no page.
+    for length in [
+        0,
+        1,
+        320,
+        511,
+        513,
+        4095,
+        4097,
+        4608,
+        u64::MAX,
+        u64::MAX - 511,
+    ] {
+        assert!(
+            block_plan(0x4001_3000, length, PID, false, |_| -> Option<PageAccess> {
+                panic!("looked up a page")
+            })
+            .is_err(),
+            "{length}"
+        );
+    }
+}
 
 // ---------------------------------------------------------------- user ELF
 

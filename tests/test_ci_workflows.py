@@ -125,6 +125,9 @@ NONNATIVE_WORKFLOWS = {
     "native-hw-inventory", "native-power", "native-rtc", "native-smp", "native-system",
     "native-window-session", "net-broker-quality", "process-management", "signed-updates",
 }
+# nas-core stays out: `cargo fmt --all` there also reads desktop crates.
+DESKTOP_SKIPPING_WORKFLOWS = NONNATIVE_WORKFLOWS - {
+    "nas-core", "native-display-input", "native-window-session", "signed-updates"} | {"native-xhci"}
 
 
 def github_path_filter_matches(pattern, path):
@@ -2425,13 +2428,17 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
         #494 phase 5 C2 (N12): a pull_request filter is METADATA or, for exactly the
         backstopped native workflows, NONNATIVE; a push filter is always METADATA."""
-        filtered, nonnative = 0, set()
+        filtered, nonnative, skipping = 0, set(), set()
+        desktop = tomllib.loads((ROOT / ".github/ci-impact.toml").read_text(encoding="utf-8"))["policy"]["unrelated"]["desktop"]
         for path, workflow in self.workflows.items():
             for event in ("pull_request", "push"):
                 trigger = workflow["on"].get(event)
                 if isinstance(trigger, dict) and "paths-ignore" in trigger:
                     filtered += 1
                     with self.subTest(path=path, event=event):
+                        if event == "pull_request" and trigger["paths-ignore"][-len(desktop):] == desktop:
+                            skipping.add(Path(path).stem)
+                            trigger = {"paths-ignore": trigger["paths-ignore"][:-len(desktop)]}
                         if event == "pull_request" and trigger["paths-ignore"] == NONNATIVE_PATHS_IGNORE:
                             nonnative.add(Path(path).stem)
                             push = workflow["on"]["push"]
@@ -2441,6 +2448,18 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                             self.assertEqual(trigger["paths-ignore"], METADATA_PATHS_IGNORE)
         self.assertGreater(filtered, 0)
         self.assertEqual(nonnative, NONNATIVE_WORKFLOWS)
+
+        # A job of a workflow that skips the desktop checks its own build output for it
+        # (ADR-CI-PR-SELECTION-20261223); only jobs that build nothing are left out.
+        self.assertEqual(skipping, DESKTOP_SKIPPING_WORKFLOWS)
+        for stem in sorted(skipping):
+            for job_id, job in self.workflows[f".github/workflows/{stem}.yml"]["jobs"].items():
+                with self.subTest(workflow=stem, job=job_id):
+                    steps = yaml.safe_dump(job["steps"])
+                    self.assertTrue("./.github/actions/preserve-evidence" in steps
+                                    or "tools/ci_impact.py built" in steps
+                                    or (stem, job_id) == ("native-smp", "artifact-download-contract")
+                                    or job_id == "merge-group-gate")
 
         # Every native workflow keeps a metadata-only filter, except the three documented
         # allowlists (#494 C1, #1262; their coverage of the native input set is pinned in
@@ -2459,7 +2478,9 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
                         backstopped.add(Path(entry["path"]).stem)
                         self.assertEqual(push, {"branches": ["main"], "paths-ignore": METADATA_PATHS_IGNORE})
                 else:
-                    self.assertIn(trigger["paths-ignore"], (METADATA_PATHS_IGNORE, NONNATIVE_PATHS_IGNORE))
+                    skipped = desktop if Path(entry["path"]).stem in skipping else []
+                    self.assertIn(trigger["paths-ignore"],
+                                  (METADATA_PATHS_IGNORE + skipped, NONNATIVE_PATHS_IGNORE + skipped))
         self.assertEqual(allowlists, {"reproducibility", "storage-resilience", "volume-acceptance"})
         self.assertEqual(backstopped, {"reproducibility", "volume-acceptance"})
 
@@ -3983,7 +4004,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         cls.kernel = b"host-only kernel fixture; never executed"
         cls.loader = b"host-only loader fixture; never executed"
         cls.boot = hw_inventory_image.product_image(cls.kernel, cls.loader)
-        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.GRAPHICS_FILES
+        cls.members = pack.PACKAGE_FILES + pack.LEGAL_NOTICES + pack.graphics_files("native-window-session-net")
         cls.empty = volume_disk.empty_image_bytes(volume_disk.scope_for("native-window-session-net"))
 
     def setUp(self):
@@ -4014,7 +4035,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             "source_fingerprint_version": 3, "source_sha256": self.source_sha,
             "kernel_feature": "native-window-session-net", "loader_feature": "desktop-mode",
             "firmware": {"ovmf_package_version": "test-version"},
-            "session": {"width": 1280, "height": 720, "initial_processes": 9, "app_count": 2},
+            "session": {"width": 1280, "height": 720, "initial_processes": 12, "app_count": 5,
+                        "classification": "public-workspace-research", "authentication_integrated": False},
             "qemu": {"acceptance_acceleration": "tcg,thread=single", "required_rng_backend": "rng-builtin",
                      "machine": "pc-q35-8.2", "minimum_version": "10.2.1"},
             "files": {name: {"sha256": hashlib.sha256(data).hexdigest(), "size_bytes": len(data)}
@@ -4066,11 +4088,11 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(command[:4], [sys.executable, "-B", "-u", "tools/run_materiaal_cold.py"])
         self.assertTrue(options["check"])
         self.assertNotIn("shell", options)
-        self.assertEqual(options["timeout"], 210)
+        self.assertEqual(options["timeout"], 390)
         values = dict(zip(command[4::2], command[5::2]))
         self.assertEqual(set(values), {"--build-dir", "--product-bundle", "--expected-source",
                                      "--manifest-sha256", "--kernel-sha256", "--loader-sha256", "--timeout"})
-        self.assertEqual(values["--timeout"], "180")
+        self.assertEqual(values["--timeout"], "360")
         bundle = Path(values["--product-bundle"])
         self.assertEqual(bundle.parent, self.build)
         self.assertEqual(stat.S_IMODE(bundle.stat().st_mode), 0o700)
@@ -4113,7 +4135,7 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertFalse(Path(arguments["--product-bundle"]).exists(), "private extraction must be cleaned")
         pins = json.loads((self.evidence / "product-cold-pins.json").read_text())
         self.assertEqual(pins["package_sha256"], hashlib.sha256(self.archive.read_bytes()).hexdigest())
-        self.assertEqual(pins["app_count"], 2)
+        self.assertEqual(pins["app_count"], 5)
         path = self.private / "bundle-sbom.cdx.json"
         self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         self.assertFalse(list(self.evidence.glob("*.cdx.json")))
@@ -4167,8 +4189,8 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
         self.assertEqual(self.step["if"], "${{ success() && matrix.scale == 1 }}")
         self.assertNotIn("continue-on-error", self.step)
         self.assertNotIn("${{", self.step["run"])
-        self.assertEqual(self.step["timeout-minutes"], "5")
-        self.assertEqual(self.job["timeout-minutes"], "75")
+        self.assertEqual(self.step["timeout-minutes"], "8")
+        self.assertEqual(self.job["timeout-minutes"], "80")
         for scale, other in ((1, 2), (2, 1)):  # each leg runs its own steps only
             timed_steps = sum(int(step.get("timeout-minutes", 0)) for step in steps
                               if step.get("if") != "${{ success() && matrix.scale == %d }}" % other)
@@ -4237,10 +4259,10 @@ class NativeProductColdWorkflowTests(unittest.TestCase):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 
-    def test_cold_ui_contract_rejects_a_three_app_product_before_execution(self):
-        self.manifest["session"]["app_count"] = 3
+    def test_cold_ui_contract_rejects_a_product_without_all_apps_before_execution(self):
+        self.manifest["session"].update(app_count=2, initial_processes=9)  # a bundle from before the five apps
         self.write_inputs()
-        with self.assertRaisesRegex(ValueError, "two-app session contract"):
+        with self.assertRaisesRegex(ValueError, "five-app session contract"):
             self.run_driver()
         self.assertEqual(self.child_calls, [])
 

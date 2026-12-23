@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run_session_stop as stop  # noqa: E402
 
-CLEAN = b"WINDOW:CLEANUP:PASS\nPOWER:S5:WRITE\n"
+CLEAN = b"SYSTEM:LOCK:LOCKED\nWINDOW:CLEANUP:PASS\nPOWER:S5:WRITE\n"
 REFUSED = b"WINDOW:FAIL:DISK_REQUEST\n" + CLEAN
 
 
@@ -16,7 +16,10 @@ class SessionStopTest(unittest.TestCase):
         self.assertIsNone(stop.evaluate("write-fail", REFUSED, 0, 2))
         for case, log, raw_exit, requests in (
                 ("no-disk", REFUSED, 0, 1), ("no-disk", CLEAN, None, 9), ("no-disk", CLEAN, 33, 1),
-                ("no-disk", b"WINDOW:CLEANUP:PASS\n", 0, 1), ("no-disk", b"WINDOW:FAIL:BROKERS_NOT_IDLE\n", 0, 1),
+                ("no-disk", CLEAN.split(b"\n", 1)[1], 0, 1), ("no-disk", CLEAN + CLEAN[:19], 0, 1),
+                ("no-disk", b"WINDOW:CLEANUP:PASS\nSYSTEM:LOCK:LOCKED\nPOWER:S5:WRITE\n", 0, 1),
+                ("no-disk", b"WINDOW:CLEANUP:PASS\nPOWER:S5:WRITE\nSYSTEM:LOCK:LOCKED\n", 0, 1),
+                ("no-disk", b"SYSTEM:LOCK:LOCKED\nWINDOW:CLEANUP:PASS\n", 0, 1), ("no-disk", b"WINDOW:FAIL:BROKERS_NOT_IDLE\n", 0, 1),
                 ("no-disk", CLEAN, 0, 2), ("write-fail", CLEAN, 0, 2), ("write-fail", REFUSED, 0, 1)):
             with self.subTest(case=case, log=log, raw_exit=raw_exit, requests=requests):
                 self.assertIsNotNone(stop.evaluate(case, log, raw_exit, requests))

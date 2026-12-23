@@ -357,7 +357,7 @@ deliver a reply to an app, so an app that does not read its replies cannot hold
 up the other clients.
 
 `kernel/src/m2/m3/window_documents.rs` fills these words in every image with
-document apps (`native-window-session-apps` and the profiles on top of it):
+document apps (`native-window-session-net` and the profiles on top of it):
 
 | Page | Words | Meaning |
 |---|---|---|
@@ -378,9 +378,15 @@ the four private audio endpoints only (H03-T3b, 27 November 2026,
 docs/DECISIONS.md); using it here needs a new decision.
 
 The service owns three endpoints in such an image: for Files, for init with the
-apps, and for the settings. A process may own four, so there is room for one
-more: the project domain, or the answers of the Key Service
-(`native-window-session-keystate`). Both together do not fit.
+apps, and for the settings. The project domain is a fourth and the answers of
+the Key Service (`native-window-session-keystate`) would be a fifth, but those two
+do not run in one image yet; a process may own six ([ADR-ENDPOINT-SHARE-20261223](../decisions/ADR-ENDPOINT-SHARE-20261223.md)).
+
+With the project service, init stores the sealed key state on this same link
+(words 608, 616, 624 and 664). It numbers those requests from 1 and the ones for
+apps from 2^32, so that a late answer to one kind never passes for an answer to
+the other. The link stays open for the whole session; only the key management
+link (632, 640) closes once the key state is settled.
 
 Init ends the right of an app when it sees that the app has ended, also of an
 app that never reported ready or does not answer, and closes the volume before

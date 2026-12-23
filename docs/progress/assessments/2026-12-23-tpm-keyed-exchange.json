@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "4055afcec4bb5ac7f2373c1a92736946263525c3",
+  "assessment_basis": "parent_commit",
+  "branch": "builder/tpm-exchange",
+  "task": "TPM exchange in which the principal authorizes each command",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The TPM driver can run its nine fixed operations with a session that is salted to the endorsement key: the principal signs each command and encrypts each secret, and the kernel holds no authValue. All nine ran against a software TPM, also with changed, replayed and foreign answers. The gate of the sign-in now counts the shutdown commands after the last right secret. No kernel profile and no product code uses the exchange yet, and no physical TPM was tried. No criterion or acceptance requirement changes."
+}
