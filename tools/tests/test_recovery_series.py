@@ -64,7 +64,7 @@ class Desktop(series.Screen):
 
     def until(self, done, pause: float) -> None:
         for line in () if done() else (b"RECOVERY:T0:4", b"WINDOW:PRESENTATION_RETIRED:1",
-                                       b"WINDOW:RESTART_GENERATION:2", b"WINDOW:INITMASK:31"):
+                                       b"WINDOW:RESTART_GENERATION:2", b"WINDOW:INITMASK:255"):
             self.points.line(line + b"\n", 1)
 
     def capture(self) -> bytes:
@@ -97,9 +97,9 @@ class RecoverySeries(unittest.TestCase):
 
     def test_the_display_needs_the_screen(self):
         found = series.Points("display")
-        for now, line in enumerate((b"WINDOW:INITMASK:31", b"RECOVERY:T0:4", b"WINDOW:FAULT_SLOT:4",
+        for now, line in enumerate((b"WINDOW:INITMASK:255", b"RECOVERY:T0:4", b"WINDOW:FAULT_SLOT:4",
                                     b"WINDOW:PRESENTATION_RETIRED:1", b"WINDOW:RESTART_GENERATION:2",
-                                    b"NET:STATUS:NIC:1", b"WINDOW:INITMASK:31", b"NET:STATUS:LEASES:1"), 1):
+                                    b"NET:STATUS:NIC:1", b"WINDOW:INITMASK:255", b"NET:STATUS:LEASES:1"), 1):
             found.line(line + b"\n", now)
         # T3 is the ready report of the replacement, not the line that says it was built.
         self.assertEqual((found.ready, found.outcome, found.times), (True, None, {"T0": 2, "T1": 3, "T2": 4, "T3": 7}))
@@ -108,10 +108,10 @@ class RecoverySeries(unittest.TestCase):
     def test_a_second_display_replacement_starts_its_ready_time_again(self):
         found = series.Points("display")
         for now, line in enumerate((b"RECOVERY:T0:4", b"WINDOW:PRESENTATION_RETIRED:1", b"WINDOW:RESTART_GENERATION:2",
-                                    b"WINDOW:INITMASK:31", b"WINDOW:RESTART_GENERATION:3"), 1):
+                                    b"WINDOW:INITMASK:255", b"WINDOW:RESTART_GENERATION:3"), 1):
             found.line(line + b"\n", now)
         self.assertEqual((found.replacements, found.times), (2, {"T0": 1, "T2": 2}))
-        found.line(b"WINDOW:INITMASK:31\n", 9)
+        found.line(b"WINDOW:INITMASK:255\n", 9)
         self.assertEqual(found.times["T3"], 9)
 
     def test_the_menu_counts_only_when_it_is_complete(self):
@@ -143,7 +143,7 @@ class RecoverySeries(unittest.TestCase):
             self.assertEqual((found.outcome, found.cause), ("stopped" if cause else None, cause))
         with mock.patch.object(series, "QUIET_S", 0.2):
             for line, expected in (("", ("stopped", "no-load")), ("RECOVERY:T0:7", ("undisturbed", None))):
-                found = start("system", f"import time; print('WINDOW:INITMASK:31\\n{line}', flush=True); time.sleep(30)",
+                found = start("system", f"import time; print('WINDOW:INITMASK:255\\n{line}', flush=True); time.sleep(30)",
                               load="processor")
                 self.assertEqual((found["outcome"], found["cause"]), expected)
 
@@ -216,7 +216,7 @@ class RecoverySeries(unittest.TestCase):
         self.assertGreater(left[0], series.START_S + series.RECOVERY_S)
 
     def test_a_report_before_the_ready_line_fails_a_quiet_run(self):
-        script = "import time; print('WINDOW:FAULT_SLOT:2\\nWINDOW:INITMASK:31', flush=True); time.sleep(30)"
+        script = "import time; print('WINDOW:FAULT_SLOT:2\\nWINDOW:INITMASK:255', flush=True); time.sleep(30)"
         with mock.patch.object(series, "QUIET_S", 0.2):
             found = start("system", script)
         self.assertEqual((found["outcome"], found["cause"], found["times"]), ("stopped", "early-report", {}))
@@ -266,7 +266,7 @@ class RecoverySeries(unittest.TestCase):
         for line, times in ((b"NET:STATUS:NIC:1", {"T0": 1}), (b"SERVICE:SILENT:2", {"T0": 1, "T1": 2}),
                             (b"SERVICE:RESTART_SLOT:8", {"T0": 1, "T1": 2}), (b"SERVICE:SILENT:9", {"T0": 1})):
             found = series.Points("system", {9})
-            found.line(b"WINDOW:INITMASK:31\n", 1)
+            found.line(b"WINDOW:INITMASK:255\n", 1)
             found.line(line + b"\n", 2)
             self.assertEqual(found.times, times)
 

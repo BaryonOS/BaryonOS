@@ -131,7 +131,7 @@ try {
     if (-not $rejected) { throw "False authentication claim was accepted." }
     $passed++
     $manifest.session.authentication_integrated = $false
-    $manifest.kernel_feature = "native-window-session-apps"
+    $manifest.kernel_feature = "native-window-session-net"
     $manifest.loader_feature = "desktop-product"
     $manifest.session.initial_processes = 12
     $manifest.session.app_count = 5
@@ -165,11 +165,11 @@ try {
         if (-not $rejected) { throw "Unsupported window profile was accepted." }
         $passed++
     }
-    foreach ($profile in @("native-system-materiaal", "native-window-session", "native-window-session-apps")) {
+    foreach ($profile in @("native-system-materiaal", "native-window-session", "native-window-session-net")) {
         $manifest.kernel_feature = $profile
-        $manifest.loader_feature = if ($profile -eq "native-window-session-apps") { "desktop-product" } else { "desktop-mode" }
+        $manifest.loader_feature = if ($profile -eq "native-window-session-net") { "desktop-product" } else { "desktop-mode" }
         $notices = $notoNotices
-        if ($profile -eq "native-window-session-apps") {
+        if ($profile -eq "native-window-session-net") {
             $manifest.session.initial_processes = 12
             $manifest.session.app_count = 5
             $notices += $codecNotice
