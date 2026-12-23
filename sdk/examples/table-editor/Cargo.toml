@@ -31,6 +31,7 @@ nieuw-os-heap-allocator = { path = "../../heap-allocator", optional = true }
 
 [dev-dependencies]
 capability-core = { path = "../../../crates/capability-core" }
+nieuw-os-heap-allocator = { path = "../../heap-allocator" }
 nieuw-os-sdk-runtime = { path = "../../runtime" }
 
 [[bin]]

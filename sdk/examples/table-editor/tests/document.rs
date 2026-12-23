@@ -7,6 +7,7 @@ use nieuw_os_graphics::text::{
     labels::{DUTCH, ENGLISH},
     Font, Size, Weight,
 };
+use nieuw_os_heap_allocator::UserAllocator;
 use nieuw_os_sdk_runtime::{
     Error as RuntimeError, Handle, Outgoing, ReceiveEndpoint, Received, SendEndpoint,
 };
@@ -16,7 +17,13 @@ use nieuw_os_table_editor::{
     editor::Editor,
     render::Frame,
 };
-use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    mem::MaybeUninit,
+    rc::Rc,
+};
 use ui_core::{KeyAction, KeyboardEvent, KeyboardModifiers, PhysicalKey};
 use volume_core::{
     client::{Client, Transport as CoreTransport},
@@ -29,6 +36,57 @@ const EPOCH: u64 = 17;
 const SERVICE: u64 = 2;
 const APP: usize = 0;
 const FILE: u64 = 1;
+
+/// Where the present thread gets its memory.
+#[derive(Clone, Copy)]
+enum Heap {
+    Host,
+    /// The allocator and the arena of the native app.
+    Native,
+    /// The host, for this many allocations. The next ones fail.
+    Limited(usize),
+}
+thread_local! {
+    static HEAP: Cell<Heap> = const { Cell::new(Heap::Host) };
+}
+const ARENA_BYTES: usize = 1024 * 1024;
+static mut ARENA: [MaybeUninit<u8>; ARENA_BYTES] = [MaybeUninit::uninit(); ARENA_BYTES];
+static NATIVE: UserAllocator = UserAllocator::new();
+struct Switch;
+#[global_allocator]
+static SWITCH: Switch = Switch;
+// SAFETY: a block comes from `NATIVE` or `System` and returns to the same one:
+// only blocks of `NATIVE` are inside the arena.
+unsafe impl GlobalAlloc for Switch {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        match HEAP.get() {
+            // SAFETY: the caller keeps the contract of `alloc`.
+            Heap::Native => return unsafe { NATIVE.alloc(layout) },
+            Heap::Limited(0) => return core::ptr::null_mut(),
+            Heap::Limited(left) => HEAP.set(Heap::Limited(left - 1)),
+            Heap::Host => {}
+        }
+        // SAFETY: the caller keeps the contract of `alloc`.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
+        let arena = (&raw const ARENA).addr();
+        if (arena..arena + ARENA_BYTES).contains(&block.addr()) {
+            // SAFETY: the caller keeps the contract of `dealloc`.
+            unsafe { NATIVE.dealloc(block, layout) }
+        } else {
+            // SAFETY: the caller keeps the contract of `dealloc`.
+            unsafe { System.dealloc(block, layout) }
+        }
+    }
+}
+/// Run `work` with memory from `heap`. Limits that were used up stay so.
+fn with<T>(heap: Heap, work: impl FnOnce() -> T) -> T {
+    let before = HEAP.replace(heap);
+    let result = work();
+    HEAP.set(before);
+    result
+}
 
 struct Memory(Vec<[u8; SECTOR]>);
 impl Disk for Memory {
@@ -108,6 +166,23 @@ impl Host {
         let reply = self.service.handle_bound(0, app, &stat, &mut self.disk);
         wire::header(&reply).status == 0
     }
+    /// A message from the app.
+    fn request(&mut self, message: &Outgoing) {
+        let message = Message::decode(message.as_bytes()).unwrap();
+        let body: [u8; wire::SIZE] = message.data[..wire::SIZE].try_into().unwrap();
+        let commit = wire::header(&body).operation == wire::COMMIT;
+        self.sent.push(wire::header(&body).operation);
+        if commit && self.lose == Lose::CommitRequest {
+            return;
+        }
+        let app = Binding::Object(APP);
+        let reply = self
+            .service
+            .handle_for_bound(0, 1, app, &body, &mut self.disk);
+        if !(commit && self.lose == Lose::CommitReply) {
+            self.replies.push_back(reply);
+        }
+    }
     fn sent(&self, operation: u16) -> usize {
         self.sent.iter().filter(|sent| **sent == operation).count()
     }
@@ -116,21 +191,7 @@ impl Host {
 struct Port(Rc<RefCell<Host>>);
 impl Transport for Port {
     fn send(&mut self, _: SendEndpoint, message: &Outgoing) -> Result<(), RuntimeError> {
-        let message = Message::decode(message.as_bytes()).unwrap();
-        let body: [u8; wire::SIZE] = message.data[..wire::SIZE].try_into().unwrap();
-        let host = &mut *self.0.borrow_mut();
-        let commit = wire::header(&body).operation == wire::COMMIT;
-        host.sent.push(wire::header(&body).operation);
-        if commit && host.lose == Lose::CommitRequest {
-            return Ok(());
-        }
-        let app = Binding::Object(APP);
-        let reply = host
-            .service
-            .handle_for_bound(0, 1, app, &body, &mut host.disk);
-        if !(commit && host.lose == Lose::CommitReply) {
-            host.replies.push_back(reply);
-        }
+        with(Heap::Host, || self.0.borrow_mut().request(message));
         Ok(())
     }
     fn receive(&mut self, _: ReceiveEndpoint) -> Result<Received, RuntimeError> {
@@ -746,4 +807,76 @@ fn every_state_has_words_that_fit_and_buttons_that_answer() {
     let keep = body(&View::new(&sheets, SIZE.0, SIZE.1, 1));
     keys(&mut sheets, &[PhysicalKey::Tab]);
     assert_ne!(body(&View::new(&sheets, SIZE.0, SIZE.1, 1)), keep);
+}
+
+/// 256 bytes in each row of 16 cells. The formulas are one chain, so the first
+/// one needs all of them.
+fn chain(rows: usize, long: bool) -> Vec<u8> {
+    // The allocation of a cell doubles, so 17 bytes take the most for their length.
+    let (formulas, width, rest) = if long {
+        (15 * rows / 16, 256, "")
+    } else {
+        (14 * rows, 17, "1")
+    };
+    let mut content = String::new();
+    for index in 0..16 * rows {
+        if (16..16 + formulas).contains(&index) {
+            let next = index + 1;
+            let column = char::from(b'A' + (next % 16) as u8);
+            let formula = format!("={column}{}+", next / 16 + 1);
+            content += &format!("{formula:0<width$}");
+        } else {
+            content += rest;
+        }
+        content.push(if index % 16 == 15 { '\n' } else { ',' });
+    }
+    assert_eq!(content.len(), 256 * rows);
+    content.into()
+}
+
+#[test]
+fn the_largest_files_fit_in_the_memory_of_the_native_app() {
+    use PhysicalKey::*;
+    assert!(include_str!("../src/app.rs").contains("ARENA_BYTES: usize = 1024 * 1024;"));
+    // SAFETY: only here, once, before the first allocation in the arena.
+    NATIVE
+        .initialize(unsafe { &mut *(&raw mut ARENA) })
+        .unwrap();
+    for (rows, long) in [(256, true), (256, false), (192, false)] {
+        let content = chain(rows, long);
+        let (host, _) = granted(&content, true);
+        let step = |name: &str| {
+            let usage = NATIVE.usage();
+            let (used, peak) = (usage.engine_used, usage.high_water_engine);
+            println!("{name}: {used} used, {} never used", usage.capacity - peak);
+            assert_eq!(usage.failed_allocations, 0);
+        };
+        with(Heap::Native, || {
+            let draw = |sheets: &Sheets| drop(View::new(sheets, 320, 484, 1));
+            let mut sheets = Document::new(APP, buffers());
+            sheets.connect(channel(&host)).unwrap();
+            sheets.open(FILE, 1, true);
+            assert_eq!(sheets.notice(), None);
+            step("open");
+            draw(&sheets);
+            step("draw");
+            keys(&mut sheets, &[Down, F2, Backspace, Digit1, Enter]);
+            draw(&sheets);
+            step("edit");
+            start_save(&mut sheets);
+            finish_save(&mut sheets);
+            step("save");
+            let mut edited = content.clone();
+            let end = content.iter().position(|byte| *byte == b',' && false);
+            assert_eq!(end, None);
+            let quota = Notice::Failed(Error::Service(Status::Quota));
+            if rows == 192 {
+                edited.clear();
+                assert_eq!(sheets.notice(), Some(Notice::Saved));
+            } else {
+                // Two versions of this file are more than an app may store.
+                assert_eq!(sheets.notice(), Some(quota));
+            }
+        });
+    }
 }
