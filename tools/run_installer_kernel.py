@@ -63,7 +63,8 @@ def sized(expected: list[str], size: int) -> list[str]:
 
 
 REASONS = {"no-tpm": 1, "bad-pending": 3, "bad-registered": 3, "registered": 4, "other-pending": 4, "tpm-records": 5,
-           "damaged-release": 6, "no-release": 6, "old-release": 7}
+           "damaged-release": 6, "no-release": 6, "old-release": 7,
+           "older-release": 7}
 HALTS = {"release-only": b"BOOT:FAIL:NO_INSTALLER", "old-installer": b"BOOT:FAIL:NO_INSTALLER",
          "installer-on-disk": b"BOOT:RECOVERY:REQUIRED"}
 SEEDED = ("tpm-records", "unfinished-tpm")
@@ -226,7 +227,7 @@ def write_medium(path: Path, name: str, esp: str = "installer") -> None:
         rpb.place(store, "recovery-0", "r2")
         rpb.place(store, "recovery-1", "i2")
     else:
-        rpb.place(store, "recovery-0", "s3" if name == "old-release" else "s2")
+        rpb.place(store, "recovery-0", "s3" if name in ("old-release", "older-release") else "s2")
     path.unlink(missing_ok=True)
     normal = name == "installer-on-disk"
     install_disk.write(path, bytes(store), esp_image.build_image(rpb.OUT / f"esp-{esp}"), SIZE if normal else MEDIUM,
@@ -273,7 +274,7 @@ def run(name: str, report: dict, env: dict, qemu: str, roms: tuple, timeout: int
     for source, target in zip((firmware()[0], *roms), ("OVMF_CODE.fd", "bios-256k.bin", "VGA.rom")):
         shutil.copyfile(source, directory / target)
     medium = directory / "medium.img"
-    if name in ("damaged-release", "no-release", "old-release", *HALTS):
+    if name in ("damaged-release", "no-release", "old-release", "older-release", *HALTS):
         write_medium(medium, name)
     elif name.startswith("cut-"):
         write_medium(medium, name, name)

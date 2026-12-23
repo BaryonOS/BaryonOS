@@ -31,6 +31,27 @@ class InstallerStartGateTests(unittest.TestCase):
         last = int(re.search(r"NV_GEN\.handle \+ 1\.\.=(\w+)", (LOADER / "tpm_probe.rs").read_text())[1].replace("_", ""), 0)
         self.assertEqual(last, first + count - 1)
 
+    def test_the_installer_value_comes_before_the_first_write(self):
+        start = (LOADER / "installer.rs").read_text().split("\nfn prepare(")[0]
+        self.assertLess(start.index("tpm.enter(EVENT_INSTALL, P_INSTALL)"), start.index("prepare(fw, &found)"))
+
+    def test_the_copy_uses_the_sectors_of_the_store(self):
+        def constants(path, kind):
+            source = (LOADER.parents[2] / path).read_text()
+            found = {}
+            for name, value in re.findall(rf"(?<!cfg\(test\)\]\n)const (\w+): {kind} = ([^;]+);", source.replace("pub ", "")):
+                if re.fullmatch(r"[\w+*/() -]+", value):
+                    try:
+                        found[name] = eval(value.replace("/", "//"), {}, dict(found))
+                    except (NameError, SyntaxError):
+                        pass
+            return found
+        copy = constants("crates/install-plan/src/layout.rs", "u64")
+        store = constants("crates/update-core/src/lib.rs", "u32")
+        self.assertEqual((copy["STORE_SECTORS"], copy["SLOT_A"], copy["INBOX"], copy["SLOT"]),
+                         (store["STORE_SECTORS"], store["SLOT_A_MANIFEST"], store["INBOX_MANIFEST"],
+                          store["SLOT_B_MANIFEST"] - store["SLOT_A_MANIFEST"]))
+
     def test_the_token_is_never_printed(self):
         source = (LOADER / "installer.rs").read_text()
         for call in re.findall(r"serial::\w+\((.*)\)", source):

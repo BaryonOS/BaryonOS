@@ -173,7 +173,8 @@ pub enum Refusal {
 }
 
 /// Everything that the loader of a medium looked at. `release`: the version of
-/// the verified release on it. `uefi_floor`: 0 when there is none.
+/// the verified release on it, `installer` that of the installer that starts.
+/// `uefi_floor`: 0 when there is none.
 #[derive(Clone, Copy, Debug)]
 pub struct Found {
     pub pending: Variable<Pending>,
@@ -181,6 +182,7 @@ pub struct Found {
     pub indices: Indices,
     pub uefi_floor: u64,
     pub release: Option<u64>,
+    pub installer: u64,
 }
 
 /// The only writes of an installer start: first delete `REGISTERED` when
@@ -219,7 +221,9 @@ pub fn medium(found: &Found) -> Result<Start, Refusal> {
         Content::Records => return Err(Refusal::TpmRecords),
     };
     let minimum = found.release.ok_or(Refusal::Release)?;
-    if minimum < found.uefi_floor.max(floor) {
+    // A new computer has no floor, so an old release beside a newer installer shows
+    // that somebody changed the medium.
+    if minimum < found.uefi_floor.max(floor).max(found.installer) {
         return Err(Refusal::ReleaseOld);
     }
     Ok(Start {
@@ -267,6 +271,7 @@ mod tests {
             indices: NONE,
             uefi_floor: 0,
             release: Some(4),
+            installer: 4,
         }
     }
     fn start(clear: bool, unfinished: bool) -> Result<Start, Refusal> {
@@ -432,6 +437,10 @@ mod tests {
         };
         assert_eq!(medium(&found), Err(Refusal::ReleaseOld));
         found = blank();
+        found.installer = 5;
+        assert_eq!(medium(&found), Err(Refusal::ReleaseOld));
+        found.installer = 3;
+        assert_eq!(medium(&found), start(false, false));
         found.release = None;
         assert_eq!(medium(&found), Err(Refusal::Release));
         found = blank();
