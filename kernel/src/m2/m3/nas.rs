@@ -348,7 +348,7 @@ mod replay {
     const FW_CFG_SIGNATURE: u16 = 0x0000;
     const FW_CFG_FILE_DIR: u16 = 0x0019;
     /// QEMU `-fw_cfg name=...`; the guest kernel only reads it.
-    pub const FW_CFG_NAME: &[u8] = b"opt/nieuw-os/nas-replay";
+    pub const FW_CFG_NAME: &[u8] = b"opt/baryon-os/nas-replay";
 
     fn out8(port: u16, value: u8) {
         // SAFETY: CPL0 acceptance kernel, KERNEL held with IF=0. The debugcon

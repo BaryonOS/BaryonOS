@@ -755,7 +755,7 @@ original output; filtering does not make errors invisible to the gate. Fragments
 shorter than 16 bytes and other encodings (base64, decimal, hex with
 separators, UTF-16) are not detected. For the cold run the
 runner validates again, makes a read-only
-0400 copy and passes it as `-fw_cfg name=opt/nieuw-os/nas-replay`. The
+0400 copy and passes it as `-fw_cfg name=opt/baryon-os/nas-replay`. The
 kernel reads the `fw_cfg` file (signature `QEMU`, unique name, exactly 80
 bytes). In the cold run it rejects missing or wrongly framed input
 (`REPLAY_INPUT`) and an all-zero pair (`REPLAY_INPUT_ZERO`); it does not compare
@@ -766,7 +766,7 @@ makes a read-only input copy and compares that hash again after the run. Then
 it removes the private directory. Reports, serial and CI artifacts contain only
 the SHA-256 of the pair.
 Firmware has no device or driver on port 0x4f8 and reads no
-`opt/nieuw-os/*` files; no process gets port I/O or a new
+`opt/baryon-os/*` files; no process gets port I/O or a new
 capability. Recovery counters are now `[(4,0),(4,5),(0,5)]` for
 administrator/NAS/guest: the extra error reply is the `COMMIT` replay.
 

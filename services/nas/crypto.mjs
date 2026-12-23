@@ -11,7 +11,7 @@ const keys = new WeakMap();
 
 function binding(value) {
   requireId(value.namespace, true); requireId(value.objectId); requireRevision(value.revision);
-  return Buffer.from(JSON.stringify(['nieuw-os/nas-object', 1, 'aes-256-gcm',
+  return Buffer.from(JSON.stringify(['baryon-os/nas-object', 1, 'aes-256-gcm',
     value.namespace, value.objectId, value.revision]), 'utf8');
 }
 function validateDocument(value) {
