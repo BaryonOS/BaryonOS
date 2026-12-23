@@ -177,73 +177,30 @@ pub struct App {
     high_contrast: bool,
 }
 
-fn localized(english: &'static str, dutch: &'static str) -> &'static str {
-    if UI.language_tag == "nl" {
-        dutch
-    } else {
-        english
-    }
-}
-
 /// Localized phase status. It never includes fetched text.
 pub fn status(phase: Phase) -> &'static str {
     match phase {
-        Phase::Editing => localized(
-            "Enter an address and select Fetch.",
-            "Typ een http-adres en kies Ophalen.",
-        ),
-        Phase::Fetching => localized("Fetching...", "Bezig met ophalen..."),
-        Phase::Fetched { .. } => localized(
-            "File fetched without opening it.",
-            "Opgehaald. De inhoud wordt niet geopend.",
-        ),
-        Phase::Saving { .. } => localized("Saving...", "Bezig met opslaan..."),
-        Phase::Saved { .. } => localized("Saved to Files.", "Opgeslagen in Bestanden."),
+        Phase::Editing => UI.downloads_enter_address,
+        Phase::Fetching => UI.downloads_fetching,
+        Phase::Fetched { .. } => UI.downloads_fetched,
+        Phase::Saving { .. } => UI.downloads_saving,
+        Phase::Saved { .. } => UI.downloads_saved,
         Phase::Failed(failure) => match failure {
-            Failure::Url => localized("Invalid HTTP address.", "Dit is geen geldig http-adres."),
-            Failure::Https => localized(
-                "HTTPS is unavailable. The portal never switches to HTTP.",
-                "https wordt nog niet ondersteund. Er wordt niet teruggevallen op http.",
-            ),
-            Failure::NotFound => localized("Address not found.", "Adres niet gevonden."),
-            Failure::Denied => localized(
-                "This app has no network permission for this address.",
-                "Deze app heeft geen netwerkrecht voor dit adres.",
-            ),
-            Failure::Timeout => {
-                localized("The request timed out.", "Geen antwoord binnen de tijd.")
-            }
-            Failure::Malformed => localized(
-                "The server sent an invalid response.",
-                "Het antwoord van de server is ongeldig.",
-            ),
-            Failure::TooLarge => localized(
-                "The file exceeds 63 KiB.",
-                "Het bestand is groter dan 63 KiB.",
-            ),
-            Failure::Quota => localized(
-                "Not enough space in Files.",
-                "Te weinig ruimte in Bestanden.",
-            ),
-            Failure::Truncated => localized(
-                "The connection closed before the file arrived in full.",
-                "De verbinding stopte voor het einde.",
-            ),
-            Failure::Redirect(_) => localized(
-                "The portal did not follow the redirect.",
-                "De server verwijst door. Het portaal volgt dat niet vanzelf.",
-            ),
-            Failure::Status(_) => localized(
-                "The server refused the file.",
-                "De server weigerde het bestand.",
-            ),
-            Failure::Network => localized("Network error.", "Netwerkfout."),
-            Failure::Cancelled => localized("Cancelled.", "Afgebroken."),
-            Failure::SaveUnavailable => localized(
-                "Saving to Files is unavailable here.",
-                "Opslaan in Bestanden is hier nog niet beschikbaar.",
-            ),
-            Failure::SaveFailed => localized("Save failed.", "Opslaan mislukt."),
+            Failure::Url => UI.downloads_url,
+            Failure::Https => UI.downloads_https,
+            Failure::NotFound => UI.downloads_not_found,
+            Failure::Denied => UI.downloads_denied,
+            Failure::Timeout => UI.downloads_timeout,
+            Failure::Malformed => UI.downloads_malformed,
+            Failure::TooLarge => UI.downloads_too_large,
+            Failure::Quota => UI.downloads_quota,
+            Failure::Truncated => UI.downloads_truncated,
+            Failure::Redirect(_) => UI.downloads_redirect,
+            Failure::Status(_) => UI.downloads_refused,
+            Failure::Network => UI.downloads_network,
+            Failure::Cancelled => UI.downloads_cancelled,
+            Failure::SaveUnavailable => UI.downloads_save_unavailable,
+            Failure::SaveFailed => UI.downloads_save_failed,
         },
     }
 }
@@ -294,10 +251,7 @@ impl App {
 
     pub fn semantics(&self) -> Semantics<'_> {
         Semantics {
-            label: localized(
-                "Download portal, not a browser",
-                "Downloadportaal, geen browser",
-            ),
+            label: UI.downloads_label,
             url: self.url(),
             phase: self.phase,
             status: status(self.phase),
@@ -309,12 +263,10 @@ impl App {
 
     fn action_label(&self) -> &'static str {
         match self.phase {
-            Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => {
-                localized("Fetch", "Ophalen")
-            }
-            Phase::Fetching => localized("Cancel", "Afbreken"),
+            Phase::Editing | Phase::Failed(_) | Phase::Saved { .. } => UI.downloads_fetch,
+            Phase::Fetching => UI.downloads_cancel,
             Phase::Saving { .. } => "",
-            Phase::Fetched { .. } => localized("Save to Files", "Opslaan in Bestanden"),
+            Phase::Fetched { .. } => UI.downloads_save,
         }
     }
 
@@ -561,7 +513,7 @@ impl App {
         p.text(
             PAD,
             16,
-            localized("Download portal", "Downloadportaal"),
+            UI.downloads_title,
             Size::Title,
             Weight::Semibold,
             palette.text,
@@ -572,7 +524,7 @@ impl App {
         p.text(
             PAD,
             HEADER + 8,
-            localized("Not a browser", "Geen browser"),
+            UI.downloads_not_browser,
             Size::Body,
             Weight::Semibold,
             palette.text,
@@ -580,10 +532,7 @@ impl App {
         p.text(
             PAD,
             HEADER + 32,
-            localized(
-                "Saves files without opening them.",
-                "Toont geen pagina's; slaat alleen op.",
-            ),
+            UI.downloads_saves_only,
             Size::Small,
             Weight::Regular,
             palette.muted,
@@ -591,7 +540,7 @@ impl App {
         p.text(
             PAD,
             FIELD_LABEL,
-            localized("Address (http:// only)", "Adres (alleen http://)"),
+            UI.downloads_address,
             Size::Small,
             Weight::Regular,
             palette.muted,
@@ -647,21 +596,20 @@ impl App {
         });
         let count = match self.phase {
             Phase::Fetched { bytes } | Phase::Saving { bytes } | Phase::Saved { bytes } => {
-                Some((bytes, byte_unit(bytes)))
+                Some((UI.downloads_bytes, bytes))
             }
-            Phase::Failed(Failure::Redirect(code) | Failure::Status(code)) => Some((
-                u64::from(code),
-                localized(" (HTTP status)", " (HTTP-status)"),
-            )),
+            Phase::Failed(Failure::Redirect(code) | Failure::Status(code)) => {
+                Some((UI.downloads_status, u64::from(code)))
+            }
             _ => None,
         };
-        if let Some((number, unit)) = count {
+        if let Some((label, number)) = count {
             let mut digits = [0u8; 20];
             let digits = core::str::from_utf8(decimal(number, &mut digits)).unwrap_or("?");
             let y = STATUS + row * LINE;
-            p.text(PAD, y, digits, Size::Body, Weight::Semibold, palette.text);
-            let x = PAD + p.measure(digits, Size::Body, Weight::Semibold);
-            p.text(x, y, unit, Size::Body, Weight::Regular, palette.muted);
+            p.text(PAD, y, label, Size::Body, Weight::Regular, palette.muted);
+            let x = PAD + p.measure(label, Size::Body, Weight::Regular);
+            p.text(x, y, digits, Size::Body, Weight::Semibold, palette.text);
         }
         let footer = height - FOOTER;
         p.fill(0, footer, width, FOOTER, palette.surface);
@@ -670,12 +618,9 @@ impl App {
             PAD,
             footer + 8,
             if action.is_empty() {
-                localized("Waiting for confirmation", "Wacht op de bevestiging")
+                UI.downloads_waiting
             } else {
-                localized(
-                    "Enter to select · Esc to go back",
-                    "Enter kiezen · Esc terug",
-                )
+                UI.downloads_keys
             },
             Size::Small,
             Weight::Regular,
@@ -746,21 +691,6 @@ fn wrap(line: &'static str, font: Font, width: u32, emit: &mut impl FnMut(&'stat
         emit(&rest[..cut]);
         rest = rest[cut..].trim_start_matches(' ');
     }
-}
-
-fn byte_unit(bytes: u64) -> &'static str {
-    if bytes == 1 {
-        " byte"
-    } else {
-        " bytes"
-    }
-}
-
-#[test]
-fn only_one_byte_is_singular_in_both_languages() {
-    assert_eq!(byte_unit(0), " bytes");
-    assert_eq!(byte_unit(1), " byte");
-    assert_eq!(byte_unit(2), " bytes");
 }
 
 fn decimal(mut value: u64, digits: &mut [u8; 20]) -> &[u8] {
