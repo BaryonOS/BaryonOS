@@ -10,6 +10,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pages_live_check  # noqa: E402
@@ -50,6 +51,19 @@ class LiveCheckTests(unittest.TestCase):
         (self.live / "docs/a b.html").unlink()
         self.assertIn("differs or is missing: docs/a b.html", self.check()[1])
         self.assertEqual(self.check("http://127.0.0.1:1")[0], 1)
+
+    def test_a_reply_cut_off_halfway_counts_as_different(self):
+        with mock.patch.object(QuietHandler, "copyfile", lambda _self, _source, out: out.write(b"h")):
+            code, out = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("0 of 2 files are live", out)
+
+    def test_the_last_pause_ends_at_the_deadline(self):
+        (self.live / "index.html").write_text("previous version")
+        with (contextlib.redirect_stdout(io.StringIO()), mock.patch("pages_live_check.time.sleep") as sleep,
+              mock.patch("pages_live_check.time.monotonic", side_effect=[0, 0, 0, 20])):
+            self.assertEqual(pages_live_check.main([str(self.site), self.address, "--wait", "1"]), 1)
+        sleep.assert_called_once_with(1)
 
     def test_an_empty_site_is_never_a_pass(self):
         (self.site / "index.html").unlink()

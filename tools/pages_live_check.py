@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import sys
 import time
 import urllib.error
@@ -11,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 PAUSE = 15
-# Read by the host itself and not served as pages.
+# Read by the host itself and not served as pages. Dot files are skipped below: the publishing action packs none.
 NOT_SERVED = {"CNAME"}
 
 
@@ -19,7 +20,7 @@ def fetch(url: str) -> bytes | None:
     try:
         with urllib.request.urlopen(url, timeout=30) as response:
             return response.read()
-    except (urllib.error.URLError, TimeoutError, ConnectionError):
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError):
         return None
 
 
@@ -45,7 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     deadline = time.monotonic() + args.wait
     left = differing(args.site, args.address.rstrip("/"), names)
     while left and time.monotonic() < deadline:
-        time.sleep(PAUSE)
+        time.sleep(min(PAUSE, max(0, deadline - time.monotonic())))
         left = differing(args.site, args.address.rstrip("/"), left)
     for name in left:
         print(f"differs or is missing: {name}")
