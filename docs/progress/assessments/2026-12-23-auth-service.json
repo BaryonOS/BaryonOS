@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "3c1c11842a135c0f5a4aeef6f90c6c93fdc56c00",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/account-service",
+  "task": "Build the loop of the authentication service: first use, sign-in, recovery key and lock",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The authentication service can make the first account in two exchanges, with a recovery key that the person copies, and sign in with a password or that key. It is one loop behind four interfaces that Builder connects to the screen, the disk, init and the TPM. Host tests cover a power cut and a lock at every step, full queues, an unreadable disk and random orders of events; the same course passes against a disposable software TPM. No product image runs it yet, it opens no keys, and ordinary documents are not encrypted. No criterion gained evidence."
+}

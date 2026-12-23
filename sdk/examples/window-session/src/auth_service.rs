@@ -250,7 +250,7 @@ impl<R, S: Screen, I: Session, M: Machine> Desk<R, S, I, M> {
     }
 }
 
-/// The TPM of a task. A lock ends an enrolment after the operation that runs.
+/// The TPM of a task. A lock ends an enrolment before the next operation.
 struct Watched<'a, T, R, S, I, M> {
     tpm: &'a mut T,
     desk: &'a mut Desk<R, S, I, M>,
@@ -262,9 +262,6 @@ impl<T: Tpm, R, S: Screen, I: Session, M: Machine> Tpm for Watched<'_, T, R, S, 
         }
         let result = self.tpm.run(op, request, reply);
         self.desk.go_on();
-        if self.desk.service.stopped() {
-            return Err(Fault::Unavailable);
-        }
         result
     }
 }

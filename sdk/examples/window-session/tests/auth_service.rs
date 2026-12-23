@@ -46,9 +46,14 @@ enum Write {
     Refused,
     /// The answer is lost: the record is stored, or not.
     Lost(bool),
-    /// No answer ever comes; the record is stored after the service gave up.
+    /// No answer ever comes, and reading fails too. The record is stored.
     Silent,
+    /// No answer ever comes. Reading finds nothing, because the record comes later.
+    Later,
 }
+
+/// The revision and the bytes of both places.
+type Stored = [Option<(u64, Vec<u8>)>; 2];
 
 struct World {
     now: u64,
@@ -61,10 +66,12 @@ struct World {
     init_full: u64,
     opened: Vec<(u64, u64)>,
     lock_asked: bool,
-    disk: [Option<(u64, Vec<u8>)>; 2],
+    disk: Stored,
     damaged: [bool; 2],
     /// The disk does not answer, or only with a failure.
     silent: bool,
+    /// The first answer after a silence: what the disk had when that began.
+    late: Option<Stored>,
     failing: bool,
     write: Write,
     answer: Option<Result<(), StoreError>>,
@@ -113,16 +120,20 @@ impl Screen for Front {
 struct Disk(Shared);
 impl Records for Disk {
     fn load(&mut self, places: &mut [Place; 2]) -> Option<Result<(), StoreError>> {
-        let world = self.0.borrow();
+        let mut world = self.0.borrow_mut();
         if world.silent {
+            if world.late.is_none() {
+                world.late = Some(world.disk.clone());
+            }
             return None;
         }
         if world.failing {
             return Some(Err(StoreError::Failed));
         }
+        let disk = world.late.take().unwrap_or_else(|| world.disk.clone());
         for (i, place) in places.iter_mut().enumerate() {
             place.bytes = [0; PLACE_MAX];
-            (place.presence, place.revision) = match &world.disk[i] {
+            (place.presence, place.revision) = match &disk[i] {
                 None => (Presence::Absent, 0),
                 Some((revision, _)) if world.damaged[i] => (Presence::Damaged, *revision),
                 Some((revision, bytes)) => {
@@ -149,7 +160,7 @@ impl Records for Disk {
             Write::Normal if current => Some(Ok(())),
             Write::Normal | Write::Refused => Some(Err(StoreError::Failed)),
             Write::Lost(_) => Some(Err(StoreError::Unknown)),
-            Write::Silent => None,
+            Write::Silent | Write::Later => None,
         };
         if write == Write::Silent {
             world.silent = true;
@@ -370,6 +381,7 @@ fn new<T: Chip>(tpm: T) -> Computer<T> {
         disk: [None, None],
         damaged: [false; 2],
         silent: false,
+        late: None,
         failing: false,
         write: Write::Normal,
         answer: None,
@@ -806,6 +818,21 @@ fn a_full_queue_loses_no_reply_no_session_and_no_lock() {
     assert_eq!(computer.activate(&ticket).status, wire::LOCKED);
     let world = computer.world.borrow();
     assert!(world.opened.is_empty() && world.epoch == epoch + 1);
+    drop(world);
+
+    // Init locks by itself while the request of the service still waits: once is enough,
+    // because the late one would end the next session.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.sign_in(account, Method::Password, PASSWORD);
+    full(&computer, 0, 100);
+    computer.world.borrow_mut().send(lock());
+    computer.turns(10);
+    computer.world.borrow_mut().epoch += 1;
+    computer.turns(10);
+    assert_eq!(computer.answers()[0].status, wire::GRANTED);
+    computer.turns(200);
+    assert_eq!(computer.world.borrow().epoch, 2);
 }
 
 #[test]
@@ -851,7 +878,7 @@ fn only_an_empty_disk_leads_to_first_use() {
         with(&|record| record[17] ^= 1),
         with(&|record| *record.last_mut().unwrap() ^= 1),
     ];
-    let mut refused = |disk: [Option<(u64, Vec<u8>)>; 2], damaged| {
+    let mut refused = |disk: Stored, damaged| {
         {
             let mut world = computer.world.borrow_mut();
             (world.disk, world.damaged) = (disk, damaged);
@@ -913,6 +940,13 @@ fn an_account_exists_only_when_its_record_was_read_back() {
     while computer.list().is_err() {}
     assert!(computer.is_whole());
     assert_eq!(computer.world.borrow().writes, 1);
+    // Nothing is there yet, but the write can still come: no second first use.
+    let mut computer = new(Model::default());
+    computer.list().unwrap();
+    let key = computer.enrol().extra;
+    computer.world.borrow_mut().write = Write::Later;
+    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    assert_eq!(computer.enrol().status, wire::UNAVAILABLE);
 }
 
 #[test]
@@ -924,8 +958,52 @@ fn a_silent_disk_ends_a_check_and_its_late_answer_is_not_used() {
     let answer = computer.verify(account, Method::Password, PASSWORD);
     assert_eq!(answer.status, wire::DENIED);
     assert_eq!(computer.world.borrow().operations, before);
-    computer.world.borrow_mut().silent = false;
-    computer.sign_in(account, Method::Password, PASSWORD);
+    // The records are gone when the disk works again; its late answer still has them.
+    {
+        let mut world = computer.world.borrow_mut();
+        (world.silent, world.disk) = (false, [None, None]);
+    }
+    let answer = computer.verify(account, Method::Password, PASSWORD);
+    assert_eq!(answer.status, wire::DENIED);
+    assert_eq!(computer.world.borrow().operations, before);
+}
+
+#[test]
+fn a_disk_that_changes_between_two_readings_opens_and_replaces_nothing() {
+    // Another account in the place of the listed one, also with its right password.
+    let mut computer = new(Model::default());
+    let (account, _) = computer.first_use();
+    computer.world.borrow_mut().disk = [None, None];
+    computer.restart();
+    let (other, _) = computer.first_use();
+    let (_, other_key) = {
+        // The service still lists `other`, and the disk gets the records of a third one.
+        let mut third = new(Model::default());
+        third.world.borrow_mut().entropy = Some(1000);
+        let made = third.first_use();
+        computer.world.borrow_mut().disk = third.world.borrow().disk.clone();
+        computer.tpm = third.tpm;
+        made
+    };
+    assert_ne!(account, other);
+    for (method, secret) in [(Method::Password, PASSWORD), (Method::Recovery, &other_key)] {
+        assert_eq!(computer.verify(other, method, secret).status, wire::DENIED);
+    }
+
+    // Records that appear while the recovery key is on the screen are not replaced.
+    let mut computer = new(Model::default());
+    computer.first_use();
+    let disk = core::mem::take(&mut computer.world.borrow_mut().disk);
+    computer.restart();
+    computer.list().unwrap();
+    let key = computer.enrol().extra;
+    let before = computer.world.borrow().operations;
+    computer.world.borrow_mut().disk = disk;
+    assert_eq!(computer.confirm(&key).status, wire::UNAVAILABLE);
+    assert_eq!(computer.world.borrow().operations, before);
+    assert_eq!(computer.world.borrow().writes, 1);
+    while computer.list().is_err() {}
+    assert!(computer.is_whole());
 }
 
 #[test]
@@ -987,4 +1065,99 @@ fn guesses_run_out_and_then_only_a_restart_helps() {
     computer.restart();
     computer.list().unwrap();
     computer.sign_in(account, Method::Password, PASSWORD);
+}
+
+/// Any order of requests, locks, screens, full queues and time, also malformed ones.
+#[test]
+fn no_order_of_events_opens_without_the_right_secret_or_loses_the_account() {
+    let mut accounts = 0;
+    let mut sessions = 0;
+    for seed in 1..=1000_u64 {
+        let mut random = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let mut pick = |below: u64| {
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            random % below
+        };
+        let mut computer = new(Model::default());
+        let (mut key, mut ticket, mut account) = (vec![b'0'; 39], [0; 32], 0);
+        let (mut offers, mut right) = (Vec::new(), 0);
+        for _ in 0..80 {
+            let id = computer.next_id();
+            let choice = pick(24);
+            let mut world = computer.world.borrow_mut();
+            // A wrong request costs a delay, which must be able to pass.
+            world.now += pick(4 * HZ);
+            match choice {
+                0 | 1 => {
+                    offers.push(id);
+                    world.send(wire::enrol(id, NAME, PASSWORD));
+                }
+                2..=5 => world.send(wire::confirm(id, &key)),
+                6..=9 => {
+                    right += 1;
+                    world.send(wire::verify(id, account, Method::Password, PASSWORD));
+                }
+                10 => world.send(wire::verify(id, account, Method::Recovery, &[b'0'; 32])),
+                11..=16 => world.send(wire::request(wire::ACTIVATE, id, &ticket)),
+                17 => world.send(if id % 2 == 0 { lock() } else { cancel() }),
+                18 => world.lock_asked = true,
+                19 => {
+                    world.screen += 1;
+                    world.to_service.clear();
+                    world.to_screen.clear();
+                }
+                20 => world.screen_full = world.now + pick(60),
+                21 => world.init_full = world.now + pick(60),
+                22 => world.now += pick(40 * HZ),
+                _ => {
+                    let mut message = wire::request(wire::LIST, id, &[0; 8]).unwrap();
+                    message[pick(SIZE as u64) as usize] ^= 1 << pick(8);
+                    world.send(Some(message));
+                }
+            }
+            if pick(12) == 0 {
+                let operation = world.operations + 1 + pick(12) as usize;
+                let events = [
+                    Event::Lock,
+                    Event::Cancel,
+                    Event::InitLocks,
+                    Event::NewScreen,
+                ];
+                world.event = Some((operation, events[pick(4) as usize]));
+            }
+            drop(world);
+            computer.turns(pick(30));
+            for answer in computer.answers() {
+                match answer.extra.len() {
+                    39 => {
+                        assert!(offers.contains(&answer.id));
+                        key = answer.extra;
+                    }
+                    32 => ticket.copy_from_slice(&answer.extra),
+                    _ => {}
+                }
+            }
+            let world = computer.world.borrow();
+            assert!(world.writes <= 1 && world.opened.len() <= right);
+            if world.writes == 1 && account == 0 {
+                let record = &world.disk[0].as_ref().unwrap().1;
+                // `O2SIDE`, then `O2STATE02` and the account number.
+                account = u64::from_le_bytes(record[25..33].try_into().unwrap());
+            }
+            assert!(world.opened.iter().all(|(opened, _)| *opened == account));
+        }
+        sessions += computer.world.borrow().opened.len();
+        {
+            let mut world = computer.world.borrow_mut();
+            (world.screen_full, world.init_full) = (0, 0);
+        }
+        computer.restart();
+        let whole = computer.is_whole();
+        assert_eq!(whole, account != 0, "{seed}");
+        accounts += usize::from(whole);
+    }
+    // The walk reaches what it is about.
+    assert!(accounts > 50 && sessions > 50, "{accounts} {sessions}");
 }
