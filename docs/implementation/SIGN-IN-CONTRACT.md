@@ -259,11 +259,11 @@ init then calls again on its next turns, and apps stay without input meanwhile.
 It discards an unread message of the Key Service and does not wait for its reader.
 The adapter sends AUTH1 `LOCK`. The service asks init for the same lock; init
 calls `0x92` again, which succeeds without an instance, because a failure there
-would leave the service at `Unavailable` for the rest of the boot. During a
-pending `VERIFY` or `ACTIVATE` the service answers `LOCK` and `CANCEL` with
-`BUSY` today; until the service accepts `LOCK` while it waits (Builder), the
-adapter sends `LOCK` when the pending reply has arrived or its 30 seconds are
-over, and drops that reply.
+would leave the service at `Unavailable` for the rest of the boot. The service
+accepts `LOCK` and `CANCEL` also during a pending `VERIFY` or `ACTIVATE`: the
+first ends in `Locked` at once, the second asks init for the lock. A late outcome
+of the withdrawn request opens nothing, but a wrong guess still counts. `BUSY`
+remains only during an enrolment or while another lock runs.
 
 **Unlock (to build).** As sign-in, with purpose `Unlock`. The kernel starts a
 fresh Key Service instance from the service table, and a later lock ends that
