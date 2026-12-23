@@ -7,7 +7,8 @@ not write: its bytes afterwards, and the write counter of QEMU during the run,
 which also shows a write that was undone.
 
 There is no installer yet, so no disk may be written. An installer run names its
-one disk with `Disks(target=...)`; `install_disk.check` then reads the result.
+one disk with `Disks(target=...)`; `install_disk.check` then reads the result, and
+`install_order.check` the order in which it was written.
 
 Every disk is a new regular file in a new run directory; no option takes a disk
 or a path. First run `tools/run_signed_desktop.py --case release` on the same
@@ -25,6 +26,7 @@ from pathlib import Path
 
 from common import environment, save_json, source_hash
 from evidence_paths import report_error
+import install_order
 import run_product_boot as rpb
 import run_signed_desktop as desktop
 import volume_disk
@@ -69,7 +71,11 @@ class Disks:
                     file.seek(sector * 512 + offset)
                     file.write(magic)
             self.before[name] = digest(path)
-            arguments += ["-drive", f"if=none,id={name},format=raw,cache=writeback,file={name}.img",
+            drive = f"if=none,id={name},format=raw,cache=writeback,file={name}.img"
+            if name not in self.guarded:
+                (directory / f"{name}.log").open("xb").close()
+                drive = install_order.drive(name)
+            arguments += ["-drive", drive,
                           "-device", f"virtio-blk-pci,drive={name},id={name}blk,serial={name},addr={slot:#x}"]
         return arguments
 
