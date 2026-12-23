@@ -1,0 +1,15 @@
+diff --git a/sdk/examples/volume-docs/src/disk.rs b/sdk/examples/volume-docs/src/disk.rs
+index 13d83cb0a..a4295511d 100644
+--- a/sdk/examples/volume-docs/src/disk.rs
++++ b/sdk/examples/volume-docs/src/disk.rs
+@@ -49,7 +49,9 @@ impl Disk for NativeDisk {
+     }
+     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
+         tick();
+-        let ticket = native::block_write(self.device, sector, buffer).map_err(status)?;
++        let mut whole = [0; SECTOR];
++        whole[..SECTOR - 8].copy_from_slice(&buffer[..SECTOR - 8]);
++        let ticket = native::block_write(self.device, sector, &whole).map_err(status)?;
+         native::block_wait(self.device, ticket, &mut [], UNTIL_KERNEL).map_err(status)
+     }
+     fn flush(&mut self) -> Result<(), Status> {

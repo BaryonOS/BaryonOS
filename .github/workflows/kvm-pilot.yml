@@ -8,15 +8,15 @@ on:
       faults:
         description: 'JSON list of fault names; "none" is the unchanged product'
         type: string
-        default: '["none","01-pixels","02-key-release","03-window-drag","04-clipboard-clear","05-capability-right","06-recovery-state","07-lock-shortcut","08-disk-clock","09-cleanup-leak","10-exit-status","11-kernel-hang","12-app-hang"]'
+        default: '["none","01-pixels","02-key-release","03-window-drag","04-clipboard-clear","05-capability-right","06-recovery-state","07-lock-shortcut","08-disk-short-write","09-cleanup-leak","10-exit-status","11-kernel-hang","12-app-hang"]'
       accelerators:
         description: 'JSON list'
         type: string
         default: '["tcg","kvm"]'
       timeout:
-        description: 'Gate deadline in seconds, the same for both accelerators'
+        description: 'Gate deadline in seconds for every leg; empty: 900 for faults that end at the deadline, else 2700'
         type: string
-        default: '2700'
+        default: ''
 
 permissions:
   contents: read
@@ -27,7 +27,7 @@ defaults:
 
 jobs:
   fault:
-    name: ${{ matrix.fault }} (${{ matrix.accel }}, ${{ inputs.timeout }} s)
+    name: ${{ matrix.fault }} (${{ matrix.accel }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -39,7 +39,7 @@ jobs:
     env:
       FAULT: ${{ matrix.fault }}
       ACCEL: ${{ matrix.accel }}
-      GATE_TIMEOUT: ${{ inputs.timeout }}
+      GATE_TIMEOUT: ${{ inputs.timeout || (contains(fromJSON('["01-pixels","02-key-release","03-window-drag","04-clipboard-clear","11-kernel-hang","12-app-hang"]'), matrix.fault) && '900' || '2700') }}
       NOS_WINDOW_SCALE: 2
       NOS_WINDOW_PROBE_FEATURE: native-window-session-hidpi-probe
       NOS_QEMU_MACHINE: pc-q35-8.2
@@ -104,7 +104,7 @@ jobs:
         # A leg without a guest run is invalid evidence, so it fails here.
         run: |
           python3 -B - <<'PY'
-          import json, os
+          import hashlib, json, os
           from pathlib import Path
           build = Path(os.environ["NOS_BUILD_DIR"])
           report = json.loads((build / "window-session-report.json").read_text(encoding="utf-8"))
@@ -128,6 +128,9 @@ jobs:
               "duration_s": round(report["duration_s"], 1),
               "timeout_s": int(os.environ["GATE_TIMEOUT"]),
               "serial_lines": len(lines),
+              "last_qmp": str((report.get("qmp_trace") or [None])[-1])[:200],
+              "last_frame_sha256": [hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+                                    for p in build.glob("run/window-*/candidate.ppm")],
           }
           print("RESULT " + json.dumps(result))
           for line in [line for line in lines if not line.startswith(noisy)][-30:]:
