@@ -136,9 +136,10 @@ impl Swtpm {
     }
     /// A power-off or a restart straight after the last operation.
     fn power_off(&mut self) {
-        assert_eq!(self.orderly.stop(self.now), Stop::Wait);
-        self.idle();
-        assert_eq!(self.orderly.stop(self.now), Stop::Orderly);
+        if self.orderly.stop(self.now) == Stop::Wait {
+            self.idle();
+            assert_eq!(self.orderly.stop(self.now), Stop::Orderly);
+        }
         self.power_cut(codec::Startup::Clear);
     }
     /// No profile of the kernel suspends with a TPM yet: only the commands.
@@ -208,6 +209,7 @@ impl Tpm for Swtpm {
             self.orderly.used(self.now);
             let rc = u32::from_be_bytes(response[6..10].try_into().unwrap());
             let answer = if rc != 0 {
+                self.orderly.failed(Some(rc));
                 Answer::Refused(rc)
             } else if exchange.raw() {
                 Answer::Raw(&response)
@@ -226,6 +228,7 @@ impl Tpm for Swtpm {
         let out = exchange
             .outcome()
             .map_err(|rc| rc.map_or(Fault::Unavailable, Fault::Refused))?;
+        self.orderly.succeeded(op);
         reply.copy_from_slice(out);
         Ok(())
     }
@@ -447,19 +450,30 @@ fn main() {
         );
     }
 
-    // The command hides no wrong secret, with a rest before the cut or without.
-    for stop in [Swtpm::rest_and_cut, |tpm: &mut Swtpm| {
-        tpm.power_cut(codec::Startup::Clear)
-    }] {
-        tpm.forget_tries();
-        assert_eq!(
-            refused(unlock(&mut tpm, &second.slots(), b"wrong")),
-            Error::WrongSecret
-        );
-        stop(&mut tpm);
-        assert!(tpm.limits()[0] >= 1);
+    // No command after a wrong secret, so the stop counts as well. After the
+    // right one it is sent again.
+    let cut: StopKind = |tpm| tpm.power_cut(codec::Startup::Clear);
+    for (name, stop) in [
+        ("rest", Swtpm::rest_and_cut as StopKind),
+        ("cut", cut),
+        stops[1],
+    ] {
+        for (right_after, tries) in [(false, 2), (true, if name == "cut" { 2 } else { 1 })] {
+            tpm.forget_tries();
+            assert_eq!(
+                refused(unlock(&mut tpm, &second.slots(), b"wrong")),
+                Error::WrongSecret
+            );
+            if right_after {
+                unlock(&mut tpm, &second.slots(), SECRET).expect(name);
+            }
+            stop(&mut tpm);
+            assert_eq!(tpm.limits()[0], tries, "{name}, then right: {right_after}");
+        }
     }
-    println!("CHECK a wrong secret counts, also with a power cut right after it");
+    println!(
+        "CHECK a wrong secret and the stop after it count, and after the right one only the wrong"
+    );
 
     // Control: the same cuts without the command lock the right secret out.
     tpm.forget_tries();

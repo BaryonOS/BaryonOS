@@ -406,12 +406,31 @@ without the command a few power cuts after a sign-in lock the right password out
 (issue 1675). The codec has `Shutdown` with `CLEAR` and `STATE` (Part 3, 9.4).
 
 **Rest.** The kernel sends `CLEAR` when no operation is under way, none waits,
-no update trial is decided and the last command is 200 ms old. The operations of
-one unlock follow each other faster than that and share one command. Every other
-command makes the state not orderly again, so each use ends in a new `CLEAR`;
-the first one of a boot covers the loader. `TPMCRB:CLEAR` reports it. A power
-cut during a use or in those 200 ms still counts as one failed attempt. On a
-TPM that counts always, so does one during the start, until the first `CLEAR`.
+no update trial is decided and the last command is 200 ms old. The 200 ms are
+meant to let the operations of one unlock share one command; a longer gap between
+two of them costs one more. Every other command makes the state not orderly again,
+so each use ends in a new `CLEAR`, except after a wrong secret; the first one of a
+boot covers the loader. `TPMCRB:CLEAR` reports it. A power cut during a use or in
+those 200 ms still counts as one failed attempt. On a TPM that counts always, so
+does one during the start, until the first `CLEAR`.
+
+**Wrong secret.** After a wrong secret the kernel sends no `CLEAR`, neither at rest
+nor at a power-off, a restart or the reset of an unhealthy update trial, until an
+`Unseal` succeeds. The reason was found in the source, not seen on a device: while
+libtpms (0.10.2, `SessionProcess.c`, `IncrementLockout`) cannot write its
+non-volatile memory, it keeps a failed attempt in RAM, and `TPM2_Shutdown` does not
+write it. After `CLEAR` a restart would forget the guess; without it the restart
+itself counts. A wrong secret is `TPM_RC_AUTH_FAIL`, and also a command of AUTH that
+was cancelled or got no usable answer in time, because the TPM may have counted it.
+Only `Unseal` uses a key that counts attempts, and libtpms writes a waiting count
+before it checks such a key; a success of another command proves nothing. The cost:
+a person who mistypes once and then switches off loses one extra attempt of the 32.
+
+**Wear.** Each `CLEAR` writes non-volatile memory, and AUTH decides how often the TPM
+is used: without a limit a compromised AUTH could cause about five of them in a
+second. After 16 in one start, refused ones included, the rest is 60 s instead of
+200 ms, so a power cut within 60 s of a use then counts. A power-off or restart
+does not wait for that rest.
 
 **Refusal.** An error code or a timeout of this command does not cost AUTH the
 TPM: the kernel tries again after 1 s, three times in all, and then waits for the
@@ -423,7 +442,8 @@ command.
 **Power-off and restart.** After the apps have stopped the session waits for that
 `CLEAR`, without the 200 ms, and ends in the same tick, so nothing uses the TPM
 after it. It waits 3 s at most and then goes on. `TPMCRB:STOP:` reports
-`ORDERLY`, `LATE`, or `ABSENT` and `UNAVAILABLE`, which wait for nothing.
+`ORDERLY`, `LATE`, or `WITHHELD` (after a wrong secret), `ABSENT` and `UNAVAILABLE`,
+which wait for nothing.
 
 **A fatal error, a panic and the automatic reset** never touch the TPM. They are
 orderly when the TPM was at rest, and otherwise count like a power cut.
@@ -443,8 +463,9 @@ this defect. `tools/run_tpm.py` and `sign_in_swtpm` pass `disable-auto-shutdown`
 when `--print-capabilities` lists it; `tools/tpm_seed.py` sends the command itself,
 because its stop is not that of a guest. `tools/run_window_session.py --auth-tpm`
 cuts the power of a signed-in session at rest in more boots than the TPM allows
-failed attempts; the last boot enters one wrong secret and powers off, and the TPM
-has counted one attempt. The TEST fixtures with `native-tpm-crb`
+failed attempts. The last boot enters a wrong secret, the right one, rests, enters a
+wrong one and powers off: the TPM has counted three attempts, the last for the
+power-off. The TEST fixtures with `native-tpm-crb`
 send none: they give the TPM back after one query and use no such key.
 
 ### O2 recovery codecs (B, #1060 c7583190128)

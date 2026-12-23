@@ -41,7 +41,8 @@ AUTH_TPM_CASES = tuple(f"WINDOW:AUTHTPM:{case}:PASS".encode()
                                     "BUSY", "BAD_POINTER", "AFTER_LOCK", "FOREIGN_CALLER", "LOCK",
                                     "AUTH_ENDED"))
 # Issue 1675: more power cuts after a sign-in than the TPM allows failed attempts. The last boot
-# enters one wrong secret and ends in a power-off, so the TPM counts that one and nothing else.
+# enters a wrong secret, the right one and a wrong one, and ends in a power-off: without
+# TPM2_Shutdown after the last wrong secret that stop counts too.
 # maxTries, and two times that are too long to end during the gate.
 AUTH_TPM_CUTS, AUTH_TPM_POLICY = 4, (3, 1_000_000, 1_000_000)
 # U04 S3 (#1309) TEST leaf: the kernel judges the compositor's 0xD5 queries.
@@ -600,8 +601,8 @@ def check_auth_shutdown(raw: bytes, status: int) -> None:
 def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
     """Every case once, over a TPM that the kernel found usable and never gave up.
 
-    A `cut` ends the power while the session is signed in and rests. Otherwise a power-off
-    reports an orderly stop of the TPM, and nothing uses the TPM after it."""
+    A `cut` ends the power while the session is signed in and rests. Otherwise the last use is a
+    wrong secret: the power-off reports that it holds TPM2_Shutdown back and does not use the TPM."""
     lines = raw.split(b"\n")[:-1]
     cases = AUTH_TPM_CASES[:2] if cut else AUTH_TPM_CASES
     if cut and (b"SYSTEM:LOCK:LOCKED" in lines or AUTH_TPM_CASES[2] in lines):
@@ -611,20 +612,23 @@ def check_auth_tpm(raw: bytes, *, cut: bool = False) -> None:
             raise ValueError(f"Missing or repeated AUTH_TPM case {line.decode()}")
     if b"TPMCRB:UNAVAILABLE:" in raw:
         raise ValueError("The kernel gave up the TPM")
-    if not auth_tpm_rests(raw, cases):
-        raise ValueError("The kernel did not end the last use of the TPM with TPM2_Shutdown")
+    if not auth_tpm_rests(raw, cut):
+        raise ValueError("The kernel did not send TPM2_Shutdown after the last right secret")
+    if not cut and b"TPMCRB:CLEAR" in lines[lines.index(cases[-1]):]:
+        raise ValueError("The kernel sent TPM2_Shutdown after a wrong secret")
     stops = [line for line in lines if line.startswith((b"TPMCRB:STOP:", b"POWER:S5:WRITE"))]
-    if stops != ([] if cut else [b"TPMCRB:STOP:ORDERLY", b"POWER:S5:WRITE"]):
+    if stops != ([] if cut else [b"TPMCRB:STOP:WITHHELD", b"POWER:S5:WRITE"]):
         raise ValueError(f"Unexpected end of the TPM session: {stops}")
     if stops and any(line.startswith(b"TPMCRB:") for line in lines[lines.index(stops[0]) + 1:]):
-        raise ValueError("The TPM was used after its orderly stop")
+        raise ValueError("The TPM was used after its stop")
 
 
-def auth_tpm_rests(raw: bytes, cases: tuple[bytes, ...]) -> bool:
-    """All `cases` are there, and `TPM2_Shutdown` followed the last one."""
+def auth_tpm_rests(raw: bytes, cut: bool) -> bool:
+    """All cases are there, and `TPM2_Shutdown` followed the last right secret."""
     lines = raw.split(b"\n")[:-1]
+    cases, right = (AUTH_TPM_CASES[:2], 1) if cut else (AUTH_TPM_CASES, 7)
     return (all(case in lines for case in cases)
-            and b"TPMCRB:CLEAR" in lines[max(map(lines.index, cases)):])
+            and b"TPMCRB:CLEAR" in lines[lines.index(cases[right]):])
 
 
 def check_assist_shutdown(raw: bytes, status: int) -> None:
@@ -1093,7 +1097,7 @@ def run(*, timeout: int, bios_rom: Path, vga_rom: Path, smoke: bool = False,
                 control.command("quit")
             elif tpm is not None:
                 observe("AUTH_TPM cases and a TPM at rest", lambda raw:
-                        auth_tpm_rests(raw, AUTH_TPM_CASES[:2] if tpm_cut else AUTH_TPM_CASES))
+                        auth_tpm_rests(raw, tpm_cut))
                 if tpm_cut:
                     control.command("quit")
                 else:
@@ -2085,8 +2089,8 @@ def run_auth_tpm(**options) -> dict:
         if not report["passed"]:
             break
     report["tpm"], report["tpm_failed_attempts"] = record["backend"], counts
-    if report["passed"] and counts != [0] * AUTH_TPM_CUTS + [1]:
-        report.update(passed=False, error=f"One wrong secret in the last boot, but the TPM counted {counts}")
+    if report["passed"] and counts != [0] * AUTH_TPM_CUTS + [3]:
+        report.update(passed=False, error=f"Two wrong secrets and a stop in the last boot, but the TPM counted {counts}")
     publish_json(BUILD / "window-session-report.json", report)
     print("\n".join(report.get("auth_tpm_cases", [])), flush=True)
     return report
