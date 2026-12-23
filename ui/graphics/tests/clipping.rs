@@ -92,7 +92,7 @@ fn invalid_shadow_is_atomic_and_coverage_stays_outside_surface() {
     for y in 0..64 {
         for x in 0..64 {
             let p = pixels[y * 64 + x];
-            if (16..48).contains(&x) && (16..48).contains(&y)
+            if (28..36).contains(&x) && (28..36).contains(&y)
                 || !(4..60).contains(&x)
                 || !(4..60).contains(&y)
             {
@@ -102,6 +102,12 @@ fn invalid_shadow_is_atomic_and_coverage_stays_outside_surface() {
     }
     assert!(pixels[20 * 64 + 15] < pixels[20 * 64 + 7]);
     assert!(pixels[20 * 64 + 7] < 0xffffff);
+    // A surface drawn 4 px higher leaves no bright strip and no bright corner.
+    let mut c = Canvas::new(Rect::new(0, 0, 64, 64), &mut pixels).unwrap();
+    c.rounded_rect(Rect::new(16, 12, 32, 32), 10, 0xffffff);
+    for (x, y) in [(32, 44), (32, 47), (16, 43), (47, 43)] {
+        assert!(pixels[y * 64 + x] <= pixels[48 * 64 + 32], "{x},{y}");
+    }
 }
 #[test]
 fn glyphs_and_vectors_have_real_intermediate_coverage() {
