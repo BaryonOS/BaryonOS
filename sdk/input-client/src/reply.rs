@@ -304,8 +304,14 @@ pub(super) fn decode(
             Event::PointerLeave
         }
         5 => {
-            let can_light = operation == Operation::PeekTheme && b[41] == 0;
-            if b[41] > 1 || b[42] > u8::from(can_light) || !zeros(&b[43..48]) || !zeros(&b[64..]) {
+            let themed = operation == Operation::PeekTheme;
+            let language = &b[43..45];
+            if b[41] > 1
+                || b[42] > u8::from(themed && b[41] == 0)
+                || !(zeros(language) || themed && language.iter().all(u8::is_ascii_lowercase))
+                || !zeros(&b[45..48])
+                || !zeros(&b[64..])
+            {
                 return Err(ProtocolError::Body);
             }
             Event::Appearance {
@@ -319,6 +325,7 @@ pub(super) fn decode(
         sequence,
         generation,
         light: b[40] == 5 && b[42] == 1,
+        language: if b[40] == 5 { [b[43], b[44]] } else { [0; 2] },
         event,
     }))
 }
@@ -406,6 +413,7 @@ mod tests {
             panic!()
         };
         assert!(offer.light());
+        assert_eq!(offer.language(), None);
         assert_eq!(
             offer.event(),
             Event::Appearance {
@@ -416,6 +424,35 @@ mod tests {
             let mut bad = message;
             bad.data[offset] = value;
             assert!(themed(&bad).is_err());
+        }
+    }
+    #[test]
+    fn a_language_requires_a_matching_window_peek_and_two_small_letters() {
+        for contrast in [0, 1] {
+            let mut message = response();
+            message.data[40] = 5;
+            message.data[41] = contrast;
+            message.data[43..45].copy_from_slice(b"nl");
+            assert!(parse(&message).is_err());
+            message.data[6..8]
+                .copy_from_slice(&(Operation::PeekTheme as u16 | REPLY).to_le_bytes());
+            let themed = |m: &Message| {
+                decode(
+                    &Received::from_bytes(m.encode(), u64::from(m.len)).unwrap(),
+                    binding(),
+                    Operation::PeekTheme,
+                    1,
+                )
+            };
+            let Reply::Event(offer) = themed(&message).unwrap() else {
+                panic!()
+            };
+            assert_eq!(offer.language(), Some("nl"));
+            for (offset, value) in [(43, 0), (44, 0), (43, b'N'), (44, 0xff), (45, 1), (40, 4)] {
+                let mut bad = message;
+                bad.data[offset] = value;
+                assert!(themed(&bad).is_err());
+            }
         }
     }
     #[test]

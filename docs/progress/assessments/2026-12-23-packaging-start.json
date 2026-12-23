@@ -3,7 +3,7 @@
   "source_commit": "bf4ac6537a8f43e5131878e8ea5d59122bcbfed7",
   "assessment_basis": "parent_commit",
   "branch": "claude/packaging-start",
-  "task": "Start the packaging job at once, and cite files in the CI catalogue without line numbers",
+  "task": "Shorten the merge round: packaging starts at once and the separate Rust workspaces run beside host-quality",
   "previous_score": 49,
-  "summary": "49/100 unchanged. The packaging job runs beside the read-only compile gate, which stays required. Catalogue citations no longer change when a cited file gets a line. No criterion or acceptance requirement changes."
+  "summary": "49/100 unchanged. No check is removed: the packaging job and the new host-components job start beside the jobs they used to follow, and merge-hold blocks on both. Catalogue citations have no line numbers any more. No criterion or acceptance requirement changes."
 }

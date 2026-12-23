@@ -34,6 +34,7 @@ pub struct Offer {
     generation: u64,
     event: Event,
     light: bool,
+    language: [u8; 2],
 }
 impl Offer {
     pub const fn epoch(self) -> u64 {
@@ -48,6 +49,13 @@ impl Offer {
     /// Only meaningful for an acknowledged WindowSession appearance.
     pub const fn light(self) -> bool {
         self.light
+    }
+    /// The language the system shows, as an ISO 639-1 code. As with `light`,
+    /// only an acknowledged WindowSession appearance carries it.
+    pub fn language(&self) -> Option<&str> {
+        core::str::from_utf8(&self.language)
+            .ok()
+            .filter(|_| self.language != [0; 2])
     }
     pub const fn event(self) -> Event {
         self.event

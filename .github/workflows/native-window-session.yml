@@ -831,7 +831,7 @@ jobs:
         run: |
           mkdir -p "$CI_EVIDENCE_DIR"
           if ! { test -c /dev/kvm && sudo chmod 0666 /dev/kvm && test -r /dev/kvm && test -w /dev/kvm \
-                 && qemu-system-x86_64 -accel help | grep -Fx kvm; }; then
+                 && qemu-system-x86_64 -accel help | awk '{print $1}' | grep -Fx kvm; }; then
             echo kvm-unavailable > "$CI_EVIDENCE_DIR/kvm-status.txt"
             echo "::error::kvm-unavailable: this hosted runner has no usable /dev/kvm"
             exit 1
@@ -1219,10 +1219,10 @@ jobs:
         id: net-recovery
         if: ${{ success() && matrix.scale == 2 }}
         timeout-minutes: 12
-        # The runner's own list without its unsteady cases (issue 1692), on one image; each report is required below.
+        # The runner's own list, on one image; each report is required below.
         run: |
           set -eo pipefail
-          python3 -B -c 'import sys; sys.path.insert(0, "tools"); import run_window_session_net as net; print(*(case for case in net.RECOVERY if case not in net.UNSTEADY), sep="\n")' \
+          python3 -B -c 'import sys; sys.path.insert(0, "tools"); import run_window_session_net as net; print(*net.RECOVERY, sep="\n")' \
             > "$RUNNER_TEMP/net-recovery-cases"
           { echo 'reports<<END'
             sed 's|.*|build/window-session-ci/net-recovery/window-session-net-&-report.json|' "$RUNNER_TEMP/net-recovery-cases"

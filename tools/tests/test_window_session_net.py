@@ -339,6 +339,29 @@ class ProductCases(unittest.TestCase):
             self.assertFalse(check(case, early + RELEASED, trace)[0])
         self.assertFalse(check("product-link", serial + RELEASED, trace)[0])
 
+    def test_only_the_first_end_of_a_display_group_counts(self):
+        def lines(*parts):
+            return b"".join(b"WINDOW:%s:%020d\n" % part for part in parts)
+        new = (b"RESTART_GENERATION", 2)
+        for parts, ends in (
+                (((b"FAULT_SLOT", 5), new, (b"FAULT_SLOT", 6), (b"EXIT_SLOT", 5)), [5, 6]),
+                (((b"EXIT_SLOT", 5), (b"FAULT_SLOT", 6)), [5, 6]),
+                (((b"EXIT_SLOT", 5), new, (b"EXIT_SLOT", 5)), [5, 5]),
+                (((b"FAULT_SLOT", 8), (b"EXIT_SLOT", 5)), [8, 5]),
+                (((b"FAULT_SLOT", 4), (b"EXIT_SLOT", 3)), [4, 3])):
+            self.assertEqual(runner.first_ends(lines(*parts)), ends, parts)
+
+    def test_the_display_limit_needs_three_replacements_and_the_end_of_init(self):
+        fault = b"WINDOW:FAULT_SLOT:%020d\n" % 5
+        replaced = [fault + b"WINDOW:RESTART_GENERATION:%020d\n" % generation for generation in (2, 3, 4)]
+        end = b"WINDOW:EXIT_SLOT:%020d\nWINDOW:EXIT_CODE:%020d\nWINDOW:FAIL:INIT_EXIT\n"
+        full = b"".join(replaced) + fault
+        self.assertEqual(runner.evaluate_product("display-limit", full + end % (0, 11)), (True, None))
+        for transcript in (full, b"".join(replaced[:2]) + fault + end % (0, 11), end % (0, 11),
+                           full + end % (0, 15), full + end % (7, 11), b"".join(replaced) + end % (0, 11),
+                           full + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"):
+            self.assertFalse(runner.evaluate_product("display-limit", transcript)[0], transcript)
+
     def test_product_link_needs_withdrawal_and_release(self):
         for transcript in (CYCLE.replace(WITHDRAWN, b""), CYCLE.replace(RELEASED, b""),
                            CYCLE + record(LEASES=3, WITHDRAWALS=2),
@@ -388,7 +411,9 @@ class ProductCases(unittest.TestCase):
                                  ("source-exit", start + shown(3, 1, 5).replace(b"FAULT", b"EXIT")),
                                  ("policy-fault", start + shown(3, 1, 6)),
                                  ("policy-exit", start + shown(3, 1, 6).replace(b"FAULT", b"EXIT")),
-                                 ("source-and-policy", start + shown(3, 1, 6, 5))):
+                                 ("source-and-policy", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2
+                                  + shown(3, 2, 5, 6).replace(b"GENERATION:%020d" % 2, b"GENERATION:%020d" % 3)
+                                  .replace(b"RECOVERIES:%020d" % 1, b"RECOVERIES:%020d" % 2))):
             self.assertEqual(runner.evaluate_product(case, transcript), (True, None), case)
         for case, transcript in (
                 ("service-fault", silent), ("service-fault", silent + stored(0, 1)), ("service-fault", once + stored(1, 1)),
@@ -401,7 +426,7 @@ class ProductCases(unittest.TestCase):
                 ("service-hang", hang + served(2)), ("service-fault", once + b"SERVICE:SILENT:%020d\n" % 8),
                 ("display-app-hang", start), ("display-app-hang", once), ("display-app-hang", alone + down),
                 ("display-app-hang", start + shown(0, 1, 4)), ("source-fault", start + shown(3, 1, 4)),
-                ("source-fault", start + shown(3, 1, 4, 5)), ("source-and-policy", start + shown(3, 1, 5)), ("start-app-hang", alone),
+                ("source-fault", start + shown(3, 1, 4, 5)), ("source-and-policy", start + shown(3, 1, 5)), ("source-and-policy", start + shown(3, 1, 5, 6)), ("start-app-hang", alone),
                 ("source-fault", alone), ("policy-exit", start + b"WINDOW:FAIL:CRITICAL_SERVICE_EXIT\n"),
                 ("display-app-hang", start + b"WINDOW:RESTART_GENERATION:%020d\n" % 2 + stored(1)),
                 ("service-limit", off.replace(limit, b"")), ("service-limit", off + record())):
