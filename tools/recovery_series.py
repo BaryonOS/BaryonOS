@@ -21,7 +21,7 @@ command of that report with another fault, on a fresh disk and fresh firmware va
   T0..T3     host monotonic time at which these serial lines arrive: RECOVERY:T0,
              WINDOW:FAULT_SLOT or EXIT_SLOT, then for the network SERVICE:RESTART_SLOT and
              the new NIC record, for the display PRESENTATION_RETIRED and the ready report
-             (WINDOW:INITMASK:31) that follows RESTART_GENERATION
+             (WINDOW:INITMASK:255) that follows RESTART_GENERATION
   T4         network: the line of the new lease, which stands for the first correct answer;
              no client request is made. Display: the menu is on the screen again after its
              key, equal to a capture before the fault except for SAME of the pixels (clock and settings notice)
@@ -113,7 +113,7 @@ class Points:
         if match is None or self.outcome:
             return
         name, value = match[1], int(match[2])
-        if name == b"WINDOW:INITMASK" and value == 31:
+        if name == b"WINDOW:INITMASK" and value == 255:
             self.ready = True
             if self.slot is None:
                 self.times.setdefault("T0", now)

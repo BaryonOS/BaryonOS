@@ -91,9 +91,8 @@ class WindowsQemuPackageTests(unittest.TestCase):
         base = launcher[start:split]
         self.assertNotIn("-nic", base)
         self.assertNotIn("-netdev", base)
-        self.assertIn('$network = $manifest.kernel_feature -cin @("native-window-session-net", "native-window-session-apps")', launcher)
-        self.assertIn('$viewer = $manifest.kernel_feature -ceq "native-window-session-apps"', launcher)
-        self.assertIn('$expectedProcesses = if ($viewer) { 12 } elseif ($network) { 9 } else { 8 }', launcher)
+        self.assertIn('$network = $manifest.kernel_feature -ceq "native-window-session-net"', launcher)
+        self.assertIn('$expectedProcesses = if ($network) { 12 } else { 8 }', launcher)
         branch = launcher[split:launcher.index("$configuration = [ordered]@{")]
         network, offline = branch.split("} else {")
         # Tested equals delivered: the exact argument list of the native runner's NETWORK.
@@ -118,14 +117,14 @@ class WindowsQemuPackageTests(unittest.TestCase):
         kernel = bytearray(b"window-kernel")
         apps = []
         names = package.WINDOW_APP_NAMES
-        if feature == "native-window-session-apps":
+        if feature == package.WINDOW_NET_PROFILE:
             names += ("image-viewer-app", "table-editor-app", "diagnostics-help-app")
         for name in names:
             data = ("app:" + name).encode()
             kernel.extend(data)
             (self.apps_dir / (name + ".elf")).write_bytes(data)
             apps.append({"name": name, "sha256": hashlib.sha256(data).hexdigest(), "elf": {"name": name}})
-        if feature in (package.WINDOW_NET_PROFILE, "native-window-session-apps"):
+        if feature == package.WINDOW_NET_PROFILE:
             for key in package.NETWORK_SERVICES:
                 name = key.replace("_", "-")
                 service = name.encode()
@@ -184,19 +183,17 @@ class WindowsQemuPackageTests(unittest.TestCase):
         self.package_to(output)
         with zipfile.ZipFile(output) as archive:
             manifest = json.loads(archive.read("manifest.json"))
-        self.assertNotIn("licenses/image-codec-NOTICE.md", manifest["files"])
         self.assertEqual(manifest["kernel_feature"], package.WINDOW_NET_PROFILE)
-        self.assertEqual(manifest["session"]["initial_processes"], len(package.WINDOW_APP_NAMES) + 1)
+        self.assertEqual(manifest["session"]["initial_processes"], len(package.WINDOW_APP_NAMES) + 1 + len(package.EXTRA_APP_NAMES))
         self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
 
     def test_viewer_rejects_probes_and_other_desktop_profiles_before_building(self):
-        for options in ({}, {"probe": True}, {"session_preview": True}, {"hid_probe": True},
-                        {"fault_injection": True}):
+        for options in ({}, {"probe": True}, {"session_preview": True}, {"hid_probe": True}):
             with self.subTest(options=options), self.assertRaisesRegex(ValueError, "Photos"):
                 build_materiaal.build_users(window_session=bool(options), image_viewer=True, **options)
 
     def test_window_apps_keeps_calculator_viewer_and_network_service(self):
-        self.window_profile("native-window-session-apps")
+        self.window_profile("native-window-session-net")
         output = self.root / "window-apps.zip"
         self.package_to(output)
         with zipfile.ZipFile(output) as archive:
@@ -208,14 +205,14 @@ class WindowsQemuPackageTests(unittest.TestCase):
                 "sha256": hashlib.sha256(expected).hexdigest(),
                 "size_bytes": len(expected),
             })
-        self.assertEqual(manifest["kernel_feature"], "native-window-session-apps")
+        self.assertEqual(manifest["kernel_feature"], "native-window-session-net")
         self.assertEqual(manifest["session"]["app_count"], 5)
         self.assertEqual(manifest["session"]["initial_processes"], 12)
         self.assertIs(manifest["session"]["authentication_integrated"], False)
         self.assertTrue(any("libslirp" in item for item in manifest["limitations"]))
 
     def test_window_apps_rejects_lost_or_substituted_processes(self):
-        self.window_profile("native-window-session-apps")
+        self.window_profile("native-window-session-net")
         material = self.manifest["materiaal"]
         with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):
             for name in ("image-viewer-app", "table-editor-app", "diagnostics-help-app",
@@ -236,7 +233,7 @@ class WindowsQemuPackageTests(unittest.TestCase):
                 package.validate_build(self.build, verify_source=False)
 
     def test_extended_session_rejects_old_inventory_or_swapped_slots(self):
-        self.window_profile("native-window-session-apps")
+        self.window_profile("native-window-session-net")
         material = self.manifest["materiaal"]
         apps = material["apps"]
         with patch.object(package, "inspect_user", side_effect=lambda path: {"name": path.stem}):

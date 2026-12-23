@@ -327,14 +327,14 @@ class CanonicalSourceTests(unittest.TestCase):
         expected = hashlib.sha256(repro.product_image(b"kernel", b"loader")).hexdigest()
         self.assertEqual([run["sha256"].get("boot_disk") for run in report["runs"]], [expected, expected])
 
-    def test_three_app_profile_requires_the_requested_kernel_on_both_builds(self):
+    def test_a_profile_requires_the_requested_kernel_on_both_builds(self):
         def substitute_second_build(build, target, **kwargs):
             if self.calls:
-                kwargs["kernel_feature"] = "native-window-session-net"
+                kwargs["kernel_feature"] = "native-window-session"
             self.builder(build, target, **kwargs)
 
         with self.assertRaisesRegex(ValueError, "frozen requested profile"):
-            self.compare(kernel_feature="native-window-session-apps", builder=substitute_second_build)
+            self.compare(kernel_feature="native-window-session-net", builder=substitute_second_build)
         self.assertEqual(len(self.calls), 2)
 
     def test_canonical_checker_without_git_is_rejected(self):

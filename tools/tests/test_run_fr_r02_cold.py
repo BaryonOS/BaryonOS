@@ -57,15 +57,15 @@ class ColdStartRunner(unittest.TestCase):
         self.assertTrue(cold.ready(entry + frame(31), cold.NET))
         manifests = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n"
         startup = entry + manifests
-        self.assertFalse(cold.ready(frame(255), cold.APPS))
-        self.assertFalse(cold.ready(entry + frame(255), cold.APPS))
-        self.assertFalse(cold.ready(entry * 2 + manifests + frame(255), cold.APPS))
-        self.assertFalse(cold.ready(startup + frame(255) + manifests, cold.APPS))
-        self.assertTrue(cold.ready(startup + frame(31) + frame(255), cold.APPS))
+        self.assertFalse(cold.ready(frame(255), cold.NET, True))
+        self.assertFalse(cold.ready(entry + frame(255), cold.NET, True))
+        self.assertFalse(cold.ready(entry * 2 + manifests + frame(255), cold.NET, True))
+        self.assertFalse(cold.ready(startup + frame(255) + manifests, cold.NET, True))
+        self.assertTrue(cold.ready(startup + frame(31) + frame(255), cold.NET, True))
         for raw in (frame(31), frame(63), frame(310), frame(255)[:-2], frame(255) + frame(31),
                     b"noise" + frame(255), frame(255).split(b"\n", 1)[1]):
-            self.assertFalse(cold.ready(startup + raw, cold.APPS))
-        self.assertFalse(cold.ready(startup + frame(255) + b"WINDOW:FAULT_SLOT:00000000000000000011\n", cold.APPS))
+            self.assertFalse(cold.ready(startup + raw, cold.NET, True))
+        self.assertFalse(cold.ready(startup + frame(255) + b"WINDOW:FAULT_SLOT:00000000000000000011\n", cold.NET, True))
         self.assertFalse(cold.ready(entry + frame(310), cold.PLAIN))
         with self.assertRaises(ValueError):
             cold.ready(frame(31), "native-window-session-probe")
@@ -78,14 +78,13 @@ class ColdStartRunner(unittest.TestCase):
 
     def test_network_args_match_the_launcher(self):
         script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
-        for feature in (cold.NET, cold.APPS):
-            args = cold.launcher_args(script, "s", "q", feature)
-            self.assertIn("-netdev", args)
-            self.assertNotIn("-nic", args)
-            for flag, value in zip(cold.NETWORK[::2], cold.NETWORK[1::2]):
-                self.assertIn(f'"{flag}", "{value}"', script)
-            with self.assertRaises(ValueError):
-                cold.launcher_args(script.replace("restrict=off", "restrict=on"), "s", "q", feature)
+        args = cold.launcher_args(script, "s", "q", cold.NET)
+        self.assertIn("-netdev", args)
+        self.assertNotIn("-nic", args)
+        for flag, value in zip(cold.NETWORK[::2], cold.NETWORK[1::2]):
+            self.assertIn(f'"{flag}", "{value}"', script)
+        with self.assertRaises(ValueError):
+            cold.launcher_args(script.replace("restrict=off", "restrict=on"), "s", "q", cold.NET)
 
     def test_each_bundle_format_gets_its_own_vga_device_and_reviewed_launcher(self):
         current = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
@@ -220,7 +219,7 @@ class ColdStartRunner(unittest.TestCase):
         for label, count, stop in [("C6", 100, "quit"), ("C6", 3, "key"), ("dev", 100, "key")]:
             self.assertFalse(cold.measured(label, count, stop, COLD), (label, count, stop))
 
-    def boot(self, tail=b"POWER:S5:WRITE\n", clock=None, entries=1, feature=cold.PLAIN, early_exit=None):
+    def boot(self, tail=b"POWER:S5:WRITE\n", clock=None, entries=1, feature=cold.PLAIN, early_exit=None, apps=False):
         """Host-only transcript replay. Expose the supplied tail only after the requested key."""
         class Process:
             pid, code = 0, early_exit
@@ -245,8 +244,8 @@ class ColdStartRunner(unittest.TestCase):
             (bundle / "state").mkdir(parents=True)
             (bundle / "state/volume.img").write_bytes(b"volume")
             console = bundle / "state/serial-001.txt"
-            preamble = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" if feature == cold.APPS else b""
-            mask = 255 if feature == cold.APPS else 31
+            preamble = b"NET:MANIFEST:PASS\nWINDOW:MANIFEST:PASS\n" if apps else b""
+            mask = 255 if apps else 31
             console.write_bytes(b"KERNEL:ENTRY\n" * entries + preamble + b"WINDOW:INIT:SNAPSHOT:BEGIN\n"
                                 + f"WINDOW:INITMASK:{mask:020d}\nWINDOW:INIT:SNAPSHOT:END\n".encode())
             fakes = {"Qmp": Qmp, "core_busy": lambda cores: (0, 1), "ppm": lambda data: (2, 1, b"\0" * 3 + b"\xff" * 3),
@@ -258,7 +257,7 @@ class ColdStartRunner(unittest.TestCase):
             if clock:
                 stack.enter_context(unittest.mock.patch.object(cold.time, "monotonic", side_effect=clock))
             script = (ROOT / "tools/windows-qemu/Start-BaryonOS.ps1").read_text("utf-8")
-            result = cold.boot(1, bundle, "qemu", script, [0], COLD, "key", {}, feature)
+            result = cold.boot(1, bundle, "qemu", script, [0], COLD, "key", {}, feature, apps=apps)
             self.command = spawn.call_args.args[0]
             return result
 
@@ -268,11 +267,11 @@ class ColdStartRunner(unittest.TestCase):
                    b"WINDOW:LIVE_HANDLES:00000000000000000000\n"
                    b"WINDOW:CLEANUP:PASS\nWINDOW:CASE:PASS\nM1:PASS\n")
         stop = b"POWER:S5:WRITE\n"
-        self.assertTrue(self.boot(feature=cold.APPS, tail=lock + cleanup + stop)["passed"])
+        self.assertTrue(self.boot(feature=cold.NET, apps=True, tail=lock + cleanup + stop)["passed"])
         for bad in (cleanup, lock, lock * 2 + cleanup, cleanup + lock,
                     lock + cleanup.replace(b"00000000\n", b"00000001\n")):
             with self.subTest(events=bad):
-                self.assertFalse(self.boot(feature=cold.APPS, tail=bad + stop)["passed"])
+                self.assertFalse(self.boot(feature=cold.NET, apps=True, tail=bad + stop)["passed"])
 
     def test_network_boot_creates_private_user_and_network_namespaces(self):
         self.assertTrue(self.boot(feature=cold.NET)["passed"])

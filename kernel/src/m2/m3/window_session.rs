@@ -9,7 +9,13 @@ use capability_core::{
     PROCESS_FAULTED, PROCESS_KILLED, RECV, SEND,
 };
 use system_journal::ServiceIdentity;
-#[cfg(feature = "native-window-session-apps")]
+#[cfg(all(
+    feature = "native-window-session-net",
+    not(any(
+        feature = "test-window-session-net-resolve",
+        feature = "test-window-session-projects"
+    ))
+))]
 #[path = "window_documents.rs"]
 mod documents;
 #[cfg(feature = "test-window-session-net-recovery")]
@@ -57,9 +63,13 @@ const BASE: usize = if cfg!(feature = "native-window-session-net") {
 } else {
     8
 };
-/// K slot map (#614): A's app slots follow the roles and the network service.
-/// Match the compositor slot order after Files and Calculator.
-const EXTRA_APPS: usize = if cfg!(feature = "native-window-session-apps") {
+/// Photos, Sheets and Diagnostics follow the roles and the network service, in
+/// the compositor slot order after Files and Calculator. The two network test
+/// clients need these slots for themselves.
+const EXTRA_APPS: usize = if cfg!(all(
+    feature = "native-window-session-net",
+    not(feature = "test-window-session-net-resolve")
+)) {
     3
 } else {
     0
@@ -67,10 +77,12 @@ const EXTRA_APPS: usize = if cfg!(feature = "native-window-session-apps") {
 /// The AUTH executable has no app, input, display or storage grant.
 #[cfg(feature = "native-auth-signal")]
 pub(super) const AUTH_SLOT: usize = BASE + EXTRA_APPS;
-// Not with the product apps: AUTH has no accepted slot after them yet.
+// AUTH follows the product apps, so it never has the slot of an app.
 #[cfg(feature = "native-auth-signal")]
 const _: () = assert!(
-    AUTH_SLOT == kernel_core::auth_signal::auth_slot(cfg!(feature = "native-window-session-net"))
+    AUTH_SLOT
+        == kernel_core::auth_signal::auth_slot(cfg!(feature = "native-window-session-net"))
+            + EXTRA_APPS
 );
 #[cfg(all(
     feature = "native-auth-signal",
@@ -129,13 +141,10 @@ const APPS: [usize; APP_COUNT] = {
     apps
 };
 #[cfg(all(
-    feature = "native-window-session-apps",
-    any(
-        feature = "test-window-session-net-resolve",
-        feature = "native-hid-input-probe"
-    )
+    feature = "native-window-session-net",
+    feature = "native-hid-input-probe"
 ))]
-compile_error!("the app slots and the C4/HID fixture slots are separate profiles");
+compile_error!("the app slots and the HID fixture slots are separate profiles");
 const GROUP: [usize; 3] = [COMP, SOURCE, POLICY];
 const GROUP_IMAGE: u32 = 0x5749_4e31;
 /// INIT report word: 1 = restart after cleanup, any other value = power off.
@@ -396,11 +405,20 @@ pub(super) fn process_elf(slot: usize) -> &'static [u8] {
         CALC => include_bytes!(env!("NOS_CALCULATOR_ELF")),
         #[cfg(feature = "native-window-session-net")]
         net::NET..=net::LAST => net::elf(slot),
-        #[cfg(feature = "native-window-session-apps")]
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        ))]
         BASE => include_bytes!(env!("NOS_IMAGE_VIEWER_ELF")),
-        #[cfg(feature = "native-window-session-apps")]
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        ))]
         n if n == BASE + 1 => include_bytes!(env!("NOS_TABLE_EDITOR_ELF")),
-        #[cfg(feature = "native-window-session-apps")]
+        #[cfg(all(
+            feature = "native-window-session-net",
+            not(feature = "test-window-session-net-resolve")
+        ))]
         n if n == BASE + 2 => include_bytes!(env!("NOS_DIAGNOSTICS_HELP_ELF")),
         #[cfg(feature = "native-window-session-qsim")]
         qsim::SERVICE | qsim::CALLER => include_bytes!(env!("NOS_QSIM_JOB_ELF")),
@@ -722,7 +740,13 @@ pub(super) fn manifest(s: &mut State) {
     qsim::manifest(s, registry_root);
     #[cfg(feature = "native-window-session-settings")]
     settings::manifest(s);
-    #[cfg(feature = "native-window-session-apps")]
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(any(
+            feature = "test-window-session-net-resolve",
+            feature = "test-window-session-projects"
+        ))
+    ))]
     documents::manifest(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::manifest(s, registry_root);
@@ -1524,7 +1548,13 @@ pub(super) fn poll(s: &mut State) {
     silence::poll(s);
     #[cfg(feature = "native-window-session-settings")]
     settings::poll(s);
-    #[cfg(feature = "native-window-session-apps")]
+    #[cfg(all(
+        feature = "native-window-session-net",
+        not(any(
+            feature = "test-window-session-net-resolve",
+            feature = "test-window-session-projects"
+        ))
+    ))]
     documents::poll(s);
     #[cfg(feature = "test-window-session-projects")]
     projects::poll(s);
