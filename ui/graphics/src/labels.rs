@@ -1,9 +1,9 @@
 //! English is the default. Each supported locale supplies every key at compile time.
 //! Internal API names, search aliases, user content and stored file names are not translated.
-use crate::language::{message_list, MessageList, Resource, Words};
+use crate::language::{message_list, MessageList, Resource};
 use crate::letters::Fault;
 use core::sync::atomic::{AtomicUsize, Ordering};
-use fill_once::{from_array, Fields, FillOnce};
+use fill_once::{Fields, FillOnce};
 macro_rules! catalog {
     ($($key:ident: $en:literal, $nl:literal;)*) => {
         #[derive(Clone, Copy)]
@@ -12,13 +12,6 @@ macro_rules! catalog {
         impl Labels {
             /// The names of the messages, in the order of the language file.
             pub const LIST: MessageList = message_list(&[$(stringify!($key),)*]);
-            fn read(words: &Words<'static>) -> Option<Self> {
-                let mut texts = [""; COUNT];
-                for (index, text) in texts.iter_mut().enumerate() {
-                    *text = words.get(index)?;
-                }
-                Some(from_array(texts))
-            }
         }
         const COUNT: usize = [$(stringify!($key)),*].len();
         impl Fields<&'static str, COUNT> for Labels {
@@ -693,8 +686,8 @@ fn from_file(tag: &str) -> Option<usize> {
         let words = file.words(tag, Labels::LIST).ok()?;
         let known = |place: &FillOnce<Labels>| place.get().is_some_and(|l| l.language_tag == tag);
         let at = languages.iter().position(known).or_else(|| {
-            let labels = Labels::read(&words)?;
-            languages.iter().position(|place| place.set(labels))
+            let text = |index| words.get(index);
+            languages.iter().position(|place| place.set_fields(text))
         })?;
         super::draw_letters(file, words.letters()).ok()?;
         Some(LANGUAGES.len() + at)

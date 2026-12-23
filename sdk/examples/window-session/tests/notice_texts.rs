@@ -41,14 +41,14 @@ fn notice_texts_fit_their_line_in_every_language() {
             &format!("{}8{}", UI.recovery_wrong_prefix, UI.recovery_wrong_suffix),
         ] {
             let width = small.measure(text);
-            assert!(text.len() <= NOTICE && width <= 544 - 56, "{tag}: {text}");
+            assert!(text.len() <= NOTICE && width <= 544 - 56, "{tag}");
         }
         for text in [
             UI.recovery_key_why,
             UI.recovery_key_once,
             UI.recovery_copy_why,
         ] {
-            assert!(body.measure(text) <= 568 - 56, "{tag}: {text}");
+            assert!(body.measure(text) <= 568 - 56, "{tag}");
         }
     }
     assert_eq!(seen, 24);
