@@ -35,6 +35,8 @@ FIXTURES = {"empty": (), "twin": (), "partitioned": volume_disk.FOREIGN_SIGNATUR
             "unknown": volume_disk.FOREIGN_SIGNATURES["unknown"],
             "baryon": ((0, 0, volume_disk.format_marker()),)}
 FIRST_SLOT = 0xA  # after the store
+# A discard erases data on a real disk but is no write to QEMU; a refused attempt is one too.
+COUNTERS = [f"{outcome}{kind}_operations" for kind in ("wr", "unmap") for outcome in ("", "failed_", "invalid_")]
 
 
 def digest(path: Path) -> str:
@@ -101,7 +103,7 @@ class Writes(desktop.net.RelinkFault):
             self.qmp, self.directory = self.connect(self.run_dir, process, self.deadline)
         counters = {entry.get("device"): entry["stats"] for entry in self.qmp.command("query-blockstats")}
         # A disk without a counter raises here: absence is no evidence of zero writes.
-        self.writes = {name: counters[name]["wr_operations"] for name in FIXTURES}
+        self.writes = {name: sum(counters[name][key] for key in COUNTERS) for name in FIXTURES}
         written = [name for name in self.guarded if self.writes[name]]
         if written:
             raise RuntimeError(f"written without permission: {', '.join(written)}")

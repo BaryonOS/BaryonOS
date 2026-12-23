@@ -19,11 +19,11 @@ class DiskTests(unittest.TestCase):
         size.start()
         self.addCleanup(size.stop)
 
-    def run_disks(self, target=None, **writes):
-        """One run in which QEMU reports `writes`, zero for the other disks."""
+    def run_disks(self, target=None, counter="wr_operations", **writes):
+        """One run in which QEMU reports `writes` in `counter`, zero everywhere else."""
         disks = ri.Disks(target)
         disks.create(self.directory)
-        stats = [dict(device=name, stats=dict(wr_operations=writes.get(name, 0))) for name in ri.FIXTURES]
+        stats = [dict(device=name, stats=dict.fromkeys(ri.COUNTERS, 0) | {counter: writes.get(name, 0)}) for name in ri.FIXTURES]
         qmp = unittest.mock.Mock(command=lambda name: {"query-blockstats": stats}[name])
         disks.watch(self.directory, 0).connect = lambda *_: (qmp, None)
         return disks
@@ -62,6 +62,14 @@ class DiskTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "without permission: twin$"):
             disks.check(self.directory)
 
+    def test_a_discard_and_a_refused_attempt_count_as_writes(self):
+        for counter in ri.COUNTERS:
+            with self.subTest(counter), tempfile.TemporaryDirectory(dir=self.directory) as inner, \
+                    unittest.mock.patch.object(self, "directory", Path(inner)):
+                disks = self.run_disks(counter=counter, twin=1)
+                with self.assertRaisesRegex(RuntimeError, "without permission: twin$"):
+                    disks.monitor(b"", None)
+
     def test_only_the_target_may_change(self):
         disks = self.run_disks("empty", empty=5)
         disks.monitor(b"", None)
@@ -77,7 +85,7 @@ class DiskTests(unittest.TestCase):
         disks = self.run_disks()
         with self.assertRaisesRegex(ValueError, "counters were not read"):
             disks.check(self.directory)
-        qmp = unittest.mock.Mock(command=lambda _: [dict(device="empty", stats=dict(wr_operations=0))])
+        qmp = unittest.mock.Mock(command=lambda _: [dict(device="empty", stats=dict.fromkeys(ri.COUNTERS, 0))])
         disks.monitor.connect = lambda *_: (qmp, None)
         with self.assertRaises(KeyError):
             disks.monitor(b"", None)
