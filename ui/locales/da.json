@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Størrelse · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "ÅBNE VINDUER",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "Din genoprettelsesnøgle",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Åbner dine filer, hvis du glemmer adgangskoden. Skriv nøglen på papir.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Ingen kan vise dig denne nøgle igen.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Din genoprettelsesnøgle oprettes",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Indtast din genoprettelsesnøgle",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Indtast den fra dit papir. Så ved du, at du kan læse den senere.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "Gruppe ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " er ikke rigtig endnu. Sammenlign den med dit papir.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "Nøglen har ikke bogstavet U. Det er måske et V.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "Kontiene på denne computer kunne ikke læses.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Læs igen",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Næste",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Flyt · Enter beholder · Esc annullerer",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Størrelse · Piletaster 16 px · Shift+piletaster 1 px · Enter beholder · Esc annullerer",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Størrelse · Enter beholder · Esc annullerer",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2831,11 +2901,6 @@
   "ins_no_restart": {
    "text": "Genstarten gik ikke i gang. Prøv igen.",
    "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "Det er ikke sikkert, om Baryon OS er komplet på denne disk. Tag installationsdisken ud, og genstart for at se det.",
-   "source": "d98b5938",
    "status": "ai-verified"
   },
   "ins_complete": {

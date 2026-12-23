@@ -1373,6 +1373,11 @@
    "source": "70edf120",
    "status": "ai-verified"
   },
+  "size_window": {
+   "text": "Tamaño · Alt+F8",
+   "source": "962f5f07",
+   "status": "ai-verified"
+  },
   "resume_work": {
    "text": "VENTANAS ABIERTAS",
    "source": "3bb2bc5a",
@@ -1738,6 +1743,61 @@
    "source": "375ca828",
    "status": "ai-verified"
   },
+  "recovery_key": {
+   "text": "Tu clave de recuperación",
+   "source": "d419d274",
+   "status": "ai-verified"
+  },
+  "recovery_key_why": {
+   "text": "Abrirá tus archivos si olvidas la contraseña. Anota la clave en papel.",
+   "source": "cb375501",
+   "status": "ai-verified"
+  },
+  "recovery_key_once": {
+   "text": "Nadie podrá volver a mostrarte esta clave.",
+   "source": "cdc0d074",
+   "status": "ai-verified"
+  },
+  "recovery_making": {
+   "text": "Creando tu clave de recuperación",
+   "source": "9acfdeb9",
+   "status": "ai-verified"
+  },
+  "recovery_copy": {
+   "text": "Introduce tu clave de recuperación",
+   "source": "3bfe252e",
+   "status": "ai-verified"
+  },
+  "recovery_copy_why": {
+   "text": "Cópiala de tu papel. Así sabrás que puedes leerla más adelante.",
+   "source": "8068d6de",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_prefix": {
+   "text": "El grupo ",
+   "source": "1ca0f75f",
+   "status": "ai-verified"
+  },
+  "recovery_wrong_suffix": {
+   "text": " aún no es correcto. Compáralo con tu papel.",
+   "source": "f2d8e3cc",
+   "status": "ai-verified"
+  },
+  "recovery_no_u": {
+   "text": "La clave no tiene la letra U. Puede que sea una V.",
+   "source": "44d35d08",
+   "status": "ai-verified"
+  },
+  "accounts_unread": {
+   "text": "No se han podido leer las cuentas de este ordenador.",
+   "source": "4a81a40e",
+   "status": "ai-verified"
+  },
+  "read_again": {
+   "text": "Volver a leer",
+   "source": "d8cb92fa",
+   "status": "ai-verified"
+  },
   "setup_next": {
    "text": "Siguiente",
    "source": "1ff57a29",
@@ -1871,6 +1931,16 @@
   "move_hint_short": {
    "text": "Mover · Intro para conservar · Esc para cancelar",
    "source": "3c4871ff",
+   "status": "ai-verified"
+  },
+  "size_hint": {
+   "text": "Tamaño · Flechas 16 px · Mayús+flechas 1 px · Intro para conservar · Esc para cancelar",
+   "source": "c3c5db6b",
+   "status": "ai-verified"
+  },
+  "size_hint_short": {
+   "text": "Tamaño · Intro para conservar · Esc para cancelar",
+   "source": "d3024bfe",
    "status": "ai-verified"
   },
   "quantum_run": {
@@ -2831,11 +2901,6 @@
   "ins_no_restart": {
    "text": "El reinicio no ha comenzado. Inténtalo de nuevo.",
    "source": "072a4891",
-   "status": "ai-verified"
-  },
-  "ins_may_start": {
-   "text": "No se sabe con certeza si Baryon OS está completo en este disco. Quita el disco de instalación y reinicia para comprobarlo.",
-   "source": "d98b5938",
    "status": "ai-verified"
   },
   "ins_complete": {

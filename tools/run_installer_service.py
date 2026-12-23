@@ -2,7 +2,7 @@
 """The installer process on virtual disks (issue #1623), with the keys of a person.
 
 The machine starts from a signed installation medium beside one other disk. The keys choose
-that disk, agree and restart. An empty disk must afterwards hold exactly the installed layout,
+that disk, agree and shut down. An empty disk must afterwards hold exactly the installed layout,
 and the machine must start from it alone. A disk that is in use, has content somewhere, or is too small
 must keep every byte. QEMU logs each write and flush of the installation. For a power cut, the
 runner makes the disk of that moment, with only a part of the writes since the last flush. The
@@ -30,8 +30,9 @@ SIZE = 256 * 1024 * 1024
 NAME = "BARYON-TEST-EMPTY"
 # Choose a drive, the first drive, then Install, which needs a second on the screen.
 KEYS = ("tab", "ret", "tab", "ret", "tab", "ret")
-# The end of an installation offers a restart. The medium is still there, so it starts again.
-RESTART = ("tab", "ret")
+# The end of an installation only offers to shut down, because the medium is still there.
+SHUT_DOWN = ("tab", "ret")
+OFF = b"POWER:S5:WRITE"
 PAUSE_S = 2.5
 START = ["DISK:CAPTURED", "INSTALLER:START"]
 # No process may fail, in an installation or in the start after it. In a restart all end with code 0.
@@ -64,11 +65,12 @@ class Person(net.RelinkFault):
         if time.monotonic() < self.next or "end" in taken:
             return
         pressed = sum("key" in action for action in self.actions)
-        keys = self.choice + RESTART if "done" in taken else self.choice
+        keys = self.choice + SHUT_DOWN if "done" in taken else self.choice
         self.next = time.monotonic() + PAUSE_S
         if pressed == len(keys):
-            # An installation that still runs has more keys to come.
-            if DONE[0].encode() not in serial or b"INSTALLER:STOPPED:" in serial:
+            # An installation that still runs has more keys to come. The last picture is the one
+            # that stays on a computer that cannot turn itself off.
+            if DONE[0].encode() not in serial or b"INSTALLER:STOPPED:" in serial or OFF in serial:
                 self.picture("end")
             return
         self.picture(f"before-{pressed}", key=keys[pressed])
@@ -102,9 +104,10 @@ def desktop(serial: bytes) -> bool:
     return DESKTOP.issubset(serial.replace(b"\r", b"").split(b"\n")) and b"INSTALLER:" not in serial
 
 
-def installed(_case, serial, _evidence):
+def installed(_case, serial, evidence):
     found = steps(serial)
-    return found == [*START, *DONE, *START], f"the installation reported {found}"
+    passed = found == [*START, *DONE] and OFF in serial.replace(b"\r", b"").split(b"\n")
+    return passed and evidence["actions"][-1:] == [dict(picture="end")], f"the installation reported {found}"
 
 
 def refused(size: int = SIZE):
@@ -160,7 +163,7 @@ class Bench:
         """One start that must pass `check` and stay alive; its files keep the name."""
         own = self.directory / "medium.img"
         command = [self.qemu, "-L", ".", *net.machine_args("default"), "-nodefaults", "-display", "none", "-monitor", "none",
-                   "-serial", "file:serial.txt", "-nic", "none", "-qmp", "unix:qmp.sock,server=on,wait=off",
+                   "-serial", "file:serial.txt", "-nic", "none", "-no-shutdown", "-qmp", "unix:qmp.sock,server=on,wait=off",
                    "-device", "VGA,vgamem_mb=4,romfile=VGA.rom,addr=0x2", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
                    "-drive", "if=pflash,unit=0,format=raw,readonly=on,file=OVMF_CODE.fd",
                    "-drive", "if=pflash,unit=1,format=raw,file=OVMF_VARS.fd",
@@ -197,11 +200,27 @@ class Bench:
         if log and medium.digest(own) != medium.digest(medium.OUT / own.name):
             raise ValueError(f"{name}: the medium was written")
         own.unlink(missing_ok=True)
+        before = self.directory / f"start-{name}-before-{len(KEYS + SHUT_DOWN) - 1}.ppm"
+        if before.exists() and not whole(before.read_bytes(), before.with_name(f"start-{name}-end.ppm").read_bytes()):
+            raise ValueError(f"{name}: the last picture is not complete")
         return dict(lines=steps(result["serial"]), duration_s=result["duration_s"])
 
     def empty(self, size: int = SIZE) -> None:
         with self.target.open("xb") as file:
             file.truncate(size)
+
+
+def whole(before: bytes, end: bytes) -> bool:
+    """The question for the power button makes the panel in the middle of the screen higher at both
+    ends. When the computer stops halfway a picture, only the upper end moved."""
+    kind, size, _, old = before.split(b"\n", 3)
+    width, height = map(int, size.split())
+    new = end.split(b"\n", 3)[3]
+    row = 3 * width
+    if kind != b"P6" or len(old) != row * height or len(new) != len(old):
+        raise ValueError("unexpected picture")
+    changed = [y for y in range(height) if old[y * row:(y + 1) * row] != new[y * row:(y + 1) * row]]
+    return bool(changed) and abs(changed[0] + changed[-1] - (height - 1)) <= 2
 
 
 def entries(log: Path) -> list[tuple[int, int, bool, int]]:

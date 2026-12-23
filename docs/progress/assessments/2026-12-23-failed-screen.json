@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "1ccf9c029a6472fd174b0fd8a36c537dc5464d72",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/cold-last-picture",
+  "task": "Keep the last screen of a failed native test (#1776)",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. A failed run of the packaged product keeps its last screen as evidence."
+}
