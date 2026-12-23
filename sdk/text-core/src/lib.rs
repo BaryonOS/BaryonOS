@@ -352,13 +352,18 @@ impl Document {
     }
 
     /// Take back the last change that was not yet taken back. The result takes back the undo.
-    pub fn undo(&mut self, change: &Change) -> Result<Change, Error> {
+    /// A change that could not be taken back is returned.
+    pub fn undo(&mut self, change: Change) -> Result<Change, (Change, Error)> {
         if self.text.get(change.at.clone()).is_none() {
-            return Err(Error::Range);
+            return Err((change, Error::Range));
         }
-        let undone = self.replace(change.at.clone(), &change.text)?;
-        self.ending = change.ending;
-        Ok(undone)
+        match self.replace(change.at.clone(), &change.text) {
+            Ok(undone) => {
+                self.ending = change.ending;
+                Ok(undone)
+            }
+            Err(error) => Err((change, error)),
+        }
     }
 
     /// Give every line the same ending; also the ending for new lines.
@@ -394,13 +399,16 @@ impl Document {
             return copy(&self.bytes);
         }
         if losses == Losses::Refuse {
-            let mut lost = self.text.chars().filter(|&character| {
-                encoding == Encoding::Western
-                    && western_byte(character).is_none()
-                    && (unreadable == 0 || character != REPLACEMENT)
-            });
-            let first = lost.next();
-            let missing = usize::from(first.is_some()) + lost.count();
+            let (mut missing, mut first) = (0, None);
+            for character in self.text.chars() {
+                if encoding == Encoding::Western && western_byte(character).is_none() {
+                    missing += 1;
+                    first = first.or((character != REPLACEMENT).then_some(character));
+                }
+            }
+            // The unreadable places are U+FFFD in the text, which Western does not have either.
+            missing = missing.max(unreadable) - unreadable;
+            first = first.or((missing > 0).then_some(REPLACEMENT));
             if unreadable + missing > 0 {
                 return Err(Error::Lossy {
                     unreadable,

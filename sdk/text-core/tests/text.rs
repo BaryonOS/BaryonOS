@@ -174,9 +174,9 @@ fn any_edit_changes_only_its_own_lines_and_can_be_taken_back() {
         let joined =
             with.is_empty() && old[..at[0]].ends_with('\r') && old[at[1]..].starts_with('\n');
         assert!(joined || all.ends_with(&after), "{old:?} {at:?} {with:?}");
-        let again = document.undo(&change).unwrap();
+        let again = document.undo(change).unwrap();
         assert_eq!(save(&document), old.as_bytes());
-        document.undo(&again).unwrap();
+        document.undo(again).unwrap();
         assert_eq!(document.text(), new);
     }
 }
@@ -211,7 +211,7 @@ fn unreadable_bytes_are_counted_and_not_lost_without_a_yes() {
         document.save(UTF8, Losses::Accept).unwrap(),
         document.text().as_bytes()
     );
-    document.undo(&change).unwrap();
+    document.undo(change).unwrap();
     assert_eq!(save(&document), bytes);
     // Half a character at the end, and half of a pair.
     for bytes in [&b"\0A\0"[..], b"\xd8\0\0A"] {
@@ -230,12 +230,12 @@ fn one_ending_for_the_whole_file_can_be_taken_back() {
         (save(&document), document.ending()),
         (b"a\rb\rc\rd".to_vec(), (Ending::Cr, false))
     );
-    document.undo(&change).unwrap();
+    document.undo(change).unwrap();
     assert_eq!(save(&document), b"a\r\nb\nc\rd");
     let mut document = open(b"a");
     let change = document.set_ending(Ending::CrLf).unwrap();
     assert_eq!(document.ending(), (Ending::CrLf, false));
-    document.undo(&change).unwrap();
+    document.undo(change).unwrap();
     assert_eq!(document.ending(), (Ending::Lf, false));
 }
 
@@ -249,7 +249,7 @@ fn a_damaged_file_follows_its_text_and_not_its_history() {
     // Taken back in the wrong order: the later text is still there.
     let first = document.edit(0..1, "A").unwrap();
     document.edit(6..6, "new").unwrap();
-    document.undo(&first).unwrap();
+    document.undo(first).unwrap();
     assert_eq!(document.text(), "a\u{fffd}bcnew");
     assert_eq!(document.save(UTF8, Losses::Refuse), Err(lossy(1, 0, None)));
     // Without the unreadable place there is nothing to lose.
@@ -262,6 +262,10 @@ fn a_damaged_file_follows_its_text_and_not_its_history() {
     let mut document = Document::open(b"\xff\n", UTF8, Ending::Lf).unwrap();
     document.set_ending(Ending::Cr).unwrap();
     assert_eq!(document.save(UTF8, Losses::Refuse), Err(lossy(1, 0, None)));
+    // A real U+FFFD beside an unreadable place is lost too.
+    let document = Document::open(b"a\xffb\xef\xbf\xbd", UTF8, Ending::Lf).unwrap();
+    let western = document.save(Encoding::Western, Losses::Refuse);
+    assert_eq!(western, Err(lossy(1, 1, Some('\u{fffd}'))));
     // Shorter than the mark it is saved with.
     let document = Document::open(b"\xff", UTF8, Ending::Lf).unwrap();
     let marked = Encoding::Utf8 { mark: true };
@@ -295,5 +299,5 @@ fn a_change_outside_the_text_is_refused() {
     let mut document = open(b"abc");
     let change = document.edit(3..3, "def").unwrap();
     document.edit(0..5, "").unwrap();
-    assert_eq!(document.undo(&change).unwrap_err(), Error::Range);
+    assert_eq!(document.undo(change).unwrap_err().1, Error::Range);
 }

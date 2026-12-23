@@ -75,7 +75,17 @@ fn without_memory_nothing_changes_and_nothing_stops() {
         document.set_ending(Ending::CrLf)
     });
     let mut document = open(&bytes);
-    let change = document.edit(0..3, &long).unwrap();
-    sweep(&mut document, |document| document.undo(&change));
+    let mut change = Some(document.edit(0..3, &long).unwrap());
+    sweep(&mut document, |document| {
+        document.save(utf8, Losses::Accept)
+    });
+    sweep(&mut document, |document| {
+        document
+            .undo(change.take().unwrap())
+            .map_err(|(kept, error)| {
+                change = Some(kept);
+                error
+            })
+    });
     assert_eq!(document.save(utf8, Losses::Refuse).unwrap(), bytes);
 }
