@@ -1813,7 +1813,7 @@ python3() {
             self.assertIn(fact, evidence)
         restore, = [step for step in steps if step.get("id") == "host-build-cache"]
         self.assertIn("target/llvm-cov-target", restore["with"]["path"].split())
-        self.assertTrue(restore["with"]["key"].startswith("host-rust-v4-"))
+        self.assertTrue(restore["with"]["key"].startswith("host-rust-v5-"))
 
     def test_disk_gates_keep_their_images_in_memory(self):
         """#1271: a slow sync on the runner's disk must not look like a guest flush timeout."""
@@ -2183,21 +2183,24 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
 
     def test_host_build_cache_is_saved_only_by_a_successful_push_to_main(self):
         """#494 B2: PR and merge-queue saves are unreadable by other PRs and only evict main's entries."""
+        for job, prefix in (("host-quality", "host-rust-"), ("host-components", "host-components-")):
+            with self.subTest(job=job):
+                steps = self.workflows[".github/workflows/ci.yml"]["jobs"][job]["steps"]
+                self.assertFalse([step for step in steps if step.get("uses", "").startswith("actions/cache@")
+                                  and prefix in json.dumps(step)])
+                restore, = [step for step in steps if step.get("id") == "host-build-cache"]
+                self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
+                self.assertNotIn("if", restore)
+                save, = [step for step in steps if step.get("uses", "").startswith("actions/cache/save@")]
+                self.assertEqual(save["if"], "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' "
+                                             "&& steps.host-build-cache.outputs.cache-hit != 'true' }}")
+                self.assertNotIn("always()", save["if"])
+                self.assertEqual(save["with"]["path"], restore["with"]["path"])
+                self.assertEqual(save["with"]["key"], "${{ steps.host-build-cache.outputs.cache-primary-key }}")
+                self.assertIn("${{ github.sha }}", restore["with"]["key"])
+                self.assertLess(max(index for index, step in enumerate(steps) if "run" in step
+                                    and "cargo" in step["run"]), steps.index(save))
         steps = self.workflows[".github/workflows/ci.yml"]["jobs"]["host-quality"]["steps"]
-        self.assertFalse([step for step in steps if step.get("uses", "").startswith("actions/cache@")
-                          and "host-rust" in json.dumps(step)])
-        restore, = [step for step in steps if step.get("id") == "host-build-cache"]
-        self.assertTrue(restore["uses"].startswith("actions/cache/restore@"))
-        self.assertNotIn("if", restore)
-        save, = [step for step in steps if step.get("uses", "").startswith("actions/cache/save@")]
-        self.assertEqual(save["if"], "${{ github.event_name == 'push' && github.ref == 'refs/heads/main' "
-                                     "&& steps.host-build-cache.outputs.cache-hit != 'true' }}")
-        self.assertNotIn("always()", save["if"])
-        self.assertEqual(save["with"]["path"], restore["with"]["path"])
-        self.assertEqual(save["with"]["key"], "${{ steps.host-build-cache.outputs.cache-primary-key }}")
-        self.assertIn("${{ github.sha }}", restore["with"]["key"])
-        self.assertLess(max(index for index, step in enumerate(steps) if "run" in step
-                            and "cargo" in step["run"]), steps.index(save))
         diagnostics, = [step for step in steps if step.get("name") == "Cache diagnostics (not test evidence)"]
         self.assertEqual(diagnostics["if"], "${{ always() }}")
         self.assertEqual(diagnostics["env"]["HOST_BUILD_HIT"], "${{ steps.host-build-cache.outputs.cache-hit }}")
@@ -2215,8 +2218,10 @@ cp -- "$ACTIONLINT_FIXTURE" "$output"
         for event in ("pull_request", "merge_group"):
             self.assertFalse({"paths", "paths-ignore", "branches", "branches-ignore"} & set(ci["on"][event]), event)
         self.assertFalse({"paths", "paths-ignore"} & set(ci["on"]["push"]))
-        self.assertNotIn("if", ci["jobs"]["host-quality"])
-        covering = [step for step in ci["jobs"]["host-quality"]["steps"] if step.get("name") in
+        jobs = [ci["jobs"][name] for name in ("host-quality", "host-components")]
+        for job in jobs:
+            self.assertFalse({"if", "needs", "continue-on-error"} & set(job))
+        covering = [step for job in jobs for step in job["steps"] if step.get("name") in
                     ("Root Rust host tests", "SDK tests and lint", "User allocator and RTC core")]
         self.assertEqual(len(covering), 3)
         for step in covering:

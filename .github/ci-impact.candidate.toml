@@ -352,6 +352,14 @@ ruleset_required = true
 evidence = ["coverage-report-javascript", "coverage-report-python", "coverage-report-rust"]
 
 [[workflow.job]]
+id = "host-components"
+name = "host-components"
+class = "core"
+activation = "automatic"
+timeout_minutes = 25
+evidence = []
+
+[[workflow.job]]
 id = "qemu-smoke"
 name = "qemu-smoke"
 class = "core"

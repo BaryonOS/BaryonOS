@@ -45,7 +45,7 @@ Files:
 
 | Class | Meaning | Obligation |
 |---|---|---|
-| `core` | Always runs on its events (host-quality, qemu-smoke, merge-hold, CodeQL `analyze`). | Must be automatic and unconditional. Always selected. |
+| `core` | Always runs on its events (host-quality, host-components, qemu-smoke, merge-hold, CodeQL `analyze`). | Must be automatic and unconditional. Always selected. |
 | `rwa` | Required when affected. | Needs a workflow `obligation` citation and inputs (`cargo`, `inputs` or `input_sets`). Selected when an input changes; always selected in full mode. |
 | `advisory` | Informative automatic job. | Never required; never selected. |
 | `manual` | Runs only on dispatch or an opt-in label. | Never automatic; never selected. |
