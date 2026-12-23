@@ -105,9 +105,9 @@ class SmokeContract(unittest.TestCase):
         source = FIXTURE.read_text()
         cells = source.split("const SIGNS", 1)[1].split("];", 1)[0]
         names = {"Down": "down", "Left": "left", "Right": "right", "Up": "up"}
-        expected = [(tuple(names[key] for key in re.findall(r"PhysicalKey::(\w+)", moves)), json.loads(text))
+        expected = [[[names[key] for key in re.findall(r"PhysicalKey::(\w+)", moves)], json.loads(text)]
                     for moves, text in re.findall(r'\(&\[(.*?)\], (".*")\)', cells)]
-        self.assertEqual(list(table.SIGNS), expected)
+        self.assertEqual(table.SIGNS, expected)
         for _, text in table.SIGNS:
             self.assertTrue(all(c in table.CHORDS or c.isdigit() or c == "o" for c in text))
         source = fixture_code(FIXTURE.read_text())

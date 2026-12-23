@@ -42,8 +42,8 @@ SCRIPT = ("down", "down", "right", "1", "2", "ret", "right", "x", "ret", "esc", 
 # Must match formula() there: as deep as the formula engine goes.
 FORMULA = "=" + "sum(" * 32 + "12" + ")" * 32
 # Must match SIGNS there: cells that show ~, #, quotes, a cut text and a row of # with its reason.
-SIGNS = ((("down",), "=1/3"), (("left",), "=1/0"), (("left",), "\"o'<>;*#123456"),
-         (("right", "up"), "=9999999999+0,9"))
+SIGNS = [[["down"], "=1/3"], [["left"], "=1/0"], [["left"], "\"o'<>;*#123456"],
+         [["right", "up"], "=9999999999+0,9"]]
 CHORDS = {"=": ("equal",), "(": ("shift", "9"), ")": ("shift", "0"), "/": ("slash",), ",": ("comma",),
           "+": ("shift", "equal"), "\"": ("shift", "apostrophe"), "'": ("apostrophe",), "<": ("shift", "comma"),
           ">": ("shift", "dot"), ";": ("semicolon",), "*": ("shift", "8"), "#": ("shift", "3")}
