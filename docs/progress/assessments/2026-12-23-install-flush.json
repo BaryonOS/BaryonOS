@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-23",
+  "source_commit": "4589ba2872ec52bbc6dc6107f4c57c3f2a5e7bea",
+  "assessment_basis": "parent_commit",
+  "branch": "claude/install-flush",
+  "task": "Flush during the installation, not only after all content",
+  "previous_score": 49,
+  "summary": "49/100 unchanged. The writer of an installation now flushes after every 8 MiB of content, so that one flush of a slow drive is less likely to pass the time limit of a request. The order of the steps is the same. Host tests only: the power-cut tests on a disk in memory pass. Slow storage was not measured. No criterion or acceptance requirement changes."
+}
