@@ -263,6 +263,8 @@ impl View<'_> {
         };
         c.buttons(&[(Control::ChooseDrive, false, text::CHANGE)]);
         c.gap(SPACE_6);
+        c.text(false, false, text::READ_FIRST);
+        c.gap(SPACE_3);
         // The act and the drive stand on the button itself.
         let name = self.drive_name(index, false);
         let install = text::install_on(name.as_str(), self.installer.interrupted(index));

@@ -216,10 +216,12 @@ fn the_start_button_names_the_drive() {
         "{all:?}"
     );
     assert!(all.contains(&text::NOTHING_WRITTEN.to_string()));
+    assert!(all.contains(&text::READ_FIRST.to_string()));
 }
 
-const REASONS: [Reason; 5] = [
+const REASONS: [Reason; 6] = [
     Reason::DriveChanged,
+    Reason::DriveNotEmpty,
     Reason::MediumUnreadable,
     Reason::DriveErrors,
     Reason::DriveDiffers,

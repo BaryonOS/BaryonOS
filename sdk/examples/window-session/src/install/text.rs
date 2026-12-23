@@ -16,8 +16,10 @@ pub const WHERE: &str = "Where?";
 pub const LOOKING: &str = "Looking at the drives in this device.";
 pub const NO_DRIVES: &str = "No drive was found.";
 pub const MORE_DRIVES: &str = "There are more drives than can be shown here.";
-pub const EMPTY: &str = "Nothing on it";
-pub const INTERRUPTED: &str = "Installing was stopped here before. Nothing else is on it.";
+pub const EMPTY: &str = "Seems empty";
+pub const INTERRUPTED: &str = "Installing was stopped here before.";
+pub const READ_FIRST: &str =
+    "First the whole drive is read. If something is on it, nothing is written.";
 pub const USE: &str = "Use this drive";
 pub const CHOSEN: &str = "Chosen";
 pub const LOOK: &str = "Look again";
@@ -58,7 +60,7 @@ pub fn why(why: Why) -> Line {
 }
 pub fn part(part: Part) -> &'static str {
     match part {
-        Part::Compare => "Check the drive again",
+        Part::Compare => "Read the whole drive",
         Part::Write => "Write the system",
         Part::Verify => "Check what was written",
         Part::Finish => "Make the start ready",
@@ -70,6 +72,10 @@ pub fn reason(reason: Reason) -> (&'static str, &'static str) {
         Reason::DriveChanged => (
             "The drive is not the same any more",
             "It was changed or replaced after you agreed.",
+        ),
+        Reason::DriveNotEmpty => (
+            "Something is on this drive",
+            "It was found when the whole drive was read.",
         ),
         Reason::MediumUnreadable => (
             "The installation drive cannot be read",

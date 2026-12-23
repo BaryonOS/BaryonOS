@@ -86,7 +86,8 @@ impl Drive {
 /// The parts of the work, in their order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Part {
-    /// Read the whole drive again, before anything is written.
+    /// Read the whole drive, before anything is written. The list of drives comes
+    /// from a short look only.
     Compare,
     Write,
     Verify,
@@ -100,6 +101,8 @@ impl Part {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Reason {
     DriveChanged,
+    /// The whole drive was read, and something is on it.
+    DriveNotEmpty,
     MediumUnreadable,
     DriveErrors,
     /// The drive returns something else than what was written.
@@ -252,8 +255,7 @@ impl Installer {
             (self.drives().filter(same).count() > 1).then_some(Why::Twice)
         })
     }
-    /// An installation from this medium was stopped on the drive at `index`, and
-    /// nothing else is on it. Only the scan can tell.
+    /// An installation from this medium was stopped on the drive at `index`.
     pub fn interrupted(&self, index: usize) -> bool {
         self.refusal(index).is_none()
             && self
