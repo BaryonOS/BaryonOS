@@ -167,6 +167,17 @@ runs:
           sha256sum /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_VARS_4M.fd \
             /usr/share/seabios/vgabios-stdvga.bin
         } | tee "$RUNNER_TEMP/nieuw-os-qemu-environment.txt"
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: baryon-qemu
+        path: ${{ runner.temp }}/trial
+    - name: Put the trial emulators first
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo tar -C /opt -xJf "$RUNNER_TEMP/trial/baryon-qemu.tar.xz"
+        echo /opt/baryon-qemu/bin >> "$GITHUB_PATH"
+        /opt/baryon-qemu/bin/qemu-system-x86_64 --version
     - name: Keep disposable test images in memory
       if: ${{ inputs.run-in-memory == 'true' }}
       shell: bash

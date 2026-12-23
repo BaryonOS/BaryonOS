@@ -1,63 +1,327 @@
-name: B03 signed updates acceptance
-
-on:
-  workflow_dispatch:
-    inputs:
-      full_evidence:
-        description: 'Scan the full selection locally on the runner. D1 pauses full archive uploads.'
-        type: boolean
-        default: false
-  pull_request:
-    types: [opened, synchronize, reopened]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py', '.agents/**', '.claude/**', '.claude-plugin/**', '.codex/**', 'plugins/**', '.c8rc.json', '.coveragerc', '.coderabbit.yaml', 'deny.toml', 'LICENSE', 'MPL-2.0-FILES.txt']
-  # Gates also report on the merge-queue commit (main plus the queued pull
-  # requests), with no path filter, so a queue commit runs the full scope.
-  merge_group:
-    types: [checks_requested]
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**.md', '.github/ISSUE_TEMPLATE/**', '.github/DISCUSSION_TEMPLATE/**', '.github/workflows/project-classification.yml', 'tools/project_classification.py', 'tests/test_project_classification.py']
-
+name: qemu trial
+'on':
+  workflow_dispatch: {}
 permissions:
   contents: read
-
-concurrency:
-  # A push gets its own group per commit, so a later merge never cancels a main run's native evidence (#494).
-  group: b03-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || '' }}
-  cancel-in-progress: true
-
 jobs:
-  merge-group-gate:
-    # PR B of ADR-CI-MERGE-GROUP-SELECT-20261126: on merge_group only, merge-hold's own plan from
-    # the trusted base T says whether this workflow is left out; only then do the jobs below skip.
-    # On a push to main it leaves out only what the queue passed on the same commit
-    # (ADR-CI-MAIN-REPEATS-20261223).
-    name: signed-updates merge-group gate
-    if: ${{ github.event_name == 'merge_group' || github.event_name == 'push' }}
+  build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      run: ${{ steps.gate.outputs.run }}
+    timeout-minutes: 60
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Full history in the queue: T is the merge base of the queue commit and main.
-          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '1' }}
-      - name: Decide whether these jobs may skip
-        id: gate
-        uses: ./.github/actions/merge-group-gate
-        with:
-          workflow: .github/workflows/signed-updates.yml
+    - name: Build the emulators from checked sources
+      shell: bash
+      run: "\nset -euo pipefail\nsudo apt-get -qq update\nsudo apt-get -qq install -y --no-install-recommends build-essential ninja-build meson pkg-config python3-venv flex bison bzip2 xz-utils \\\n  libglib2.0-dev libpixman-1-dev libslirp-dev libfdt-dev libseccomp-dev liburing-dev libaio-dev libcap-ng-dev libattr1-dev \\\n  libgnutls28-dev libpng-dev zlib1g-dev libzstd-dev autoconf automake libtool libtasn1-6-dev libjson-glib-dev libssl-dev \\\n  expect gawk socat iproute2 net-tools gnutls-bin >/dev/null\nout=/opt/baryon-qemu; sudo mkdir -p $out; sudo chown \"$(id -u)\" $out\nmkdir \"$RUNNER_TEMP/src\"; cd \"$RUNNER_TEMP/src\"\nget() { curl -fsSL --retry 5 --proto '=https' -o \"$2\" \"$1\"; printf '%s  %s\\n' \"$3\" \"$2\" | sha256sum --check --strict; tar xf \"$2\"; }\nget https://download.qemu.org/qemu-11.2.0.tar.xz qemu.tar.xz baae6eac4a6dbeffaff194e23f0fe7f72514480071bb2d0f0e9b70c3b4aaded5\nget https://github.com/stefanberger/swtpm/archive/refs/tags/v0.10.2.tar.gz swtpm.tar.gz f61cf6f1e9bbcb4cefb30b70cafaf1c4df54c6961e65cfa63830e8ad0e220134\n\
+        get https://github.com/stefanberger/libtpms/archive/refs/tags/v0.10.3.tar.gz libtpms.tar.gz 624b1bb12f0c491c1bcad7ea5255997a3b2620a05daae3d6ad0f803891cb4723\n(cd libtpms-*; ./autogen.sh --prefix=$out --with-openssl --with-tpm2 >/dev/null; make -j4 >/dev/null; make install >/dev/null)\nexport PKG_CONFIG_PATH=$out/lib/pkgconfig LDFLAGS=\"-Wl,-rpath,$out/lib\"\n(cd swtpm-*; ./autogen.sh --prefix=$out --with-openssl --with-gnutls >/dev/null; make -j4 >/dev/null; make install >/dev/null)\nunset LDFLAGS PKG_CONFIG_PATH\n(cd qemu-*; ./configure --prefix=$out --target-list=x86_64-softmmu --disable-docs --disable-werror --enable-kvm --enable-slirp --enable-tpm \\\n  --enable-seccomp --enable-linux-io-uring --enable-linux-aio --enable-png --enable-gnutls --enable-tools --disable-gtk --disable-sdl --disable-opengl \\\n  >\"$RUNNER_TEMP/c.log\" || { tail -40 \"$RUNNER_TEMP/c.log\"; exit 1; }; make -j4 >\"$RUNNER_TEMP/m.log\" 2>&1 || { tail -40 \"$RUNNER_TEMP/m.log\"; exit 1; }; make install\
+        \ >/dev/null)\n$out/bin/qemu-system-x86_64 --version; $out/bin/swtpm --version; $out/bin/qemu-system-x86_64 -machine help | grep q35\ntar -C /opt -cJf \"$RUNNER_TEMP/baryon-qemu.tar.xz\" baryon-qemu; ls -l \"$RUNNER_TEMP/baryon-qemu.tar.xz\"\n"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: baryon-qemu
+        path: ${{ runner.temp }}/baryon-qemu.tar.xz
+        retention-days: 7
+  smoke:
+    name: smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: '# Some hosted VMs carry a partial 1.100.0 whose stray bin/cargo-clippy makes
 
+        # rustup''s recovery fail (runs 50051351337, 50053720480); start from a clean slate.
+
+        rustup toolchain uninstall 1.100.0 || true
+
+        rustup toolchain install 1.100.0 --profile minimal
+
+        rustup component add --toolchain 1.100.0 rustfmt clippy
+
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Cache Cargo downloads
+      id: cargo-downloads
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          '
+        key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+    - name: Record CI toolchain diagnostics
+      if: ${{ runner.os == 'Linux' }}
+      shell: bash
+      run: "mkdir -p build/ci-toolchain\ncp \"$RUNNER_TEMP/nieuw-os-qemu-environment.txt\" build/ci-toolchain/emulator.txt\n{\n  python3 --version\n  rustc +1.100.0 --version\n  cargo +1.100.0 --version\n} | tee build/ci-toolchain/languages.txt\n"
+    - name: Preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: Baseline M6c smoke
+      run: 'python3 -B tools/build.py --kernel-feature milestone-m6c
+
+        python3 -B tools/run_m6c.py --case normal --smoke
+
+        '
+    - name: DocumentSession normal and cold-recovery gate
+      shell: bash
+      run: 'rm -rf build/ci-document target/ci-document
+
+        NOS_DOCUMENT_SESSION=1 \
+
+        NOS_SDK_RUNTIME=1 \
+
+        NOS_BUILD_DIR="$PWD/build/ci-document" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-document" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-document" \
+
+        python3 -B tools/test_document_session.py
+
+        '
+    - name: Native quantum job interface
+      shell: bash
+      run: 'rm -rf build/ci-qsim-job target/ci-qsim-job
+
+        NOS_BUILD_DIR="$PWD/build/ci-qsim-job" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-qsim-job" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-qsim-job" \
+
+        python3 -B tools/build.py --kernel-feature native-qsim-job
+
+        NOS_BUILD_DIR="$PWD/build/ci-qsim-job" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-qsim-job" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-qsim-job" \
+
+        python3 -B tools/run_qsim_job.py
+
+        '
+    - name: Ordinary SDK app - normal authority
+      shell: bash
+      run: 'rm -rf build/ci-sdk-normal target/ci-sdk-normal
+
+        NOS_BUILD_DIR="$PWD/build/ci-sdk-normal" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-sdk-normal" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-sdk-normal" \
+
+        python3 -B tools/build.py --kernel-feature native-sdk-app
+
+        NOS_BUILD_DIR="$PWD/build/ci-sdk-normal" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-sdk-normal" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-sdk-normal" \
+
+        python3 -B tools/run_sdk_app.py --case normal
+
+        '
+    - name: Ordinary SDK app - denied authority
+      shell: bash
+      run: 'rm -rf build/ci-sdk-denied target/ci-sdk-denied
+
+        NOS_BUILD_DIR="$PWD/build/ci-sdk-denied" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-sdk-denied" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-sdk-denied" \
+
+        python3 -B tools/build.py --kernel-feature test-sdk-app-denied
+
+        NOS_BUILD_DIR="$PWD/build/ci-sdk-denied" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-sdk-denied" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-sdk-denied" \
+
+        python3 -B tools/run_sdk_app.py --case denied
+
+        '
+    - name: A03 task-grant broker - fixture grant
+      shell: bash
+      run: 'rm -rf build/ci-task-grant-normal target/ci-task-grant-normal
+
+        NOS_BUILD_DIR="$PWD/build/ci-task-grant-normal" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-task-grant-normal" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-task-grant-normal" \
+
+        python3 -B tools/build.py --kernel-feature native-task-grant
+
+        NOS_BUILD_DIR="$PWD/build/ci-task-grant-normal" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-task-grant-normal" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-task-grant-normal" \
+
+        python3 -B tools/run_task_grant.py --case normal
+
+        '
+    - name: A03 task-grant broker - no grant
+      shell: bash
+      run: 'rm -rf build/ci-task-grant-denied target/ci-task-grant-denied
+
+        NOS_BUILD_DIR="$PWD/build/ci-task-grant-denied" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-task-grant-denied" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-task-grant-denied" \
+
+        python3 -B tools/build.py --kernel-feature test-task-grant-denied
+
+        NOS_BUILD_DIR="$PWD/build/ci-task-grant-denied" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-task-grant-denied" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-task-grant-denied" \
+
+        python3 -B tools/run_task_grant.py --case denied
+
+        '
+    - name: A03 task-grant broker - client fault
+      shell: bash
+      run: 'rm -rf build/ci-task-grant-fault target/ci-task-grant-fault
+
+        NOS_BUILD_DIR="$PWD/build/ci-task-grant-fault" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
+
+        python3 -B tools/build.py --kernel-feature test-task-grant-fault
+
+        NOS_BUILD_DIR="$PWD/build/ci-task-grant-fault" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-task-grant-fault" \
+
+        python3 -B tools/run_task_grant.py --case fault
+
+        '
+    - name: A03 session principal - native fixture
+      shell: bash
+      run: 'rm -rf build/ci-session-principal-normal target/ci-session-principal-normal
+
+        NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+
+        python3 -B tools/build.py --kernel-feature test-session-principal
+
+        NOS_BUILD_DIR="$PWD/build/ci-session-principal-normal" \
+
+        NOS_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+
+        CARGO_TARGET_DIR="$PWD/target/ci-session-principal-normal" \
+
+        python3 -B tools/run_session_principal.py --case normal
+
+        '
+    needs: build
+  storage:
+    name: storage
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/ci-s08
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/ci-s08
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/ci-s08
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
+
+        rustup component add --toolchain 1.100.0 rustfmt clippy
+
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+      with:
+        run-in-memory: 'true'
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: S08 native resilience gate
+      run: python3 -B -u tools/test_storage_resilience.py
+    - name: S07 M6b regression gate
+      run: python3 -B -u tools/test_m6b.py
+    - name: Require mandatory gate report
+      if: ${{ always() }}
+      shell: bash
+      run: "report='build/ci-s08/s08-storage-resilience.json'\nif [[ ! -f \"$report\" || ! -s \"$report\" || -L \"$report\" ]]; then\n  echo \"::error::Required gate report is missing, empty, or not a regular file: $report\"\n  exit 1\nfi\n"
+  volume:
+    name: volume
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/ci-m6e
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/ci-m6e
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/ci-m6e
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
+
+        rustup component add --toolchain 1.100.0 rustfmt clippy
+
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+      with:
+        run-in-memory: 'true'
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: M6e/S06 native volume gate (54 QEMU runs)
+      run: python3 -B -u tools/test_volume.py
+    - name: S06 capture revalidates every gate stage and its image hash
+      run: python3 -B tools/capture_volume.py --destination docs/verification/s06-ci
+    - name: Require mandatory gate report
+      if: ${{ always() }}
+      shell: bash
+      run: "report='build/ci-m6e/volume-gate.json'\nif [[ ! -f \"$report\" || ! -s \"$report\" || -L \"$report\" ]]; then\n  echo \"::error::Required gate report is missing, empty, or not a regular file: $report\"\n  exit 1\nfi\n"
   b03-native-update:
     name: b03-native-update
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -65,68 +329,45 @@ jobs:
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned QEMU and OVMF
-        uses: ./.github/actions/setup-qemu
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch locked dependencies before offline TEST builds
-        run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
-      - name: Experimental policy codec and probe host tests
-        run: |
-          # Exhaustive state and envelope tests dominate this step. Keep test assertions and overflow checks.
-          CARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \
-            cargo +1.100.0 test --offline --locked -p update-core -p update-tool --features update-core/test-policy-envelope-probe
-          python3 -B -m unittest discover -s tests -p test_policy_envelopes.py
-          python3 -B -m unittest discover -s tests -p test_policy_ingress.py
-      - name: B03 signed update gate (18 QEMU stages)
-        run: python3 -B -u tools/test_update.py
-      - name: TEST policy authentication in loader and native update service
-        run: python3 -B -u tools/test_policy_envelopes.py --timeout 900
-      - name: B04 TEST policy ingress in the loader (root-signed policy, floor, rotation, revocation)
-        # The runner clears build/run/policy-ingress, so its console log sits beside it.
-        # 24 cases after #1341; a bound of its own keeps a hung boot from using the job.
-        timeout-minutes: 30
-        run: |
-          set -o pipefail
-          python3 -B -u tools/run_policy_ingress.py 2>&1 | tee build/policy-ingress.txt
-      - name: Preserve compact evidence and report archive availability
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b03-update-reports
-          path: |
-            build/update-gate.json
-            build/update/images.json
-            build/run/update-*/result.json
-            build/run/update-*/serial.txt
-            build/policy-envelopes-summary.json
-            build/run/policy-envelopes-*/result.json
-            build/run/policy-envelopes-*/serial.txt
-            build/run/policy-envelopes-*/stderr.txt
-            build/policy-ingress.txt
-            build/run/policy-ingress/*.json
-            build/run/policy-ingress/run/*/serial.txt
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
 
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: Fetch locked dependencies before offline TEST builds
+      run: 'cargo +1.100.0 fetch --locked
+
+        cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
+
+        '
+    - name: Experimental policy codec and probe host tests
+      run: "# Exhaustive state and envelope tests dominate this step. Keep test assertions and overflow checks.\nCARGO_PROFILE_TEST_OPT_LEVEL=3 CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_OVERFLOW_CHECKS=true \\\n  cargo +1.100.0 test --offline --locked -p update-core -p update-tool --features update-core/test-policy-envelope-probe\npython3 -B -m unittest discover -s tests -p test_policy_envelopes.py\npython3 -B -m unittest discover -s tests -p test_policy_ingress.py\n"
+    - name: B03 signed update gate (18 QEMU stages)
+      run: python3 -B -u tools/test_update.py
+    - name: TEST policy authentication in loader and native update service
+      run: python3 -B -u tools/test_policy_envelopes.py --timeout 900
+    - name: B04 TEST policy ingress in the loader (root-signed policy, floor, rotation, revocation)
+      timeout-minutes: 30
+      run: 'set -o pipefail
+
+        python3 -B -u tools/run_policy_ingress.py 2>&1 | tee build/policy-ingress.txt
+
+        '
   b03-product-boot:
-    # Beside b03-native-update, because that job already sets the duration of a merge group.
     name: b03-product-boot
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -134,69 +375,42 @@ jobs:
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned QEMU and OVMF
-        uses: ./.github/actions/setup-qemu
-        with:
-          swtpm: 'true'
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch every locked app dependency before offline builders
-        uses: ./.github/actions/fetch-locked-deps
-      - name: Product TPM modes and signed recovery slots in the loader (emulated TPM)
-        # The runner clears build/run/product-boot.
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          mkdir -p build
-          python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
-      - name: Sign-in operations of the kernel (emulated TPM, TEST profile)
-        # System call 0x94, docs/contracts/TPM2-CRB.md: 11 cases, then the compile check with the network product.
-        timeout-minutes: 12
-        run: |
-          set -eo pipefail
-          export NOS_BUILD_DIR="$GITHUB_WORKSPACE/build/auth-tpm" NOS_TARGET_DIR="$GITHUB_WORKSPACE/target/auth-tpm"
-          python3 -B -u tools/build.py --kernel-feature test-window-session-auth-tpm 2>&1 | tee build/auth-tpm-build.txt
-          python3 -B -u tools/run_window_session.py --auth-tpm \
-            --bios-rom /usr/share/seabios/bios-256k.bin \
-            --vga-rom /usr/share/seabios/vgabios-stdvga.bin \
-            2>&1 | tee build/auth-tpm.txt
-          for name in $(grep -rhoE 'env!\("NOS_[A-Z0-9_]+_ELF"\)' kernel/src | cut -d'"' -f2 | sort -u); do
-            export "$name=/dev/null"
-          done
-          cargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \
-            --features native-window-session-net,native-auth-tpm
-      - name: Preserve product boot reports
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b03-product-boot-reports
-          path: |
-            build/product-boot.txt
-            build/run/product-boot/*.json
-            build/run/product-boot/run/*/serial.txt
-            build/auth-tpm-build.txt
-            build/auth-tpm.txt
-            build/auth-tpm/window-session-report.json
-            build/auth-tpm/run/*/serial.txt
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
 
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+      with:
+        swtpm: 'true'
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: Fetch every locked app dependency before offline builders
+      uses: ./.github/actions/fetch-locked-deps
+    - name: Product TPM modes and signed recovery slots in the loader (emulated TPM)
+      timeout-minutes: 15
+      run: 'set -o pipefail
+
+        mkdir -p build
+
+        python3 -B -u tools/run_product_boot.py 2>&1 | tee build/product-boot.txt
+
+        '
+    - name: Sign-in operations of the kernel (emulated TPM, TEST profile)
+      timeout-minutes: 12
+      run: "set -eo pipefail\nexport NOS_BUILD_DIR=\"$GITHUB_WORKSPACE/build/auth-tpm\" NOS_TARGET_DIR=\"$GITHUB_WORKSPACE/target/auth-tpm\"\npython3 -B -u tools/build.py --kernel-feature test-window-session-auth-tpm 2>&1 | tee build/auth-tpm-build.txt\npython3 -B -u tools/run_window_session.py --auth-tpm \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee build/auth-tpm.txt\nfor name in $(grep -rhoE 'env!\\(\"NOS_[A-Z0-9_]+_ELF\"\\)' kernel/src | cut -d'\"' -f2 | sort -u); do\n  export \"$name=/dev/null\"\ndone\ncargo +1.100.0 check --locked --release -p os-kernel --target x86_64-unknown-none \\\n  --features native-window-session-net,native-auth-tpm\n"
   b03-signed-desktop:
-    # Beside b03-product-boot: together they were the last job of most merge groups.
     name: b03-signed-desktop
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -204,52 +418,41 @@ jobs:
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned QEMU and OVMF
-        uses: ./.github/actions/setup-qemu
-        with:
-          swtpm: 'true'
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch every locked app dependency before offline builders
-        uses: ./.github/actions/fetch-locked-deps
-      - name: Product desktop from a signed release slot and from a recovery slot
-        # Every store takes about 100 MB; df shows what is left.
-        timeout-minutes: 15
-        run: |
-          set -o pipefail
-          mkdir -p build
-          python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
-          df -h .
-      - name: Preserve signed desktop reports
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b03-signed-desktop-reports
-          path: |
-            build/signed-desktop.txt
-            build/run/product-boot/*.json
-            build/run/product-boot/run/*/serial.txt
-            build/run/product-boot/desktop-*/serial.txt
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
 
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+      with:
+        swtpm: 'true'
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: Fetch every locked app dependency before offline builders
+      uses: ./.github/actions/fetch-locked-deps
+    - name: Product desktop from a signed release slot and from a recovery slot
+      timeout-minutes: 15
+      run: 'set -o pipefail
+
+        mkdir -p build
+
+        python3 -B -u tools/run_signed_desktop.py --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee build/signed-desktop.txt
+
+        df -h .
+
+        '
   b04-secure-boot-test:
-    # B04-T3 TEST chain under OVMF Secure Boot (spec: docs/implementation/B04-SECURE-BOOT-CI-INTEGRATION-REQUEST.md).
-    # ubuntu-26.04: the runner pins the secboot CODE and snakeoil VARS of ovmf 2025.11-3ubuntu7.3 (resolute only).
     name: b04-secure-boot-test
-    needs: merge-group-gate
-    if: ${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}
+    needs: build
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
@@ -257,68 +460,331 @@ jobs:
       OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
       OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Pinned QEMU 10.2.1 and OVMF
-        uses: ./.github/actions/setup-qemu
-      - name: Pinned Python
-        uses: ./.github/actions/setup-python
-        with:
-          system-python: 'true'
-      - name: Rust 1.100.0 and targets
-        shell: bash
-        run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
-      - name: Pinned sbsigntool from the signed Ubuntu archive
-        # Not in the offline QEMU bundle. Exact version, Ubuntu-signed indexes, verified with dpkg.
-        shell: bash
-        env:
-          SBSIGNTOOL_VERSION: 0.9.4-3.1ubuntu9
-        run: |
-          set -euo pipefail
-          sources="$RUNNER_TEMP/b04-ubuntu.sources"
-          lists="$RUNNER_TEMP/b04-apt-lists"
-          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o "Dir::Etc::sourceparts=-"
-            -o "Dir::State::lists=$lists" -o APT::Update::Error-Mode=any -o Acquire::Retries=3)
-          install_from() {
-            sudo rm -rf "$lists"; mkdir -p "$lists/partial"
-            printf '%s\n' 'Types: deb' 'Targets: Packages' "URIs: $1" \
-              'Suites: resolute resolute-updates resolute-security' 'Components: main' \
-              'Architectures: amd64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$sources"
-            sudo apt-get "${apt_options[@]}" update &&
-              sudo apt-get "${apt_options[@]}" install -y --no-install-recommends --no-remove \
-                "sbsigntool=$SBSIGNTOOL_VERSION"
-          }
-          install_from 'https://snapshot.ubuntu.com/ubuntu/20261108T000000Z' ||
-            { echo '::warning::Ubuntu snapshot unavailable; using the signed Ubuntu archive with the same pin.'
-              install_from 'https://archive.ubuntu.com/ubuntu'; }
-          actual="$(dpkg-query -W -f='${Version}' sbsigntool)"
-          test "$actual" = "$SBSIGNTOOL_VERSION" || { echo "::error::sbsigntool: expected $SBSIGNTOOL_VERSION, got $actual"; exit 1; }
-          dpkg-query -W sbsigntool openssl
-          sha256sum "$(command -v sbsign)" "$(command -v openssl)"
-          openssl version
-      - name: Strict preflight
-        run: python3 -B tools/preflight.py --strict
-      - name: Fetch locked dependencies before offline TEST builds
-        run: |
-          cargo +1.100.0 fetch --locked
-          cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
-      - name: Secure Boot runner host tests
-        run: python3 -B -m unittest discover -s tools/tests -p 'test_run_secure_boot.py' -v
-      - name: B04 Secure Boot TEST chain (5 cases)
-        # No --evidence: that option writes a committed docs/verification directory.
-        run: python3 -B -u tools/run_secure_boot.py --case all
-      - name: Preserve B04 secure-boot reports
-        if: ${{ always() }}
-        uses: ./.github/actions/preserve-evidence
-        with:
-          job-status: ${{ job.status }}
-          full-evidence: ${{ github.event_name == 'workflow_dispatch' && inputs.full_evidence }}
-          name: b04-secure-boot-reports
-          path: |
-            build/run/secure-boot-*/result.json
-            build/run/secure-boot-*/serial.txt
-            build/run/secure-boot-*/stderr.txt
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned QEMU 10.2.1 and OVMF
+      uses: ./.github/actions/setup-qemu
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+      with:
+        system-python: 'true'
+    - name: Rust 1.100.0 and targets
+      shell: bash
+      run: 'rustup toolchain install 1.100.0 --profile minimal
+
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Pinned sbsigntool from the signed Ubuntu archive
+      shell: bash
+      env:
+        SBSIGNTOOL_VERSION: 0.9.4-3.1ubuntu9
+      run: "set -euo pipefail\nsources=\"$RUNNER_TEMP/b04-ubuntu.sources\"\nlists=\"$RUNNER_TEMP/b04-apt-lists\"\napt_options=(-o \"Dir::Etc::sourcelist=$sources\" -o \"Dir::Etc::sourceparts=-\"\n  -o \"Dir::State::lists=$lists\" -o APT::Update::Error-Mode=any -o Acquire::Retries=3)\ninstall_from() {\n  sudo rm -rf \"$lists\"; mkdir -p \"$lists/partial\"\n  printf '%s\\n' 'Types: deb' 'Targets: Packages' \"URIs: $1\" \\\n    'Suites: resolute resolute-updates resolute-security' 'Components: main' \\\n    'Architectures: amd64' 'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > \"$sources\"\n  sudo apt-get \"${apt_options[@]}\" update &&\n    sudo apt-get \"${apt_options[@]}\" install -y --no-install-recommends --no-remove \\\n      \"sbsigntool=$SBSIGNTOOL_VERSION\"\n}\ninstall_from 'https://snapshot.ubuntu.com/ubuntu/20261108T000000Z' ||\n  { echo '::warning::Ubuntu snapshot unavailable; using the signed Ubuntu archive with the same pin.'\n    install_from 'https://archive.ubuntu.com/ubuntu';\
+        \ }\nactual=\"$(dpkg-query -W -f='${Version}' sbsigntool)\"\ntest \"$actual\" = \"$SBSIGNTOOL_VERSION\" || { echo \"::error::sbsigntool: expected $SBSIGNTOOL_VERSION, got $actual\"; exit 1; }\ndpkg-query -W sbsigntool openssl\nsha256sum \"$(command -v sbsign)\" \"$(command -v openssl)\"\nopenssl version\n"
+    - name: Strict preflight
+      run: python3 -B tools/preflight.py --strict
+    - name: Fetch locked dependencies before offline TEST builds
+      run: 'cargo +1.100.0 fetch --locked
+
+        cargo +1.100.0 fetch --locked --manifest-path sdk/Cargo.toml --target x86_64-unknown-none
+
+        '
+    - name: Secure Boot runner host tests
+      run: python3 -B -m unittest discover -s tools/tests -p 'test_run_secure_boot.py' -v
+    - name: B04 Secure Boot TEST chain (5 cases)
+      run: python3 -B -u tools/run_secure_boot.py --case all
+  window:
+    name: window ${{ matrix.leg }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - leg: native-scale2
+          mode: native
+          scale: 2
+          probe_feature: native-window-session-hidpi-probe
+          proof: native-window-scale-2-proof
+          timeout: 60
+        - leg: switcher-scale1
+          mode: switcher
+          scale: 1
+          probe_feature: native-window-session-probe
+          proof: native-window-switcher-scale1-proof
+          timeout: 45
+        - leg: leaf-loss
+          mode: leaf-loss
+          scale: 1
+          probe_feature: native-window-session-probe
+          proof: native-window-leaf-loss-proof
+          timeout: 54
+    env:
+      NOS_WINDOW_LEG: ${{ matrix.leg }}
+      NOS_WINDOW_SCALE: ${{ matrix.scale }}
+      NOS_WINDOW_PROBE_FEATURE: ${{ matrix.probe_feature }}
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/${{ matrix.leg }}
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-${{ matrix.leg }}-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-${{ matrix.leg }}-host
+      CI_EVIDENCE_DIR: ${{ github.workspace }}/build/window-session-ci/evidence
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Prepare source-bound evidence
+      run: "mkdir -p \"$CI_EVIDENCE_DIR\" \"$NOS_BUILD_DIR/logs\"\npython3 -B - <<'PY' > \"$CI_EVIDENCE_DIR/source.json\"\nimport json, subprocess, sys\nsys.path.insert(0, \"tools\")\nfrom common import source_hash\nprint(json.dumps({\n    \"source_commit\": subprocess.check_output([\"git\", \"rev-parse\", \"HEAD\"], text=True).strip(),\n    \"source_sha256\": source_hash(),\n    \"source_fingerprint_version\": 3,\n}, indent=2))\nPY\n"
+    - name: Pinned Rust, lint tools and real targets
+      run: 'rustup toolchain install 1.100.0 --profile minimal
+
+        rustup component add --toolchain 1.100.0 rustfmt clippy
+
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        rustc +1.100.0 -vV > "$CI_EVIDENCE_DIR/rustc.txt"
+
+        cargo +1.100.0 --version > "$CI_EVIDENCE_DIR/cargo.txt"
+
+        '
+    - name: Cache Cargo downloads only
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          '
+        key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+    - name: Ubuntu emulator package diagnostics
+      if: ${{ runner.os == 'Linux' }}
+      shell: bash
+      run: "for path in \\\n  \"$OS_OVMF_CODE\" \"$OS_OVMF_VARS\" \\\n  /usr/share/seabios/bios-256k.bin \\\n  /usr/share/seabios/vgabios-stdvga.bin \\\n  /usr/share/doc/ovmf/copyright \\\n  /usr/share/doc/seabios/copyright\ndo\n  test -f \"$path\"\ndone\ndpkg-query -W qemu-system-x86 ovmf seabios > \"$CI_EVIDENCE_DIR/packages.txt\"\nqemu-system-x86_64 --version > \"$CI_EVIDENCE_DIR/qemu.txt\"\n"
+    - name: Fetch every locked app dependency before offline builders
+      uses: ./.github/actions/fetch-locked-deps
+    - name: Build the eight-process native window probe
+      env:
+        CARGO_NET_OFFLINE: 'true'
+      run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_PROBE_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/probe-build.txt"
+    - name: Protect foreign media and serve a marked volume (#1209)
+      if: ${{ matrix.mode == 'leaf-loss' }}
+      run: "# Exercise every device head state, including a blank head with an occupied scope.\nfor variant in gpt gpt-corrupt unknown unreadable unclaimed-btrfs; do\n  python3 -B -u tools/run_window_session.py --smoke-only --foreign-disk \"$variant\" --timeout 90 \\\n    --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee \"$CI_EVIDENCE_DIR/foreign-$variant.txt\"\n  cp \"$NOS_BUILD_DIR/window-session-report.json\" \"$CI_EVIDENCE_DIR/foreign-$variant.json\"\ndone\npython3 -B -u tools/run_window_session.py --smoke-only --foreign-disk gpt --foreign-marked --timeout 90 \\\n  --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee \"$CI_EVIDENCE_DIR/foreign-marked.txt\"\ncp \"$NOS_BUILD_DIR/window-session-report.json\" \"$CI_EVIDENCE_DIR/foreign-marked.json\"\n"
+    - name: Actual input, unmasked pixels, isolation, crash recovery and disk
+      id: native-gate
+      if: ${{ matrix.mode == 'native' }}
+      env:
+        CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+        CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+        CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
+      run: "# Scale 1 keeps the preregistered 1800 s; scale 2 needs a wider\n# harness deadline on slower hosted runners (ADR-WINDOW-SCALE2-DEADLINE-20261112).\ngate_timeout=1800\nif [ \"$NOS_WINDOW_SCALE\" = 2 ]; then gate_timeout=2700; fi\npython3 -B -u tools/run_window_session.py \\\n  --clipboard \\\n  --workspace \\\n  --scale \"$NOS_WINDOW_SCALE\" \\\n  --timeout \"$gate_timeout\" \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/native-gate.txt\"\npython3 -B - <<'PY'\nimport hashlib, json, os\nfrom pathlib import Path\nreport = json.loads((Path(os.environ[\"NOS_BUILD_DIR\"]) / \"window-session-report.json\").read_text())\nassert report[\"passed\"] is True and report[\"native_gate\"] is True\nassert report[\"clipboard_requested\"] is True and report[\"clipboard_gate\"] is True\nassert report[\"workspace_requested\"] is True and report[\"workspace_gate\"] is True\nassert report[\"document_tools_gate\"\
+        ] is True\nassert report[\"document_menu_gate\"] is True\nassert report[\"pointer_leave_gate\"] is True\nassert report[\"app_high_contrast_gate\"] is True\nassert report[\"window_states_gate\"] is True\nassert report[\"keyboard_window_move_gate\"] is True\nassert report[\"notification_panel_gate\"] is True\nassert report[\"trusted_lock_gate\"] is True\nassert report[\"locked_f7_gate\"] is True\nassert report[\"smoke_only\"] is False and report[\"raw_qemu_exit\"] == 33\nassert report[\"kernel_feature\"] == os.environ[\"NOS_WINDOW_PROBE_FEATURE\"]\nassert report[\"scale\"] == int(os.environ[\"NOS_WINDOW_SCALE\"])\nassert report[\"native_scale200_gate\"] is (report[\"scale\"] == 2)\nvolume = Path(report[\"run_directory\"]).resolve() / \"volume.img\"\nwith volume.open(\"rb\") as image:\n    digest = hashlib.file_digest(image, \"sha256\").hexdigest()\n(Path(os.environ[\"CI_EVIDENCE_DIR\"]) / \"native-volume.sha256\").write_text(\n    digest + \"  \" + volume.relative_to(Path.cwd()).as_posix()\
+        \ + \"\\n\")\nPY\n"
+    - name: Lost-reply leaf fallback, peer input and lock/unlock (#589)
+      id: leaf-loss-gate
+      if: ${{ matrix.mode == 'leaf-loss' }}
+      env:
+        CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+        CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+        CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
+      run: 'python3 -B -u tools/run_window_session.py --clipboard --workspace --leaf-loss --scale "$NOS_WINDOW_SCALE" --timeout 1800 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/leaf-loss-gate.txt"
+
+        python3 -B - <<''PY''
+
+        import json, os
+
+        from pathlib import Path
+
+        report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "window-session-report.json").read_text())
+
+        assert report["passed"] is True and report["native_gate"] is True
+
+        assert report["leaf_loss_requested"] is True and report["leaf_loss_gate"] is True
+
+        assert report["clipboard_requested"] is True and report["workspace_requested"] is True
+
+        assert report["trusted_lock_gate"] is True
+
+        assert report["smoke_only"] is False and report["raw_qemu_exit"] == 33
+
+        assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
+
+        assert report["scale"] == 1
+
+        PY
+
+        '
+    - name: Keyboard-only public session route (U04)
+      id: session-route-gate
+      if: ${{ matrix.mode == 'session-route' }}
+      run: 'python3 -B -u tools/run_window_session.py --session-route --timeout 1800 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/session-route-gate.txt"
+
+        python3 -B - <<''PY''
+
+        import json, os
+
+        from pathlib import Path
+
+        report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "window-session-report.json").read_text())
+
+        # This diagnostic mode reports native_gate false by design; its own two gates carry it.
+
+        assert report["passed"] is True and report["session_route_requested"] is True
+
+        assert report["session_route_gate"] is True and report["keyboard_only_task_gate"] is True
+
+        assert report["raw_qemu_exit"] == 33
+
+        assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"]
+
+        PY
+
+        '
+    - name: Two local simulator jobs from the native desktop launcher (FR-L04)
+      id: qsim-gate
+      if: ${{ matrix.mode == 'qsim' }}
+      run: 'python3 -B -u tools/run_window_qsim.py --timeout 900 --bios-rom /usr/share/seabios/bios-256k.bin --vga-rom /usr/share/seabios/vgabios-stdvga.bin 2>&1 | tee "$CI_EVIDENCE_DIR/qsim-gate.txt"
+
+        python3 -B - <<''PY''
+
+        import json, os
+
+        from pathlib import Path
+
+        report = json.loads((Path(os.environ["NOS_BUILD_DIR"]) / "native-window-qsim-result.json").read_text())
+
+        # This harness ends with LOCK and an S5 power-off, so QEMU exits 0 (check_keylock_shutdown).
+
+        assert report["passed"] is True and report["raw_qemu_exit"] == 0
+
+        assert report["kernel_feature"] == os.environ["NOS_WINDOW_PROBE_FEATURE"] == "native-window-session-qsim"
+
+        assert len(report["observed"]) == 2
+
+        PY
+
+        '
+    - name: Native material names, collections, search and revision recovery
+      if: ${{ matrix.mode == 'library' }}
+      run: "python3 -B -u tools/run_window_session.py \\\n  --library --timeout 900 \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/library-write.txt\"\npython3 -B - <<'PY'\nimport json, os\nfrom pathlib import Path\npath = Path(os.environ[\"NOS_BUILD_DIR\"]) / \"window-session-report.json\"\nreport = json.loads(path.read_text())\nassert report[\"passed\"] is True and report[\"library_gate\"] is True\nassert report[\"library_cold\"] is False and report[\"native_gate\"] is False\nassert report[\"raw_qemu_exit\"] == 33 and len(report[\"phases\"]) == 11\noutput = Path(os.environ[\"CI_EVIDENCE_DIR\"])\n(output / \"library-write-report.json\").write_bytes(path.read_bytes())\n(output / \"library-parent.txt\").write_text(report[\"run_directory\"] + \"\\n\")\nPY\n"
+    - name: Cold reopen the source-bound disposable library image
+      if: ${{ matrix.mode == 'library' }}
+      run: "read -r library_parent < \"$CI_EVIDENCE_DIR/library-parent.txt\"\npython3 -B -u tools/run_window_session.py \\\n  --library --library-cold-parent \"$library_parent\" --timeout 900 \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/library-cold.txt\"\npython3 -B - <<'PY'\nimport json, os\nfrom pathlib import Path\npath = Path(os.environ[\"NOS_BUILD_DIR\"]) / \"window-session-report.json\"\nreport = json.loads(path.read_text())\nassert report[\"passed\"] is True and report[\"library_gate\"] is True\nassert report[\"library_cold\"] is True and report[\"native_gate\"] is False\nassert report[\"raw_qemu_exit\"] == 33 and len(report[\"phases\"]) == 6\nassert report[\"volume_sha256\"] == report[\"library_parent\"][\"volume_sha256\"]\n(Path(os.environ[\"CI_EVIDENCE_DIR\"]) / \"library-cold-report.json\").write_bytes(path.read_bytes())\nPY\n"
+    - name: Read-only refusal of the same library image (U03)
+      if: ${{ matrix.mode == 'library' }}
+      env:
+        NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/library-readonly
+        NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-library-readonly-native
+        CARGO_NET_OFFLINE: 'true'
+      run: "mkdir -p \"$NOS_BUILD_DIR/logs\"\npython3 -B -u tools/build.py --kernel-feature test-window-session-readonly \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/library-readonly-build.txt\"\nread -r library_parent < \"$CI_EVIDENCE_DIR/library-parent.txt\"\npython3 -B -u tools/run_window_session.py \\\n  --readonly --readonly-parent \"$library_parent\" --timeout 900 \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/library-readonly.txt\"\nLIBRARY_PARENT=$library_parent python3 -B - <<'PY'\nimport hashlib, json, os\nfrom pathlib import Path\noutput = Path(os.environ[\"CI_EVIDENCE_DIR\"])\npath = Path(os.environ[\"NOS_BUILD_DIR\"]) / \"window-session-report.json\"\nreport = json.loads(path.read_text())\nwrite = json.loads((output / \"library-write-report.json\").read_text())\ncold = json.loads((output / \"library-cold-report.json\").read_text())\nassert report[\"passed\"] is True and report[\"readonly_gate\"\
+        ] is True\nassert report[\"library_gate\"] is False and report[\"native_gate\"] is False\nassert report[\"raw_qemu_exit\"] == 33 and len(report[\"phases\"]) == 9\nassert report[\"kernel_feature\"] == \"test-window-session-readonly\"\nassert report[\"readonly_oracle\"][\"counters\"][\"WINDOW:VOLUME:REJECTED\"] == 3\nassert report[\"readonly_parent\"][\"volume_sha256\"] == write[\"volume_sha256\"]\nassert report[\"volume_sha256\"] == report[\"readonly_oracle\"][\"disk_sha256\"] == write[\"volume_sha256\"]\nassert cold[\"volume_sha256\"] == write[\"volume_sha256\"]\n# Independent of the harness: hash the parent disk and the stopped read-only disk here.\nrun_directory = Path(report[\"run_directory\"]).resolve()\nassert run_directory.parent == (Path(os.environ[\"NOS_BUILD_DIR\"]) / \"run\").resolve(), run_directory\ndisks = {\"parent\": Path(os.environ[\"LIBRARY_PARENT\"]) / \"volume.img\",\n         \"readonly\": run_directory / \"volume.img\"}\ndigests = {name: hashlib.sha256(disk.read_bytes()).hexdigest()\
+        \ for name, disk in disks.items()}\nassert set(digests.values()) == {write[\"volume_sha256\"]}, digests\n(output / \"library-readonly-disk-sha256.txt\").write_text(\n    \"\".join(f\"{digest}  {name}/volume.img\\n\" for name, digest in digests.items()))\n(output / \"library-readonly-report.json\").write_bytes(path.read_bytes())\nPY\n"
+    - name: Client read-only mode of the same library image (U03)
+      if: ${{ matrix.mode == 'library' }}
+      env:
+        NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/library-readonly-mode
+        NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-library-readonly-mode-native
+        CARGO_NET_OFFLINE: 'true'
+      run: "mkdir -p \"$NOS_BUILD_DIR/logs\"\npython3 -B -u tools/build.py --kernel-feature test-window-session-readonly-mode \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/library-readonly-mode-build.txt\"\nread -r library_parent < \"$CI_EVIDENCE_DIR/library-parent.txt\"\npython3 -B -u tools/run_window_session.py \\\n  --readonly --readonly-mode --readonly-parent \"$library_parent\" --timeout 900 \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/library-readonly-mode.txt\"\nLIBRARY_PARENT=$library_parent python3 -B - <<'PY'\nimport hashlib, json, os\nfrom pathlib import Path\noutput = Path(os.environ[\"CI_EVIDENCE_DIR\"])\npath = Path(os.environ[\"NOS_BUILD_DIR\"]) / \"window-session-report.json\"\nreport = json.loads(path.read_text())\nwrite = json.loads((output / \"library-write-report.json\").read_text())\nassert report[\"passed\"] is True and report[\"readonly_gate\"] is True\nassert report[\"readonly_mode_requested\"\
+        ] is True\nassert report[\"library_gate\"] is False and report[\"native_gate\"] is False\nassert report[\"raw_qemu_exit\"] == 33 and len(report[\"phases\"]) == 6\nassert report[\"kernel_feature\"] == \"test-window-session-readonly-mode\"\ncounters = report[\"readonly_oracle\"][\"counters\"]\nassert counters[\"WINDOW:VOLUME:REJECTED\"] == 0, counters\nfor name in (\"WINDOW:VOLUME:COMMITS\", \"WINDOW:BLOCK:WRITES\", \"WINDOW:BLOCK:FLUSHES\"):\n    assert counters[name] == 0, (name, counters)\nassert counters[\"WINDOW:BLOCK:READS\"] > 0, counters\nassert report[\"readonly_parent\"][\"volume_sha256\"] == write[\"volume_sha256\"]\nassert report[\"volume_sha256\"] == report[\"readonly_oracle\"][\"disk_sha256\"] == write[\"volume_sha256\"]\n# Independent of the harness: hash the parent disk and the stopped read-only-mode disk here.\nrun_directory = Path(report[\"run_directory\"]).resolve()\nassert run_directory.parent == (Path(os.environ[\"NOS_BUILD_DIR\"]) / \"run\").resolve(), run_directory\n\
+        disks = {\"parent\": Path(os.environ[\"LIBRARY_PARENT\"]) / \"volume.img\",\n         \"readonly-mode\": run_directory / \"volume.img\"}\ndigests = {name: hashlib.sha256(disk.read_bytes()).hexdigest() for name, disk in disks.items()}\nassert set(digests.values()) == {write[\"volume_sha256\"]}, digests\n(output / \"library-readonly-mode-disk-sha256.txt\").write_text(\n    \"\".join(f\"{digest}  {name}/volume.img\\n\" for name, digest in digests.items()))\n(output / \"library-readonly-mode-report.json\").write_bytes(path.read_bytes())\nPY\n"
+    - name: Native window-switcher partial gate at 100% or 200%
+      if: ${{ matrix.mode == 'switcher' }}
+      run: "set -euo pipefail\npython3 -B -u tools/run_window_session.py \\\n  --switcher --scale \"$NOS_WINDOW_SCALE\" --timeout 1800 \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/switcher-native-scale$NOS_WINDOW_SCALE.txt\"\npython3 - \"$NOS_WINDOW_SCALE\" <<'PY'\nimport json, os, sys\nfrom pathlib import Path\nscale = int(sys.argv[1])\npath = Path(os.environ[\"NOS_BUILD_DIR\"]) / \"window-session-report.json\"\nreport = json.loads(path.read_text(encoding=\"utf-8\"))\nassert report[\"passed\"] is True and report[\"switcher_gate\"] is True\nassert report[\"native_gate\"] is False and report[\"scale\"] == scale\nassert report[\"raw_qemu_exit\"] == 33 and len(report[\"phases\"]) == 18\nassert report[\"source_commit\"] == os.environ[\"GITHUB_SHA\"]\noutput = Path(os.environ[\"CI_EVIDENCE_DIR\"])\n(output / f\"switcher-native-scale{scale}.json\").write_bytes(path.read_bytes())\nPY\n"
+    - name: Preserve tracked source integrity
+      run: 'git diff --exit-code
+
+        test -z "$(git status --porcelain)"
+
+        '
+    - name: Locate immutable native proof for each attempted gate
+      id: window-proof-paths
+      if: ${{ always() }}
+      env:
+        CI_JOB_STATUS: ${{ job.status }}
+      run: "python3 -B - <<'PY'\nimport json, os, re\nfrom pathlib import Path\nroot = Path(os.environ[\"GITHUB_WORKSPACE\"]).resolve()\nleg = os.environ[\"NOS_WINDOW_LEG\"]\nscale = int(os.environ[\"NOS_WINDOW_SCALE\"])\n# Each leg owns one build directory; the library leg holds four runs, the read-only\n# leaves in their own sibling directories.\nplans = {\"native-scale1\": {\"primary\": (1, \"native\")},\n         \"native-scale2\": {\"primary\": (2, \"native\")},\n         \"library\": {\"primary\": (1, \"library-write\"), \"library-cold\": (1, \"library-cold\"),\n                     \"library-readonly\": (1, \"library-readonly\"),\n                     \"library-readonly-mode\": (1, \"library-readonly-mode\")},\n         \"switcher-scale1\": {\"primary\": (1, \"switcher\")},\n         \"switcher-scale2\": {\"primary\": (2, \"switcher\")},\n         \"leaf-loss\": {\"primary\": (1, \"leaf-loss\")},\n         \"qsim\": {\"primary\": (1, \"qsim\")},\n         \"session-route\": {\"primary\"\
+        : (1, \"session-route\")}}[leg]\nif any(expected_scale != scale for expected_scale, _ in plans.values()):\n    raise SystemExit(\"Leg scale differs from its proof plan: \" + leg)\ndef mode(report):\n    # The FR-L04 harness writes its own report: no scale or commit, a source fingerprint instead.\n    if report.get(\"session_route_requested\") is True:\n        return \"session-route\"\n    if report.get(\"kernel_feature\") == \"native-window-session-qsim\":\n        return \"qsim\"\n    if report.get(\"leaf_loss_requested\") is True:\n        return \"leaf-loss\"\n    if report.get(\"readonly_requested\") is True:\n        # A client-mode run also requests read-only; tell the two leaves apart.\n        if report.get(\"readonly_mode_requested\") is True:\n            return \"library-readonly-mode\"\n        return \"library-readonly\"\n    if report.get(\"library_requested\") is True:\n        return \"library-cold\" if report.get(\"library_cold\") is True else \"library-write\"\n\
+        \    if report.get(\"switcher_requested\") is True:\n        return \"switcher\"\n    if report.get(\"workspace_requested\") is True and report.get(\"clipboard_requested\") is True:\n        return \"native\"\n    return \"other\"\noutputs, missing = {}, []\nfor role, (expected_scale, expected_mode) in plans.items():\n    matches = []\n    # The read-only profile keeps its own build directory next to the leg's.\n    directory = (leg + \"-\" + expected_mode.removeprefix(\"library-\")\n                 if expected_mode.startswith(\"library-readonly\") else leg)\n    for path in sorted((root / \"build/window-session-ci\" / directory / \"run\").glob(\"window-*/result.json\")):\n        if (path.is_symlink() or path.parent.is_symlink()\n                or not re.fullmatch(r\"window-(qsim-)?[0-9a-f]{32}\", path.parent.name)\n                or not path.resolve().is_relative_to(root)\n                or path.stat().st_size > 4 * 1024 * 1024):\n            raise SystemExit(\"Unsafe or oversized\
+        \ native proof path: \" + str(path))\n        report = json.loads(path.read_text())\n        if mode(report) != expected_mode:\n            continue\n        if expected_mode == \"qsim\":\n            # No commit in this report: bind it through the leg's manifest and the\n            # checkout's source record, which names GITHUB_SHA.\n            manifest = json.loads((root / \"build/window-session-ci\" / leg / \"manifest.json\").read_text())\n            source = json.loads((root / \"build/window-session-ci/evidence/source.json\").read_text())\n            bound = (source[\"source_commit\"] == os.environ[\"GITHUB_SHA\"]\n                     and report.get(\"source_sha256\") == manifest[\"source_sha256\"] == source[\"source_sha256\"])\n        elif report.get(\"scale\") != expected_scale:\n            continue\n        else:\n            bound = report.get(\"source_commit\") == os.environ[\"GITHUB_SHA\"]\n        if not bound or Path(report[\"run_directory\"]).resolve() != path.parent.resolve():\n\
+        \            raise SystemExit(\"Native proof source or run directory differs: \" + str(path))\n        matches.append(path.parent.relative_to(root).as_posix())\n    if len(matches) > 1:\n        raise SystemExit(\"Ambiguous native proof for \" + leg + \"/\" + expected_mode)\n    if not matches:\n        missing.append(leg + \"/\" + expected_mode)\n    # Missing paths remain required. Failed jobs retain whatever exists;\n    # successful jobs cannot silently turn missing evidence into a pass.\n    run = matches[0] if matches else \"build/window-session-ci/missing/\" + expected_mode\n    outputs[role + \"-report\"] = run + \"/result.json\"\n    outputs[role + \"-serial\"] = run + \"/serial.txt\"\ncommon = [\"evidence/source.json\", leg + \"/manifest.json\"]\nwith Path(os.environ[\"GITHUB_OUTPUT\"]).open(\"a\") as target:\n    for key, value in outputs.items():\n        target.write(key + \"=\" + value + \"\\n\")\n    target.write(\"common-required<<WINDOW_REQUIRED\\n\")\n    target.write(\"\
+        \\n\".join(\"build/window-session-ci/\" + path for path in common))\n    target.write(\"\\nWINDOW_REQUIRED\\n\")\nif missing and os.environ[\"CI_JOB_STATUS\"] == \"success\":\n    raise SystemExit(\"Missing native proof: \" + \", \".join(missing))\nPY\n"
+    - name: Record the job outcome even on failure
+      if: ${{ always() }}
+      env:
+        CI_JOB_STATUS: ${{ job.status }}
+      run: 'mkdir -p "$CI_EVIDENCE_DIR"
+
+        printf ''%s\n'' "$CI_JOB_STATUS" > "$CI_EVIDENCE_DIR/job-status.txt"
+
+        '
+  window-kvm:
+    name: window-kvm
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NOS_QEMU_ACCEL: kvm
+      NOS_WINDOW_SCALE: 2
+      NOS_WINDOW_PROBE_FEATURE: native-window-session-hidpi-probe
+      NOS_QEMU_MACHINE: pc-q35-8.2
+      NOS_BUILD_DIR: ${{ github.workspace }}/build/window-session-ci/native-scale2-kvm
+      NOS_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-native-scale2-kvm-native
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target/window-session-ci-native-scale2-kvm-host
+      CI_EVIDENCE_DIR: ${{ github.workspace }}/build/window-session-ci/native-scale2-kvm/evidence
+      OS_OVMF_CODE: /usr/share/OVMF/OVMF_CODE_4M.fd
+      OS_OVMF_VARS: /usr/share/OVMF/OVMF_VARS_4M.fd
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - name: Pinned Python
+      uses: ./.github/actions/setup-python
+    - name: Pinned Rust and real targets
+      run: 'rustup toolchain install 1.100.0 --profile minimal
+
+        rustup target add --toolchain 1.100.0 x86_64-unknown-none x86_64-unknown-uefi
+
+        '
+    - name: Cache Cargo downloads only
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: '~/.cargo/registry/index
+
+          ~/.cargo/registry/cache
+
+          '
+        key: cargo-downloads-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/Cargo.lock') }}
+    - name: Pinned QEMU and OVMF
+      uses: ./.github/actions/setup-qemu
+    - name: Require usable hosted KVM
+      run: "mkdir -p \"$CI_EVIDENCE_DIR\"\nif ! { test -c /dev/kvm && sudo chmod 0666 /dev/kvm && test -r /dev/kvm && test -w /dev/kvm \\\n       && qemu-system-x86_64 -accel help | grep -Fx kvm; }; then\n  echo kvm-unavailable > \"$CI_EVIDENCE_DIR/kvm-status.txt\"\n  echo \"::error::kvm-unavailable: this hosted runner has no usable /dev/kvm\"\n  exit 1\nfi\npython3 -B - <<'PY'\nimport sys\nsys.path.insert(0, \"tools\")\nfrom common import qemu_accel\nassert qemu_accel() == \"kvm\"\nPY\necho kvm > \"$CI_EVIDENCE_DIR/kvm-status.txt\"\n"
+    - name: Fetch every locked app dependency before offline builders
+      uses: ./.github/actions/fetch-locked-deps
+    - name: Build the eight-process native window probe
+      env:
+        CARGO_NET_OFFLINE: 'true'
+      run: python3 -B -u tools/build.py --kernel-feature "$NOS_WINDOW_PROBE_FEATURE" 2>&1 | tee "$CI_EVIDENCE_DIR/probe-build.txt"
+    - name: Native-scale2 invocation under KVM (required twin)
+      env:
+        CARGO_PROFILE_TEST_OPT_LEVEL: '1'
+        CARGO_PROFILE_TEST_DEBUG_ASSERTIONS: 'true'
+        CARGO_PROFILE_TEST_OVERFLOW_CHECKS: 'true'
+      run: "python3 -B -u tools/run_window_session.py \\\n  --clipboard \\\n  --workspace \\\n  --scale \"$NOS_WINDOW_SCALE\" \\\n  --timeout 2700 \\\n  --bios-rom /usr/share/seabios/bios-256k.bin \\\n  --vga-rom /usr/share/seabios/vgabios-stdvga.bin \\\n  2>&1 | tee \"$CI_EVIDENCE_DIR/native-gate.txt\"\n"
+    - name: Require a passing report bound to KVM
+      if: ${{ always() }}
+      run: "python3 -B - <<'PY'\nimport json, os\nfrom pathlib import Path\npath = Path(os.environ[\"NOS_BUILD_DIR\"]) / \"window-session-report.json\"\nif not path.is_file():\n    raise SystemExit(\"missing KVM report: \" + str(path))\nreport = json.loads(path.read_text(encoding=\"utf-8\"))\ncommand = report.get(\"command\")\nif not isinstance(command, list) or \"-accel\" not in command:\n    raise SystemExit(\"missing acceleration evidence\")\nif command[command.index(\"-accel\") + 1] != \"kvm\":\n    raise SystemExit(\"non-KVM report: \" + str(command[command.index(\"-accel\") + 1]))\nassert report[\"passed\"] is True and report[\"native_gate\"] is True\nassert report[\"smoke_only\"] is False and report[\"raw_qemu_exit\"] == 33\nassert report[\"scale\"] == 2 and report[\"native_scale200_gate\"] is True\nPY\n"
+    - name: Preserve tracked source integrity
+      run: 'git diff --exit-code
+
+        test -z "$(git status --porcelain)"
+
+        '
