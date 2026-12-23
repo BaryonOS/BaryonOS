@@ -82,6 +82,7 @@ pub fn id(id: SemanticId) -> u32 {
         S::DeleteDocument => tag(39, 0),
         S::RestoreDeleted => tag(40, 0),
         S::OpenDocument => tag(41, 0),
+        S::Comparison(part) => tag(42, part as u32),
     }
 }
 
@@ -115,6 +116,7 @@ fn convert<'a>(node: &SemanticNode<'a>) -> Result<sem::Node<'a>, sem::Error> {
         Role::List => sem::Role::List,
         Role::Button => sem::Role::Button,
         Role::ListItem => sem::Role::ListItem,
+        Role::Text => sem::Role::Text,
         Role::TextEditor if secure => sem::Role::SecureTextField,
         Role::TextEditor => sem::Role::TextEditor,
         Role::Status => sem::Role::Status,

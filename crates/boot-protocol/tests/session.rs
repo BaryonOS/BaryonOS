@@ -40,6 +40,24 @@ fn a_loop_counts_up_and_everything_else_starts_again() {
     assert_eq!(Handoff::new(None, 7).current.restarts, 0);
 }
 
+/// The kernel asks this every second, so a session that started at a limit may
+/// restart the machine again once it is stable, and not one second earlier.
+#[test]
+fn a_stable_session_ends_its_own_series() {
+    for (restarts, total) in [(MAX_RESTARTS + 1, 4), (0, MAX_TOTAL), (u8::MAX, u8::MAX)] {
+        let record = Record {
+            restarts,
+            total,
+            ..failed(0)
+        };
+        assert!(record.exhausted());
+        assert_eq!(record.counts(STABLE_SECONDS - 1), (restarts, total));
+        for seconds in [STABLE_SECONDS, u32::MAX] {
+            assert_eq!(record.counts(seconds), (0, 0));
+        }
+    }
+}
+
 /// Every session fails at once; the loader skips an exhausted release.
 fn starts_until_stopped(images: &[u64]) -> usize {
     let mut last: Option<Previous> = None;
