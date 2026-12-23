@@ -177,13 +177,13 @@ The table covers the resident system services of `native-window-session-net`
 
 | Service | After its own fault | Recovery class |
 |---|---|---|
-| Compositor | Replaced together with input source and policy; applications and unsaved work survive | Session preserved |
+| Compositor, input source, input policy | The three are replaced together; applications and unsaved work survive | Session preserved |
 | Settings | Ends; the compositor keeps local defaults; not restarted | One function interrupted |
 | Network | Replaced, at most three times in a series; then the desktop stays offline | One function interrupted |
-| Init, keyring, volume, input source, policy | The session ends and the machine restarts | Session lost |
+| Init, keyring, volume | The session ends and the machine restarts | Session lost |
 | Kernel and linked drivers | The machine restarts | Session lost |
 
-Two of eight services recover after their own fault, one may be lost and five end
+Four of eight services recover after their own fault, one may be lost and three end
 the session. These facts limit recovery:
 
 - A fatal failure and a kernel that hangs restart the machine. After three restarts
