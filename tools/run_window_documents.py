@@ -35,8 +35,8 @@ LINE = re.compile(rb"^WINDOW:DOCUMENTS:([A-Z_]+):([0-9]{20})$", re.M)
 # The second app has place 2 in the list of apps; init reports ended rights as bits.
 END = {"FILES": 5, "FIRST": 4, "SECOND": 2, "FILES_FAILED": 0, "FIRST_FAILED": 0, "SECOND_FAILED": 0,
        "RIGHTS_ENDED": 1 << 2, "CLOSE": 1}
-# 100 Hz ticks. Init waits at most 200 for one answer; it asks two questions.
-INIT_BOUND, SAVE_BOUND = 400, 1000
+# 100 Hz ticks. Init waits at most 200 for one answer; its two questions together must fit in that.
+INIT_BOUND, SAVE_BOUND = 200, 1000
 # The queue of an endpoint holds 16 messages, so the app found no place again and again.
 FLOOD = 100
 
