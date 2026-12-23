@@ -32,7 +32,7 @@
 # max_parallel, matrix, check_name, evidence) are verbatim copies of the YAML.
 
 schema_version = 1
-revision = 50
+revision = 51
 
 [policy]
 mode = "select"
@@ -317,6 +317,23 @@ class = "rwa"
 activation = "automatic"
 timeout_minutes = 30
 cargo = ["crates/app-package-core/Cargo.toml", "sdk/app-management/Cargo.toml"]
+evidence = []
+
+[[workflow]]
+path = ".github/workflows/arm64-portability.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "pull_request"]
+obligation = [{ cite = "docs/CI.md", anchor = "`arm64-portability.yml` compiles" }]
+trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = ["crates/**.rs", "drivers/**.rs", "services/**.rs", "sdk/**.rs", "ui/**.rs", "**/Cargo.toml", "**/Cargo.lock", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "tools/check_arm64_portable.py", ".github/workflows/arm64-portability.yml"] }
+
+[[workflow.job]]
+# Compilation only and non-required; promotion is a separate CI decision.
+id = "arm64-portability"
+name = "arm64-portability"
+class = "advisory"
+activation = "automatic"
+timeout_minutes = 15
 evidence = []
 
 [[workflow]]
@@ -657,6 +674,22 @@ trigger.pull_request = { types = ["opened", "synchronize", "reopened"], paths = 
 id = "copilot-setup-steps"
 class = "advisory"
 activation = "automatic"
+timeout_minutes = 30
+evidence = []
+
+[[workflow]]
+path = ".github/workflows/emulators.yml"
+owner = "ci-owner"
+granularity = "job"
+events = ["workflow_dispatch", "schedule", "push"]
+obligation = [{ cite = "docs/decisions/ADR-CI-EMULATORS-20261223.md", anchor = "keeps the result in the Actions cache" }]
+trigger.push = { branches = ["main"], paths = [".github/workflows/emulators.yml", "tools/ci/build_emulators.sh", "tools/ci/emulators/**"] }
+
+[[workflow.job]]
+id = "build"
+class = "operational"
+activation = "push-branch:main"
+condition = "github.ref == 'refs/heads/main'"
 timeout_minutes = 30
 evidence = []
 
@@ -1443,7 +1476,7 @@ class = "rwa"
 activation = "automatic"
 needs = ["merge-group-gate"]
 condition = "${{ !cancelled() && (needs.merge-group-gate.result != 'success' || needs.merge-group-gate.outputs.run != 'false') }}"
-timeout_minutes = 75
+timeout_minutes = 80
 input_sets = ["native"]
 evidence = []
 variant = [
