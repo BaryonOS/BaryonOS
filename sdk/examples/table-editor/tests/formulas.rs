@@ -433,6 +433,7 @@ fn text_that_does_not_fit_is_marked() {
         "ééééééééééé,\n",
         "éééééééééééé,\n",
         "~#~#~#~#~#~#,\n",
+        "a\x7f,\n",
     ));
     // The header, typed text and results; eleven characters fit.
     assert_eq!(cell(&editor, 0, 0), cut("1234567890"));
@@ -441,6 +442,8 @@ fn text_that_does_not_fit_is_marked() {
     assert_eq!(cell(&editor, 3, 0), typed("ééééééééééé"));
     assert_eq!(cell(&editor, 4, 0), cut("éééééééééé"));
     assert_eq!(cell(&editor, 5, 0), cut("~#~#~#~#~#"));
+    // Nothing is cut off here, whatever the byte.
+    assert_eq!(cell(&editor, 6, 0), typed("a?"));
     assert_eq!(cell(&editor, 1, 1), cut("1234567890"));
     // A number of the sample is right-aligned.
     let mut editor = Editor::sample().unwrap();

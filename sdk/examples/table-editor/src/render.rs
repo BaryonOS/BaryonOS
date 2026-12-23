@@ -495,7 +495,7 @@ impl<'a> Frame<'a> {
         let result = result(&self.results, (row, column));
         let shown = if let Some(result) = result {
             result.text.as_bytes()
-        } else if content.len() <= FITS && content.is_ascii() {
+        } else if content.len() <= FITS && content.bytes().all(|b| b < 0x7f) {
             content.as_bytes()
         } else {
             clipped = clip(content);

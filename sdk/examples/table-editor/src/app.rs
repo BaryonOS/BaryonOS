@@ -243,7 +243,12 @@ pub extern "C" fn table_main() -> ! {
                         }
                         Event::Mouse { input, x, y } => {
                             mice += 1;
-                            if input.changed.left() && input.buttons.left() {
+                            // A click answers what the person sees, not a question
+                            // that is not drawn yet.
+                            if input.changed.left()
+                                && input.buttons.left()
+                                && presented == editor.generation()
+                            {
                                 // The view frees its results before a choice needs memory.
                                 let action =
                                     View::new(&editor, width, height, config.scale).hit(x, y);

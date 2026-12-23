@@ -776,6 +776,19 @@ fn closing_waits_for_the_save_and_stays_open_when_it_fails() {
 }
 
 #[test]
+fn a_save_that_cannot_start_forgets_the_close() {
+    let (_, mut sheets) = opened(TABLE);
+    keys(&mut sheets, &[PhysicalKey::Down, PhysicalKey::Digit7]);
+    sheets.request_close();
+    with(Heap::Limited(0), || sheets.choose(Action::Save));
+    assert!(sheets.is_open() && !sheets.is_saving());
+    start_save(&mut sheets);
+    finish_save(&mut sheets);
+    assert_eq!(sheets.notice(), Some(Notice::Saved));
+    assert!(sheets.is_open());
+}
+
+#[test]
 fn new_endpoints_during_a_save_drop_the_close_that_waited_for_it() {
     let (host, mut sheets) = opened(&large());
     edit(&mut sheets);
