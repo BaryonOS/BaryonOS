@@ -22,9 +22,9 @@
 //! whose logical indices follow those of the first.
 use crate::{
     checksum_update, chunks_for, domain_of, get16, get32, get64, pool, put16, put32, put64, quota,
-    valid_name, Disk, Status, ALL_CHUNKS, CHUNKS, COLLECTIONS, DATA_START, DOMAINS,
-    EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, HISTORY, LEGACY_DOMAINS, LEGACY_OBJECTS,
-    MAX_CHUNKS, MAX_LENGTH, NAME, NO_CHUNK, OBJECTS, PER_DOMAIN, PROJECT_DOMAIN,
+    valid_name, Disk, Status, ALL_CHUNKS, CHUNK, CHUNKS, CHUNK_SECTORS, COLLECTIONS, DATA_START,
+    DOMAINS, EXTENSION_SECTORS, EXTENSION_START, FNV_OFFSET, HISTORY, LEGACY_DOMAINS,
+    LEGACY_OBJECTS, MAX_CHUNKS, MAX_LENGTH, NAME, NO_CHUNK, OBJECTS, PER_DOMAIN, PROJECT_DOMAIN,
     PROJECT_EXTENSION_START, QUOTA, SECTOR, SYSTEM_DOMAIN, TABLE_SECTORS, V4_CHUNKS,
     VOLUME_SECTORS, VOLUME_SECTORS_V5,
 };
@@ -1187,8 +1187,13 @@ pub fn recover_or_unclaimed(
     out: &mut Table,
     sectors: u64,
 ) -> Result<Recovered, Status> {
-    let zero = SlotScan::scan(0, |index| read_sector(disk, address(0, index)), out)?;
-    let one = SlotScan::scan(1, |index| read_sector(disk, address(1, index)), out)?;
+    let mut ahead = ReadAhead {
+        first: 0,
+        length: 0,
+        bytes: [0; CHUNK],
+    };
+    let zero = SlotScan::scan(0, |index| ahead.table(disk, 0, index), out)?;
+    let one = SlotScan::scan(1, |index| ahead.table(disk, 1, index), out)?;
     let sealed = [zero, one].iter().any(|scan| {
         scan.format_marker
             || scan
@@ -1212,8 +1217,12 @@ pub fn recover_or_unclaimed(
             if !initialized {
                 let mut empty = zero.all_zero() && one.all_zero();
                 if empty {
-                    for index in DATA_START..sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5) {
-                        if read_sector(disk, index)?.iter().any(|byte| *byte != 0) {
+                    let end = sectors.clamp(VOLUME_SECTORS, VOLUME_SECTORS_V5);
+                    for first in (DATA_START..end).step_by(CHUNK_SECTORS as usize) {
+                        let length = (end - first).min(CHUNK_SECTORS) as usize * SECTOR;
+                        let bytes = &mut ahead.bytes[..length];
+                        disk.read_run(first, bytes)?;
+                        if bytes.iter().any(|byte| *byte != 0) {
                             empty = false;
                             break;
                         }
@@ -1232,7 +1241,7 @@ pub fn recover_or_unclaimed(
             Ok(Recovered::Mounted(initialized))
         }
         Some(slot) => {
-            Table::decode_from(slot, |index| read_sector(disk, address(slot, index)), out)?;
+            Table::decode_from(slot, |index| ahead.table(disk, slot, index), out)?;
             Ok(Recovered::Mounted(true))
         }
     }
@@ -1255,8 +1264,40 @@ pub fn write_format_marker(disk: &mut impl Disk) -> Result<(), Status> {
     disk.flush()
 }
 
-fn read_sector(disk: &mut impl Disk, sector: u64) -> Result<[u8; SECTOR], Status> {
-    let mut bytes = [0; SECTOR];
-    disk.read(sector, &mut bytes)?;
-    Ok(bytes)
+/// The table sectors after the requested one, so that a copy, which is read in
+/// order, costs one request per chunk.
+struct ReadAhead {
+    first: u64,
+    length: usize,
+    bytes: [u8; CHUNK],
+}
+impl ReadAhead {
+    fn table(
+        &mut self,
+        disk: &mut impl Disk,
+        slot: u64,
+        index: u64,
+    ) -> Result<[u8; SECTOR], Status> {
+        let sector = address(slot, index);
+        let mut at = sector
+            .wrapping_sub(self.first)
+            .saturating_mul(SECTOR as u64) as usize;
+        if at >= self.length {
+            // Never past the part of the copy that holds `index`: the next part
+            // lies elsewhere, and the scope can end here.
+            let end = if index < TABLE_SECTORS {
+                TABLE_SECTORS
+            } else {
+                let part = (index - TABLE_SECTORS) / EXTENSION_SECTORS;
+                TABLE_SECTORS + (part + 1) * EXTENSION_SECTORS
+            };
+            let length = (end - index).min(CHUNK_SECTORS) as usize * SECTOR;
+            self.length = 0;
+            disk.read_run(sector, &mut self.bytes[..length])?;
+            (self.first, self.length, at) = (sector, length, 0);
+        }
+        let mut bytes = [0; SECTOR];
+        bytes.copy_from_slice(&self.bytes[at..at + SECTOR]);
+        Ok(bytes)
+    }
 }

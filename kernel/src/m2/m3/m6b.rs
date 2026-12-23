@@ -570,7 +570,7 @@ fn device_call(
                 length: a[3],
             }
         } else {
-            Operation::Write { sector }
+            Operation::Write { sector, count: 1 }
         }
     };
     let input = if n == 0x42 {
@@ -637,11 +637,11 @@ fn device_call(
             },
         )
         .map_err(err)?;
-    if let Err(error) = r
-        .device
-        .as_mut()
-        .unwrap()
-        .prepare_operation(op, input.as_ref(), false)
+    if let Err(error) =
+        r.device
+            .as_mut()
+            .unwrap()
+            .prepare_operation(op, input.as_ref().map(|b| &b[..]), false)
     {
         r.policy.reject_prepared(binding, request.ticket).unwrap();
         return Err(err(error));

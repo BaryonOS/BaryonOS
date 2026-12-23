@@ -18,7 +18,7 @@ use virtio_blk_driver::{Device, Discovery, DmaPool};
 compile_error!(
     "test-volume-archive-device is a volume-fixture feature, never part of native-system"
 );
-use virtio_core::{Binding, Completion, Operation, Phase, Policy};
+use virtio_core::{whole_sectors, Binding, Completion, Operation, Phase, Policy};
 
 /// Completion budget in 100 Hz timer ticks; see the M6c broker for the
 /// measured host fdatasync latency behind this value. This profile has no
@@ -124,6 +124,9 @@ const NO_APP: AppEvidence = AppEvidence {
     l2: [0; 7],
 };
 
+/// Bytes of the longest request.
+const RUN: usize = virtio_core::MAX_SECTORS as usize * 512;
+
 /// One virtio-blk device of the broker: lane 0 is 00:05.0 (every profile),
 /// lane 1 the test-only archive disk on 00:06.0.
 ///
@@ -141,7 +144,7 @@ struct Lane {
     offline: i64,
     quarantined: bool,
     policy: Policy,
-    data: [u8; 512],
+    data: [u8; RUN],
     error: Option<(virtio_core::Request, i64)>,
     resetting: bool,
     reset_deadline: u64,
@@ -171,7 +174,7 @@ const NO_LANE: Lane = Lane {
     offline: 0,
     quarantined: false,
     policy: Policy::new(),
-    data: [0; 512],
+    data: [0; RUN],
     error: None,
     resetting: false,
     reset_deadline: 0,
@@ -420,14 +423,16 @@ mod latch_test {
         }
     }
     // N38(k) uses the same sector and data as the successful WRITE in (a).
-    fn retry_write(op: Operation, input: Option<&[u8; 512]>) -> bool {
-        op == (Operation::Write { sector: 1 })
-            && input.is_some_and(|bytes| bytes.iter().all(|&b| b == 0xa5))
+    fn retry_write(op: Operation, input: Option<&[u8]>) -> bool {
+        op == (Operation::Write {
+            sector: 1,
+            count: 1,
+        }) && input.is_some_and(|bytes| bytes.iter().all(|&b| b == 0xa5))
     }
     pub(super) fn withhold_ack(lane: &Lane) -> bool {
         timed_out_read(lane) && !RESET_WRITE_REFUSED.load(Relaxed)
     }
-    pub(super) fn busy(r: &Runtime, op: Operation, input: Option<&[u8; 512]>, now: u64) {
+    pub(super) fn busy(r: &Runtime, op: Operation, input: Option<&[u8]>, now: u64) {
         let lane = &r.lanes[1];
         if lane.resetting
             && now < lane.reset_deadline
@@ -440,7 +445,7 @@ mod latch_test {
             RESET_WRITE_REFUSED.store(true, Relaxed);
         }
     }
-    pub(super) fn published(r: &Runtime, dev: usize, op: Operation, input: Option<&[u8; 512]>) {
+    pub(super) fn published(r: &Runtime, dev: usize, op: Operation, input: Option<&[u8]>) {
         if dev == 1 && matches!(op, Operation::Write { .. }) {
             if retry_write(op, input) {
                 print_number(b"VOLUME:LATCH:RETRY_WRITES:", r.device_ops[1][1]);
@@ -738,7 +743,7 @@ mod latch44_test {
     }
     /// Disk-1 WRITEs: refused by the latch, or published to the device.
     pub(super) fn write(dev: usize, op: Operation, refused: bool) {
-        if let (1, Operation::Write { sector }) = (dev, op) {
+        if let (1, Operation::Write { sector, .. }) = (dev, op) {
             if !refused {
                 POLLED.store(false, Relaxed);
             }
@@ -805,7 +810,7 @@ mod offline_test {
     }
 
     pub(super) fn refused(r: &Runtime, op: Operation) {
-        if let Operation::Write { sector } = op {
+        if let Operation::Write { sector, .. } = op {
             print_number(b"VOLUME:OFFLINE:WRITE_SECTOR:", sector);
             print_number(
                 b"VOLUME:OFFLINE:AFTER_WRITE_MASK:",
@@ -907,7 +912,14 @@ mod kill_test {
     }
 
     pub(super) fn prepare_fault(r: &Runtime, dev: usize, op: Operation) -> bool {
-        if dev == 1 && op == (Operation::Write { sector: 1 }) && !FAULTED.swap(true, Relaxed) {
+        if dev == 1
+            && op
+                == (Operation::Write {
+                    sector: 1,
+                    count: 1,
+                })
+            && !FAULTED.swap(true, Relaxed)
+        {
             print_number(
                 b"VOLUME:KILL:PREPARE_BEFORE_MASK:",
                 mask(&r.lanes[1].policy),
@@ -919,14 +931,26 @@ mod kill_test {
     }
 
     pub(super) fn rejected(r: &Runtime, dev: usize, op: Operation) {
-        if dev == 1 && op == (Operation::Write { sector: 1 }) {
+        if dev == 1
+            && op
+                == (Operation::Write {
+                    sector: 1,
+                    count: 1,
+                })
+        {
             print_number(b"VOLUME:KILL:PREPARE_AFTER_MASK:", mask(&r.lanes[1].policy));
             print_number(b"VOLUME:KILL:PREPARE_PUBLICATIONS:", r.device_ops[1][1]);
         }
     }
 
     pub(super) fn published(r: &Runtime, dev: usize, op: Operation) {
-        if dev == 1 && op == (Operation::Write { sector: 6 }) {
+        if dev == 1
+            && op
+                == (Operation::Write {
+                    sector: 6,
+                    count: 1,
+                })
+        {
             print_number(b"VOLUME:KILL:PUBLISHED_SECTOR:", 6);
             print_number(b"VOLUME:KILL:BEFORE_KILL_MASK:", mask(&r.lanes[1].policy));
         }
@@ -936,7 +960,12 @@ mod kill_test {
         index == 1
             && !KILLED.load(Relaxed)
             && r.lanes[1].policy.request().is_some_and(|request| {
-                request.operation == (Operation::Write { sector: 6 }) && request.published
+                request.operation
+                    == (Operation::Write {
+                        sector: 6,
+                        count: 1,
+                    })
+                    && request.published
             })
     }
 
@@ -949,7 +978,11 @@ mod kill_test {
             s.processes[1].status,
             super::Status::Ready | super::Status::Running
         ) || !r.lanes[1].policy.request().is_some_and(|request| {
-            request.operation == (Operation::Write { sector: 6 })
+            request.operation
+                == (Operation::Write {
+                    sector: 6,
+                    count: 1,
+                })
                 && request.published
                 && request.completion.is_none()
         }) {
@@ -1377,15 +1410,17 @@ mod dest_test {
     }
 
     /// D1: a request on the dest object maps only through `dest_scope::absolute`.
-    pub(super) fn sector(key: u64, relative: u64) -> Option<Result<u64, i64>> {
+    pub(super) fn sector(key: u64, relative: u64, count: u64) -> Option<Result<u64, i64>> {
         // RED control only: the relative sector used as absolute. No broker
         // refuses this (the dest object skips auth.sector and the lane checks
         // only device capacity), so INFO's catalog read of relative 0 reaches
         // the canary at absolute sector 0 and the dialog fails at step 0 (B R1).
         #[cfg(feature = "test-volume-dest-format-red")]
+        let _ = count;
+        #[cfg(feature = "test-volume-dest-format-red")]
         return (key == KEY.load(Relaxed)).then_some(Ok(relative));
         #[cfg(not(feature = "test-volume-dest-format-red"))]
-        (key == KEY.load(Relaxed)).then(|| dest_scope::absolute(relative, 1).ok_or(-5))
+        (key == KEY.load(Relaxed)).then(|| dest_scope::absolute(relative, count).ok_or(-5))
     }
 
     pub(super) fn published(key: u64, op: Operation) {
@@ -1394,7 +1429,7 @@ mod dest_test {
         }
         let (index, nibble) = match op {
             Operation::Read { .. } => (0, None),
-            Operation::Write { sector } => (
+            Operation::Write { sector, .. } => (
                 1,
                 write_nibble(sector.wrapping_sub(dest_scope::FIRST_SECTOR)),
             ),
@@ -3263,9 +3298,16 @@ fn required(op: Operation) -> u64 {
         Operation::Flush => BLOCK_FLUSH,
     }
 }
-fn input_bytes(s: &State, slot: usize, pointer: u64) -> Result<[u8; 512], i64> {
+/// Whole sectors of the caller's own memory, validated before any copy.
+fn block_plan(
+    s: &State,
+    slot: usize,
+    pointer: u64,
+    length: u64,
+    output: bool,
+) -> Result<user::CopyPlan, i64> {
     let p = &s.processes[slot];
-    let plan = user::sector_input_plan(pointer, p.pid, |va| {
+    user::block_plan(pointer, length, p.pid, output, |va| {
         let (physical, writable, _, user) = p.paging.as_ref()?.permissions(va)?;
         let page = physical & !(PAGE - 1);
         let Owner::User(owner, _) = s.frames.owner(page).ok()? else {
@@ -3278,20 +3320,16 @@ fn input_bytes(s: &State, slot: usize, pointer: u64) -> Result<[u8; 512], i64> {
             writable,
         })
     })
-    .map_err(|_| -3)?;
-    let mut bytes = [0; 512];
-    let mut at = 0;
-    for c in &plan.chunks[..plan.count] {
-        paging::physical_read(c.physical, |source| {
-            for i in 0..c.length {
-                // SAFETY: Whole plan was validated caller-owned/effectively USER;
-                // RO scratch reads exact bytes, without a writable text alias.
-                bytes[at + i] = unsafe { source.add(c.offset + i).read_volatile() };
-            }
-        });
-        at += c.length;
-    }
-    assert_eq!(at, 512);
+    .map_err(|_| -3)
+}
+fn input_bytes(s: &State, slot: usize, pointer: u64, length: u64) -> Result<&'static [u8], i64> {
+    // Static: a page is too much for the kernel stack.
+    static mut INPUT: [u8; RUN] = [0; RUN];
+    let plan = block_plan(s, slot, pointer, length, false)?;
+    // SAFETY: As `runtime`: KERNEL held and IF0, and `device_call`, the only
+    // caller, ends its use before the next system call can come here.
+    let bytes = unsafe { &mut (&mut *ptr::addr_of_mut!(INPUT))[..length as usize] };
+    m4::read_plan_into(&plan, bytes);
     Ok(bytes)
 }
 
@@ -3330,8 +3368,12 @@ fn on_archive(s: &State, slot: usize, handle: u64) -> bool {
     })
 }
 
-/// 0x40 scalar checks: length 1..=128 (-11), offset + length within the sector (-1).
+/// 0x40 scalar checks: length 1..=128 or 1 to 8 whole sectors (-11), offset +
+/// length within the sector and whole sectors from offset 0 (-1).
 fn read_range(a: [u64; 6]) -> Result<(), i64> {
+    if whole_sectors(a[3]) {
+        return if a[2] == 0 { Ok(()) } else { Err(-1) };
+    }
     if a[3] == 0 || a[3] > 128 {
         return Err(-11);
     }
@@ -3377,7 +3419,9 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if a[4] != 0 || a[5] != 0 || n == 0x43 && a[1..4].iter().any(|v| *v != 0) {
         return Err(-1);
     }
-    if n == 0x41 && a[3] != 320 || n == 0x42 && a[3] != 512 {
+    // A poll names the 320-byte envelope, or the exact buffer of a READ of whole
+    // sectors, which gets the bytes without an envelope.
+    if matches!(n, 0x41 | 0x42) && !whole_sectors(a[3]) && !(n == 0x41 && a[3] == 320) {
         return Err(-11);
     }
     // ADR-H05-S3-SYSTEM-20261123: the wake reset the device. Every later
@@ -3430,7 +3474,20 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         if request.binding != binding || request.ticket != a[1] {
             return Err(-1);
         }
-        let output = m4::plan(s, slot, a[2], 320, true).map_err(|e| e.code())?;
+        // A wrong length or pointer leaves the request for the right poll.
+        let whole =
+            matches!(request.operation, Operation::Read { length, .. } if whole_sectors(length));
+        let output = if whole {
+            if a[3] != u64::from(request.length) {
+                return Err(-11);
+            }
+            block_plan(s, slot, a[2], a[3], true)?
+        } else {
+            if a[3] != 320 {
+                return Err(-11);
+            }
+            m4::plan(s, slot, a[2], 320, true).map_err(|e| e.code())?
+        };
         let lane = &mut runtime().lanes[dev];
         if let Some((_, code)) = lane.error.take() {
             #[cfg(feature = "test-volume-o13-latch")]
@@ -3455,6 +3512,11 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         }
         if request.completion != Some(Completion::Success) {
             return Err(-8);
+        }
+        if whole {
+            m4::write_plan(&output, &lane.data[..usize::from(request.length)]);
+            lane.policy.consume(binding, a[1]).map_err(err)?;
+            return Ok(a[3]);
         }
         let mut message = Message::new();
         message.tag = a[1];
@@ -3483,7 +3545,12 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         if n == 0x40 {
             read_range(a)?;
         }
-        if a[1] >= auth.scope().sector_count {
+        // READ: a slice counts as its sector. WRITE: checked whole above.
+        let count = a[3].div_ceil(512);
+        if a[1]
+            .checked_add(count)
+            .is_none_or(|end| end > auth.scope().sector_count)
+        {
             let r = runtime();
             if r.archive_key == Some(auth.object_key()) {
                 r.scope_refusals += 1;
@@ -3492,7 +3559,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         }
         // S09 R5 D1: the dest object maps only through dest_scope::absolute.
         #[cfg(feature = "test-volume-dest-format")]
-        let mapped = dest_test::sector(auth.object_key(), a[1]);
+        let mapped = dest_test::sector(auth.object_key(), a[1], count);
         #[cfg(not(feature = "test-volume-dest-format"))]
         let mapped: Option<Result<u64, i64>> = None;
         let sector = match mapped {
@@ -3501,11 +3568,11 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
         };
         // O13 enforcement: before the input copy, the Policy and any device
         // access, so a latched WRITE changes no counter (N38 (i): -5, not -3).
-        if n == 0x42 && runtime().lanes[dev].policy.write_latched(sector) {
+        if n == 0x42 && (0..count).any(|i| runtime().lanes[dev].policy.write_latched(sector + i)) {
             #[cfg(feature = "test-volume-o13-latch")]
             latch_test::refused(runtime(), dev);
             #[cfg(feature = "test-volume-o13-latch-0x44")]
-            latch44_test::write(dev, Operation::Write { sector }, true);
+            latch44_test::write(dev, Operation::Write { sector, count }, true);
             return Err(-5);
         }
         if n == 0x40 {
@@ -3515,11 +3582,11 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
                 length: a[3],
             }
         } else {
-            Operation::Write { sector }
+            Operation::Write { sector, count }
         }
     };
     let input = if n == 0x42 {
-        Some(input_bytes(s, slot, a[2])?)
+        Some(input_bytes(s, slot, a[2], a[3])?)
     } else {
         None
     };
@@ -3543,7 +3610,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     if lane.resetting || lane.error.is_some() || lane.policy.phase() != Phase::Ready {
         #[cfg(feature = "test-volume-o13-latch")]
         if dev == 1 {
-            latch_test::busy(r, op, input.as_ref(), s.ticks);
+            latch_test::busy(r, op, input, s.ticks);
         }
         #[cfg(feature = "test-volume-k5")]
         k5_test::refused(dev, lane, s.ticks);
@@ -3572,7 +3639,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
             .device
             .as_mut()
             .unwrap()
-            .prepare_operation(op, input.as_ref(), bad_descriptor)
+            .prepare_operation(op, input, bad_descriptor)
     {
         r.lanes[dev]
             .policy
@@ -3603,7 +3670,7 @@ fn device_call(s: &mut State, slot: usize, n: u64, a: [u64; 6]) -> Result<u64, i
     #[cfg(feature = "test-volume-o13-kill")]
     kill_test::published(r, dev, op);
     #[cfg(feature = "test-volume-o13-latch")]
-    latch_test::published(r, dev, op, input.as_ref());
+    latch_test::published(r, dev, op, input);
     #[cfg(feature = "test-volume-k5")]
     k5_test::published(r, dev, op);
     #[cfg(feature = "test-volume-o13-latch-0x44")]
@@ -3806,7 +3873,12 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     }
     #[cfg(feature = "test-volume-o13-latch-0x44")]
     {
-        held |= index == 1 && request.operation == (Operation::Write { sector: 35 });
+        held |= index == 1
+            && request.operation
+                == (Operation::Write {
+                    sector: 35,
+                    count: 1,
+                });
     }
     #[cfg(feature = "native-system-power")]
     {
@@ -3821,7 +3893,12 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
     #[cfg(feature = "test-volume-o13-latch")]
     let injection = latch_test::injection(r, index, request.operation);
     #[cfg(feature = "test-volume-o13-latch-0x44")]
-    let injection = if index == 1 && request.operation == (Operation::Write { sector: 37 }) {
+    let injection = if index == 1
+        && request.operation
+            == (Operation::Write {
+                sector: 37,
+                count: 1,
+            }) {
         20 // Local snapshot only: two used bytes instead of the WRITE status byte.
     } else {
         0
@@ -3838,7 +3915,9 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         Ok(None)
     } else {
         device_access();
-        r.lanes[index].device.as_mut().unwrap().poll(injection)
+        let lane = &mut r.lanes[index];
+        let device = lane.device.as_mut().unwrap();
+        device.poll_into(injection, &mut lane.data)
     };
     if matches!(&completion, Ok(None)) && r.lanes[index].policy.timeout(now) {
         r.timeouts += 1;
@@ -3874,7 +3953,13 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
         #[cfg(feature = "test-volume-o13-latch-0x44")]
         if index == 1 && timed_out_read(&r.lanes[index]) {
             latch44_test::read_timeout(&r.lanes[index].policy);
-        } else if index == 1 && request.operation == (Operation::Write { sector: 35 }) {
+        } else if index == 1
+            && request.operation
+                == (Operation::Write {
+                    sector: 35,
+                    count: 1,
+                })
+        {
             latch44_test::write_error(
                 &r.lanes[index].policy,
                 b"VOLUME:LATCH_REGRANT:WRITE_TIMEOUT:MASK=",
@@ -3895,10 +3980,9 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
             .max(now.saturating_sub(r.lanes[index].published_at));
     }
     match completion {
-        Ok(Some((data, Completion::Success))) => {
+        Ok(Some(Completion::Success)) => {
             #[cfg(feature = "test-volume-k5")]
             k5_test::completed(r, index);
-            r.lanes[index].data = data;
             r.completions[operation_index(request.operation)] += 1;
             #[cfg(feature = "native-system-power")]
             if request.operation == Operation::Flush {
@@ -3908,7 +3992,7 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 .policy
                 .complete(request.epoch, request.ticket, Completion::Success)
                 .unwrap();
-            if let Operation::Write { sector } = request.operation {
+            if let Operation::Write { sector, .. } = request.operation {
                 // Archive sectors are neither volume table nor content writes;
                 // device-1 sectors start at 0 and must never reach the
                 // FIRST_SECTOR subtraction below.
@@ -3956,7 +4040,7 @@ fn advance_lane(r: &mut Runtime, index: usize, now: u64) {
                 }
             }
         }
-        Ok(Some((_, _))) => {
+        Ok(Some(_)) => {
             r.lanes[index]
                 .policy
                 .complete(request.epoch, request.ticket, Completion::Io)

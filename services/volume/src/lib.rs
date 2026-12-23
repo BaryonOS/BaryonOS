@@ -146,6 +146,18 @@ impl Status {
 /// that the device completed it; durability requires a later `flush`.
 pub trait Disk {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status>;
+    /// Read whole sectors from `first` on. A disk that can read more than one
+    /// per request does so here.
+    fn read_run(&mut self, first: u64, buffer: &mut [u8]) -> Result<(), Status> {
+        let (sectors, rest) = buffer.as_chunks_mut::<SECTOR>();
+        if !rest.is_empty() {
+            return Err(Status::Invalid);
+        }
+        for (sector, bytes) in (first..).zip(sectors) {
+            self.read(sector, bytes)?;
+        }
+        Ok(())
+    }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status>;
     fn flush(&mut self) -> Result<(), Status>;
 }
@@ -155,6 +167,9 @@ pub trait Disk {
 impl<D: Disk> Disk for &mut D {
     fn read(&mut self, sector: u64, buffer: &mut [u8; SECTOR]) -> Result<(), Status> {
         (**self).read(sector, buffer)
+    }
+    fn read_run(&mut self, first: u64, buffer: &mut [u8]) -> Result<(), Status> {
+        (**self).read_run(first, buffer)
     }
     fn write(&mut self, sector: u64, buffer: &[u8; SECTOR]) -> Result<(), Status> {
         (**self).write(sector, buffer)

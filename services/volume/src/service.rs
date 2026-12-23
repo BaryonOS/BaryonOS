@@ -1629,6 +1629,15 @@ impl Service {
         sectors: core::ops::Range<u64>,
         disk: &mut impl Disk,
     ) -> Result<bool, Status> {
+        // Most chunks are clean. An error decides nothing here: the loop below
+        // still wipes up to the sector that fails.
+        self.cache.valid = false;
+        let count = sectors.end - sectors.start;
+        let bytes = &mut self.cache.bytes[..count as usize * SECTOR];
+        if disk.read_run(sectors.start, bytes).is_ok() && bytes.iter().all(|byte| *byte == 0) {
+            self.counters.read_sectors += count;
+            return Ok(false);
+        }
         let mut wiped = false;
         for sector in sectors {
             let mut bytes = [0; SECTOR];
@@ -1746,13 +1755,9 @@ impl Service {
         let used = core::cmp::min(CHUNK, version.length - chunk * CHUNK);
         let sectors = used.div_ceil(SECTOR);
         let base = DATA_START + u64::from(version.chunks[chunk]) * CHUNK_SECTORS;
-        let mut buffer = [0; SECTOR];
-        for index in 0..sectors {
-            disk.read(base + index as u64, &mut buffer)
-                .map_err(|status| (device(status), 0))?;
-            self.counters.read_sectors += 1;
-            self.cache.bytes[index * SECTOR..(index + 1) * SECTOR].copy_from_slice(&buffer);
-        }
+        disk.read_run(base, &mut self.cache.bytes[..sectors * SECTOR])
+            .map_err(|status| (device(status), 0))?;
+        self.counters.read_sectors += sectors as u64;
         if checksum_update(FNV_OFFSET, &self.cache.bytes[..used]) != version.sums[chunk]
             || self.cache.bytes[used..sectors * SECTOR]
                 .iter()
