@@ -68,12 +68,20 @@ fn activate(s: &mut Service, now: u64, ticket: [u8; TICKET]) -> Step {
     send(s, now, wire::request(ACTIVATE, 2, &ticket).unwrap())
 }
 
+/// ACTIVATE with the ticket of `attempt`: the unlock chain starts.
+fn chain(s: &mut Service) -> Verification {
+    match activate(s, 0, [9; TICKET]) {
+        Step::Unlock(attempt) => attempt,
+        _ => panic!("expected an unlock"),
+    }
+}
+
 fn unlock(s: &mut Service, account: u64) {
     assert_eq!(attempt_for(s, 0, account, GOOD).0, GRANTED);
     assert_eq!(s.unlocked_account(), None);
-    assert!(matches!(activate(s, 0, [9; TICKET]), Step::Unlock));
+    let running = chain(s);
     assert_eq!(s.unlocked_account(), None);
-    assert_eq!(decode(s.unlocked(0, true).unwrap()).0, GRANTED);
+    assert_eq!(reply_of(s.unlocked(running, 0, true)).0, GRANTED);
     assert_eq!(s.state(), State::Unlocked);
     assert_eq!(s.unlocked_account(), Some(account));
 }
@@ -246,7 +254,8 @@ fn assert_wiped(s: &mut Service) {
         (s.ticket, *s.unsealed, s.expiry),
         ([0; TICKET], [0; 32], None)
     );
-    assert!(s.unlock_secret(0).is_none());
+    let latest = Verification(s.verification);
+    assert!(s.unlock_secret(&latest, 0).is_none());
     assert_eq!(s.unlocked_account(), None);
 }
 
@@ -275,12 +284,12 @@ fn lock_and_cancel_end_a_running_unlock_through_lock() {
     for message in [lock_msg(), cancel_msg()] {
         let mut s = svc();
         attempt(&mut s, 0, GOOD);
-        assert!(matches!(activate(&mut s, 0, [9; TICKET]), Step::Unlock));
+        let running = chain(&mut s);
         // The chain may have opened a Key Service: never LOCKED without LOCK.
         assert!(matches!(send(&mut s, 0, message), Step::Lock));
         assert_eq!(s.state(), State::Locking);
         assert_wiped(&mut s);
-        assert!(s.unlocked(0, true).is_none());
+        assert!(matches!(s.unlocked(running, 0, true), Step::Drop));
         assert_eq!(s.state(), State::Locking);
         assert_eq!(reply_of(send(&mut s, 0, lock_msg())).0, BUSY);
         let (status, snap, _) = decode(s.lock_done(0, true).unwrap());
@@ -298,7 +307,11 @@ fn the_secret_lives_with_its_ticket_and_no_longer() {
     s.expire(end - 1);
     assert_eq!(s.state(), State::Authenticated);
     assert_eq!(*s.unsealed, *unsealed());
-    assert!(s.unlock_secret(0).is_none(), "only for a running unlock");
+    let early = Verification(s.verification);
+    assert!(
+        s.unlock_secret(&early, 0).is_none(),
+        "only for a running unlock"
+    );
     s.expire(end);
     assert_eq!(s.state(), State::Locked);
     assert_wiped(&mut s);
@@ -307,9 +320,10 @@ fn the_secret_lives_with_its_ticket_and_no_longer() {
     for (now, given) in [(end - 1, true), (end, false)] {
         let mut s = svc();
         attempt(&mut s, 0, GOOD);
-        assert!(matches!(activate(&mut s, 0, [9; TICKET]), Step::Unlock));
-        assert_eq!(s.unlock_secret(now).is_some(), given);
-        assert_eq!(decode(s.unlocked(now, given).unwrap()).0 == GRANTED, given);
+        let running = chain(&mut s);
+        assert_eq!(s.unlock_secret(&running, now).is_some(), given);
+        let (status, _, _) = reply_of(s.unlocked(running, now, given));
+        assert_eq!(status, if given { GRANTED } else { LOCKED });
         assert_eq!((*s.unsealed, s.expiry), ([0; 32], None));
     }
 
@@ -336,8 +350,8 @@ fn full_path_grants_once_and_resets_the_counter() {
     attempt(&mut s, 0, b"wrong");
     let (status, _, ticket) = attempt(&mut s, 0, GOOD);
     assert_eq!((status, ticket.as_slice()), (GRANTED, &[9u8; TICKET][..]));
-    assert!(matches!(activate(&mut s, 0, [9; TICKET]), Step::Unlock));
-    let (status, snap, extra) = decode(s.unlocked(0, true).unwrap());
+    let running = chain(&mut s);
+    let (status, snap, extra) = reply_of(s.unlocked(running, 0, true));
     assert_eq!(
         (status, snap.failures, &extra[..4]),
         (GRANTED, 0, &1u32.to_le_bytes()[..])
@@ -483,7 +497,8 @@ fn n5_abandoned_verification_cannot_complete_a_replacement_attempt() {
     s.surface_exited();
     let current = begin(&mut s, 73, GOOD);
     assert!(s.verified(old, 0, None, [0; TICKET]).is_none());
-    assert_eq!(s.snapshot(0).failures, 1);
+    // The refusal of the TPM counts, although the next attempt runs already.
+    assert_eq!(s.snapshot(0).failures, 2);
     assert_eq!(
         decode(
             s.verified(current, 0, Some(&unsealed()), [7; TICKET])
@@ -493,9 +508,11 @@ fn n5_abandoned_verification_cannot_complete_a_replacement_attempt() {
         GRANTED
     );
     assert_eq!(s.unlocked_account(), None);
-    assert!(matches!(activate(&mut s, 0, [7; TICKET]), Step::Unlock));
+    let Step::Unlock(running) = activate(&mut s, 0, [7; TICKET]) else {
+        panic!("expected an unlock")
+    };
     assert_eq!(s.unlocked_account(), None);
-    let (result, _, body) = decode(s.unlocked(0, true).unwrap());
+    let (result, _, body) = reply_of(s.unlocked(running, 0, true));
     assert_eq!(result, GRANTED);
     assert_eq!(body, 1u64.to_le_bytes());
     assert_eq!(s.unlocked_account(), Some(73));
@@ -517,11 +534,159 @@ fn verification_numbers_never_wrap() {
 fn n6_failed_unlock_step_stays_locked() {
     let mut s = svc();
     attempt(&mut s, 0, GOOD);
-    assert!(matches!(activate(&mut s, 0, [9; TICKET]), Step::Unlock));
-    assert_eq!(decode(s.unlocked(0, false).unwrap()).0, LOCKED);
+    let running = chain(&mut s);
+    assert_eq!(reply_of(s.unlocked(running, 0, false)).0, LOCKED);
     assert_eq!(s.state(), State::Locked);
-    assert!(s.unlocked(0, true).is_none());
+    let again = Verification(s.verification);
+    assert!(matches!(s.unlocked(again, 0, true), Step::Drop));
     assert_eq!(s.unlocked_account(), None);
+}
+
+#[test]
+fn a_late_outcome_of_a_withdrawn_unlock_never_opens_the_next_one() {
+    let mut s = svc();
+    attempt(&mut s, 0, GOOD);
+    let old = chain(&mut s);
+    assert!(matches!(send(&mut s, 0, cancel_msg()), Step::Lock));
+    assert!(s.lock_done(0, true).is_some());
+    attempt(&mut s, 0, GOOD);
+    let current = chain(&mut s);
+    // Neither the secret of the new attempt nor its session for the old chain.
+    assert!(s.unlock_secret(&old, 0).is_none());
+    assert!(matches!(s.unlocked(old, 0, true), Step::Drop));
+    assert_eq!(s.state(), State::Unlocking);
+    assert_eq!(s.unlocked_account(), None);
+    assert!(s.unlock_secret(&current, 0).is_some());
+    assert_eq!(reply_of(s.unlocked(current, 0, true)).0, GRANTED);
+}
+
+#[test]
+fn a_failed_unlock_that_had_the_secret_ends_through_lock() {
+    for (erased, status, state) in [
+        (true, LOCKED, State::Locked),
+        (false, UNAVAILABLE, State::Unavailable),
+    ] {
+        let mut s = svc();
+        // A confirmed LOCK first: afterwards no keys are live.
+        unlock(&mut s, 42);
+        assert!(matches!(send(&mut s, 0, lock_msg()), Step::Lock));
+        assert!(s.lock_done(0, true).is_some());
+        attempt(&mut s, 0, GOOD);
+        let running = chain(&mut s);
+        assert!(s.unlock_secret(&running, 0).is_some());
+        assert!(matches!(s.unlocked(running, 0, false), Step::Lock));
+        assert_eq!(s.state(), State::Locking);
+        assert_eq!(s.snapshot(0).flags & KEYS_LIVE, KEYS_LIVE);
+        assert_wiped(&mut s);
+        // The LOCK answers ACTIVATE, never with GRANTED.
+        let (answer, snap, _) = decode(s.lock_done(0, erased).unwrap());
+        assert_eq!((answer, s.state()), (status, state));
+        assert_eq!(snap.flags & KEYS_LIVE == 0, erased);
+        if erased {
+            // The next chain fails before it has the secret: there is nothing to end.
+            attempt(&mut s, 0, GOOD);
+            let running = chain(&mut s);
+            assert_eq!(reply_of(s.unlocked(running, 0, false)).0, LOCKED);
+            assert_eq!(s.state(), State::Locked);
+        }
+    }
+}
+
+#[test]
+fn a_lock_of_init_ends_every_state_and_answers_who_waits() {
+    fn authenticated(s: &mut Service) {
+        attempt(s, 0, GOOD);
+    }
+    let states: [(fn(&mut Service), Option<i32>); 5] = [
+        (|_| {}, None),
+        (|s| drop(begin(s, 42, GOOD)), Some(LOCKED)),
+        (authenticated, None),
+        (
+            |s| {
+                authenticated(s);
+                chain(s);
+            },
+            Some(LOCKED),
+        ),
+        (|s| unlock(s, 42), None),
+    ];
+    for (prepare, answer) in states {
+        let mut s = svc();
+        prepare(&mut s);
+        s.lock_started();
+        assert_eq!(s.state(), State::Locking);
+        assert_wiped(&mut s);
+        for message in [lock_msg(), verify_msg(1, GOOD)] {
+            assert_eq!(reply_of(send(&mut s, 0, message)).0, BUSY);
+        }
+        let latest = || Verification(1);
+        assert!(s
+            .verified(latest(), 0, Some(&unsealed()), [9; TICKET])
+            .is_none());
+        assert!(matches!(s.unlocked(latest(), 0, true), Step::Drop));
+        assert_eq!(s.lock_done(0, true).map(|reply| decode(reply).0), answer);
+        assert_eq!((s.state(), s.snapshot(0).failures), (State::Locked, 0));
+        assert!(s.lock_done(0, true).is_none());
+        unlock(&mut s, 42);
+    }
+    // An enrolment goes on: it keeps its own answer.
+    let mut s = svc();
+    unlock(&mut s, 42);
+    let grace = wire::enrol(5, b"Grace", GOOD).unwrap();
+    assert!(matches!(send(&mut s, 0, grace), Step::Enrol { .. }));
+    s.lock_started();
+    assert!(s.lock_done(0, true).is_none());
+    assert_eq!(decode(s.enrolled(0, Some(43)).unwrap()).0, GRANTED);
+    // A failed LOCK is final, and init cannot lead the service out of that.
+    let mut s = svc();
+    s.lock_started();
+    assert!(s.lock_done(0, false).is_none());
+    assert_eq!(s.state(), State::Unavailable);
+    s.lock_started();
+    assert_eq!(s.state(), State::Unavailable);
+}
+
+#[test]
+fn a_quick_cancel_and_a_new_guess_do_not_hide_the_wrong_ones() {
+    let mut s = svc();
+    let mut old = begin(&mut s, 42, b"wrong");
+    for failures in 1..=3 {
+        assert_eq!(reply_of(send(&mut s, 0, cancel_msg())).0, GRANTED);
+        let next = begin(&mut s, 42, b"wrong");
+        assert!(s.verified(old, 0, None, [9; TICKET]).is_none());
+        assert_eq!(s.snapshot(0).failures, failures);
+        old = next;
+    }
+    // A late success is no wrong guess.
+    assert_eq!(reply_of(send(&mut s, 0, cancel_msg())).0, GRANTED);
+    begin(&mut s, 42, GOOD);
+    assert!(s.verified(old, 0, Some(&unsealed()), [9; TICKET]).is_none());
+    assert_eq!(s.snapshot(0).failures, 3);
+}
+
+#[test]
+fn a_used_up_budget_is_final_in_every_state() {
+    fn malformed(s: &mut Service) {
+        for _ in 0..MAX_FAILURES {
+            send(s, 0, [0xff; SIZE]);
+        }
+    }
+    // While the verifier runs: every request gets the reason, not BUSY.
+    let mut s = svc();
+    begin(&mut s, 42, GOOD);
+    malformed(&mut s);
+    assert_eq!(s.state(), State::Unavailable);
+    for message in [lock_msg(), cancel_msg(), verify_msg(1, GOOD)] {
+        assert_eq!(reply_of(send(&mut s, 0, message)).0, UNAVAILABLE);
+    }
+    // While the unlock runs: a failure ends as after a LOCK.
+    let mut s = svc();
+    attempt(&mut s, 0, GOOD);
+    let running = chain(&mut s);
+    malformed(&mut s);
+    assert_eq!(s.state(), State::Unlocking);
+    assert_eq!(reply_of(s.unlocked(running, 0, false)).0, LOCKED);
+    assert_eq!(s.state(), State::Unavailable);
 }
 
 #[test]
