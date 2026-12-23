@@ -29,6 +29,24 @@ const STORE_TYPE: efi::Guid = efi::Guid::from_fields(
     0x79,
     &[0x1d, 0x4c, 0xcc, 0x86, 0x7f, 0xd9],
 );
+/// 508d6e8c-a345-42a9-b9eb-a61f90317d6f, the store on an installation medium.
+const MEDIUM_STORE_TYPE: efi::Guid = efi::Guid::from_fields(
+    0x508d_6e8c,
+    0xa345,
+    0x42a9,
+    0xb9,
+    0xeb,
+    &[0xa6, 0x1f, 0x90, 0x31, 0x7d, 0x6f],
+);
+/// c12a7328-f81f-11d2-ba4b-00a0c93ec93b, the EFI system partition.
+const FIRMWARE_TYPE: efi::Guid = efi::Guid::from_fields(
+    0xc12a_7328,
+    0xf81f,
+    0x11d2,
+    0xba,
+    0x4b,
+    &[0x00, 0xa0, 0xc9, 0x3e, 0xc9, 0x3b],
+);
 /// 15348463-c8c8-4571-8db1-66969b99edfd
 const DATA_TYPE: efi::Guid = efi::Guid::from_fields(
     0x1534_8463,
@@ -119,17 +137,14 @@ fn scan(
         };
     };
     let (kind, store) = partition(fw, store, &node)?;
-    if kind != STORE_TYPE {
+    if kind != STORE_TYPE && kind != MEDIUM_STORE_TYPE {
         return Err(b"STORE_TYPE");
     }
     // The kernel drives one disk: the one that the system starts from.
-    if path(fw, boot)
+    let (_, boot_node) = path(fw, boot)
         .and_then(hard_drive)
-        .map(|(parent, _)| parent)
-        != Some(disk)
-    {
-        return Err(b"BOOT_DISK");
-    }
+        .filter(|(parent, _)| *parent == disk)
+        .ok_or(b"BOOT_DISK" as Failure)?;
     let slot = pci_slot(disk).ok_or(b"SLOT" as Failure)?;
     let mut data = None;
     for entry in partitions(fw, handles, disk) {
@@ -138,9 +153,17 @@ fn scan(
             return Err(b"DATA_COUNT");
         }
     }
-    let data = data.ok_or(b"DATA_COUNT" as Failure)?;
+    let (other, record): (_, fn(Range, Range, u64, u8) -> Disk) = match (kind == STORE_TYPE, data) {
+        (true, Some(data)) => (data, Disk::new),
+        // An installation medium has no data partition; it is told apart by its own type.
+        (false, None) => match partition(fw, boot, &boot_node)? {
+            (FIRMWARE_TYPE, range) => (range, Disk::installer),
+            _ => return Err(b"FIRMWARE_TYPE"),
+        },
+        _ => return Err(b"DATA_COUNT"),
+    };
     // Each of the two shares no sector with any other partition.
-    for own in [store, data] {
+    for own in [store, other] {
         let shares = |entry: &Result<(_, Range)>| entry.is_ok_and(|(_, range)| range.overlaps(own));
         if partitions(fw, handles, disk).filter(shares).count() != 1 {
             return Err(b"OVERLAP");
@@ -150,7 +173,7 @@ fn scan(
         .iter()
         .find(|&&handle| path(fw, handle).is_some_and(|path| path.0 == disk))
         .ok_or(b"DISK" as Failure)?;
-    match Disk::new(store, data, sectors(fw, *whole, false)?, slot) {
+    match record(store, other, sectors(fw, *whole, false)?, slot) {
         Disk::Rejected => Err(b"RANGES"),
         disk => Ok(disk),
     }
