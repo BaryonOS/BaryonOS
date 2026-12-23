@@ -2424,8 +2424,8 @@ impl Scene {
             cursor::Role::Default
         }
     }
-    /// Damage only when the drawn role changes: the old and new bounds. A
-    /// return to `default` applies at once; an app role waits until earlier
+    /// Damage only when the drawn role changes: the old and new bounds. A role
+    /// of the compositor and a return to `default` apply at once; an app role waits until earlier
     /// damage is painted, so alternating requests cannot starve other
     /// damage (one drawn change per drained repaint).
     pub fn set_pointer_role(&mut self, role: cursor::Role, damage: &mut Damage) {
@@ -2445,7 +2445,8 @@ impl Scene {
         // A pending repaint may defer the new app's role, never prolong the old app's.
         let previous_owner = self.pointer_owner;
         self.pointer_owner = self.focused;
-        let role = if role == cursor::Role::Default || !damage.has_pending() {
+        let own = self.pointer_recipient().is_none();
+        let role = if own || role == cursor::Role::Default || !damage.has_pending() {
             role
         } else if previous_owner != self.focused {
             cursor::Role::Default

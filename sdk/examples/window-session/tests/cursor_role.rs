@@ -76,6 +76,23 @@ fn only_the_pointer_recipient_may_show_its_role_even_with_a_stationary_pointer()
 }
 
 #[test]
+fn a_role_of_the_compositor_never_waits_for_a_repaint() {
+    // Search opens by keyboard under a pointer that an app had shaped.
+    let (mut scene, mut damage) = fresh();
+    scene.set_pointer_role(Role::Link, &mut damage);
+    scene.shell.open(Page::Search);
+    let over_field = (0..H).any(|y| {
+        scene.pointer = (W / 2, y);
+        scene.own_pointer_role() == Role::Text
+    });
+    assert!(over_field);
+    damage.mark(Rect::new(0, 0, W, H));
+    let role = scene.own_pointer_role();
+    scene.set_pointer_role(role, &mut damage);
+    assert_eq!(scene.pointer_role(), Role::Text);
+}
+
+#[test]
 fn pending_damage_never_keeps_the_previous_windows_role_after_focus_moves() {
     for (old, new) in [(Role::Text, Role::Link), (Role::Hidden, Role::Hidden)] {
         let (mut scene, mut damage) = fresh();
