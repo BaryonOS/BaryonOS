@@ -398,6 +398,26 @@ again, and a confirmed save is on the disk already. The epoch is the same number
 at every start of the machine, which is enough while the service starts once
 per start, together with all its clients (5.3).
 
+### 5.2a How an app hears which document it may use
+
+Files asks the service for the right (GRANT, 3.4) and then sends init one notice
+of 18 bytes on its registry endpoint: the number 18, the number of the document
+app, the object and the revision (`services/volume/src/notice.rs`). Init accepts
+it only from the Files process that is running, and only for a document app that
+is still alive. It passes the same bytes to that app and keeps the last notice
+for each app until the app has room for it; a newer one replaces it, as the newer
+right did. An app accepts it only from init.
+
+A notice gives no access. The service decides at every request, so an app that
+gets a false notice is refused. Files offers this for a plain file with a name
+that ends in `.csv`, and only in an image where word 720 names Sheets. It goes
+back to its list afterwards. When the app has ended, the service answers `Access`;
+Files then says that the app is closed and keeps its own link.
+
+Sheets asks before it closes with unsaved cells, also when the session stops. It
+has no time limit without a display: it keeps its cells until init gives it a new
+one. The window of Sheets does not come to the front by itself yet.
+
 ### 5.3 A client that starts again *[design, not built]*
 
 No client of the service can start again without a restart of the machine today,

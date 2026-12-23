@@ -1,6 +1,6 @@
 # ADR-OPEN-DOCUMENT-20261222 — A document opens in another app through a right on that one document
 
-**Status:** Proposed by Builder on 22 December 2026, together with its implementation. On 23 December 2026 two readers approved the rules of the volume service and the wiring in the kernel and in init, one of them in a separate security review. After these reviews two points of the security review were repaired (what happens when Files or an app stops) and the document apps moved to the endpoint of init (condition 4); these changes still need a review. The profile `native-window-session-apps` connects Sheets to the volume service, and a test profile runs the negative tests of condition 3 in a virtual machine, without the two restarts. Files does not give a right yet, so no app can open a document this way.
+**Status:** Proposed by Builder on 22 December 2026, together with its implementation. On 23 December 2026 two readers approved the rules of the volume service and the wiring in the kernel and in init, one of them in a separate security review. After these reviews two points of the security review were repaired (what happens when Files or an app stops) and the document apps moved to the endpoint of init (condition 4); these changes still need a review. The profile `native-window-session-apps` connects Sheets to the volume service, and a test profile runs the negative tests of condition 3 in a virtual machine, without the two restarts. Since the addition of 23 December 2026 below, Files gives the right for Sheets.
 
 **Decision:** Files stays the only app with access to all documents. When a person opens a document in another app, the volume service gives that app a temporary right on that one document, and the app then reads and saves it directly at the volume service. The app cannot list, find, rename or delete documents.
 
@@ -25,6 +25,12 @@ The exact rules are in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPO
 - **The image viewer** stays out of the product until a person can bring a picture into Files.
 - **Closing** hides the window, ends the right and empties the app. Starting an app only when it is needed is a later, separate change.
 - **A name that ends in `.csv`** stays a plain file, also when new documents become protected projects by default.
+
+## Addition of 23 December 2026: how the app hears it
+
+Files asks the volume service for the right and then tells init which document it is. Init accepts this only from the Files process that is running and passes it to the app; it adds no request to the volume service. The notice itself gives no access, because the service checks every request. Builder chose this route over a message of the service to the app and over a direct link between Files and the app. The form is in [VOLUME-ENDPOINT-BINDINGS](../implementation/VOLUME-ENDPOINT-BINDINGS.md), section 5.2a.
+
+Two choices above are not built yet. Closing Sheets still ends the app, so it opens nothing until the next start and Files says so; it must hide the window instead. The window of the app does not come to the front when a document opens. Both need the display service and follow in one change. The code limit of Files grows from 176 to 192 KiB, which Builder approved on 23 December 2026.
 
 ## Conditions for the release
 

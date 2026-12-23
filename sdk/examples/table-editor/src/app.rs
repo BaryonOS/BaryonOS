@@ -14,6 +14,7 @@ extern crate alloc;
 mod support;
 // The app-slot startup words are the window-session slot ABI; reuse its reader.
 #[path = "../../calculator/src/bootstrap.rs"]
+#[allow(dead_code)] // `RecoveryWait`: this app keeps its cells and waits for init.
 mod bootstrap;
 
 use bootstrap::{
